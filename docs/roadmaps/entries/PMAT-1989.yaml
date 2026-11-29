@@ -1,0 +1,24 @@
+- id: PMAT-1989
+  github_issue: 1989
+  item_type: task
+  title: 'CI red on master: a_hung_book_validation_fails_the_claim_within_budget fails in ci/test and ci/coverage (9409bfeb6)'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-11-29T11:50:00+00:00
+  updated: 2026-11-29T11:50:00+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] the test passes on master without weakening its assertion or adding #[ignore]'
+  - '[ ] root cause named in the PR body'
+  - '[ ] ci / test and ci / coverage green on the fix commit'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - bug
+  - kind:code
+  - P0
+  - andon-fix
+  notes: Filed for main 9409bfeb6 red. Part of #1642.
+  release: null
