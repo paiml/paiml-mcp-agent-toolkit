@@ -28,9 +28,13 @@ mod git;
 mod judge;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_bot;
+pub(crate) mod trust;
 
-use git::{resolve_base, run_git, run_git_raw};
+use git::{resolve_base, run_git, run_git_env, run_git_raw};
 use judge::judge_log;
+pub use trust::{Trust, GITHUB_WEB_FLOW};
 
 /// The roadmap the trailer ids are resolved against.
 pub const ROADMAP_PATH: &str = "docs/roadmaps/roadmap.yaml";
@@ -113,6 +117,10 @@ pub struct Measurement {
     pub commits: usize,
     /// Of those, how many carry at least one `Pmat-Ticket:` trailer.
     pub trailered: usize,
+    /// Of those, how many carry NO trailer and are excused: authored by a
+    /// GitHub app and signed by the trust anchor (PMAT-1356). Always 0 in
+    /// [`Range::DefaultBranch`] mode.
+    pub exempt: usize,
     pub findings: Vec<Finding>,
 }
 
@@ -169,6 +177,16 @@ pub fn measure(project_path: &Path) -> Result<Measurement, String> {
 /// [`measure`] with the base branch named explicitly (`None` = discover it:
 /// `origin/HEAD`, then `origin/master`, `origin/main`, `master`, `main`).
 pub fn measure_against(project_path: &Path, base: Option<&str>) -> Result<Measurement, String> {
+    measure_against_trusting(project_path, base, &GITHUB_WEB_FLOW)
+}
+
+/// [`measure_against`] with the trust anchor for the PMAT-1356 exemption named
+/// explicitly (tests mint their own key; production pins GitHub's).
+pub fn measure_against_trusting(
+    project_path: &Path,
+    base: Option<&str>,
+    trust: &Trust<'_>,
+) -> Result<Measurement, String> {
     let resolved_base = resolve_base(project_path, base)?;
 
     let head_commit = run_git(project_path, &["rev-parse", "HEAD"])?;
@@ -187,7 +205,7 @@ pub fn measure_against(project_path: &Path, base: Option<&str>) -> Result<Measur
     if is_default_branch {
         default_branch_mode(project_path)
     } else {
-        pr_mode(project_path, resolved_base)
+        pr_mode(project_path, resolved_base, trust)
     }
 }
 
@@ -238,6 +256,7 @@ fn default_branch_mode(project_path: &Path) -> Result<Measurement, String> {
         range: Range::DefaultBranch { since },
         commits,
         trailered,
+        exempt: 0,
         findings: vec![],
     })
 }
@@ -279,16 +298,30 @@ fn open_ids_at(project_path: &Path, rev: &str) -> std::collections::HashSet<Stri
         .unwrap_or_default()
 }
 
-fn pr_mode(project_path: &Path, resolved_base: String) -> Result<Measurement, String> {
+fn pr_mode(
+    project_path: &Path,
+    resolved_base: String,
+    trust: &Trust<'_>,
+) -> Result<Measurement, String> {
     let merge_base = run_git(project_path, &["merge-base", &resolved_base, "HEAD"])?;
-    let commits_out = run_git(
+    // PMAT-1356: with the anchor imported, each line also carries the author
+    // email and the signature status/primary fingerprint, read against a
+    // keyring that holds nothing but the anchor. Without it, nothing is
+    // excused and gpg is never consulted.
+    let keyring = trust::Keyring::import(trust);
+    let format = if keyring.is_some() {
+        "--format=%H%x1f%s%x1f%(trailers:key=Pmat-Ticket,valueonly,separator=%x2c)%x1f%ae%x1f%G?%x1f%GP"
+    } else {
+        "--format=%H%x1f%s%x1f%(trailers:key=Pmat-Ticket,valueonly,separator=%x2c)"
+    };
+    let envs: Vec<(&str, &std::ffi::OsStr)> = keyring
+        .iter()
+        .map(|k| ("GNUPGHOME", k.home.as_os_str()))
+        .collect();
+    let commits_out = run_git_env(
         project_path,
-        &[
-            "log",
-            "--no-merges",
-            "--format=%H%x1f%s%x1f%(trailers:key=Pmat-Ticket,valueonly,separator=%x2c)",
-            &format!("{merge_base}..HEAD"),
-        ],
+        &["log", "--no-merges", format, &format!("{merge_base}..HEAD")],
+        &envs,
     )?;
 
     let rm_path = project_path.join(ROADMAP_PATH);
@@ -302,15 +335,21 @@ fn pr_mode(project_path: &Path, resolved_base: String) -> Result<Measurement, St
         .collect();
     let open_at_base = open_ids_at(project_path, &merge_base);
 
-    let (commits, trailered, findings) = judge_log(&commits_out, &roadmap_map, &open_at_base);
+    let excused = |email: &str, status: &str, fpr: &str| {
+        keyring
+            .as_ref()
+            .is_some_and(|k| trust::is_app_noreply(email) && k.signed_by_anchor(status, fpr))
+    };
+    let j = judge_log(&commits_out, &roadmap_map, &open_at_base, &excused);
 
     Ok(Measurement {
         range: Range::PullRequest {
             base: resolved_base,
             merge_base,
         },
-        commits,
-        trailered,
-        findings,
+        commits: j.commits,
+        trailered: j.trailered,
+        exempt: j.exempt,
+        findings: j.findings,
     })
 }
