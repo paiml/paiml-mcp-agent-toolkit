@@ -31,6 +31,9 @@ jobs:
     with:
       repo: ${{ github.event.repository.name }}
       heavy_on: train
+      # ORDER 146: pull_request checks run on the general pool (tier2); clean-room
+      # stays the reusable workflow's default for release and tag runs.
+      runs_on: '["self-hosted","tier2"]'
       # PMAT-1313 — nextest is OFF here, and the measurement that turned it off is
       # the point of this comment. Do not re-enable it without re-reading this.
       #
@@ -378,6 +381,11 @@ jobs:
       # caught in a second, on a pull request, where someone can fix it.
       - name: the tree-cleanliness checker can still detect a write
         run: bash scripts/tests-dont-write-control.sh --self-test
+      # ORDER 146: PR checks run on the general pool; clean-room is kept for release.
+      - name: runner labels - PR jobs off clean-room, release keeps it (self-test)
+        run: bash scripts/pr-runner-labels-check.sh --self-test
+      - name: runner labels - PR jobs off clean-room, release keeps it
+        run: bash scripts/pr-runner-labels-check.sh .github/workflows
 
       # Then the expensive arm, on the PRE-RELEASE lane only. It runs the full
       # `cargo test --lib`, so on a pull request this would be the suite a second
