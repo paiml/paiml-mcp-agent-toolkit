@@ -1,0 +1,21 @@
+- id: PMAT-2068
+  github_issue: 2068
+  item_type: task
+  title: 'fix(work): derive_acceptance drops criteria sections after the first'
+  status: in_progress
+  priority: critical
+  assigned_to: null
+  created: 2026-12-02T00:00:00Z
+  updated: 2026-12-02T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - '[ ] work add reads a criteria section after a blank line'
+  - '[ ] work add reads a later criteria section after a prose heading'
+  - '[ ] cargo test --lib work_add_ passes'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null
+  epic: 1642

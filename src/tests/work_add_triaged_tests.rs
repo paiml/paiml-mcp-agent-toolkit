@@ -478,3 +478,23 @@ fn work_add_opens_a_section_only_on_a_heading_or_a_key() {
         .acceptance
         .is_empty());
 }
+
+// #2068: a blank line or a non-criteria heading after the first section used to `break`,
+// dropping every later criteria section.
+#[test]
+fn work_add_reads_every_criteria_section_not_only_the_first() {
+    let body = "## Done when\n- first\n\n## Acceptance\n- second\n";
+    assert_eq!(
+        derive_from_body(body).acceptance,
+        vec!["first".to_string(), "second".to_string()]
+    );
+}
+
+#[test]
+fn work_add_a_prose_heading_between_criteria_sections_does_not_leak_into_them() {
+    let body = "## Done when\n- one\n\n## Notes\nsome prose\n\n## Acceptance\n- two\n";
+    assert_eq!(
+        derive_from_body(body).acceptance,
+        vec!["one".to_string(), "two".to_string()]
+    );
+}
