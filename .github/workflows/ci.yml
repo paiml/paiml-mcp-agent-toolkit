@@ -31,6 +31,9 @@ jobs:
     with:
       repo: ${{ github.event.repository.name }}
       heavy_on: train
+      # ORDER 146: PR checks run on the general pool. sovereign-ci.yml's runs_on
+      # default is clean-room; clean-room stays on release.yml and mutation-diff.yml.
+      runs_on: '["self-hosted","tier2"]'
       # PMAT-1313 — nextest is OFF here, and the measurement that turned it off is
       # the point of this comment. Do not re-enable it without re-reading this.
       #
