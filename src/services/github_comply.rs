@@ -113,7 +113,12 @@ impl Default for Policy {
             max_open_issues: 100,
             target_open_issues: 50,
             max_open_prs: 4,
-            pr_exempt: vec!["train/*".into(), "fix-set/expedite".into()],
+            pr_exempt: vec![
+                "train/*".into(),
+                "fix-set/expedite".into(),
+                "course-fix".into(),
+                "andon-fix".into(),
+            ],
             issue_exempt: vec!["parked".into()],
             pr_max_age_hours: 4,
             draft_ttl_hours: 72,

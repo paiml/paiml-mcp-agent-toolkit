@@ -175,7 +175,7 @@ fn glob_match(pattern: &str, text: &str) -> bool {
     tail.ends_with(last)
 }
 
-fn is_exempt(pr: &PrRec, policy: &Policy) -> bool {
+pub(super) fn is_exempt(pr: &PrRec, policy: &Policy) -> bool {
     policy
         .pr_exempt
         .iter()

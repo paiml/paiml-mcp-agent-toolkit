@@ -90,7 +90,10 @@ fn policy_defaults_are_the_out_204_numbers() {
     assert_eq!(p.target_open_issues, 50);
     assert_eq!(p.max_open_prs, 4);
     assert_eq!(p.pr_max_age_hours, 4);
-    assert_eq!(p.pr_exempt, ["train/*", "fix-set/expedite"]);
+    assert_eq!(
+        p.pr_exempt,
+        ["train/*", "fix-set/expedite", "course-fix", "andon-fix"]
+    );
 }
 
 #[test]

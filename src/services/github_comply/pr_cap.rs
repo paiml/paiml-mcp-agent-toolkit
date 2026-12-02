@@ -9,6 +9,7 @@
 //! OVER the cap; this guard counts ALL open PRs (drafts, exempt) and refuses AT the cap.
 
 use super::cap_grant::{self, Grant, GRANT_FILE};
+use super::rules::is_exempt;
 use super::source::{current_repo, fetch_snapshot, GhGraphql, Graphql};
 use super::{Policy, PrRec};
 use anyhow::{anyhow, bail, Result};
@@ -56,17 +57,25 @@ fn judge_with_valve(
     }
 }
 
-/// Judge `repo` against `cap`. The note is said on stderr: `not_measured` (verdict then
-/// `Ok`) or the grant that admitted.
+/// Judge `repo` against `policy.max_open_prs`. PRs that `pr_exempt` matches (branch or label)
+/// are not counted. The note is said on stderr: `not_measured` (verdict then `Ok`) or the
+/// grant that admitted.
 fn measure_pr_cap(
     g: &dyn Graphql,
     repo: &str,
-    cap: usize,
+    policy: &Policy,
     grant_file: &Path,
     now: i64,
 ) -> (Result<()>, Option<String>) {
     match fetch_snapshot(g, repo, Utc::now()) {
-        Ok(snap) => judge_with_valve(repo, &snap.open_prs, cap, grant_file, now),
+        Ok(snap) => {
+            let counted: Vec<PrRec> = snap
+                .open_prs
+                .into_iter()
+                .filter(|p| !is_exempt(p, policy))
+                .collect();
+            judge_with_valve(repo, &counted, policy.max_open_prs, grant_file, now)
+        }
         Err(e) => (
             Ok(()),
             Some(format!(
@@ -94,7 +103,7 @@ fn guard_pr_cap_valve(
     grant_file: &Path,
     now: i64,
 ) -> Result<()> {
-    let (verdict, note) = measure_pr_cap(g, repo, policy.max_open_prs, grant_file, now);
+    let (verdict, note) = measure_pr_cap(g, repo, policy, grant_file, now);
     if let Some(note) = note {
         eprintln!("{note}");
     }
@@ -185,7 +194,8 @@ mod tests {
     fn node(p: &PrRec) -> Value {
         json!({"number": p.number, "title": p.title, "isDraft": p.is_draft,
                "createdAt": p.created_at.to_rfc3339(), "headRefName": p.head_ref,
-               "body": "", "labels": {"nodes": []}, "commits": {"nodes": []}})
+               "body": "", "labels": {"nodes": p.labels.iter().map(|l| json!({"name": l})).collect::<Vec<_>>()},
+               "commits": {"nodes": []}})
     }
 
     /// Fake GitHub: rateLimit, then one page of open PRs. No network.
@@ -254,11 +264,47 @@ mod tests {
     }
 
     #[test]
+    fn guard_exempt_prs_are_not_counted() {
+        // cap 4: exempt by label, by branch, by train/* branch, and an exempt draft. One plain PR
+        // counts, so a start is allowed.
+        let mut list = prs(4, 0);
+        list[0].labels = vec!["andon-fix".into()];
+        list[1].head_ref = "course-fix".into();
+        list[2].head_ref = "train/x".into();
+        list[3].is_draft = true;
+        list[3].labels = vec!["course-fix".into()];
+        assert!(guard_pr_cap_valve(&Fake(list), "o/r", &policy(4), &grant_file(), T0).is_ok());
+    }
+
+    #[test]
+    fn guard_cap_still_refuses_at_four_non_exempt() {
+        // 4 plain PRs refuse. 4 non-exempt PRs refuse even with 3 exempt ones alongside.
+        assert!(
+            guard_pr_cap_valve(&Fake(prs(4, 0)), "o/r", &policy(4), &grant_file(), T0).is_err()
+        );
+        let mut list = prs(7, 0);
+        for p in list.iter_mut().skip(4) {
+            p.labels = vec!["andon-fix".into()];
+        }
+        let msg = guard_pr_cap_valve(&Fake(list), "o/r", &policy(4), &grant_file(), T0)
+            .unwrap_err()
+            .to_string();
+        assert!(msg.contains("4 open PRs"), "{msg}");
+    }
+
+    #[test]
+    fn default_exempt_includes_course_fix_and_andon_fix() {
+        let exempt = Policy::default().pr_exempt;
+        assert!(exempt.iter().any(|g| g == "course-fix"), "{exempt:?}");
+        assert!(exempt.iter().any(|g| g == "andon-fix"), "{exempt:?}");
+    }
+
+    #[test]
     fn guard_read_failure_is_not_measured_and_does_not_refuse() {
         let (verdict, note) = measure_pr_cap(
             &Down,
             "o/r",
-            10,
+            &policy(10),
             Path::new("/nonexistent-valve-dir/grants"),
             T0,
         );
@@ -284,7 +330,6 @@ mod tests {
             .to_string();
         assert!(msg.contains("4 open PRs"), "{msg}");
     }
-
     #[test]
     fn guard_unnamed_repo_is_not_measured_and_does_not_refuse() -> Result<()> {
         // Pins current behaviour: an unnamed repo is "not checked" (stderr note, Ok), the
