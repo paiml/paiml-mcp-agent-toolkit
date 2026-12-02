@@ -110,6 +110,35 @@ mod tests {
     }
 
     #[test]
+    fn raw_search_files_with_matches_is_in_path_order() {
+        let dir = TempDir::new().unwrap();
+        // Write in shuffled order so creation order differs from path order.
+        let order = [7, 31, 0, 19, 4, 38, 12, 26, 1, 35, 9, 22, 3, 17, 30, 14, 28, 6, 33, 11,
+            24, 2, 20, 39, 15, 8, 27, 5, 36, 13, 29, 10, 25, 37, 16, 21, 34, 18, 32, 23];
+        for i in order {
+            fs::write(dir.path().join(format!("f{i:02}.txt")), "needle\n").unwrap();
+        }
+        let opts = RawSearchOptions {
+            pattern: "needle",
+            literal: true,
+            case_insensitive: false,
+            before_context: 0,
+            after_context: 0,
+            limit: 100,
+            language_filter: None,
+            exclude_file_pattern: vec![],
+            exclude_pattern: vec![],
+            files_with_matches: true,
+            count_mode: false,
+        };
+        let expected: Vec<String> = (0..40).map(|i| format!("f{i:02}.txt")).collect();
+        match raw_search(dir.path(), &opts).unwrap() {
+            RawSearchOutput::Files(files) => assert_eq!(files, expected),
+            _ => panic!("Expected Files output"),
+        }
+    }
+
+    #[test]
     fn test_raw_search_count_mode() {
         let dir = create_test_project();
         let opts = RawSearchOptions {

@@ -240,6 +240,8 @@ fn walk_and_collect(
         .git_ignore(true)
         .git_global(true)
         .add_custom_ignore_filename(".pmatignore")
+        // Walk in path order so a result limit keeps the same files on every run.
+        .sort_by_file_path(std::path::Path::cmp)
         .build();
 
     for entry in walker.filter_map(|e| e.ok()) {
