@@ -10,11 +10,21 @@ pub(super) fn run_git(project_path: &Path, args: &[&str]) -> Result<String, Stri
 /// `git args` stdout exactly as printed (leading indentation and the final
 /// newline of a file kept).
 pub(super) fn run_git_raw(project_path: &Path, args: &[&str]) -> Result<String, String> {
+    run_git_env(project_path, args, &[])
+}
+
+/// [`run_git_raw`] with extra environment (GNUPGHOME for `%G?`).
+pub(super) fn run_git_env(
+    project_path: &Path,
+    args: &[&str],
+    envs: &[(&str, &std::ffi::OsStr)],
+) -> Result<String, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(project_path)
         .args(args)
         .env("LC_ALL", "C")
+        .envs(envs.iter().copied())
         .output()
         .map_err(|e| format!("git {:?} failed: {}", args, e))?;
     if !out.status.success() {
