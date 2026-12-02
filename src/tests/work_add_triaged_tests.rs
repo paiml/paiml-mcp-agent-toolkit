@@ -478,3 +478,31 @@ fn work_add_opens_a_section_only_on_a_heading_or_a_key() {
         .acceptance
         .is_empty());
 }
+
+// ── #1989: a second criteria section after a first one must still be read ──
+// `derive_acceptance` used to `break` at the first section's end (a blank line
+// after criteria, or a non-criteria heading), so `## Done when` followed by
+// `## Acceptance` scored 0 on the acceptance rubric (infra#5919).
+#[test]
+fn work_add_reads_every_criteria_section_not_only_the_first() {
+    let body = "## Done when\n- the receipt is committed\n\n## Acceptance\n- the gate is green\n";
+    assert_eq!(
+        derive_from_body(body).acceptance,
+        vec![
+            "the receipt is committed".to_string(),
+            "the gate is green".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn work_add_a_prose_heading_between_criteria_sections_does_not_leak_into_them() {
+    let body = "## Done when\n- the receipt is committed\n## Notes\nnot a criterion\n## Acceptance\n- the gate is green\n";
+    assert_eq!(
+        derive_from_body(body).acceptance,
+        vec![
+            "the receipt is committed".to_string(),
+            "the gate is green".to_string(),
+        ]
+    );
+}

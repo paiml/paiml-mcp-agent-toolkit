@@ -1,0 +1,22 @@
+- id: GH-2068
+  github_issue: 2068
+  item_type: task
+  title: "pmat work add: derive_acceptance drops every criteria section after the first"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-02T16:00:00Z
+  updated: 2026-12-02T16:00:00Z
+  spec: null
+  acceptance_criteria:
+  - "[ ] a body with two criteria sections yields both, in order"
+  - "[ ] a prose heading between criteria sections does not leak into them"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - bug
+  - kind:code
+  notes: Replaces #1989.
+  epic: 1642
+  release: null
