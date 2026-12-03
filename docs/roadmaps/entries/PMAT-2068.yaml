@@ -12,6 +12,7 @@
   - a body with two criteria sections yields the criteria of both, in order (test `work_add_reads_every_criteria_section_not_only_the_first`)
   - a prose heading between two criteria sections does not leak its lines into the criteria (test `work_add_a_prose_heading_between_criteria_sections_does_not_leak_into_them`)
   - the fix replaces `break` with a section-state reset, no test weakened or ignored
+  - a blank line under a later heading does not close that section before its first criterion (test `work_add_a_blank_line_under_a_second_heading_does_not_close_it_early`)
   phases: []
   subtasks: []
   estimated_effort: null
