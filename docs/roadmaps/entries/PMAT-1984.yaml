@@ -1,4 +1,4 @@
-- id: GH-1984
+- id: PMAT-1984
   github_issue: 1984
   item_type: task
   title: 'CB-2115 master red: GH-1960 vs PMAT-1960 COLLISION and #1978 ORPHAN-GITHUB'
@@ -8,9 +8,14 @@
   created: 2026-11-28T13:49:43.308362967+00:00
   updated: 2026-11-28T13:49:43.308362967+00:00
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - '[ ] exactly one roadmap entry names #1960'
+  - '[ ] a roadmap row names #1978 with the exact GitHub title'
+  - '[ ] pmat comply check --checks CB-2115 exits 0 on the PR head'
   phases: []
   subtasks: []
   estimated_effort: null
-  labels: []
+  labels:
+  - kind:triage
   notes: null
+  epic: 1090
