@@ -17,5 +17,5 @@
   estimated_effort: null
   labels:
   - kind:code
-  notes: null
+  notes: 'Issue #1978 was folded into #1648 and closed; the work is still planned there.'
   epic: 1090
