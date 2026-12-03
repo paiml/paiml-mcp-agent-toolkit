@@ -355,6 +355,36 @@ fn work_add_a_prose_heading_between_criteria_sections_does_not_leak_into_them() 
 }
 
 #[test]
+fn work_add_a_blank_line_under_a_second_heading_does_not_close_it_early() {
+    let d = derive_from_body("## done_when\n- first\n\n## Acceptance\n\n- second\n");
+    assert_eq!(
+        d.acceptance,
+        vec!["first".to_string(), "second".to_string()]
+    );
+}
+
+#[test]
+fn work_add_three_sections_with_a_blank_line_under_each_heading_all_count() {
+    let d = derive_from_body(
+        "## done_when\n\n- first\n\n## Acceptance\n\n- second\n\n## Acceptance criteria\n\n- third\n",
+    );
+    assert_eq!(
+        d.acceptance,
+        vec![
+            "first".to_string(),
+            "second".to_string(),
+            "third".to_string()
+        ]
+    );
+}
+
+#[test]
+fn work_add_a_blank_line_after_the_first_criterion_closes_its_section() {
+    let d = derive_from_body("## done_when\n- first\n\nnot a criterion\n- second\n");
+    assert_eq!(d.acceptance, vec!["first".to_string()]);
+}
+
+#[test]
 fn work_add_derives_an_inline_done_when_key() {
     let d = derive_from_body("done_when: the row is green\n");
     assert_eq!(d.acceptance, vec!["the row is green".to_string()]);
