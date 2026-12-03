@@ -1,0 +1,17 @@
+- id: GH-1529
+  github_issue: 1529
+  item_type: task
+  title: 'FLOW-011 T1: pmat sign (sign.json writer, refusals, --rearm)'
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: 2026-10-24T16:31:29.561530032+00:00
+  updated: 2026-12-03T04:01:56.276471171+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.45.1

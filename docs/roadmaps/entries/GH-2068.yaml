@@ -1,0 +1,17 @@
+- id: GH-2068
+  github_issue: 2068
+  item_type: task
+  title: 'fix(work): derive_acceptance drops criteria sections after the first'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-03T04:01:56.276471171+00:00
+  updated: 2026-12-03T04:01:56.276471171+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.48.0

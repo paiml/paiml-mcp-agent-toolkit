@@ -1,0 +1,17 @@
+- id: GH-2066
+  github_issue: 2066
+  item_type: task
+  title: 'pmat harness comply: validate an agent harness against a harness.toml contract'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-03T04:01:56.276471171+00:00
+  updated: 2026-12-03T04:01:56.276471171+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.46.0

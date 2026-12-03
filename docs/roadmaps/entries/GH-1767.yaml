@@ -1,12 +1,12 @@
 - id: GH-1767
   github_issue: 1767
   item_type: task
-  title: 'Trains are the only path to master OR the test leg runs on every PR (skipped must not count as passed)'
-  status: planned
+  title: Trains are the only path to master OR the test leg runs on every PR (skipped must not count as passed)
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-11-14T13:59:26+00:00
-  updated: 2026-11-14T13:59:26+00:00
+  updated: 2026-12-03T04:01:56.276471171+00:00
   spec: null
   acceptance_criteria: []
   phases: []

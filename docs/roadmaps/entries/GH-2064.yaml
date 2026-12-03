@@ -1,0 +1,16 @@
+- id: GH-2064
+  github_issue: 2064
+  item_type: task
+  title: 'CB-2115: roadmap and GitHub disagree (hourly sweep)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-03T04:01:56.276471171+00:00
+  updated: 2026-12-03T04:01:56.276471171+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

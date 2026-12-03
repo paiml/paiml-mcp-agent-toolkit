@@ -1,0 +1,16 @@
+- id: GH-1989
+  github_issue: 1989
+  item_type: task
+  title: 'CI red on master: a_hung_book_validation_fails_the_claim_within_budget fails in ci/test and ci/coverage (9409bfeb6)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-03T04:01:56.276471171+00:00
+  updated: 2026-12-03T04:01:56.276471171+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
