@@ -325,12 +325,16 @@ fn ends_section(line: &str, have_any: bool) -> bool {
 fn derive_acceptance(body: &str) -> Vec<String> {
     let mut acceptance = Vec::new();
     let mut inside = false;
+    // Criteria of the CURRENT section only: its blank-line rule must not see an earlier section's.
+    let mut in_section = 0usize;
     for line in body.lines() {
         let head = heading_text(line);
         if opens_section(line) {
             inside = true;
+            let before = acceptance.len();
             acceptance.extend(inline_criterion(&head));
-        } else if inside && ends_section(line, !acceptance.is_empty()) {
+            in_section = acceptance.len() - before;
+        } else if inside && ends_section(line, in_section > 0) {
             // Close this section but keep scanning: a later `## Acceptance` still counts.
             inside = false;
         } else if inside && !line.trim().is_empty() {
@@ -340,6 +344,7 @@ fn derive_acceptance(body: &str) -> Vec<String> {
                     .trim()
                     .to_string(),
             );
+            in_section += 1;
         }
     }
     acceptance
