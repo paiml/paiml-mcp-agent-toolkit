@@ -336,6 +336,25 @@ fn work_add_derives_acceptance_and_spec_from_the_body() {
 }
 
 #[test]
+fn work_add_reads_every_criteria_section_not_only_the_first() {
+    let d = derive_from_body("## done_when\n\n- first\n\n## Acceptance\n- second\n");
+    assert_eq!(
+        d.acceptance,
+        vec!["first".to_string(), "second".to_string()]
+    );
+}
+
+#[test]
+fn work_add_a_prose_heading_between_criteria_sections_does_not_leak_into_them() {
+    let d =
+        derive_from_body("## done_when\n- first\n## Notes\nprose line\n## Acceptance\n- second\n");
+    assert_eq!(
+        d.acceptance,
+        vec!["first".to_string(), "second".to_string()]
+    );
+}
+
+#[test]
 fn work_add_derives_an_inline_done_when_key() {
     let d = derive_from_body("done_when: the row is green\n");
     assert_eq!(d.acceptance, vec!["the row is green".to_string()]);
