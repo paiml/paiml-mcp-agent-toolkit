@@ -5,7 +5,7 @@ use super::*;
 /// One `git log` line (`%H \x1f %s \x1f trailers`) → (hash, subject, ticket ids).
 /// `None` for a line with fewer than two fields, as before the extraction.
 pub(super) fn parse_log_line(line: &str) -> Option<(String, String, Vec<&str>)> {
-    let parts: Vec<&str> = line.split('\x1f').collect();
+    let parts: Vec<&str> = line.splitn(4, '\x1f').collect();
     if parts.len() < 2 {
         return None;
     }
@@ -70,30 +70,55 @@ pub(super) fn judge_ids(
 }
 
 /// Judge every commit line of `git log`: count them, count the trailered ones,
-/// and collect the findings.
+/// count the excused ones, and collect the findings.
+///
+/// `excused(author_email, sig_status, sig_primary_fpr)` decides whether a
+/// commit with NO trailer is exempt (PMAT-1356); only the absence is ever
+/// excused — a trailer that is present is judged like any other.
 pub(super) fn judge_log(
     log: &str,
     roadmap: &std::collections::HashMap<String, crate::models::roadmap::ItemStatus>,
     open_at_base: &std::collections::HashSet<String>,
-) -> (usize, usize, Vec<Finding>) {
-    let mut commits = 0;
-    let mut trailered = 0;
-    let mut findings = vec![];
+    excused: &dyn Fn(&str, &str, &str) -> bool,
+) -> Judged {
+    let mut j = Judged::default();
     for line in log.split('\n').filter(|l| !l.trim().is_empty()) {
-        commits += 1;
+        j.commits += 1;
         let Some((hash, subject, ids)) = parse_log_line(line) else {
             continue;
         };
         if ids.is_empty() {
-            findings.push(Finding {
+            let extra: Vec<&str> = line.split('\x1f').skip(3).map(str::trim).collect();
+            let field = |i: usize| extra.get(i).copied().unwrap_or("");
+            if excused(field(0), field(1), field(2)) {
+                j.exempt += 1;
+                continue;
+            }
+            j.findings.push(Finding {
                 hash,
                 subject,
                 violation: Violation::NoTrailer,
             });
         } else {
-            judge_ids(roadmap, open_at_base, &hash, &subject, &ids, &mut findings);
-            trailered += 1;
+            judge_ids(
+                roadmap,
+                open_at_base,
+                &hash,
+                &subject,
+                &ids,
+                &mut j.findings,
+            );
+            j.trailered += 1;
         }
     }
-    (commits, trailered, findings)
+    j
+}
+
+/// What [`judge_log`] counted.
+#[derive(Debug, Default)]
+pub(super) struct Judged {
+    pub(super) commits: usize,
+    pub(super) trailered: usize,
+    pub(super) exempt: usize,
+    pub(super) findings: Vec<Finding>,
 }

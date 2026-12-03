@@ -62,7 +62,7 @@ pub(crate) fn check_commit_traceability(project_path: &Path) -> ComplianceCheck 
                         since.unwrap_or_else(|| "the root commit".to_string())
                     ),
                 },
-                Range::PullRequest { base, merge_base } => pull_request_verdict(m.commits, &m.findings, &base, &merge_base),
+                Range::PullRequest { base, merge_base } => pull_request_verdict(m.commits, m.exempt, &m.findings, &base, &merge_base),
             }
         }
     }
@@ -103,11 +103,18 @@ fn finding_line(f: &crate::services::commit_traceability::Finding) -> String {
 /// The PullRequest-range verdict: nothing to judge, all traced, or the findings.
 fn pull_request_verdict(
     commits: usize,
+    exempt: usize,
     findings: &[crate::services::commit_traceability::Finding],
     base: &str,
     merge_base: &str,
 ) -> ComplianceCheck {
     let mb7 = merge_base.get(..7).unwrap_or(merge_base);
+    // PMAT-1356: an excused commit is never a silent pass — the count is named.
+    let excused = if exempt == 0 {
+        String::new()
+    } else {
+        format!("; {exempt} carry no trailer and are exempt: authored by a GitHub app and signed by GitHub's pinned web-flow key (PMAT-1356)")
+    };
     if commits == 0 {
         let message = format!(
             "0 non-merge commit(s) in {}..HEAD (base {}): nothing to judge — measured, not skipped",
@@ -116,7 +123,7 @@ fn pull_request_verdict(
         return traceability_check(CheckStatus::Pass, false, message);
     }
     if findings.is_empty() {
-        let message = format!("all {} non-merge commit(s) in {}..HEAD (base {}) carry a Pmat-Ticket trailer naming a roadmap row that is open at HEAD, or that was open at the merge-base", commits, mb7, base);
+        let message = format!("all {} non-merge commit(s) in {}..HEAD (base {}) are traced: {} carry a Pmat-Ticket trailer naming a roadmap row that is open at HEAD, or that was open at the merge-base{}", commits, mb7, base, commits - exempt, excused);
         return traceability_check(CheckStatus::Pass, false, message);
     }
     let mut joined = findings
@@ -129,11 +136,12 @@ fn pull_request_verdict(
         joined.push_str(&format!(" (+{} more)", findings.len() - 8));
     }
     let message = format!(
-        "{} of {} non-merge commit(s) in {}..HEAD (base {}) break traceability: {} — {}",
+        "{} of {} non-merge commit(s) in {}..HEAD (base {}) break traceability{}: {} — {}",
         findings.len(),
         commits,
         mb7,
         base,
+        excused,
         joined,
         traceability_remedy(findings)
     );
