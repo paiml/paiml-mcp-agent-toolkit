@@ -223,6 +223,72 @@ pub(super) type GitData = Option<(
     Vec<crate::services::git_history::CommitInfo>,
 )>;
 
+/// Names a `--language` filter may use (case-insensitive): the canonical
+/// language names plus the extension aliases the filters accept.
+const KNOWN_LANGUAGE_FILTERS: &[&str] = &[
+    "rust",
+    "rs",
+    "python",
+    "py",
+    "pyi",
+    "typescript",
+    "ts",
+    "tsx",
+    "javascript",
+    "js",
+    "jsx",
+    "mjs",
+    "go",
+    "java",
+    "kotlin",
+    "kt",
+    "kts",
+    "scala",
+    "c",
+    "h",
+    "cpp",
+    "c++",
+    "cxx",
+    "cc",
+    "hpp",
+    "hxx",
+    "csharp",
+    "c#",
+    "cs",
+    "ruby",
+    "rb",
+    "swift",
+    "php",
+    "toml",
+    "yaml",
+    "yml",
+    "json",
+    "markdown",
+    "md",
+    "shell",
+    "bash",
+    "sh",
+    "makefile",
+    "make",
+    "mk",
+];
+
+/// Reject a `--language` value no filter recognises (#2107).
+///
+/// Before this check an unknown name matched nothing and exited 0, which looked
+/// the same as "no matches". A known language with zero hits is still an
+/// ordinary empty result.
+pub(super) fn validate_language_filter(language: &str) -> anyhow::Result<()> {
+    let lower = language.to_ascii_lowercase();
+    if KNOWN_LANGUAGE_FILTERS.contains(&lower.as_str()) {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "unknown --language '{language}': expected one of {}",
+        KNOWN_LANGUAGE_FILTERS.join(", ")
+    )
+}
+
 // ── Option building ─────────────────────────────────────────────────────────
 
 #[allow(clippy::too_many_arguments)]

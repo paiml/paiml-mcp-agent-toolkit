@@ -583,3 +583,30 @@ fn test_rrf_fuse_top_within_lexical_or_semantic_top10() {
         );
     }
 }
+
+/// #2107: an unknown `--language` value is a usage error, not an empty result.
+#[test]
+fn test_language_filter_rejects_unknown_language() {
+    use super::options::validate_language_filter;
+
+    let err = validate_language_filter("nosuch")
+        .expect_err("unknown language must be rejected");
+    assert!(
+        err.to_string().contains("nosuch"),
+        "error must name the unknown language, got: {err}"
+    );
+}
+
+/// #2107: known names (any case, and extension aliases) stay accepted, so a
+/// known language with zero hits keeps its existing exit code.
+#[test]
+fn test_language_filter_accepts_known_languages() {
+    use super::options::validate_language_filter;
+
+    for lang in ["rust", "Rust", "rs", "python", "py", "typescript", "c++", "go", "toml"] {
+        assert!(
+            validate_language_filter(lang).is_ok(),
+            "known language {lang:?} must be accepted"
+        );
+    }
+}

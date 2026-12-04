@@ -73,6 +73,9 @@ pub async fn handle_query(
     extract_candidates: bool,
     max_module_lines: usize,
 ) -> anyhow::Result<()> {
+    if let Some(lang) = &language {
+        options::validate_language_filter(lang)?;
+    }
     debug_assert!(!query.is_empty() || coverage_gaps || extract_candidates,
         "query string required unless --coverage-gaps or --extract-candidates");
 
