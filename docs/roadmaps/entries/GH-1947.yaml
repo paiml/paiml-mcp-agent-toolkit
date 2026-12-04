@@ -2,11 +2,11 @@
   github_issue: 1947
   item_type: task
   title: 'EPIC: parity record/replay/gate: prove a second implementation against the original''s recorded behaviour (CRUX: rust-anything)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-11-26T18:05:28.524044821+00:00
-  updated: 2026-11-26T18:05:28.524044821+00:00
+  updated: 2026-12-04T09:04:39.904111244+00:00
   spec: null
   acceptance_criteria: []
   phases: []

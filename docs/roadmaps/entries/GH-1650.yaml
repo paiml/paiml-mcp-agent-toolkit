@@ -2,11 +2,11 @@
   github_issue: 1650
   item_type: task
   title: 'TRAIN H (3.44.0): pmat work and comply CLI correctness (re-serialise roadmap, CB-1305, work start stdin, report flags, PR cap)'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-11-09T12:40:20.197348363+00:00
-  updated: 2026-11-27T07:32:08.239709254+00:00
+  updated: 2026-12-04T09:04:39.904111244+00:00
   spec: null
   acceptance_criteria:
   - '[ ] #1290 goal-mode step 6 flip: create one epic per active spec, add the tickets'' issues as its sub-issues, fill epic: in the front-matter, classify the historical and superseded specs, then run --checks CB-2110 in the traceability job'
