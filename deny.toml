@@ -52,6 +52,11 @@ ignore = [
     # migration (#1492) here plus aprender#5205. Same interim entry aprender main carries.
     # DELETE this line in the PR that lands #1492.
     { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml: unmaintained, no patched release; via serde_yaml_ng/serde_yaml. Delete when the serde-saphyr migration lands (#1492, aprender#5205)" },
+    # Andon 2026-12-04 (quorum receipts quorum-pmat-andon-rustsec-2026-0620-*): curve25519-dalek 4.1.3
+    # via pmat -> ruchy 4.2.1 (optional, ruchy-ast) -> aprender 0.25.9 -> ed25519-dalek 2.2.0. The bug
+    # needs the AVX-512 backend, which this repo never enables (no target-cpu or backend cfg). No
+    # semver-compatible fix exists; ruchy 4.2.1 is latest stable. Remove when ruchy moves off aprender 0.25.9.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 AVX-512 scalar-mult bug: via pmat -> ruchy 4.2.1 -> aprender 0.25.9 -> ed25519-dalek 2.2.0; AVX-512 backend never enabled in this repo; fix needs curve25519-dalek >=5.1.0 upstream (ruchy moves off aprender 0.25.9); quorum-accepted 2026-12-04 (andon); review by 2026-12-15 (#2060)" },
     { id = "RUSTSEC-2026-0543", reason = "chrono 0.4.45: unmaintained notice, no vulnerability, no fixed version (all versions affected); pmat uses chrono directly and also reaches it via aprender-compute 0.72.6 (aprender-core, aprender, aprender-graph), arrow, parquet, octocrab, pmcp and ruchy, so it cannot be dropped here; added 2026-11-17; ACCEPT decided 2026-11-19 (#1817): migration is not feasible in one cap (direct use in ~260 files, plus arrow, parquet, octocrab, pmcp, ruchy, aprender-compute); removed when chrono leaves Cargo.lock; re-review by 2026-12-17 (#1817)" },
 ]
 
