@@ -331,7 +331,8 @@ fn derive_acceptance(body: &str) -> Vec<String> {
             inside = true;
             acceptance.extend(inline_criterion(&head));
         } else if inside && ends_section(line, !acceptance.is_empty()) {
-            break;
+            // The section is over; keep scanning so a later criteria section is still read.
+            inside = false;
         } else if inside && !line.trim().is_empty() {
             acceptance.push(
                 line.trim()

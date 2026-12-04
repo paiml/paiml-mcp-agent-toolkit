@@ -1,0 +1,21 @@
+- id: PMAT-2068
+  github_issue: 2068
+  item_type: task
+  title: 'fix(work): derive_acceptance drops criteria sections after the first'
+  status: planned
+  priority: critical
+  assigned_to: null
+  created: 2026-12-02T17:28:20Z
+  updated: 2026-12-02T17:28:20Z
+  spec: null
+  acceptance_criteria:
+  - a body with two criteria sections yields the criteria of both, in order (test `work_add_reads_every_criteria_section_not_only_the_first`)
+  - a prose heading between two criteria sections does not leak its lines into the criteria (test `work_add_a_prose_heading_between_criteria_sections_does_not_leak_into_them`)
+  - the fix replaces `break` with a section-state reset, no test weakened or ignored
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null
+  epic: 1642
