@@ -5,8 +5,8 @@
   status: planned
   priority: medium
   assigned_to: null
-  created: 2026-11-28T00:00:00Z
-  updated: 2026-11-28T00:00:00Z
+  created: 2026-11-28T13:49:43.308362967+00:00
+  updated: 2026-11-28T13:49:43.308362967+00:00
   spec: null
   acceptance_criteria:
   - '[ ] `pmat query` on a missing index finishes its rebuild or reports a bounded failure within 10 minutes'
