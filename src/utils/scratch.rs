@@ -22,10 +22,34 @@ pub fn scratch_path(target: &Path) -> PathBuf {
 /// Remove scratch siblings of `target` (files named `<file_name>.tmp.*`)
 /// whose mtime is at least `max_age` old.
 ///
-/// Crash-orphaned scratch files are never reclaimed by their owning
-/// process; callers sweep before (or after) each save. The age guard
-/// protects a concurrent live writer, whose scratch is by definition
-/// fresh. Best-effort: IO errors are ignored.
+/// Whether the writer with `pid` is definitely gone. On Linux a PID with no
+/// `/proc/<pid>` entry has exited. Elsewhere this is not checked cheaply, so
+/// it answers "alive" and the age guard decides.
+#[cfg(target_os = "linux")]
+fn pid_is_dead(pid: u32) -> bool {
+    !Path::new("/proc").join(pid.to_string()).exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pid_is_dead(_pid: u32) -> bool {
+    false
+}
+
+/// The PID that [`scratch_path`] embedded in a scratch file name
+/// (`<prefix><pid>`), or `None` when the suffix is not a PID.
+fn scratch_owner_pid(file_name: &str, prefix: &str) -> Option<u32> {
+    file_name.strip_prefix(prefix)?.parse().ok()
+}
+
+/// Remove scratch siblings of `target` (files named `<file_name>.tmp.*`)
+/// that are orphaned or stale.
+///
+/// A scratch file is reclaimed when its writer's PID has exited (a killed
+/// rebuild otherwise leaves hundreds of MB behind until the age guard
+/// expires), or when its mtime is at least `max_age` old. A live writer's
+/// scratch is spared by the PID check and, when its PID is unknown, by the
+/// age guard. Callers sweep before (or after) each save. Best-effort: IO
+/// errors are ignored.
 pub fn sweep_stale_scratch(target: &Path, max_age: Duration) {
     let Some(file_name) = target.file_name().map(|n| n.to_string_lossy().into_owned()) else {
         return;
@@ -47,13 +71,15 @@ pub fn sweep_stale_scratch(target: &Path, max_age: Duration) {
         if !name.to_string_lossy().starts_with(&prefix) {
             continue;
         }
-        let is_stale = entry
+        let owner_dead =
+            scratch_owner_pid(&name.to_string_lossy(), &prefix).is_some_and(pid_is_dead);
+        let is_old = entry
             .metadata()
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age >= max_age);
-        if is_stale {
+        if owner_dead || is_old {
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -92,14 +118,35 @@ mod tests {
     }
 
     #[test]
-    fn test_sweep_spares_fresh_scratch() {
+    fn test_sweep_spares_fresh_scratch_of_a_live_writer() {
         let dir = tempfile::TempDir::new().unwrap();
         let target = dir.path().join("data.json");
-        let fresh = dir.path().join("data.json.tmp.12345");
+        // This process is alive, so its scratch is a live writer's.
+        let fresh = dir
+            .path()
+            .join(format!("data.json.tmp.{}", std::process::id()));
         std::fs::write(&fresh, "live writer").unwrap();
 
         sweep_stale_scratch(&target, Duration::from_secs(3600));
 
         assert!(fresh.exists(), "fresh scratch (live writer) must be spared");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_sweep_reclaims_fresh_scratch_whose_writer_is_gone() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let target = dir.path().join("context.db");
+        // Above any kernel pid_max, so no such process can exist.
+        let orphan = dir.path().join("context.db.tmp.4000000000");
+        std::fs::write(&orphan, "killed rebuild").unwrap();
+
+        // Fresh (age guard would spare it), but its writer has exited.
+        sweep_stale_scratch(&target, Duration::from_secs(3600));
+
+        assert!(
+            !orphan.exists(),
+            "scratch of a dead writer must be reclaimed"
+        );
     }
 }

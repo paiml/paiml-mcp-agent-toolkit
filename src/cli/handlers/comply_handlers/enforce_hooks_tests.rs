@@ -92,6 +92,41 @@ async fn enforce_disable_removes_the_commit_msg_hook_it_installed() {
 }
 
 #[tokio::test]
+async fn enforce_leaves_a_hook_that_only_says_auto_managed_alone() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let hook = d.join(".git/hooks/commit-msg");
+    let custom = "#!/bin/sh\n# auto-managed by PMAT, but my own edits live here\nexit 0\n";
+    std::fs::write(&hook, custom).expect("custom hook");
+    enforce(d, false).await;
+    assert_eq!(std::fs::read_to_string(&hook).expect("read"), custom);
+    enforce(d, true).await;
+    assert_eq!(std::fs::read_to_string(&hook).expect("read"), custom);
+}
+
+#[tokio::test]
+async fn enforce_disable_keeps_a_non_utf8_foreign_commit_msg_hook() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let hook = d.join(".git/hooks/commit-msg");
+    let foreign: &[u8] = b"#!/bin/sh\n# not ours \xff\xfe\nexit 0\n";
+    std::fs::write(&hook, foreign).expect("foreign hook");
+    enforce(d, true).await;
+    assert_eq!(std::fs::read(&hook).expect("read"), foreign);
+}
+
+#[tokio::test]
+async fn enforce_disable_removes_a_pmat_hook_with_non_utf8_bytes() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let hook = d.join(".git/hooks/commit-msg");
+    let ours: &[u8] = b"#!/bin/sh\n# auto-managed by PMAT \xff\n# DO NOT EDIT\nexit 0\n";
+    std::fs::write(&hook, ours).expect("pmat hook");
+    enforce(d, true).await;
+    assert!(!hook.exists());
+}
+
+#[tokio::test]
 async fn work_init_does_not_downgrade_the_enforced_commit_msg_hook() {
     let tmp = roadmap_repo();
     let d = tmp.path();
@@ -249,12 +284,8 @@ async fn a_merge_head_that_adds_no_parent_does_not_exempt_a_commit() {
     assert!(git(d, &["checkout", "-q", "feat"]));
     // git drops a parent that is an ancestor or descendant of the other
     for rev in ["HEAD~1", "HEAD", "ahead"] {
-        let oid = Command::new("git")
-            .args(["rev-parse", rev])
-            .current_dir(d)
-            .output()
-            .expect("rev-parse");
-        std::fs::write(d.join(".git/MERGE_HEAD"), oid.stdout).expect("MERGE_HEAD");
+        let oid = rev_parse(d, rev);
+        std::fs::write(d.join(".git/MERGE_HEAD"), oid).expect("MERGE_HEAD");
         assert!(!commit(d, "no trailer"), "MERGE_HEAD={rev}");
     }
     for junk in ["", "not-an-object\n"] {
@@ -266,18 +297,41 @@ async fn a_merge_head_that_adds_no_parent_does_not_exempt_a_commit() {
     }
 }
 
+/// `git rev-parse <rev>` in `dir` with the caller's `GIT_*` scrubbed; a failure
+/// is a failed test, never an empty object id.
+fn rev_parse(dir: &Path, rev: &str) -> Vec<u8> {
+    let out = Command::new("git")
+        .args(["rev-parse", rev])
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .expect("spawn rev-parse");
+    assert!(out.status.success(), "git rev-parse {rev} failed");
+    out.stdout
+}
+
 #[tokio::test]
 async fn a_forged_no_ff_state_naming_no_other_commit_is_refused() {
     let tmp = diverged_repo().await;
     let d = tmp.path();
-    let head = Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(d)
-        .output()
-        .expect("rev-parse");
+    let head = rev_parse(d, "HEAD");
     std::fs::write(d.join(".git/MERGE_MODE"), "no-ff").expect("MERGE_MODE");
-    for forged in [head.stdout.as_slice(), b"not-an-object\n"] {
+    for forged in [head.as_slice(), b"not-an-object\n"] {
         std::fs::write(d.join(".git/MERGE_HEAD"), forged).expect("MERGE_HEAD");
         assert!(!commit_msg_accepts(d, "no trailer\n"));
     }
+}
+
+#[tokio::test]
+async fn a_merge_mode_with_a_trailing_newline_is_not_no_ff() {
+    // git compares MERGE_MODE raw: "no-ff\n" is not "no-ff", so the commit has
+    // one parent (HEAD~1 is HEAD's ancestor, dropped) and must be refused.
+    let tmp = diverged_repo().await;
+    let d = tmp.path();
+    let parent = rev_parse(d, "HEAD~1");
+    std::fs::write(d.join(".git/MERGE_HEAD"), parent).expect("MERGE_HEAD");
+    std::fs::write(d.join(".git/MERGE_MODE"), "no-ff\n").expect("MERGE_MODE");
+    assert!(!commit_msg_accepts(d, "no trailer\n"));
 }

@@ -562,11 +562,13 @@ pmat_closing_keyword_commit_msg_lint "$MSG_FILE" || exit 1
 merge_head=$(git rev-parse --git-path MERGE_HEAD)
 if [ -s "$merge_head" ]; then
     heads=$(cat "$merge_head")
-    mode=$(cat "$(git rev-parse --git-path MERGE_MODE)" 2>/dev/null)
+    # Raw compare, as git makes it: a trailing newline is part of the mode.
+    mode=$(cat "$(git rev-parse --git-path MERGE_MODE)" 2>/dev/null; echo .)
+    mode=${mode%.}
     if [ "$mode" = "no-ff" ]; then
-        parents=$(git rev-list --no-walk HEAD $heads 2>/dev/null | grep -c .)
+        parents=$(printf '%s\n' "$heads" | xargs -r git rev-list --no-walk HEAD 2>/dev/null | grep -c .)
     else
-        parents=$(git merge-base --independent HEAD $heads 2>/dev/null | grep -c .)
+        parents=$(printf '%s\n' "$heads" | xargs -r git merge-base --independent HEAD 2>/dev/null | grep -c .)
     fi
     [ "$parents" -ge 2 ] && exit 0
 fi

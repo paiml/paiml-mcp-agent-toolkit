@@ -288,7 +288,7 @@ fn load_or_build_index(
         Err(e) => {
             eprintln!("Failed to load index ({}), rebuilding...", e);
             eprintln!("  This may take 1-3 minutes for large repos.");
-            eprintln!("  Hint: run 'pmat index' explicitly if this is slow.");
+            eprintln!("  Hint: 'pmat query --rebuild-index' rebuilds the index in one run.");
             build_and_save_index(project_path, index_path)
         }
     }
