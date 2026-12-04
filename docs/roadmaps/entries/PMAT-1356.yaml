@@ -1,0 +1,19 @@
+- id: PMAT-1356
+  github_issue: 1356
+  item_type: task
+  title: CB-2113 refuses every bot-authored commit, so no dependabot PR can ever merge (5 held today)
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: 2026-09-14T18:07:29Z
+  updated: 2026-12-03T23:01:46.946555086+00:00
+  spec: null
+  acceptance_criteria:
+  - 'CB-2113 requires a Pmat-Ticket trailer on every non-merge commit a PR adds, and a bot cannot add one: dependabot composes its own message and there is no roadmap item to name. Measured on #1347 (traceability, run 34834456634). Five PRs held: #1345 #1346 #1347 #1348 #1353. Exempt commits authored by a GitHub app account, count the exemption, and name the count in every PullRequest verdict; only the ABSENCE of a trailer is excused. Implemented in #1357; this row is carried here because CB-2115''s bijection needs it and #1357 is code-only.'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null
+  release: 3.45.1
