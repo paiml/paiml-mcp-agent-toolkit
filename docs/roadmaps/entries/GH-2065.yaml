@@ -1,0 +1,17 @@
+- id: GH-2065
+  github_issue: 2065
+  item_type: task
+  title: 'pmat loop comply: validate recurring agent loops against a loop.toml contract'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-03T23:01:46.946555086+00:00
+  updated: 2026-12-03T23:01:46.946555086+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.46.0

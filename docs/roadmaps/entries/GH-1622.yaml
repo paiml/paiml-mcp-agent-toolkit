@@ -2,11 +2,11 @@
   github_issue: 1622
   item_type: task
   title: 'fleet-bins: UNVERIFIABLE on paiml/paiml-mcp-agent-toolkit'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-11-09T08:40:58.197676792+00:00
-  updated: 2026-11-09T12:55:08.075066360+00:00
+  updated: 2026-12-03T23:01:46.946555086+00:00
   spec: null
   acceptance_criteria: []
   phases: []
