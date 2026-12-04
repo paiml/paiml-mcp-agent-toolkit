@@ -329,7 +329,7 @@ mod tests {
 
     // Wiring: the raw path itself refuses an unknown value (not only the validator).
     #[test]
-    fn raw_search_rejects_unknown_language_before_searching() {
+    fn raw_search_rejects_unknown_language_by_name() {
         let dir = create_test_project();
         let opts = RawSearchOptions {
             pattern: "TIMEOUT",

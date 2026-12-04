@@ -45,7 +45,7 @@ impl QueryCodeTool {
                     },
                     "language": {
                         "type": "string",
-                        "enum": ["rust", "typescript", "python", "go", "java", "c", "cpp"],
+                        "enum": ["rust", "typescript", "python", "go", "c", "cpp"],
                         "description": "Filter by programming language"
                     },
                     "path_pattern": {

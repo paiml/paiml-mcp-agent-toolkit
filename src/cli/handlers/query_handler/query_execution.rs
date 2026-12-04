@@ -76,6 +76,13 @@ pub async fn handle_query(
     debug_assert!(!query.is_empty() || coverage_gaps || extract_candidates,
         "query string required unless --coverage-gaps or --extract-candidates");
 
+    // #2107: reject an unknown --language before any mode dispatches (coverage-gaps
+    // and extract-candidates never reach the search wiring).
+    if let Some(lang) = &language {
+        crate::services::agent_context::query::raw_search::validate_language_filter(lang)
+            .map_err(anyhow::Error::msg)?;
+    }
+
     let quiet = matches!(format, QueryOutputFormat::Json);
     let mut profile = QueryProfile::new();
 

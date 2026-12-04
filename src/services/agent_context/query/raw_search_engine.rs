@@ -282,11 +282,11 @@ pub fn raw_search(
         .canonicalize()
         .unwrap_or_else(|_| project_path.to_path_buf());
 
-    let (regex, exclude_regex) = build_search_patterns(options)?;
-    let exclude_glob = build_exclude_glob(options);
     if let Some(lang) = options.language_filter {
         validate_language_filter(lang)?;
     }
+    let (regex, exclude_regex) = build_search_patterns(options)?;
+    let exclude_glob = build_exclude_glob(options);
     let lang_extensions = options.language_filter.map(language_to_extensions);
 
     let mut acc = FileMatchAccumulator {
@@ -382,7 +382,7 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
 /// honour. The indexed filter compares exact language names (so aliases such
 /// as `rs` match nothing there), and the raw filter needs a non-empty
 /// extension map (so `lua` and `ptx` match nothing there).
-pub(super) fn validate_language_filter(lang: &str) -> Result<(), String> {
+pub(crate) fn validate_language_filter(lang: &str) -> Result<(), String> {
     const ACCEPTED: [&str; 6] = ["rust", "typescript", "python", "c", "cpp", "go"];
     let lower = lang.to_lowercase();
     if ACCEPTED.contains(&lower.as_str()) {
