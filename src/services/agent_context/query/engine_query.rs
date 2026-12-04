@@ -14,6 +14,9 @@ impl AgentContextIndex {
     #[allow(clippy::cast_possible_truncation)]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn query(&self, query: &str, options: QueryOptions) -> Result<Vec<QueryResult>, String> {
+        if let Some(lang) = &options.language {
+            super::raw_search::validate_language_filter(lang)?;
+        }
         let limit = if options.limit == 0 {
             10
         } else {

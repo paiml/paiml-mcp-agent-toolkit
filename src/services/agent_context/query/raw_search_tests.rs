@@ -303,4 +303,30 @@ mod tests {
         // Different file
         assert!(!is_within_indexed_function("src/lib.rs", 6, &indexed));
     }
+
+    // #2107: an unknown --language value is a usage error, not zero matches.
+    #[test]
+    fn unknown_language_filter_is_rejected_by_name() {
+        let err = validate_language_filter("nosuch").unwrap_err();
+        assert!(err.contains("nosuch"), "error must name the value: {err}");
+    }
+
+    #[test]
+    fn every_supported_language_filter_is_accepted() {
+        for lang in [
+            "rust",
+            "rs",
+            "typescript",
+            "python",
+            "c",
+            "cpp",
+            "go",
+            "lua",
+            "ptx",
+            "Rust",
+            "markdown",
+        ] {
+            assert!(validate_language_filter(lang).is_ok(), "{lang} rejected");
+        }
+    }
 }
