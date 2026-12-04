@@ -380,7 +380,7 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
 /// An unknown value used to return zero matches with exit 0, which looked the
 /// same as "no matches". Accepted: only the canonical names that both paths
 /// honour. The indexed filter compares exact language names (so aliases such
-/// as `rs` match nothing there), and the raw filter needs a non-empty
+/// as `rs` match nothing there; it compares names case-insensitively), and the raw filter needs a non-empty
 /// extension map (so `lua` and `ptx` match nothing there).
 pub(crate) fn validate_language_filter(lang: &str) -> Result<(), String> {
     const ACCEPTED: [&str; 6] = ["rust", "typescript", "python", "c", "cpp", "go"];
