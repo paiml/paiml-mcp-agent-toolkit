@@ -250,6 +250,9 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
     }
 }
 
+/// The command printed when an index fails to load and is rebuilt.
+const REBUILD_HINT: &str = "pmat query <term> --rebuild-index";
+
 fn load_or_build_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -288,7 +291,7 @@ fn load_or_build_index(
         Err(e) => {
             eprintln!("Failed to load index ({}), rebuilding...", e);
             eprintln!("  This may take 1-3 minutes for large repos.");
-            eprintln!("  Hint: run 'pmat index' explicitly if this is slow.");
+            eprintln!("  Hint: run '{REBUILD_HINT}' explicitly if this is slow.");
             build_and_save_index(project_path, index_path)
         }
     }
@@ -430,6 +433,33 @@ fn build_and_save_index(
 mod tests {
     use super::*;
     use crate::services::agent_context::function_index::sqlite_backend;
+
+    /// Regression (#1978): the rebuild hint named `pmat index`, a subcommand
+    /// the CLI does not have (`error: unrecognized subcommand 'index'`). The
+    /// hint must be a command the real parser accepts.
+    #[test]
+    fn test_rebuild_hint_names_a_real_command() {
+        // The full clap tree needs more than the 2 MiB test-thread stack.
+        std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn(|| {
+                use clap::Parser;
+                let argv: Vec<String> = REBUILD_HINT
+                    .replace("<term>", "x")
+                    .split_whitespace()
+                    .map(String::from)
+                    .collect();
+                let parsed = crate::cli::Cli::try_parse_from(&argv);
+                assert!(
+                    parsed.is_ok(),
+                    "rebuild hint {REBUILD_HINT:?} is not a command the CLI accepts: {:?}",
+                    parsed.err().map(|e| e.kind())
+                );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 
     fn write_file(root: &std::path::Path, rel: &str, content: &str) {
         let path = root.join(rel);
