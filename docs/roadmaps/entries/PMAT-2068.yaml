@@ -2,11 +2,11 @@
   github_issue: 2068
   item_type: task
   title: 'fix(work): derive_acceptance drops criteria sections after the first'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-03T20:49:27Z
-  updated: 2026-12-03T20:49:27Z
+  updated: 2026-12-03T23:01:46.946555086+00:00
   spec: null
   acceptance_criteria:
   - a body with two criteria sections yields the criteria of both, in order (test `work_add_reads_every_criteria_section_not_only_the_first`)
