@@ -1,0 +1,19 @@
+- id: PMAT-1990
+  github_issue: 2054
+  item_type: task
+  title: 'raw search walk must be sorted, so a result limit keeps the same files'
+  status: in_progress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-03T18:20:00Z
+  updated: 2026-12-03T18:20:00Z
+  spec: null
+  acceptance_criteria:
+  - 'raw_search_files_with_matches_is_in_path_order: two runs over the same tree return the same file order, sorted by path, so a result limit keeps the same files'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: Minted by pmat-cop for GitHub #2054 (issue closed without a PR while the bug remained). Fix is one WalkBuilder call in src/services/agent_context/query/raw_search_engine.rs.
+  release: backlog
