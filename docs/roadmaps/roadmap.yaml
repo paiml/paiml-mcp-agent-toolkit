@@ -8654,3 +8654,21 @@ roadmap:
   labels:
   - kind:fix
   notes: null
+- id: GH-2094
+  github_issue: 2094
+  item_type: task
+  title: 'Coverage gap: CargoMutantsWrapper parse_version has no unit tests for error paths'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-04T00:00:00Z
+  updated: 2026-12-04T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - 'parse_version error paths have unit tests'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:test
+  notes: null

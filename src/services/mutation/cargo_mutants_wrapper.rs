@@ -216,6 +216,42 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_version_rejects_missing_version_token() {
+        // No second token: the "cargo-mutants X.Y.Z" shape is absent
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants").unwrap_err();
+        assert!(err.to_string().contains("Unexpected version format"));
+        let err = CargoMutantsWrapper::parse_version("").unwrap_err();
+        assert!(err.to_string().contains("Unexpected version format"));
+    }
+
+    #[test]
+    fn test_parse_version_rejects_missing_dot() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants 24").unwrap_err();
+        assert!(err.to_string().contains("Invalid version number"));
+    }
+
+    #[test]
+    fn test_parse_version_rejects_non_numeric_major() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants x.7.1").unwrap_err();
+        assert!(err.to_string().contains("Invalid major version"));
+    }
+
+    #[test]
+    fn test_parse_version_rejects_non_numeric_minor() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants 24.y.1").unwrap_err();
+        assert!(err.to_string().contains("Invalid minor version"));
+    }
+
+    #[test]
+    fn test_parse_version_accepts_two_part_version() {
+        // Patch number is optional for the major.minor pair
+        assert_eq!(
+            CargoMutantsWrapper::parse_version("cargo-mutants 24.7").unwrap(),
+            (24, 7)
+        );
+    }
+
+    #[test]
     fn test_is_installed_returns_bool() {
         let wrapper = CargoMutantsWrapper::new().unwrap();
         // Should return true or false, not panic
