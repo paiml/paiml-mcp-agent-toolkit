@@ -378,25 +378,19 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
 /// Reject a `--language` value that names no language pmat knows (#2107).
 ///
 /// An unknown value used to return zero matches with exit 0, which looked the
-/// same as "no matches". Accepted: every raw-search alias above, plus the
-/// names of the indexed `Language` enum (`lua` and `ptx` have no extension map).
+/// same as "no matches". Accepted: only the canonical names that both paths
+/// honour. The indexed filter compares exact language names (so aliases such
+/// as `rs` match nothing there), and the raw filter needs a non-empty
+/// extension map (so `lua` and `ptx` match nothing there).
 pub(super) fn validate_language_filter(lang: &str) -> Result<(), String> {
-    const INDEXED: [&str; 8] = [
-        "rust",
-        "typescript",
-        "python",
-        "c",
-        "cpp",
-        "go",
-        "lua",
-        "ptx",
-    ];
+    const ACCEPTED: [&str; 6] = ["rust", "typescript", "python", "c", "cpp", "go"];
     let lower = lang.to_lowercase();
-    if INDEXED.contains(&lower.as_str()) || !language_to_extensions(&lower).is_empty() {
+    if ACCEPTED.contains(&lower.as_str()) {
         Ok(())
     } else {
         Err(format!(
-            "unknown language '{lang}' for --language (expected one of: rust, typescript, python, c, cpp, go, lua, ptx, ruby, java, javascript, toml, yaml, json, markdown, shell, makefile)"
+            "unknown language '{lang}' for --language (expected one of: {})",
+            ACCEPTED.join(", ")
         ))
     }
 }

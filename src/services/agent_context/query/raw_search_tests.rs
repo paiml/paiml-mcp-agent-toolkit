@@ -313,20 +313,38 @@ mod tests {
 
     #[test]
     fn every_supported_language_filter_is_accepted() {
-        for lang in [
-            "rust",
-            "rs",
-            "typescript",
-            "python",
-            "c",
-            "cpp",
-            "go",
-            "lua",
-            "ptx",
-            "Rust",
-            "markdown",
-        ] {
+        for lang in ["rust", "typescript", "python", "c", "cpp", "go", "Rust"] {
             assert!(validate_language_filter(lang).is_ok(), "{lang} rejected");
         }
+    }
+
+    // An alias the indexed filter cannot match must be a usage error, not zero matches.
+    #[test]
+    fn aliases_without_an_indexed_match_are_rejected_by_name() {
+        for lang in ["rs", "py", "ts", "lua", "ptx", "markdown"] {
+            let err = validate_language_filter(lang).unwrap_err();
+            assert!(err.contains(lang), "error must name the value: {err}");
+        }
+    }
+
+    // Wiring: the raw path itself refuses an unknown value (not only the validator).
+    #[test]
+    fn raw_search_rejects_unknown_language_before_searching() {
+        let dir = create_test_project();
+        let opts = RawSearchOptions {
+            pattern: "TIMEOUT",
+            literal: true,
+            case_insensitive: false,
+            before_context: 0,
+            after_context: 0,
+            limit: 100,
+            language_filter: Some("nosuch"),
+            exclude_file_pattern: vec![],
+            exclude_pattern: vec![],
+            files_with_matches: false,
+            count_mode: false,
+        };
+        let err = raw_search(dir.path(), &opts).err().expect("unknown language must be an error");
+        assert!(format!("{err:?}").contains("nosuch"));
     }
 }
