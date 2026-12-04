@@ -8665,7 +8665,7 @@ roadmap:
   updated: 2026-12-04T00:00:00Z
   spec: null
   acceptance_criteria:
-  - master CI green: tests_bot and the book-validation gate test pass in sovereign-ci
+  - 'master CI green: tests_bot and the book-validation gate test pass in sovereign-ci'
   phases: []
   subtasks: []
   estimated_effort: null
