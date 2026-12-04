@@ -282,6 +282,9 @@ pub fn raw_search(
         .canonicalize()
         .unwrap_or_else(|_| project_path.to_path_buf());
 
+    if let Some(lang) = options.language_filter {
+        validate_language_filter(lang)?;
+    }
     let (regex, exclude_regex) = build_search_patterns(options)?;
     let exclude_glob = build_exclude_glob(options);
     let lang_extensions = options.language_filter.map(language_to_extensions);
@@ -369,5 +372,25 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
         "shell" | "bash" | "sh" => vec!["sh", "bash"],
         "makefile" | "make" => vec!["mk", "makefile"],
         _ => vec![],
+    }
+}
+
+/// Reject a `--language` value that names no language pmat knows (#2107).
+///
+/// An unknown value used to return zero matches with exit 0, which looked the
+/// same as "no matches". Accepted: only the canonical names that both paths
+/// honour. The indexed filter compares exact language names (so aliases such
+/// as `rs` match nothing there; it compares names case-insensitively), and the raw filter needs a non-empty
+/// extension map (so `lua` and `ptx` match nothing there).
+pub(crate) fn validate_language_filter(lang: &str) -> Result<(), String> {
+    const ACCEPTED: [&str; 6] = ["rust", "typescript", "python", "c", "cpp", "go"];
+    let lower = lang.to_lowercase();
+    if ACCEPTED.contains(&lower.as_str()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "unknown language '{lang}' for --language (expected one of: {})",
+            ACCEPTED.join(", ")
+        ))
     }
 }

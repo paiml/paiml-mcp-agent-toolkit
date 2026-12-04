@@ -45,7 +45,7 @@ impl QueryCodeTool {
                     },
                     "language": {
                         "type": "string",
-                        "enum": ["rust", "typescript", "python", "go", "java", "c", "cpp"],
+                        "enum": ["rust", "typescript", "python", "go", "c", "cpp"],
                         "description": "Filter by programming language"
                     },
                     "path_pattern": {
@@ -105,6 +105,11 @@ impl McpTool for QueryCodeTool {
         // `limit`: the caller asked for a FILTER and got unfiltered results.
         let max_complexity = bounded_integer(&params, "max_complexity", 1, 100)?.map(|n| n as u32);
         let language = string(&params, "language")?.map(std::string::ToString::to_string);
+        // #2107: an unknown language is a caller mistake (invalid params), not an internal error.
+        if let Some(lang) = &language {
+            crate::services::agent_context::query::raw_search::validate_language_filter(lang)
+                .map_err(ToolError::invalid)?;
+        }
         let path_pattern = string(&params, "path_pattern")?.map(std::string::ToString::to_string);
         let include_source = boolean(&params, "include_source")?.unwrap_or(false);
         let rebuild_index = boolean(&params, "rebuild_index")?.unwrap_or(false);

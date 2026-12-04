@@ -103,6 +103,10 @@ impl McpTool for SemanticSearchTool {
         };
 
         let language_filter = params["language"].as_str().map(|s| s.to_string());
+        // #2107: an unknown language is a usage error, not zero hits.
+        if let Some(lang) = &language_filter {
+            crate::services::agent_context::query::raw_search::validate_language_filter(lang)?;
+        }
         let limit = params["limit"].as_u64().unwrap_or(10) as usize;
 
         if limit > 100 {
