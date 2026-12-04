@@ -50,6 +50,11 @@ jobs:
       # building an index over the whole repository, 160s each, and are now 0.01s —
       # 320 seconds off this job AND off `ci / coverage`, which runs them serially.
       use_nextest: false
+      # The sovereign-ci image ships neither gpg (only gpgv) nor make. Tests that sign
+      # throwaway commits (services::commit_traceability::tests_bot, CB-2113) spawn gpg,
+      # and the book-validation gate tests spawn make; without them the spawn fails
+      # NotFound, so every master run since 97155dd08 was red. Install what the tests need.
+      extra_pkgs: gnupg make
       # PMAT-1317 — the coverage gate stops being theater.
       #
       # `Enforce coverage floor` is skipped entirely unless coverage_min is set, so
