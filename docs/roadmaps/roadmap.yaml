@@ -8654,3 +8654,21 @@ roadmap:
   labels:
   - kind:fix
   notes: null
+- id: GH-1989
+  github_issue: 1989
+  item_type: task
+  title: 'fix(ci): install gnupg and make in the CI container so gpg/make-spawning tests run'
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: 2026-12-04T00:00:00Z
+  updated: 2026-12-04T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - 'master CI green: tests_bot and the book-validation gate test pass in sovereign-ci'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null
