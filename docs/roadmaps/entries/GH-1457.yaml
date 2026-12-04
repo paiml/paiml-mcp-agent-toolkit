@@ -1,0 +1,17 @@
+- id: GH-1457
+  github_issue: 1457
+  item_type: task
+  title: 'Epic: pmat release train'
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: 2026-09-27T22:53:52.746563334+00:00
+  updated: 2026-12-04T09:04:39.904111244+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.45.1

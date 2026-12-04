@@ -6,7 +6,7 @@
   priority: high
   assigned_to: null
   created: 2026-11-29T11:50:00+00:00
-  updated: 2026-11-29T11:50:00+00:00
+  updated: 2026-12-04T09:04:39.904111244+00:00
   spec: null
   acceptance_criteria:
   - '[ ] the test passes on master without weakening its assertion or adding #[ignore]'
@@ -21,4 +21,4 @@
   - P0
   - andon-fix
   notes: 'Filed for main 9409bfeb6 red. Part of #1642.'
-  release: null
+  release: 3.48.0

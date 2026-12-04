@@ -2,11 +2,11 @@
   github_issue: 1757
   item_type: task
   title: 'README.md: deterministic pv-readme SHACL gate (PV-README rollout)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-11-13T12:58:19Z
-  updated: 2026-11-13T12:58:19Z
+  updated: 2026-12-04T09:04:39.904111244+00:00
   spec: null
   acceptance_criteria: []
   phases: []
