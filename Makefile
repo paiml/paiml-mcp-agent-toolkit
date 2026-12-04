@@ -2847,4 +2847,4 @@ release-sweep:
 		&& echo "   judgment workflow lint: OK (run under ultracode to fan out over anomalies)"
 
 ci-runner-split: ## ORDER 146: PR checks on tier2, clean-room kept for release (no python)
-	@bash scripts/ci-runner-split.sh .
+	@bash scripts/ci-runner-split.selftest.sh && bash scripts/ci-runner-split.sh .

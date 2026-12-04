@@ -1,0 +1,9 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  create-release:
+    runs-on: [self-hosted, clean-room]
+    steps:
+      - run: echo create

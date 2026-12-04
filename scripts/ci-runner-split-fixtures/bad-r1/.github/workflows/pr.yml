@@ -1,0 +1,9 @@
+name: PR
+on:
+  pull_request:
+    types: [opened, synchronize]
+jobs:
+  checks:
+    runs-on: [self-hosted, clean-room]
+    steps:
+      - run: echo still-on-clean-room

@@ -31,6 +31,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash scripts/pr-body-closing-lint.sh --self-test && bash scripts/pr-body-closing-lint.sh --pr "$PR_NUMBER"
 
+  # ORDER 146: the runner split (PR checks on tier2, clean-room kept for release) is
+  # checked by the make target, which runs its fixture selftest first.
+  ci-runner-split:
+    name: PR checks stay off clean-room, release keeps it
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            Makefile
+            scripts/ci-runner-split.sh
+            scripts/ci-runner-split.selftest.sh
+            scripts/ci-runner-split-fixtures
+            .github/workflows
+          sparse-checkout-cone-mode: false
+      - name: runner split selftest, then the tree check
+        run: make ci-runner-split
+
   pr-title:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR Title Check

@@ -1,0 +1,13 @@
+name: PR
+on:
+  pull_request:
+    types: [opened, synchronize]
+jobs:
+  checks:
+    runs-on: [self-hosted, tier2]
+    steps:
+      - run: echo ok
+  ci:
+    uses: paiml/.github/.github/workflows/sovereign-ci.yml@0000000000000000000000000000000000000000
+    with:
+      runs_on: '["self-hosted","tier2"]'

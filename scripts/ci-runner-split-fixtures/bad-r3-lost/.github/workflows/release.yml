@@ -1,0 +1,13 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  create-release:
+    runs-on: [self-hosted, tier2]
+    steps:
+      - run: echo create
+  verify:
+    runs-on: [self-hosted, clean-room]
+    steps:
+      - run: echo verify

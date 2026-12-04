@@ -1,0 +1,7 @@
+name: PR
+on:
+  pull_request:
+    types: [opened, synchronize]
+jobs:
+  ci:
+    uses: paiml/.github/.github/workflows/sovereign-ci.yml@0000000000000000000000000000000000000000
