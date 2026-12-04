@@ -284,6 +284,9 @@ pub fn raw_search(
 
     let (regex, exclude_regex) = build_search_patterns(options)?;
     let exclude_glob = build_exclude_glob(options);
+    if let Some(lang) = options.language_filter {
+        validate_language_filter(lang)?;
+    }
     let lang_extensions = options.language_filter.map(language_to_extensions);
 
     let mut acc = FileMatchAccumulator {
@@ -369,5 +372,31 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
         "shell" | "bash" | "sh" => vec!["sh", "bash"],
         "makefile" | "make" => vec!["mk", "makefile"],
         _ => vec![],
+    }
+}
+
+/// Reject a `--language` value that names no language pmat knows (#2107).
+///
+/// An unknown value used to return zero matches with exit 0, which looked the
+/// same as "no matches". Accepted: every raw-search alias above, plus the
+/// names of the indexed `Language` enum (`lua` and `ptx` have no extension map).
+pub(super) fn validate_language_filter(lang: &str) -> Result<(), String> {
+    const INDEXED: [&str; 8] = [
+        "rust",
+        "typescript",
+        "python",
+        "c",
+        "cpp",
+        "go",
+        "lua",
+        "ptx",
+    ];
+    let lower = lang.to_lowercase();
+    if INDEXED.contains(&lower.as_str()) || !language_to_extensions(&lower).is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "unknown language '{lang}' for --language (expected one of: rust, typescript, python, c, cpp, go, lua, ptx, ruby, java, javascript, toml, yaml, json, markdown, shell, makefile)"
+        ))
     }
 }
