@@ -8654,18 +8654,36 @@ roadmap:
   labels:
   - kind:fix
   notes: null
-- id: GH-1989
-  github_issue: null
+- id: GH-2094
+  github_issue: 2094
   item_type: task
-  title: 'fix(ci): install gnupg and make in the CI container so gpg/make-spawning tests run'
-  status: inprogress
+  title: 'Coverage gap: CargoMutantsWrapper parse_version has no unit tests for error paths'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-04T00:00:00Z
+  updated: 2026-12-04T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - 'parse_version error paths have unit tests'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:test
+  notes: null
+- id: GH-2095
+  github_issue: 2095
+  item_type: task
+  title: 'MASTER: pmat-cop supply queue (sourced 2026-12-04)'
+  status: planned
   priority: high
   assigned_to: null
   created: 2026-12-04T00:00:00Z
   updated: 2026-12-04T00:00:00Z
   spec: null
   acceptance_criteria:
-  - 'master CI green: tests_bot and the book-validation gate test pass in sovereign-ci'
+  - 'master CI green and supply queue triaged'
   phases: []
   subtasks: []
   estimated_effort: null
