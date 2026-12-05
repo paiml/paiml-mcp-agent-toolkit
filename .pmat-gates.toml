@@ -119,7 +119,11 @@ exclude = [
 # behaviour-preserving extractions and 0 fell below it, and CB-200 itself,
 # built from the branch, measured 1680. The `tdg-ratchet` job in ci.yml now
 # re-measures this on every pull request.
-baseline = 1676
+#
+# 2026-12-05, LOWERED 1676 -> 1666 (pmat-cop, banking the beaten baseline after
+# the ruchy removal in this PR). CI measured 1666 on the branch head; slack of
+# 10 is headroom a regression hides in.
+baseline = 1666
 
 [entropy]
 # Entropy analysis configuration (#227)
