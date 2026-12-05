@@ -102,11 +102,7 @@ impl McpTool for SemanticSearchTool {
             _ => return Err(format!("Invalid mode: {mode_str}")),
         };
 
-        let language_filter = params["language"].as_str().map(|s| s.to_string());
-        // #2107: an unknown language is a usage error, not zero hits.
-        if let Some(lang) = &language_filter {
-            crate::services::agent_context::query::raw_search::validate_language_filter(lang)?;
-        }
+        let language_filter = normalize_language_filter(params["language"].as_str())?;
         let limit = params["limit"].as_u64().unwrap_or(10) as usize;
 
         if limit > 100 {
@@ -395,9 +391,32 @@ impl McpTool for AnalyzeTopicsTool {
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
+/// Validate a `language` filter and return it in the lowercase form the semantic
+/// index stores. The validator is case-insensitive, so the lowercasing must happen
+/// here or `--language Rust` matches nothing and still succeeds.
+fn normalize_language_filter(raw: Option<&str>) -> Result<Option<String>, String> {
+    let Some(lang) = raw else {
+        return Ok(None);
+    };
+    crate::services::agent_context::query::raw_search::validate_language_filter(lang)?;
+    Ok(Some(lang.to_ascii_lowercase()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_filter_is_lowercased_before_matching() {
+        // The semantic index stores lowercase language names, so `--language Rust`
+        // must become `rust` or it matches nothing and succeeds with zero hits.
+        assert_eq!(
+            normalize_language_filter(Some("Rust")).unwrap(),
+            Some("rust".to_string())
+        );
+        assert_eq!(normalize_language_filter(None).unwrap(), None);
+        assert!(normalize_language_filter(Some("cobol")).is_err());
+    }
 
     #[test]
     fn test_semantic_search_schema_structure() {
