@@ -242,4 +242,48 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn parse_version_accepts_a_version_without_patch() {
+        assert_eq!(
+            CargoMutantsWrapper::parse_version("cargo-mutants 24.7").unwrap(),
+            (24, 7)
+        );
+    }
+
+    #[test]
+    fn parse_version_rejects_an_empty_string() {
+        let err = CargoMutantsWrapper::parse_version("").unwrap_err();
+        assert!(
+            err.to_string().contains("Unexpected version format"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parse_version_rejects_a_missing_version_token() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants").unwrap_err();
+        assert!(
+            err.to_string().contains("Unexpected version format"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parse_version_rejects_a_version_without_minor() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants 24").unwrap_err();
+        assert!(err.to_string().contains("Invalid version number"), "{err}");
+    }
+
+    #[test]
+    fn parse_version_rejects_a_non_numeric_major() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants x.7.1").unwrap_err();
+        assert!(err.to_string().contains("Invalid major version"), "{err}");
+    }
+
+    #[test]
+    fn parse_version_rejects_a_non_numeric_minor() {
+        let err = CargoMutantsWrapper::parse_version("cargo-mutants 24.y.1").unwrap_err();
+        assert!(err.to_string().contains("Invalid minor version"), "{err}");
+    }
 }
