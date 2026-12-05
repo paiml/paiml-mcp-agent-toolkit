@@ -4,7 +4,7 @@
 # (<lref> <lsha> <rref> <rsha>). Exit 0 ok / nothing to check, 1 advisory
 # failure, 2 not measured (cargo-deny missing): not measured blocks the push.
 # PMAT_DENY_CMD overrides the command (used by the self-test).
-set -u
+set -euo pipefail
 zero=0000000000000000000000000000000000000000
 cmd="${PMAT_DENY_CMD:-cargo deny check advisories}"
 touched=0
@@ -17,12 +17,16 @@ while read -r _lref lsha _rref rsha; do
   else
     base="$rsha"
   fi
-  if git diff --name-only "$base" "$lsha" 2>/dev/null | grep -qE '^(Cargo\.lock|deny\.toml)$'; then
+  if ! changed=$(git diff --name-only "$base" "$lsha" 2>/dev/null); then
+    echo "pre-push-advisory-check: git diff $base..$lsha failed (not measured, push blocked)"
+    exit 2
+  fi
+  if printf '%s\n' "$changed" | grep -qE '^(Cargo\.lock|deny\.toml)$'; then
     touched=1
   fi
 done
 [ "$touched" = 1 ] || { echo "pre-push-advisory-check: Cargo.lock/deny.toml untouched, skip"; exit 0; }
-set -- $cmd
-command -v "$1" >/dev/null 2>&1 || { echo "pre-push-advisory-check: '$1' not installed (not measured, push blocked)"; exit 2; }
+read -r -a cmd_argv <<< "$cmd"
+command -v "${cmd_argv[0]}" >/dev/null 2>&1 || { echo "pre-push-advisory-check: '${cmd_argv[0]}' not installed (not measured, push blocked)"; exit 2; }
 echo "pre-push-advisory-check: Cargo.lock/deny.toml changed -> $cmd"
-$cmd || { echo "pre-push-advisory-check: ADVISORY FAILURE, push refused"; exit 1; }
+"${cmd_argv[@]}" || { echo "pre-push-advisory-check: ADVISORY FAILURE, push refused"; exit 1; }
