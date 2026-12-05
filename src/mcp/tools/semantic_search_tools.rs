@@ -102,7 +102,10 @@ impl McpTool for SemanticSearchTool {
             _ => return Err(format!("Invalid mode: {mode_str}")),
         };
 
-        let language_filter = params["language"].as_str().map(|s| s.to_string());
+        let language_filter =
+            crate::services::agent_context::query::raw_search::normalize_language_filter(
+                params["language"].as_str(),
+            )?;
         let limit = params["limit"].as_u64().unwrap_or(10) as usize;
 
         if limit > 100 {
@@ -394,6 +397,19 @@ impl McpTool for AnalyzeTopicsTool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::agent_context::query::raw_search::normalize_language_filter;
+
+    #[test]
+    fn language_filter_is_lowercased_before_matching() {
+        // The semantic index stores lowercase language names, so `--language Rust`
+        // must become `rust` or it matches nothing and succeeds with zero hits.
+        assert_eq!(
+            normalize_language_filter(Some("Rust")).unwrap(),
+            Some("rust".to_string())
+        );
+        assert_eq!(normalize_language_filter(None).unwrap(), None);
+        assert!(normalize_language_filter(Some("cobol")).is_err());
+    }
 
     #[test]
     fn test_semantic_search_schema_structure() {

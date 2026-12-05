@@ -452,3 +452,33 @@ fn test_query_min_grade_rejects_modifier_grades_below_threshold() {
         );
     }
 }
+
+#[test]
+fn test_query_rejects_unknown_language_by_name() {
+    // #2107: the indexed path must refuse an unknown --language, not return zero hits.
+    let index = build_test_index();
+    let err = index
+        .query(
+            "error handling",
+            QueryOptions {
+                language: Some("nosuch".to_string()),
+                ..Default::default()
+            },
+        )
+        .expect_err("unknown language must be an error");
+    assert!(err.contains("nosuch"), "error must name the value: {err}");
+}
+
+#[test]
+fn test_query_accepts_known_language_case_insensitively() {
+    // #2107: a canonical name in any case stays valid on the indexed path.
+    let index = build_test_index();
+    let result = index.query(
+        "error handling",
+        QueryOptions {
+            language: Some("Rust".to_string()),
+            ..Default::default()
+        },
+    );
+    assert!(result.is_ok(), "known language must be accepted: {result:?}");
+}
