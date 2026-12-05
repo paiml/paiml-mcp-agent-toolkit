@@ -1,12 +1,12 @@
 - id: GH-2109
   github_issue: 2109
   item_type: task
-  title: "EPIC: CRUX CertiRocq - pmat cannot see proofs: Lean is not in the query index and no MCP tool reports proof status"
+  title: 'EPIC: CRUX CertiRocq - pmat cannot see proofs: Lean is not in the query index and no MCP tool reports proof status'
   status: planned
   priority: medium
   assigned_to: null
   created: 2026-12-04T11:56:12Z
-  updated: 2026-12-04T11:56:12Z
+  updated: 2026-12-05T22:53:04.099645564+00:00
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: null
+  release: 3.48.0
