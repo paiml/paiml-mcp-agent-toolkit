@@ -3,6 +3,10 @@
 /// Scans the 5 lines BEFORE `start_line` in the full file content for
 /// `#[provable_contracts_macros::contract("yaml", equation = "eq")]`.
 /// O(1) per function — no file I/O, just line indexing of already-loaded content.
+///
+/// The level is always `None` here: a text match cannot read the ladder level
+/// from the contract, so stamping one (it used to be a hardcoded "L2") was wrong
+/// for every L1/L3/L4 binding. Refs #2108.
 fn extract_contract_metadata_from_context(
     full_content: &str,
     start_line: usize,
@@ -23,11 +27,11 @@ fn extract_contract_metadata_from_context(
                     let after_q1 = &after_eq[q1 + 1..];
                     if let Some(q2) = after_q1.find('"') {
                         let equation = after_q1[..q2].to_string();
-                        return (Some("L2".to_string()), Some(equation));
+                        return (None, Some(equation));
                     }
                 }
             }
-            return (Some("L2".to_string()), None);
+            return (None, None);
         }
     }
     (None, None)
@@ -1154,11 +1158,12 @@ mod quality_metrics_tests {
     // ── extract_contract_metadata_from_context ──────────────────────────────
 
     #[test]
-    fn test_extract_contract_metadata_finds_l2_with_equation() {
+    fn test_extract_contract_metadata_finds_equation_without_level() {
         let src = "use foo;\n#[provable_contracts_macros::contract(\"yaml\", equation = \"my_eq\")]\npub fn target() {}";
         // start_line = 3 (the `pub fn` line)
         let (level, eq) = extract_contract_metadata_from_context(src, 3);
-        assert_eq!(level, Some("L2".to_string()));
+        // Refs #2108: a text match cannot know the ladder level, so none is stamped.
+        assert!(level.is_none(), "level must not be hardcoded, got {level:?}");
         assert_eq!(eq, Some("my_eq".to_string()));
     }
 
