@@ -394,3 +394,14 @@ pub(crate) fn validate_language_filter(lang: &str) -> Result<(), String> {
         ))
     }
 }
+
+/// Validate a `language` filter and return it in the lowercase form the semantic
+/// index stores. The validator is case-insensitive, so the lowercasing must happen
+/// here or `--language Rust` matches nothing and still succeeds.
+pub(crate) fn normalize_language_filter(raw: Option<&str>) -> Result<Option<String>, String> {
+    let Some(lang) = raw else {
+        return Ok(None);
+    };
+    validate_language_filter(lang)?;
+    Ok(Some(lang.to_ascii_lowercase()))
+}

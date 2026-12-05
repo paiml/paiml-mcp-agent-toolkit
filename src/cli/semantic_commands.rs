@@ -180,6 +180,10 @@ impl SemanticCli {
         limit: usize,
         language: Option<String>,
     ) -> Result<SemanticSearchOutput, String> {
+        let language =
+            crate::services::agent_context::query::raw_search::normalize_language_filter(
+                language.as_deref(),
+            )?;
         if query.trim().is_empty() {
             return Err("Query cannot be empty".to_string());
         }
@@ -433,6 +437,19 @@ mod tests {
             assert!(result.contains("pmat embed sync"), "mode {mode}: {result}");
             assert!(!result.contains("Found"), "mode {mode}: {result}");
         }
+    }
+
+    #[tokio::test]
+    async fn semantic_search_rejects_unknown_language() {
+        // #2107: an unknown language is a usage error on the CLI path too, not zero hits.
+        let (cli, _dir) = setup_cli().await;
+        let Err(err) = cli
+            .semantic_search_results("query", "keyword", 10, Some("cobol".to_string()))
+            .await
+        else {
+            panic!("an unknown language must be rejected");
+        };
+        assert!(err.contains("unknown language 'cobol'"), "{err}");
     }
 
     // Render/count consistency tests (ghost-results fix)
