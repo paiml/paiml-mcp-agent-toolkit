@@ -81,7 +81,7 @@ SELF_TEST=0
 VICTIM=docs/execution/roadmap.md
 if [ ! -f "$VICTIM" ]; then
   fail_arm 1 "$VICTIM is missing — the falsifier has nothing to plant on"
-elif printf '%s\n' "$BEFORE" | grep -q "$VICTIM"; then
+elif grep -q "$VICTIM" <<< "$BEFORE"; then
   echo "tests-dont-write-control: arm 1 SKIPPED — $VICTIM already has local changes, so planting one cannot change its porcelain line. Commit or revert it and re-run."
   FAIL=1
 else
