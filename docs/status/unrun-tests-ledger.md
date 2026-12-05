@@ -14,9 +14,9 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-24775 of 27906 lib tests are executed; 3131 are compiled by no leg.
+24726 of 27851 lib tests are executed; 3125 are compiled by no leg.
 
-## `<unsatisfiable>` — 2098 test(s)
+## `<unsatisfiable>` — 2092 test(s)
 
 NOT a clean bill of health — the strongest finding in this ledger, and it grew from 18 to 2199 without a single test changing. #1023 moved the `broken-tests` quarantine from a Cargo FEATURE to the cfg flag `pmat_broken_tests`, and that reclassified 2181 tests out of five `broken-tests,*` buckets into this one. The old buckets read as 'enable this feature and they run', which was never true — the bodies do not compile. `<unsatisfiable>` says what is actually the case. Of the original 18: 14 are `#[cfg(all(feature = "F", not(feature = "F")))]` — a `test_..._without_feature` body written to cover the feature-OFF branch, placed inside a module already gated ON that feature — and 4 are `#[cfg(any())]`, which is `false` by definition. No `--features` invocation can compile any of these; only moving the bodies out of the gated module can. The 2181 quarantined ones need their tests repaired or deleted, which is #1023's remaining work.
 
@@ -1509,12 +1509,6 @@ crate::services::defect_report_service::tests::integration_tests::tests::test_ma
 crate::services::defect_report_service::tests::integration_tests::tests::test_text_formatting
 crate::services::defect_report_service::tests::tests::test_report_format_filename
 crate::services::defect_report_service::tests::tests::test_summary_computation
-crate::services::languages::ruchy::tests::ruchy_unit_tests::test_analyzer_infer_binary_type_arithmetic
-crate::services::languages::ruchy::tests::ruchy_unit_tests::test_analyzer_infer_binary_type_comparison
-crate::services::languages::ruchy::tests::ruchy_unit_tests::test_analyzer_infer_binary_type_logical
-crate::services::languages::ruchy::tests::ruchy_unit_tests::test_analyzer_infer_binary_type_string_concat
-crate::services::languages::ruchy::tests::ruchy_unit_tests::test_analyzer_infer_literal_type
-crate::services::languages::ruchy::tests::ruchy_unit_tests::test_lexer_new
 crate::services::mutation::state::tests::test_mutation_state_add_result
 crate::services::mutation::state::tests::test_mutation_state_creation
 crate::services::mutation::state::tests::test_mutation_state_save_load
