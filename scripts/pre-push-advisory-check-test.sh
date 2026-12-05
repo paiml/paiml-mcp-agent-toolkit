@@ -13,4 +13,6 @@ run() { printf 'r %s r %s\n' "$2" "$1" | PMAT_DENY_CMD="$3" "$chk" >/dev/null; e
 [ "$(run "$base" "$lock" false)" = 1 ] || { echo "FAIL planted advisory failure must refuse"; exit 1; }
 [ "$(run "$base" "$lock" true)" = 0 ] || { echo "FAIL clean deny must pass"; exit 1; }
 [ "$(run "$base" "$lock" nosuch-tool-xyz)" = 2 ] || { echo "FAIL missing tool must be 2"; exit 1; }
-echo "PASS pre-push-advisory-check (4 cases; planted failure refused)"
+bad_sha="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+[ "$(run "$bad_sha" "$lock" false)" = 2 ] || { echo "FAIL unresolvable remote sha must be 2 (not measured)"; exit 1; }
+echo "PASS pre-push-advisory-check (5 cases; planted failure and unmeasurable diff refused)"
