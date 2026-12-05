@@ -2,7 +2,7 @@
   github_issue: 2107
   item_type: bug
   title: "pmat query: an unknown --language value returns zero results and exit 0"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-04T11:56:01Z
