@@ -21,7 +21,8 @@ while read -r _lref lsha _rref rsha; do
     echo "pre-push-advisory-check: git diff $base..$lsha failed (not measured, push blocked)"
     exit 2
   fi
-  if printf '%s\n' "$changed" | grep -qE '^(Cargo\.lock|deny\.toml)$'; then
+  # here-string, not a pipe: under pipefail, grep -q exiting early SIGPIPEs printf and reads as "untouched".
+  if grep -qE '^(Cargo\.lock|deny\.toml)$' <<< "$changed"; then
     touched=1
   fi
 done
