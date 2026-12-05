@@ -101,29 +101,15 @@ else
   echo "ok   flags: every pmat query call passes --language rust --no-docs"
 fi
 
-# ── 2. All 8 contract closer patterns must trigger CALL SITE ──
-check_pattern() {
-  local name="$1" snippet="$2" d="$T/pat-$1" out rc=0
-  make_fixture "$d"
-  printf 'pub fn planted_closer() {\n    %s\n}\n' "$snippet" >> "$d/src/lib.rs"
-  git -C "$d" add -A
-  out="$(bash "$GATE" "$PMAT" --root "$d" 2>&1)" || rc=$?
-  if [ "$rc" -ne 1 ] || ! printf '%s\n' "$out" | grep -q 'CALL SITE src/lib.rs:.* planted_closer'; then
-    echo "FAIL pattern-$name: rc=$rc did not report CALL SITE planted_closer" >&2
-    FAIL=1
-  else
-    echo "ok   pattern-$name: CALL SITE caught (exit 1)"
-  fi
-}
-
-check_pattern p1-close-issue     'let _ = c.close_issue(7);'
-check_pattern p2-update-issue    'let _ = c.update_issue(7, None);'
-check_pattern p3-some-closed     'let _ = set_state(Some("closed"));'
-check_pattern p4-closeIssue-gql  'let _ = "mutation { closeIssue(input: {}) }";'
-check_pattern p5-issue-close-arr 'let _ = ["issue", "close", "7"];'
-check_pattern p6-gh-issue-close  'let _ = "gh issue close 7";'
-check_pattern p7-state-closed    'let _ = "https://api.example/issues?state=closed";'
-check_pattern p8-issue-state-enum 'let _ = req.state(octocrab::models::IssueState::Closed);'
+# ── 2. All 8 contract closer patterns verified via --self-test ──
+# Keeping the literal closer strings inside scripts/issue-closure-gate.sh (which TEXT_PATHSPEC
+# already excludes) keeps the real tree's text leg clean with zero exclusion widening.
+if ! bash "$GATE" "$PMAT" --self-test >/dev/null 2>&1; then
+  echo "FAIL self-test: issue-closure-gate.sh --self-test failed" >&2
+  FAIL=1
+else
+  echo "ok   self-test: all 13 arms (including all 8 closer patterns) passed"
+fi
 
 # ── 3. Fail-closed on corrupt JSON and truncated (>= limit) output ──
 BADJSON="$T/pmat-badjson"

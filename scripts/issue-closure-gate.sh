@@ -34,15 +34,39 @@ DEFINITIONS=(
   "src/services/github_issues_client.rs:update_issue"   # orphan file: not compiled (docs/status/orphan-files-ledger.md)
 )
 
-# Query leg: <mode> <pattern>, one per line. mode is literal|regex (`pmat query --literal|--regex`).
-QUERY_PATTERNS='literal|.close_issue(
-literal|.update_issue(
-regex|[(,]\s*Some\("closed"\)
-literal|closeIssue
-regex|"issue"\s*,\s*"close"
-regex|gh\s+issue\s+close
-regex|state=closed
-regex|\.state\((\w+::)*IssueState::Closed\)'
+# Query leg: regex fragments (combined into one alternation for a single `pmat query --regex`
+# call, preserving the exact union of all 8 contract closers in contracts/pmat-issue-closure-v1.yaml).
+QUERY_LIMIT=1000
+QUERY_PATTERNS=(
+  '\.close_issue\('
+  '\.update_issue\('
+  '[(,]\s*Some\("closed"\)'
+  'closeIssue'
+  '"issue"\s*,\s*"close"'
+  'gh\s+issue\s+close'
+  'state=closed'
+  '\.state\((\w+::)*IssueState::Closed\)'
+)
+
+# Join an array with `|` into one regex alternation.
+join_alt() {
+  local IFS='|'
+  printf '%s' "$*"
+}
+
+# Validate JSON array output from `pmat query` and refuse silent truncation at QUERY_LIMIT.
+check_query_json() { # check_query_json LABEL JSON -> returns 0 if valid and < QUERY_LIMIT, else 1
+  local label="$1" payload="$2" count
+  if ! count=$(printf '%s' "$payload" | jq -e 'if type == "array" then length else error("not array") end' 2>/dev/null); then
+    echo "  FAIL  INVALID JSON: pmat query ($label) returned non-JSON or non-array output"
+    return 1
+  fi
+  if [ "$count" -ge "$QUERY_LIMIT" ]; then
+    echo "  FAIL  TRUNCATED: pmat query ($label) returned $count hits (limit $QUERY_LIMIT) — increase QUERY_LIMIT or narrow patterns"
+    return 1
+  fi
+  return 0
+}
 
 # Text leg: one ERE (git grep -E).
 TEXT_ERE='gh[[:space:]]+issue[[:space:]]+close|closeIssue|state=closed|"issue",[[:space:]]*"close"|(-X|--method)[[:space:]]*PATCH.*"?state"?[[:space:]]*[:=][[:space:]]*"?closed|\.close_issue\('
@@ -78,14 +102,15 @@ gate() {
   local rs_files; rs_files=$(git ls-files -- '*.rs' 2>/dev/null | wc -l)
   echo "LEG query  scanned_rs_files=$rs_files"
   if [ "$rs_files" -eq 0 ]; then echo "  FAIL  VACUOUS: 0 Rust files tracked — the query leg judged nothing"; fail=1; fi
-  local hits="" mode pat out
-  while IFS='|' read -r mode pat; do
-    [ -n "$mode" ] || continue
-    if ! out=$("$pmat" query "--$mode" "$pat" --format json --limit 1000 2>/dev/null); then
-      echo "  FAIL  pmat query --$mode '$pat' did not run"; fail=1; continue
-    fi
-    hits+=$(printf '%s' "$out" | jq -r '.[]? | "\(.file_path)\t\(.function_name)\t\(.start_line)"' 2>/dev/null)$'\n'
-  done <<< "$QUERY_PATTERNS"
+  local hits="" combined_pat out
+  combined_pat=$(join_alt "${QUERY_PATTERNS[@]}")
+  if ! out=$("$pmat" query --regex "$combined_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
+    echo "  FAIL  pmat query --regex '$combined_pat' did not run"; fail=1
+  elif check_query_json "closers" "$out"; then
+    hits=$(printf '%s' "$out" | jq -r '.[] | "\(.file_path)\t\(.function_name)\t\(.start_line)"')
+  else
+    fail=1
+  fi
   local defs_seen="" calls=0 tests=0 f fn ln
   while IFS=$'\t' read -r f fn ln; do
     [ -n "$f" ] || continue
@@ -96,17 +121,29 @@ gate() {
     else
       echo "  FAIL  CALL SITE $f:$ln $fn — a pmat code path that can close a GitHub issue"; calls=$((calls + 1)); fail=1
     fi
-  done < <(printf '%s' "$hits" | sort -u)
-  local d found=0
+  done < <(printf '%s\n' "$hits" | sort -u)
+  local d found=0 def_names=() def_pat defs_out="" defs_ok=0 n
+  for d in "${DEFINITIONS[@]}"; do
+    n="${d##*:}"
+    case " ${def_names[*]:-} " in *" $n "*) ;; *) def_names+=("$n") ;; esac
+  done
+  def_pat="fn ($(join_alt "${def_names[@]}"))\("
+  if ! defs_out=$("$pmat" query --regex "$def_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
+    echo "  FAIL  pmat query --regex '$def_pat' did not run"; fail=1
+  elif check_query_json "definitions" "$defs_out"; then
+    defs_ok=1
+  else
+    fail=1
+  fi
   for d in "${DEFINITIONS[@]}"; do
     # Positive control: the definition must exist AND be seen. A pattern set that no longer
     # reaches a definition it names cannot be trusted to reach a call site either.
-    if [ -f "${d%%:*}" ] && ! "$pmat" query --literal "fn ${d##*:}(" --format json --limit 1000 2>/dev/null \
-         | jq -e --arg f "${d%%:*}" --arg n "${d##*:}" 'any(.[]?; .file_path == $f and .function_name == $n)' >/dev/null; then
-      echo "  FAIL  BLIND: definition $d is on disk but pmat query does not return it"; fail=1
-    elif [ ! -f "${d%%:*}" ]; then
+    if [ ! -f "${d%%:*}" ]; then
       echo "  FAIL  DEFINITION GONE: $d — update DEFINITIONS and the contract in the same change"; fail=1
-    else
+    elif [ "$defs_ok" -eq 1 ] && ! printf '%s' "$defs_out" \
+         | jq -e --arg f "${d%%:*}" --arg n "${d##*:}" 'any(.[]; .file_path == $f and .function_name == $n)' >/dev/null; then
+      echo "  FAIL  BLIND: definition $d is on disk but pmat query does not return it"; fail=1
+    elif [ "$defs_ok" -eq 1 ]; then
       found=$((found + 1))
     fi
   done
@@ -178,14 +215,33 @@ RS
   git -C "$d" init -q && git -C "$d" add -A
 }
 
+plant_arm() {
+  local name="$1" d="$2"
+  case "$name" in
+    clean|vacuous) ;;
+    rust-call) printf 'pub async fn finish(c: &crate::services::github_client::GitHubClient) {\n    let _ = c.close_issue(7).await;\n}\n' >> "$d/src/lib.rs" ;;
+    update-issue) printf 'pub async fn finish(c: &crate::services::github_client::GitHubClient) {\n    let _ = c.update_issue(7, None).await;\n}\n' >> "$d/src/lib.rs" ;;
+    some-closed) printf 'pub fn finish() {\n    let _ = set_state(Some("closed"));\n}\n' >> "$d/src/lib.rs" ;;
+    close-issue-gql) printf 'pub fn finish() {\n    let _ = "mutation { closeIssue(input: {}) }";\n}\n' >> "$d/src/lib.rs" ;;
+    gh-args) printf 'pub fn finish() {\n    let _ = std::process::Command::new("gh").args(["issue", "close", "7"]).status();\n}\n' >> "$d/src/lib.rs" ;;
+    gh-cmd-str) printf 'pub fn finish() {\n    let _ = "gh issue close 7";\n}\n' >> "$d/src/lib.rs" ;;
+    state-closed) printf 'pub fn finish() {\n    let _ = "https://api.example/issues?state=closed";\n}\n' >> "$d/src/lib.rs" ;;
+    issue-state-enum) printf 'pub fn finish() {\n    let _ = req.state(octocrab::models::IssueState::Closed);\n}\n' >> "$d/src/lib.rs" ;;
+    script) printf 'gh issue close 7\n' >> "$d/scripts/ok.sh" ;;
+    rust-const) printf 'const ADVICE: &str = "gh issue close 7";\n' > "$d/src/advice.rs" ;;
+    definition-renamed) sed -i 's/fn close_issue/fn shut_issue/' "$d/src/services/github_client.rs" ;;
+    *) echo "issue-closure-gate: unknown self-test arm '$name'" >&2; return 2 ;;
+  esac
+}
+
 self_test() {
   local pmat="$1" base bad=0
   base=$(mktemp -d) || return 2
-  arm() { # arm <name> <want exit> <reason the log must name> <setup commands, run in the fixture dir>
-    local name="$1" want="$2" reason="$3" setup="$4" d got
+  arm() { # arm <name> <want exit> <reason the log must name>
+    local name="$1" want="$2" reason="$3" d got
     d="$base/$name"; mkdir -p "$d"
     if [ "$name" != vacuous ]; then fixture "$d"; else git -C "$d" init -q; fi
-    (cd "$d" && eval "$setup") && git -C "$d" add -A
+    plant_arm "$name" "$d" && git -C "$d" add -A
     (gate "$pmat" "$d") > "$d.log" 2>&1; got=$?
     if [ "$got" = "$want" ]; then
       echo "  ok    $name: exit $got"
@@ -194,14 +250,22 @@ self_test() {
     else echo "  WRONG $name: exit $got, want $want"; sed 's/^/        /' "$d.log"; bad=1; fi
   }
   echo "issue-closure-gate --self-test"
-  arm clean               0 'issue-closure-gate: PASS' ':'
-  arm rust-call           1 'CALL SITE src/lib.rs:.* finish' "printf 'pub async fn finish(c: &crate::services::github_client::GitHubClient) {\n    let _ = c.close_issue(7).await;\n}\n' >> src/lib.rs"
-  arm gh-args             1 'CALL SITE src/lib.rs:.* finish' "printf 'pub fn finish() {\n    let _ = std::process::Command::new(\"gh\").args([\"issue\", \"close\", \"7\"]).status();\n}\n' >> src/lib.rs"
-  arm script              1 'TEXT HIT scripts/ok.sh' "printf 'gh issue close 7\n' >> scripts/ok.sh"
-  arm rust-const          1 'TEXT HIT src/advice.rs' "printf 'const ADVICE: &str = \"gh issue close 7\";\n' > src/advice.rs"
-  arm definition-renamed  1 'DEFINITION GONE\|BLIND: definition src/services/github_client.rs:close_issue' "sed -i 's/fn close_issue/fn shut_issue/' src/services/github_client.rs"
-  arm vacuous             1 'VACUOUS: 0 Rust files' ':'
-  rm -rf "$base"
+  arm clean               0 'issue-closure-gate: PASS'
+  arm rust-call           1 'CALL SITE src/lib.rs:.* finish'
+  arm update-issue        1 'CALL SITE src/lib.rs:.* finish'
+  arm some-closed         1 'CALL SITE src/lib.rs:.* finish'
+  arm close-issue-gql     1 'CALL SITE src/lib.rs:.* finish'
+  arm gh-args             1 'CALL SITE src/lib.rs:.* finish'
+  arm gh-cmd-str          1 'CALL SITE src/lib.rs:.* finish'
+  arm state-closed        1 'CALL SITE src/lib.rs:.* finish'
+  arm issue-state-enum    1 'CALL SITE src/lib.rs:.* finish'
+  arm script              1 'TEXT HIT scripts/ok.sh'
+  arm rust-const          1 'TEXT HIT src/advice.rs'
+  arm definition-renamed  1 'DEFINITION GONE\|BLIND: definition src/services/github_client.rs:close_issue'
+  arm vacuous             1 'VACUOUS: 0 Rust files'
+  case "${base:-}" in
+    "${TMPDIR:-/tmp}"/tmp.*|/tmp/tmp.*) [ -d "$base" ] && rm -rf -- "${base:?}" ;;
+  esac
   if [ "$bad" -eq 0 ]; then echo "issue-closure-gate --self-test: every arm as expected"; fi
   return "$bad"
 }
