@@ -121,7 +121,7 @@ For Ruchy actors, the analyzer provides:
 
 ## Configuration
 
-The Ruchy analysis is enabled by default when the `ruchy-ast` feature is included. It automatically detects `.ruchy` files and applies the enhanced analysis.
+The `ruchy-ast` feature and the ruchy parser were removed (RUSTSEC-2026-0620); the AST-based analysis described in this document is no longer built. Heuristic and text-pattern analysis of `.ruchy` files remains.
 
 ### Complexity Thresholds
 Uses the same thresholds as other languages:

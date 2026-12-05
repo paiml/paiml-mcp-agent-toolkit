@@ -19,10 +19,6 @@ pub mod kotlin;
 pub mod lean;
 #[cfg(feature = "php-ast")]
 pub mod php;
-#[cfg(feature = "ruchy-ast")]
-pub mod ruchy;
-#[cfg(feature = "ruchy-ast")]
-pub mod ruchy_ml;
 #[cfg(feature = "scala-ast")]
 pub mod scala;
 #[cfg(feature = "swift-ast")]

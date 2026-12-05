@@ -283,14 +283,6 @@ async fn analyze_ruby_file(
     }
     #[cfg(not(feature = "ruby-ast"))]
     {
-        // Ruchy parser fallback (API requires parsed Expr, not source string)
-        #[cfg(feature = "ruchy-ast")]
-        {
-            // RuchyAstAnalyzer API incompatible with this code path
-            // Would require parsing source to Expr first
-            Ok(Vec::new())
-        }
-        #[cfg(not(feature = "ruchy-ast"))]
         Ok(Vec::new())
     }
 }
