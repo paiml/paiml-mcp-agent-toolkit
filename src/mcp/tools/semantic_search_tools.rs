@@ -404,10 +404,10 @@ mod tests {
         // The semantic index stores lowercase language names, so `--language Rust`
         // must become `rust` or it matches nothing and succeeds with zero hits.
         assert_eq!(
-            normalize_language_filter(Some("Rust")).unwrap(),
-            Some("rust".to_string())
+            normalize_language_filter(Some("Rust")),
+            Ok(Some("rust".to_string()))
         );
-        assert_eq!(normalize_language_filter(None).unwrap(), None);
+        assert_eq!(normalize_language_filter(None), Ok(None));
         assert!(normalize_language_filter(Some("cobol")).is_err());
     }
 

@@ -246,8 +246,8 @@ mod tests {
     #[test]
     fn parse_version_accepts_a_version_without_patch() {
         assert_eq!(
-            CargoMutantsWrapper::parse_version("cargo-mutants 24.7").unwrap(),
-            (24, 7)
+            CargoMutantsWrapper::parse_version("cargo-mutants 24.7").ok(),
+            Some((24, 7))
         );
     }
 
