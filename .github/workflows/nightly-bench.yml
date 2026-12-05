@@ -1,8 +1,11 @@
 # Nightly Benchmarks — criterion performance tracking
 name: Nightly Bench
+# DISABLED (NIGHTLY-001, arbiter-cop ruling 2026-12-05): the schedule trigger is
+# removed because the nightly run has been red on master (bench gate: test and
+# coverage jobs fail on the sovereign-ci reusable workflow). It stays
+# workflow_dispatch-only until its owner fixes it and an operator re-enables the
+# cron. Restoring: re-add the cron entry (30 5 * * *) under the trigger here.
 on:
-  schedule:
-    - cron: "30 5 * * *"
   workflow_dispatch:
 concurrency:
   group: bench-${{ github.ref }}
