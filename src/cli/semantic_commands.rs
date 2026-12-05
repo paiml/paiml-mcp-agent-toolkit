@@ -443,12 +443,12 @@ mod tests {
     async fn semantic_search_rejects_unknown_language() {
         // #2107: an unknown language is a usage error on the CLI path too, not zero hits.
         let (cli, _dir) = setup_cli().await;
-        let Err(err) = cli
+        // An Ok result yields an empty error string, so the assert also fails on accept.
+        let err = cli
             .semantic_search_results("query", "keyword", 10, Some("cobol".to_string()))
             .await
-        else {
-            panic!("an unknown language must be rejected");
-        };
+            .err()
+            .unwrap_or_default();
         assert!(err.contains("unknown language 'cobol'"), "{err}");
     }
 
