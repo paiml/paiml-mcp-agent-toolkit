@@ -121,8 +121,8 @@ exclude = [
 # re-measures this on every pull request.
 #
 # 2026-12-05, LOWERED 1676 -> 1666 (pmat-cop, banking the beaten baseline after
-# the ruchy removal in this PR). CI measured 1666 on the branch head; slack of
-# 10 is headroom a regression hides in.
+# the ruchy removal in this PR). CI measured 1666 on the branch head, so the
+# baseline now carries no slack: any new below-A definition fails the gate.
 baseline = 1666
 
 [entropy]
