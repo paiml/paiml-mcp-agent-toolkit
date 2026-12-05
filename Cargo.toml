@@ -278,8 +278,6 @@ tree-sitter-rust = { version = "0.24", optional = true }
 # tree-sitter-elixir = { version = "0.3", optional = true }
 # tree-sitter-haskell = { version = "0.23", optional = true }
 # tree-sitter-ocaml = { version = "0.23", optional = true }
-# For Ruchy language support (Ruby alternative parser)
-ruchy = { version = "4.2.1", optional = true }
 gimli = { version = "0.34", optional = true }
 rustc-hash = { version = "2.1", optional = true }
 
@@ -510,14 +508,13 @@ doc-indexing = ["pdf-extract"]  # PDF text extraction for `pmat query --docs`
 # crate had zero `use` sites in pmat. It was pulling a full dependency subtree to
 # provide nothing.
 org-intelligence = []
-all-languages = ["rust-ast", "typescript-ast", "python-ast", "c-ast", "cpp-ast", "ruchy-ast", "go-ast", "wasm-ast", "deep-wasm", "shell-ast", "php-ast", "swift-ast", "lua-ast", "lean-ast"]
+all-languages = ["rust-ast", "typescript-ast", "python-ast", "c-ast", "cpp-ast", "go-ast", "wasm-ast", "deep-wasm", "shell-ast", "php-ast", "swift-ast", "lua-ast", "lean-ast"]
 most-languages = ["rust-ast", "typescript-ast", "python-ast", "c-ast", "cpp-ast", "go-ast", "shell-ast"]
 # Sprint 46 Phase 6: Removed java-ast, csharp-ast, ruby-ast, scala-ast (0 references)
 # Note: go-ast and shell-ast kept in most-languages (unified_go_analyzer.rs now has proper feature gates)
 rust-only = ["rust-ast"]
 # Polyglot AST meta-feature for cross-language analysis
 polyglot-ast = []
-ruchy-ast = ["ruchy"]
 go-ast = ["tree-sitter", "tree-sitter-go"]
 kotlin-ast = ["tree-sitter", "tree-sitter-kotlin-ng", "polyglot-kotlin"]
 # Sprint 46 Phase 6/7: Empty feature declarations for backward compat (cfg checks)

@@ -40,7 +40,7 @@ captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 20316
+baseline = 20304
 unit = "count"
 band = 200
 includes_test_files = true
@@ -179,7 +179,7 @@ reports a nonzero number for everything.
 """
 
 [metric.unwrap_calls_src_outside_cfg_test]
-baseline = 9172
+baseline = 9168
 unit = "count"
 band = 100
 includes_test_files = false
@@ -245,7 +245,7 @@ the other moves this number up, and up is red.
 """
 
 [metric.panic_macro_calls_src]
-baseline = 785
+baseline = 782
 unit = "count"
 band = 20
 includes_test_files = true
@@ -284,7 +284,7 @@ after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 497
+baseline = 492
 unit = "count"
 band = 20
 includes_test_files = true
