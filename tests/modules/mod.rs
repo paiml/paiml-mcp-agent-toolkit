@@ -172,10 +172,6 @@ mod replay_integration_tests;
 #[cfg(feature = "cli-integration")]
 mod repo_score_cli_integration_tests;
 mod roadmap_yaml_validator;
-mod ruchy_entropy_integration_test;
-mod ruchy_integration_standalone;
-mod ruchy_integration_test;
-mod ruchy_tdg_integration_test;
 mod run_clippy_analysis_refactor_test;
 mod run_mcp_server_refactor_test;
 mod rust_project_score_orchestrator_tests;

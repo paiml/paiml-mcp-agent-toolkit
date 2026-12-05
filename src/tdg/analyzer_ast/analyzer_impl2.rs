@@ -6,69 +6,7 @@ impl TdgAnalyzerAst {
         score: &mut TdgScore,
         tracker: &mut PenaltyTracker,
     ) -> Result<()> {
-        #[cfg(feature = "ruchy-ast")]
-        {
-            use crate::services::languages::ruchy::analyze_ruchy_file_with_parser;
-            // Path already imported above
-            use std::io::Write;
-            use tempfile::NamedTempFile;
-
-            // Create temp file with Ruchy content for analysis
-            let mut temp_file = NamedTempFile::with_suffix(".ruchy")?;
-            temp_file.write_all(source.as_bytes())?;
-            let temp_path = temp_file.path();
-
-            // Use blocking approach since we're in a sync context
-            let rt = tokio::runtime::Handle::try_current()
-                .or_else(|_| tokio::runtime::Runtime::new().map(|rt| rt.handle().clone()))
-                .map_err(|e| anyhow::anyhow!("Failed to get async runtime: {e}"))?;
-
-            let analysis_result =
-                rt.block_on(async { analyze_ruchy_file_with_parser(temp_path).await });
-
-            match analysis_result {
-                Ok(metrics) => {
-                    // Use the file complexity metrics from the Ruchy parser
-                    score.structural_complexity = self.score_structural_complexity(
-                        metrics.total_complexity.cyclomatic.into(),
-                        metrics.total_complexity.cognitive.into(),
-                        metrics.total_complexity.nesting_max as usize,
-                        metrics.total_complexity.lines.into(),
-                        tracker,
-                    );
-
-                    // Calculate semantic complexity based on Ruchy-specific patterns
-                    let semantic_score = self.calculate_ruchy_semantic_complexity(source);
-                    score.semantic_complexity = semantic_score;
-
-                    // Count imports and dependencies for coupling
-                    let import_count = self.count_ruchy_imports(source);
-                    let dependency_count = self.count_ruchy_dependencies(source);
-                    score.coupling_score =
-                        self.score_coupling(import_count, dependency_count, 0, tracker);
-
-                    // Documentation coverage from comments and doc strings
-                    let doc_coverage = self.calculate_ruchy_doc_coverage(source);
-                    score.doc_coverage = doc_coverage;
-
-                    // Duplication analysis
-                    score.duplication_ratio =
-                        self.analyze_duplication_ast(source, score.language, tracker);
-
-                    // Consistency scoring based on Ruchy naming conventions
-                    score.consistency_score = self.calculate_ruchy_consistency(source);
-                }
-                Err(_) => {
-                    // Fall back to heuristic analysis if AST parsing fails
-                    self.analyze_heuristic(source, score, tracker)?;
-                }
-            }
-        }
-        #[cfg(not(feature = "ruchy-ast"))]
-        {
-            self.analyze_heuristic(source, score, tracker)?;
-        }
-
+        self.analyze_heuristic(source, score, tracker)?;
         Ok(())
     }
 

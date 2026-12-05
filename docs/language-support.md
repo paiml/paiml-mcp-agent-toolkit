@@ -54,7 +54,7 @@ These languages have dedicated parsers but fewer advanced analysis features:
 - **C#**: Tree-sitter-based analysis
 - **Swift**: Tree-sitter-based analysis
 - **PHP**: Tree-sitter-based analysis
-- **Ruchy**: Custom parser with advanced analysis
+- **Ruchy**: `.ruchy` files use text-level pattern analysis only; the `ruchy` parser dependency was removed (RUSTSEC-2026-0620)
 
 ### Basic Support
 

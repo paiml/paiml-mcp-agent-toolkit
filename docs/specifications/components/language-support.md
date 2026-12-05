@@ -39,7 +39,7 @@ vendors: []
 | Julia | .jl | Function extraction, basic metrics |
 | Haskell | .hs | Function extraction, type analysis |
 | Erlang/Elixir | .erl, .ex | Module detection, basic metrics |
-| Ruchy | .rcy | Full AST via ruchy-ast feature gate |
+| Ruchy | .rcy | Text-level analysis only (ruchy-ast removed, RUSTSEC-2026-0620) |
 | Lean 4 | .lean | Formal verification support |
 
 ## Analysis Capabilities

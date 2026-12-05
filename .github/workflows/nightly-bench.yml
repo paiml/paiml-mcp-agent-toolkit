@@ -4,7 +4,7 @@ name: Nightly Bench
 # removed because the nightly run has been red on master (bench gate: test and
 # coverage jobs fail on the sovereign-ci reusable workflow). It stays
 # workflow_dispatch-only until its owner fixes it and an operator re-enables the
-# cron. Restoring: re-add `schedule: - cron: "30 5 * * *"` here.
+# cron. Restoring: re-add the cron entry (30 5 * * *) under the trigger here.
 on:
   workflow_dispatch:
 concurrency:

@@ -151,12 +151,7 @@ fn dependency_policy_arrow_and_parquet_are_lockstep_at_59_or_newer() {
 /// Each entry must still be REAL: `versions_outside_accepted_splits` fails when
 /// an allowance stops matching anything, so this list cannot decay into a
 /// blanket exemption for whatever splits later.
-const ACCEPTED_SPLITS: &[(&str, &str, &str)] = &[(
-    "aprender",
-    "0.25.9",
-    "ruchy 4.2.1, behind pmat's optional `ruchy-ast` feature, pins aprender \
-     0.25.9; it is not on the arrow/trueno_db path and the split predates #1075",
-)];
+const ACCEPTED_SPLITS: &[(&str, &str, &str)] = &[];
 
 /// `locked_versions` minus the entries `ACCEPTED_SPLITS` records, having first
 /// checked that each allowance is still load-bearing.

@@ -1,0 +1,22 @@
+- id: PMAT-2124
+  github_issue: 2124
+  item_type: task
+  title: 'Nightly Bench: disable schedule until its gate is fixed (NIGHTLY-001)'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-05T21:21:25Z
+  updated: 2026-12-05T22:53:04.099645564+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] `grep -c ''schedule:'' .github/workflows/nightly-bench.yml` returns 0'
+  - '[ ] `grep -c ''workflow_dispatch:'' .github/workflows/nightly-bench.yml` returns 1'
+  - '[ ] `python3 -c ''import yaml; yaml.safe_load(open(".github/workflows/nightly-bench.yml"))''` exits 0'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null
+  release: 3.48.0
+  epic: 1644
