@@ -43,7 +43,7 @@ jobs:
   create-release:
     # Parses and checks the tag; creates NOTHING. The prerelease is created by
     # the last job, after gate and verify have passed.
-    runs-on: [self-hosted, clean-room]
+    runs-on: [self-hosted, clean-room, release]
     timeout-minutes: 15
     outputs:
       version: ${{ steps.parse.outputs.version }}
@@ -88,7 +88,7 @@ jobs:
 
   verify:
     needs: [create-release, gate]
-    runs-on: [self-hosted, clean-room]
+    runs-on: [self-hosted, clean-room, release]
     timeout-minutes: 60
     steps:
       - name: Checkout
