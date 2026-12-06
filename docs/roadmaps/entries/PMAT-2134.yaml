@@ -1,0 +1,20 @@
+- id: PMAT-2134
+  github_issue: 2134
+  item_type: task
+  title: Pin release verify runner labels to the release-label fence (#2133 CI red)
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-06T01:10:21Z
+  updated: 2026-12-06T01:10:21Z
+  spec: null
+  acceptance_criteria:
+  - '[ ] `release_workflow_gates_then_verifies_then_prereleases_and_never_publishes` passes on master CI'
+  - '[ ] the pin in `src/tests/release_workflow_tests.rs` lists the three labels'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null
+  epic: 1644
