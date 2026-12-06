@@ -250,6 +250,16 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
     }
 }
 
+/// Fail with a clear message when the query may not rebuild the index.
+/// Stub: always allows the rebuild (the fix lands in the next commit).
+fn refuse_rebuild_if_disabled(
+    _no_rebuild: bool,
+    _reason: &str,
+    _index_path: &std::path::Path,
+) -> anyhow::Result<()> {
+    Ok(())
+}
+
 fn load_or_build_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -519,5 +529,18 @@ mod tests {
             source.contains("alpha"),
             "expected backfilled source, got {source:?}"
         );
+    }
+
+    /// GH-2074: with the no-rebuild guard on, a missing index must fail fast
+    /// with a message that names the index and the env var, not rebuild.
+    #[test]
+    fn test_no_rebuild_guard_refuses_missing_index() {
+        let index_path = PathBuf::from("/nonexistent/.pmat/context.idx");
+        let err = refuse_rebuild_if_disabled(true, "manifest missing", &index_path)
+            .expect_err("guard must refuse a rebuild when no-rebuild is on");
+        let msg = err.to_string();
+        assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
+        assert!(msg.contains("manifest missing"), "message: {msg}");
+        assert!(refuse_rebuild_if_disabled(false, "manifest missing", &index_path).is_ok());
     }
 }
