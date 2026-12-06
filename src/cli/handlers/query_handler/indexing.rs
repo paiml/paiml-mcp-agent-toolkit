@@ -250,14 +250,26 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
     }
 }
 
-/// Fail with a clear message when the query may not rebuild the index.
-/// Stub: always allows the rebuild (the fix lands in the next commit).
+/// Refuse an index rebuild on the read path when `PMAT_QUERY_NO_REBUILD=1` is set.
+/// Returns an error naming the index, the reason, and the env var, so the caller
+/// fails fast instead of rebuilding in-process (GH-2074).
 fn refuse_rebuild_if_disabled(
-    _no_rebuild: bool,
-    _reason: &str,
-    _index_path: &std::path::Path,
+    no_rebuild: bool,
+    reason: &str,
+    index_path: &std::path::Path,
 ) -> anyhow::Result<()> {
+    if no_rebuild {
+        anyhow::bail!(
+            "index {} needs a rebuild ({reason}) but PMAT_QUERY_NO_REBUILD is set; run `pmat index` first",
+            index_path.display()
+        );
+    }
     Ok(())
+}
+
+/// True when `PMAT_QUERY_NO_REBUILD` is set to `1`.
+fn no_rebuild_requested() -> bool {
+    std::env::var("PMAT_QUERY_NO_REBUILD").is_ok_and(|v| v == "1")
 }
 
 fn load_or_build_index(
@@ -273,12 +285,16 @@ fn load_or_build_index(
     let manifest_exists = index_path.join("manifest.json").exists();
     let blob_exists = index_path.join("functions.lz4").exists();
     if !db_path.exists() && manifest_exists && !blob_exists {
+        refuse_rebuild_if_disabled(no_rebuild_requested(), "partial index", index_path)?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
         let _ = std::fs::remove_dir_all(index_path);
         return build_and_save_index(project_path, index_path);
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
+        if !index_path.exists() && !db_path.exists() {
+            refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
+        }
         if !quiet {
             eprintln!("Building index for {:?}...", project_path);
             eprintln!("  This may take 1-3 minutes for large repos (progress below).");
