@@ -1,5 +1,5 @@
 # Release: a `v*` tag runs the fleet clean-room gate and a package verification
-# on [self-hosted, clean-room, release], and only then creates a GitHub PRERELEASE.
+# on [self-hosted, clean-room, release], and only then creates a full GitHub release marked Latest (FS-1540 E).
 #
 # PMAT-675 (3.39.0). Restored from release.yml.disabled (#382 disabled it), with
 # three jobs deliberately DELETED: `publish`, `build-binaries`, `publish-release`.
@@ -108,8 +108,8 @@ jobs:
   prerelease:
     # Created only after gate AND verify are green. A prerelease fires
     # `release: published`, so binary-release.yml attaches the binaries and
-    # post-release.yml checks tag == Cargo.toml. Promotion to a full release
-    # happens after the crate is on crates.io (`gh release edit --prerelease=false`).
+    # post-release.yml checks tag == Cargo.toml. FS-1540 E: the release is created FULL and
+    # marked Latest (no promotion step; releases/latest must equal the newest tag).
     needs: [create-release, gate, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -125,14 +125,14 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
         with:
           ref: ${{ needs.create-release.outputs.tag }}
-      - name: Create GitHub prerelease
+      - name: Create GitHub release (full, Latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           set -uo pipefail
           gh release create "$TAG" \
-            --prerelease \
+            --latest \
             --verify-tag \
             --title "pmat ${TAG#v}" \
             --generate-notes
