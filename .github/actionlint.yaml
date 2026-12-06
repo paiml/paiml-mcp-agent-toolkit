@@ -2,4 +2,4 @@
 # every fleet runs-on is reported as an unknown label (BSE-001 wave 1).
 # Pool labels: exactly one per self-hosted runs-on (infra runs-on-pool-label-guard.sh).
 self-hosted-runner:
-  labels: [clean-room, perf-solo, merge-queue, intel]
+  labels: [clean-room, release, perf-solo, merge-queue, intel]
