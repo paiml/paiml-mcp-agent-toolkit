@@ -8655,9 +8655,9 @@ roadmap:
   - kind:fix
   notes: null
 - id: NIGHTLY-001
-  github_issue: null
+  github_issue: 2139
   item_type: task
-  title: 'Nightly Bench schedule disabled until its bench gate is fixed (CB-2113)'
+  title: Nightly Bench schedule disabled until its bench gate is fixed (CB-2113)
   status: inprogress
   priority: high
   assigned_to: null
