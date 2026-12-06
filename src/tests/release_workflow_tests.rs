@@ -125,8 +125,8 @@ fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
         .unwrap_or_default();
     assert_eq!(
         verify_on,
-        vec!["self-hosted", "clean-room"],
-        "verify runs in the clean room"
+        vec!["self-hosted", "clean-room", "release"],
+        "verify runs in the clean room, behind the release label (#2133 fences it off the canary box)"
     );
 
     let verify_run = doc["jobs"]["verify"]["steps"]
