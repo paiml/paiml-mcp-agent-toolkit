@@ -1,5 +1,5 @@
 # Release: a `v*` tag runs the fleet clean-room gate and a package verification
-# on [self-hosted, clean-room], and only then creates a GitHub PRERELEASE.
+# on [self-hosted, clean-room, release], and only then creates a GitHub PRERELEASE.
 #
 # PMAT-675 (3.39.0). Restored from release.yml.disabled (#382 disabled it), with
 # three jobs deliberately DELETED: `publish`, `build-binaries`, `publish-release`.
