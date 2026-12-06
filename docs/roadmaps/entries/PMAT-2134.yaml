@@ -2,7 +2,7 @@
   github_issue: 2134
   item_type: task
   title: Pin release verify runner labels to the release-label fence (#2133 CI red)
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-06T01:10:21Z
