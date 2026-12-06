@@ -250,6 +250,28 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
     }
 }
 
+/// Refuse an index rebuild on the read path when `PMAT_QUERY_NO_REBUILD=1` is set.
+/// Returns an error naming the index, the reason, and the env var, so the caller
+/// fails fast instead of rebuilding in-process (GH-2074).
+fn refuse_rebuild_if_disabled(
+    no_rebuild: bool,
+    reason: &str,
+    index_path: &std::path::Path,
+) -> anyhow::Result<()> {
+    if no_rebuild {
+        anyhow::bail!(
+            "index {} needs a rebuild ({reason}) but PMAT_QUERY_NO_REBUILD is set; run `pmat index` first",
+            index_path.display()
+        );
+    }
+    Ok(())
+}
+
+/// True when `PMAT_QUERY_NO_REBUILD` is set to `1`.
+fn no_rebuild_requested() -> bool {
+    std::env::var("PMAT_QUERY_NO_REBUILD").is_ok_and(|v| v == "1")
+}
+
 fn load_or_build_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -263,12 +285,16 @@ fn load_or_build_index(
     let manifest_exists = index_path.join("manifest.json").exists();
     let blob_exists = index_path.join("functions.lz4").exists();
     if !db_path.exists() && manifest_exists && !blob_exists {
+        refuse_rebuild_if_disabled(no_rebuild_requested(), "partial index", index_path)?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
         let _ = std::fs::remove_dir_all(index_path);
         return build_and_save_index(project_path, index_path);
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
+        if !index_path.exists() && !db_path.exists() {
+            refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
+        }
         if !quiet {
             eprintln!("Building index for {:?}...", project_path);
             eprintln!("  This may take 1-3 minutes for large repos (progress below).");
@@ -519,5 +545,18 @@ mod tests {
             source.contains("alpha"),
             "expected backfilled source, got {source:?}"
         );
+    }
+
+    /// GH-2074: with the no-rebuild guard on, a missing index must fail fast
+    /// with a message that names the index and the env var, not rebuild.
+    #[test]
+    fn test_no_rebuild_guard_refuses_missing_index() {
+        let index_path = PathBuf::from("/nonexistent/.pmat/context.idx");
+        let err = refuse_rebuild_if_disabled(true, "manifest missing", &index_path)
+            .expect_err("guard must refuse a rebuild when no-rebuild is on");
+        let msg = err.to_string();
+        assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
+        assert!(msg.contains("manifest missing"), "message: {msg}");
+        assert!(refuse_rebuild_if_disabled(false, "manifest missing", &index_path).is_ok());
     }
 }
