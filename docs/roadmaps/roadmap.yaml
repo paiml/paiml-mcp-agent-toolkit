@@ -8654,3 +8654,22 @@ roadmap:
   labels:
   - kind:fix
   notes: null
+- id: NIGHTLY-001
+  github_issue: null
+  item_type: task
+  title: 'Nightly Bench schedule disabled until its bench gate is fixed (CB-2113)'
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: 2026-12-05T07:51:00Z
+  updated: 2026-12-06T03:00:00Z
+  spec: null
+  acceptance_criteria:
+  - '[ ] nightly-bench.yml stays without its schedule cron until the bench gate is green on master'
+  - '[ ] the cron (30 5 * * *) is restored in the same PR that makes the gate green'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null
