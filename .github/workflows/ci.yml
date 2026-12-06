@@ -111,7 +111,7 @@ jobs:
     # Roll-up only (reads results, no checkout): the gate-light pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
     timeout-minutes: 15
-    needs: [ci, windows-check, reusable-pin-drift, roadmap-validate, orphan-files-ledger, traceability, tdg-ratchet]
+    needs: [ci, windows-check, reusable-pin-drift, dp1-dp5-release-lint, roadmap-validate, orphan-files-ledger, traceability, tdg-ratchet]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Check required jobs
@@ -122,6 +122,7 @@ jobs:
           for j in "ci:${{ needs.ci.result }}" \
                    "windows-check:${{ needs.windows-check.result }}" \
                    "reusable-pin-drift:${{ needs.reusable-pin-drift.result }}" \
+                   "dp1-dp5-release-lint:${{ needs.dp1-dp5-release-lint.result }}" \
                    "roadmap-validate:${{ needs.roadmap-validate.result }}" \
                    "orphan-files-ledger:${{ needs.orphan-files-ledger.result }}" \
                    "traceability:${{ needs.traceability.result }}" \
@@ -531,6 +532,24 @@ jobs:
             exit 1
           fi
           echo "every reusable workflow is referenced at exactly one ref"
+
+  # DP-1 (zero tag-time ceremony / R311a / R283) + DP-5 (visible --latest
+  # GitHub Releases, no nightly/build-* publisher / R297 / R298a).
+  # Runs --self-test falsifiers before linting this tree; gated inside `gate`
+  # so any regression blocks merge.
+  dp1-dp5-release-lint:
+    if: ${{ github.event.pull_request.draft != true }}
+    name: DP-1/DP-5 release policy lint
+    runs-on: [self-hosted, clean-room]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - name: Self-test DP-1/DP-5 release lint (falsifiers)
+        shell: bash
+        run: bash scripts/lint-dp1-dp5-release.sh --self-test
+      - name: Verify DP-1/DP-5 release policy
+        shell: bash
+        run: bash scripts/lint-dp1-dp5-release.sh
 
   # GH #625: `cargo install pmat` was broken on Windows for every published
   # version, because no CI leg ever compiled for it — aprender's default `cli`
