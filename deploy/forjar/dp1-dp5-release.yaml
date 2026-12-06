@@ -1,0 +1,31 @@
+# Forjar guard enforcing DP-1 (zero tag-time ceremony / R311a / R283) and
+# DP-5 (visible --latest releases, no nightly/build-* publisher / R297 / R298a)
+# for paiml/paiml-mcp-agent-toolkit.
+#
+# Validate: forjar validate -f deploy/forjar/dp1-dp5-release.yaml --deny-unknown-fields
+version: "1.0"
+name: pmat-dp1-dp5-release
+description: "DP-1/DP-5 release policy guard for paiml/paiml-mcp-agent-toolkit (no tag-time ceremony, R283 master CI provenance, --latest full releases, no nightly publisher)"
+
+machines:
+  local:
+    hostname: localhost
+    addr: 127.0.0.1
+    user: noah
+    arch: x86_64
+    transport: local
+    roles: [ci-guard]
+
+resources:
+  pmat-dp1-dp5-release-guard:
+    type: task
+    machine: local
+    tags:
+      - release-guard
+      - dp1
+      - dp5
+    command: |
+      set -euo pipefail
+      bash scripts/lint-dp1-dp5-release.sh --self-test
+      bash scripts/lint-dp1-dp5-release.sh
+    completion_check: "bash scripts/lint-dp1-dp5-release.sh"
