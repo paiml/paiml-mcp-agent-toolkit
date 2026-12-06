@@ -1,149 +1,236 @@
-# Release: a `v*` tag runs the fleet clean-room gate and a package verification
-# on [self-hosted, clean-room, release], and only then creates a GitHub PRERELEASE.
+# Release: DP-1 (zero tag-time ceremony / R311a / R283) + DP-5 (visible --latest
+# GitHub Releases for stable vX.Y.Z tags; nightly*/build-* rejected / R297 / R298a).
 #
-# PMAT-675 (3.39.0). Restored from release.yml.disabled (#382 disabled it), with
-# three jobs deliberately DELETED: `publish`, `build-binaries`, `publish-release`.
-# Policy (operator directive, standing): no workflow ever publishes the crate,
-# the crates.io token never enters GitHub secrets, `--allow-dirty` never.
-# The crate is published from a detached worktree of the tag on the release
-# workstation (`make publish-from-tag TAG=vX.Y.Z`, PMAT-678); binaries are built
-# by binary-release.yml, which fires on `release: published` — a prerelease
-# publishes too — and post-release.yml verifies tag == Cargo.toml.
+# Tagging an already-tested commit on `master` must NOT re-run unit tests, lints,
+# packaging, or reusable CI/gate workflows. Instead, `provenance` verifies:
+#   1. Tag is valid SemVer (vX.Y.Z or vX.Y.Z-{rc.N,alpha*,beta*}); nightly*/build-* rejected.
+#   2. Tag version matches `pmat` version in Cargo.toml (offline metadata read only).
+#   3. Tagged commit SHA is an ancestor of `origin/master` (R283).
+#   4. The latest completed `ci.yml` run on `master` for that exact SHA AND its `gate`
+#      job concluded `success` (R283, fail closed).
+# Only after `provenance` succeeds does `create-release` publish a FULL GitHub Release
+# marked `--latest` (or `--prerelease --latest=false` strictly for -rc./-alpha/-beta).
 #
-# Falsifier (observed once on the PMAT-675 PR, then reverted): a
-# `workflow_dispatch` run with `probe_fail_verify=true` makes `verify` exit 1;
-# the run must end with NO release created and the failure named at `verify`,
-# not at `create-release`. No step in this file may continue on error, on
-# purpose; a gate that cannot fail is a warning.
+# Standing policy: no workflow ever publishes to crates.io, no crates.io credentials in
+# GitHub secrets, no `--allow-dirty`, no GitHub-hosted runners (`runs-on: [self-hosted,
+# clean-room, release]` fences release jobs off canary boxes per #2133), and zero
+# `continue-on-error` or error-swallowing `||` chains on checks.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to run the release gate against (e.g. v3.38.0)'
+        description: 'Existing vX.Y.Z tag on master to create a GitHub Release for (e.g. v3.47.0)'
         required: true
         type: string
-      probe_fail_verify:
-        description: 'PROBE ONLY: make the verify step exit 1 to prove no release is created on a red gate'
+      probe_fail_provenance:
+        description: 'PROBE ONLY: make provenance exit 1 to prove no release is created on a red gate'
         required: false
         type: boolean
         default: false
 
 permissions:
-  contents: write    # create the GitHub prerelease
+  contents: read
 
 concurrency:
-  group: release-${{ github.repository }}
+  group: release-${{ github.repository }}-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  create-release:
-    # Parses and checks the tag; creates NOTHING. The prerelease is created by
-    # the last job, after gate and verify have passed.
+  provenance:
+    # Validates tag shape, Cargo.toml match, and R283 provenance on origin/master.
+    # Runs ZERO tag-time test/lint/package ceremony.
     runs-on: [self-hosted, clean-room, release]
-    timeout-minutes: 15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      actions: read
     outputs:
-      version: ${{ steps.parse.outputs.version }}
-      tag: ${{ steps.parse.outputs.tag }}
-      sha: ${{ steps.parse.outputs.sha }}
+      tag: ${{ steps.validate.outputs.tag }}
+      version: ${{ steps.validate.outputs.version }}
+      sha: ${{ steps.validate.outputs.sha }}
+      is_prerelease: ${{ steps.validate.outputs.is_prerelease }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-      - name: Parse tag and verify version
-        id: parse
+      - name: Validate tag shape and reject forbidden tags
+        id: validate_tag
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          set -uo pipefail
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+.*)$ ]]; then
+          set -euo pipefail
+          TAG="$RAW_TAG"
+          case "$TAG" in
+            nightly|nightly*|build-*)
+              echo "::error::Refusing forbidden release tag '$TAG' (nightly*/build-* tags are banned by R297/R298a/DP-5)"
+              exit 1
+              ;;
+          esac
+          IS_PRERELEASE="false"
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             TAG_VER="${BASH_REMATCH[1]}"
+            IS_PRERELEASE="false"
+          elif [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-(rc\.[0-9]+|alpha([.-][0-9A-Za-z]+)*|beta([.-][0-9A-Za-z]+)*))$ ]]; then
+            TAG_VER="${BASH_REMATCH[1]}"
+            IS_PRERELEASE="true"
           else
-            echo "::error::Tag '$TAG' does not match vX.Y.Z"
+            echo "::error::Tag '$TAG' does not match vX.Y.Z or vX.Y.Z-(rc.N|alpha...|beta...)"
             exit 1
           fi
-          CARGO_VER=$(cargo metadata --format-version 1 --no-deps \
+          {
+            echo "tag=$TAG"
+            echo "version=$TAG_VER"
+            echo "is_prerelease=$IS_PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Tag shape valid: $TAG (version=$TAG_VER prerelease=$IS_PRERELEASE)"
+
+      - name: Checkout tag with full history for master ancestry check
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          ref: refs/tags/${{ steps.validate_tag.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Verify Cargo.toml version and R283 master CI provenance
+        id: validate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.validate_tag.outputs.tag }}
+          TAG_VER: ${{ steps.validate_tag.outputs.version }}
+          IS_PRERELEASE: ${{ steps.validate_tag.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          TAG_SHA=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
+          HEAD_SHA=$(git rev-parse HEAD)
+          if [ "$TAG_SHA" != "$HEAD_SHA" ]; then
+            echo "::error::Checked out HEAD ($HEAD_SHA) does not match refs/tags/${TAG} ($TAG_SHA)"
+            exit 1
+          fi
+
+          CARGO_VER=$(cargo metadata --format-version 1 --no-deps --offline \
             | jq -r '.packages[] | select(.name == "pmat") | .version')
+          if [ -z "$CARGO_VER" ] || [ "$CARGO_VER" = "null" ]; then
+            echo "::error::Could not read version for package 'pmat' from Cargo.toml"
+            exit 1
+          fi
           if [ "$TAG_VER" != "$CARGO_VER" ]; then
             echo "::error::Tag version $TAG_VER != Cargo.toml version $CARGO_VER"
             exit 1
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$TAG_VER" >> "$GITHUB_OUTPUT"
-          # The commit the tag points at — NOT github.sha, which on a
-          # workflow_dispatch is the branch the run was dispatched on.
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Version verified: $TAG_VER at $(git rev-parse --short HEAD)"
 
-  gate:
-    needs: create-release
-    uses: paiml/.github/.github/workflows/unified-gate.yml@b89bc3c405cc9ec10b9ff51056bf568bf64641c6 # main 2026-11-12: infra sync over https when the caller has an infra read secret (paiml/.github#126)
-    with:
-      repo: ${{ github.event.repository.name }}
-      pr_sha: ${{ needs.create-release.outputs.sha }}
-    secrets: inherit
+          # R283 part 1: tagged commit MUST be reachable from origin/master.
+          git fetch --no-tags origin refs/heads/master:refs/remotes/origin/master
+          if ! git merge-base --is-ancestor "$TAG_SHA" refs/remotes/origin/master; then
+            echo "::error::R283 provenance failed: $TAG ($TAG_SHA) is NOT an ancestor of origin/master"
+            exit 1
+          fi
 
-  verify:
-    needs: [create-release, gate]
-    runs-on: [self-hosted, clean-room, release]
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-      - name: Verify the package builds from its own tarball
-        env:
-          CARGO_BUILD_JOBS: "2"   # clean-room container is 32 GB; pmat links wide
-        run: cargo package --locked   # verification is the default; --verify is not a flag
-      - name: Probe — fail verify on request
-        if: ${{ github.event.inputs.probe_fail_verify == 'true' }}
+          # R283 part 2: latest completed ci.yml run on branch master for $TAG_SHA MUST conclude success.
+          CI_RUNS_JSON=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${TAG_SHA}&branch=master&per_page=100")
+          CI_RUN=$(printf '%s\n' "$CI_RUNS_JSON" | jq -rs --arg sha "$TAG_SHA" '
+            [.[].workflow_runs[]
+              | select(.head_sha == $sha and .head_branch == "master" and .status == "completed")]
+            | sort_by(.updated_at // .created_at // "")
+            | last // {}
+          ')
+          CI_CONCLUSION=$(printf '%s\n' "$CI_RUN" | jq -r '.conclusion // "missing"')
+          RUN_ID=$(printf '%s\n' "$CI_RUN" | jq -r '.id // empty')
+          if [ "$CI_CONCLUSION" != "success" ] || [ -z "$RUN_ID" ]; then
+            echo "::error::R283 provenance failed: latest completed ci.yml run on master for $TAG_SHA concluded '$CI_CONCLUSION' (run_id='${RUN_ID:-none}')"
+            exit 1
+          fi
+
+          # R283 part 3: the 'gate' job inside that exact master ci.yml run MUST have concluded success.
+          JOBS_JSON=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")
+          GATE_CONCLUSION=$(printf '%s\n' "$JOBS_JSON" | jq -rs '
+            [.[].jobs[] | select(.name == "gate" and .status == "completed")]
+            | sort_by(.completed_at // "")
+            | last
+            | .conclusion // "missing"
+          ')
+          if [ "$GATE_CONCLUSION" != "success" ]; then
+            echo "::error::R283 provenance failed: 'gate' job in ci.yml run $RUN_ID for $TAG_SHA concluded '$GATE_CONCLUSION'"
+            exit 1
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "version=$TAG_VER"
+            echo "sha=$TAG_SHA"
+            echo "is_prerelease=$IS_PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+          echo "R283 provenance verified: $TAG ($TAG_SHA) on origin/master, ci.yml run $RUN_ID gate=success"
+
+      - name: Probe — fail provenance on request
+        if: ${{ github.event.inputs.probe_fail_provenance == 'true' }}
         run: |
-          echo "::error::probe_fail_verify=true: verify fails by request; no release may follow"
+          set -euo pipefail
+          echo "::error::probe_fail_provenance=true: provenance fails by request; no release may follow"
           exit 1
 
-  prerelease:
-    # Created only after gate AND verify are green. A prerelease fires
-    # `release: published`, so binary-release.yml attaches the binaries and
-    # post-release.yml checks tag == Cargo.toml. Promotion to a full release
-    # happens after the crate is on crates.io (`gh release edit --prerelease=false`).
-    needs: [create-release, gate, verify]
-    runs-on: ubuntu-24.04
+  create-release:
+    # Created only after `provenance` succeeds. Stable vX.Y.Z tags become a FULL
+    # GitHub Release marked `--latest`; only -rc./-alpha/-beta tags are prereleases.
+    needs: [provenance]
+    runs-on: [self-hosted, clean-room, release]
     timeout-minutes: 10
-    # actions: write lets the default token dispatch the listeners below. With
-    # contents: write alone the dispatch returned HTTP 403 "Resource not
-    # accessible by integration" on v3.41.1 (run 35351362363) and v3.42.0
-    # (run 36362313430), so no binaries were attached (#1461).
     permissions:
       contents: write
       actions: write
     steps:
-      - name: Checkout
+      - name: Checkout tag
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
         with:
-          ref: ${{ needs.create-release.outputs.tag }}
-      - name: Create GitHub prerelease
+          ref: refs/tags/${{ needs.provenance.outputs.tag }}
+
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.create-release.outputs.tag }}
+          TAG: ${{ needs.provenance.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.provenance.outputs.is_prerelease }}
         run: |
-          set -uo pipefail
-          gh release create "$TAG" \
-            --prerelease \
-            --verify-tag \
-            --title "pmat ${TAG#v}" \
-            --generate-notes
+          set -euo pipefail
+          case "$TAG" in
+            nightly|nightly*|build-*)
+              echo "::error::Refusing forbidden release tag '$TAG'"
+              exit 1
+              ;;
+          esac
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(rc\.[0-9]+|alpha([.-][0-9A-Za-z]+)*|beta([.-][0-9A-Za-z]+)*)$ ]]; then
+              echo "::error::Refusing prerelease for non-prerelease tag '$TAG'"
+              exit 1
+            fi
+            gh release create "$TAG" \
+              --prerelease \
+              --latest=false \
+              --verify-tag \
+              --title "pmat ${TAG#v}" \
+              --generate-notes
+          elif [ "$IS_PRERELEASE" = "false" ]; then
+            if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Refusing stable --latest release for non-stable tag '$TAG'"
+              exit 1
+            fi
+            gh release create "$TAG" \
+              --latest \
+              --verify-tag \
+              --title "pmat ${TAG#v}" \
+              --generate-notes
+          else
+            echo "::error::Unexpected IS_PRERELEASE value '$IS_PRERELEASE'"
+            exit 1
+          fi
+
       - name: Dispatch the release listeners
         # A release created with GITHUB_TOKEN raises no `release: published`
-        # event for other workflows (GitHub suppresses runs caused by the
-        # default token); workflow_dispatch is the one trigger it may fire.
+        # event for other workflows; workflow_dispatch is the one trigger it may fire.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.create-release.outputs.tag }}
+          TAG: ${{ needs.provenance.outputs.tag }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
           gh workflow run binary-release.yml -f tag="$TAG"
           gh workflow run post-release.yml
