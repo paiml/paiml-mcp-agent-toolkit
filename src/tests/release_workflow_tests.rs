@@ -157,9 +157,10 @@ fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
         .unwrap_or_default();
     assert!(
         prerelease_run.contains("gh release create")
-            && prerelease_run.contains("--prerelease")
+            && prerelease_run.contains("--latest")
+            && !prerelease_run.contains("--prerelease")
             && prerelease_run.contains("--verify-tag"),
-        "the last job creates a verified prerelease: {prerelease_run}"
+        "the last job creates a verified FULL release marked Latest (FS-1540 E): {prerelease_run}"
     );
 
     let on = &doc["on"];
