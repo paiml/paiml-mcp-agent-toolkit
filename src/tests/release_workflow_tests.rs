@@ -1,12 +1,14 @@
-//! PMAT-675 — the release path a `v*` tag takes, pinned as data.
+//! PMAT-675 / DP-1 / DP-5 — the release path a `v*` tag takes, pinned as data.
 //!
-//! release.yml.disabled (#382) meant a tag ran no clean-room gate and created
-//! no release; 3.38.0 was cut by hand. The restored `.github/workflows/release.yml`
-//! runs the fleet gate and a package verification on `[self-hosted, clean-room]`
-//! and only then creates a PRERELEASE. No job may publish the crate, carry the
-//! registry token, or continue on error. `docker-publish.yml` — red on every
-//! tag since v3.32.0 — no longer runs on tags and refuses by name when its
-//! secrets are absent.
+//! `.github/workflows/release.yml` enforces DP-1 (zero tag-time test/lint/package
+//! ceremony; R283 provenance verifies the tagged SHA is on `origin/master` and
+//! passed clean-room `ci.yml` + `gate`) and DP-5 (stable `vX.Y.Z` tags publish a
+//! FULL GitHub Release marked `--latest`; `--prerelease --latest=false` only for
+//! `-rc.`/`-alpha`/`-beta`; `nightly*`/`build-*` tags rejected; `nightly.yml`
+//! retired per R297/R298a). No job may publish the crate, carry the registry
+//! token, use GitHub-hosted runners, or continue on error. `docker-publish.yml`
+//! — red on every tag since v3.32.0 — no longer runs on tags and refuses by name
+//! when its secrets are absent.
 //!
 //! Registered from `cli/handlers/work_handlers/mod.rs` with `#[path]` so it is
 //! compiled under CI's `cargo test --lib` (src/tests/lib.rs is an orphan).
@@ -65,7 +67,7 @@ fn job_needs(doc: &serde_yaml_ng::Value, job: &str) -> Vec<String> {
 }
 
 #[test]
-fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
+fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishes_crate() {
     let (_, text) = workflow("release.yml");
     let doc = yaml(&text);
 
@@ -77,31 +79,46 @@ fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
         .collect();
     assert_eq!(
         jobs,
-        vec!["create-release", "gate", "verify", "prerelease"],
-        "exactly these four jobs, in order"
+        vec!["provenance", "create-release"],
+        "DP-1/DP-5: exactly provenance then create-release, zero tag-time ceremony jobs"
     );
-    for deleted in ["publish", "build-binaries", "publish-release"] {
-        assert!(!jobs.contains(&deleted), "{deleted} was deleted on purpose (binary-release.yml owns binaries; the crate is published from a worktree of the tag)");
+    for deleted in [
+        "publish",
+        "build-binaries",
+        "publish-release",
+        "gate",
+        "verify",
+        "prerelease",
+    ] {
+        assert!(
+            !jobs.contains(&deleted),
+            "{deleted} must not exist in release.yml (DP-1 eliminates tag-time ceremony; DP-5 replaces prerelease-only with --latest)"
+        );
     }
 
-    assert_eq!(job_needs(&doc, "gate"), vec!["create-release"]);
-    assert_eq!(job_needs(&doc, "verify"), vec!["create-release", "gate"]);
     assert_eq!(
-        job_needs(&doc, "prerelease"),
-        vec!["create-release", "gate", "verify"],
-        "the prerelease exists only after gate AND verify"
+        job_needs(&doc, "create-release"),
+        vec!["provenance"],
+        "the GitHub Release is created only after R283 provenance succeeds"
+    );
+    assert!(
+        doc["jobs"]["create-release"].get("if").is_none(),
+        "create-release carries no `if:` — `needs` alone decides, an `if: always()` would release on red provenance"
     );
 
-    assert!(
-        doc["jobs"]["prerelease"].get("if").is_none(),
-        "the prerelease job carries no `if:` — `needs` alone decides, an `if: always()` would prerelease on a red gate"
-    );
-    assert_eq!(
-        doc["jobs"]["gate"]["with"]["pr_sha"].as_str().unwrap_or_default(),
-        "${{ needs.create-release.outputs.sha }}",
-        "the gate validates the tag's own commit, not github.sha (the dispatch branch on workflow_dispatch)"
-    );
-    let dispatches = doc["jobs"]["prerelease"]["steps"]
+    for job in ["provenance", "create-release"] {
+        let on_labels = doc["jobs"][job]["runs-on"]
+            .as_sequence()
+            .map(|s| s.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        assert_eq!(
+            on_labels,
+            vec!["self-hosted", "clean-room", "release"],
+            "{job} must run on [self-hosted, clean-room, release] (no GitHub-hosted runners; #2133 release fence)"
+        );
+    }
+
+    let provenance_runs = doc["jobs"]["provenance"]["steps"]
         .as_sequence()
         .map(|s| {
             s.iter()
@@ -111,57 +128,57 @@ fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
         })
         .unwrap_or_default();
     assert!(
-        dispatches.contains("gh workflow run binary-release.yml") && dispatches.contains("gh workflow run post-release.yml"),
-        "a GITHUB_TOKEN-created release fires no `release: published` event, so the listeners are dispatched explicitly: {dispatches}"
-    );
-    let gate_uses = doc["jobs"]["gate"]["uses"].as_str().unwrap_or_default();
-    assert!(
-        gate_uses.starts_with("paiml/.github/.github/workflows/unified-gate.yml@"),
-        "the gate is the fleet clean-room gate: {gate_uses}"
-    );
-    let verify_on = doc["jobs"]["verify"]["runs-on"]
-        .as_sequence()
-        .map(|s| s.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
-        .unwrap_or_default();
-    assert_eq!(
-        verify_on,
-        vec!["self-hosted", "clean-room", "release"],
-        "verify runs in the clean room, behind the release label (#2133 fences it off the canary box)"
+        provenance_runs.contains("git merge-base --is-ancestor")
+            && provenance_runs.contains("actions/workflows/ci.yml/runs")
+            && provenance_runs.contains("/jobs")
+            && provenance_runs.contains("\"gate\""),
+        "provenance must enforce R283 (origin/master ancestry + master ci.yml gate=success): {provenance_runs}"
     );
 
-    let verify_run = doc["jobs"]["verify"]["steps"]
+    let release_runs = doc["jobs"]["create-release"]["steps"]
         .as_sequence()
-        .and_then(|s| s.iter().find_map(|st| st["run"].as_str()))
+        .map(|s| {
+            s.iter()
+                .filter_map(|st| st["run"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
         .unwrap_or_default();
     assert!(
-        verify_run.contains("cargo package") && verify_run.contains("--locked") && !verify_run.contains("--verify"),
-        "verify packages with --locked; `--verify` is not a cargo flag (Usage: cargo package --no-verify) and would fail the job: {verify_run}"
+        release_runs.contains("gh workflow run binary-release.yml")
+            && release_runs.contains("gh workflow run post-release.yml"),
+        "a GITHUB_TOKEN-created release fires no `release: published` event, so the listeners are dispatched explicitly: {release_runs}"
     );
+    assert!(
+        release_runs.contains("gh release create")
+            && release_runs.contains("--latest")
+            && release_runs.contains("--verify-tag"),
+        "create-release must publish a verified --latest GitHub Release for stable tags: {release_runs}"
+    );
+
     let mut coe = Vec::new();
     continue_on_error_keys(&doc, "", &mut coe);
     assert!(coe.is_empty(), "no step may continue on error: {coe:?}");
     for forbidden in [
         "cargo publish",
+        "cargo test",
+        "cargo nextest",
+        "cargo clippy",
+        "cargo fmt",
+        "cargo package",
+        "unified-gate.yml",
         "CARGO_REGISTRY_TOKEN",
         "crates-io-auth-action",
         "id-token",
+        "ubuntu-",
+        "macos-",
+        "windows-",
     ] {
         assert!(
             !text.contains(forbidden),
             "release.yml must not carry `{forbidden}`"
         );
     }
-    let prerelease_run = doc["jobs"]["prerelease"]["steps"]
-        .as_sequence()
-        .and_then(|s| s.iter().find_map(|st| st["run"].as_str()))
-        .unwrap_or_default();
-    assert!(
-        prerelease_run.contains("gh release create")
-            && prerelease_run.contains("--latest")
-            && !prerelease_run.contains("--prerelease")
-            && prerelease_run.contains("--verify-tag"),
-        "the last job creates a verified FULL release marked Latest (FS-1540 E): {prerelease_run}"
-    );
 
     let on = &doc["on"];
     assert!(
@@ -169,7 +186,7 @@ fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
         "a v* tag triggers it"
     );
     assert!(
-        on["workflow_dispatch"]["inputs"]["probe_fail_verify"].is_mapping(),
+        on["workflow_dispatch"]["inputs"]["probe_fail_provenance"].is_mapping(),
         "the falsifier probe input exists"
     );
 
@@ -178,6 +195,11 @@ fn release_workflow_gates_then_verifies_then_prereleases_and_never_publishes() {
     assert!(
         !disabled.exists(),
         "release.yml.disabled must be gone: one release path, not two"
+    );
+    let nightly = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".github/workflows/nightly.yml");
+    assert!(
+        !nightly.exists(),
+        "nightly.yml must be retired (R297/R298a: no nightly prerelease publisher)"
     );
 }
 
