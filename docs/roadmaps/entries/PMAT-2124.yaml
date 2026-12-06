@@ -1,7 +1,7 @@
 - id: PMAT-2124
   github_issue: 2124
   item_type: task
-  title: 'Nightly Bench: disable schedule until its gate is fixed (NIGHTLY-001)'
+  title: 'Remove the Nightly Bench schedule trigger'
   status: planned
   priority: high
   assigned_to: null
