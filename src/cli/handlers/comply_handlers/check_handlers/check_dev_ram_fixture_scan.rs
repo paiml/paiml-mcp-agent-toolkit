@@ -145,18 +145,24 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+const FIXTURE_PREFILTER_TOKENS: &[&str] = &[
+    "vec![",
+    "vec!(",
+    "[",
+    "proptest!",
+    "read_dir",
+    "vocab_size",
+    "n_vocab",
+    "ContractIndex::",
+    "CrossProjectIndex::",
+    "ModelConfig",
+    "test_index(",
+];
+
 fn passes_fixture_prefilter(content: &str) -> bool {
-    content.contains("vec![")
-        || content.contains("vec!(")
-        || content.contains('[')
-        || content.contains("proptest!")
-        || content.contains("read_dir")
-        || content.contains("vocab_size")
-        || content.contains("n_vocab")
-        || content.contains("ContractIndex::")
-        || content.contains("CrossProjectIndex::")
-        || content.contains("ModelConfig")
-        || content.contains("test_index(")
+    FIXTURE_PREFILTER_TOKENS
+        .iter()
+        .any(|tok| content.contains(tok))
 }
 
 fn is_integration_test_path(project_path: &Path, file_path: &Path) -> bool {
@@ -602,6 +608,28 @@ fn walk_trait_item_for_fixtures(
     }
 }
 
+fn walk_container_item_for_fixtures(
+    item: &syn::Item,
+    content: &str,
+    in_test_scope: bool,
+    scope_env: &HashMap<String, u64>,
+    summary: &mut FileFixtureSummary,
+) -> bool {
+    if let syn::Item::Mod(item_mod) = item {
+        walk_mod_item_for_fixtures(item_mod, content, in_test_scope, scope_env, summary);
+        return true;
+    }
+    if let syn::Item::Impl(item_impl) = item {
+        walk_impl_item_for_fixtures(item_impl, content, in_test_scope, scope_env, summary);
+        return true;
+    }
+    if let syn::Item::Trait(item_trait) = item {
+        walk_trait_item_for_fixtures(item_trait, content, in_test_scope, scope_env, summary);
+        return true;
+    }
+    false
+}
+
 fn walk_single_item_for_fixtures(
     item: &syn::Item,
     content: &str,
@@ -609,23 +637,13 @@ fn walk_single_item_for_fixtures(
     scope_env: &HashMap<String, u64>,
     summary: &mut FileFixtureSummary,
 ) {
-    match item {
-        syn::Item::Mod(item_mod) => {
-            walk_mod_item_for_fixtures(item_mod, content, in_test_scope, scope_env, summary);
-        }
-        syn::Item::Fn(item_fn) => {
-            scan_fn_item_for_fixtures(item_fn, content, in_test_scope, scope_env, summary);
-        }
-        syn::Item::Impl(item_impl) => {
-            walk_impl_item_for_fixtures(item_impl, content, in_test_scope, scope_env, summary);
-        }
-        syn::Item::Trait(item_trait) => {
-            walk_trait_item_for_fixtures(item_trait, content, in_test_scope, scope_env, summary);
-        }
-        syn::Item::Macro(item_macro) => {
-            walk_macro_item_for_fixtures(item_macro, content, in_test_scope, scope_env, summary);
-        }
-        _ => {}
+    if walk_container_item_for_fixtures(item, content, in_test_scope, scope_env, summary) {
+        return;
+    }
+    if let syn::Item::Fn(item_fn) = item {
+        scan_fn_item_for_fixtures(item_fn, content, in_test_scope, scope_env, summary);
+    } else if let syn::Item::Macro(item_macro) = item {
+        walk_macro_item_for_fixtures(item_macro, content, in_test_scope, scope_env, summary);
     }
 }
 
@@ -852,6 +870,34 @@ fn read_fn_decl_name(bytes: &[u8], fn_pos: usize) -> Option<(&str, usize)> {
     Some((name, i))
 }
 
+enum SigBraceStep {
+    OpenBrace,
+    NoBody,
+    Continue,
+}
+
+fn update_sig_delim_depth(b: u8, depth: &mut usize) {
+    if b == b'(' || b == b'[' {
+        *depth += 1;
+    } else if b == b')' || b == b']' {
+        *depth = depth.saturating_sub(1);
+    }
+}
+
+fn step_fn_sig_byte(b: u8, depth: &mut usize) -> SigBraceStep {
+    update_sig_delim_depth(b, depth);
+    if *depth != 0 {
+        return SigBraceStep::Continue;
+    }
+    if b == b'{' {
+        return SigBraceStep::OpenBrace;
+    }
+    if b == b';' {
+        return SigBraceStep::NoBody;
+    }
+    SigBraceStep::Continue
+}
+
 fn find_fn_body_open_brace(bytes: &[u8], mut i: usize) -> Option<usize> {
     let mut depth = 0usize;
     while i < bytes.len() {
@@ -859,14 +905,11 @@ fn find_fn_body_open_brace(bytes: &[u8], mut i: usize) -> Option<usize> {
             i = next;
             continue;
         }
-        match bytes[i] {
-            b'(' | b'[' => depth += 1,
-            b')' | b']' => depth = depth.saturating_sub(1),
-            b'{' if depth == 0 => return Some(i),
-            b';' if depth == 0 => return None,
-            _ => {}
+        match step_fn_sig_byte(bytes[i], &mut depth) {
+            SigBraceStep::OpenBrace => return Some(i),
+            SigBraceStep::NoBody => return None,
+            SigBraceStep::Continue => i += 1,
         }
-        i += 1;
     }
     None
 }

@@ -318,21 +318,36 @@ fn call_path_tail(call: &syn::ExprCall) -> Option<(Option<String>, Option<String
     Some((prev, last))
 }
 
+fn index_builder_kind(prev: Option<&str>, last: Option<&str>) -> Option<&'static str> {
+    if prev == Some("ContractIndex") && matches!(last, Some("from_directory" | "build" | "load" | "new")) {
+        return Some("ContractIndex");
+    }
+    if prev == Some("CrossProjectIndex") && matches!(last, Some("build" | "new")) {
+        return Some("CrossProjectIndex");
+    }
+    None
+}
+
 fn heavy_fixture_builder_kind(
     prev: Option<&str>,
     last: Option<&str>,
     call: &syn::ExprCall,
 ) -> Option<&'static str> {
-    match (prev, last) {
-        (Some("ContractIndex"), Some("from_directory" | "build" | "load" | "new")) => {
-            Some("ContractIndex")
-        }
-        (Some("CrossProjectIndex"), Some("build" | "new")) => Some("CrossProjectIndex"),
-        (Some("Decoder"), Some("new")) if args_mention_model_config(call) => Some("Decoder"),
-        (Some("Encoder"), Some("new")) if args_mention_model_config(call) => Some("Encoder"),
-        (None, Some("test_index")) if call.args.is_empty() => Some("test_index"),
-        _ => None,
+    if let Some(kind) = index_builder_kind(prev, last) {
+        return Some(kind);
     }
+    if last == Some("new") && args_mention_model_config(call) {
+        if prev == Some("Decoder") {
+            return Some("Decoder");
+        }
+        if prev == Some("Encoder") {
+            return Some("Encoder");
+        }
+    }
+    if prev.is_none() && last == Some("test_index") && call.args.is_empty() {
+        return Some("test_index");
+    }
+    None
 }
 
 fn args_mention_model_config(call: &syn::ExprCall) -> bool {

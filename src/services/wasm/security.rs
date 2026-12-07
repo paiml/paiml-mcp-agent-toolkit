@@ -86,12 +86,12 @@ impl WasmSecurityValidator {
 
         // Check file size for potential DoS
         if data.len() > max_file_size {
-            let limit_label = if max_file_size >= 1024 * 1024 && max_file_size % (1024 * 1024) == 0
-            {
-                format!("{}MB", max_file_size / (1024 * 1024))
-            } else {
-                format!("{max_file_size} bytes")
-            };
+            let limit_label =
+                if max_file_size >= 1024 * 1024 && max_file_size.is_multiple_of(1024 * 1024) {
+                    format!("{}MB", max_file_size / (1024 * 1024))
+                } else {
+                    format!("{max_file_size} bytes")
+                };
             issues.push(SecurityIssue {
                 severity: Severity::High,
                 description: format!("File size exceeds safe limit ({limit_label})"),
