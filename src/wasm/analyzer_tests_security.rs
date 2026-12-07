@@ -180,7 +180,8 @@ mod coverage_tests_security {
             align: 2,
             max_align: 2,
             offset: 0,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
 
         assert_eq!(categorize_operator(&Operator::I32Load { memarg }), "memory");
