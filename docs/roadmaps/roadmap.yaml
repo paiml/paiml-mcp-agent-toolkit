@@ -8677,7 +8677,7 @@ roadmap:
 - id: GH-2160
   github_issue: 2160
   item_type: task
-  title: "P0: pmat query default 60s deadline, memory cap, and single-repo index reuse (FS-2026-PMAT)"
+  title: 'P0: pmat query default 60s deadline, memory cap, and single-repo index reuse (FS-2026-PMAT)'
   status: inprogress
   priority: high
   assigned_to: tier2-cop
@@ -8692,4 +8692,4 @@ roadmap:
   labels:
   - p0
   - hotfix
-  notes: "FS-2026-PMAT"
+  notes: FS-2026-PMAT
