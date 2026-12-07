@@ -8674,3 +8674,22 @@ roadmap:
   - kind:fix
   notes: null
   release: 3.48.0
+- id: GH-2157
+  github_issue: 2157
+  item_type: task
+  title: 'perf(query,mcp): >=50% faster pmat query RAG & agent-first MCP discovery'
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: 2026-12-07T18:10:00Z
+  updated: 2026-12-07T18:45:00Z
+  spec: null
+  acceptance_criteria:
+  - '[ ] >=50% faster pmat query RAG latency (eliminate self-poisoning mtime rebuild loop)'
+  - '[ ] Zero-clone Arc<AgentContextIndex> in MCP IndexManager and agent-first MCP discovery'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:perf
+  notes: null
