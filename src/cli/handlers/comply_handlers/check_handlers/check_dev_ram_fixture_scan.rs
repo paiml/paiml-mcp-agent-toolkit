@@ -34,12 +34,20 @@ pub(crate) fn check_dev_ram_fixture_hygiene(project_path: &Path) -> ComplianceCh
         scan_file_for_fixture_hygiene(project_path, path, &mut hard_failures, &mut warnings);
     }
 
+    build_fixture_hygiene_result(rs_files.len(), &hard_failures, &warnings)
+}
+
+fn build_fixture_hygiene_result(
+    file_count: usize,
+    hard_failures: &[String],
+    warnings: &[String],
+) -> ComplianceCheck {
     if !hard_failures.is_empty() {
         let mut details = hard_failures.join("; ");
         if !warnings.is_empty() {
             details.push_str(&format!("; warnings: {}", warnings.join("; ")));
         }
-        fail_check(
+        return fail_check(
             CB2133_NAME,
             format!(
                 "{} extreme test allocation failure(s): {details}\n\nRemediation: shrink \
@@ -48,9 +56,10 @@ pub(crate) fn check_dev_ram_fixture_hygiene(project_path: &Path) -> ComplianceCh
                  `// cb-2133-allow: <reason>` on the test.",
                 hard_failures.len()
             ),
-        )
-    } else if !warnings.is_empty() {
-        ComplianceCheck {
+        );
+    }
+    if !warnings.is_empty() {
+        return ComplianceCheck {
             name: CB2133_NAME.to_string(),
             status: CheckStatus::Warn,
             message: format!(
@@ -61,17 +70,15 @@ pub(crate) fn check_dev_ram_fixture_hygiene(project_path: &Path) -> ComplianceCh
                 warnings.join("; ")
             ),
             severity: Severity::Warning,
-        }
-    } else {
-        pass_check(
-            CB2133_NAME,
-            format!(
-                "Scanned {} Rust source/test file(s): no extreme single-test allocations, \
-                 repeated uncached heavy fixtures, or unbounded parent-dir scans",
-                rs_files.len()
-            ),
-        )
+        };
     }
+    pass_check(
+        CB2133_NAME,
+        format!(
+            "Scanned {file_count} Rust source/test file(s): no extreme single-test allocations, \
+             repeated uncached heavy fixtures, or unbounded parent-dir scans"
+        ),
+    )
 }
 
 fn collect_fixture_scan_roots(project_path: &Path, table: Option<&toml::Table>) -> Vec<PathBuf> {
@@ -193,6 +200,40 @@ struct FileFixtureSummary {
     parent_read_dir_fns: Vec<String>,
 }
 
+fn walk_mod_item_for_fixtures(
+    item_mod: &syn::ItemMod,
+    content: &str,
+    in_test_scope: bool,
+    summary: &mut FileFixtureSummary,
+) {
+    let child_test_scope = in_test_scope || has_cfg_test_attr(&item_mod.attrs);
+    if let Some((_, child_items)) = &item_mod.content {
+        walk_items_for_fixtures(child_items, content, child_test_scope, summary);
+    }
+}
+
+fn scan_fn_item_for_fixtures(
+    item_fn: &syn::ItemFn,
+    content: &str,
+    in_test_scope: bool,
+    summary: &mut FileFixtureSummary,
+) {
+    let is_test = has_test_attr(&item_fn.attrs);
+    if !in_test_scope && !is_test {
+        return;
+    }
+    let fn_name = item_fn.sig.ident.to_string();
+    let mut body_scan = FnBodyScanner::default();
+    syn::visit::visit_block(&mut body_scan, &item_fn.block);
+
+    if is_test {
+        record_test_allocations(content, &fn_name, &body_scan, summary);
+    }
+    if body_scan.has_parent_read_dir && !body_scan.uses_tempdir {
+        summary.parent_read_dir_fns.push(fn_name);
+    }
+}
+
 fn walk_items_for_fixtures(
     items: &[syn::Item],
     content: &str,
@@ -202,26 +243,10 @@ fn walk_items_for_fixtures(
     for item in items {
         match item {
             syn::Item::Mod(item_mod) => {
-                let child_test_scope = in_test_scope || has_cfg_test_attr(&item_mod.attrs);
-                if let Some((_, child_items)) = &item_mod.content {
-                    walk_items_for_fixtures(child_items, content, child_test_scope, summary);
-                }
+                walk_mod_item_for_fixtures(item_mod, content, in_test_scope, summary);
             }
             syn::Item::Fn(item_fn) => {
-                let is_test = has_test_attr(&item_fn.attrs);
-                if !in_test_scope && !is_test {
-                    continue;
-                }
-                let fn_name = item_fn.sig.ident.to_string();
-                let mut body_scan = FnBodyScanner::default();
-                syn::visit::visit_block(&mut body_scan, &item_fn.block);
-
-                if is_test {
-                    record_test_allocations(content, &fn_name, &body_scan, summary);
-                }
-                if body_scan.has_parent_read_dir && !body_scan.uses_tempdir {
-                    summary.parent_read_dir_fns.push(fn_name);
-                }
+                scan_fn_item_for_fixtures(item_fn, content, in_test_scope, summary);
             }
             _ => {}
         }

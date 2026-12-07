@@ -142,6 +142,25 @@ fn pass_check(name: &str, message: String) -> ComplianceCheck {
     }
 }
 
+fn parse_debug_int(n: i64) -> DebugSetting {
+    match n {
+        0 => DebugSetting::Off,
+        1 => DebugSetting::Limited,
+        2 => DebugSetting::Full,
+        other => DebugSetting::Invalid(other.to_string()),
+    }
+}
+
+fn parse_debug_str(s: &str) -> DebugSetting {
+    match s {
+        "none" => DebugSetting::Off,
+        "line-tables-only" | "line-directives-only" => DebugSetting::LineTablesOnly,
+        "limited" => DebugSetting::Limited,
+        "full" => DebugSetting::Full,
+        other => DebugSetting::Invalid(other.to_string()),
+    }
+}
+
 fn parse_debug_setting(val: &toml::Value) -> DebugSetting {
     if let Some(b) = val.as_bool() {
         return if b {
@@ -151,21 +170,10 @@ fn parse_debug_setting(val: &toml::Value) -> DebugSetting {
         };
     }
     if let Some(n) = val.as_integer() {
-        return match n {
-            0 => DebugSetting::Off,
-            1 => DebugSetting::Limited,
-            2 => DebugSetting::Full,
-            other => DebugSetting::Invalid(other.to_string()),
-        };
+        return parse_debug_int(n);
     }
     if let Some(s) = val.as_str() {
-        return match s {
-            "none" => DebugSetting::Off,
-            "line-tables-only" | "line-directives-only" => DebugSetting::LineTablesOnly,
-            "limited" => DebugSetting::Limited,
-            "full" => DebugSetting::Full,
-            other => DebugSetting::Invalid(other.to_string()),
-        };
+        return parse_debug_str(s);
     }
     DebugSetting::Invalid(val.to_string())
 }
@@ -344,26 +352,37 @@ fn collect_dwarf_violations(table: &toml::Table) -> Vec<String> {
     violations
 }
 
+fn format_bad_root_debug(profile: &str, setting: &DebugSetting) -> Option<String> {
+    match setting {
+        DebugSetting::Off | DebugSetting::LineTablesOnly => None,
+        DebugSetting::Full => Some(format!(
+            "[profile.{profile}] enables full DWARF (`debug = true | 2 | \"full\"`)"
+        )),
+        DebugSetting::Limited => Some(format!(
+            "[profile.{profile}] sets `debug = 1 | \"limited\"`; use `0`, `false`, \"none\", or \"line-tables-only\""
+        )),
+        DebugSetting::Invalid(raw) => Some(format!(
+            "[profile.{profile}] has unrecognized `debug` value `{raw}`"
+        )),
+    }
+}
+
 fn check_root_profile_debug(
     profile: &str,
     setting: Option<&DebugSetting>,
     required: bool,
     violations: &mut Vec<String>,
 ) {
-    match setting {
-        None if required => violations.push(format!(
-            "[profile.{profile}] omits `debug` (defaults to full DWARF `debug = 2`)"
-        )),
-        None | Some(DebugSetting::Off | DebugSetting::LineTablesOnly) => {}
-        Some(DebugSetting::Full) => violations.push(format!(
-            "[profile.{profile}] enables full DWARF (`debug = true | 2 | \"full\"`)"
-        )),
-        Some(DebugSetting::Limited) => violations.push(format!(
-            "[profile.{profile}] sets `debug = 1 | \"limited\"`; use `0`, `false`, \"none\", or \"line-tables-only\""
-        )),
-        Some(DebugSetting::Invalid(raw)) => violations.push(format!(
-            "[profile.{profile}] has unrecognized `debug` value `{raw}`"
-        )),
+    let Some(setting) = setting else {
+        if required {
+            violations.push(format!(
+                "[profile.{profile}] omits `debug` (defaults to full DWARF `debug = 2`)"
+            ));
+        }
+        return;
+    };
+    if let Some(msg) = format_bad_root_debug(profile, setting) {
+        violations.push(msg);
     }
 }
 

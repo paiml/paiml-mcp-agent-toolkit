@@ -233,48 +233,65 @@ fn call_reads_repo_parent(call: &syn::ExprCall, parent_bindings: &[String]) -> b
     false
 }
 
-fn unwrap_path_expr(mut expr: &syn::Expr) -> &syn::Expr {
-    loop {
-        match expr {
-            syn::Expr::Reference(r) => expr = &r.expr,
-            syn::Expr::Try(t) => expr = &t.expr,
-            syn::Expr::Paren(p) => expr = &p.expr,
-            syn::Expr::MethodCall(mc)
-                if matches!(
-                    mc.method.to_string().as_str(),
-                    "unwrap" | "expect" | "as_path" | "to_path_buf" | "unwrap_or"
-                ) =>
-            {
-                expr = &mc.receiver;
-            }
-            _ => return expr,
-        }
+fn is_path_passthrough_method(mc: &syn::ExprMethodCall) -> bool {
+    matches!(
+        mc.method.to_string().as_str(),
+        "unwrap" | "expect" | "as_path" | "to_path_buf" | "unwrap_or"
+    )
+}
+
+fn peel_simple_path_wrapper(expr: &syn::Expr) -> Option<&syn::Expr> {
+    match expr {
+        syn::Expr::Reference(r) => Some(&r.expr),
+        syn::Expr::Try(t) => Some(&t.expr),
+        syn::Expr::Paren(p) => Some(&p.expr),
+        _ => None,
     }
 }
 
+fn peel_path_wrapper(expr: &syn::Expr) -> Option<&syn::Expr> {
+    if let syn::Expr::MethodCall(mc) = expr {
+        return is_path_passthrough_method(mc).then_some(mc.receiver.as_ref());
+    }
+    peel_simple_path_wrapper(expr)
+}
+
+fn unwrap_path_expr(mut expr: &syn::Expr) -> &syn::Expr {
+    while let Some(inner) = peel_path_wrapper(expr) {
+        expr = inner;
+    }
+    expr
+}
+
+fn is_parent_str_lit(expr_lit: &syn::ExprLit) -> bool {
+    let syn::Lit::Str(s) = &expr_lit.lit else {
+        return false;
+    };
+    let val = s.value();
+    val == ".." || val.starts_with("../")
+}
+
+fn is_path_ctor_of_parent(call: &syn::ExprCall) -> bool {
+    let syn::Expr::Path(ep) = call.func.as_ref() else {
+        return false;
+    };
+    let is_ctor = ep
+        .path
+        .segments
+        .last()
+        .is_some_and(|s| s.ident == "new" || s.ident == "from");
+    is_ctor && call.args.first().is_some_and(expr_is_repo_parent)
+}
+
+fn is_repo_parent_method(mc: &syn::ExprMethodCall) -> bool {
+    mc.method == "parent" && expr_mentions_repo_root(&mc.receiver)
+}
+
 fn expr_is_repo_parent(expr: &syn::Expr) -> bool {
-    let expr = unwrap_path_expr(expr);
-    match expr {
-        syn::Expr::Lit(expr_lit) => {
-            if let syn::Lit::Str(s) = &expr_lit.lit {
-                let val = s.value();
-                return val == ".." || val.starts_with("../");
-            }
-            false
-        }
-        syn::Expr::Call(call) => {
-            let is_path_ctor = matches!(
-                call.func.as_ref(),
-                syn::Expr::Path(ep)
-                    if ep
-                        .path
-                        .segments
-                        .last()
-                        .is_some_and(|s| s.ident == "new" || s.ident == "from")
-            );
-            is_path_ctor && call.args.first().is_some_and(expr_is_repo_parent)
-        }
-        syn::Expr::MethodCall(mc) if mc.method == "parent" => expr_mentions_repo_root(&mc.receiver),
+    match unwrap_path_expr(expr) {
+        syn::Expr::Lit(expr_lit) => is_parent_str_lit(expr_lit),
+        syn::Expr::Call(call) => is_path_ctor_of_parent(call),
+        syn::Expr::MethodCall(mc) => is_repo_parent_method(mc),
         _ => false,
     }
 }
@@ -309,28 +326,40 @@ impl<'ast> syn::visit::Visit<'ast> for RepoRootDetector {
     }
 }
 
-fn eval_int_expr(expr: &syn::Expr, env: &HashMap<String, u64>) -> Option<u64> {
+fn eval_int_lit(lit: &syn::ExprLit) -> Option<u64> {
+    let syn::Lit::Int(i) = &lit.lit else {
+        return None;
+    };
+    i.base10_parse::<u64>().ok()
+}
+
+fn eval_int_binary(bin: &syn::ExprBinary, env: &HashMap<String, u64>) -> Option<u64> {
+    let lhs = eval_int_expr(&bin.left, env)?;
+    let rhs = eval_int_expr(&bin.right, env)?;
+    match bin.op {
+        syn::BinOp::Mul(_) => lhs.checked_mul(rhs),
+        syn::BinOp::Shl(_) => u32::try_from(rhs).ok().and_then(|s| lhs.checked_shl(s)),
+        _ => None,
+    }
+}
+
+fn eval_int_atom(expr: &syn::Expr, env: &HashMap<String, u64>) -> Option<u64> {
     match expr {
-        syn::Expr::Paren(p) => eval_int_expr(&p.expr, env),
-        syn::Expr::Cast(c) => eval_int_expr(&c.expr, env),
-        syn::Expr::Lit(lit) => match &lit.lit {
-            syn::Lit::Int(i) => i.base10_parse::<u64>().ok(),
-            _ => None,
-        },
+        syn::Expr::Lit(lit) => eval_int_lit(lit),
         syn::Expr::Path(ep) => ep
             .path
             .get_ident()
             .and_then(|id| env.get(&id.to_string()).copied()),
-        syn::Expr::Binary(bin) => {
-            let lhs = eval_int_expr(&bin.left, env)?;
-            let rhs = eval_int_expr(&bin.right, env)?;
-            match bin.op {
-                syn::BinOp::Mul(_) => lhs.checked_mul(rhs),
-                syn::BinOp::Shl(_) => u32::try_from(rhs).ok().and_then(|s| lhs.checked_shl(s)),
-                _ => None,
-            }
-        }
         _ => None,
+    }
+}
+
+fn eval_int_expr(expr: &syn::Expr, env: &HashMap<String, u64>) -> Option<u64> {
+    match expr {
+        syn::Expr::Paren(p) => eval_int_expr(&p.expr, env),
+        syn::Expr::Cast(c) => eval_int_expr(&c.expr, env),
+        syn::Expr::Binary(bin) => eval_int_binary(bin, env),
+        other => eval_int_atom(other, env),
     }
 }
 

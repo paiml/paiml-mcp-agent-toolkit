@@ -7,8 +7,7 @@ pub(crate) fn check_dev_ram_ci_parity(project_path: &Path) -> ComplianceCheck {
         ManifestLoad::Loaded { table, .. } => table,
         ManifestLoad::EarlyReturn(check) => return check,
     };
-    let workflows_dir = project_path.join(".github/workflows");
-    let workflow_files = list_workflow_files(&workflows_dir);
+    let workflow_files = list_workflow_files(&project_path.join(".github/workflows"));
     if workflow_files.is_empty() {
         return skip_check(CB2132_NAME, "No .github/workflows/*.yml files found");
     }
@@ -21,8 +20,24 @@ pub(crate) fn check_dev_ram_ci_parity(project_path: &Path) -> ComplianceCheck {
         );
     }
 
-    let dev_debug = profile_debug(&table, "dev");
-    let test_debug = profile_debug(&table, "test").or_else(|| dev_debug.clone());
+    let skews = collect_ci_profile_skews(&table, &ci_flags);
+    if skews.is_empty() {
+        pass_check(
+            CB2132_NAME,
+            "CI CARGO_PROFILE_{DEV,TEST}_DEBUG overrides match lean root Cargo.toml profiles"
+                .into(),
+        )
+    } else {
+        fail_check(
+            CB2132_NAME,
+            format!("{}\n\nRemediation:\n{DWARF_REMEDIATION}", skews.join("; ")),
+        )
+    }
+}
+
+fn collect_ci_profile_skews(table: &toml::Table, ci_flags: &CiProfileDebugFlags) -> Vec<String> {
+    let dev_debug = profile_debug(table, "dev");
+    let test_debug = profile_debug(table, "test").or_else(|| dev_debug.clone());
     let mut skews = Vec::new();
     if ci_flags.dev_lean && !is_lean_root_debug(dev_debug.as_ref()) {
         skews.push(format!(
@@ -38,18 +53,7 @@ pub(crate) fn check_dev_ram_ci_parity(project_path: &Path) -> ComplianceCheck {
             ci_flags.sources.join(", ")
         ));
     }
-    if skews.is_empty() {
-        pass_check(
-            CB2132_NAME,
-            "CI CARGO_PROFILE_{DEV,TEST}_DEBUG overrides match lean root Cargo.toml profiles"
-                .into(),
-        )
-    } else {
-        fail_check(
-            CB2132_NAME,
-            format!("{}\n\nRemediation:\n{DWARF_REMEDIATION}", skews.join("; ")),
-        )
-    }
+    skews
 }
 
 struct CiProfileDebugFlags {

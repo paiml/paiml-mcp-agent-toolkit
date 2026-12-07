@@ -455,17 +455,42 @@ fn default_checks() -> HashMap<String, CheckConfig> {
     // CB-2130..CB-2132 still emit CheckStatus::Fail on manifest/CI violations
     // (failing `pmat comply check --checks CB-2130,...`), while CB-2133 emits
     // CheckStatus::Warn for test fixture memory heuristics.
-    for id in ["cb-2130", "cb-2131", "cb-2132", "cb-2133"] {
-        checks.insert(
-            id.to_string(),
-            CheckConfig {
-                enabled: true,
-                severity: CheckSeverity::Warning,
-                threshold: None,
-                options: HashMap::new(),
-            },
-        );
-    }
+    checks.insert(
+        "cb-2130".to_string(),
+        CheckConfig {
+            enabled: true,
+            severity: CheckSeverity::Warning,
+            threshold: None,
+            options: HashMap::new(),
+        },
+    );
+    checks.insert(
+        "cb-2131".to_string(),
+        CheckConfig {
+            enabled: true,
+            severity: CheckSeverity::Warning,
+            threshold: None,
+            options: HashMap::new(),
+        },
+    );
+    checks.insert(
+        "cb-2132".to_string(),
+        CheckConfig {
+            enabled: true,
+            severity: CheckSeverity::Warning,
+            threshold: None,
+            options: HashMap::new(),
+        },
+    );
+    checks.insert(
+        "cb-2133".to_string(),
+        CheckConfig {
+            enabled: true,
+            severity: CheckSeverity::Warning,
+            threshold: None,
+            options: HashMap::new(),
+        },
+    );
 
     checks
 }
