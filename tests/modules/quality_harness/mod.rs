@@ -639,12 +639,19 @@ fn write_hygiene_debt(root: &Path) {
 
     // repo-score C3: a blob over 1MB that is still in the tree. Written before
     // `git_init` on purpose — the check pipes `git rev-list --objects HEAD`, so
-    // an uncommitted file is invisible to it.
-    let mut blob = Vec::with_capacity(2_100_000);
-    while blob.len() < 2_100_000 {
-        blob.extend_from_slice(b"corpus-large-object-payload\n");
+    // an uncommitted file is invisible to it. Streamed to avoid a 2.1 MiB heap Vec.
+    {
+        use std::io::{BufWriter, Write};
+        let file = std::fs::File::create(root.join("bigblob.dat")).expect("create bigblob.dat");
+        let mut w = BufWriter::new(file);
+        let chunk = b"corpus-large-object-payload\n";
+        let mut written = 0usize;
+        while written < 2_100_000 {
+            w.write_all(chunk).expect("write bigblob.dat");
+            written += chunk.len();
+        }
+        w.flush().expect("flush bigblob.dat");
     }
-    std::fs::write(root.join("bigblob.dat"), &blob).expect("write bigblob.dat");
 
     // repo-score F1/F2: both key off `.pmat-gates.toml`, which no corpus had,
     // so `pmat_compliance` sat at a constant 2.5/5.0 (F1 zero for the missing
@@ -1400,17 +1407,23 @@ pub fn bundled_entry() -> u32 {
         // `MAX_FILE_BYTES` — which is all the SATD size-cap bucket needs — while
         // adding ~10k lines rather than 10M, leaving every other analyser's
         // denominator where it was.
-        let mut oversized = Vec::with_capacity(10_000_001);
-        oversized.extend_from_slice(
-            b"// TODO: this marker must NOT be counted: the file is past the \
-              size cap, so it is reported as skipped rather than analysed.\n",
-        );
+        use std::io::{BufWriter, Write};
+        let file =
+            std::fs::File::create(root.join("src/oversized.rs")).expect("create oversized.rs");
+        let mut w = BufWriter::new(file);
+        let header = b"// TODO: this marker must NOT be counted: the file is past the \
+              size cap, so it is reported as skipped rather than analysed.\n";
+        w.write_all(header).expect("write oversized.rs");
         let filler = format!("// {}\n", "x".repeat(996));
-        while oversized.len() < 10_000_001 {
-            oversized.extend_from_slice(filler.as_bytes());
+        let filler_bytes = filler.as_bytes();
+        let mut written = header.len();
+        while written < 10_000_001 {
+            let take = (10_000_001 - written).min(filler_bytes.len());
+            w.write_all(&filler_bytes[..take])
+                .expect("write oversized.rs");
+            written += take;
         }
-        oversized.truncate(10_000_001);
-        std::fs::write(root.join("src/oversized.rs"), &oversized).expect("write oversized.rs");
+        w.flush().expect("flush oversized.rs");
     }
 
     // NUMERIC CLAIMS, for CB-2104 — for the same reason as the unreadable file

@@ -1051,14 +1051,27 @@ strip = "symbols"
 overflow-checks = false
 # debug = true         # Removed: debug symbols in release bloat binary + slow linking
 
+# Dev/test RAM diet (GH #2151, CB-2130..CB-2132):
+# Full DWARF (`debug = 2`), `codegen-units = 256`, and `incremental = true`
+# multiply peak rustc RSS on multi-agent workstations while CI already ran with
+# `CARGO_PROFILE_{DEV,TEST}_DEBUG=0` and `CARGO_INCREMENTAL=0`.
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.dev.package."*"]
+debug = 0
+
 [profile.test]
 opt-level = 0
+debug = 0
 lto = false
-codegen-units = 256
-incremental = true
+# With `incremental = false`, Cargo defaults `codegen-units` to 16 (not 256).
+incremental = false
 
 [profile.test.package."*"]
 opt-level = 0
+debug = 0
 
 [profile.dist]
 inherits = "release"
