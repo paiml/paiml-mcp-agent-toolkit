@@ -7,12 +7,16 @@
 //! Uses SHA256 checksums for incremental updates.
 
 use super::extractors::{extract_document, is_document_file};
-use super::sqlite_docs::{file_is_current, insert_document_chunks, remove_file_documents};
+use super::sqlite_docs::{
+    file_is_current, insert_document_chunks, load_doc_file_stats, remove_file_documents,
+    upsert_doc_file_stat,
+};
 use ignore::WalkBuilder;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::time::UNIX_EPOCH;
 
 /// Result of building the document index.
 pub(crate) struct DocumentBuildResult {
@@ -22,6 +26,8 @@ pub(crate) struct DocumentBuildResult {
     pub files_indexed: usize,
     /// Number of files skipped (unchanged)
     pub files_skipped: usize,
+    /// Number of files whose contents were read and SHA-256 hashed
+    pub files_hashed: usize,
     /// Total chunks inserted
     pub chunks_inserted: usize,
     /// Errors encountered (non-fatal)
@@ -45,12 +51,16 @@ pub(crate) fn build_document_index(
         files_scanned: 0,
         files_indexed: 0,
         files_skipped: 0,
+        files_hashed: 0,
         chunks_inserted: 0,
         errors: Vec::new(),
     };
 
+    // Load cached (mtime_ns, file_size) stats in one query for O(1) skip detection
+    let doc_stats = load_doc_file_stats(conn);
+
     // Collect all document files currently in the index for stale detection
-    let mut indexed_files: HashSet<String> = HashSet::new();
+    let mut indexed_files: HashSet<String> = doc_stats.keys().cloned().collect();
     if let Ok(mut stmt) = conn.prepare("SELECT DISTINCT file_path FROM documents") {
         if let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) {
             for row in rows.flatten() {
@@ -74,7 +84,14 @@ pub(crate) fn build_document_index(
         if !path.is_file() || !is_document_file(path) {
             continue;
         }
-        index_one_document(conn, path, &project_root, &mut result, &mut seen_files);
+        index_one_document(
+            conn,
+            path,
+            &project_root,
+            &doc_stats,
+            &mut result,
+            &mut seen_files,
+        );
     }
 
     // Remove stale entries (files that no longer exist on disk)
@@ -85,44 +102,43 @@ pub(crate) fn build_document_index(
     Ok(result)
 }
 
-/// Index a single document file: checksum, staleness check, extract, insert.
-///
-/// Extracted from `build_document_index`'s walk loop so the per-file logic uses
-/// early returns instead of deep match/if nesting (keeps cognitive complexity low).
-fn index_one_document(
+/// Read `(mtime_ns, file_size)` for a document file.
+fn file_mtime_and_size(path: &Path) -> Option<(i64, u64)> {
+    let md = std::fs::metadata(path).ok()?;
+    let mtime_ns = md
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    let mtime_ns = i64::try_from(mtime_ns).ok()?;
+    Some((mtime_ns, md.len()))
+}
+
+/// Persist `(mtime_ns, file_size, checksum)` if stat metadata was readable.
+fn record_doc_stat(
+    conn: &Connection,
+    relative_path: &str,
+    stat: Option<(i64, u64)>,
+    checksum: &str,
+) {
+    if let Some((mtime_ns, file_size)) = stat {
+        let _ = upsert_doc_file_stat(conn, relative_path, mtime_ns, file_size, checksum);
+    }
+}
+
+/// Remove old chunks, extract text, insert into SQLite, and record file stats.
+fn extract_and_insert_document(
     conn: &Connection,
     path: &Path,
-    project_root: &Path,
+    relative_path: &str,
+    checksum: &str,
+    stat: Option<(i64, u64)>,
     result: &mut DocumentBuildResult,
-    seen_files: &mut HashSet<String>,
 ) {
-    result.files_scanned += 1;
+    let _ = remove_file_documents(conn, relative_path);
 
-    let relative_path = match path.strip_prefix(project_root) {
-        Ok(rel) => rel.to_string_lossy().to_string(),
-        Err(_) => return,
-    };
-    seen_files.insert(relative_path.clone());
-
-    // Compute checksum for incremental update detection
-    let checksum = match compute_document_checksum(path) {
-        Ok(cs) => cs,
-        Err(e) => {
-            result.errors.push(format!("{relative_path}: {e}"));
-            return;
-        }
-    };
-
-    // Skip if file hasn't changed
-    if file_is_current(conn, &relative_path, &checksum) {
-        result.files_skipped += 1;
-        return;
-    }
-
-    // Remove old chunks for this file (if any), then extract + insert
-    let _ = remove_file_documents(conn, &relative_path);
-
-    let chunks = match extract_document(path, &relative_path, &checksum) {
+    let chunks = match extract_document(path, relative_path, checksum) {
         Ok(chunks) => chunks,
         Err(e) => {
             result
@@ -137,6 +153,7 @@ fn index_one_document(
 
     match insert_document_chunks(conn, &chunks) {
         Ok(count) => {
+            record_doc_stat(conn, relative_path, stat, checksum);
             result.chunks_inserted += count;
             result.files_indexed += 1;
         }
@@ -146,6 +163,53 @@ fn index_one_document(
                 .push(format!("{relative_path}: insert failed: {e}"));
         }
     }
+}
+
+/// Index a single document file: stat fast-path, checksum, extract, insert.
+///
+/// Extracted from `build_document_index`'s walk loop so the per-file logic uses
+/// early returns instead of deep match/if nesting (keeps cognitive complexity low).
+fn index_one_document(
+    conn: &Connection,
+    path: &Path,
+    project_root: &Path,
+    doc_stats: &HashMap<String, (i64, u64)>,
+    result: &mut DocumentBuildResult,
+    seen_files: &mut HashSet<String>,
+) {
+    result.files_scanned += 1;
+
+    let relative_path = match path.strip_prefix(project_root) {
+        Ok(rel) => rel.to_string_lossy().to_string(),
+        Err(_) => return,
+    };
+    seen_files.insert(relative_path.clone());
+
+    // Fast path: skip reading and SHA-256 hashing when (mtime, size) matches
+    let stat = file_mtime_and_size(path);
+    if stat.is_some() && doc_stats.get(&relative_path).copied() == stat {
+        result.files_skipped += 1;
+        return;
+    }
+
+    // Compute checksum for incremental update detection
+    result.files_hashed += 1;
+    let checksum = match compute_document_checksum(path) {
+        Ok(cs) => cs,
+        Err(e) => {
+            result.errors.push(format!("{relative_path}: {e}"));
+            return;
+        }
+    };
+
+    // Skip if file content hasn't changed (e.g. mtime touched or legacy DB)
+    if file_is_current(conn, &relative_path, &checksum) {
+        record_doc_stat(conn, &relative_path, stat, &checksum);
+        result.files_skipped += 1;
+        return;
+    }
+
+    extract_and_insert_document(conn, path, &relative_path, &checksum, stat, result);
 }
 
 /// Check if a directory should be skipped during document indexing.
@@ -270,6 +334,31 @@ mod tests {
         let r3 = build_document_index(&conn, dir.path()).unwrap();
         assert_eq!(r3.files_indexed, 1);
         assert!(r3.files_skipped >= 3);
+    }
+
+    #[test]
+    fn test_mtime_size_fast_path_skips_hashing_unchanged_files() {
+        let (dir, conn) = setup_test_project();
+
+        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        assert!(r1.files_indexed >= 4);
+        assert_eq!(r1.files_hashed, r1.files_scanned);
+        let count_after_first = document_count(&conn);
+        assert!(count_after_first >= 4);
+
+        // Second build with unchanged files: 0 files read/hashed, 0 re-inserted
+        let r2 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(r2.files_hashed, 0, "unchanged files must skip SHA-256");
+        assert_eq!(
+            r2.files_indexed, 0,
+            "unchanged files must not be re-indexed"
+        );
+        assert_eq!(
+            r2.chunks_inserted, 0,
+            "unchanged files must insert 0 chunks"
+        );
+        assert_eq!(r2.files_skipped, r1.files_scanned);
+        assert_eq!(document_count(&conn), count_after_first);
     }
 
     #[test]

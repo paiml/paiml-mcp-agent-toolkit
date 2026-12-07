@@ -45,16 +45,22 @@ pub(crate) fn save_to_sqlite(
     insert_metadata(&conn, manifest)?;
     insert_coverage_off_files(&conn, coverage_off_files)?;
 
+    // Flush WAL and switch scratch DB to DELETE journal mode so it ships as a
+    // single self-contained file without sidecar -wal/-shm files.
+    conn.execute_batch(
+        "PRAGMA wal_checkpoint(TRUNCATE);
+         PRAGMA journal_mode = DELETE;",
+    )
+    .map_err(|e| format!("Failed to finalize scratch DB journal mode: {e}"))?;
+
     // Close connection before rename
     drop(conn);
 
-    // Atomic rename into place (same filesystem, so this is atomic on POSIX)
+    // Atomic rename into place (same filesystem, so this is atomic on POSIX).
+    // Do NOT unlink live -wal/-shm files: concurrent readers may still hold
+    // the old inode, and deleting a live WAL is a SQLite corruption hazard.
     std::fs::rename(&tmp_path, db_path)
         .map_err(|e| format!("Failed to rename temp DB into place: {e}"))?;
-
-    // Clean up stale WAL/SHM files from the old DB (rename doesn't move them)
-    let _ = std::fs::remove_file(db_path.with_extension("db-wal"));
-    let _ = std::fs::remove_file(db_path.with_extension("db-shm"));
 
     eprintln!(
         "  SQLite index saved: {} functions, {} call edges, {}",

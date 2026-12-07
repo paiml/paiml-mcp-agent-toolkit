@@ -24,7 +24,7 @@ mod schema;
 // --- Public re-exports (preserving original visibility) ---
 
 // From schema (used by build.rs and external callers)
-pub(crate) use schema::{has_valid_schema, open_db};
+pub(crate) use schema::{has_valid_schema, open_db, open_db_readonly};
 // Read by tests that assert what version the code under test writes, instead of
 // hard-coding the literal (which turns a deliberate bump into a red test).
 #[cfg(test)]
@@ -345,10 +345,18 @@ mod tests {
         let size = db_path.metadata().unwrap().len();
         assert!(size > 0 && size < 1_000_000, "DB should be small: {size}");
 
-        // Verify search works
-        let conn = open_db(&db_path).unwrap();
+        // Verify search works via read-only open and produces no -wal/-shm sidecars
+        assert!(
+            !db_path.with_extension("db-wal").exists(),
+            "save_to_sqlite must finalize scratch DB with DELETE journal mode"
+        );
+        let conn = open_db_readonly(&db_path).unwrap();
         let results = fts5_search(&conn, "error handling", 10).unwrap();
         assert!(!results.is_empty(), "should find 'error handling' results");
+        assert!(
+            conn.execute("DELETE FROM metadata", []).is_err(),
+            "open_db_readonly must reject writes"
+        );
     }
 
     #[test]

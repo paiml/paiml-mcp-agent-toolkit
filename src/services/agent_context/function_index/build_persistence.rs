@@ -149,27 +149,22 @@ impl AgentContextIndex {
     pub fn load(index_path: &Path) -> Result<Self, String> {
         Self::discard_unusable_index(index_path)?;
 
-        // Try SQLite path first (v2.0)
+        // Try SQLite path first (v2.0) — single read-only connection
         let db_candidate = index_path.with_extension("db");
         if db_candidate.exists() {
-            // Validate schema before attempting full load — stale DBs from older
-            // versions may lack required tables, producing confusing warnings.
-            let conn = super::sqlite_backend::open_db(&db_candidate).ok();
-            let schema_ok = conn
-                .as_ref()
-                .is_some_and(super::sqlite_backend::has_valid_schema);
-            drop(conn);
-
-            if schema_ok {
-                match Self::load_from_sqlite(&db_candidate) {
-                    Ok(index) => return Ok(index),
-                    Err(e) => {
-                        eprintln!("  Warning: SQLite load failed, falling back to blob: {e}");
+            match super::sqlite_backend::open_db_readonly(&db_candidate) {
+                Ok(conn) if super::sqlite_backend::has_valid_schema(&conn) => {
+                    match Self::load_from_sqlite_conn(&conn, &db_candidate) {
+                        Ok(index) => return Ok(index),
+                        Err(e) => {
+                            eprintln!("  Warning: SQLite load failed, falling back to blob: {e}");
+                        }
                     }
                 }
-            } else {
-                // Delete broken DB so next save() regenerates it
-                let _ = std::fs::remove_file(&db_candidate);
+                _ => {
+                    // Delete broken DB so next save() regenerates it
+                    let _ = std::fs::remove_file(&db_candidate);
+                }
             }
         }
 
@@ -225,22 +220,21 @@ impl AgentContextIndex {
         Ok(())
     }
 
-    /// Load index from SQLite database (v2.0 fast path).
+    /// Load index from an already-opened read-only SQLite connection (v2.0 fast path).
     ///
     /// Reads functions (without source) and graph metrics from `context.db`.
     /// Skips corpus (FTS5 handles search), call graph (queried on-demand),
     /// and source code (loaded on-demand for display or regex/literal search).
-    fn load_from_sqlite(db_path: &Path) -> Result<Self, String> {
+    fn load_from_sqlite_conn(conn: &rusqlite::Connection, db_path: &Path) -> Result<Self, String> {
         use super::sqlite_backend::{
-            load_functions_lightweight, load_graph_metrics, load_metadata, open_db,
+            load_functions_lightweight, load_graph_metrics, load_metadata,
         };
 
-        let conn = open_db(db_path)?;
-        let manifest = load_metadata(&conn)?;
-        let mut functions = load_functions_lightweight(&conn)?;
+        let manifest = load_metadata(conn)?;
+        let mut functions = load_functions_lightweight(conn)?;
         // Enrich with contract metadata (optional columns, may not exist in old schemas)
-        enrich_contract_metadata(&conn, &mut functions);
-        let graph_metrics = load_graph_metrics(&conn)?;
+        enrich_contract_metadata(conn, &mut functions);
+        let graph_metrics = load_graph_metrics(conn)?;
         // Call graph loaded on-demand via get_calls()/get_called_by() SQLite fallback
         let calls = HashMap::new();
         let called_by = HashMap::new();
@@ -252,7 +246,7 @@ impl AgentContextIndex {
         let project_root = PathBuf::from(&manifest.project_root);
 
         // Load cached coverage_off_files from SQLite metadata
-        let coverage_off_files = load_coverage_off_files(&conn);
+        let coverage_off_files = load_coverage_off_files(conn);
 
         Ok(Self {
             functions,

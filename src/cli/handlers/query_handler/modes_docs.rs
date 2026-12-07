@@ -76,7 +76,11 @@ fn run_document_query(
     use crate::services::agent_context::document_index::{build_document_index, query_documents};
     use crate::services::agent_context::function_index::sqlite_backend::open_db;
 
-    let db_path = project_path.join(".pmat").join("context.db");
+    // Dedicated document index DB, separate from `.pmat/context.db` (GH-2157).
+    // Sharing `context.db` advanced its mtime past `context.idx/manifest.json`
+    // on every default `--docs` query, poisoning the code index staleness check
+    // and causing every code index save to wipe indexed documents.
+    let db_path = project_path.join(".pmat").join("documents.db");
     if !db_path.exists() {
         // Need to create DB with schema first. The directory carries its own
         // ignore rule (#1070); `open_db` below reports if it could not be made.

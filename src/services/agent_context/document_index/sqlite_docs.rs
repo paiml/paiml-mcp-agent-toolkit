@@ -2,11 +2,13 @@
 
 //! SQLite + FTS5 backend for the document index.
 //!
-//! Stores document chunks in the same `context.db` as the function index.
-//! Uses a separate FTS5 virtual table (`documents_fts`) for BM25 ranking.
+//! Stores document chunks in `.pmat/documents.db` (separate from the function
+//! index in `context.db`). Uses a separate FTS5 virtual table (`documents_fts`)
+//! for BM25 ranking and a `doc_files` stat table for fast-path skip detection.
 
 use super::types::{DocumentChunk, DocumentResult};
 use rusqlite::{params, Connection};
+use std::collections::HashMap;
 
 /// Create the documents schema tables.
 ///
@@ -30,7 +32,14 @@ pub(crate) fn create_documents_schema(conn: &Connection) -> Result<(), String> {
 
         CREATE INDEX IF NOT EXISTS idx_documents_file ON documents(file_path);
         CREATE INDEX IF NOT EXISTS idx_documents_type ON documents(doc_type);
-        CREATE INDEX IF NOT EXISTS idx_documents_checksum ON documents(file_checksum);",
+        CREATE INDEX IF NOT EXISTS idx_documents_checksum ON documents(file_checksum);
+
+        CREATE TABLE IF NOT EXISTS doc_files (
+            file_path TEXT PRIMARY KEY,
+            mtime_ns INTEGER NOT NULL,
+            file_size INTEGER NOT NULL,
+            file_checksum TEXT NOT NULL
+        );",
     )
     .map_err(|e| format!("Failed to create documents schema: {e}"))?;
 
@@ -207,6 +216,52 @@ pub(crate) fn remove_file_documents(conn: &Connection, file_path: &str) -> Resul
     )
     .map_err(|e| format!("Failed to remove document entries: {e}"))?;
 
+    let _ = conn.execute(
+        "DELETE FROM doc_files WHERE file_path = ?1",
+        params![file_path],
+    );
+
+    Ok(())
+}
+
+/// Load cached `(mtime_ns, file_size)` stat metadata for all indexed documents.
+///
+/// Allows `build_document_index` to skip reading and SHA-256 hashing unchanged
+/// files in O(1) per file without issuing per-file SQL queries.
+pub(crate) fn load_doc_file_stats(conn: &Connection) -> HashMap<String, (i64, u64)> {
+    let mut stats = HashMap::new();
+    let Ok(mut stmt) = conn.prepare("SELECT file_path, mtime_ns, file_size FROM doc_files") else {
+        return stats;
+    };
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)? as u64,
+        ))
+    }) else {
+        return stats;
+    };
+    for (path, mtime_ns, size) in rows.flatten() {
+        stats.insert(path, (mtime_ns, size));
+    }
+    stats
+}
+
+/// Record `(mtime_ns, file_size, file_checksum)` for a document file.
+pub(crate) fn upsert_doc_file_stat(
+    conn: &Connection,
+    file_path: &str,
+    mtime_ns: i64,
+    file_size: u64,
+    checksum: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR REPLACE INTO doc_files (file_path, mtime_ns, file_size, file_checksum)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![file_path, mtime_ns, file_size as i64, checksum],
+    )
+    .map_err(|e| format!("Failed to upsert doc_files stat: {e}"))?;
     Ok(())
 }
 

@@ -18,7 +18,17 @@ use std::path::Path;
 /// is the `tdg_scale` metadata key checked by `stored_scale_is_current`.
 pub(crate) const SCHEMA_VERSION: &str = "3.0.0";
 
-/// Open or create a SQLite index database at the given path.
+/// Dynamic mmap size: 125% of file size (capped at 2GB), or 256MB for new DBs.
+fn compute_mmap_size(db_path: &Path) -> i64 {
+    let file_size = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
+    if file_size > 0 {
+        (file_size as i64 * 5 / 4).min(2_147_483_648)
+    } else {
+        268_435_456
+    }
+}
+
+/// Open or create a SQLite index database at the given path (read-write).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn open_db(db_path: &Path) -> Result<Connection, String> {
     let conn = Connection::open_with_flags(
@@ -29,15 +39,7 @@ pub(crate) fn open_db(db_path: &Path) -> Result<Connection, String> {
     )
     .map_err(|e| format!("Failed to open index DB: {e}"))?;
 
-    // Dynamic mmap: cover the full file to avoid read() syscall fallback.
-    // For new DBs (size=0), use 256MB default. Cap at 2GB (SQLite limit on 32-bit).
-    let file_size = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
-    let mmap_size = if file_size > 0 {
-        (file_size as i64 * 5 / 4).min(2_147_483_648) // 125% of file size, cap 2GB
-    } else {
-        268_435_456 // 256MB default for new DBs
-    };
-
+    let mmap_size = compute_mmap_size(db_path);
     conn.execute_batch(&format!(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
@@ -47,6 +49,30 @@ pub(crate) fn open_db(db_path: &Path) -> Result<Connection, String> {
          PRAGMA temp_store = MEMORY;",
     ))
     .map_err(|e| format!("Failed to set pragmas: {e}"))?;
+
+    Ok(conn)
+}
+
+/// Open an existing SQLite index database in strict read-only mode.
+///
+/// Never mutates the database or journal mode (no `PRAGMA journal_mode = WAL`),
+/// so concurrent queries cannot advance `context.db` mtime or contend for write locks.
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn open_db_readonly(db_path: &Path) -> Result<Connection, String> {
+    let conn = Connection::open_with_flags(
+        db_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|e| format!("Failed to open index DB read-only: {e}"))?;
+
+    let mmap_size = compute_mmap_size(db_path);
+    conn.execute_batch(&format!(
+        "PRAGMA busy_timeout = 5000;
+         PRAGMA cache_size = -64000;
+         PRAGMA mmap_size = {mmap_size};
+         PRAGMA temp_store = MEMORY;",
+    ))
+    .map_err(|e| format!("Failed to set read-only pragmas: {e}"))?;
 
     Ok(conn)
 }

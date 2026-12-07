@@ -46,3 +46,57 @@ fn no_docs_and_lexical_modes_still_suppress() {
         "--regex/--literal search the raw tree, not the document index"
     );
 }
+
+/// GH-2157: Document indexing must write to `.pmat/documents.db`, never
+/// `.pmat/context.db`, so `--docs` does not advance `context.db` mtime past
+/// `context.idx/manifest.json` or trigger `check_manifest_not_older_than_db`.
+#[test]
+fn docs_index_write_does_not_poison_context_db_mtime() {
+    use crate::cli::QueryOutputFormat;
+    use crate::services::agent_context::AgentContextIndex;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let project = temp.path().to_path_buf();
+    std::fs::create_dir_all(project.join("src")).expect("create src");
+    std::fs::write(project.join("src/lib.rs"), "pub fn alpha() -> u32 { 1 }\n")
+        .expect("write src/lib.rs");
+    std::fs::write(
+        project.join("README.md"),
+        "# Alpha Guide\n\nArchitecture notes for alpha.\n",
+    )
+    .expect("write README.md");
+
+    let index_path = project.join(".pmat/context.idx");
+    let built = AgentContextIndex::build(&project).expect("build index");
+    built.save(&index_path).expect("save index");
+
+    let context_db = project.join(".pmat/context.db");
+    let mtime_before = std::fs::metadata(&context_db)
+        .expect("context.db metadata")
+        .modified()
+        .expect("context.db mtime");
+
+    // Sleep briefly so any accidental write to context.db advances its mtime.
+    std::thread::sleep(std::time::Duration::from_millis(25));
+
+    super::emit_docs_section("alpha", 5, &project, &QueryOutputFormat::Text, true)
+        .expect("emit_docs_section should succeed");
+
+    assert!(
+        project.join(".pmat/documents.db").exists(),
+        "documents must be stored in .pmat/documents.db"
+    );
+    let mtime_after = std::fs::metadata(&context_db)
+        .expect("context.db metadata after")
+        .modified()
+        .expect("context.db mtime after");
+    assert_eq!(
+        mtime_before, mtime_after,
+        "document indexing must not modify context.db mtime"
+    );
+
+    // Loading the function index must succeed without staleness discard.
+    let reloaded = AgentContextIndex::load(&index_path)
+        .expect("context.db must remain fresh after document indexing");
+    assert_eq!(reloaded.all_functions().len(), built.all_functions().len());
+}
