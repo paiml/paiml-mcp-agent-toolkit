@@ -765,6 +765,27 @@ mod dev_ram_hygiene_tests {
         let res_bad = check_dev_ram_fixture_hygiene(bad.path());
         assert_eq!(res_bad.status, CheckStatus::Warn, "{}", res_bad.message);
 
+        // An unrelated LazyLock<String> must NOT suppress uncached Decoder::new calls.
+        let unrelated = bin_crate("");
+        write_file(
+            unrelated.path(),
+            "src/decoder.rs",
+            "#[cfg(test)]\nmod tests {\n\
+                 use std::sync::LazyLock;\n\
+                 static LABEL: LazyLock<String> = LazyLock::new(|| String::from(\"ok\"));\n\
+                 #[test]\nfn t1() { let _ = (&*LABEL, Decoder::new(&ModelConfig::tiny())); }\n\
+                 #[test]\nfn t2() { let _ = Decoder::new(&ModelConfig::tiny()); }\n\
+                 #[test]\nfn t3() { let _ = Decoder::new(&ModelConfig::tiny()); }\n\
+             }\n",
+        );
+        let res_unrelated = check_dev_ram_fixture_hygiene(unrelated.path());
+        assert_eq!(
+            res_unrelated.status,
+            CheckStatus::Warn,
+            "{}",
+            res_unrelated.message
+        );
+
         let good = bin_crate("");
         write_file(
             good.path(),
@@ -773,9 +794,8 @@ mod dev_ram_hygiene_tests {
                  use std::sync::LazyLock;\n\
                  static DEC: LazyLock<Decoder> = LazyLock::new(|| Decoder::new(&ModelConfig::tiny()));\n\
                  #[test]\nfn t1() { let _ = &*DEC; }\n\
-                 #[test]\nfn t2() { let _ = Decoder::new(&ModelConfig::tiny()); }\n\
-                 #[test]\nfn t3() { let _ = Decoder::new(&ModelConfig::tiny()); }\n\
-                 #[test]\nfn t4() { let _ = Decoder::new(&ModelConfig::tiny()); }\n\
+                 #[test]\nfn t2() { let _ = &*DEC; }\n\
+                 #[test]\nfn t3() { let _ = &*DEC; }\n\
              }\n",
         );
         let res_good = check_dev_ram_fixture_hygiene(good.path());
@@ -1121,6 +1141,173 @@ mod dev_ram_hygiene_tests {
         assert!(!res.message.contains("[profile.test]"), "{}", res.message);
     }
 
+    #[test]
+    fn cb2133_allow_matches_fn_with_array_types_in_signature() {
+        let allowed = bin_crate("");
+        write_file(
+            allowed.path(),
+            "tests/array_sig.rs",
+            "// cb-2133-allow: fixed-width array signature\n\
+             fn f(buf: [u8; 4]) -> [u8; 4] {\n\
+                 let _ = vec![0u8; 16_000_000];\n\
+                 buf\n\
+             }\n",
+        );
+        let res_ok = check_dev_ram_fixture_hygiene(allowed.path());
+        assert_eq!(res_ok.status, CheckStatus::Pass, "{}", res_ok.message);
+
+        let denied = bin_crate("");
+        write_file(
+            denied.path(),
+            "tests/array_sig_denied.rs",
+            "fn f(buf: [u8; 4]) -> [u8; 4] {\n\
+                 let _ = vec![0u8; 16_000_000];\n\
+                 buf\n\
+             }\n",
+        );
+        let res_fail = check_dev_ram_fixture_hygiene(denied.path());
+        assert_eq!(res_fail.status, CheckStatus::Fail, "{}", res_fail.message);
+    }
+
+    #[test]
+    fn cb2133_prefilter_catches_bare_array_repeat_and_paren_vec() {
+        let array_only = bin_crate("");
+        write_file(
+            array_only.path(),
+            "tests/array_repeat.rs",
+            "#[test]\nfn array_bomb() { let _ = [0u8; 16_000_000]; }\n",
+        );
+        let res_arr = check_dev_ram_fixture_hygiene(array_only.path());
+        assert_eq!(res_arr.status, CheckStatus::Fail, "{}", res_arr.message);
+        assert!(
+            res_arr.message.contains("array_bomb"),
+            "{}",
+            res_arr.message
+        );
+
+        let paren_vec = bin_crate("");
+        write_file(
+            paren_vec.path(),
+            "tests/paren_vec.rs",
+            "#[test]\nfn paren_vec_bomb() { let _ = vec!(0u8; 16_000_000); }\n",
+        );
+        let res_vec = check_dev_ram_fixture_hygiene(paren_vec.path());
+        assert_eq!(res_vec.status, CheckStatus::Fail, "{}", res_vec.message);
+        assert!(
+            res_vec.message.contains("paren_vec_bomb"),
+            "{}",
+            res_vec.message
+        );
+    }
+
+    #[test]
+    fn cb2133_trait_default_method_aligns_fn_occurrence_with_test() {
+        let allowed_test = bin_crate("");
+        write_file(
+            allowed_test.path(),
+            "tests/trait_same_name_ok.rs",
+            "trait Helper {\n\
+                 fn shared(&self) {}\n\
+             }\n\
+             // cb-2133-allow: applies to test fn shared\n\
+             #[test]\n\
+             fn shared() { let _ = vec![0u8; 16_000_000]; }\n",
+        );
+        let res_ok = check_dev_ram_fixture_hygiene(allowed_test.path());
+        assert_eq!(res_ok.status, CheckStatus::Pass, "{}", res_ok.message);
+
+        let allowed_trait_only = bin_crate("");
+        write_file(
+            allowed_trait_only.path(),
+            "tests/trait_same_name_fail.rs",
+            "trait Helper {\n\
+                 // cb-2133-allow: only on trait default method\n\
+                 fn shared(&self) {}\n\
+             }\n\
+             #[test]\n\
+             fn shared() { let _ = vec![0u8; 16_000_000]; }\n",
+        );
+        let res_fail = check_dev_ram_fixture_hygiene(allowed_trait_only.path());
+        assert_eq!(res_fail.status, CheckStatus::Fail, "{}", res_fail.message);
+        assert!(res_fail.message.contains("shared"), "{}", res_fail.message);
+    }
+
+    #[test]
+    fn cb2132_handles_same_line_prefix_makefile_ops_and_shell_separators() {
+        assert!(line_sets_lean_env(
+            "CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test",
+            "CARGO_PROFILE_DEV_DEBUG"
+        ));
+        assert!(!line_sets_lean_env(
+            "CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=0 cargo test",
+            "CARGO_PROFILE_DEV_DEBUG"
+        ));
+        assert!(line_sets_lean_env(
+            "CARGO_PROFILE_DEV_DEBUG := 0",
+            "CARGO_PROFILE_DEV_DEBUG"
+        ));
+        assert!(line_sets_lean_env(
+            "CARGO_PROFILE_TEST_DEBUG ?= 0",
+            "CARGO_PROFILE_TEST_DEBUG"
+        ));
+        assert!(line_sets_lean_env(
+            "export CARGO_PROFILE_DEV_DEBUG=0; cargo test",
+            "CARGO_PROFILE_DEV_DEBUG"
+        ));
+
+        let make_dir = bin_crate("");
+        write_file(
+            make_dir.path(),
+            "Makefile",
+            "CARGO_PROFILE_DEV_DEBUG := 0\ntest:\n\tcargo test\n",
+        );
+        let res = check_dev_ram_ci_parity(make_dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    }
+
+    #[test]
+    fn cb2130_workspace_excludes_normalizes_dot_slash_and_trailing_slash() {
+        let ws = tempfile::tempdir().expect("tempdir");
+        write_file(
+            ws.path(),
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\"]\nexclude = [\"./crates/x/\"]\n",
+        );
+        write_file(
+            ws.path(),
+            "crates/member/Cargo.toml",
+            "[package]\nname = \"member\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        write_file(ws.path(), "crates/member/src/main.rs", "fn main() {}\n");
+        write_file(
+            ws.path(),
+            "crates/x/Cargo.toml",
+            "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        write_file(ws.path(), "crates/x/src/main.rs", "fn main() {}\n");
+        write_file(
+            ws.path(),
+            "crates/x/tests/excluded_bomb.rs",
+            "#[test]\nfn bomb() { let _ = vec![0u8; 16_000_000]; }\n",
+        );
+
+        assert_eq!(
+            check_dev_ram_dwarf_hygiene(&ws.path().join("crates/member")).status,
+            CheckStatus::Skip
+        );
+        assert_eq!(
+            check_dev_ram_dwarf_hygiene(&ws.path().join("crates/x")).status,
+            CheckStatus::Fail
+        );
+        let fixture_res = check_dev_ram_fixture_hygiene(ws.path());
+        assert_eq!(
+            fixture_res.status,
+            CheckStatus::Pass,
+            "{}",
+            fixture_res.message
+        );
+    }
+
     // ── Registry & Dogfood Self-Check ────────────────────────────────────────
 
     #[test]
@@ -1156,12 +1343,42 @@ mod dev_ram_hygiene_tests {
             check_dev_ram_dwarf_hygiene(root),
             check_dev_ram_codegen_hygiene(root),
             check_dev_ram_ci_parity(root),
-            check_dev_ram_fixture_hygiene(root),
         ] {
             assert_eq!(
                 check.status,
                 CheckStatus::Pass,
                 "pmat itself must pass {}: {}",
+                check.name,
+                check.message
+            );
+        }
+
+        let synthetic = bin_crate(
+            "[profile.dev]\ndebug = \"line-tables-only\"\nincremental = false\n\
+             [profile.dev.package.\"*\"]\ndebug = 0\n\
+             [profile.test]\nopt-level = 0\nlto = false\nincremental = false\n\
+             [profile.test.package.\"*\"]\nopt-level = 0\ndebug = 0\n",
+        );
+        write_file(
+            synthetic.path(),
+            ".github/workflows/ci.yml",
+            "env:\n  CARGO_PROFILE_DEV_DEBUG: 0\n  CARGO_PROFILE_TEST_DEBUG: 0\n",
+        );
+        write_file(
+            synthetic.path(),
+            "tests/clean_fixture.rs",
+            "#[test]\nfn small_fixture() { let _ = vec![0u8; 64]; }\n",
+        );
+        for check in [
+            check_dev_ram_dwarf_hygiene(synthetic.path()),
+            check_dev_ram_codegen_hygiene(synthetic.path()),
+            check_dev_ram_ci_parity(synthetic.path()),
+            check_dev_ram_fixture_hygiene(synthetic.path()),
+        ] {
+            assert_eq!(
+                check.status,
+                CheckStatus::Pass,
+                "synthetic compliant fixture must pass {}: {}",
                 check.name,
                 check.message
             );

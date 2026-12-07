@@ -147,6 +147,8 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 fn passes_fixture_prefilter(content: &str) -> bool {
     content.contains("vec![")
+        || content.contains("vec!(")
+        || content.contains('[')
         || content.contains("proptest!")
         || content.contains("read_dir")
         || content.contains("vocab_size")
@@ -234,12 +236,12 @@ fn scan_file_for_fixture_hygiene(
         }
     };
     let in_test_file = is_integration_test_path(project_path, file_path);
-    let has_once_cache = file_uses_once_cache(&ast);
+    let cached_builders = collect_cached_builders(&ast);
 
     let mut summary = FileFixtureSummary::default();
     let empty_env = HashMap::new();
     walk_items_for_fixtures(&ast.items, &content, in_test_file, &empty_env, &mut summary);
-    append_file_fixture_findings(&rel, has_once_cache, &summary, hard_failures, warnings);
+    append_file_fixture_findings(&rel, &cached_builders, &summary, hard_failures, warnings);
 }
 
 fn format_test_fn_count(tests: usize, helpers: usize) -> String {
@@ -253,7 +255,7 @@ fn format_test_fn_count(tests: usize, helpers: usize) -> String {
 
 fn append_file_fixture_findings(
     rel: &str,
-    has_once_cache: bool,
+    cached_builders: &HashSet<&'static str>,
     summary: &FileFixtureSummary,
     hard_failures: &mut Vec<String>,
     warnings: &mut Vec<String>,
@@ -268,13 +270,14 @@ fn append_file_fixture_findings(
             "{rel}: {label} allocate `vec![...; >= 1_000_000]` (share via LazyLock)"
         ));
     }
-    let total_heavy = summary.heavy_builder_tests + summary.heavy_builder_helpers;
-    if !has_once_cache && total_heavy >= MIN_REPEATED_HEAVY_TESTS {
-        let label =
-            format_test_fn_count(summary.heavy_builder_tests, summary.heavy_builder_helpers);
-        warnings.push(format!(
-            "{rel}: {label} construct uncached corpus/model fixtures without LazyLock/OnceLock"
-        ));
+    for (&builder, &(tests, helpers)) in &summary.heavy_builder_counts {
+        if !cached_builders.contains(builder) && tests + helpers >= MIN_REPEATED_HEAVY_TESTS {
+            let label = format_test_fn_count(tests, helpers);
+            warnings.push(format!(
+                "{rel}: {label} construct uncached corpus/model fixtures ({builder}) without \
+                 LazyLock/OnceLock"
+            ));
+        }
     }
     for fn_name in &summary.parent_read_dir_fns {
         warnings.push(format!(
@@ -288,8 +291,7 @@ struct FileFixtureSummary {
     extreme_tests: Vec<(String, String)>,
     large_vec_tests: usize,
     large_vec_helpers: usize,
-    heavy_builder_tests: usize,
-    heavy_builder_helpers: usize,
+    heavy_builder_counts: BTreeMap<&'static str, (usize, usize)>,
     parent_read_dir_fns: Vec<String>,
     fn_occurrences: HashMap<String, usize>,
 }
@@ -556,6 +558,50 @@ fn walk_macro_item_for_fixtures(
     );
 }
 
+fn collect_trait_int_bindings(
+    items: &[syn::TraitItem],
+    parent_env: &HashMap<String, u64>,
+) -> HashMap<String, u64> {
+    let mut env = parent_env.clone();
+    for item in items {
+        if let syn::TraitItem::Const(c) = item {
+            if let Some((_, expr)) = &c.default {
+                if let Some(val) = eval_int_expr(expr, &env) {
+                    env.insert(c.ident.to_string(), val);
+                }
+            }
+        }
+    }
+    env
+}
+
+fn walk_trait_item_for_fixtures(
+    item_trait: &syn::ItemTrait,
+    content: &str,
+    in_test_scope: bool,
+    env: &HashMap<String, u64>,
+    summary: &mut FileFixtureSummary,
+) {
+    let trait_test_scope = in_test_scope || has_cfg_test_attr(&item_trait.attrs);
+    let trait_env = collect_trait_int_bindings(&item_trait.items, env);
+    for trait_item in &item_trait.items {
+        let syn::TraitItem::Fn(method) = trait_item else {
+            continue;
+        };
+        let Some(block) = &method.default else {
+            continue;
+        };
+        let fn_name = method.sig.ident.to_string();
+        let occurrence = next_fn_occurrence(summary, &fn_name);
+        let is_test_fn = has_test_attr(&method.attrs);
+        if trait_test_scope || is_test_fn || has_cfg_test_attr(&method.attrs) {
+            scan_block_for_fixtures(
+                &fn_name, occurrence, is_test_fn, block, content, &trait_env, summary,
+            );
+        }
+    }
+}
+
 fn walk_single_item_for_fixtures(
     item: &syn::Item,
     content: &str,
@@ -572,6 +618,9 @@ fn walk_single_item_for_fixtures(
         }
         syn::Item::Impl(item_impl) => {
             walk_impl_item_for_fixtures(item_impl, content, in_test_scope, scope_env, summary);
+        }
+        syn::Item::Trait(item_trait) => {
+            walk_trait_item_for_fixtures(item_trait, content, in_test_scope, scope_env, summary);
         }
         syn::Item::Macro(item_macro) => {
             walk_macro_item_for_fixtures(item_macro, content, in_test_scope, scope_env, summary);
@@ -646,12 +695,11 @@ fn record_test_allocations(
             );
         }
     }
-    if body_scan.has_heavy_builder && !body_scan.uses_tempdir {
-        bump_test_or_helper(
-            is_test_fn,
-            &mut summary.heavy_builder_tests,
-            &mut summary.heavy_builder_helpers,
-        );
+    if !body_scan.uses_tempdir {
+        for &builder in &body_scan.heavy_builders {
+            let (tests, helpers) = summary.heavy_builder_counts.entry(builder).or_default();
+            bump_test_or_helper(is_test_fn, tests, helpers);
+        }
     }
 }
 
@@ -805,16 +853,18 @@ fn read_fn_decl_name(bytes: &[u8], fn_pos: usize) -> Option<(&str, usize)> {
 }
 
 fn find_fn_body_open_brace(bytes: &[u8], mut i: usize) -> Option<usize> {
+    let mut depth = 0usize;
     while i < bytes.len() {
         if let Some(next) = skip_rust_non_code(bytes, i) {
             i = next;
             continue;
         }
-        if bytes[i] == b'{' {
-            return Some(i);
-        }
-        if bytes[i] == b';' {
-            return None;
+        match bytes[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth = depth.saturating_sub(1),
+            b'{' if depth == 0 => return Some(i),
+            b';' if depth == 0 => return None,
+            _ => {}
         }
         i += 1;
     }

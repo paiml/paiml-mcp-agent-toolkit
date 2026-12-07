@@ -16,7 +16,7 @@
 //! - `CB-2133`: Test Fixture Memory Hygiene
 
 use super::types::{skip_check, CheckStatus, ComplianceCheck, Severity};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -135,9 +135,17 @@ fn segment_matches_glob(pattern: &str, segment: &str) -> bool {
         && segment.ends_with(suffix)
 }
 
+fn normalize_workspace_rel_path(path: &str) -> &str {
+    let mut s = path.trim_end_matches('/');
+    while let Some(stripped) = s.strip_prefix("./") {
+        s = stripped;
+    }
+    s.trim_end_matches('/')
+}
+
 fn member_pattern_matches(pattern: &str, rel_path: &str) -> bool {
-    let pat = pattern.trim_start_matches("./").trim_end_matches('/');
-    let rel = rel_path.trim_start_matches("./").trim_end_matches('/');
+    let pat = normalize_workspace_rel_path(pattern);
+    let rel = normalize_workspace_rel_path(rel_path);
     let pat_parts: Vec<&str> = pat.split('/').collect();
     let rel_parts: Vec<&str> = rel.split('/').collect();
     pat_parts.len() == rel_parts.len()
@@ -165,13 +173,15 @@ fn workspace_excludes(ws_root: &Path, member_path: &Path, ws: &toml::Table) -> b
     let Ok(rel) = member_path.strip_prefix(ws_root) else {
         return false;
     };
-    let rel_str = rel.to_string_lossy().replace('\\', "/");
+    let rel_owned = rel.to_string_lossy().replace('\\', "/");
+    let rel_norm = normalize_workspace_rel_path(&rel_owned);
     ws.get("exclude")
         .and_then(toml::Value::as_array)
         .is_some_and(|arr| {
-            arr.iter()
-                .filter_map(toml::Value::as_str)
-                .any(|pat| pat == rel_str || rel_str.starts_with(&format!("{pat}/")))
+            arr.iter().filter_map(toml::Value::as_str).any(|raw_pat| {
+                let pat = normalize_workspace_rel_path(raw_pat);
+                !pat.is_empty() && (pat == rel_norm || rel_norm.starts_with(&format!("{pat}/")))
+            })
         })
 }
 

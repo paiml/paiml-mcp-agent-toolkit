@@ -65,48 +65,114 @@ fn has_cfg_test_attr(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(attr_is_cfg_test)
 }
 
-fn file_uses_once_cache(ast: &syn::File) -> bool {
-    let mut visitor = OnceCacheDetector { found: false };
+fn is_once_cache_ident(ident: &syn::Ident) -> bool {
+    matches!(
+        ident.to_string().as_str(),
+        "LazyLock" | "OnceLock" | "OnceCell"
+    )
+}
+
+fn heavy_builder_type_name(ident: &syn::Ident) -> Option<&'static str> {
+    match ident.to_string().as_str() {
+        "ContractIndex" => Some("ContractIndex"),
+        "CrossProjectIndex" => Some("CrossProjectIndex"),
+        "Decoder" => Some("Decoder"),
+        "Encoder" => Some("Encoder"),
+        _ => None,
+    }
+}
+
+fn collect_cached_builders(ast: &syn::File) -> HashSet<&'static str> {
+    let mut visitor = CachedBuildersDetector {
+        found: HashSet::new(),
+    };
     syn::visit::visit_file(&mut visitor, ast);
     visitor.found
 }
 
-struct OnceCacheDetector {
-    found: bool,
+struct HeavyBuilderTypeDetector<'a> {
+    found: &'a mut HashSet<&'static str>,
 }
 
-impl<'ast> syn::visit::Visit<'ast> for OnceCacheDetector {
+impl<'ast> syn::visit::Visit<'ast> for HeavyBuilderTypeDetector<'_> {
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        if let Some(kind) = heavy_builder_type_name(ident) {
+            self.found.insert(kind);
+        }
+    }
+}
+
+struct HeavyBuilderCallDetector<'a> {
+    found: &'a mut HashSet<&'static str>,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for HeavyBuilderCallDetector<'_> {
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let Some((prev, last)) = call_path_tail(call) {
+            if let Some(kind) = heavy_fixture_builder_kind(prev.as_deref(), last.as_deref(), call) {
+                self.found.insert(kind);
+            }
+        }
+        syn::visit::visit_expr_call(self, call);
+    }
+}
+
+struct CachedBuildersDetector {
+    found: HashSet<&'static str>,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for CachedBuildersDetector {
     fn visit_type_path(&mut self, tp: &'ast syn::TypePath) {
-        if tp.path.segments.iter().any(|s| {
-            matches!(
-                s.ident.to_string().as_str(),
-                "LazyLock" | "OnceLock" | "OnceCell"
-            )
-        }) {
-            self.found = true;
-            return;
+        for seg in &tp.path.segments {
+            if is_once_cache_ident(&seg.ident) {
+                let mut detector = HeavyBuilderTypeDetector {
+                    found: &mut self.found,
+                };
+                syn::visit::visit_path_arguments(&mut detector, &seg.arguments);
+            }
         }
         syn::visit::visit_type_path(self, tp);
     }
 
-    fn visit_expr_path(&mut self, ep: &'ast syn::ExprPath) {
-        if ep.path.segments.iter().any(|s| {
-            matches!(
-                s.ident.to_string().as_str(),
-                "LazyLock" | "OnceLock" | "OnceCell"
-            )
-        }) {
-            self.found = true;
-            return;
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(ep) = call.func.as_ref() {
+            if ep
+                .path
+                .segments
+                .iter()
+                .any(|s| is_once_cache_ident(&s.ident))
+            {
+                let mut detector = HeavyBuilderCallDetector {
+                    found: &mut self.found,
+                };
+                for arg in &call.args {
+                    syn::visit::visit_expr(&mut detector, arg);
+                }
+            }
         }
-        syn::visit::visit_expr_path(self, ep);
+        syn::visit::visit_expr_call(self, call);
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        if matches!(
+            call.method.to_string().as_str(),
+            "get_or_init" | "get_or_try_init"
+        ) {
+            let mut detector = HeavyBuilderCallDetector {
+                found: &mut self.found,
+            };
+            for arg in &call.args {
+                syn::visit::visit_expr(&mut detector, arg);
+            }
+        }
+        syn::visit::visit_expr_method_call(self, call);
     }
 }
 
 #[derive(Default)]
 struct FnBodyScanner {
     max_vec_elements: u64,
-    has_heavy_builder: bool,
+    heavy_builders: HashSet<&'static str>,
     has_parent_read_dir: bool,
     uses_tempdir: bool,
     has_prod_vocab: bool,
@@ -208,28 +274,17 @@ impl<'ast> syn::visit::Visit<'ast> for FnBodyScanner {
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        if let syn::Expr::Path(ep) = call.func.as_ref() {
-            let segs: Vec<String> = ep
-                .path
-                .segments
-                .iter()
-                .map(|s| s.ident.to_string())
-                .collect();
-            let last = segs.last().map(String::as_str);
-            let prev = segs
-                .len()
-                .checked_sub(2)
-                .and_then(|i| segs.get(i))
-                .map(String::as_str);
-
-            if last == Some("read_dir") && call_reads_repo_parent(call, &self.parent_bindings) {
+        if let Some((prev, last)) = call_path_tail(call) {
+            let prev_ref = prev.as_deref();
+            let last_ref = last.as_deref();
+            if last_ref == Some("read_dir") && call_reads_repo_parent(call, &self.parent_bindings) {
                 self.has_parent_read_dir = true;
             }
-            if is_tempdir_call(prev, last) {
+            if is_tempdir_call(prev_ref, last_ref) {
                 self.uses_tempdir = true;
             }
-            if is_heavy_fixture_call(prev, last, call) {
-                self.has_heavy_builder = true;
+            if let Some(kind) = heavy_fixture_builder_kind(prev_ref, last_ref, call) {
+                self.heavy_builders.insert(kind);
             }
         }
         syn::visit::visit_expr_call(self, call);
@@ -248,13 +303,35 @@ fn is_tempdir_call(prev: Option<&str>, last: Option<&str>) -> bool {
         || (prev == Some("TempDir") && matches!(last, Some("new" | "new_in")))
 }
 
-fn is_heavy_fixture_call(prev: Option<&str>, last: Option<&str>, call: &syn::ExprCall) -> bool {
+fn call_path_tail(call: &syn::ExprCall) -> Option<(Option<String>, Option<String>)> {
+    let syn::Expr::Path(ep) = call.func.as_ref() else {
+        return None;
+    };
+    let segs: Vec<String> = ep
+        .path
+        .segments
+        .iter()
+        .map(|s| s.ident.to_string())
+        .collect();
+    let last = segs.last().cloned();
+    let prev = segs.len().checked_sub(2).and_then(|i| segs.get(i)).cloned();
+    Some((prev, last))
+}
+
+fn heavy_fixture_builder_kind(
+    prev: Option<&str>,
+    last: Option<&str>,
+    call: &syn::ExprCall,
+) -> Option<&'static str> {
     match (prev, last) {
-        (Some("ContractIndex"), Some("from_directory" | "build" | "load" | "new")) => true,
-        (Some("CrossProjectIndex"), Some("build" | "new")) => true,
-        (Some("Decoder" | "Encoder"), Some("new")) => args_mention_model_config(call),
-        (None, Some("test_index")) => call.args.is_empty(),
-        _ => false,
+        (Some("ContractIndex"), Some("from_directory" | "build" | "load" | "new")) => {
+            Some("ContractIndex")
+        }
+        (Some("CrossProjectIndex"), Some("build" | "new")) => Some("CrossProjectIndex"),
+        (Some("Decoder"), Some("new")) if args_mention_model_config(call) => Some("Decoder"),
+        (Some("Encoder"), Some("new")) if args_mention_model_config(call) => Some("Encoder"),
+        (None, Some("test_index")) if call.args.is_empty() => Some("test_index"),
+        _ => None,
     }
 }
 

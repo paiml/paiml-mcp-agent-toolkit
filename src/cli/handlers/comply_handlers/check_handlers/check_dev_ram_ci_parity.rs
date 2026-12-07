@@ -214,16 +214,33 @@ fn strip_yaml_comment(line: &str) -> &str {
     }
 }
 
-fn line_sets_lean_env(line: &str, key: &str) -> bool {
-    let Some(idx) = line.find(key) else {
+fn is_ident_boundary_before(line: &str, idx: usize) -> bool {
+    if idx == 0 {
+        return true;
+    }
+    let prev = line.as_bytes()[idx - 1];
+    !prev.is_ascii_alphanumeric() && prev != b'_'
+}
+
+fn strip_env_assign_op(after: &str) -> Option<&str> {
+    after
+        .strip_prefix(":=")
+        .or_else(|| after.strip_prefix("?="))
+        .or_else(|| after.strip_prefix(':'))
+        .or_else(|| after.strip_prefix('='))
+}
+
+fn is_lean_env_at(line: &str, idx: usize, key_len: usize) -> bool {
+    if !is_ident_boundary_before(line, idx) {
+        return false;
+    }
+    let after = line[idx + key_len..].trim_start();
+    let Some(rest) = strip_env_assign_op(after) else {
         return false;
     };
-    let after = line[idx + key.len()..].trim_start();
-    let Some(rest) = after.strip_prefix(':').or_else(|| after.strip_prefix('=')) else {
-        return false;
-    };
-    let value = rest
-        .split_whitespace()
+    let token = rest.split_whitespace().next().unwrap_or("");
+    let value = token
+        .split([';', '&', '|', ')'])
         .next()
         .unwrap_or("")
         .trim_matches(|c| c == '"' || c == '\'');
@@ -231,4 +248,9 @@ fn line_sets_lean_env(line: &str, key: &str) -> bool {
         value,
         "0" | "false" | "none" | "line-tables-only" | "line-directives-only"
     )
+}
+
+fn line_sets_lean_env(line: &str, key: &str) -> bool {
+    line.match_indices(key)
+        .any(|(idx, _)| is_lean_env_at(line, idx, key.len()))
 }
