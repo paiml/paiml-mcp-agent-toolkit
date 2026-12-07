@@ -221,6 +221,7 @@ pub(crate) fn check_schema_valid(conn: &Connection) -> Result<bool, String> {
 }
 
 /// Check if the database has a valid v2.0 schema (all required tables exist).
+#[cfg(test)]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn has_valid_schema(conn: &Connection) -> bool {
     check_schema_valid(conn).unwrap_or(false)
