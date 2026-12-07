@@ -8674,6 +8674,24 @@ roadmap:
   - kind:fix
   notes: null
   release: 3.48.0
+- id: GH-2154
+  github_issue: 2154
+  item_type: task
+  title: 'fleet-bins: UNVERIFIABLE on paiml/paiml-mcp-agent-toolkit'
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-07T12:24:12Z
+  updated: 2026-12-07T19:00:00Z
+  spec: null
+  acceptance_criteria:
+  - '[ ] tracked by GitHub issue #2154 until resolved'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null
 - id: GH-2157
   github_issue: 2157
   item_type: task
