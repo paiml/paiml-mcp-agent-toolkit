@@ -483,30 +483,36 @@ mod argument_validation_tests {
             "expected symbol from relative subcrate project_path, got: {rel_resp}"
         );
 
-        // (b) Path outside project_root (sibling tempdir, /tmp, and `..` traversal) is rejected.
+        // (b) Path outside project_root (sibling tempdir, /tmp, `..` traversal, and nonexistent)
+        // is rejected hermetically (independent of ambient PMAT_ALLOWED_WORKSPACES) with the same
+        // uniform confinement error so host path existence cannot be probed.
         for outside in [
             outside_dir.path().to_str().expect("utf8 path"),
             "/tmp",
             "..",
             "subcrate/../..",
+            "/nonexistent/pmat-gh-2157-workspace-dir",
         ] {
-            let err = tool
-                .execute(json!({
-                    "query": "error",
-                    "project_path": outside
-                }))
-                .await
-                .expect_err(&format!("outside project_path {outside:?} must be rejected"));
+            let err = parse_project_path_with_allowed(
+                &json!({ "project_path": outside }),
+                server_dir.path(),
+                &[],
+            )
+            .expect_err(&format!("outside project_path {outside:?} must be rejected"));
             assert_rejected(&err, "project_path");
             assert!(
                 err.message()
-                    .contains("project_path must be within the configured workspace root"),
-                "expected confinement message for {outside:?}, got: {err}"
+                    .contains("project_path must be an existing directory within the configured workspace root"),
+                "expected uniform confinement message for {outside:?}, got: {err}"
             );
         }
 
-        // Explicitly allowed external root succeeds via parse_project_path_with_allowed.
+        // Platform-native path list parsing (std::env::split_paths) resolves allowed roots.
         let canonical_outside = std::fs::canonicalize(outside_dir.path()).expect("canonicalize");
+        let joined = std::env::join_paths([outside_dir.path()]).expect("join_paths");
+        assert_eq!(parse_allowed_workspaces_os(&joined), vec![canonical_outside.clone()]);
+
+        // Explicitly allowed external root succeeds via parse_project_path_with_allowed.
         let allowed = parse_project_path_with_allowed(
             &json!({"project_path": outside_dir.path().to_str().expect("utf8")}),
             server_dir.path(),
@@ -515,14 +521,25 @@ mod argument_validation_tests {
         .expect("explicitly allowed external workspace must succeed");
         assert_eq!(allowed, Some(canonical_outside));
 
-        let err = tool
-            .execute(json!({
-                "query": "error",
-                "project_path": "/nonexistent/pmat-gh-2157-workspace-dir"
-            }))
-            .await
-            .expect_err("nonexistent project_path must be rejected");
-        assert_rejected(&err, "project_path");
+        // get_index_for on an unindexed subdirectory must NOT litter .pmat/ on disk
+        // and must NOT merge sibling repos outside the requested path.
+        let sub_dir = server_dir.path().join("readonly_sub");
+        std::fs::create_dir_all(&sub_dir).expect("mkdir readonly_sub");
+        std::fs::write(sub_dir.join("lib.rs"), "pub fn sub_only_fn() -> i32 { 1 }\n").expect("write");
+        let idx = manager.get_index_for(&sub_dir).await.expect("get_index_for");
+        assert!(
+            !sub_dir.join(".pmat").exists(),
+            "get_index_for must not create .pmat/ inside unindexed subdirectories"
+        );
+        assert!(
+            idx.functions.iter().any(|f| f.function_name == "sub_only_fn"),
+            "in-memory index should contain sub_only_fn"
+        );
+
+        // Production modules named test_utils.rs / test_generator.rs are not treated as test files.
+        assert!(!crate::services::agent_context::query::is_test_file_path_for_test("src/test_utils.rs"));
+        assert!(!crate::services::agent_context::query::is_test_file_path_for_test("src/test_generator.rs"));
+        assert!(crate::services::agent_context::query::is_test_file_path_for_test("src/foo_tests.rs"));
     }
 
     /// GH-2157: `pmat_get_function` and `pmat_find_similar` accept the same confined

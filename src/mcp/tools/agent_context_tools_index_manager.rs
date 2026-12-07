@@ -2,18 +2,30 @@
 // Split from agent_context_tools.rs for maintainability
 
 /// Build or incrementally load an `AgentContextIndex` for a given project root.
-fn load_or_build_index(project_path: &std::path::Path) -> Result<AgentContextIndex, String> {
+///
+/// When `persist_new` is `false`, an unindexed caller-supplied subdirectory is
+/// built in-memory without writing `.pmat/` sidecars onto disk. When
+/// `merge_siblings` is `false`, sibling repos outside `project_path` are never
+/// merged (preserving workspace confinement).
+fn load_or_build_index_scoped(
+    project_path: &std::path::Path,
+    persist_new: bool,
+    merge_siblings: bool,
+) -> Result<AgentContextIndex, String> {
     let index_path = project_path.join(".pmat/context.idx");
     let mut index = if index_path.exists() {
         load_with_incremental_update(project_path, &index_path)?
-    } else {
+    } else if persist_new {
         build_and_save_index(project_path, &index_path)?
+    } else {
+        AgentContextIndex::build(project_path)?
     };
 
-    // Auto-discover and merge sibling project indexes
-    let siblings = AgentContextIndex::discover_sibling_indexes(project_path);
-    if !siblings.is_empty() {
-        index.merge_siblings(&siblings);
+    if merge_siblings {
+        let siblings = AgentContextIndex::discover_sibling_indexes(project_path);
+        if !siblings.is_empty() {
+            index.merge_siblings(&siblings);
+        }
     }
     Ok(index)
 }
@@ -142,7 +154,7 @@ impl IndexManager {
             }
         }
 
-        let index = Arc::new(load_or_build_index(&self.project_path)?);
+        let index = Arc::new(load_or_build_index_scoped(&self.project_path, true, true)?);
         {
             let mut guard = self.index.write().await;
             *guard = Some(Arc::clone(&index));
@@ -182,19 +194,26 @@ impl IndexManager {
         Some(Arc::clone(&entry.index))
     }
 
-    async fn insert_workspace_index(&self, key: PathBuf, index: Arc<AgentContextIndex>) {
+    async fn insert_workspace_index(
+        &self,
+        key: PathBuf,
+        index: Arc<AgentContextIndex>,
+        index_mtime: Option<SystemTime>,
+    ) {
         let entry = CachedWorkspaceIndex {
             index,
             last_used: AtomicU64::new(self.next_access_seq()),
-            index_mtime: index_disk_mtime(&key),
+            index_mtime,
         };
         let mut guard = self.workspace_indexes.write().await;
         guard.insert(key, entry);
         evict_lru_if_full(&mut guard);
     }
 
-    /// Get or build the index for a workspace root without restarting the server.
-    /// Uses single-flight per-key locking, disk mtime freshness checks, and a bounded LRU cache.
+    /// Get or build the index for a confined workspace path without restarting the server.
+    /// Uses single-flight per-key locking, index-file mtime freshness checks (reloading when
+    /// `.pmat/context.idx` or `.pmat/context.db` changes on disk), and a bounded LRU cache.
+    /// Does not write `.pmat/` into unindexed subdirectories or merge external sibling repos.
     pub async fn get_index_for(
         &self,
         project_path: &std::path::Path,
@@ -214,8 +233,12 @@ impl IndexManager {
             return Ok(cached);
         }
 
-        let index = Arc::new(load_or_build_index(&key)?);
-        self.insert_workspace_index(key, Arc::clone(&index)).await;
+        // Capture index-file mtime BEFORE loading so any concurrent refresh on disk
+        // during load is detected on the next freshness check rather than masked.
+        let pre_load_mtime = index_disk_mtime(&key);
+        let index = Arc::new(load_or_build_index_scoped(&key, false, false)?);
+        self.insert_workspace_index(key, Arc::clone(&index), pre_load_mtime)
+            .await;
         Ok(index)
     }
 
@@ -234,7 +257,9 @@ impl IndexManager {
 
         let index_path = key.join(".pmat/context.idx");
         let index = Arc::new(build_and_save_index(&key, &index_path)?);
-        self.insert_workspace_index(key, Arc::clone(&index)).await;
+        let post_save_mtime = index_disk_mtime(&key);
+        self.insert_workspace_index(key, Arc::clone(&index), post_save_mtime)
+            .await;
         Ok(index)
     }
 

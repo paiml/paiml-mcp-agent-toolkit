@@ -16,8 +16,6 @@ pub(super) fn is_test_file_path(path: &str) -> bool {
     }
     let file_name = normalized.rsplit('/').next().unwrap_or(&normalized);
     file_name == "tests.rs"
-        || file_name == "test.rs"
-        || file_name.starts_with("test_")
         || file_name.ends_with(".test.ts")
         || file_name.ends_with(".spec.ts")
         || file_name.ends_with(".test.js")

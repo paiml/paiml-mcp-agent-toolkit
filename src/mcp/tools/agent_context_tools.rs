@@ -226,20 +226,27 @@ fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, ToolError
 // Helper Functions
 // ============================================================================
 
-/// Parse colon-separated canonical workspace roots from `PMAT_ALLOWED_WORKSPACES`.
+/// Parse platform-native path-list (`std::env::split_paths`) workspace roots.
+fn parse_allowed_workspaces_os(raw: &std::ffi::OsStr) -> Vec<PathBuf> {
+    std::env::split_paths(raw)
+        .filter(|p| !p.as_os_str().is_empty())
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .collect()
+}
+
+/// Parse canonical workspace roots from `PMAT_ALLOWED_WORKSPACES`.
 fn allowed_workspaces_from_env() -> Vec<PathBuf> {
-    let Ok(raw) = std::env::var("PMAT_ALLOWED_WORKSPACES") else {
+    let Some(raw) = std::env::var_os("PMAT_ALLOWED_WORKSPACES") else {
         return Vec::new();
     };
-    raw.split(':')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .filter_map(|s| std::fs::canonicalize(s).ok())
-        .collect()
+    parse_allowed_workspaces_os(&raw)
 }
 
 /// Validate an optional `project_path` parameter against the server's configured
 /// `project_root` and any explicitly allowed workspace roots.
+///
+/// Uses a single uniform error for non-existent, non-directory, and out-of-root
+/// paths so callers cannot probe host filesystem existence outside allowed roots.
 fn parse_project_path_with_allowed(
     params: &Value,
     project_root: &std::path::Path,
@@ -258,22 +265,19 @@ fn parse_project_path_with_allowed(
     } else {
         raw_path.to_path_buf()
     };
-    if !candidate.is_dir() {
-        return Err(ToolError::invalid(format!(
-            "Invalid project_path: {trimmed:?} is not an existing directory"
-        )));
-    }
-    let canonical = std::fs::canonicalize(&candidate)
-        .map_err(|e| ToolError::invalid(format!("Invalid project_path: {trimmed:?}: {e}")))?;
+    let reject = || {
+        ToolError::invalid(format!(
+            "Invalid project_path: {trimmed:?} — project_path must be an existing directory within the configured workspace root"
+        ))
+    };
+    let canonical = std::fs::canonicalize(&candidate).map_err(|_| reject())?;
     let canonical_project_root = canonical_root(project_root);
     let is_allowed = canonical.starts_with(&canonical_project_root)
         || extra_allowed
             .iter()
             .any(|allowed| canonical.starts_with(allowed));
-    if !is_allowed {
-        return Err(ToolError::invalid(format!(
-            "Invalid project_path: {trimmed:?} — project_path must be within the configured workspace root"
-        )));
+    if !is_allowed || !canonical.is_dir() {
+        return Err(reject());
     }
     Ok(Some(canonical))
 }

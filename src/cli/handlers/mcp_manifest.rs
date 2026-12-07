@@ -118,4 +118,34 @@ mod notice_tests {
             "hint, then the parity summary:\n{hint}"
         );
     }
+
+    #[test]
+    fn mcp_config_cli_parses_default_and_explicit_client_and_dispatches() {
+        use crate::cli::commands::{on_big_stack, Cli, Commands, McpCommand};
+        use clap::Parser;
+
+        on_big_stack(|| {
+            let default_cli =
+                Cli::try_parse_from(["pmat", "mcp", "config"]).expect("parse default mcp config");
+            match default_cli.command {
+                Commands::Mcp(McpCommand::Config { client }) => {
+                    assert_eq!(client, "claude-code");
+                    crate::cli::handlers::mcp_onboarding::handle_mcp_config(&client)
+                        .expect("handle_mcp_config default");
+                }
+                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
+            }
+
+            let cursor_cli = Cli::try_parse_from(["pmat", "mcp", "config", "--client", "cursor"])
+                .expect("parse cursor mcp config");
+            match cursor_cli.command {
+                Commands::Mcp(McpCommand::Config { client }) => {
+                    assert_eq!(client, "cursor");
+                    crate::cli::handlers::mcp_onboarding::handle_mcp_config(&client)
+                        .expect("handle_mcp_config cursor");
+                }
+                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
+            }
+        });
+    }
 }
