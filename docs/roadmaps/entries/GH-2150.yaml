@@ -2,11 +2,11 @@
   github_issue: 2150
   item_type: bug
   title: 'master red: serde_json 1.0.154 has RUSTSEC-2026-0649 and RUSTSEC-2026-0650'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-07T09:35:56Z
-  updated: 2026-12-07T09:35:56Z
+  updated: 2026-12-07T10:14:52Z
   spec: null
   acceptance_criteria: []
   phases: []
