@@ -270,7 +270,8 @@ mod shadow_stack_tests {
             align: 2,
             max_align: 2,
             offset: 0,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
         assert!(matches!(
             categorize_for_profiling(&Operator::I32Load { memarg }),

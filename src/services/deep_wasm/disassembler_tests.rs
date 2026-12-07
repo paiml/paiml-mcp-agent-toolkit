@@ -409,7 +409,8 @@ mod tests {
                 align: 0,
                 max_align: 0,
                 offset: 0,
-                memory: 0,
+                target: wasmparser::MemArgTarget::Memory(0),
+                ordering: None,
             },
         });
     }

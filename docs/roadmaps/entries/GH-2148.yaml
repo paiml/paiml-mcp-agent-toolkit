@@ -1,0 +1,17 @@
+- id: GH-2148
+  github_issue: 2148
+  item_type: bug
+  title: 'master red: wasmparser 0.264 added MemArg fields, feature builds do not compile'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-07T08:23:35Z
+  updated: 2026-12-07T08:23:35Z
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.48.0

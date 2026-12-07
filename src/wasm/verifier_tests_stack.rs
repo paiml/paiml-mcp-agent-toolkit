@@ -230,7 +230,8 @@ mod stack_analyzer_tests {
             align: 2,
             max_align: 2,
             offset: 100,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
         // memory_size=10, access_size=4 → offset (100) > 10 - 4
         let result = check_i32_load_store(&mut stack, &memarg, 10, 4);
@@ -248,7 +249,8 @@ mod stack_analyzer_tests {
             align: 2,
             max_align: 2,
             offset: 0,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
         let result = check_i32_load_store(&mut stack, &memarg, 1024, 4);
         assert!(matches!(result, Some(VerificationResult::TypeError { .. })));
@@ -262,7 +264,8 @@ mod stack_analyzer_tests {
             align: 2,
             max_align: 2,
             offset: 0,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
         let result = check_i32_load_store(&mut stack, &memarg, 1024, 4);
         assert!(result.is_none());
@@ -278,7 +281,8 @@ mod stack_analyzer_tests {
             align: 2,
             max_align: 2,
             offset: 0,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
         let result = check_i32_load_store(&mut stack, &memarg, 1024, 4);
         assert!(matches!(result, Some(VerificationResult::TypeError { .. })));

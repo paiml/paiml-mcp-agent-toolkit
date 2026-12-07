@@ -72,7 +72,8 @@ mod coverage_tests_matcher {
             align: 2,
             max_align: 2,
             offset: 0,
-            memory: 0,
+            target: wasmparser::MemArgTarget::Memory(0),
+            ordering: None,
         };
         assert!(OperatorMatcher::I32Load.matches(&Operator::I32Load { memarg }));
         assert!(OperatorMatcher::I32Store.matches(&Operator::I32Store { memarg }));
