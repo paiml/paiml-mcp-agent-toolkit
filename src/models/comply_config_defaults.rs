@@ -449,5 +449,23 @@ fn default_checks() -> HashMap<String, CheckConfig> {
         },
     );
 
+    // CB-2130..CB-2133: Dev/Test Build & Runtime Memory Hygiene (GH #2151).
+    // Uses the 2130 block because CB-2120 is already live (Derived Artifacts
+    // Fresh). Declared Warning so CB-2100 gate-effect reachability stays green;
+    // CB-2130..CB-2132 still emit CheckStatus::Fail on manifest/CI violations
+    // (failing `pmat comply check --checks CB-2130,...`), while CB-2133 emits
+    // CheckStatus::Warn for test fixture memory heuristics.
+    for id in ["cb-2130", "cb-2131", "cb-2132", "cb-2133"] {
+        checks.insert(
+            id.to_string(),
+            CheckConfig {
+                enabled: true,
+                severity: CheckSeverity::Warning,
+                threshold: None,
+                options: HashMap::new(),
+            },
+        );
+    }
+
     checks
 }

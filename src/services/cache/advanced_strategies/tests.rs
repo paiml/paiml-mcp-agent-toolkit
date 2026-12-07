@@ -344,8 +344,8 @@ mod tests {
         let small_value = vec![0u8; 1024];
         cache.put("small".to_string(), small_value).await?;
 
-        // Large value should go to L3
-        let large_value = vec![0u8; 2 * 1024 * 1024];
+        // Large value (>= 1MB) should go to L3
+        let large_value = vec![0u8; 1024 * 1024];
         cache.put("large".to_string(), large_value).await?;
 
         // Both should be retrievable

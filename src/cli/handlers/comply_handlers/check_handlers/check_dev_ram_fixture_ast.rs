@@ -1,0 +1,388 @@
+// CB-2133 AST visitors & size-expression helpers.
+// Included from check_dev_ram_hygiene.rs — do NOT add inner `#!` attributes here.
+
+const MIN_LARGE_VEC_ELEMENTS: u64 = 1_000_000;
+const EXTREME_SINGLE_TEST_VEC_ELEMENTS: u64 = 16_000_000;
+const PROD_SCALE_VOCAB_SIZE: u64 = 10_000;
+const PROD_SCALE_HIDDEN_DIM: u64 = 1024;
+const MIN_REPEATED_HEAVY_TESTS: usize = 3;
+
+fn has_test_attr(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path()
+            .segments
+            .last()
+            .is_some_and(|seg| seg.ident == "test")
+    })
+}
+
+fn has_cfg_test_attr(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        if !attr.path().is_ident("cfg") {
+            return false;
+        }
+        match &attr.meta {
+            syn::Meta::List(list) => list.tokens.to_string().contains("test"),
+            _ => false,
+        }
+    })
+}
+
+fn file_uses_once_cache(ast: &syn::File) -> bool {
+    let mut visitor = OnceCacheDetector { found: false };
+    syn::visit::visit_file(&mut visitor, ast);
+    visitor.found
+}
+
+struct OnceCacheDetector {
+    found: bool,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for OnceCacheDetector {
+    fn visit_type_path(&mut self, tp: &'ast syn::TypePath) {
+        if tp.path.segments.iter().any(|s| {
+            matches!(
+                s.ident.to_string().as_str(),
+                "LazyLock" | "OnceLock" | "OnceCell"
+            )
+        }) {
+            self.found = true;
+            return;
+        }
+        syn::visit::visit_type_path(self, tp);
+    }
+
+    fn visit_expr_path(&mut self, ep: &'ast syn::ExprPath) {
+        if ep.path.segments.iter().any(|s| {
+            matches!(
+                s.ident.to_string().as_str(),
+                "LazyLock" | "OnceLock" | "OnceCell"
+            )
+        }) {
+            self.found = true;
+            return;
+        }
+        syn::visit::visit_expr_path(self, ep);
+    }
+}
+
+#[derive(Default)]
+struct FnBodyScanner {
+    max_vec_elements: u64,
+    has_heavy_builder: bool,
+    has_parent_read_dir: bool,
+    uses_tempdir: bool,
+    has_prod_vocab: bool,
+    has_prod_hidden: bool,
+    parent_bindings: Vec<String>,
+    int_bindings: HashMap<String, u64>,
+}
+
+impl FnBodyScanner {
+    fn has_prod_model_config(&self) -> bool {
+        self.has_prod_vocab && self.has_prod_hidden
+    }
+
+    fn record_model_field(&mut self, field_name: &str, expr: &syn::Expr) {
+        let Some(val) = eval_int_expr(expr, &self.int_bindings) else {
+            return;
+        };
+        if matches!(field_name, "vocab_size" | "n_vocab") && val >= PROD_SCALE_VOCAB_SIZE {
+            self.has_prod_vocab = true;
+        }
+        if matches!(
+            field_name,
+            "hidden_dim" | "hidden_size" | "n_embd" | "d_model"
+        ) && val >= PROD_SCALE_HIDDEN_DIM
+        {
+            self.has_prod_hidden = true;
+        }
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for FnBodyScanner {
+    fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+        if mac.path.is_ident("vec") {
+            let tokens = mac.tokens.to_string();
+            if let Some(n) = vec_macro_elements(&tokens, &self.int_bindings) {
+                self.max_vec_elements = self.max_vec_elements.max(n);
+            }
+        }
+        syn::visit::visit_macro(self, mac);
+    }
+
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        if let (syn::Pat::Ident(pat_ident), Some(init)) = (&local.pat, &local.init) {
+            let name = pat_ident.ident.to_string();
+            if expr_is_repo_parent(&init.expr) {
+                self.parent_bindings.push(name.clone());
+            }
+            if let Some(val) = eval_int_expr(&init.expr, &self.int_bindings) {
+                self.int_bindings.insert(name, val);
+            }
+        }
+        syn::visit::visit_local(self, local);
+    }
+
+    fn visit_expr_struct(&mut self, expr_struct: &'ast syn::ExprStruct) {
+        for field in &expr_struct.fields {
+            if let syn::Member::Named(ident) = &field.member {
+                self.record_model_field(&ident.to_string(), &field.expr);
+            }
+        }
+        syn::visit::visit_expr_struct(self, expr_struct);
+    }
+
+    fn visit_expr_assign(&mut self, assign: &'ast syn::ExprAssign) {
+        if let syn::Expr::Field(ef) = assign.left.as_ref() {
+            if let syn::Member::Named(ident) = &ef.member {
+                self.record_model_field(&ident.to_string(), &assign.right);
+            }
+        }
+        syn::visit::visit_expr_assign(self, assign);
+    }
+
+    fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        if let syn::Expr::Path(ep) = call.func.as_ref() {
+            let segs: Vec<String> = ep
+                .path
+                .segments
+                .iter()
+                .map(|s| s.ident.to_string())
+                .collect();
+            let last = segs.last().map(String::as_str);
+            let prev = segs
+                .len()
+                .checked_sub(2)
+                .and_then(|i| segs.get(i))
+                .map(String::as_str);
+
+            if last == Some("read_dir") && call_reads_repo_parent(call, &self.parent_bindings) {
+                self.has_parent_read_dir = true;
+            }
+            if is_tempdir_call(prev, last) {
+                self.uses_tempdir = true;
+            }
+            if is_heavy_fixture_call(prev, last, call) {
+                self.has_heavy_builder = true;
+            }
+        }
+        syn::visit::visit_expr_call(self, call);
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        if matches!(call.method.to_string().as_str(), "tempdir" | "tempdir_in") {
+            self.uses_tempdir = true;
+        }
+        syn::visit::visit_expr_method_call(self, call);
+    }
+}
+
+fn is_tempdir_call(prev: Option<&str>, last: Option<&str>) -> bool {
+    matches!(last, Some("tempdir" | "tempdir_in"))
+        || (prev == Some("TempDir") && matches!(last, Some("new" | "new_in")))
+}
+
+fn is_heavy_fixture_call(prev: Option<&str>, last: Option<&str>, call: &syn::ExprCall) -> bool {
+    match (prev, last) {
+        (Some("ContractIndex"), Some("from_directory" | "build" | "load" | "new")) => true,
+        (Some("CrossProjectIndex"), Some("build" | "new")) => true,
+        (Some("Decoder" | "Encoder"), Some("new")) => args_mention_model_config(call),
+        (None, Some("test_index")) => call.args.is_empty(),
+        _ => false,
+    }
+}
+
+fn args_mention_model_config(call: &syn::ExprCall) -> bool {
+    let mut detector = IdentDetector {
+        target: "ModelConfig",
+        found: false,
+    };
+    for arg in &call.args {
+        syn::visit::visit_expr(&mut detector, arg);
+    }
+    detector.found
+}
+
+struct IdentDetector {
+    target: &'static str,
+    found: bool,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for IdentDetector {
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        if ident == self.target {
+            self.found = true;
+        }
+    }
+}
+
+fn call_reads_repo_parent(call: &syn::ExprCall, parent_bindings: &[String]) -> bool {
+    let Some(first_arg) = call.args.first() else {
+        return false;
+    };
+    let unwrapped = unwrap_path_expr(first_arg);
+    if expr_is_repo_parent(unwrapped) {
+        return true;
+    }
+    if let syn::Expr::Path(ep) = unwrapped {
+        if let Some(ident) = ep.path.get_ident() {
+            return parent_bindings.iter().any(|b| ident == b.as_str());
+        }
+    }
+    false
+}
+
+fn unwrap_path_expr(mut expr: &syn::Expr) -> &syn::Expr {
+    loop {
+        match expr {
+            syn::Expr::Reference(r) => expr = &r.expr,
+            syn::Expr::Try(t) => expr = &t.expr,
+            syn::Expr::Paren(p) => expr = &p.expr,
+            syn::Expr::MethodCall(mc)
+                if matches!(
+                    mc.method.to_string().as_str(),
+                    "unwrap" | "expect" | "as_path" | "to_path_buf" | "unwrap_or"
+                ) =>
+            {
+                expr = &mc.receiver;
+            }
+            _ => return expr,
+        }
+    }
+}
+
+fn expr_is_repo_parent(expr: &syn::Expr) -> bool {
+    let expr = unwrap_path_expr(expr);
+    match expr {
+        syn::Expr::Lit(expr_lit) => {
+            if let syn::Lit::Str(s) = &expr_lit.lit {
+                let val = s.value();
+                return val == ".." || val.starts_with("../");
+            }
+            false
+        }
+        syn::Expr::Call(call) => {
+            let is_path_ctor = matches!(
+                call.func.as_ref(),
+                syn::Expr::Path(ep)
+                    if ep
+                        .path
+                        .segments
+                        .last()
+                        .is_some_and(|s| s.ident == "new" || s.ident == "from")
+            );
+            is_path_ctor && call.args.first().is_some_and(expr_is_repo_parent)
+        }
+        syn::Expr::MethodCall(mc) if mc.method == "parent" => expr_mentions_repo_root(&mc.receiver),
+        _ => false,
+    }
+}
+
+fn expr_mentions_repo_root(expr: &syn::Expr) -> bool {
+    let mut detector = RepoRootDetector { found: false };
+    syn::visit::visit_expr(&mut detector, expr);
+    detector.found
+}
+
+struct RepoRootDetector {
+    found: bool,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for RepoRootDetector {
+    fn visit_ident(&mut self, ident: &'ast syn::Ident) {
+        let lower = ident.to_string().to_ascii_lowercase();
+        if lower.contains("repo")
+            || lower.contains("workspace")
+            || lower.contains("project_root")
+            || lower.contains("manifest")
+        {
+            self.found = true;
+        }
+    }
+
+    fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+        if mac.path.is_ident("env") && mac.tokens.to_string().contains("CARGO_MANIFEST_DIR") {
+            self.found = true;
+        }
+        syn::visit::visit_macro(self, mac);
+    }
+}
+
+fn eval_int_expr(expr: &syn::Expr, env: &HashMap<String, u64>) -> Option<u64> {
+    match expr {
+        syn::Expr::Paren(p) => eval_int_expr(&p.expr, env),
+        syn::Expr::Cast(c) => eval_int_expr(&c.expr, env),
+        syn::Expr::Lit(lit) => match &lit.lit {
+            syn::Lit::Int(i) => i.base10_parse::<u64>().ok(),
+            _ => None,
+        },
+        syn::Expr::Path(ep) => ep
+            .path
+            .get_ident()
+            .and_then(|id| env.get(&id.to_string()).copied()),
+        syn::Expr::Binary(bin) => {
+            let lhs = eval_int_expr(&bin.left, env)?;
+            let rhs = eval_int_expr(&bin.right, env)?;
+            match bin.op {
+                syn::BinOp::Mul(_) => lhs.checked_mul(rhs),
+                syn::BinOp::Shl(_) => u32::try_from(rhs).ok().and_then(|s| lhs.checked_shl(s)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn vec_macro_elements(tokens: &str, env: &HashMap<String, u64>) -> Option<u64> {
+    let (_, count_expr) = tokens.rsplit_once(';')?;
+    parse_size_expr(count_expr, env)
+}
+
+fn parse_size_expr(raw: &str, env: &HashMap<String, u64>) -> Option<u64> {
+    let s = raw
+        .trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .trim();
+    if let Some((lhs, rhs)) = s.split_once("<<") {
+        let base = parse_int_or_ident(lhs, env)?;
+        let shift = u32::try_from(parse_int_or_ident(rhs, env)?).ok()?;
+        return base.checked_shl(shift);
+    }
+    if s.contains('*') {
+        let mut acc: u64 = 1;
+        for part in s.split('*') {
+            acc = acc.checked_mul(parse_int_or_ident(part, env)?)?;
+        }
+        return Some(acc);
+    }
+    parse_int_or_ident(s, env)
+}
+
+fn parse_int_or_ident(raw: &str, env: &HashMap<String, u64>) -> Option<u64> {
+    let tok = raw.trim();
+    if let Some(&val) = env.get(tok) {
+        return Some(val);
+    }
+    parse_int_literal(tok)
+}
+
+fn parse_int_literal(raw: &str) -> Option<u64> {
+    let mut tok = raw.trim();
+    for suffix in ["usize", "isize", "u128", "i128", "u64", "i64", "u32", "i32"] {
+        if let Some(stripped) = tok.strip_suffix(suffix) {
+            tok = stripped.trim();
+            break;
+        }
+    }
+    let clean: String = tok.chars().filter(|&c| c != '_').collect();
+    if let Some(hex) = clean
+        .strip_prefix("0x")
+        .or_else(|| clean.strip_prefix("0X"))
+    {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        clean.parse::<u64>().ok()
+    }
+}

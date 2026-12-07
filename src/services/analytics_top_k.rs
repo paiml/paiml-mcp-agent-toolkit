@@ -316,13 +316,13 @@ mod tests {
 
     #[test]
     fn test_top_k_large_dataset() {
-        // Simulate 1M elements
-        let data: Vec<u32> = (0..1_000_000).collect();
+        // Exercise min-heap selection well past k (100k elements = 400 KiB vs 4 MiB)
+        let data: Vec<u32> = (0..100_000).collect();
         let selector = TopKSelector::new(10);
         let result = selector.select(&data);
         assert_eq!(result.len(), 10);
-        assert_eq!(result[0], 999_999);
-        assert_eq!(result[9], 999_990);
+        assert_eq!(result[0], 99_999);
+        assert_eq!(result[9], 99_990);
     }
 
     #[test]

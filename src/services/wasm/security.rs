@@ -45,6 +45,9 @@ pub enum SecurityCategory {
 pub struct WasmSecurityValidator;
 
 impl WasmSecurityValidator {
+    /// Maximum binary file size considered safe before flagging potential DoS (100 MiB).
+    pub const MAX_SAFE_FILE_SIZE: usize = 100 * 1024 * 1024;
+
     /// Create a new security validator
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -55,6 +58,15 @@ impl WasmSecurityValidator {
     /// Validate WebAssembly binary
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn validate(&self, data: &[u8]) -> Result<SecurityValidation> {
+        self.validate_with_max_size(data, Self::MAX_SAFE_FILE_SIZE)
+    }
+
+    /// Validate WebAssembly binary against an explicit maximum safe size in bytes.
+    pub fn validate_with_max_size(
+        &self,
+        data: &[u8],
+        max_file_size: usize,
+    ) -> Result<SecurityValidation> {
         let mut issues = Vec::new();
 
         // Check magic number
@@ -73,7 +85,7 @@ impl WasmSecurityValidator {
         }
 
         // Check file size for potential DoS
-        if data.len() > 100 * 1024 * 1024 {
+        if data.len() > max_file_size {
             issues.push(SecurityIssue {
                 severity: Severity::High,
                 description: "File size exceeds safe limit (100MB)".to_string(),
