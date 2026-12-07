@@ -243,13 +243,14 @@ impl<'ast> syn::visit::Visit<'ast> for FnBodyScanner {
     }
 
     fn visit_local(&mut self, local: &'ast syn::Local) {
-        if let (syn::Pat::Ident(pat_ident), Some(init)) = (&local.pat, &local.init) {
-            let name = pat_ident.ident.to_string();
+        if let (Some(name), Some(init)) = (local_pat_ident(&local.pat), &local.init) {
             if expr_is_repo_parent(&init.expr) {
                 self.parent_bindings.push(name.clone());
             }
             if let Some(val) = eval_int_expr(&init.expr, &self.int_bindings) {
                 self.int_bindings.insert(name, val);
+            } else {
+                self.int_bindings.remove(&name);
             }
         }
         syn::visit::visit_local(self, local);
@@ -295,6 +296,14 @@ impl<'ast> syn::visit::Visit<'ast> for FnBodyScanner {
             self.uses_tempdir = true;
         }
         syn::visit::visit_expr_method_call(self, call);
+    }
+}
+
+fn local_pat_ident(pat: &syn::Pat) -> Option<String> {
+    match pat {
+        syn::Pat::Ident(pi) => Some(pi.ident.to_string()),
+        syn::Pat::Type(pt) => local_pat_ident(&pt.pat),
+        _ => None,
     }
 }
 

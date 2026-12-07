@@ -148,7 +148,6 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 const FIXTURE_PREFILTER_TOKENS: &[&str] = &[
     "vec![",
     "vec!(",
-    "[",
     "proptest!",
     "read_dir",
     "vocab_size",
@@ -159,10 +158,17 @@ const FIXTURE_PREFILTER_TOKENS: &[&str] = &[
     "test_index(",
 ];
 
+fn has_array_repeat_hint(content: &str) -> bool {
+    content
+        .lines()
+        .any(|line| line.find('[').is_some_and(|i| line[i + 1..].contains(';')))
+}
+
 fn passes_fixture_prefilter(content: &str) -> bool {
     FIXTURE_PREFILTER_TOKENS
         .iter()
         .any(|tok| content.contains(tok))
+        || has_array_repeat_hint(content)
 }
 
 fn is_integration_test_path(project_path: &Path, file_path: &Path) -> bool {
@@ -176,7 +182,16 @@ fn is_integration_test_path(project_path: &Path, file_path: &Path) -> bool {
             })
 }
 
-fn dir_includes_target(dir: &Path, needle: &str) -> bool {
+fn src_includes_filename(src: &str, file_name: &str) -> bool {
+    if !src.contains("include!(") {
+        return false;
+    }
+    let quoted = format!("\"{file_name}\"");
+    let slashed = format!("/{file_name}\"");
+    src.contains(&quoted) || src.contains(&slashed)
+}
+
+fn dir_includes_filename(dir: &Path, file_name: &str) -> bool {
     let Ok(entries) = fs::read_dir(dir) else {
         return false;
     };
@@ -184,7 +199,7 @@ fn dir_includes_target(dir: &Path, needle: &str) -> bool {
         let p = entry.path();
         p.is_file()
             && p.extension().and_then(|e| e.to_str()) == Some("rs")
-            && fs::read_to_string(&p).is_ok_and(|src| src.contains(needle))
+            && fs::read_to_string(&p).is_ok_and(|src| src_includes_filename(&src, file_name))
     })
 }
 
@@ -192,21 +207,17 @@ fn is_included_fragment(file_path: &Path) -> bool {
     let Some(file_name) = file_path.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    let Some(parent) = file_path.parent() else {
-        return false;
-    };
-    let direct_needle = format!("include!(\"{file_name}\")");
-    if dir_includes_target(parent, &direct_needle) {
-        return true;
+    let mut cur = file_path.parent();
+    for _ in 0..4 {
+        let Some(dir) = cur else {
+            break;
+        };
+        if dir_includes_filename(dir, file_name) {
+            return true;
+        }
+        cur = dir.parent();
     }
-    let Some(grandparent) = parent.parent() else {
-        return false;
-    };
-    let Some(parent_name) = parent.file_name().and_then(|n| n.to_str()) else {
-        return false;
-    };
-    let nested_needle = format!("include!(\"{parent_name}/{file_name}\")");
-    dir_includes_target(grandparent, &nested_needle)
+    false
 }
 
 fn read_and_parse_fixture_file(file_path: &Path) -> Result<Option<(String, syn::File)>, String> {
@@ -237,11 +248,12 @@ fn scan_file_for_fixture_hygiene(
         Ok(Some(parsed)) => parsed,
         Ok(None) => return,
         Err(reason) => {
-            hard_failures.push(format!("{rel}: {reason}"));
+            warnings.push(format!("{rel}: {reason}"));
             return;
         }
     };
-    let in_test_file = is_integration_test_path(project_path, file_path);
+    let in_test_file =
+        is_integration_test_path(project_path, file_path) || has_cfg_test_attr(&ast.attrs);
     let cached_builders = collect_cached_builders(&ast);
 
     let mut summary = FileFixtureSummary::default();
@@ -784,7 +796,7 @@ fn try_skip_raw_string(bytes: &[u8], start: usize) -> Option<usize> {
 
 fn try_skip_escaped_char(bytes: &[u8], start: usize) -> Option<usize> {
     let limit = (start + 10).min(bytes.len());
-    (start + 2..limit)
+    (start + 3..limit)
         .find(|&i| bytes[i] == b'\'')
         .map(|i| i + 1)
 }
@@ -926,6 +938,18 @@ enum FnSpanStep {
     Advance(usize),
 }
 
+fn try_skip_macro_rules_def(bytes: &[u8], i: usize) -> Option<usize> {
+    const KW: &[u8] = b"macro_rules!";
+    if i > 0 && is_ident_byte(bytes[i - 1]) {
+        return None;
+    }
+    if bytes.get(i..i + KW.len()) != Some(KW) {
+        return None;
+    }
+    let open = find_fn_body_open_brace(bytes, i + KW.len())?;
+    Some(find_matching_body_end(bytes, open))
+}
+
 fn step_fn_span_scan(
     bytes: &[u8],
     i: usize,
@@ -934,6 +958,9 @@ fn step_fn_span_scan(
     seen: &mut usize,
 ) -> FnSpanStep {
     if let Some(next) = skip_rust_non_code(bytes, i) {
+        return FnSpanStep::Advance(next);
+    }
+    if let Some(next) = try_skip_macro_rules_def(bytes, i) {
         return FnSpanStep::Advance(next);
     }
     let Some((name, body_end)) = try_read_fn_span_at(bytes, i) else {

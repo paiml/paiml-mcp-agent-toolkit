@@ -1384,4 +1384,122 @@ mod dev_ram_hygiene_tests {
             );
         }
     }
+
+    #[test]
+    fn cb2130_workspace_member_multi_wildcard_glob() {
+        assert!(segment_matches_glob("*-*", "foo-bar"));
+        assert!(segment_matches_glob("a*b*c", "axxbzzc"));
+        assert!(!segment_matches_glob("*-*", "foobar"));
+        assert!(member_pattern_matches("crates/*-*", "crates/pmat-core"));
+        assert!(!member_pattern_matches("crates/*-*", "crates/pmat"));
+    }
+
+    #[test]
+    fn cb2133_prefilter_skips_plain_brackets_but_catches_array_repeat() {
+        assert!(
+            !passes_fixture_prefilter("#[test]\nfn ok() { let s = [1, 2, 3]; let _ = s[0]; }\n"),
+            "plain attributes and slice indexing must not bypass prefilter"
+        );
+        assert!(
+            passes_fixture_prefilter("#[test]\nfn big() { let _ = [0u8; 16_000_000]; }\n"),
+            "array repeat syntax must pass prefilter"
+        );
+    }
+
+    #[test]
+    fn cb2133_included_fragment_skipped_and_standalone_parse_error_warns() {
+        let dir = bin_crate("");
+        write_file(
+            dir.path(),
+            "src/lib.rs",
+            "include!(concat!(\"sub/\", \"frag.rs\"));\n",
+        );
+        write_file(dir.path(), "src/sub/frag.rs", "let _ = vec![0u8; 4];\n");
+        let res = check_dev_ram_fixture_hygiene(dir.path());
+        assert_eq!(res.status, CheckStatus::Pass, "included fragment skipped: {}", res.message);
+
+        let broken = bin_crate("");
+        write_file(
+            broken.path(),
+            "src/broken.rs",
+            "fn bad( { let _ = vec![0u8; 1];\n",
+        );
+        let warn = check_dev_ram_fixture_hygiene(broken.path());
+        assert_eq!(warn.status, CheckStatus::Warn, "parse error warns: {}", warn.message);
+        assert!(
+            warn.message.contains("failed to parse Rust AST"),
+            "expected parse warning, got: {}",
+            warn.message
+        );
+    }
+
+    #[test]
+    fn cb2133_typed_let_and_shadowing_clears_stale_int_binding() {
+        let fail_dir = bin_crate("");
+        write_file(
+            fail_dir.path(),
+            "tests/typed.rs",
+            "#[test]\nfn typed_big() {\n    let n: usize = 32_000_000;\n    let _ = vec![0u8; n];\n}\n",
+        );
+        let fail_res = check_dev_ram_fixture_hygiene(fail_dir.path());
+        assert_eq!(fail_res.status, CheckStatus::Fail, "typed let must trigger: {}", fail_res.message);
+
+        let shadow_dir = bin_crate("");
+        write_file(
+            shadow_dir.path(),
+            "tests/shadow.rs",
+            "#[test]\nfn shadowed_small() {\n    let n = 20_000_000;\n    let n = n / 1000;\n    let _ = vec![0u8; n];\n}\n",
+        );
+        let pass_res = check_dev_ram_fixture_hygiene(shadow_dir.path());
+        assert_eq!(
+            pass_res.status,
+            CheckStatus::Pass,
+            "shadowed unevaluable let must clear stale binding: {}",
+            pass_res.message
+        );
+    }
+
+    #[test]
+    fn cb2133_inner_cfg_test_attr_scans_non_test_helpers() {
+        let dir = bin_crate("");
+        write_file(
+            dir.path(),
+            "src/helpers.rs",
+            "#![cfg(test)]\nfn make_huge() { let _ = vec![0u8; 20_000_000]; }\n",
+        );
+        let res = check_dev_ram_fixture_hygiene(dir.path());
+        assert_eq!(
+            res.status,
+            CheckStatus::Fail,
+            "#![cfg(test)] file helpers must be scanned: {}",
+            res.message
+        );
+    }
+
+    #[test]
+    fn cb2133_escaped_quote_char_and_macro_rules_do_not_corrupt_allow_span() {
+        let dir = bin_crate("");
+        write_file(
+            dir.path(),
+            "tests/spans.rs",
+            "macro_rules! trap { () => { fn target() { // cb-2133-allow: inside macro\n } }; }\n\
+             #[test]\n\
+             fn target() {\n\
+                 let _chars = ['\\'', '{'];\n\
+                 let _ = vec![0u8; 20_000_000];\n\
+             }\n\
+             #[test]\n\
+             fn unrelated() {\n\
+                 // cb-2133-allow: only for unrelated\n\
+                 let _ = vec![0u8; 16];\n\
+             }\n",
+        );
+        let res = check_dev_ram_fixture_hygiene(dir.path());
+        assert_eq!(
+            res.status,
+            CheckStatus::Fail,
+            "escaped quote char and macro_rules! must not suppress real violation: {}",
+            res.message
+        );
+    }
 }

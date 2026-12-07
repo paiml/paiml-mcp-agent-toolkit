@@ -126,13 +126,28 @@ fn is_workspace_member(project_path: &Path, table: &toml::Table) -> bool {
         .any(|ancestor| ancestor_contains_member(ancestor, &abs))
 }
 
+fn match_glob_middle_parts(mut rest: &str, mids: &[&str]) -> bool {
+    for mid in mids {
+        let Some(pos) = rest.find(mid) else {
+            return false;
+        };
+        rest = &rest[pos + mid.len()..];
+    }
+    true
+}
+
 fn segment_matches_glob(pattern: &str, segment: &str) -> bool {
-    let Some((prefix, suffix)) = pattern.split_once('*') else {
+    if !pattern.contains('*') {
         return pattern == segment;
+    }
+    let parts: Vec<&str> = pattern.split('*').collect();
+    let Some(after_prefix) = segment.strip_prefix(parts[0]) else {
+        return false;
     };
-    segment.len() >= prefix.len() + suffix.len()
-        && segment.starts_with(prefix)
-        && segment.ends_with(suffix)
+    let Some(middle) = after_prefix.strip_suffix(parts[parts.len() - 1]) else {
+        return false;
+    };
+    match_glob_middle_parts(middle, &parts[1..parts.len() - 1])
 }
 
 fn normalize_workspace_rel_path(path: &str) -> &str {

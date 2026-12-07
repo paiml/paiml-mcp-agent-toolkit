@@ -86,12 +86,7 @@ impl WasmSecurityValidator {
 
         // Check file size for potential DoS
         if data.len() > max_file_size {
-            let limit_label =
-                if max_file_size >= 1024 * 1024 && max_file_size.is_multiple_of(1024 * 1024) {
-                    format!("{}MB", max_file_size / (1024 * 1024))
-                } else {
-                    format!("{max_file_size} bytes")
-                };
+            let limit_label = Self::format_limit_label(max_file_size);
             issues.push(SecurityIssue {
                 severity: Severity::High,
                 description: format!("File size exceeds safe limit ({limit_label})"),
@@ -103,6 +98,14 @@ impl WasmSecurityValidator {
             passed: issues.is_empty(),
             issues,
         })
+    }
+
+    pub(crate) fn format_limit_label(max_file_size: usize) -> String {
+        if max_file_size >= 1024 * 1024 && max_file_size.is_multiple_of(1024 * 1024) {
+            format!("{}MB", max_file_size / (1024 * 1024))
+        } else {
+            format!("{max_file_size} bytes")
+        }
     }
 
     /// Validate WebAssembly *text* (`.wat`) or `AssemblyScript` source.
@@ -417,5 +420,32 @@ mod tests {
         let _ = SecurityCategory::ResourceExhaustion;
         let _ = SecurityCategory::CodeInjection;
         let _ = SecurityCategory::Other;
+    }
+
+    #[test]
+    fn test_size_limit_mb_formatting_and_default_100mb_label() {
+        assert_eq!(
+            WasmSecurityValidator::format_limit_label(100 * 1024 * 1024),
+            "100MB"
+        );
+        assert_eq!(
+            WasmSecurityValidator::format_limit_label(65_536),
+            "65536 bytes"
+        );
+
+        let validator = WasmSecurityValidator::new();
+        let mut over_1mb = vec![0u8; 1024 * 1024 + 1];
+        over_1mb[..4].copy_from_slice(b"\0asm");
+        let res = validator
+            .validate_with_max_size(&over_1mb, 1024 * 1024)
+            .expect("validate_with_max_size");
+        assert!(!res.passed);
+        assert!(
+            res.issues
+                .iter()
+                .any(|i| i.description == "File size exceeds safe limit (1MB)"),
+            "expected 1MB limit label, got: {:?}",
+            res.issues
+        );
     }
 }
