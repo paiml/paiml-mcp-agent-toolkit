@@ -11,17 +11,12 @@ pub(super) fn resolve_repo_root(project_path: &Path) -> PathBuf {
     let canonical =
         std::fs::canonicalize(project_path).unwrap_or_else(|_| project_path.to_path_buf());
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let mut cur = canonical.as_path();
-    loop {
-        if cur.join(".git").exists() {
-            return cur.to_path_buf();
+    for dir in canonical.ancestors() {
+        if dir.join(".git").exists() {
+            return dir.to_path_buf();
         }
-        if home.as_deref() == Some(cur) {
+        if home.as_deref() == Some(dir) {
             break;
-        }
-        match cur.parent() {
-            Some(parent) if parent != cur => cur = parent,
-            _ => break,
         }
     }
     project_path.to_path_buf()
@@ -351,6 +346,30 @@ fn no_rebuild_requested() -> bool {
     std::env::var("PMAT_QUERY_NO_REBUILD").is_ok_and(|v| v == "1")
 }
 
+fn build_or_reuse_under_lock(
+    project_path: &PathBuf,
+    index_path: &PathBuf,
+    db_path: &Path,
+    rebuild_index: bool,
+    quiet: bool,
+) -> anyhow::Result<AgentContextIndex> {
+    let _lock = acquire_index_build_lock(index_path);
+    let has_index = index_path.exists() || db_path.exists();
+    if !rebuild_index && has_index {
+        if let Ok(existing) = AgentContextIndex::load(index_path) {
+            return Ok(existing);
+        }
+    }
+    if !has_index {
+        refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
+    }
+    if !quiet {
+        eprintln!("Building index for {:?}...", project_path);
+        eprintln!("  This may take 1-3 minutes for large repos (progress below).");
+    }
+    build_and_save_index(project_path, index_path)
+}
+
 fn load_or_build_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -371,20 +390,7 @@ fn load_or_build_index(
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
-        let _lock = acquire_index_build_lock(index_path);
-        if !rebuild_index && (index_path.exists() || db_path.exists()) {
-            if let Ok(existing) = AgentContextIndex::load(index_path) {
-                return Ok(existing);
-            }
-        }
-        if !index_path.exists() && !db_path.exists() {
-            refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
-        }
-        if !quiet {
-            eprintln!("Building index for {:?}...", project_path);
-            eprintln!("  This may take 1-3 minutes for large repos (progress below).");
-        }
-        return build_and_save_index(project_path, index_path);
+        return build_or_reuse_under_lock(project_path, index_path, &db_path, rebuild_index, quiet);
     }
     if !quiet {
         eprintln!("Loading index from {:?}...", index_path);
