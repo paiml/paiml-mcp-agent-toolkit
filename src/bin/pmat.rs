@@ -80,18 +80,6 @@ mod full {
         ExecutionMode::Cli
     }
 
-    /// Restore default POSIX SIGPIPE handling in CLI mode so piping output
-    /// (e.g. `pmat query ... | head -n 5`) exits cleanly instead of panicking
-    /// in Rust's `println!`. Not called in MCP stdio server mode.
-    #[cfg(unix)]
-    fn reset_sigpipe_default() {
-        // SAFETY: Setting SIGPIPE to SIG_DFL is async-signal-safe and standard
-        // POSIX CLI behavior.
-        unsafe {
-            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-        }
-    }
-
     /// Initialize the enhanced tracing system based on CLI flags
     fn init_tracing(cli: &cli::EarlyCliArgs) -> Result<()> {
         let filter = create_env_filter(cli)?;
@@ -233,8 +221,9 @@ mod full {
                 pmat::mcp_pmcp::run_stdio_server().await
             }
             ExecutionMode::Cli => {
-                #[cfg(unix)]
-                reset_sigpipe_default();
+                // SIGPIPE reset is deferred to `cli::run` AFTER parsing the
+                // subcommand so MCP / long-running server commands (`serve`,
+                // `mcp`, `agent`) keep `SIG_IGN` and never die on client EPIPE.
                 if !cli.is_mcp_server {
                     info!("Running in CLI mode");
                 }
@@ -242,7 +231,9 @@ mod full {
             }
             ExecutionMode::HelpAndExit => {
                 #[cfg(unix)]
-                reset_sigpipe_default();
+                if !cli.is_mcp_server {
+                    cli::reset_sigpipe_default();
+                }
                 // GH-285: No subcommand + piped stdin + no MCP_VERSION. Print help on
                 // stderr and exit with code 2 (misuse), matching the convention for
                 // "no command supplied" on a terminal.

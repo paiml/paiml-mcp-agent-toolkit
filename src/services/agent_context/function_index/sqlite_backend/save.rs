@@ -56,11 +56,20 @@ pub(crate) fn save_to_sqlite(
     // Close connection before rename
     drop(conn);
 
+    // Clean up any sidecar files left by the scratch DB before rename
+    remove_sqlite_sidecars(&tmp_path);
+
     // Atomic rename into place (same filesystem, so this is atomic on POSIX).
-    // Do NOT unlink live -wal/-shm files: concurrent readers may still hold
-    // the old inode, and deleting a live WAL is a SQLite corruption hazard.
     std::fs::rename(&tmp_path, db_path)
         .map_err(|e| format!("Failed to rename temp DB into place: {e}"))?;
+
+    // Remove any stale -wal/-shm sidecars belonging to the previous DB file.
+    // Because the newly renamed DB is in DELETE mode, a leftover -wal from an
+    // older or crashed WAL-mode writer would otherwise be replayed onto the
+    // new DB by the next reader, causing SQLite corruption. Concurrent
+    // read-only readers that already opened the old inode keep their open
+    // file descriptors on POSIX.
+    remove_sqlite_sidecars(db_path);
 
     eprintln!(
         "  SQLite index saved: {} functions, {} call edges, {}",
@@ -70,6 +79,17 @@ pub(crate) fn save_to_sqlite(
     );
 
     Ok(())
+}
+
+/// Remove SQLite `-wal` and `-shm` sidecar files for `db_path` if present.
+fn remove_sqlite_sidecars(db_path: &Path) {
+    let mut wal = db_path.as_os_str().to_os_string();
+    wal.push("-wal");
+    let _ = std::fs::remove_file(wal);
+
+    let mut shm = db_path.as_os_str().to_os_string();
+    shm.push("-shm");
+    let _ = std::fs::remove_file(shm);
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

@@ -161,9 +161,18 @@ impl AgentContextIndex {
                         }
                     }
                 }
-                _ => {
-                    // Delete broken DB so next save() regenerates it
+                Ok(_) => {
+                    // Opened cleanly, but schema is missing/incomplete; remove so
+                    // the next save() regenerates a valid SQLite DB.
                     let _ = std::fs::remove_file(&db_candidate);
+                }
+                Err(e) => {
+                    // Never delete context.db when read-only open fails (e.g. hot
+                    // journal, read-only dir missing -shm, or transient lock);
+                    // preserve the file and fall back to blob/rebuild.
+                    eprintln!(
+                        "  Warning: SQLite read-only open failed, preserving DB and falling back to blob: {e}"
+                    );
                 }
             }
         }
@@ -361,5 +370,53 @@ impl AgentContextIndex {
             db_path,
             coverage_off_files: HashSet::new(), // Legacy blob path — no cached data
         })
+    }
+}
+
+#[cfg(test)]
+mod open_db_readonly_preservation_tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn test_open_db_readonly_failure_does_not_delete_context_db() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Root bypasses chmod 0o000 read checks; skip only if running as uid 0.
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("lib.rs"), "pub fn alpha() -> i32 { 42 }\n").unwrap();
+
+        let index = AgentContextIndex::build(dir.path()).unwrap();
+        let index_path = dir.path().join(".pmat").join("context.idx");
+        index.save(&index_path).unwrap();
+
+        let db_path = index_path.with_extension("db");
+        assert!(db_path.exists(), "context.db must exist after save");
+
+        // Make context.db unreadable so open_db_readonly fails, while parent
+        // directory remains writable (so remove_file WOULD succeed if called).
+        std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        let load_res = AgentContextIndex::load(&index_path);
+        assert!(
+            load_res.is_err(),
+            "load should fail when context.db is unreadable and no blob exists"
+        );
+        assert!(
+            db_path.exists(),
+            "context.db must NOT be deleted when open_db_readonly fails"
+        );
+
+        // Restore permissions and verify the preserved DB still loads cleanly
+        std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let recovered = AgentContextIndex::load(&index_path)
+            .expect("preserved context.db must still load cleanly once readable");
+        assert_eq!(recovered.functions.len(), index.functions.len());
     }
 }

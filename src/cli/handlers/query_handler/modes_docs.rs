@@ -80,6 +80,14 @@ fn run_document_query(
     // Sharing `context.db` advanced its mtime past `context.idx/manifest.json`
     // on every default `--docs` query, poisoning the code index staleness check
     // and causing every code index save to wipe indexed documents.
+    //
+    // Legacy `context.db` files created before this split may still contain
+    // orphaned `documents` / `documents_fts` tables. We deliberately do NOT
+    // mutate `context.db` here (doing so would advance `context.db`'s mtime
+    // past `manifest.json`); instead, `sqlite_backend::create_schema` omits
+    // document tables so the next `save_to_sqlite` cleanly replaces `context.db`
+    // without legacy document tables, while `.pmat/documents.db` owns all
+    // document rows going forward.
     let db_path = project_path.join(".pmat").join("documents.db");
     if !db_path.exists() {
         // Need to create DB with schema first. The directory carries its own
@@ -212,5 +220,111 @@ pub(super) fn apply_coverage_diff(
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod modes_docs_upgrade_tests {
+    use super::run_document_query;
+    use crate::services::agent_context::document_index::create_documents_schema;
+    use crate::services::agent_context::function_index::sqlite_backend::{
+        open_db, open_db_readonly, save_to_sqlite,
+    };
+    use crate::services::agent_context::{GraphMetrics, IndexManifest};
+    use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn test_legacy_context_db_documents_upgrade_to_documents_db() {
+        let dir = tempfile::tempdir().unwrap();
+        let project_path = dir.path().to_path_buf();
+        std::fs::write(
+            project_path.join("GUIDE.md"),
+            "# Quantum Architecture\n\nUnique upgrade marker phrase for migration test.\n",
+        )
+        .unwrap();
+
+        let pmat_dir = project_path.join(".pmat");
+        std::fs::create_dir_all(&pmat_dir).unwrap();
+        let legacy_context_db = pmat_dir.join("context.db");
+
+        // Simulate a legacy context.db that still has documents + documents_fts rows
+        let conn = open_db(&legacy_context_db).unwrap();
+        create_documents_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO documents (file_path, doc_type, chunk_index, text_content, file_checksum)
+             VALUES ('GUIDE.md', 'markdown', 0, 'Unique upgrade marker phrase for migration test.', 'legacy')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+
+        let context_mtime_before = std::fs::metadata(&legacy_context_db)
+            .unwrap()
+            .modified()
+            .unwrap();
+
+        // Run document query: must create `.pmat/documents.db`, return non-duplicated
+        // results, and NOT mutate `context.db` (preserving its mtime).
+        let results = run_document_query("Quantum Architecture", 10, &project_path, true).unwrap();
+        assert_eq!(
+            results.len(),
+            1,
+            "upgrade must return exactly 1 result without duplicates: {results:?}"
+        );
+        assert_eq!(results[0].file_path, "GUIDE.md");
+        assert!(
+            pmat_dir.join("documents.db").exists(),
+            "documents.db must be created"
+        );
+        let context_mtime_after = std::fs::metadata(&legacy_context_db)
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(
+            context_mtime_before, context_mtime_after,
+            "document query must not advance context.db mtime"
+        );
+
+        // Next code-index save cleanly replaces context.db without legacy document tables
+        let manifest = IndexManifest {
+            version: "2.0.0".to_string(),
+            built_at: "2026-12-07T00:00:00Z".to_string(),
+            project_root: project_path.to_string_lossy().to_string(),
+            function_count: 0,
+            file_count: 0,
+            languages: vec![],
+            avg_tdg_score: 0.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+        };
+        save_to_sqlite(
+            &legacy_context_db,
+            &[],
+            &HashMap::new(),
+            &Vec::<GraphMetrics>::new(),
+            &manifest,
+            &HashSet::new(),
+        )
+        .unwrap();
+
+        let ro_conn = open_db_readonly(&legacy_context_db).unwrap();
+        let legacy_tables: i64 = ro_conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('documents', 'documents_fts', 'doc_files')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            legacy_tables, 0,
+            "save_to_sqlite must produce context.db without orphaned legacy document tables"
+        );
+
+        // Document queries continue to work seamlessly from documents.db
+        let results_after =
+            run_document_query("Quantum Architecture", 10, &project_path, true).unwrap();
+        assert_eq!(results_after.len(), 1);
     }
 }

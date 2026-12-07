@@ -8,8 +8,8 @@
 
 use super::extractors::{extract_document, is_document_file};
 use super::sqlite_docs::{
-    file_is_current, insert_document_chunks, load_doc_file_stats, remove_file_documents,
-    upsert_doc_file_stat,
+    file_is_current, insert_document_chunks, load_doc_file_stats, next_doc_run_counter,
+    remove_file_documents, upsert_doc_file_stat, DocFileStat,
 };
 use ignore::WalkBuilder;
 use rusqlite::Connection;
@@ -56,8 +56,9 @@ pub(crate) fn build_document_index(
         errors: Vec::new(),
     };
 
-    // Load cached (mtime_ns, file_size) stats in one query for O(1) skip detection
+    // Load cached (mtime_ns, ctime_ns, file_size) stats in one query for O(1) skip detection
     let doc_stats = load_doc_file_stats(conn);
+    let run_counter = next_doc_run_counter(conn);
 
     // Collect all document files currently in the index for stale detection
     let mut indexed_files: HashSet<String> = doc_stats.keys().cloned().collect();
@@ -89,6 +90,7 @@ pub(crate) fn build_document_index(
             path,
             &project_root,
             &doc_stats,
+            run_counter,
             &mut result,
             &mut seen_files,
         );
@@ -102,8 +104,28 @@ pub(crate) fn build_document_index(
     Ok(result)
 }
 
-/// Read `(mtime_ns, file_size)` for a document file.
-fn file_mtime_and_size(path: &Path) -> Option<(i64, u64)> {
+/// Rotating verification slice divisor (CRUX-07): each run re-hashes 1/64 of
+/// stat-unchanged documents so same-size same-mtime edits are caught and healed.
+const DOC_VERIFY_SLICE_DIVISOR: u64 = 64;
+
+/// Stable FNV-1a (64-bit) hash of a relative path for rotating slice selection.
+fn doc_path_slice_hash(relative_path: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in relative_path.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// Whether `relative_path` falls in the rotating 1/64 verification slice for `run_counter`.
+fn in_doc_verify_slice(relative_path: &str, run_counter: u64) -> bool {
+    doc_path_slice_hash(relative_path) % DOC_VERIFY_SLICE_DIVISOR
+        == run_counter % DOC_VERIFY_SLICE_DIVISOR
+}
+
+/// Read `(mtime_ns, ctime_ns, file_size)` for a document file (CRUX-07).
+fn file_stat(path: &Path) -> Option<DocFileStat> {
     let md = std::fs::metadata(path).ok()?;
     let mtime_ns = md
         .modified()
@@ -112,18 +134,31 @@ fn file_mtime_and_size(path: &Path) -> Option<(i64, u64)> {
         .ok()?
         .as_nanos();
     let mtime_ns = i64::try_from(mtime_ns).ok()?;
-    Some((mtime_ns, md.len()))
+    #[cfg(unix)]
+    let ctime_ns = {
+        use std::os::unix::fs::MetadataExt;
+        md.ctime()
+            .checked_mul(1_000_000_000)?
+            .checked_add(md.ctime_nsec())?
+    };
+    #[cfg(not(unix))]
+    let ctime_ns = 0i64;
+    Some(DocFileStat {
+        mtime_ns,
+        ctime_ns,
+        file_size: md.len(),
+    })
 }
 
-/// Persist `(mtime_ns, file_size, checksum)` if stat metadata was readable.
+/// Persist `(mtime_ns, ctime_ns, file_size, checksum)` if stat metadata was readable.
 fn record_doc_stat(
     conn: &Connection,
     relative_path: &str,
-    stat: Option<(i64, u64)>,
+    stat: Option<DocFileStat>,
     checksum: &str,
 ) {
-    if let Some((mtime_ns, file_size)) = stat {
-        let _ = upsert_doc_file_stat(conn, relative_path, mtime_ns, file_size, checksum);
+    if let Some(stat) = stat {
+        let _ = upsert_doc_file_stat(conn, relative_path, stat, checksum);
     }
 }
 
@@ -133,7 +168,7 @@ fn extract_and_insert_document(
     path: &Path,
     relative_path: &str,
     checksum: &str,
-    stat: Option<(i64, u64)>,
+    stat: Option<DocFileStat>,
     result: &mut DocumentBuildResult,
 ) {
     let _ = remove_file_documents(conn, relative_path);
@@ -141,6 +176,9 @@ fn extract_and_insert_document(
     let chunks = match extract_document(path, relative_path, checksum) {
         Ok(chunks) => chunks,
         Err(e) => {
+            // Record stat even on extraction failure so unextractable/binary docs
+            // hit the fast path until the file is modified.
+            record_doc_stat(conn, relative_path, stat, checksum);
             result
                 .errors
                 .push(format!("{relative_path}: extraction failed: {e}"));
@@ -148,6 +186,9 @@ fn extract_and_insert_document(
         }
     };
     if chunks.is_empty() {
+        // Record stat for zero-chunk/empty documents so subsequent builds hit
+        // the fast path instead of re-reading and re-hashing every run.
+        record_doc_stat(conn, relative_path, stat, checksum);
         return;
     }
 
@@ -165,7 +206,7 @@ fn extract_and_insert_document(
     }
 }
 
-/// Index a single document file: stat fast-path, checksum, extract, insert.
+/// Index a single document file: stat fast-path (CRUX-07), checksum, extract, insert.
 ///
 /// Extracted from `build_document_index`'s walk loop so the per-file logic uses
 /// early returns instead of deep match/if nesting (keeps cognitive complexity low).
@@ -173,7 +214,8 @@ fn index_one_document(
     conn: &Connection,
     path: &Path,
     project_root: &Path,
-    doc_stats: &HashMap<String, (i64, u64)>,
+    doc_stats: &HashMap<String, DocFileStat>,
+    run_counter: u64,
     result: &mut DocumentBuildResult,
     seen_files: &mut HashSet<String>,
 ) {
@@ -185,11 +227,14 @@ fn index_one_document(
     };
     seen_files.insert(relative_path.clone());
 
-    // Fast path: skip reading and SHA-256 hashing when (mtime, size) matches
-    let stat = file_mtime_and_size(path);
-    if stat.is_some() && doc_stats.get(&relative_path).copied() == stat {
-        result.files_skipped += 1;
-        return;
+    // Fast path (CRUX-07): skip reading and SHA-256 hashing when (mtime, ctime, size)
+    // all match AND this file is not in the rotating 1/64 verification slice.
+    let stat = file_stat(path);
+    if let (Some(cur), Some(cached)) = (stat, doc_stats.get(&relative_path).copied()) {
+        if cur == cached && !in_doc_verify_slice(&relative_path, run_counter) {
+            result.files_skipped += 1;
+            return;
+        }
     }
 
     // Compute checksum for incremental update detection
@@ -403,5 +448,110 @@ mod tests {
         std::fs::write(&path, "different content").unwrap();
         let checksum3 = compute_document_checksum(&path).unwrap();
         assert_ne!(checksum1, checksum3);
+    }
+
+    #[test]
+    fn test_same_mtime_size_edit_caught_by_verify_slice_and_ctime() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        create_documents_schema(&conn).unwrap();
+
+        let doc_path = dir.path().join("notes.txt");
+        std::fs::write(&doc_path, "aaaa original content!").unwrap();
+
+        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(r1.files_indexed, 1);
+
+        // Overwrite with SAME length, different content
+        std::fs::write(&doc_path, "zzzz modified content!").unwrap();
+        let new_stat = file_stat(&doc_path).unwrap();
+
+        // 1) Simulate ctime change with identical mtime & size:
+        //    overwrite cached doc_files row so mtime_ns and file_size match,
+        //    but ctime_ns differs -> must be caught immediately on next build!
+        conn.execute(
+            "UPDATE doc_files SET mtime_ns = ?1, ctime_ns = ?2, file_size = ?3 WHERE file_path = 'notes.txt'",
+            rusqlite::params![new_stat.mtime_ns, new_stat.ctime_ns.wrapping_sub(1), new_stat.file_size as i64],
+        )
+        .unwrap();
+        let r_ctime = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(
+            r_ctime.files_indexed, 1,
+            "ctime mismatch with same mtime+size must trigger re-index"
+        );
+
+        // 2) Now overwrite again with SAME length and force ALL cached stat fields
+        //    (mtime_ns, ctime_ns, file_size) to match the new file (laundered stat).
+        //    When the rotating 1/64 verify slice reaches 'notes.txt', it must heal!
+        std::fs::write(&doc_path, "yyyy healed by slice!!").unwrap();
+        let laundered_stat = file_stat(&doc_path).unwrap();
+        conn.execute(
+            "UPDATE doc_files SET mtime_ns = ?1, ctime_ns = ?2, file_size = ?3 WHERE file_path = 'notes.txt'",
+            rusqlite::params![
+                laundered_stat.mtime_ns,
+                laundered_stat.ctime_ns,
+                laundered_stat.file_size as i64
+            ],
+        )
+        .unwrap();
+
+        // Advance run_counter to the exact slice before 'notes.txt's slice
+        let target_slice = doc_path_slice_hash("notes.txt") % DOC_VERIFY_SLICE_DIVISOR;
+        let prev_counter = (target_slice + DOC_VERIFY_SLICE_DIVISOR - 1) % DOC_VERIFY_SLICE_DIVISOR;
+        conn.execute(
+            "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
+            rusqlite::params![prev_counter.to_string()],
+        )
+        .unwrap();
+
+        let r_slice = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(
+            r_slice.files_hashed, 1,
+            "rotating 1/64 slice must re-hash even when (mtime, ctime, size) all match"
+        );
+        assert_eq!(
+            r_slice.files_indexed, 1,
+            "rotating 1/64 slice must detect and heal same-size same-mtime edit"
+        );
+    }
+
+    #[test]
+    fn test_empty_document_recorded_in_doc_files_and_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        create_documents_schema(&conn).unwrap();
+
+        // Empty markdown file produces 0 chunks
+        std::fs::write(dir.path().join("empty.md"), "").unwrap();
+
+        // Set run_counter so the 2nd build doesn't land on empty.md's verify slice
+        let empty_slice = doc_path_slice_hash("empty.md") % DOC_VERIFY_SLICE_DIVISOR;
+        let safe_start = (empty_slice + 1) % DOC_VERIFY_SLICE_DIVISOR;
+        conn.execute(
+            "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
+            rusqlite::params![safe_start.to_string()],
+        )
+        .unwrap();
+
+        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(r1.files_scanned, 1);
+        assert_eq!(r1.files_hashed, 1);
+        assert_eq!(r1.files_indexed, 0);
+
+        // Verify empty.md was recorded in doc_files despite 0 chunks
+        let stats = load_doc_file_stats(&conn);
+        assert!(
+            stats.contains_key("empty.md"),
+            "empty/zero-chunk document must be recorded in doc_files"
+        );
+
+        // Second build must hit the fast path with 0 re-hashes
+        let r2 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(r2.files_scanned, 1);
+        assert_eq!(
+            r2.files_hashed, 0,
+            "empty document must be skipped on subsequent builds without re-hashing"
+        );
+        assert_eq!(r2.files_skipped, 1);
     }
 }

@@ -37,11 +37,23 @@ pub(crate) fn create_documents_schema(conn: &Connection) -> Result<(), String> {
         CREATE TABLE IF NOT EXISTS doc_files (
             file_path TEXT PRIMARY KEY,
             mtime_ns INTEGER NOT NULL,
+            ctime_ns INTEGER NOT NULL DEFAULT 0,
             file_size INTEGER NOT NULL,
             file_checksum TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS doc_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         );",
     )
     .map_err(|e| format!("Failed to create documents schema: {e}"))?;
+
+    // Idempotent migration for pre-existing DBs created before `ctime_ns` existed.
+    let _ = conn.execute(
+        "ALTER TABLE doc_files ADD COLUMN ctime_ns INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
 
     conn.execute_batch(
         "CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
@@ -188,11 +200,23 @@ pub(crate) fn query_documents(
     Ok(results)
 }
 
-/// Check if a file has already been indexed with the given checksum.
+/// Check if a file has already been indexed (or recorded as empty/unextractable)
+/// with the given checksum.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn file_is_current(conn: &Connection, file_path: &str, checksum: &str) -> bool {
+    let in_docs = conn
+        .query_row(
+            "SELECT COUNT(*) FROM documents WHERE file_path = ?1 AND file_checksum = ?2",
+            params![file_path, checksum],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        > 0;
+    if in_docs {
+        return true;
+    }
     conn.query_row(
-        "SELECT COUNT(*) FROM documents WHERE file_path = ?1 AND file_checksum = ?2",
+        "SELECT COUNT(*) FROM doc_files WHERE file_path = ?1 AND file_checksum = ?2",
         params![file_path, checksum],
         |row| row.get::<_, i64>(0),
     )
@@ -224,45 +248,83 @@ pub(crate) fn remove_file_documents(conn: &Connection, file_path: &str) -> Resul
     Ok(())
 }
 
-/// Load cached `(mtime_ns, file_size)` stat metadata for all indexed documents.
+/// Cached stat metadata for a document file (CRUX-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DocFileStat {
+    pub mtime_ns: i64,
+    pub ctime_ns: i64,
+    pub file_size: u64,
+}
+
+/// Load cached `(mtime_ns, ctime_ns, file_size)` stat metadata for all indexed documents.
 ///
 /// Allows `build_document_index` to skip reading and SHA-256 hashing unchanged
 /// files in O(1) per file without issuing per-file SQL queries.
-pub(crate) fn load_doc_file_stats(conn: &Connection) -> HashMap<String, (i64, u64)> {
+pub(crate) fn load_doc_file_stats(conn: &Connection) -> HashMap<String, DocFileStat> {
     let mut stats = HashMap::new();
-    let Ok(mut stmt) = conn.prepare("SELECT file_path, mtime_ns, file_size FROM doc_files") else {
+    let Ok(mut stmt) =
+        conn.prepare("SELECT file_path, mtime_ns, ctime_ns, file_size FROM doc_files")
+    else {
         return stats;
     };
     let Ok(rows) = stmt.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
-            row.get::<_, i64>(1)?,
-            row.get::<_, i64>(2)? as u64,
+            DocFileStat {
+                mtime_ns: row.get::<_, i64>(1)?,
+                ctime_ns: row.get::<_, i64>(2)?,
+                file_size: row.get::<_, i64>(3)? as u64,
+            },
         ))
     }) else {
         return stats;
     };
-    for (path, mtime_ns, size) in rows.flatten() {
-        stats.insert(path, (mtime_ns, size));
+    for (path, stat) in rows.flatten() {
+        stats.insert(path, stat);
     }
     stats
 }
 
-/// Record `(mtime_ns, file_size, file_checksum)` for a document file.
+/// Record `(mtime_ns, ctime_ns, file_size, file_checksum)` for a document file.
 pub(crate) fn upsert_doc_file_stat(
     conn: &Connection,
     file_path: &str,
-    mtime_ns: i64,
-    file_size: u64,
+    stat: DocFileStat,
     checksum: &str,
 ) -> Result<(), String> {
     conn.execute(
-        "INSERT OR REPLACE INTO doc_files (file_path, mtime_ns, file_size, file_checksum)
-         VALUES (?1, ?2, ?3, ?4)",
-        params![file_path, mtime_ns, file_size as i64, checksum],
+        "INSERT OR REPLACE INTO doc_files (file_path, mtime_ns, ctime_ns, file_size, file_checksum)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            file_path,
+            stat.mtime_ns,
+            stat.ctime_ns,
+            stat.file_size as i64,
+            checksum
+        ],
     )
     .map_err(|e| format!("Failed to upsert doc_files stat: {e}"))?;
     Ok(())
+}
+
+/// Atomically advance and return the persisted document-index `run_counter`
+/// used to rotate the 1/64 CRUX-07 verification slice across builds.
+pub(crate) fn next_doc_run_counter(conn: &Connection) -> u64 {
+    let prev: u64 = conn
+        .query_row(
+            "SELECT value FROM doc_meta WHERE key = 'run_counter'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let next = prev.wrapping_add(1);
+    let _ = conn.execute(
+        "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
+        params![next.to_string()],
+    );
+    next
 }
 
 /// Get the count of indexed documents.

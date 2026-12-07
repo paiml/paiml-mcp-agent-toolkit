@@ -335,6 +335,8 @@ impl AgentContextIndex {
         if state.is_unchanged(existing) {
             let mut unchanged = existing.clone();
             unchanged.manifest.last_incremental_changes = 0;
+            unchanged.manifest.run_counter = run_counter;
+            unchanged.manifest.built_at = chrono::Utc::now().to_rfc3339();
             return Ok(unchanged);
         }
 
@@ -365,6 +367,8 @@ impl AgentContextIndex {
 
         if state.is_unchanged(&existing) {
             existing.manifest.last_incremental_changes = 0;
+            existing.manifest.run_counter = run_counter;
+            existing.manifest.built_at = chrono::Utc::now().to_rfc3339();
             return existing;
         }
 
@@ -380,5 +384,39 @@ impl AgentContextIndex {
             existing.db_path.clone(),
             run_counter,
         )
+    }
+}
+
+#[cfg(test)]
+mod unchanged_run_counter_tests {
+    use super::*;
+
+    #[test]
+    fn test_unchanged_incremental_builds_advance_run_counter() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("lib.rs"), "pub fn stable_fn() -> u32 { 7 }\n").unwrap();
+
+        let idx0 = AgentContextIndex::build(dir.path()).unwrap();
+        assert_eq!(idx0.manifest.run_counter, 0);
+
+        // Consecutive unchanged calls to build_incremental() must increment run_counter
+        let idx1 = AgentContextIndex::build_incremental(dir.path(), &idx0).unwrap();
+        assert_eq!(idx1.manifest.last_incremental_changes, 0);
+        assert_eq!(idx1.manifest.run_counter, 1);
+
+        let idx2 = AgentContextIndex::build_incremental(dir.path(), &idx1).unwrap();
+        assert_eq!(idx2.manifest.last_incremental_changes, 0);
+        assert_eq!(idx2.manifest.run_counter, 2);
+
+        // Consecutive unchanged calls to build_incremental_owned() must also increment run_counter
+        let idx3 = AgentContextIndex::build_incremental_owned(dir.path(), idx2);
+        assert_eq!(idx3.manifest.last_incremental_changes, 0);
+        assert_eq!(idx3.manifest.run_counter, 3);
+
+        let idx4 = AgentContextIndex::build_incremental_owned(dir.path(), idx3);
+        assert_eq!(idx4.manifest.last_incremental_changes, 0);
+        assert_eq!(idx4.manifest.run_counter, 4);
     }
 }

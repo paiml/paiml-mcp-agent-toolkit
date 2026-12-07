@@ -192,8 +192,10 @@ pub(crate) fn create_schema(conn: &Connection) -> Result<(), String> {
     )
     .map_err(|e| format!("Failed to create FTS5 table: {e}"))?;
 
-    // Document index schema (for `pmat query --docs`)
-    crate::services::agent_context::document_index::create_documents_schema(conn)?;
+    // Note: Document index tables (`documents`, `documents_fts`, `doc_files`)
+    // now live in `.pmat/documents.db` (GH-2157), NOT `context.db`. Omitting
+    // them here ensures every `save_to_sqlite` produces a clean `context.db`
+    // without orphaned legacy document tables.
 
     Ok(())
 }

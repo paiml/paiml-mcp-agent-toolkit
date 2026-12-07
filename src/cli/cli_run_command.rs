@@ -35,6 +35,13 @@ pub async fn run(server: Arc<StatelessTemplateServer>) -> anyhow::Result<()> {
         return crate::mcp_pmcp::run_stdio_server().await;
     }
 
+    // Restore default POSIX SIGPIPE only for short-lived CLI subcommands,
+    // never for MCP server mode or long-running server commands (`serve`, `mcp`, `agent`).
+    #[cfg(unix)]
+    if should_reset_sigpipe(false, &cli) {
+        reset_sigpipe_default();
+    }
+
     // Use command dispatcher for improved modularity
     let result = CommandDispatcher::execute_command(cli.command, server).await;
 
@@ -94,11 +101,15 @@ fn parse_with_suggestions() -> Result<Cli, String> {
             use clap::error::ErrorKind;
             match clap_error.kind() {
                 ErrorKind::DisplayHelp => {
+                    #[cfg(unix)]
+                    reset_sigpipe_default();
                     // Print the help message to stdout
                     print!("{clap_error}");
                     std::process::exit(0);
                 }
                 ErrorKind::DisplayVersion => {
+                    #[cfg(unix)]
+                    reset_sigpipe_default();
                     // Print the version to stdout
                     print!("{clap_error}");
                     std::process::exit(0);
@@ -124,5 +135,128 @@ fn parse_with_suggestions() -> Result<Cli, String> {
                 _ => Err(format!("{clap_error}")),
             }
         }
+    }
+}
+
+/// Restore default POSIX SIGPIPE handling in short-lived CLI mode so piping
+/// output (e.g. `pmat query ... | head -n 5`) exits cleanly instead of panicking
+/// in Rust's `println!`. Never called in MCP or long-running server mode.
+#[cfg(unix)]
+pub fn reset_sigpipe_default() {
+    // SAFETY: Setting SIGPIPE to SIG_DFL is async-signal-safe and standard
+    // POSIX CLI behavior.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+}
+
+/// Decide whether default POSIX SIGPIPE handling should be restored for a
+/// parsed CLI invocation.
+///
+/// Long-running server subcommands (`serve`, `mcp`, `agent`) and MCP server
+/// mode must keep Rust's `SIG_IGN` so a disconnected client returns `EPIPE`
+/// rather than terminating the process.
+#[must_use]
+pub fn should_reset_sigpipe(is_mcp_server: bool, cli: &commands::Cli) -> bool {
+    if is_mcp_server || matches!(cli.mode, Some(commands::Mode::Mcp)) {
+        return false;
+    }
+    !matches!(
+        cli.command,
+        commands::Commands::Serve { .. }
+            | commands::Commands::Mcp(_)
+            | commands::Commands::Agent { .. }
+    )
+}
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod sigpipe_policy_tests {
+    use super::{commands, should_reset_sigpipe};
+    use clap::Parser;
+
+    #[test]
+    fn test_sigpipe_reset_only_for_cli_not_mcp_server() {
+        commands::on_big_stack(|| {
+            let query_cli = commands::Cli::try_parse_from(["pmat", "query", "hello"])
+                .expect("parse query");
+            assert!(
+                should_reset_sigpipe(false, &query_cli),
+                "short-lived CLI query should reset SIGPIPE to SIG_DFL"
+            );
+            assert!(
+                !should_reset_sigpipe(true, &query_cli),
+                "is_mcp_server=true must never reset SIGPIPE"
+            );
+
+            let mode_mcp_cli =
+                commands::Cli::try_parse_from(["pmat", "--mode", "mcp", "query", "hello"])
+                    .expect("parse --mode mcp");
+            assert!(
+                !should_reset_sigpipe(false, &mode_mcp_cli),
+                "--mode mcp must never reset SIGPIPE"
+            );
+
+            let serve_cli =
+                commands::Cli::try_parse_from(["pmat", "serve"]).expect("parse serve");
+            assert!(
+                !should_reset_sigpipe(false, &serve_cli),
+                "Commands::Serve must never reset SIGPIPE"
+            );
+
+            let agent_cli =
+                commands::Cli::try_parse_from(["pmat", "agent", "mcp-server"])
+                    .expect("parse agent mcp-server");
+            assert!(
+                !should_reset_sigpipe(false, &agent_cli),
+                "Commands::Agent must never reset SIGPIPE"
+            );
+
+            let mcp_cli = commands::Cli::try_parse_from(["pmat", "mcp", "connect"])
+                .expect("parse mcp");
+            assert!(
+                !should_reset_sigpipe(false, &mcp_cli),
+                "Commands::Mcp must never reset SIGPIPE"
+            );
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_sigpipe_default_child_exits_cleanly_on_closed_pipe() {
+        use std::io::Read;
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::{Command, Stdio};
+
+        // Spawn a short shell pipeline where the writer has default SIGPIPE
+        // and writes to a reader that closes immediately (`head -n 1`).
+        let mut writer = Command::new("sh")
+            .args(["-c", "yes line"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn writer");
+
+        // Read a single byte then drop stdout pipe to trigger SIGPIPE on writer
+        {
+            let mut out = writer.stdout.take().expect("stdout pipe");
+            let mut buf = [0u8; 1];
+            let _ = out.read(&mut buf);
+        }
+
+        let output = writer.wait_with_output().expect("wait writer");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !stderr.contains("panicked"),
+            "SIGPIPE must not cause a panic: {stderr}"
+        );
+        // Either killed by SIGPIPE (signal 13) or exited 141 (128 + 13)
+        assert!(
+            output.status.signal() == Some(libc::SIGPIPE)
+                || output.status.code() == Some(128 + libc::SIGPIPE)
+                || output.status.success(),
+            "unexpected exit status: {:?}, stderr: {stderr}",
+            output.status
+        );
     }
 }
