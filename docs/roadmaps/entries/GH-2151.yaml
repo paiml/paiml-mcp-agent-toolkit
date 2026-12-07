@@ -1,0 +1,17 @@
+- id: GH-2151
+  github_issue: 2151
+  item_type: task
+  title: 'feat(comply): detect dev/test build & runtime memory pathologies (CB-2120..CB-2123)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-07T09:43:37Z
+  updated: 2026-12-07T09:43:37Z
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: backlog
