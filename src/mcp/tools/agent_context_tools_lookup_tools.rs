@@ -28,6 +28,10 @@ impl GetFunctionTool {
                         "type": "boolean",
                         "description": "Include full source code (default: true)",
                         "default": true
+                    },
+                    "project_path": {
+                        "type": "string",
+                        "description": "Optional workspace root directory to query instead of the server's working directory."
                     }
                 },
                 "required": ["function_id"]
@@ -62,11 +66,15 @@ impl McpTool for GetFunctionTool {
         // their whole context window — read as the default `true`, the exact
         // opposite of what they asked for, with no error.
         let include_source = boolean(&params, "include_source")?.unwrap_or(true);
+        let project_path = parse_project_path(&params, self.manager.project_root())?;
 
         // Parse function_id: "file_path::function_name"
         let (file_path, function_name) = parse_function_id(function_id)?;
 
-        let index = self.manager.get_index().await?;
+        let index = match project_path.as_deref() {
+            Some(path) => self.manager.get_index_for(path).await?,
+            None => self.manager.get_index().await?,
+        };
 
         // The caller named a symbol the index does not hold — their input, not
         // our fault, the same shape as `tool_schemas::resolve_existing_paths`'
@@ -160,6 +168,10 @@ impl FindSimilarTool {
                         "minimum": 0.0,
                         "maximum": 1.0,
                         "default": 0.3
+                    },
+                    "project_path": {
+                        "type": "string",
+                        "description": "Optional workspace root directory to query instead of the server's working directory."
                     }
                 },
                 "required": ["function_id"]
@@ -192,11 +204,15 @@ impl McpTool for FindSimilarTool {
         let limit = bounded_integer(&params, "limit", 1, 20)?.unwrap_or(5) as usize;
         let min_similarity =
             bounded_number(&params, "min_similarity", 0.0, 1.0)?.unwrap_or(0.3) as f32;
+        let project_path = parse_project_path(&params, self.manager.project_root())?;
 
         // Parse function_id: "file_path::function_name"
         let (file_path, function_name) = parse_function_id(function_id)?;
 
-        let index = self.manager.get_index().await?;
+        let index = match project_path.as_deref() {
+            Some(path) => self.manager.get_index_for(path).await?,
+            None => self.manager.get_index().await?,
+        };
 
         let similar = index.find_similar(&file_path, &function_name, limit)?;
 

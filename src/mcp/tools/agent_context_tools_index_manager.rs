@@ -55,6 +55,36 @@ fn canonical_root(path: &std::path::Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Read the latest modification time of `.pmat/context.idx` (or `.pmat/context.db`)
+/// to detect external index refreshes on disk.
+fn index_disk_mtime(project_path: &std::path::Path) -> Option<SystemTime> {
+    let idx_mtime = std::fs::metadata(project_path.join(".pmat/context.idx"))
+        .and_then(|m| m.modified())
+        .ok();
+    let db_mtime = std::fs::metadata(project_path.join(".pmat/context.db"))
+        .and_then(|m| m.modified())
+        .ok();
+    match (idx_mtime, db_mtime) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+fn evict_lru_if_full(cache: &mut std::collections::HashMap<PathBuf, CachedWorkspaceIndex>) {
+    while cache.len() > MAX_WORKSPACE_INDEXES {
+        let oldest_key = cache
+            .iter()
+            .min_by_key(|(_, entry)| entry.last_used.load(Ordering::Relaxed))
+            .map(|(k, _)| k.clone());
+        let Some(key) = oldest_key else {
+            break;
+        };
+        cache.remove(&key);
+    }
+}
+
 impl IndexManager {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     /// Create a new instance.
@@ -63,13 +93,48 @@ impl IndexManager {
             index: RwLock::new(None),
             project_path,
             workspace_indexes: RwLock::new(std::collections::HashMap::new()),
+            access_seq: AtomicU64::new(1),
+            build_locks: Mutex::new(std::collections::HashMap::new()),
         }
+    }
+
+    /// Configured default workspace root for this manager.
+    #[must_use]
+    pub fn project_root(&self) -> &std::path::Path {
+        &self.project_path
+    }
+
+    fn next_access_seq(&self) -> u64 {
+        self.access_seq.fetch_add(1, Ordering::Relaxed)
+    }
+
+    async fn key_lock(&self, key: &PathBuf) -> Arc<Mutex<()>> {
+        let mut locks = self.build_locks.lock().await;
+        if locks.len() > MAX_WORKSPACE_INDEXES * 2 {
+            locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+        }
+        Arc::clone(
+            locks
+                .entry(key.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(()))),
+        )
     }
 
     /// Get or build the index, using incremental updates when possible.
     /// Returns a shared `Arc<AgentContextIndex>` without deep-cloning the index.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_index(&self) -> Result<Arc<AgentContextIndex>, String> {
+        {
+            let guard = self.index.read().await;
+            if let Some(idx) = guard.as_ref() {
+                return Ok(Arc::clone(idx));
+            }
+        }
+
+        let key = canonical_root(&self.project_path);
+        let lock = self.key_lock(&key).await;
+        let _build_guard = lock.lock().await;
+
         {
             let guard = self.index.read().await;
             if let Some(idx) = guard.as_ref() {
@@ -89,6 +154,10 @@ impl IndexManager {
     /// Force rebuild the index and return a shared `Arc<AgentContextIndex>`.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn rebuild_index(&self) -> Result<Arc<AgentContextIndex>, String> {
+        let key = canonical_root(&self.project_path);
+        let lock = self.key_lock(&key).await;
+        let _build_guard = lock.lock().await;
+
         let index_path = self.project_path.join(".pmat/context.idx");
         let index = Arc::new(build_and_save_index(&self.project_path, &index_path)?);
 
@@ -100,7 +169,32 @@ impl IndexManager {
         Ok(index)
     }
 
-    /// Get or build the index for an arbitrary workspace root without restarting the server.
+    async fn get_cached_workspace_if_fresh(&self, key: &PathBuf) -> Option<Arc<AgentContextIndex>> {
+        let disk_mtime = index_disk_mtime(key);
+        let guard = self.workspace_indexes.read().await;
+        let entry = guard.get(key)?;
+        if entry.index_mtime != disk_mtime {
+            return None;
+        }
+        entry
+            .last_used
+            .store(self.next_access_seq(), Ordering::Relaxed);
+        Some(Arc::clone(&entry.index))
+    }
+
+    async fn insert_workspace_index(&self, key: PathBuf, index: Arc<AgentContextIndex>) {
+        let entry = CachedWorkspaceIndex {
+            index,
+            last_used: AtomicU64::new(self.next_access_seq()),
+            index_mtime: index_disk_mtime(&key),
+        };
+        let mut guard = self.workspace_indexes.write().await;
+        guard.insert(key, entry);
+        evict_lru_if_full(&mut guard);
+    }
+
+    /// Get or build the index for a workspace root without restarting the server.
+    /// Uses single-flight per-key locking, disk mtime freshness checks, and a bounded LRU cache.
     pub async fn get_index_for(
         &self,
         project_path: &std::path::Path,
@@ -109,21 +203,23 @@ impl IndexManager {
         if key == canonical_root(&self.project_path) {
             return self.get_index().await;
         }
-        {
-            let guard = self.workspace_indexes.read().await;
-            if let Some(idx) = guard.get(&key) {
-                return Ok(Arc::clone(idx));
-            }
+        if let Some(cached) = self.get_cached_workspace_if_fresh(&key).await {
+            return Ok(cached);
         }
+
+        let lock = self.key_lock(&key).await;
+        let _build_guard = lock.lock().await;
+
+        if let Some(cached) = self.get_cached_workspace_if_fresh(&key).await {
+            return Ok(cached);
+        }
+
         let index = Arc::new(load_or_build_index(&key)?);
-        {
-            let mut guard = self.workspace_indexes.write().await;
-            guard.insert(key, Arc::clone(&index));
-        }
+        self.insert_workspace_index(key, Arc::clone(&index)).await;
         Ok(index)
     }
 
-    /// Force rebuild the index for an arbitrary workspace root.
+    /// Force rebuild the index for a workspace root and replace any cached entry.
     pub async fn rebuild_index_for(
         &self,
         project_path: &std::path::Path,
@@ -132,12 +228,18 @@ impl IndexManager {
         if key == canonical_root(&self.project_path) {
             return self.rebuild_index().await;
         }
+
+        let lock = self.key_lock(&key).await;
+        let _build_guard = lock.lock().await;
+
         let index_path = key.join(".pmat/context.idx");
         let index = Arc::new(build_and_save_index(&key, &index_path)?);
-        {
-            let mut guard = self.workspace_indexes.write().await;
-            guard.insert(key, Arc::clone(&index));
-        }
+        self.insert_workspace_index(key, Arc::clone(&index)).await;
         Ok(index)
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn workspace_cache_len(&self) -> usize {
+        self.workspace_indexes.read().await.len()
     }
 }

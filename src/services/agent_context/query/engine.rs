@@ -5,13 +5,56 @@ use crate::services::agent_context::{AgentContextIndex, FunctionEntry};
 use regex::Regex;
 use std::collections::HashSet;
 
-/// Check if function is a test (test_ prefix or in tests/ directory)
+/// Check if a file path belongs to a test file or test directory.
+pub(super) fn is_test_file_path(path: &str) -> bool {
+    let normalized = path.replace('\\', "/");
+    if normalized.starts_with("tests/") || normalized.contains("/tests/") {
+        return true;
+    }
+    if normalized.contains("_tests.") || normalized.contains("_test.") {
+        return true;
+    }
+    let file_name = normalized.rsplit('/').next().unwrap_or(&normalized);
+    file_name == "tests.rs"
+        || file_name == "test.rs"
+        || file_name.starts_with("test_")
+        || file_name.ends_with(".test.ts")
+        || file_name.ends_with(".spec.ts")
+        || file_name.ends_with(".test.js")
+        || file_name.ends_with(".spec.js")
+}
+
+/// Check leading attribute lines before the function declaration for test markers.
+/// Stops at the first non-empty, non-comment, non-attribute line so string literals
+/// inside a function body (e.g. `"#[test]"`) never cause false positives.
+fn has_leading_test_attribute(text: &str) -> bool {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        if !trimmed.starts_with("#[") {
+            break;
+        }
+        if trimmed == "#[test]"
+            || trimmed.starts_with("#[test(")
+            || trimmed.contains("::test]")
+            || trimmed.contains("::test(")
+            || trimmed.starts_with("#[cfg(test)]")
+            || trimmed.starts_with("#[rstest")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Check if function is a test (test_ prefix, test file path, or leading test attribute)
 pub(super) fn is_test_function(func: &FunctionEntry) -> bool {
     func.function_name.starts_with("test_")
-        || func.file_path.starts_with("tests/")
-        || func.file_path.contains("/tests/")
-        || func.file_path.contains("_tests.")
-        || func.file_path.contains("_test.")
+        || is_test_file_path(&func.file_path)
+        || has_leading_test_attribute(&func.signature)
+        || has_leading_test_attribute(&func.source)
 }
 
 /// Parse `file:` and `fn:` prefixes from a query string.

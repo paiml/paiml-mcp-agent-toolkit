@@ -98,7 +98,9 @@ fn push_chunk_functions(
         };
 
         // Skip test functions and test files (#159: reduce index bloat)
-        if is_test_chunk(&chunk.chunk_name, relative_path) {
+        if is_test_chunk(&chunk.chunk_name, relative_path)
+            || has_preceding_test_attribute(content, chunk.start_line)
+        {
             continue;
         }
 
@@ -140,6 +142,38 @@ fn push_chunk_functions(
 
         functions.push(entry);
     }
+}
+
+/// Check leading attribute lines immediately preceding `start_line` (1-indexed)
+/// for Rust test attributes (`#[test]`, `#[tokio::test]`, `#[rstest]`, etc.).
+/// Stops at the first non-empty, non-comment, non-attribute line so string
+/// literals inside other functions never match.
+fn has_preceding_test_attribute(content: &str, start_line: usize) -> bool {
+    if start_line <= 1 {
+        return false;
+    }
+    let lines: Vec<&str> = content.lines().collect();
+    let mut idx = (start_line - 1).min(lines.len());
+    while idx > 0 {
+        idx -= 1;
+        let trimmed = lines[idx].trim();
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        if !trimmed.starts_with("#[") {
+            break;
+        }
+        if trimmed == "#[test]"
+            || trimmed.starts_with("#[test(")
+            || trimmed.contains("::test]")
+            || trimmed.contains("::test(")
+            || trimmed.starts_with("#[cfg(test)]")
+            || trimmed.starts_with("#[rstest")
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Read, checksum and chunk one directory-walk entry into `state`.

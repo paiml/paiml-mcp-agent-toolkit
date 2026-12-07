@@ -164,6 +164,11 @@ impl AgentContextIndex {
     fn passes_filters(&self, idx: usize, options: &QueryOptions) -> bool {
         let func = &self.functions[idx];
 
+        // Exclude test files and test functions before applying `limit`
+        if options.exclude_tests && is_test_function(func) {
+            return false;
+        }
+
         // Grade filter. Goes through crate::tdg::Grade (all eleven grades), not
         // a local five-letter table: `A-`/`B+`/`C-` used to match nothing and
         // therefore pass every threshold.

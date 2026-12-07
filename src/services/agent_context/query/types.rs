@@ -133,6 +133,9 @@ pub struct QueryOptions {
     pub exclude_pattern: Vec<String>,
     /// Exclude results from files matching these glob patterns (repeatable)
     pub exclude_file_pattern: Vec<String>,
+    /// Exclude test files and test functions before applying `limit`
+    #[serde(default)]
+    pub exclude_tests: bool,
 }
 
 /// A search result with relevance score

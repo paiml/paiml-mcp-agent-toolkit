@@ -19,48 +19,6 @@ fn parse_output_format(params: &Value) -> Result<QueryOutputFormat, ToolError> {
     }
 }
 
-fn parse_project_path(params: &Value) -> Result<Option<PathBuf>, ToolError> {
-    let Some(raw) = string(params, "project_path")? else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ToolError::invalid("project_path cannot be empty"));
-    }
-    let path = PathBuf::from(trimmed);
-    if !path.is_dir() {
-        return Err(ToolError::invalid(format!(
-            "Invalid project_path: {trimmed:?} is not an existing directory"
-        )));
-    }
-    Ok(Some(path))
-}
-
-fn is_test_path(path: &str) -> bool {
-    let normalized = path.replace('\\', "/");
-    if normalized.starts_with("tests/") || normalized.contains("/tests/") {
-        return true;
-    }
-    let file_name = normalized.rsplit('/').next().unwrap_or(&normalized);
-    file_name.starts_with("test_")
-        || file_name.ends_with("_tests.rs")
-        || file_name.ends_with("_test.rs")
-        || file_name.ends_with("_test.go")
-        || file_name.ends_with("_test.py")
-        || file_name.ends_with(".test.ts")
-        || file_name.ends_with(".spec.ts")
-        || file_name.ends_with(".test.js")
-}
-
-fn is_test_result(r: &crate::services::agent_context::QueryResult) -> bool {
-    if is_test_path(&r.file_path) || r.function_name.starts_with("test_") {
-        return true;
-    }
-    r.source
-        .as_deref()
-        .is_some_and(|src| src.contains("#[test]") || src.contains("#[cfg(test)]"))
-}
-
 fn format_detailed_result(r: &crate::services::agent_context::QueryResult) -> Value {
     let mut result = json!({
         "id": format!("{}::{}", r.file_path, r.function_name),
@@ -292,7 +250,7 @@ impl McpTool for QueryCodeTool {
                 .map_err(ToolError::invalid)?;
         }
         let path_pattern = string(&params, "path_pattern")?.map(std::string::ToString::to_string);
-        let project_path = parse_project_path(&params)?;
+        let project_path = parse_project_path(&params, self.manager.project_root())?;
         let format = parse_output_format(&params)?;
         let exclude_tests = boolean(&params, "exclude_tests")?.unwrap_or(false);
         let include_source = boolean(&params, "include_source")?.unwrap_or(false);
@@ -302,29 +260,21 @@ impl McpTool for QueryCodeTool {
             .resolve_index(project_path.as_deref(), rebuild_index)
             .await?;
 
-        let fetch_limit = if exclude_tests {
-            (limit.saturating_mul(3)).min(100)
-        } else {
-            limit
-        };
         let options = QueryOptions {
-            limit: fetch_limit,
+            limit,
             min_grade,
             max_complexity,
             max_loc: None,
             language,
             path_pattern,
             include_source,
+            exclude_tests,
             rank_by: Default::default(),
             min_pagerank: None,
             ..Default::default()
         };
 
-        let mut results = index.query(query, options)?;
-        if exclude_tests {
-            results.retain(|r| !is_test_result(r));
-            results.truncate(limit);
-        }
+        let results = index.query(query, options)?;
 
         let query_time_ms = start.elapsed().as_millis() as u64;
         Ok(build_query_response(

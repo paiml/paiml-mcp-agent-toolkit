@@ -118,6 +118,10 @@
               "type": "boolean",
               "description": "Include full source code (default: true)",
               "default": true
+            },
+            "project_path": {
+              "type": "string",
+              "description": "Optional workspace root directory to query instead of the server's working directory."
             }
           },
           "required": [
@@ -148,6 +152,10 @@
               "minimum": 0.0,
               "maximum": 1.0,
               "default": 0.3
+            },
+            "project_path": {
+              "type": "string",
+              "description": "Optional workspace root directory to query instead of the server's working directory."
             }
           },
           "required": [
