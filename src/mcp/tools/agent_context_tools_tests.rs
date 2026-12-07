@@ -526,7 +526,8 @@ mod argument_validation_tests {
         let sub_dir = server_dir.path().join("readonly_sub");
         std::fs::create_dir_all(&sub_dir).expect("mkdir readonly_sub");
         std::fs::write(sub_dir.join("lib.rs"), "pub fn sub_only_fn() -> i32 { 1 }\n").expect("write");
-        let idx = manager.get_index_for(&sub_dir).await.expect("get_index_for");
+        let sub_mgr = IndexManager::new(server_dir.path().to_path_buf());
+        let idx = sub_mgr.get_index_for(&sub_dir).await.expect("get_index_for");
         assert!(
             !sub_dir.join(".pmat").exists(),
             "get_index_for must not create .pmat/ inside unindexed subdirectories"
