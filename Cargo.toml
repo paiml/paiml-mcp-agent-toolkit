@@ -1066,6 +1066,7 @@ debug = 0
 opt-level = 0
 debug = 0
 lto = false
+# With `incremental = false`, Cargo defaults `codegen-units` to 16 (not 256).
 incremental = false
 
 [profile.test.package."*"]

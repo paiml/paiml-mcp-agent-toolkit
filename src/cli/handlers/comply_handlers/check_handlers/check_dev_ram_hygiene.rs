@@ -25,6 +25,7 @@ const CB2131_NAME: &str = "CB-2131: Dev/Test Codegen & Opt-Level Hygiene";
 const CB2132_NAME: &str = "CB-2132: CI-vs-Dev Profile Parity";
 const CB2133_NAME: &str = "CB-2133: Test Fixture Memory Hygiene";
 
+const CB2131_ALLOW_MARKER: &str = "# cb-2131-allow:";
 const MIN_WORKSPACE_MEMBERS_FOR_DWARF_GATE: usize = 5;
 const MIN_LOCKFILE_PACKAGES_FOR_DWARF_GATE: usize = 50;
 const MAX_SAFE_DEV_CODEGEN_UNITS: i64 = 128;
@@ -85,36 +86,74 @@ fn load_root_cargo_manifest(project_path: &Path, check_name: &str) -> ManifestLo
     ManifestLoad::Loaded { raw, table }
 }
 
+fn ancestor_contains_member(ancestor: &Path, project_path: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(ancestor.join("Cargo.toml")) else {
+        return false;
+    };
+    let Ok(parent_table) = raw.parse::<toml::Table>() else {
+        return false;
+    };
+    let Some(ws) = parent_table
+        .get("workspace")
+        .and_then(toml::Value::as_table)
+    else {
+        return false;
+    };
+    workspace_includes_member(ancestor, project_path, ws)
+        && !workspace_excludes(ancestor, project_path, ws)
+}
+
 fn is_workspace_member(project_path: &Path, table: &toml::Table) -> bool {
     if table.contains_key("workspace") {
         return false;
     }
-    for ancestor in project_path.ancestors().skip(1).take(5) {
-        let candidate = ancestor.join("Cargo.toml");
-        let Ok(raw) = fs::read_to_string(&candidate) else {
-            continue;
-        };
-        let Ok(parent_table) = raw.parse::<toml::Table>() else {
-            continue;
-        };
-        let Some(ws) = parent_table
-            .get("workspace")
-            .and_then(toml::Value::as_table)
-        else {
-            continue;
-        };
-        if !workspace_excludes(ancestor, project_path, ws) {
-            return true;
-        }
-    }
-    false
+    project_path
+        .ancestors()
+        .skip(1)
+        .take(5)
+        .any(|ancestor| ancestor_contains_member(ancestor, project_path))
+}
+
+fn segment_matches_glob(pattern: &str, segment: &str) -> bool {
+    let Some((prefix, suffix)) = pattern.split_once('*') else {
+        return pattern == segment;
+    };
+    segment.len() >= prefix.len() + suffix.len()
+        && segment.starts_with(prefix)
+        && segment.ends_with(suffix)
+}
+
+fn member_pattern_matches(pattern: &str, rel_path: &str) -> bool {
+    let pat = pattern.trim_start_matches("./").trim_end_matches('/');
+    let rel = rel_path.trim_start_matches("./").trim_end_matches('/');
+    let pat_parts: Vec<&str> = pat.split('/').collect();
+    let rel_parts: Vec<&str> = rel.split('/').collect();
+    pat_parts.len() == rel_parts.len()
+        && pat_parts
+            .iter()
+            .zip(rel_parts.iter())
+            .all(|(p, r)| segment_matches_glob(p, r))
+}
+
+fn workspace_includes_member(ws_root: &Path, member_path: &Path, ws: &toml::Table) -> bool {
+    let Ok(rel) = member_path.strip_prefix(ws_root) else {
+        return false;
+    };
+    let rel_str = rel.to_string_lossy().replace('\\', "/");
+    ws.get("members")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(toml::Value::as_str)
+                .any(|pat| member_pattern_matches(pat, &rel_str))
+        })
 }
 
 fn workspace_excludes(ws_root: &Path, member_path: &Path, ws: &toml::Table) -> bool {
     let Ok(rel) = member_path.strip_prefix(ws_root) else {
         return false;
     };
-    let rel_str = rel.to_string_lossy();
+    let rel_str = rel.to_string_lossy().replace('\\', "/");
     ws.get("exclude")
         .and_then(toml::Value::as_array)
         .is_some_and(|arr| {
@@ -416,7 +455,7 @@ pub(crate) fn check_dev_ram_codegen_hygiene(project_path: &Path) -> ComplianceCh
             format!(
                 "{}\n\nRemediation: remove `codegen-units = 1` / `>= 128`, set `incremental = false`, \
                  and scope `opt-level = 3` only to hot crates via `[profile.dev.package.<hot>]` \
-                 (or document a `# cb-2131-allow: <reason>` carve-out).",
+                 (or document a `{CB2131_ALLOW_MARKER} <reason>` carve-out in that `[profile.*]` section).",
                 violations.join("; ")
             ),
         )
@@ -425,29 +464,56 @@ pub(crate) fn check_dev_ram_codegen_hygiene(project_path: &Path) -> ComplianceCh
 
 fn collect_codegen_violations(raw: &str, table: &toml::Table) -> Vec<String> {
     let mut violations = Vec::new();
-    let allow_opt = has_opt_level_carveout(raw);
     for profile in ["dev", "test"] {
-        if let Some(pt) = profile_table(table, profile) {
-            check_profile_codegen_units(profile, pt, &mut violations);
-            check_profile_lto(profile, pt, &mut violations);
-            if !allow_opt && is_nonzero_opt_level(pt.get("opt-level")) {
-                violations.push(format!(
-                    "[profile.{profile}] sets blanket `opt-level >= 1`; scope `opt-level = 3` \
-                     to hot crates via `[profile.{profile}.package.<crate>]`"
-                ));
-            }
-        }
-        if !allow_opt
-            && profile_wildcard_pkg(table, profile)
-                .is_some_and(|pkg| is_nonzero_opt_level(pkg.get("opt-level")))
-        {
-            violations.push(format!(
-                "[profile.{profile}.package.\"*\"] sets blanket `opt-level >= 1` across \
-                 all dependencies; scope `opt-level = 3` to hot crates only"
-            ));
-        }
+        check_profile_codegen(raw, table, profile, &mut violations);
     }
     violations
+}
+
+fn check_profile_codegen(
+    raw: &str,
+    table: &toml::Table,
+    profile: &str,
+    violations: &mut Vec<String>,
+) {
+    if let Some(pt) = profile_table(table, profile) {
+        check_profile_codegen_units(profile, pt, violations);
+        check_profile_lto(profile, pt, violations);
+        check_profile_opt_level(raw, pt, profile, violations);
+    }
+    check_wildcard_opt_level(raw, table, profile, violations);
+}
+
+fn check_profile_opt_level(
+    raw: &str,
+    pt: &toml::Table,
+    profile: &str,
+    violations: &mut Vec<String>,
+) {
+    let section = format!("profile.{profile}");
+    if is_nonzero_opt_level(pt.get("opt-level")) && !section_has_cb2131_allow(raw, &section) {
+        violations.push(format!(
+            "[profile.{profile}] sets blanket `opt-level >= 1`; scope `opt-level = 3` \
+             to hot crates via `[profile.{profile}.package.<crate>]`"
+        ));
+    }
+}
+
+fn check_wildcard_opt_level(
+    raw: &str,
+    table: &toml::Table,
+    profile: &str,
+    violations: &mut Vec<String>,
+) {
+    let wildcard_section = format!("profile.{profile}.package.*");
+    let has_opt = profile_wildcard_pkg(table, profile)
+        .is_some_and(|pkg| is_nonzero_opt_level(pkg.get("opt-level")));
+    if has_opt && !section_has_cb2131_allow(raw, &wildcard_section) {
+        violations.push(format!(
+            "[profile.{profile}.package.\"*\"] sets blanket `opt-level >= 1` across \
+             all dependencies; scope `opt-level = 3` to hot crates only"
+        ));
+    }
 }
 
 fn check_profile_codegen_units(profile: &str, pt: &toml::Table, violations: &mut Vec<String>) {
@@ -492,11 +558,55 @@ fn is_nonzero_opt_level(val: Option<&toml::Value>) -> bool {
         .is_some_and(|s| matches!(s, "1" | "2" | "3" | "s" | "z"))
 }
 
-fn has_opt_level_carveout(raw: &str) -> bool {
-    raw.lines().any(|line| {
-        let trimmed = line.trim();
-        trimmed.contains("# cb-2131-allow:") || trimmed.contains("# dev-ram-allow:")
-    })
+fn parse_toml_section_header(trimmed: &str) -> Option<String> {
+    if !trimmed.starts_with('[') || trimmed.starts_with("[[") {
+        return None;
+    }
+    let end = trimmed.find(']')?;
+    let normalized: String = trimmed[1..end]
+        .chars()
+        .filter(|&c| !c.is_whitespace() && c != '"' && c != '\'')
+        .collect();
+    Some(normalized)
+}
+
+struct SectionAllowState {
+    in_target: bool,
+    pending_allow: bool,
+}
+
+impl SectionAllowState {
+    fn step(&mut self, trimmed: &str, target: &str) -> bool {
+        let has_marker = trimmed.contains(CB2131_ALLOW_MARKER);
+        if let Some(header) = parse_toml_section_header(trimmed) {
+            self.in_target = header == target;
+            let allowed = self.in_target && (self.pending_allow || has_marker);
+            self.pending_allow = false;
+            return allowed;
+        }
+        if self.in_target && has_marker {
+            return true;
+        }
+        self.update_pending(trimmed, has_marker);
+        false
+    }
+
+    fn update_pending(&mut self, trimmed: &str, has_marker: bool) {
+        if trimmed.starts_with('#') {
+            self.pending_allow = self.pending_allow || has_marker;
+        } else if !trimmed.is_empty() {
+            self.pending_allow = false;
+        }
+    }
+}
+
+fn section_has_cb2131_allow(raw: &str, target_section: &str) -> bool {
+    let mut state = SectionAllowState {
+        in_target: false,
+        pending_allow: false,
+    };
+    raw.lines()
+        .any(|line| state.step(line.trim(), target_section))
 }
 
 include!("check_dev_ram_ci_parity.rs");

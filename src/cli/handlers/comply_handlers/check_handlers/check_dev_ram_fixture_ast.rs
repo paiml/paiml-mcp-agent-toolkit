@@ -357,6 +357,7 @@ fn eval_int_atom(expr: &syn::Expr, env: &HashMap<String, u64>) -> Option<u64> {
 fn eval_int_expr(expr: &syn::Expr, env: &HashMap<String, u64>) -> Option<u64> {
     match expr {
         syn::Expr::Paren(p) => eval_int_expr(&p.expr, env),
+        syn::Expr::Group(g) => eval_int_expr(&g.expr, env),
         syn::Expr::Cast(c) => eval_int_expr(&c.expr, env),
         syn::Expr::Binary(bin) => eval_int_binary(bin, env),
         other => eval_int_atom(other, env),
@@ -369,49 +370,6 @@ fn vec_macro_elements(tokens: &str, env: &HashMap<String, u64>) -> Option<u64> {
 }
 
 fn parse_size_expr(raw: &str, env: &HashMap<String, u64>) -> Option<u64> {
-    let s = raw
-        .trim()
-        .trim_start_matches('(')
-        .trim_end_matches(')')
-        .trim();
-    if let Some((lhs, rhs)) = s.split_once("<<") {
-        let base = parse_int_or_ident(lhs, env)?;
-        let shift = u32::try_from(parse_int_or_ident(rhs, env)?).ok()?;
-        return base.checked_shl(shift);
-    }
-    if s.contains('*') {
-        let mut acc: u64 = 1;
-        for part in s.split('*') {
-            acc = acc.checked_mul(parse_int_or_ident(part, env)?)?;
-        }
-        return Some(acc);
-    }
-    parse_int_or_ident(s, env)
-}
-
-fn parse_int_or_ident(raw: &str, env: &HashMap<String, u64>) -> Option<u64> {
-    let tok = raw.trim();
-    if let Some(&val) = env.get(tok) {
-        return Some(val);
-    }
-    parse_int_literal(tok)
-}
-
-fn parse_int_literal(raw: &str) -> Option<u64> {
-    let mut tok = raw.trim();
-    for suffix in ["usize", "isize", "u128", "i128", "u64", "i64", "u32", "i32"] {
-        if let Some(stripped) = tok.strip_suffix(suffix) {
-            tok = stripped.trim();
-            break;
-        }
-    }
-    let clean: String = tok.chars().filter(|&c| c != '_').collect();
-    if let Some(hex) = clean
-        .strip_prefix("0x")
-        .or_else(|| clean.strip_prefix("0X"))
-    {
-        u64::from_str_radix(hex, 16).ok()
-    } else {
-        clean.parse::<u64>().ok()
-    }
+    let expr = syn::parse_str::<syn::Expr>(raw.trim()).ok()?;
+    eval_int_expr(&expr, env)
 }

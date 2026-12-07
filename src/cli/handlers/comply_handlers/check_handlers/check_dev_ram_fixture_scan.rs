@@ -17,10 +17,11 @@ pub(crate) fn check_dev_ram_fixture_hygiene(project_path: &Path) -> ComplianceCh
     if !manifest_path.is_file() {
         return skip_check(CB2133_NAME, "No Cargo.toml found (not a Rust project)");
     }
-    let table = fs::read_to_string(&manifest_path)
-        .ok()
-        .and_then(|s| s.parse::<toml::Table>().ok());
-    let scan_roots = collect_fixture_scan_roots(project_path, table.as_ref());
+    let table = match read_cargo_manifest_table(&manifest_path, CB2133_NAME) {
+        Ok(t) => t,
+        Err(check) => return check,
+    };
+    let scan_roots = collect_fixture_scan_roots(project_path, &table);
     let mut rs_files = Vec::new();
     for root in &scan_roots {
         collect_rs_files(root, &mut rs_files);
@@ -81,7 +82,17 @@ fn build_fixture_hygiene_result(
     )
 }
 
-fn collect_fixture_scan_roots(project_path: &Path, table: Option<&toml::Table>) -> Vec<PathBuf> {
+fn read_cargo_manifest_table(
+    manifest_path: &Path,
+    check_name: &str,
+) -> Result<toml::Table, ComplianceCheck> {
+    let raw = fs::read_to_string(manifest_path)
+        .map_err(|e| fail_check(check_name, format!("Failed to read Cargo.toml: {e}")))?;
+    raw.parse::<toml::Table>()
+        .map_err(|e| fail_check(check_name, format!("Failed to parse Cargo.toml: {e}")))
+}
+
+fn collect_fixture_scan_roots(project_path: &Path, table: &toml::Table) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     for sub in ["src", "tests"] {
         let dir = project_path.join(sub);
@@ -89,13 +100,11 @@ fn collect_fixture_scan_roots(project_path: &Path, table: Option<&toml::Table>) 
             roots.push(dir);
         }
     }
-    if let Some(t) = table {
-        for member in resolve_workspace_members(project_path, t) {
-            for sub in ["src", "tests"] {
-                let dir = member.join(sub);
-                if dir.is_dir() {
-                    roots.push(dir);
-                }
+    for member in resolve_workspace_members(project_path, table) {
+        for sub in ["src", "tests"] {
+            let dir = member.join(sub);
+            if dir.is_dir() {
+                roots.push(dir);
             }
         }
     }
@@ -144,32 +153,51 @@ fn is_integration_test_path(project_path: &Path, file_path: &Path) -> bool {
             .is_some_and(|n| n.ends_with("_tests.rs") || n.starts_with("tests_"))
 }
 
+fn read_and_parse_fixture_file(file_path: &Path) -> Result<Option<(String, syn::File)>, String> {
+    let content =
+        fs::read_to_string(file_path).map_err(|err| format!("failed to read file ({err})"))?;
+    if !passes_fixture_prefilter(&content) {
+        return Ok(None);
+    }
+    let ast =
+        syn::parse_file(&content).map_err(|err| format!("failed to parse Rust AST ({err})"))?;
+    Ok(Some((content, ast)))
+}
+
 fn scan_file_for_fixture_hygiene(
     project_path: &Path,
     file_path: &Path,
     hard_failures: &mut Vec<String>,
     warnings: &mut Vec<String>,
 ) {
-    let Ok(content) = fs::read_to_string(file_path) else {
-        return;
-    };
-    if !passes_fixture_prefilter(&content) {
-        return;
-    }
-    let Ok(ast) = syn::parse_file(&content) else {
-        return;
-    };
-
     let rel = file_path
         .strip_prefix(project_path)
         .unwrap_or(file_path)
-        .display();
+        .display()
+        .to_string();
+    let (content, ast) = match read_and_parse_fixture_file(file_path) {
+        Ok(Some(parsed)) => parsed,
+        Ok(None) => return,
+        Err(reason) => {
+            warnings.push(format!("{rel}: {reason}"));
+            return;
+        }
+    };
     let in_test_file = is_integration_test_path(project_path, file_path);
     let has_once_cache = file_uses_once_cache(&ast);
 
     let mut summary = FileFixtureSummary::default();
     walk_items_for_fixtures(&ast.items, &content, in_test_file, &mut summary);
+    append_file_fixture_findings(&rel, has_once_cache, &summary, hard_failures, warnings);
+}
 
+fn append_file_fixture_findings(
+    rel: &str,
+    has_once_cache: bool,
+    summary: &FileFixtureSummary,
+    hard_failures: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) {
     for (fn_name, reason) in &summary.extreme_tests {
         hard_failures.push(format!("{rel}::{fn_name}: {reason}"));
     }
@@ -226,9 +254,7 @@ fn scan_fn_item_for_fixtures(
     let mut body_scan = FnBodyScanner::default();
     syn::visit::visit_block(&mut body_scan, &item_fn.block);
 
-    if is_test {
-        record_test_allocations(content, &fn_name, &body_scan, summary);
-    }
+    record_test_allocations(content, &fn_name, &body_scan, summary);
     if body_scan.has_parent_read_dir && !body_scan.uses_tempdir {
         summary.parent_read_dir_fns.push(fn_name);
     }

@@ -71,6 +71,43 @@ mod dev_ram_hygiene_tests {
             CheckStatus::Skip
         );
         assert_eq!(check_dev_ram_ci_parity(&sub).status, CheckStatus::Skip);
+
+        // Glob pattern `crates/*` matches direct member, while standalone crate
+        // outside `members` must NOT be skipped.
+        let glob_ws = tempfile::tempdir().expect("tempdir");
+        write_file(
+            glob_ws.path(),
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\"]\n",
+        );
+        write_file(
+            glob_ws.path(),
+            "crates/member/Cargo.toml",
+            "[package]\nname = \"member\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        write_file(
+            glob_ws.path(),
+            "crates/member/src/main.rs",
+            "fn main() {}\n",
+        );
+        write_file(
+            glob_ws.path(),
+            "standalone/tool/Cargo.toml",
+            "[package]\nname = \"tool\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        write_file(
+            glob_ws.path(),
+            "standalone/tool/src/main.rs",
+            "fn main() {}\n",
+        );
+        assert_eq!(
+            check_dev_ram_dwarf_hygiene(&glob_ws.path().join("crates/member")).status,
+            CheckStatus::Skip
+        );
+        assert_eq!(
+            check_dev_ram_dwarf_hygiene(&glob_ws.path().join("standalone/tool")).status,
+            CheckStatus::Fail
+        );
     }
 
     #[test]
@@ -103,6 +140,39 @@ mod dev_ram_hygiene_tests {
         assert_eq!(
             check_dev_ram_ci_parity(dir.path()).status,
             CheckStatus::Fail
+        );
+        assert_eq!(
+            check_dev_ram_fixture_hygiene(dir.path()).status,
+            CheckStatus::Fail
+        );
+
+        let bad_ast = bin_crate("");
+        write_file(
+            bad_ast.path(),
+            "tests/broken.rs",
+            "#[test]\nfn broken( { let _ = vec![0u8; 10];\n",
+        );
+        let ast_res = check_dev_ram_fixture_hygiene(bad_ast.path());
+        assert_eq!(ast_res.status, CheckStatus::Warn, "{}", ast_res.message);
+        assert!(
+            ast_res.message.contains("tests/broken.rs"),
+            "{}",
+            ast_res.message
+        );
+
+        let bad_utf8 = bin_crate("");
+        fs::create_dir_all(bad_utf8.path().join("tests")).expect("create tests dir");
+        fs::write(
+            bad_utf8.path().join("tests/non_utf8.rs"),
+            [0xFF, 0xFE, 0x00],
+        )
+        .expect("write non-utf8");
+        let utf8_res = check_dev_ram_fixture_hygiene(bad_utf8.path());
+        assert_eq!(utf8_res.status, CheckStatus::Warn, "{}", utf8_res.message);
+        assert!(
+            utf8_res.message.contains("tests/non_utf8.rs"),
+            "{}",
+            utf8_res.message
         );
     }
 
@@ -295,6 +365,28 @@ mod dev_ram_hygiene_tests {
         );
         let res_c = check_dev_ram_codegen_hygiene(carveout.path());
         assert_eq!(res_c.status, CheckStatus::Pass, "{}", res_c.message);
+
+        // Carve-out in `[profile.test]` must NOT excuse `[profile.dev]` or wildcard deps.
+        let cross_section = bin_crate(
+            "[profile.test]\n# cb-2131-allow: SIMD FFT\nopt-level = 1\n\
+             [profile.dev]\nopt-level = 1\n",
+        );
+        let res_cross = check_dev_ram_codegen_hygiene(cross_section.path());
+        assert_eq!(res_cross.status, CheckStatus::Fail, "{}", res_cross.message);
+        assert!(
+            res_cross.message.contains("[profile.dev]"),
+            "{}",
+            res_cross.message
+        );
+
+        // Undocumented `# dev-ram-allow:` alias must NOT be accepted.
+        let legacy_alias = bin_crate(
+            "[profile.test]\n# dev-ram-allow: legacy undocumented marker\nopt-level = 1\n",
+        );
+        assert_eq!(
+            check_dev_ram_codegen_hygiene(legacy_alias.path()).status,
+            CheckStatus::Fail
+        );
     }
 
     // ── CB-2132: CI-vs-Dev Profile Parity ────────────────────────────────────
@@ -422,6 +514,39 @@ mod dev_ram_hygiene_tests {
         assert_eq!(
             check_dev_ram_fixture_hygiene(via_locals.path()).status,
             CheckStatus::Fail
+        );
+
+        let cast_paren = bin_crate("");
+        write_file(
+            cast_paren.path(),
+            "tests/cast_paren.rs",
+            "#[test]\nfn cast_bomb() { let _ = vec![0u8; (1024 * 1024 * 16) as usize]; }\n",
+        );
+        assert_eq!(
+            check_dev_ram_fixture_hygiene(cast_paren.path()).status,
+            CheckStatus::Fail
+        );
+
+        let cfg_test_helper = bin_crate("");
+        write_file(
+            cfg_test_helper.path(),
+            "src/helper_bomb.rs",
+            "#[cfg(test)]\nmod tests {\n\
+                 fn make_huge_weights() -> Vec<f32> { vec![0.0f32; 32000 * 2048] }\n\
+                 #[test]\nfn uses_helper() { let _ = make_huge_weights(); }\n\
+             }\n",
+        );
+        let helper_res = check_dev_ram_fixture_hygiene(cfg_test_helper.path());
+        assert_eq!(
+            helper_res.status,
+            CheckStatus::Fail,
+            "{}",
+            helper_res.message
+        );
+        assert!(
+            helper_res.message.contains("make_huge_weights"),
+            "{}",
+            helper_res.message
         );
     }
 
