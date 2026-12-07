@@ -8695,7 +8695,7 @@ roadmap:
 - id: GH-2157
   github_issue: 2157
   item_type: task
-  title: 'perf(query,mcp): >=50% faster pmat query RAG & agent-first MCP discovery'
+  title: 'perf(query,mcp): >=50% faster pmat query RAG performance and agent-first MCP discovery'
   status: inprogress
   priority: high
   assigned_to: null

@@ -126,7 +126,7 @@ exclude = [
 #
 # 2026-12-07, LOWERED 1666 -> 1664 (GH-2157, banking 2 definitions brought up to
 # grade A by extracting IndexManager and QueryCodeTool helpers).
-baseline = 1664
+baseline = 1655
 
 [entropy]
 # Entropy analysis configuration (#227)
