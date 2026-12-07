@@ -128,7 +128,6 @@ fn line_sets_lean_env(line: &str, key: &str) -> bool {
         return false;
     };
     let value = rest
-        .trim_start()
         .split_whitespace()
         .next()
         .unwrap_or("")
