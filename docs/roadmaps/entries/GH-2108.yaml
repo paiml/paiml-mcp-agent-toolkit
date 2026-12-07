@@ -2,7 +2,7 @@
   github_issue: 2108
   item_type: bug
   title: 'pmat query index: contract_level is hardcoded to L2 by text match'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-04T11:56:04Z

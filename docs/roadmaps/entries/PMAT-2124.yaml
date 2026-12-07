@@ -2,7 +2,7 @@
   github_issue: 2124
   item_type: task
   title: 'Remove the Nightly Bench schedule trigger'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-05T21:21:25Z
