@@ -414,4 +414,135 @@ mod argument_validation_tests {
                 .unwrap_or_else(|e| panic!("{good} is a legal call and must succeed: {e}"));
         }
     }
+
+    /// GH-2157: `IndexManager::get_index()` must return a shared `Arc` instead
+    /// of deep-cloning the entire index on every MCP call.
+    #[tokio::test]
+    async fn index_manager_get_index_returns_shared_arc_ptr_eq() {
+        let dir = indexable_dir();
+        let manager = IndexManager::new(dir.path().to_path_buf());
+        let first = manager.get_index().await.expect("first get_index succeeds");
+        let second = manager.get_index().await.expect("second get_index succeeds");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "repeated get_index() calls must share the same Arc without deep cloning"
+        );
+    }
+
+    /// GH-2157: `pmat_query_code` supports `project_path` to query another workspace
+    /// without restarting the MCP server.
+    #[tokio::test]
+    async fn query_code_supports_project_path_override() {
+        let server_dir = indexable_dir();
+        let other_dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            other_dir.path().join("other.rs"),
+            "pub fn unique_external_workspace_symbol() -> u32 { 42 }\n",
+        )
+        .expect("write other.rs");
+
+        let tool = query_tool(&server_dir);
+        let resp = tool
+            .execute(json!({
+                "query": "unique_external_workspace_symbol",
+                "project_path": other_dir.path().to_str().expect("utf8 path")
+            }))
+            .await
+            .expect("query against project_path must succeed");
+
+        let results = resp["results"].as_array().expect("results array");
+        assert!(
+            results
+                .iter()
+                .any(|r| r["name"] == "unique_external_workspace_symbol"),
+            "expected symbol from external project_path, got: {resp}"
+        );
+
+        let err = tool
+            .execute(json!({
+                "query": "error",
+                "project_path": "/nonexistent/pmat-gh-2157-workspace-dir"
+            }))
+            .await
+            .expect_err("nonexistent project_path must be rejected");
+        assert_rejected(&err, "project_path");
+    }
+
+    /// GH-2157: `pmat_query_code` supports `format: "compact"` and `format: "files_only"`.
+    #[tokio::test]
+    async fn query_code_supports_compact_and_files_only_formats() {
+        let dir = indexable_dir();
+        let tool = query_tool(&dir);
+
+        let compact = tool
+            .execute(json!({"query": "handle_error", "format": "compact"}))
+            .await
+            .expect("compact format succeeds");
+        let compact_results = compact["results"].as_array().expect("results array");
+        assert!(!compact_results.is_empty(), "compact must return matches");
+        assert!(compact_results[0]["lines"].is_array());
+        assert!(compact_results[0].get("quality").is_none());
+
+        let files_only = tool
+            .execute(json!({"query": "handle_error", "format": "files_only"}))
+            .await
+            .expect("files_only format succeeds");
+        let files = files_only["files"].as_array().expect("files array");
+        assert!(!files.is_empty(), "files_only must return matching files");
+        assert!(files_only.get("results").is_none());
+
+        let err = tool
+            .execute(json!({"query": "handle_error", "format": "xml"}))
+            .await
+            .expect_err("unknown format must be rejected");
+        assert_rejected(&err, "format");
+    }
+
+    /// GH-2157: `pmat_query_code` supports `exclude_tests: true` to filter out
+    /// test files and test functions.
+    #[tokio::test]
+    async fn query_code_exclude_tests_filters_test_files_and_functions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+        std::fs::create_dir_all(dir.path().join("tests")).expect("mkdir tests");
+        std::fs::write(
+            dir.path().join("src/widget.rs"),
+            "pub fn render_widget_alpha() -> u32 { 1 }\n\
+             #[test]\n\
+             fn test_render_widget_alpha() { assert_eq!(render_widget_alpha(), 1); }\n",
+        )
+        .expect("write src/widget.rs");
+        std::fs::write(
+            dir.path().join("tests/widget_integration.rs"),
+            "pub fn helper_render_widget_alpha() -> u32 { 2 }\n",
+        )
+        .expect("write tests/widget_integration.rs");
+
+        let tool = query_tool(&dir);
+        let resp = tool
+            .execute(json!({
+                "query": "render_widget_alpha",
+                "exclude_tests": true
+            }))
+            .await
+            .expect("exclude_tests query succeeds");
+
+        let results = resp["results"].as_array().expect("results array");
+        assert!(
+            results.iter().any(|r| r["name"] == "render_widget_alpha"),
+            "production function must remain: {resp}"
+        );
+        assert!(
+            !results
+                .iter()
+                .any(|r| r["name"] == "test_render_widget_alpha"),
+            "test_ function must be excluded: {resp}"
+        );
+        assert!(
+            !results
+                .iter()
+                .any(|r| r["file_path"].as_str().unwrap_or("").starts_with("tests/")),
+            "tests/ file must be excluded: {resp}"
+        );
+    }
 }

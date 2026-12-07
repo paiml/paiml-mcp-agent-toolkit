@@ -21,6 +21,9 @@ pub async fn handle_mcp_command(cmd: McpCommands, project_path: &Path) -> Result
                 println!("{}", manifest_notice(None));
             }
         }
+        McpCommands::Config { client } => {
+            crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)?;
+        }
         McpCommands::Connect => crate::cli::handlers::mcp_onboarding::handle_mcp(false)?,
         McpCommands::Token => crate::cli::handlers::mcp_onboarding::handle_mcp(true)?,
     }

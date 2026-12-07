@@ -123,7 +123,10 @@ exclude = [
 # 2026-12-05, LOWERED 1676 -> 1666 (pmat-cop, banking the beaten baseline after
 # the ruchy removal in this PR). CI measured 1666 on the branch head, so the
 # baseline now carries no slack: any new below-A definition fails the gate.
-baseline = 1666
+#
+# 2026-12-07, LOWERED 1666 -> 1664 (GH-2157, banking 2 definitions brought up to
+# grade A by extracting IndexManager and QueryCodeTool helpers).
+baseline = 1664
 
 [entropy]
 # Entropy analysis configuration (#227)

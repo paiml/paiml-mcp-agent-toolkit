@@ -42,6 +42,22 @@
 /// only read (`GitStatusTool`) and only summarise (`ContextSummaryTool`).
 pub const LIVE_MCP_TOOLS: &[(&str, &str)] = &[
     (
+        "pmat_query_code",
+        "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs.",
+    ),
+    (
+        "pmat_get_function",
+        "Get detailed information about a specific function by its ID. Returns full function metadata including source code, quality metrics, and SATD markers.",
+    ),
+    (
+        "pmat_find_similar",
+        "Find functions similar to a reference function. Useful for finding related code, potential duplicates, or implementations of similar patterns.",
+    ),
+    (
+        "pmat_index_stats",
+        "Get statistics about the code index including function counts, quality distribution, and index health.",
+    ),
+    (
         "analyze_complexity",
         "Analyze cyclomatic and cognitive complexity for source files.",
     ),
@@ -111,22 +127,6 @@ pub const LIVE_MCP_TOOLS: &[(&str, &str)] = &[
         "scaffold_project",
         "Produce a high-level project summary scaffold for the given paths.",
     ),
-    (
-        "pmat_query_code",
-        "Search code functions by natural language query with TDG quality filtering. Returns semantically ranked results with complexity, fault patterns, and call graph context.",
-    ),
-    (
-        "pmat_get_function",
-        "Get detailed information about a specific function by its ID. Returns full function metadata including source code, quality metrics, and SATD markers.",
-    ),
-    (
-        "pmat_find_similar",
-        "Find functions similar to a reference function. Useful for finding related code, potential duplicates, or implementations of similar patterns.",
-    ),
-    (
-        "pmat_index_stats",
-        "Get statistics about the code index including function counts, quality distribution, and index health.",
-    ),
 ];
 
 /// The live tools' `metadata()`, in registration order — the SAME objects
@@ -166,6 +166,10 @@ pub fn live_tool_infos() -> Vec<Option<pmcp::types::ToolInfo>> {
 
     let index_manager = Arc::new(IndexManager::new(PathBuf::from(".")));
     vec![
+        PmatQueryCodeHandler::new(index_manager.clone()).metadata(),
+        PmatGetFunctionHandler::new(index_manager.clone()).metadata(),
+        PmatFindSimilarHandler::new(index_manager.clone()).metadata(),
+        PmatIndexStatsHandler::new(index_manager).metadata(),
         AnalyzeComplexityTool.metadata(),
         AnalyzeSatdTool.metadata(),
         AnalyzeDeadCodeTool.metadata(),
@@ -182,10 +186,6 @@ pub fn live_tool_infos() -> Vec<Option<pmcp::types::ToolInfo>> {
         GitTool.metadata(),
         GenerateContextTool.metadata(),
         ScaffoldProjectTool.metadata(),
-        PmatQueryCodeHandler::new(index_manager.clone()).metadata(),
-        PmatGetFunctionHandler::new(index_manager.clone()).metadata(),
-        PmatFindSimilarHandler::new(index_manager.clone()).metadata(),
-        PmatIndexStatsHandler::new(index_manager).metadata(),
     ]
 }
 

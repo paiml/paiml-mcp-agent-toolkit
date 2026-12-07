@@ -95,8 +95,9 @@ pub trait McpTool: Send + Sync {
 
 /// Manages the agent context index lifecycle
 pub struct IndexManager {
-    index: RwLock<Option<AgentContextIndex>>,
+    index: RwLock<Option<Arc<AgentContextIndex>>>,
     project_path: PathBuf,
+    workspace_indexes: RwLock<std::collections::HashMap<PathBuf, Arc<AgentContextIndex>>>,
 }
 
 /// Search functions by natural language query with quality filtering
