@@ -148,7 +148,13 @@ impl CommandExecutor {
                 max_level,
                 contract_score,
                 asset_contracts,
+                timeout,
             } => {
+                let _deadline_guard =
+                    crate::cli::command_dispatcher::query_routing::QueryDeadlineGuard::arm(
+                        timeout,
+                        project_path.clone(),
+                    );
                 if contracts {
                     return crate::cli::command_dispatcher::contract_query_handlers::handle_pv_query_delegation(
                         &query, limit, &format,
