@@ -1,7 +1,83 @@
 //! Index loading, workspace indexing, incremental updates.
 
 use crate::services::agent_context::AgentContextIndex;
-use std::path::PathBuf;
+use fs2::FileExt;
+use std::path::{Path, PathBuf};
+
+/// Walk up from `project_path` to the nearest enclosing git repository root
+/// (stopping at `$HOME` or filesystem root) so subdirectory queries reuse ONE
+/// `.pmat/context.idx` per repository (FS-2026-PMAT).
+pub(super) fn resolve_repo_root(project_path: &Path) -> PathBuf {
+    let canonical =
+        std::fs::canonicalize(project_path).unwrap_or_else(|_| project_path.to_path_buf());
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut cur = canonical.as_path();
+    loop {
+        if cur.join(".git").exists() {
+            return cur.to_path_buf();
+        }
+        if home.as_deref() == Some(cur) {
+            break;
+        }
+        match cur.parent() {
+            Some(parent) if parent != cur => cur = parent,
+            _ => break,
+        }
+    }
+    project_path.to_path_buf()
+}
+
+/// Refuse to index a multi-repo parent container directory (e.g. `~/src`) that
+/// has no `.git` of its own and contains 2+ immediate child git repositories.
+pub(super) fn reject_multi_repo_container(root: &Path) -> anyhow::Result<()> {
+    if root.join(".git").exists() {
+        return Ok(());
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Ok(());
+    };
+    let mut nested = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() && p.join(".git").exists() {
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                nested.push(name.to_string());
+            }
+        }
+    }
+    if nested.len() >= 2 {
+        nested.sort();
+        let sample = nested
+            .iter()
+            .take(4)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        anyhow::bail!(
+            "refusing to index multi-repo container directory {:?} ({} nested git repos: {sample}); \
+             run `pmat query` inside a single repository or pass `--project-path <repo>` (FS-2026-PMAT)",
+            root,
+            nested.len()
+        );
+    }
+    Ok(())
+}
+
+/// Acquire an advisory exclusive lock on `<pmat_dir>/index.lock` so concurrent
+/// `pmat query` processes serialize cold builds and reuse one index.
+pub(super) fn acquire_index_build_lock(index_path: &Path) -> Option<std::fs::File> {
+    let pmat_dir = index_path.parent()?;
+    std::fs::create_dir_all(pmat_dir).ok()?;
+    let lock_file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(pmat_dir.join("index.lock"))
+        .ok()?;
+    lock_file.lock_exclusive().ok()?;
+    Some(lock_file)
+}
 
 /// Load the function index with workspace support.
 ///
@@ -13,6 +89,9 @@ pub(super) fn load_query_index(
     include_project: &[PathBuf],
     quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
+    let resolved_root = resolve_repo_root(project_path);
+    reject_multi_repo_container(&resolved_root)?;
+    let project_path = &resolved_root;
     let index_path = project_path.join(".pmat/context.idx");
     let workspace_idx = project_path.join(".pmat/workspace.idx");
 
@@ -292,6 +371,12 @@ fn load_or_build_index(
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
+        let _lock = acquire_index_build_lock(index_path);
+        if !rebuild_index && (index_path.exists() || db_path.exists()) {
+            if let Ok(existing) = AgentContextIndex::load(index_path) {
+                return Ok(existing);
+            }
+        }
         if !index_path.exists() && !db_path.exists() {
             refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
         }
@@ -558,5 +643,77 @@ mod tests {
         assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
         assert!(msg.contains("manifest missing"), "message: {msg}");
         assert!(refuse_rebuild_if_disabled(false, "manifest missing", &index_path).is_ok());
+    }
+
+    #[test]
+    fn test_rejects_multi_repo_container_directory_falsifier() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(tmp.path().join("repo_a/.git")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("repo_b/.git")).unwrap();
+        let err = reject_multi_repo_container(tmp.path())
+            .expect_err("container dir with 2+ nested .git repos must be refused");
+        let msg = err.to_string();
+        assert!(msg.contains("multi-repo container"), "msg: {msg}");
+        assert!(
+            msg.contains("repo_a") && msg.contains("repo_b"),
+            "msg: {msg}"
+        );
+    }
+
+    #[test]
+    fn test_accepts_single_repo_with_git_root() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("sub_a/.git")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("sub_b/.git")).unwrap();
+        assert!(reject_multi_repo_container(tmp.path()).is_ok());
+    }
+
+    #[test]
+    fn test_resolve_repo_root_walks_up_from_subdir_to_single_index() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git")).unwrap();
+        let subdir = tmp.path().join("crates/sub/src");
+        std::fs::create_dir_all(&subdir).unwrap();
+        let resolved = resolve_repo_root(&subdir);
+        assert_eq!(
+            resolved,
+            std::fs::canonicalize(tmp.path()).unwrap(),
+            "subdir query must resolve to enclosing git root"
+        );
+    }
+
+    #[test]
+    fn test_index_build_lock_serializes_concurrent_callers() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        let tmp = tempfile::TempDir::new().unwrap();
+        let idx = tmp.path().join(".pmat/context.idx");
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_concurrent = Arc::new(AtomicUsize::new(0));
+
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let idx_c = idx.clone();
+            let active_c = Arc::clone(&active);
+            let max_c = Arc::clone(&max_concurrent);
+            handles.push(std::thread::spawn(move || {
+                let _lock = acquire_index_build_lock(&idx_c).expect("acquire lock");
+                let cur = active_c.fetch_add(1, Ordering::SeqCst) + 1;
+                max_c.fetch_max(cur, Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                active_c.fetch_sub(1, Ordering::SeqCst);
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(
+            max_concurrent.load(Ordering::SeqCst),
+            1,
+            "index build lock must prevent overlapping concurrent builds"
+        );
     }
 }
