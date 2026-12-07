@@ -510,7 +510,7 @@ mod argument_validation_tests {
         let allowed = parse_project_path_with_allowed(
             &json!({"project_path": outside_dir.path().to_str().expect("utf8")}),
             server_dir.path(),
-            &[canonical_outside.clone()],
+            std::slice::from_ref(&canonical_outside),
         )
         .expect("explicitly allowed external workspace must succeed");
         assert_eq!(allowed, Some(canonical_outside));
