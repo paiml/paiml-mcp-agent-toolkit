@@ -153,20 +153,16 @@ pub fn reset_sigpipe_default() {
 /// Decide whether default POSIX SIGPIPE handling should be restored for a
 /// parsed CLI invocation.
 ///
-/// Long-running server subcommands (`serve`, `mcp`, `agent`) and MCP server
-/// mode must keep Rust's `SIG_IGN` so a disconnected client returns `EPIPE`
-/// rather than terminating the process.
+/// Uses an explicit allowlist of short-lived read/output CLI subcommands
+/// (`query`) so MCP server mode and all server/network commands (`serve`,
+/// `mcp`, `agent`, `demo`, etc.) keep Rust's `SIG_IGN` and receive `EPIPE`
+/// on client disconnects rather than terminating.
 #[must_use]
 pub fn should_reset_sigpipe(is_mcp_server: bool, cli: &commands::Cli) -> bool {
     if is_mcp_server || matches!(cli.mode, Some(commands::Mode::Mcp)) {
         return false;
     }
-    !matches!(
-        cli.command,
-        commands::Commands::Serve { .. }
-            | commands::Commands::Mcp(_)
-            | commands::Commands::Agent { .. }
-    )
+    matches!(cli.command, commands::Commands::Query { .. })
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -197,28 +193,34 @@ mod sigpipe_policy_tests {
                 "--mode mcp must never reset SIGPIPE"
             );
 
-            let serve_cli =
-                commands::Cli::try_parse_from(["pmat", "serve"]).expect("parse serve");
-            assert!(
-                !should_reset_sigpipe(false, &serve_cli),
-                "Commands::Serve must never reset SIGPIPE"
-            );
-
-            let agent_cli =
-                commands::Cli::try_parse_from(["pmat", "agent", "mcp-server"])
-                    .expect("parse agent mcp-server");
-            assert!(
-                !should_reset_sigpipe(false, &agent_cli),
-                "Commands::Agent must never reset SIGPIPE"
-            );
-
-            let mcp_cli = commands::Cli::try_parse_from(["pmat", "mcp", "connect"])
-                .expect("parse mcp");
-            assert!(
-                !should_reset_sigpipe(false, &mcp_cli),
-                "Commands::Mcp must never reset SIGPIPE"
-            );
+            for argv in [
+                vec!["pmat", "serve"],
+                vec!["pmat", "agent", "mcp-server"],
+                vec!["pmat", "mcp", "connect"],
+                vec!["pmat", "demo"],
+            ] {
+                let parsed = commands::Cli::try_parse_from(&argv).expect("parse server cmd");
+                assert!(
+                    !should_reset_sigpipe(false, &parsed),
+                    "{argv:?} must never reset SIGPIPE"
+                );
+            }
         });
+    }
+
+    /// Child helper invoked by `test_sigpipe_default_child_exits_cleanly_on_closed_pipe`.
+    /// Calls `reset_sigpipe_default()` directly and writes to stdout so the parent can
+    /// verify real `SIGPIPE` termination without Rust `println!` panicking.
+    #[cfg(unix)]
+    #[test]
+    fn sigpipe_child_writer_helper() {
+        if std::env::var_os("PMAT_SIGPIPE_TEST_CHILD").is_none() {
+            return;
+        }
+        super::reset_sigpipe_default();
+        for _ in 0..100_000 {
+            println!("pmat-sigpipe-probe-line");
+        }
     }
 
     #[cfg(unix)]
@@ -228,14 +230,18 @@ mod sigpipe_policy_tests {
         use std::os::unix::process::ExitStatusExt;
         use std::process::{Command, Stdio};
 
-        // Spawn a short shell pipeline where the writer has default SIGPIPE
-        // and writes to a reader that closes immediately (`head -n 1`).
-        let mut writer = Command::new("sh")
-            .args(["-c", "yes line"])
+        let exe = std::env::current_exe().expect("current test binary");
+        let mut writer = Command::new(exe)
+            .args([
+                "--exact",
+                "cli::sigpipe_policy_tests::sigpipe_child_writer_helper",
+                "--nocapture",
+            ])
+            .env("PMAT_SIGPIPE_TEST_CHILD", "1")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn writer");
+            .expect("spawn sigpipe child");
 
         // Read a single byte then drop stdout pipe to trigger SIGPIPE on writer
         {
@@ -248,14 +254,12 @@ mod sigpipe_policy_tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             !stderr.contains("panicked"),
-            "SIGPIPE must not cause a panic: {stderr}"
+            "SIGPIPE after reset_sigpipe_default() must not panic: {stderr}"
         );
-        // Either killed by SIGPIPE (signal 13) or exited 141 (128 + 13)
-        assert!(
-            output.status.signal() == Some(libc::SIGPIPE)
-                || output.status.code() == Some(128 + libc::SIGPIPE)
-                || output.status.success(),
-            "unexpected exit status: {:?}, stderr: {stderr}",
+        assert_eq!(
+            output.status.signal(),
+            Some(libc::SIGPIPE),
+            "expected child to terminate via SIGPIPE (13), got {:?}, stderr: {stderr}",
             output.status
         );
     }

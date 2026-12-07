@@ -142,6 +142,41 @@ impl AgentContextIndex {
     }
 
     /// Load index from directory.
+    /// Try loading `context.db` over a single read-only connection.
+    /// Deletes `context.db` ONLY when SQLite cleanly queries `sqlite_master`
+    /// and confirms required tables are missing; preserves the file on any
+    /// open-time or lazy-query error (lock, hot journal, missing `-shm`, I/O).
+    fn try_load_sqlite_candidate(db_candidate: &Path) -> Option<Self> {
+        let checked = super::sqlite_backend::open_db_readonly(db_candidate).and_then(|conn| {
+            super::sqlite_backend::check_schema_valid(&conn).map(|valid| (conn, valid))
+        });
+        match checked {
+            Ok((conn, true)) => match Self::load_from_sqlite_conn(&conn, db_candidate) {
+                Ok(index) => Some(index),
+                Err(e) => {
+                    eprintln!("  Warning: SQLite load failed, falling back to blob: {e}");
+                    None
+                }
+            },
+            Ok((_, false)) => {
+                // SQLite queried sqlite_master cleanly and confirmed required tables are
+                // missing; remove so the next save() regenerates a valid SQLite DB.
+                let _ = std::fs::remove_file(db_candidate);
+                None
+            }
+            Err(e) => {
+                // Never delete context.db when read-only open OR the first lazy schema
+                // query fails (e.g. SQLITE_BUSY lock, hot journal, missing -shm);
+                // preserve the file and fall back to blob/rebuild.
+                eprintln!(
+                    "  Warning: SQLite read-only open/check failed, preserving DB and falling back to blob: {e}"
+                );
+                None
+            }
+        }
+    }
+
+    /// Load index from disk.
     ///
     /// Prefers SQLite `context.db` when available (v2.0), falls back to
     /// LZ4+bincode blob `context.idx/functions.lz4` (v1.x).
@@ -152,28 +187,8 @@ impl AgentContextIndex {
         // Try SQLite path first (v2.0) — single read-only connection
         let db_candidate = index_path.with_extension("db");
         if db_candidate.exists() {
-            match super::sqlite_backend::open_db_readonly(&db_candidate) {
-                Ok(conn) if super::sqlite_backend::has_valid_schema(&conn) => {
-                    match Self::load_from_sqlite_conn(&conn, &db_candidate) {
-                        Ok(index) => return Ok(index),
-                        Err(e) => {
-                            eprintln!("  Warning: SQLite load failed, falling back to blob: {e}");
-                        }
-                    }
-                }
-                Ok(_) => {
-                    // Opened cleanly, but schema is missing/incomplete; remove so
-                    // the next save() regenerates a valid SQLite DB.
-                    let _ = std::fs::remove_file(&db_candidate);
-                }
-                Err(e) => {
-                    // Never delete context.db when read-only open fails (e.g. hot
-                    // journal, read-only dir missing -shm, or transient lock);
-                    // preserve the file and fall back to blob/rebuild.
-                    eprintln!(
-                        "  Warning: SQLite read-only open failed, preserving DB and falling back to blob: {e}"
-                    );
-                }
+            if let Some(index) = Self::try_load_sqlite_candidate(&db_candidate) {
+                return Ok(index);
             }
         }
 
@@ -417,6 +432,43 @@ mod open_db_readonly_preservation_tests {
         std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o644)).unwrap();
         let recovered = AgentContextIndex::load(&index_path)
             .expect("preserved context.db must still load cleanly once readable");
+        assert_eq!(recovered.functions.len(), index.functions.len());
+    }
+
+    #[test]
+    fn test_lazy_schema_query_busy_lock_does_not_delete_context_db() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("lib.rs"), "pub fn beta() -> i32 { 7 }\n").unwrap();
+
+        let index = AgentContextIndex::build(dir.path()).unwrap();
+        let index_path = dir.path().join(".pmat").join("context.idx");
+        index.save(&index_path).unwrap();
+
+        let db_path = index_path.with_extension("db");
+        assert!(db_path.exists(), "context.db must exist after save");
+
+        // Hold an EXCLUSIVE lock in rollback journal mode so open_db_readonly
+        // succeeds lazily, and the first query inside check_schema_valid hits SQLITE_BUSY.
+        let locker = rusqlite::Connection::open(&db_path).expect("open locker conn");
+        locker
+            .execute_batch("PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE;")
+            .expect("acquire exclusive lock");
+
+        let load_res = AgentContextIndex::load(&index_path);
+        assert!(
+            load_res.is_err(),
+            "load should fail while EXCLUSIVE lock is held and no blob exists"
+        );
+        assert!(
+            db_path.exists(),
+            "context.db must NOT be deleted when lazy check_schema_valid hits SQLITE_BUSY"
+        );
+
+        drop(locker);
+        let recovered = AgentContextIndex::load(&index_path)
+            .expect("preserved context.db must load cleanly after lock release");
         assert_eq!(recovered.functions.len(), index.functions.len());
     }
 }

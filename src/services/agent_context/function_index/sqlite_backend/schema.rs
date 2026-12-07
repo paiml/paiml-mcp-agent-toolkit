@@ -206,15 +206,22 @@ pub(crate) fn create_schema(conn: &Connection) -> Result<(), String> {
 // once, in `super::super::scale_guard`, which owns both the reader
 // (`db_scale`) and the verdict (`stale_scale_reason`).
 
-/// Check if the database has a valid v2.0 schema (all required tables exist).
+/// Check if the database has a valid v2.0 schema (all required tables exist),
+/// surfacing SQLite read/lock/hot-journal errors as `Err` instead of `false`.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn has_valid_schema(conn: &Connection) -> bool {
+pub(crate) fn check_schema_valid(conn: &Connection) -> Result<bool, String> {
     let count: i64 = conn
         .query_row(
             "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('functions', 'metadata', 'call_graph', 'graph_metrics')",
             [],
             |r| r.get(0),
         )
-        .unwrap_or(0);
-    count == 4
+        .map_err(|e| format!("SQLite schema query failed: {e}"))?;
+    Ok(count == 4)
+}
+
+/// Check if the database has a valid v2.0 schema (all required tables exist).
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+pub(crate) fn has_valid_schema(conn: &Connection) -> bool {
+    check_schema_valid(conn).unwrap_or(false)
 }
