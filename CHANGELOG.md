@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **work (CAP-VALVE, GH-1650, paiml/infra#5489)**: `pmat work start` and `pmat work delegate` honour a fresh PR CAP-GRANT at the open-PR cap, and on a host with the grant file the refusal names the CAP-ESCALATE line.
 
+## [3.47.1] - 2026-12-08
+
+### Added
+
+- **comply**: add CB-2130..CB-2133 dev/test RAM hygiene checks and apply Cargo.toml diet (Refs #2151) (#2156).
+
+### Fixed
+
+- **query**: enforce default 60s wall-clock deadline with exit 124 (FS-2026-PMAT, Refs #2160) (#2161).
+- **query**: serialize index builds via flock and refuse multi-repo containers (FS-2026-PMAT, Refs #2160) (#2164).
+- **ci**: resolve 5 master test failures after #2156 + #2161 merge (Refs #2160) (#2163) and disable Nightly Bench schedule until its gate is fixed (NIGHTLY-001) (#2126).
+
 ## [3.47.0] - 2026-11-24
 
 ### Changed
