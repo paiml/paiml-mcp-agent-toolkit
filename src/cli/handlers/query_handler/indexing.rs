@@ -4,8 +4,20 @@ use crate::services::agent_context::AgentContextIndex;
 use fs2::FileExt;
 use std::path::{Path, PathBuf};
 
+/// True when `d` looks like a top-level user home directory (e.g. `/home/<user>`,
+/// `/Users/<user>`) or filesystem root (`/`), where a dotfiles `.git` must never
+/// vouch for subdirectories like `~/src`.
+fn is_home_or_root_boundary(d: &Path) -> bool {
+    match d.parent() {
+        None => true,
+        Some(p) => p == Path::new("/home") || p == Path::new("/Users"),
+    }
+}
+
 /// True when `dir` is a git repository or sits inside one. The walk up stops
-/// below `home`, so a dotfiles repo in `$HOME` does not vouch for `~/src`.
+/// below `home` (falling back to the raw `home` path if canonicalization fails,
+/// and stopping before `/home/<user>`, `/Users/<user>`, or `/` when `home` is
+/// absent), so a dotfiles repo in `$HOME` does not vouch for `~/src`.
 fn is_within_repo(dir: &Path, home: Option<&Path>) -> bool {
     if dir.join(".git").exists() {
         return true;
@@ -13,10 +25,22 @@ fn is_within_repo(dir: &Path, home: Option<&Path>) -> bool {
     let Ok(canonical) = dir.canonicalize() else {
         return false;
     };
-    let home = home.and_then(|h| h.canonicalize().ok());
+    let home_canonical = home.and_then(|h| h.canonicalize().ok());
+    let home_raw = home;
     canonical
         .ancestors()
-        .take_while(|d| Some(*d) != home.as_deref())
+        .take_while(|d| {
+            if home_canonical.as_deref() == Some(*d) || home_raw == Some(*d) {
+                return false;
+            }
+            // When `home` is absent or could not be canonicalized, never let a
+            // dotfiles `.git` at `/home/<user>`, `/Users/<user>`, or `/` vouch
+            // for child container directories.
+            if home_canonical.is_none() && is_home_or_root_boundary(d) {
+                return false;
+            }
+            true
+        })
         .any(|d| d.join(".git").exists())
 }
 
@@ -95,7 +119,12 @@ pub(super) fn load_query_index(
     include_project: &[PathBuf],
     quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    // Refuse indexing a multi-repo container as `project_path` even when
+    // `--include-project` is passed (primary `project_path` is always indexed);
+    // valid single-repo `project_path` with `--include-project` proceeds normally.
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
     reject_multi_repo_container(project_path, home.as_deref())?;
     let index_path = project_path.join(".pmat/context.idx");
     let workspace_idx = project_path.join(".pmat/workspace.idx");
@@ -746,8 +775,65 @@ mod tests {
     #[test]
     fn test_lock_leaves_a_self_ignoring_pmat_dir() {
         let tmp = tempfile::TempDir::new().expect("test step");
-        let _lock = acquire_index_build_lock(&tmp.path().join(".pmat/context.idx"));
+        let _lock = acquire_index_build_lock(&tmp.path().join(".pmat/context.idx"))
+            .expect("index build lock must be acquired");
         assert!(tmp.path().join(".pmat/.gitignore").exists());
+    }
+
+    #[test]
+    fn test_home_boundary_stops_when_home_unset_or_uncanonicalizable() {
+        assert!(is_home_or_root_boundary(Path::new("/")));
+        assert!(is_home_or_root_boundary(Path::new("/home/alice")));
+        assert!(is_home_or_root_boundary(Path::new("/Users/alice")));
+        assert!(!is_home_or_root_boundary(Path::new("/home/alice/src")));
+        assert!(!is_home_or_root_boundary(Path::new("/tmp/workspace")));
+
+        // Raw non-canonicalized home path still stops the walk if matched directly.
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let canon = tmp.path().canonicalize().expect("test step");
+        std::fs::create_dir_all(canon.join(".git")).expect("test step");
+        std::fs::create_dir_all(canon.join("src/a/.git")).expect("test step");
+        std::fs::create_dir_all(canon.join("src/b/.git")).expect("test step");
+        assert!(reject_multi_repo_container(&canon.join("src"), Some(&canon)).is_err());
+    }
+
+    #[test]
+    fn test_include_project_works_on_single_repo_and_refuses_container() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let repo_a = tmp.path().join("repo_a");
+        let repo_b = tmp.path().join("repo_b");
+        std::fs::create_dir_all(repo_a.join(".git")).expect("test step");
+        std::fs::create_dir_all(repo_b.join(".git")).expect("test step");
+        write_file(&repo_a, "src/a.rs", "fn from_a() { let x = 1; }\n");
+        write_file(&repo_b, "src/b.rs", "fn from_b() { let y = 2; }\n");
+
+        // Build repo_b's index first so --include-project merges it cleanly.
+        build_and_save(&repo_b);
+
+        let merged = load_query_index(&repo_a, false, std::slice::from_ref(&repo_b), true)
+            .expect("single repo with --include-project must succeed");
+        assert!(merged.get_function("src/a.rs", "from_a").is_some());
+        assert!(
+            merged
+                .all_functions()
+                .iter()
+                .any(|f| f.function_name == "from_b"),
+            "included project function must be merged"
+        );
+
+        // Multi-repo container root is still refused even with --include-project.
+        let container_err = load_query_index(
+            &tmp.path().to_path_buf(),
+            false,
+            std::slice::from_ref(&repo_a),
+            true,
+        )
+        .err()
+        .expect("multi-repo container must be refused even with --include-project");
+        assert!(
+            container_err.to_string().contains("multi-repo container"),
+            "unexpected error: {container_err}"
+        );
     }
 
     /// Drives the build path itself: it must block while another holder has the
@@ -759,7 +845,7 @@ mod tests {
         let project = tmp.path().to_path_buf();
         write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
         let index_path = project.join(".pmat/context.idx");
-        let holder = acquire_index_build_lock(&index_path);
+        let holder = acquire_index_build_lock(&index_path).expect("holder lock must be acquired");
 
         let (tx, rx) = std::sync::mpsc::channel();
         let (project_c, index_c) = (project.clone(), index_path.clone());
