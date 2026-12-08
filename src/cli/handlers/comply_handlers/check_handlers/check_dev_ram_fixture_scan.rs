@@ -159,6 +159,15 @@ const FIXTURE_PREFILTER_TOKENS: &[&str] = &[
     "test_index(",
 ];
 
+fn step_repeat_byte(b: u8, depth: &mut usize) -> bool {
+    match b {
+        b'[' => *depth += 1,
+        b']' => *depth = depth.saturating_sub(1),
+        _ => return b == b';' && *depth > 0,
+    }
+    false
+}
+
 /// True when a `;` sits inside `[...]` at any depth, ignoring comments and
 /// string/char literals.
 fn has_array_repeat_hint(content: &str) -> bool {
@@ -170,11 +179,8 @@ fn has_array_repeat_hint(content: &str) -> bool {
             i = next;
             continue;
         }
-        match bytes[i] {
-            b'[' => depth += 1,
-            b']' => depth = depth.saturating_sub(1),
-            b';' if depth > 0 => return true,
-            _ => {}
+        if step_repeat_byte(bytes[i], &mut depth) {
+            return true;
         }
         i += 1;
     }
