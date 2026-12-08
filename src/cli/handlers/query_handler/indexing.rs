@@ -1,7 +1,89 @@
 //! Index loading, workspace indexing, incremental updates.
 
 use crate::services::agent_context::AgentContextIndex;
-use std::path::PathBuf;
+use fs2::FileExt;
+use std::path::{Path, PathBuf};
+
+/// True when `dir` is a git repository or sits inside one. The walk up stops
+/// below `home`, so a dotfiles repo in `$HOME` does not vouch for `~/src`.
+fn is_within_repo(dir: &Path, home: Option<&Path>) -> bool {
+    if dir.join(".git").exists() {
+        return true;
+    }
+    let Ok(canonical) = dir.canonicalize() else {
+        return false;
+    };
+    let home = home.and_then(|h| h.canonicalize().ok());
+    canonical
+        .ancestors()
+        .take_while(|d| Some(*d) != home.as_deref())
+        .any(|d| d.join(".git").exists())
+}
+
+/// Refuse to index a multi-repo parent container directory (e.g. `~/src`) that
+/// is not within a repository and has 2+ immediate child git repositories.
+pub(super) fn reject_multi_repo_container(root: &Path, home: Option<&Path>) -> anyhow::Result<()> {
+    if is_within_repo(root, home) {
+        return Ok(());
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Ok(());
+    };
+    let mut nested = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() && p.join(".git").exists() {
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                nested.push(name.to_string());
+            }
+        }
+    }
+    if nested.len() >= 2 {
+        nested.sort();
+        let sample = nested
+            .iter()
+            .take(4)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        anyhow::bail!(
+            "refusing to index multi-repo container directory {:?} ({} nested git repos: {sample}); \
+             run `pmat query` inside a single repository or pass `--project-path <repo>` (FS-2026-PMAT)",
+            root,
+            nested.len()
+        );
+    }
+    Ok(())
+}
+
+/// Acquire an advisory exclusive lock on `<pmat_dir>/index.lock` so concurrent
+/// `pmat query` processes serialize cold builds and reuse one index.
+pub(super) fn acquire_index_build_lock(index_path: &Path) -> std::io::Result<std::fs::File> {
+    // Brings the `.gitignore` with it: the build may never reach its own.
+    crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)?;
+    let lock_file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(index_path.with_file_name("index.lock"))?;
+    lock_file.lock_exclusive()?;
+    Ok(lock_file)
+}
+
+/// A lock that cannot be taken (read-only `.pmat`, no flock support) must not
+/// fail the query, but the unserialized build is said out loud.
+fn lock_or_warn(index_path: &Path, warn: &mut dyn std::io::Write) -> Option<std::fs::File> {
+    acquire_index_build_lock(index_path)
+        .map_err(|e| {
+            let _ = writeln!(
+                warn,
+                "Warning: cannot lock the index build ({e}); building without the lock, \
+                 so concurrent `pmat query` runs may each build the index"
+            );
+        })
+        .ok()
+}
 
 /// Load the function index with workspace support.
 ///
@@ -13,6 +95,8 @@ pub(super) fn load_query_index(
     include_project: &[PathBuf],
     quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    reject_multi_repo_container(project_path, home.as_deref())?;
     let index_path = project_path.join(".pmat/context.idx");
     let workspace_idx = project_path.join(".pmat/workspace.idx");
 
@@ -272,6 +356,30 @@ fn no_rebuild_requested() -> bool {
     std::env::var("PMAT_QUERY_NO_REBUILD").is_ok_and(|v| v == "1")
 }
 
+fn build_or_reuse_under_lock(
+    project_path: &PathBuf,
+    index_path: &PathBuf,
+    db_path: &Path,
+    rebuild_index: bool,
+    quiet: bool,
+) -> anyhow::Result<AgentContextIndex> {
+    let _lock = lock_or_warn(index_path, &mut std::io::stderr());
+    let has_index = index_path.exists() || db_path.exists();
+    if !rebuild_index && has_index {
+        if let Ok(existing) = AgentContextIndex::load(index_path) {
+            return Ok(existing);
+        }
+    }
+    if !has_index {
+        refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
+    }
+    if !quiet {
+        eprintln!("Building index for {:?}...", project_path);
+        eprintln!("  This may take 1-3 minutes for large repos (progress below).");
+    }
+    build_and_save_index(project_path, index_path)
+}
+
 fn load_or_build_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -292,14 +400,7 @@ fn load_or_build_index(
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
-        if !index_path.exists() && !db_path.exists() {
-            refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
-        }
-        if !quiet {
-            eprintln!("Building index for {:?}...", project_path);
-            eprintln!("  This may take 1-3 minutes for large repos (progress below).");
-        }
-        return build_and_save_index(project_path, index_path);
+        return build_or_reuse_under_lock(project_path, index_path, &db_path, rebuild_index, quiet);
     }
     if !quiet {
         eprintln!("Loading index from {:?}...", index_path);
@@ -558,5 +659,127 @@ mod tests {
         assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
         assert!(msg.contains("manifest missing"), "message: {msg}");
         assert!(refuse_rebuild_if_disabled(false, "manifest missing", &index_path).is_ok());
+    }
+
+    #[test]
+    fn test_rejects_multi_repo_container_directory_falsifier() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        std::fs::create_dir_all(tmp.path().join("repo_a/.git")).expect("test step");
+        std::fs::create_dir_all(tmp.path().join("repo_b/.git")).expect("test step");
+        let err = reject_multi_repo_container(tmp.path(), None)
+            .expect_err("container dir with 2+ nested .git repos must be refused");
+        let msg = err.to_string();
+        assert!(msg.contains("multi-repo container"), "msg: {msg}");
+        assert!(
+            msg.contains("repo_a") && msg.contains("repo_b"),
+            "msg: {msg}"
+        );
+    }
+
+    #[test]
+    fn test_accepts_single_repo_with_git_root() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        std::fs::create_dir_all(tmp.path().join(".git")).expect("test step");
+        std::fs::create_dir_all(tmp.path().join("sub_a/.git")).expect("test step");
+        std::fs::create_dir_all(tmp.path().join("sub_b/.git")).expect("test step");
+        assert!(reject_multi_repo_container(tmp.path(), None).is_ok());
+    }
+
+    /// A subdirectory of a repository (e.g. a submodule folder) is not a
+    /// multi-repo container.
+    #[test]
+    fn test_accepts_nested_repos_inside_an_enclosing_repo() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        std::fs::create_dir_all(tmp.path().join(".git")).expect("test step");
+        std::fs::create_dir_all(tmp.path().join("vendor/a/.git")).expect("test step");
+        std::fs::create_dir_all(tmp.path().join("vendor/b/.git")).expect("test step");
+        assert!(reject_multi_repo_container(&tmp.path().join("vendor"), None).is_ok());
+    }
+
+    #[test]
+    fn test_dotfiles_repo_in_home_does_not_exempt_a_container() {
+        let home = tempfile::TempDir::new().expect("test step");
+        std::fs::create_dir_all(home.path().join(".git")).expect("test step");
+        std::fs::create_dir_all(home.path().join("src/a/.git")).expect("test step");
+        std::fs::create_dir_all(home.path().join("src/b/.git")).expect("test step");
+        let src = home.path().join("src");
+        assert!(reject_multi_repo_container(&src, Some(home.path())).is_err());
+    }
+
+    #[test]
+    fn test_unavailable_lock_warns_and_still_builds() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let project = tmp.path().to_path_buf();
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        // A file where the directory belongs: the lock cannot be taken.
+        write_file(&project, ".pmat", "");
+        let index_path = project.join(".pmat/context.idx");
+
+        let mut warning = Vec::new();
+        assert!(lock_or_warn(&index_path, &mut warning).is_none());
+        assert!(String::from_utf8_lossy(&warning).contains("without the lock"));
+
+        let db = index_path.with_extension("db");
+        let index =
+            build_or_reuse_under_lock(&project, &index_path, &db, false, true).expect("test step");
+        assert_eq!(index.all_functions().len(), 1);
+    }
+
+    /// An explicit subdirectory stays the scope of the query: widening it only
+    /// for the index loader left every other consumer of `project_path` (raw
+    /// search, enrichments, rename) joining root-relative paths onto the subdir.
+    #[test]
+    fn test_subdirectory_project_path_is_not_widened_to_repo_root() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        std::fs::create_dir_all(tmp.path().join(".git")).expect("test step");
+        write_file(tmp.path(), "outside.rs", "fn outside() { let a = 1; }\n");
+        write_file(tmp.path(), "sub/inside.rs", "fn inside() { let b = 2; }\n");
+
+        let index = load_query_index(&tmp.path().join("sub"), false, &[], true).expect("test step");
+
+        assert!(index.get_function("inside.rs", "inside").is_some());
+        assert_eq!(index.all_functions().len(), 1, "query scope was widened");
+    }
+
+    /// Taking the lock creates `.pmat/`, and the build may never finish
+    /// (refusal, error, deadline), so the ignore rule has to come with it.
+    #[test]
+    fn test_lock_leaves_a_self_ignoring_pmat_dir() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let _lock = acquire_index_build_lock(&tmp.path().join(".pmat/context.idx"));
+        assert!(tmp.path().join(".pmat/.gitignore").exists());
+    }
+
+    /// Drives the build path itself: it must block while another holder has the
+    /// lock, then reuse the index that holder wrote.
+    #[test]
+    fn test_cold_build_waits_for_the_lock_and_reuses_the_index() {
+        use std::time::Duration;
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let project = tmp.path().to_path_buf();
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        let index_path = project.join(".pmat/context.idx");
+        let holder = acquire_index_build_lock(&index_path);
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (project_c, index_c) = (project.clone(), index_path.clone());
+        let waiter = std::thread::spawn(move || {
+            let db = index_c.with_extension("db");
+            let index = build_or_reuse_under_lock(&project_c, &index_c, &db, false, true)
+                .expect("test step");
+            tx.send(index.all_functions().len()).expect("test step");
+        });
+        assert!(
+            rx.recv_timeout(Duration::from_secs(2)).is_err(),
+            "build proceeded while the lock was held"
+        );
+
+        build_and_save(&project);
+        write_file(&project, "src/b.rs", "fn beta() { let b = 2; }\n");
+        drop(holder);
+
+        let count = rx.recv_timeout(Duration::from_secs(60)).expect("test step");
+        waiter.join().expect("test step");
+        assert_eq!(count, 1, "waiter rebuilt instead of reusing the index");
     }
 }
