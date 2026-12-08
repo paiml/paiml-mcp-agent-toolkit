@@ -2,11 +2,11 @@
   github_issue: 2165
   item_type: task
   title: 'release: pmat 3.47.1 version bump'
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-08T19:04:00Z
-  updated: 2026-12-08T19:04:00Z
+  updated: 2026-12-08T19:45:00Z
   spec: null
   acceptance_criteria:
   - pmat 3.47.1 tagged and GitHub Release created from green master commit
