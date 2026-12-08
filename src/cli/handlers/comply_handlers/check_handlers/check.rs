@@ -617,7 +617,13 @@ const GROUP_IDS_TICKET_RELEASE: &[RuleDecl] = &[
 ];
 const GROUP_IDS_SPEC_EPICS: &[RuleDecl] = &[("cb-2110", "Spec Epics")];
 const GROUP_IDS_SPEC_REVIEWS: &[RuleDecl] = &[("cb-2111", "Spec Reviews")];
-// 196 distinct ids across 25 groups; declared in more than one group: none
+const GROUP_IDS_DEV_RAM_HYGIENE: &[RuleDecl] = &[
+    ("cb-2130", "Dev/Test DWARF Hygiene"),
+    ("cb-2131", "Dev/Test Codegen & Opt-Level Hygiene"),
+    ("cb-2132", "CI-vs-Dev Profile Parity"),
+    ("cb-2133", "Test Fixture Memory Hygiene"),
+];
+// 200 distinct ids across 26 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
 /// produces its checks. The ids are known before the group runs (PMAT-1296), so
@@ -843,6 +849,11 @@ fn compliance_check_groups<'a>(
             "spec-reviews",
             GROUP_IDS_SPEC_REVIEWS,
             Box::new(move || build_spec_review_checks(project_path, comply_config)),
+        ),
+        (
+            "dev-ram-hygiene",
+            GROUP_IDS_DEV_RAM_HYGIENE,
+            Box::new(move || build_dev_ram_hygiene_checks(project_path, comply_config)),
         ),
     ];
     groups
@@ -2028,6 +2039,7 @@ include!("check_spec_epic_tests.rs");
 include!("check_spec_reviews.rs");
 include!("check_builders_spec_reviews.rs");
 include!("check_spec_review_tests.rs");
+include!("check_builders_dev_ram_hygiene.rs");
 include!("check_select_groups_tests.rs");
 
 #[cfg_attr(coverage_nightly, coverage(off))]

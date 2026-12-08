@@ -140,10 +140,14 @@ mod security_coverage_tests {
 
     #[test]
     fn test_validate_large_file() {
+        const TEST_LIMIT: usize = 64 * 1024;
+        assert_eq!(WasmSecurityValidator::MAX_SAFE_FILE_SIZE, 100 * 1024 * 1024);
         let validator = WasmSecurityValidator::new();
         let mut large_wasm = vec![0, b'a', b's', b'm', 1, 0, 0, 0];
-        large_wasm.resize(101 * 1024 * 1024, 0);
-        let result = validator.validate(&large_wasm).unwrap();
+        large_wasm.resize(TEST_LIMIT + 1, 0);
+        let result = validator
+            .validate_with_max_size(&large_wasm, TEST_LIMIT)
+            .unwrap();
         assert!(!result.passed);
         assert!(result.issues.iter().any(|i| {
             i.severity == Severity::High && i.category == SecurityCategory::ResourceExhaustion
