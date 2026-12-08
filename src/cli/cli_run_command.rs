@@ -91,10 +91,21 @@ fn apply_ux_settings(cli: &commands::Cli) {
 /// Parse CLI with command suggestions on failure
 #[cfg_attr(coverage_nightly, coverage(off))]
 fn parse_with_suggestions() -> Result<Cli, String> {
+    parse_with_suggestions_from(std::env::args_os())
+}
+
+/// [`parse_with_suggestions`] over an explicit argv, so the `--help` /
+/// `--version` exits (and their SIGPIPE reset) can be driven from a test.
+#[cfg_attr(coverage_nightly, coverage(off))]
+fn parse_with_suggestions_from<I, T>(args: I) -> Result<Cli, String>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
     use clap::Parser;
 
     // Try to parse normally first
-    match Cli::try_parse() {
+    match Cli::try_parse_from(args) {
         Ok(cli) => Ok(cli),
         Err(clap_error) => {
             // Handle special cases where clap handles --version and --help
@@ -148,6 +159,36 @@ pub fn reset_sigpipe_default() {
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
+}
+
+/// GH-285: no subcommand, stdin is not a terminal, and no `MCP_VERSION`.
+///
+/// Prints the help on stdout, a one-line reason on stderr, and exits 2
+/// (misuse), matching the convention for "no command supplied" on a terminal.
+/// Outside MCP mode SIGPIPE is reset first, so `pmat < /dev/null | head` ends
+/// on SIGPIPE like any other short-lived Unix filter.
+///
+/// Lives in the library (not `src/bin/pmat.rs`) so the reset is testable.
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub fn print_help_and_exit_for_piped_stdin(is_mcp_server: bool) -> ! {
+    #[cfg(unix)]
+    if !is_mcp_server {
+        reset_sigpipe_default();
+    }
+    #[cfg(not(unix))]
+    let _ = is_mcp_server;
+    let mut cmd = <commands::Cli as clap::CommandFactory>::command();
+    let _ = cmd.print_help();
+    // Names only the route that has been run end-to-end. This used
+    // to also offer `pmat agent mcp-server`, which is compiled out
+    // unless `--features agent-daemon` is set (it is not in
+    // `default`), so on every published binary it exits 1 — and,
+    // until `write_fatal_error` existed, did so in total silence.
+    eprintln!(
+        "\nerror: no subcommand given and stdin is not a terminal. \
+         Set MCP_VERSION=1 to start the MCP server (`MCP_VERSION=1 pmat`)."
+    );
+    std::process::exit(crate::cli_exit::ExitCode::MisuseError as i32);
 }
 
 /// Decide whether default POSIX SIGPIPE handling should be restored for a
@@ -208,59 +249,173 @@ mod sigpipe_policy_tests {
         });
     }
 
-    /// Child helper invoked by `test_sigpipe_default_child_exits_cleanly_on_closed_pipe`.
-    /// Calls `reset_sigpipe_default()` directly and writes to stdout so the parent can
-    /// verify real `SIGPIPE` termination without Rust `println!` panicking.
+    /// Env var that turns `sigpipe_child_entry_helper` on in a child process,
+    /// and selects which entry point it drives.
     #[cfg(unix)]
-    #[test]
-    fn sigpipe_child_writer_helper() {
-        if std::env::var_os("PMAT_SIGPIPE_TEST_CHILD").is_none() {
-            return;
-        }
-        super::reset_sigpipe_default();
-        for _ in 0..100_000 {
-            println!("pmat-sigpipe-probe-line");
+    const CHILD_ENV: &str = "PMAT_SIGPIPE_TEST_CHILD";
+
+    /// Replace fd 1 with the write end of a pipe whose read end is already
+    /// closed, so the next write to stdout gets `EPIPE` (or `SIGPIPE`). This is
+    /// deterministic: no reader exists at any point, so no write can succeed.
+    #[cfg(unix)]
+    fn redirect_stdout_to_broken_pipe() {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        let mut fds: [libc::c_int; 2] = [0; 2];
+        // SAFETY: `pipe` fills `fds` with two fds this function owns; closing
+        // the read end and `dup2`-ing the write end onto fd 1 touches no
+        // memory and no fd owned by other code.
+        unsafe {
+            assert_eq!(libc::pipe(fds.as_mut_ptr()), 0, "pipe() failed");
+            libc::close(fds[0]);
+            assert!(
+                libc::dup2(fds[1], libc::STDOUT_FILENO) >= 0,
+                "dup2() failed"
+            );
+            libc::close(fds[1]);
         }
     }
 
+    /// Child entry point. Does nothing unless [`CHILD_ENV`] is set, so in the
+    /// normal suite it passes trivially. In a child it points stdout at a
+    /// broken pipe and drives one real entry point:
+    ///
+    /// - `direct_reset`: `reset_sigpipe_default()` then `println!`
+    /// - `no_reset`: `println!` only (control: proves the pipe is broken)
+    /// - `display_help` / `display_version`: `parse_with_suggestions_from`
+    ///   with `--help` / `--version`, the clap `DisplayHelp` / `DisplayVersion`
+    ///   branches
+    /// - `help_and_exit` / `help_and_exit_mcp`: the GH-285 `HelpAndExit` path
+    ///   with `is_mcp_server` false / true
     #[cfg(unix)]
     #[test]
-    fn test_sigpipe_default_child_exits_cleanly_on_closed_pipe() {
-        use std::io::Read;
-        use std::os::unix::process::ExitStatusExt;
-        use std::process::{Command, Stdio};
+    fn sigpipe_child_entry_helper() {
+        let Ok(mode) = std::env::var(CHILD_ENV) else {
+            return;
+        };
+        redirect_stdout_to_broken_pipe();
+        commands::on_big_stack(move || match mode.as_str() {
+            "direct_reset" => {
+                super::reset_sigpipe_default();
+                println!("pmat-sigpipe-probe-line");
+            }
+            "no_reset" => println!("pmat-sigpipe-probe-line"),
+            "display_help" => {
+                let _ = super::parse_with_suggestions_from(["pmat", "--help"]);
+            }
+            "display_version" => {
+                let _ = super::parse_with_suggestions_from(["pmat", "--version"]);
+            }
+            "help_and_exit" => super::print_help_and_exit_for_piped_stdin(false),
+            "help_and_exit_mcp" => super::print_help_and_exit_for_piped_stdin(true),
+            other => panic!("unknown {CHILD_ENV} mode {other:?}"),
+        });
+    }
 
+    /// Re-run this test binary with only `sigpipe_child_entry_helper` selected.
+    ///
+    /// The test path comes from `module_path!()` (minus the crate name), so it
+    /// cannot drift from where this module really lives. A child that matched
+    /// zero tests would exit 0 with no signal, which fails every assertion
+    /// below, so a wrong path cannot pass vacuously.
+    #[cfg(unix)]
+    fn run_sigpipe_child(mode: &str) -> std::process::Output {
+        use std::process::{Command, Stdio};
+        let module = module_path!()
+            .split_once("::")
+            .map_or(module_path!(), |(_, rest)| rest);
+        let test_name = format!("{module}::sigpipe_child_entry_helper");
         let exe = std::env::current_exe().expect("current test binary");
-        let mut writer = Command::new(exe)
+        Command::new(exe)
             .args([
                 "--exact",
-                "cli::sigpipe_policy_tests::sigpipe_child_writer_helper",
+                test_name.as_str(),
                 "--nocapture",
+                "--test-threads=1",
             ])
-            .env("PMAT_SIGPIPE_TEST_CHILD", "1")
-            .stdout(Stdio::piped())
+            .env(CHILD_ENV, mode)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
             .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn sigpipe child");
+            .output()
+            .expect("spawn sigpipe child")
+    }
 
-        // Read a single byte then drop stdout pipe to trigger SIGPIPE on writer
-        {
-            let mut out = writer.stdout.take().expect("stdout pipe");
-            let mut buf = [0u8; 1];
-            let _ = out.read(&mut buf);
-        }
-
-        let output = writer.wait_with_output().expect("wait writer");
+    /// The child for `mode` must die of `SIGPIPE`, not panic in `print!`.
+    #[cfg(unix)]
+    fn assert_child_killed_by_sigpipe(mode: &str) {
+        use std::os::unix::process::ExitStatusExt;
+        let output = run_sigpipe_child(mode);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             !stderr.contains("panicked"),
-            "SIGPIPE after reset_sigpipe_default() must not panic: {stderr}"
+            "{mode}: a write after the SIGPIPE reset must not panic: {stderr}"
         );
         assert_eq!(
             output.status.signal(),
             Some(libc::SIGPIPE),
-            "expected child to terminate via SIGPIPE (13), got {:?}, stderr: {stderr}",
+            "{mode}: expected termination by SIGPIPE (13), got {:?}; stderr: {stderr}",
             output.status
+        );
+    }
+
+    /// Control: with SIGPIPE still ignored, the broken pipe makes `println!`
+    /// panic. Proves the harness really produces `EPIPE`, so the SIGPIPE
+    /// assertions below measure the reset and not the harness.
+    #[cfg(unix)]
+    #[test]
+    fn test_broken_pipe_without_reset_panics_control() {
+        use std::os::unix::process::ExitStatusExt;
+        let output = run_sigpipe_child("no_reset");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.signal(), None, "stderr: {stderr}");
+        assert!(!output.status.success(), "stderr: {stderr}");
+        assert!(
+            stderr.contains("failed printing to stdout"),
+            "expected the EPIPE panic from println!, stderr: {stderr}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_reset_sigpipe_default_ends_writer_on_sigpipe() {
+        assert_child_killed_by_sigpipe("direct_reset");
+    }
+
+    /// `pmat --help | head -1`: the clap `DisplayHelp` branch resets SIGPIPE.
+    #[cfg(unix)]
+    #[test]
+    fn test_display_help_resets_sigpipe() {
+        assert_child_killed_by_sigpipe("display_help");
+    }
+
+    /// `pmat --version | head -1`: the clap `DisplayVersion` branch resets SIGPIPE.
+    #[cfg(unix)]
+    #[test]
+    fn test_display_version_resets_sigpipe() {
+        assert_child_killed_by_sigpipe("display_version");
+    }
+
+    /// `pmat < /dev/null | head -1`: the GH-285 `HelpAndExit` path resets SIGPIPE.
+    #[cfg(unix)]
+    #[test]
+    fn test_help_and_exit_resets_sigpipe() {
+        assert_child_killed_by_sigpipe("help_and_exit");
+    }
+
+    /// In MCP mode the `HelpAndExit` path keeps `SIG_IGN`: the failed help
+    /// write is ignored and the process exits 2 (misuse), not by signal.
+    #[cfg(unix)]
+    #[test]
+    fn test_help_and_exit_in_mcp_mode_keeps_sigpipe_ignored() {
+        use std::os::unix::process::ExitStatusExt;
+        let output = run_sigpipe_child("help_and_exit_mcp");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.signal(), None, "stderr: {stderr}");
+        assert_eq!(output.status.code(), Some(2), "stderr: {stderr}");
+        assert!(
+            stderr.contains("no subcommand given"),
+            "the misuse reason must still reach stderr: {stderr}"
         );
     }
 }

@@ -200,8 +200,15 @@ pub(crate) fn query_documents(
     Ok(results)
 }
 
-/// Check if a file has already been indexed (or recorded as empty/unextractable)
-/// with the given checksum.
+/// Check if a file has already been indexed (or recorded as an empty
+/// document) with the given checksum.
+///
+/// The `doc_files` fallback is sound only because `build.rs` writes a
+/// `doc_files` row after a SUCCESSFUL extraction (chunks inserted, or zero
+/// chunks for an empty document) and never after an extraction or insert
+/// failure; `remove_file_documents` drops the row before each attempt. So a
+/// matching `doc_files` row with no `documents` rows means "empty", never
+/// "failed".
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn file_is_current(conn: &Connection, file_path: &str, checksum: &str) -> bool {
     let in_docs = conn

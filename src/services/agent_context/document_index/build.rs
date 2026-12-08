@@ -163,6 +163,14 @@ fn record_doc_stat(
 }
 
 /// Remove old chunks, extract text, insert into SQLite, and record file stats.
+///
+/// A `doc_files` row is written ONLY after a successful extraction: either the
+/// chunks were inserted, or the extractor returned zero chunks (an empty
+/// document). An extraction or insert failure leaves no row, because
+/// `remove_file_documents` dropped the old one, so the stat fast path and
+/// `file_is_current` both miss and the file is retried (and its error reported)
+/// on every build until it indexes. A failure may be transient (I/O error,
+/// lock, partial write); recording it would drop the document for good.
 fn extract_and_insert_document(
     conn: &Connection,
     path: &Path,
@@ -176,9 +184,7 @@ fn extract_and_insert_document(
     let chunks = match extract_document(path, relative_path, checksum) {
         Ok(chunks) => chunks,
         Err(e) => {
-            // Record stat even on extraction failure so unextractable/binary docs
-            // hit the fast path until the file is modified.
-            record_doc_stat(conn, relative_path, stat, checksum);
+            // No `doc_files` row: the file is retried on the next build.
             result
                 .errors
                 .push(format!("{relative_path}: extraction failed: {e}"));
@@ -381,11 +387,45 @@ mod tests {
         assert!(r3.files_skipped >= 3);
     }
 
+    /// Relative paths of the documents `setup_test_project` writes.
+    const FIXTURE_DOCS: [&str; 4] = ["README.md", "notes.txt", "diagram.svg", "docs/design.md"];
+
+    /// Pin the stored `run_counter` so the SECOND build after this call uses a
+    /// verify slice that none of `paths` hashes into. `next_doc_run_counter`
+    /// returns stored+1, so build 1 runs at `s + 1` and build 2 at `s + 2`.
+    fn pin_second_build_off_verify_slices(conn: &Connection, paths: &[&str]) {
+        let slices: HashSet<u64> = paths
+            .iter()
+            .map(|p| doc_path_slice_hash(p) % DOC_VERIFY_SLICE_DIVISOR)
+            .collect();
+        let stored = (0..DOC_VERIFY_SLICE_DIVISOR)
+            .find(|s| !slices.contains(&((s + 2) % DOC_VERIFY_SLICE_DIVISOR)))
+            .expect("fewer paths than slices, so a free slice exists");
+        conn.execute(
+            "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
+            rusqlite::params![stored.to_string()],
+        )
+        .unwrap();
+        let second = (stored + 2) % DOC_VERIFY_SLICE_DIVISOR;
+        for p in paths {
+            assert!(!in_doc_verify_slice(p, stored + 2), "{p} in slice {second}");
+        }
+    }
+
     #[test]
     fn test_mtime_size_fast_path_skips_hashing_unchanged_files() {
         let (dir, conn) = setup_test_project();
+        // Without this, a fixture whose FNV hash lands in build 2's verify
+        // slice would be re-hashed and `files_hashed == 0` would depend on the
+        // file names rather than on the fast path.
+        pin_second_build_off_verify_slices(&conn, &FIXTURE_DOCS);
 
         let r1 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(
+            r1.files_scanned,
+            FIXTURE_DOCS.len(),
+            "FIXTURE_DOCS must list every document the fixture writes"
+        );
         assert!(r1.files_indexed >= 4);
         assert_eq!(r1.files_hashed, r1.files_scanned);
         let count_after_first = document_count(&conn);
@@ -553,5 +593,58 @@ mod tests {
             "empty document must be skipped on subsequent builds without re-hashing"
         );
         assert_eq!(r2.files_skipped, 1);
+    }
+
+    /// An extraction failure must not be cached: no `doc_files` row, the file
+    /// is re-hashed and retried (and its error reported) on every build, and it
+    /// is indexed as soon as extraction succeeds, even with the same contents
+    /// it had before the failure.
+    #[test]
+    fn test_extraction_failure_is_retried_not_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        create_documents_schema(&conn).unwrap();
+        let doc_path = dir.path().join("guide.md");
+        let good = "# Guide\n\nRetry marker body.\n";
+        // Invalid UTF-8: `extract_markdown`'s `read_to_string` fails.
+        let bad: &[u8] = b"# Guide\n\n\xff\xfe\xfd not utf-8 at all\n";
+
+        std::fs::write(&doc_path, good).unwrap();
+        let r0 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(r0.files_indexed, 1);
+        assert!(load_doc_file_stats(&conn).contains_key("guide.md"));
+
+        // The file goes bad: the error is reported and its row is dropped.
+        std::fs::write(&doc_path, bad).unwrap();
+        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(
+            r1.errors.len(),
+            1,
+            "extraction error reported: {:?}",
+            r1.errors
+        );
+        assert_eq!(r1.files_indexed, 0);
+        assert!(
+            !load_doc_file_stats(&conn).contains_key("guide.md"),
+            "a failed extraction must not record a doc_files row"
+        );
+        let bad_checksum = compute_document_checksum(&doc_path).unwrap();
+        assert!(
+            !file_is_current(&conn, "guide.md", &bad_checksum),
+            "a failed extraction must not make the file look current"
+        );
+
+        // Unchanged bad file: retried (re-hashed), error reported again.
+        let r2 = build_document_index(&conn, dir.path()).unwrap();
+        assert_eq!(r2.files_hashed, 1, "failed file must be re-hashed");
+        assert_eq!(r2.files_skipped, 0, "failed file must not be skipped");
+        assert_eq!(r2.errors.len(), 1, "error must be reported on every build");
+
+        // Extraction succeeds again with the original contents: indexed.
+        std::fs::write(&doc_path, good).unwrap();
+        let r3 = build_document_index(&conn, dir.path()).unwrap();
+        assert!(r3.errors.is_empty(), "{:?}", r3.errors);
+        assert_eq!(r3.files_indexed, 1, "recovered file must be re-indexed");
+        assert!(document_count(&conn) >= 1);
     }
 }

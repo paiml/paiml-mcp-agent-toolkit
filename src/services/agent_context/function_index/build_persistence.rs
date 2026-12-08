@@ -141,8 +141,8 @@ impl AgentContextIndex {
         Ok(())
     }
 
-    /// Load index from directory.
     /// Try loading `context.db` over a single read-only connection.
+    ///
     /// Deletes `context.db` ONLY when SQLite cleanly queries `sqlite_master`
     /// and confirms required tables are missing; preserves the file on any
     /// open-time or lazy-query error (lock, hot journal, missing `-shm`, I/O).

@@ -487,4 +487,90 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].function_name, "fresh_new_fn");
     }
+
+    /// Removing the old file's `-wal`/`-shm` after the rename must not break a
+    /// connection that is still reading the OLD WAL-mode file, and closing the
+    /// old connections afterwards must not touch the new file's directory
+    /// entries or contents.
+    #[test]
+    fn test_save_to_sqlite_keeps_open_old_reader_working() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("context.db");
+        let sidecar = |suffix: &str| {
+            let mut p = db_path.as_os_str().to_os_string();
+            p.push(suffix);
+            std::path::PathBuf::from(p)
+        };
+
+        // Old WAL-mode DB with committed frames still in its -wal: the writer
+        // stays open, so nothing checkpoints or deletes the sidecars.
+        let old_writer = open_db(&db_path).unwrap();
+        create_schema(&old_writer).unwrap();
+        insert_functions(
+            &old_writer,
+            &[make_test_entry(
+                "old_snapshot_fn",
+                "fn old_snapshot_fn() {}",
+                "src/old.rs",
+            )],
+        )
+        .unwrap();
+        assert!(sidecar("-wal").exists(), "precondition: old DB has a -wal");
+
+        // A reader that has already read the old file (sidecars open/mapped).
+        let old_reader = open_db_readonly(&db_path).unwrap();
+        let before = load_functions_lightweight(&old_reader).unwrap();
+        assert_eq!(before.len(), 1);
+        assert_eq!(before[0].function_name, "old_snapshot_fn");
+
+        let manifest = IndexManifest {
+            version: "2.0.0".to_string(),
+            built_at: "2026-12-08T00:00:00Z".to_string(),
+            project_root: dir.path().to_string_lossy().to_string(),
+            function_count: 1,
+            file_count: 1,
+            languages: vec!["Rust".to_string()],
+            avg_tdg_score: 0.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+        };
+        save_to_sqlite(
+            &db_path,
+            &[make_test_entry(
+                "new_snapshot_fn",
+                "fn new_snapshot_fn() {}",
+                "src/new.rs",
+            )],
+            &HashMap::new(),
+            &[GraphMetrics::default()],
+            &manifest,
+            &HashSet::new(),
+        )
+        .unwrap();
+        assert!(!sidecar("-wal").exists(), "old -wal removed at the path");
+        assert!(!sidecar("-shm").exists(), "old -shm removed at the path");
+
+        // The open old reader keeps answering from its old snapshot.
+        let after = load_functions_lightweight(&old_reader).unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].function_name, "old_snapshot_fn");
+
+        // Closing the old connections must leave the new file intact.
+        drop(old_reader);
+        drop(old_writer);
+        assert!(
+            !sidecar("-wal").exists(),
+            "closing old connections made a -wal"
+        );
+        let fresh = open_db_readonly(&db_path).unwrap();
+        let integrity: String = fresh
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(integrity, "ok");
+        let loaded = load_functions_lightweight(&fresh).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].function_name, "new_snapshot_fn");
+    }
 }

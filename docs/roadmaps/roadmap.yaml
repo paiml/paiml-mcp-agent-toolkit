@@ -8708,7 +8708,7 @@ roadmap:
   - Short-circuit build_incremental on unchanged repos while preserving graph_metrics
   - Use read-only SQLite connections and single-connection batch source/context backfill
   - Finalize scratch DBs with DELETE journal mode before atomic rename
-  - Restore Unix SIGPIPE default in CLI mode
+  - Restore Unix SIGPIPE default only for `pmat query`, `--help`, `--version` and no-subcommand help output; MCP/server modes keep SIGPIPE ignored
   phases: []
   subtasks: []
   estimated_effort: null

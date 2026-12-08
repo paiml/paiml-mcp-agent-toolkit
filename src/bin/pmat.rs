@@ -230,25 +230,10 @@ mod full {
                 cli::run(server).await
             }
             ExecutionMode::HelpAndExit => {
-                #[cfg(unix)]
-                if !cli.is_mcp_server {
-                    cli::reset_sigpipe_default();
-                }
-                // GH-285: No subcommand + piped stdin + no MCP_VERSION. Print help on
-                // stderr and exit with code 2 (misuse), matching the convention for
-                // "no command supplied" on a terminal.
-                let mut cmd = <pmat::cli::Cli as clap::CommandFactory>::command();
-                let _ = cmd.print_help();
-                // Names only the route that has been run end-to-end. This used
-                // to also offer `pmat agent mcp-server`, which is compiled out
-                // unless `--features agent-daemon` is set (it is not in
-                // `default`), so on every published binary it exits 1 — and,
-                // until `write_fatal_error` existed, did so in total silence.
-                eprintln!(
-                    "\nerror: no subcommand given and stdin is not a terminal. \
-                 Set MCP_VERSION=1 to start the MCP server (`MCP_VERSION=1 pmat`)."
-                );
-                process::exit(ExitCode::MisuseError as i32);
+                // GH-285: No subcommand + piped stdin + no MCP_VERSION. Help on
+                // stdout, reason on stderr, exit 2 (misuse); SIGPIPE is reset
+                // outside MCP mode. Tested in `cli::sigpipe_policy_tests`.
+                cli::print_help_and_exit_for_piped_stdin(cli.is_mcp_server)
             }
         }
     }

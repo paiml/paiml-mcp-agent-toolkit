@@ -63,12 +63,25 @@ pub(crate) fn save_to_sqlite(
     std::fs::rename(&tmp_path, db_path)
         .map_err(|e| format!("Failed to rename temp DB into place: {e}"))?;
 
-    // Remove any stale -wal/-shm sidecars belonging to the previous DB file.
-    // Because the newly renamed DB is in DELETE mode, a leftover -wal from an
-    // older or crashed WAL-mode writer would otherwise be replayed onto the
-    // new DB by the next reader, causing SQLite corruption. Concurrent
-    // read-only readers that already opened the old inode keep their open
-    // file descriptors on POSIX.
+    // Remove the -wal/-shm at `db_path`. They belong to the PREVIOUS file
+    // (the new one is in DELETE mode and has none), and SQLite opens a DB in
+    // WAL mode whenever a `-wal` exists beside it, so leaving one would make the
+    // next opener replay the old file's frames onto the new file: corruption.
+    //
+    // What this does to a connection still open on the OLD file:
+    // - Once it has read, it holds the old `-wal` open and the old `-shm`
+    //   mapped. Unlinking a path does not close those (POSIX), so it keeps
+    //   reading its old snapshot until it closes; it never re-resolves the
+    //   sidecar paths. On close SQLite sees the DB file was renamed and skips
+    //   deleting sidecars by path, so it cannot remove anything the new DB owns.
+    //   `test_save_to_sqlite_keeps_open_old_reader_working` checks this.
+    // - Residual race: a connection that opened the old file but has not read
+    //   yet resolves the sidecar paths on its first read and finds them gone.
+    //   The readers here run that first read right after opening
+    //   (`check_schema_valid`), so the window is open-to-first-read, and an
+    //   error there makes `try_load_sqlite_candidate` keep the DB and fall
+    //   back rather than delete it. Keeping the sidecars instead would corrupt
+    //   every later reader of the new file, which is the worse failure.
     remove_sqlite_sidecars(db_path);
 
     eprintln!(

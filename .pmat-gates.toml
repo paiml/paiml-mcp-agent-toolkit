@@ -123,6 +123,11 @@ exclude = [
 # 2026-12-05, LOWERED 1676 -> 1666 (pmat-cop, banking the beaten baseline after
 # the ruchy removal in this PR). CI measured 1666 on the branch head, so the
 # baseline now carries no slack: any new below-A definition fails the gate.
+#
+# 2026-12-07, LOWERED 1666 -> 1665 (GH-2157, PR #2159). The branch removed one
+# below-A definition; the `tdg-ratchet` CI job measured 1665 on the branch head
+# ("CB-200 ratchet measured" passing at 1665), so the baseline banks it with no
+# slack.
 baseline = 1665
 
 [entropy]

@@ -84,10 +84,14 @@ fn run_document_query(
     // Legacy `context.db` files created before this split may still contain
     // orphaned `documents` / `documents_fts` tables. We deliberately do NOT
     // mutate `context.db` here (doing so would advance `context.db`'s mtime
-    // past `manifest.json`); instead, `sqlite_backend::create_schema` omits
-    // document tables so the next `save_to_sqlite` cleanly replaces `context.db`
-    // without legacy document tables, while `.pmat/documents.db` owns all
-    // document rows going forward.
+    // past `manifest.json`). Those tables stay in `context.db` until its next
+    // full rewrite by `save_to_sqlite` (whose `create_schema` omits them), and
+    // that happens only when a code-index build saves (files changed above the
+    // save threshold, or a rebuild). On an unchanged repo they can remain
+    // indefinitely. That is dead weight on disk only: nothing reads document
+    // tables from `context.db` any more; `.pmat/documents.db` owns every
+    // document row. `test_legacy_context_db_documents_upgrade_to_documents_db`
+    // pins both halves.
     let db_path = project_path.join(".pmat").join("documents.db");
     if !db_path.exists() {
         // Need to create DB with schema first. The directory carries its own
@@ -258,10 +262,22 @@ mod modes_docs_upgrade_tests {
         .unwrap();
         drop(conn);
 
+        // Pin context.db's mtime to a fixed past value so an unwanted write
+        // during the query is detected regardless of filesystem timestamp
+        // granularity, without sleeping.
+        let pinned_mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&legacy_context_db)
+            .unwrap()
+            .set_modified(pinned_mtime)
+            .unwrap();
+        let context_bytes_before = std::fs::read(&legacy_context_db).unwrap();
         let context_mtime_before = std::fs::metadata(&legacy_context_db)
             .unwrap()
             .modified()
             .unwrap();
+        assert_eq!(context_mtime_before, pinned_mtime);
 
         // Run document query: must create `.pmat/documents.db`, return non-duplicated
         // results, and NOT mutate `context.db` (preserving its mtime).
@@ -284,6 +300,26 @@ mod modes_docs_upgrade_tests {
             context_mtime_before, context_mtime_after,
             "document query must not advance context.db mtime"
         );
+        assert_eq!(
+            std::fs::read(&legacy_context_db).unwrap(),
+            context_bytes_before,
+            "document query must not write context.db"
+        );
+
+        // Until the next code-index save the legacy tables stay in context.db:
+        // the byte-equality check above proves the query path left the file
+        // (and so its `documents` / `documents_fts` tables) exactly as created.
+        // They are not read: the single result came from documents.db.
+        let docs_conn = rusqlite::Connection::open(pmat_dir.join("documents.db")).unwrap();
+        let docs_rows: i64 = docs_conn
+            .query_row(
+                "SELECT COUNT(*) FROM documents WHERE file_path = 'GUIDE.md'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(docs_rows >= 1, "documents.db owns the GUIDE.md rows");
+        drop(docs_conn);
 
         // Next code-index save cleanly replaces context.db without legacy document tables
         let manifest = IndexManifest {
