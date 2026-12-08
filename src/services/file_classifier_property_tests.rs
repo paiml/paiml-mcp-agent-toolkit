@@ -336,24 +336,22 @@ mod tests {
             let path = PathBuf::from("src/large_test_file.rs");
 
             let classifier = FileClassifier::default();
-            let mut content = String::new();
-
-            // Generate content with newlines to avoid LineTooLong
-            // Each line is 99 chars + newline = 100 bytes
-            let num_lines = size / 100;
-            for _i in 0..num_lines {
-                content.push_str(&"a".repeat(99));
-                content.push('\n');
-            }
-            // Pad to exact size to ensure we're above threshold
-            let remaining = size - content.len();
-            if remaining > 0 {
-                // Add remaining as short lines to avoid LineTooLong
-                for _ in 0..remaining {
-                    content.push('b');
+            // Share one immutable 1 MiB multi-line source buffer across proptest cases
+            // instead of allocating ~780 KiB per iteration.
+            static LARGE_VALID_SOURCE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+            let buf = LARGE_VALID_SOURCE.get_or_init(|| {
+                let mut content = Vec::with_capacity(DEFAULT_MAX_FILE_SIZE);
+                let line = [b'a'; 99];
+                while content.len() + 100 <= DEFAULT_MAX_FILE_SIZE {
+                    content.extend_from_slice(&line);
+                    content.push(b'\n');
                 }
-            }
-            let content_bytes = content.as_bytes();
+                while content.len() < DEFAULT_MAX_FILE_SIZE {
+                    content.push(b'b');
+                }
+                content
+            });
+            let content_bytes = &buf[..size];
 
             // Verify content is actually above threshold
             prop_assert!(content_bytes.len() > LARGE_FILE_THRESHOLD,
@@ -401,7 +399,11 @@ mod tests {
             _has_null in any::<bool>(),
             _has_long_line in any::<bool>(),
         ) {
-            let classifier = FileClassifier::default();
+            prop_assert_eq!(FileClassifier::default().max_file_size, DEFAULT_MAX_FILE_SIZE);
+            let classifier = FileClassifier {
+                max_file_size: 4096,
+                ..FileClassifier::default()
+            };
 
             // Empty file has highest priority
             let empty_decision = classifier.should_parse(&PathBuf::from("test.js"), b"");
@@ -409,7 +411,7 @@ mod tests {
 
             // File too large has second priority
             if size_factor > 2.0 {
-                let large_content = vec![b'a'; (DEFAULT_MAX_FILE_SIZE as f64 * size_factor) as usize];
+                let large_content = vec![b'a'; (classifier.max_file_size as f64 * size_factor) as usize];
                 let large_decision = classifier.should_parse(&PathBuf::from("test.js"), &large_content);
                 prop_assert_eq!(large_decision, ParseDecision::Skip(SkipReason::FileTooLarge));
             }

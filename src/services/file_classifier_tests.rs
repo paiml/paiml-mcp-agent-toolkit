@@ -6,6 +6,11 @@
 mod tests {
     use super::*;
 
+    fn shared_large_a_bytes() -> &'static [u8] {
+        static BUF: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        BUF.get_or_init(|| vec![b'a'; DEFAULT_MAX_FILE_SIZE + 1])
+    }
+
     #[test]
     fn test_large_file_detection() {
         let classifier = FileClassifier::default();
@@ -65,11 +70,11 @@ mod tests {
     #[test]
     fn test_very_large_files_still_skipped() {
         let classifier = FileClassifier::default();
-        let very_large_content = vec![b'a'; 2_000_000]; // 2MB
+        let very_large_content = shared_large_a_bytes();
 
         // Even with include_large_files, files over max_file_size should be skipped
         let decision =
-            classifier.should_parse_with_options(Path::new("huge.js"), &very_large_content, true);
+            classifier.should_parse_with_options(Path::new("huge.js"), very_large_content, true);
         assert_eq!(decision, ParseDecision::Skip(SkipReason::FileTooLarge));
     }
 
@@ -85,10 +90,10 @@ mod tests {
 
         // Build artifact should skip even if large
         // But LargeFile check happens first in our implementation
-        let build_content = vec![b'a'; 600_000];
+        let build_content = &shared_large_a_bytes()[..600_000];
         let decision = classifier.should_parse_with_options(
             Path::new("target/debug/deps/lib.rlib"),
-            &build_content,
+            build_content,
             false,
         );
         assert_eq!(decision, ParseDecision::Skip(SkipReason::LargeFile));
@@ -181,10 +186,10 @@ mod tests {
     #[test]
     fn test_performance_on_large_files() {
         let classifier = FileClassifier::default();
-        let large_minified = vec![b'a'; 1_000_000]; // 1MB of minified code
+        let large_minified = &shared_large_a_bytes()[..1_000_000]; // 1MB of minified code
 
         let start = Instant::now();
-        let decision = classifier.should_parse(Path::new("large.min.js"), &large_minified);
+        let decision = classifier.should_parse(Path::new("large.min.js"), large_minified);
         let elapsed = start.elapsed();
 
         assert!(matches!(decision, ParseDecision::Skip(_)));
@@ -348,4 +353,3 @@ mod tests {
         assert_eq!(report.skip_reasons.get("VendorDirectory"), Some(&1));
     }
 }
-

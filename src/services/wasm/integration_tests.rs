@@ -203,10 +203,14 @@ mod tests {
         let result = validator.validate(tiny_wasm).unwrap();
         assert!(!result.passed);
 
-        // Test large file
+        // Test large file (default cap is 100 MiB; test boundary with a 64 KiB cap)
+        const TEST_LIMIT: usize = 64 * 1024;
+        assert_eq!(WasmSecurityValidator::MAX_SAFE_FILE_SIZE, 100 * 1024 * 1024);
         let mut large_wasm = vec![0, b'a', b's', b'm', 1, 0, 0, 0];
-        large_wasm.resize(101 * 1024 * 1024, 0);
-        let result = validator.validate(&large_wasm).unwrap();
+        large_wasm.resize(TEST_LIMIT + 1, 0);
+        let result = validator
+            .validate_with_max_size(&large_wasm, TEST_LIMIT)
+            .unwrap();
         assert!(!result.passed);
         assert!(result.issues.iter().any(|i| {
             i.severity == Severity::High && i.category == SecurityCategory::ResourceExhaustion
