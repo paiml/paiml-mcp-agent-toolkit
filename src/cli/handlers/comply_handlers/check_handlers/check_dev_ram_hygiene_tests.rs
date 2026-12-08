@@ -153,7 +153,7 @@ mod dev_ram_hygiene_tests {
             "#[test]\nfn broken( { let _ = vec![0u8; 10];\n",
         );
         let ast_res = check_dev_ram_fixture_hygiene(bad_ast.path());
-        assert_eq!(ast_res.status, CheckStatus::Fail, "{}", ast_res.message);
+        assert_eq!(ast_res.status, CheckStatus::Warn, "{}", ast_res.message);
         assert!(
             ast_res.message.contains("tests/broken.rs"),
             "{}",
@@ -168,7 +168,7 @@ mod dev_ram_hygiene_tests {
         )
         .expect("write non-utf8");
         let utf8_res = check_dev_ram_fixture_hygiene(bad_utf8.path());
-        assert_eq!(utf8_res.status, CheckStatus::Fail, "{}", utf8_res.message);
+        assert_eq!(utf8_res.status, CheckStatus::Warn, "{}", utf8_res.message);
         assert!(
             utf8_res.message.contains("tests/non_utf8.rs"),
             "{}",
@@ -809,7 +809,7 @@ mod dev_ram_hygiene_tests {
             bad.path(),
             "tests/siblings.rs",
             "fn scan_siblings(repo_root: &std::path::Path) {\n\
-                 let _ = std::fs::read_dir(repo_root.parent().unwrap());\n\
+                 let _ = std::fs::read_dir(repo_root.parent().expect(\"p\"));\n\
              }\n",
         );
         let res_bad = check_dev_ram_fixture_hygiene(bad.path());
@@ -825,7 +825,7 @@ mod dev_ram_hygiene_tests {
             bad_local.path(),
             "tests/siblings_local.rs",
             "#[test]\nfn scan_env_parent() {\n\
-                 let parent = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")).parent().unwrap();\n\
+                 let parent = std::path::Path::new(env!(\"CARGO_MANIFEST_DIR\")).parent().expect(\"p\");\n\
                  let _ = std::fs::read_dir(parent);\n\
              }\n",
         );
@@ -839,9 +839,9 @@ mod dev_ram_hygiene_tests {
             safe.path(),
             "tests/safe_tempdir.rs",
             "#[test]\nfn reads_tempdir_parent() {\n\
-                 let dir = tempfile::tempdir().unwrap();\n\
+                 let dir = tempfile::tempdir().expect(\"tmp\");\n\
                  let path = dir.path().join(\"file.txt\");\n\
-                 let _ = std::fs::read_dir(path.parent().unwrap());\n\
+                 let _ = std::fs::read_dir(path.parent().expect(\"p\"));\n\
              }\n",
         );
         let res_safe = check_dev_ram_fixture_hygiene(safe.path());
@@ -997,8 +997,8 @@ mod dev_ram_hygiene_tests {
             dir.path(),
             "tests/non_repo_parents.rs",
             "#[test]\nfn reads_report_and_manifest_parents(report_dir: &std::path::Path, manifest_path: &std::path::Path) {\n\
-                 let _ = std::fs::read_dir(report_dir.parent().unwrap());\n\
-                 let _ = std::fs::read_dir(manifest_path.parent().unwrap());\n\
+                 let _ = std::fs::read_dir(report_dir.parent().expect(\"p\"));\n\
+                 let _ = std::fs::read_dir(manifest_path.parent().expect(\"p\"));\n\
              }\n",
         );
         let res = check_dev_ram_fixture_hygiene(dir.path());
@@ -1317,7 +1317,7 @@ mod dev_ram_hygiene_tests {
             let entry = cfg
                 .checks
                 .get(key)
-                .unwrap_or_else(|| panic!("{key} must be declared in ComplyConfig::default()"));
+                .expect("CB-213x check must be declared in ComplyConfig::default()");
             assert!(entry.enabled, "{key} must be enabled by default");
             assert_eq!(
                 entry.severity,

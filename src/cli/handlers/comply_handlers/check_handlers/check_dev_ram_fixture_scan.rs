@@ -159,9 +159,22 @@ const FIXTURE_PREFILTER_TOKENS: &[&str] = &[
 ];
 
 fn has_array_repeat_hint(content: &str) -> bool {
-    content
-        .lines()
-        .any(|line| line.find('[').is_some_and(|i| line[i + 1..].contains(';')))
+    content.lines().any(|line| {
+        let mut rest = line;
+        while let Some(open) = rest.find('[') {
+            let after = &rest[open + 1..];
+            match after.find(']') {
+                Some(close) => {
+                    if after[..close].contains(';') {
+                        return true;
+                    }
+                    rest = &after[close + 1..];
+                }
+                None => return after.contains(';'),
+            }
+        }
+        false
+    })
 }
 
 fn passes_fixture_prefilter(content: &str) -> bool {
