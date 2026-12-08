@@ -4,43 +4,20 @@ use crate::services::agent_context::AgentContextIndex;
 use fs2::FileExt;
 use std::path::{Path, PathBuf};
 
-/// True when `d` looks like a top-level user home directory (e.g. `/home/<user>`,
-/// `/Users/<user>`) or filesystem root (`/`), where a dotfiles `.git` must never
-/// vouch for subdirectories like `~/src`.
-fn is_home_or_root_boundary(d: &Path) -> bool {
-    match d.parent() {
-        None => true,
-        Some(p) => p == Path::new("/home") || p == Path::new("/Users"),
-    }
-}
-
 /// True when `dir` is a git repository or sits inside one. The walk up stops
-/// below `home` (falling back to the raw `home` path if canonicalization fails,
-/// and stopping before `/home/<user>`, `/Users/<user>`, or `/` when `home` is
-/// absent), so a dotfiles repo in `$HOME` does not vouch for `~/src`.
+/// below `home`, so a dotfiles repo in `$HOME` does not vouch for `~/src`.
+/// With no `home` to stop at (unset or missing), only `dir` itself counts:
+/// a home can live anywhere (`/root`, `/var/lib/x`), so none is guessed.
 fn is_within_repo(dir: &Path, home: Option<&Path>) -> bool {
     if dir.join(".git").exists() {
         return true;
     }
-    let Ok(canonical) = dir.canonicalize() else {
+    let (Ok(canonical), Some(Ok(home))) = (dir.canonicalize(), home.map(Path::canonicalize)) else {
         return false;
     };
-    let home_canonical = home.and_then(|h| h.canonicalize().ok());
-    let home_raw = home;
     canonical
         .ancestors()
-        .take_while(|d| {
-            if home_canonical.as_deref() == Some(*d) || home_raw == Some(*d) {
-                return false;
-            }
-            // When `home` is absent or could not be canonicalized, never let a
-            // dotfiles `.git` at `/home/<user>`, `/Users/<user>`, or `/` vouch
-            // for child container directories.
-            if home_canonical.is_none() && is_home_or_root_boundary(d) {
-                return false;
-            }
-            true
-        })
+        .take_while(|d| *d != home)
         .any(|d| d.join(".git").exists())
 }
 
@@ -722,7 +699,9 @@ mod tests {
         std::fs::create_dir_all(tmp.path().join(".git")).expect("test step");
         std::fs::create_dir_all(tmp.path().join("vendor/a/.git")).expect("test step");
         std::fs::create_dir_all(tmp.path().join("vendor/b/.git")).expect("test step");
-        assert!(reject_multi_repo_container(&tmp.path().join("vendor"), None).is_ok());
+        let home = tempfile::TempDir::new().expect("test step");
+        let vendor = tmp.path().join("vendor");
+        assert!(reject_multi_repo_container(&vendor, Some(home.path())).is_ok());
     }
 
     #[test]
@@ -733,6 +712,26 @@ mod tests {
         std::fs::create_dir_all(home.path().join("src/b/.git")).expect("test step");
         let src = home.path().join("src");
         assert!(reject_multi_repo_container(&src, Some(home.path())).is_err());
+    }
+
+    /// With no usable `$HOME` the walk up has nowhere to stop, so a dotfiles
+    /// `.git` above the container must not vouch for it, wherever home lives.
+    #[test]
+    fn test_unknown_home_does_not_exempt_a_container() {
+        let home = tempfile::TempDir::new().expect("test step");
+        std::fs::create_dir_all(home.path().join(".git")).expect("test step");
+        std::fs::create_dir_all(home.path().join("src/a/.git")).expect("test step");
+        std::fs::create_dir_all(home.path().join("src/b/.git")).expect("test step");
+        let src = home.path().join("src");
+        let missing = home.path().join("no-such-home");
+        assert!(
+            reject_multi_repo_container(&src, None).is_err(),
+            "HOME unset"
+        );
+        assert!(
+            reject_multi_repo_container(&src, Some(&missing)).is_err(),
+            "HOME missing"
+        );
     }
 
     #[test]
@@ -778,23 +777,6 @@ mod tests {
         let _lock = acquire_index_build_lock(&tmp.path().join(".pmat/context.idx"))
             .expect("index build lock must be acquired");
         assert!(tmp.path().join(".pmat/.gitignore").exists());
-    }
-
-    #[test]
-    fn test_home_boundary_stops_when_home_unset_or_uncanonicalizable() {
-        assert!(is_home_or_root_boundary(Path::new("/")));
-        assert!(is_home_or_root_boundary(Path::new("/home/alice")));
-        assert!(is_home_or_root_boundary(Path::new("/Users/alice")));
-        assert!(!is_home_or_root_boundary(Path::new("/home/alice/src")));
-        assert!(!is_home_or_root_boundary(Path::new("/tmp/workspace")));
-
-        // Raw non-canonicalized home path still stops the walk if matched directly.
-        let tmp = tempfile::TempDir::new().expect("test step");
-        let canon = tmp.path().canonicalize().expect("test step");
-        std::fs::create_dir_all(canon.join(".git")).expect("test step");
-        std::fs::create_dir_all(canon.join("src/a/.git")).expect("test step");
-        std::fs::create_dir_all(canon.join("src/b/.git")).expect("test step");
-        assert!(reject_multi_repo_container(&canon.join("src"), Some(&canon)).is_err());
     }
 
     #[test]
