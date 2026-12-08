@@ -147,7 +147,7 @@ mod security_coverage_tests {
         large_wasm.resize(TEST_LIMIT + 1, 0);
         let result = validator
             .validate_with_max_size(&large_wasm, TEST_LIMIT)
-            .unwrap();
+            .expect("validate oversized wasm");
         assert!(!result.passed);
         assert!(result.issues.iter().any(|i| {
             i.severity == Severity::High && i.category == SecurityCategory::ResourceExhaustion
