@@ -45,6 +45,9 @@ pub enum SecurityCategory {
 pub struct WasmSecurityValidator;
 
 impl WasmSecurityValidator {
+    /// Maximum binary file size considered safe before flagging potential DoS (100 MiB).
+    pub const MAX_SAFE_FILE_SIZE: usize = 100 * 1024 * 1024;
+
     /// Create a new security validator
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -55,6 +58,15 @@ impl WasmSecurityValidator {
     /// Validate WebAssembly binary
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn validate(&self, data: &[u8]) -> Result<SecurityValidation> {
+        self.validate_with_max_size(data, Self::MAX_SAFE_FILE_SIZE)
+    }
+
+    /// Validate WebAssembly binary against an explicit maximum safe size in bytes.
+    pub fn validate_with_max_size(
+        &self,
+        data: &[u8],
+        max_file_size: usize,
+    ) -> Result<SecurityValidation> {
         let mut issues = Vec::new();
 
         // Check magic number
@@ -73,10 +85,11 @@ impl WasmSecurityValidator {
         }
 
         // Check file size for potential DoS
-        if data.len() > 100 * 1024 * 1024 {
+        if data.len() > max_file_size {
+            let limit_label = Self::format_limit_label(max_file_size);
             issues.push(SecurityIssue {
                 severity: Severity::High,
-                description: "File size exceeds safe limit (100MB)".to_string(),
+                description: format!("File size exceeds safe limit ({limit_label})"),
                 category: SecurityCategory::ResourceExhaustion,
             });
         }
@@ -85,6 +98,14 @@ impl WasmSecurityValidator {
             passed: issues.is_empty(),
             issues,
         })
+    }
+
+    pub(crate) fn format_limit_label(max_file_size: usize) -> String {
+        if max_file_size >= 1024 * 1024 && max_file_size.is_multiple_of(1024 * 1024) {
+            format!("{}MB", max_file_size / (1024 * 1024))
+        } else {
+            format!("{max_file_size} bytes")
+        }
     }
 
     /// Validate WebAssembly *text* (`.wat`) or `AssemblyScript` source.
@@ -399,5 +420,32 @@ mod tests {
         let _ = SecurityCategory::ResourceExhaustion;
         let _ = SecurityCategory::CodeInjection;
         let _ = SecurityCategory::Other;
+    }
+
+    #[test]
+    fn test_size_limit_mb_formatting_and_default_100mb_label() {
+        assert_eq!(
+            WasmSecurityValidator::format_limit_label(100 * 1024 * 1024),
+            "100MB"
+        );
+        assert_eq!(
+            WasmSecurityValidator::format_limit_label(65_536),
+            "65536 bytes"
+        );
+
+        let validator = WasmSecurityValidator::new();
+        let mut over_1mb = vec![0u8; 1024 * 1024 + 1];
+        over_1mb[..4].copy_from_slice(b"\0asm");
+        let res = validator
+            .validate_with_max_size(&over_1mb, 1024 * 1024)
+            .expect("validate_with_max_size");
+        assert!(!res.passed);
+        assert!(
+            res.issues
+                .iter()
+                .any(|i| i.description == "File size exceeds safe limit (1MB)"),
+            "expected 1MB limit label, got: {:?}",
+            res.issues
+        );
     }
 }

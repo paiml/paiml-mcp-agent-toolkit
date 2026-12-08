@@ -82,14 +82,17 @@ mod tests {
         }
 
         fn large_files_flagged(
-            size_mb in 101usize..200
+            size_kb in 65usize..128
         ) {
-            // Create a large valid WASM file
+            const TEST_LIMIT: usize = 64 * 1024;
+            prop_assert_eq!(WasmSecurityValidator::MAX_SAFE_FILE_SIZE, 100 * 1024 * 1024);
+
+            // Create a valid WASM binary strictly past the configured size limit
             let mut data = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
-            data.resize(size_mb * 1024 * 1024, 0);
+            data.resize(size_kb * 1024, 0);
 
             let validator = WasmSecurityValidator::new();
-            let result = validator.validate(&data);
+            let result = validator.validate_with_max_size(&data, TEST_LIMIT);
             prop_assert!(result.is_ok());
 
             let validation = result.unwrap();
@@ -200,16 +203,25 @@ mod tests {
         let result = validator.validate(&too_small).unwrap();
         assert!(!result.passed);
 
-        // Exactly 100MB (at limit)
+        // Default production limit remains 100 MiB; test boundary with a 64 KiB cap
+        // so unit tests don't allocate 200+ MiB per run.
+        const TEST_LIMIT: usize = 64 * 1024;
+        assert_eq!(WasmSecurityValidator::MAX_SAFE_FILE_SIZE, 100 * 1024 * 1024);
+
+        // Exactly at limit
         let mut at_limit = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
-        at_limit.resize(100 * 1024 * 1024, 0);
-        let result = validator.validate(&at_limit).unwrap();
+        at_limit.resize(TEST_LIMIT, 0);
+        let result = validator
+            .validate_with_max_size(&at_limit, TEST_LIMIT)
+            .unwrap();
         assert!(result.passed);
 
-        // Just over 100MB
+        // Just over limit
         let mut over_limit = vec![0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
-        over_limit.resize(100 * 1024 * 1024 + 1, 0);
-        let result = validator.validate(&over_limit).unwrap();
+        over_limit.resize(TEST_LIMIT + 1, 0);
+        let result = validator
+            .validate_with_max_size(&over_limit, TEST_LIMIT)
+            .unwrap();
         assert!(!result.passed);
     }
 
@@ -223,9 +235,13 @@ mod tests {
         assert!(!result.passed);
         assert!(!result.issues.is_empty());
 
-        // Large file with invalid magic
-        let large_invalid = vec![0xFF; 200 * 1024 * 1024];
-        let result = validator.validate(&large_invalid).unwrap();
+        // Oversized file with invalid magic
+        const TEST_LIMIT: usize = 64 * 1024;
+        assert_eq!(WasmSecurityValidator::MAX_SAFE_FILE_SIZE, 100 * 1024 * 1024);
+        let large_invalid = vec![0xFF; TEST_LIMIT * 2];
+        let result = validator
+            .validate_with_max_size(&large_invalid, TEST_LIMIT)
+            .unwrap();
         assert!(!result.passed);
         assert!(result.issues.len() >= 2); // Both magic and size issues
     }
