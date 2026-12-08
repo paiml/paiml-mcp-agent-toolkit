@@ -4,9 +4,11 @@
 //! even during synchronous cold indexing of a large repository.
 
 use std::fs;
-use std::process::Command;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+
+#[path = "support/pmat_cmd.rs"]
+mod pmat_cmd;
 
 #[test]
 fn fs2026_huge_repo_query_returns_within_deadline() {
@@ -26,9 +28,8 @@ fn fs2026_huge_repo_query_returns_within_deadline() {
         fs::write(src_dir.join(format!("mod_{i:04}.rs")), body).expect("write synthetic rs");
     }
 
-    let pmat_bin = env!("CARGO_BIN_EXE_pmat");
     let start = Instant::now();
-    let output = Command::new(pmat_bin)
+    let output = pmat_cmd::pmat()
         .args([
             "query",
             "synthetic_handler",

@@ -128,6 +128,9 @@ exclude = [
 # below-A definition; the `tdg-ratchet` CI job measured 1665 on the branch head
 # ("CB-200 ratchet measured" passing at 1665), so the baseline banks it with no
 # slack.
+# 2026-12-08, LOWERED 1666 -> 1665 (GH-2160 / FS-2026-PMAT, extracting
+# build_or_reuse_under_lock in indexing.rs brought load_or_build_index up to
+# grade A; CI CB-200 ratchet passed at 1665 on PR #2164 head 892450a37).
 baseline = 1665
 
 [entropy]
