@@ -67,7 +67,7 @@ mod command_delegation;
 
 // --- Commands::Query routing (50-field dispatch, extracted for CB-040) ---
 #[path = "query_routing.rs"]
-mod query_routing;
+pub(crate) mod query_routing;
 
 // --- Quality and analysis command routing ---
 #[path = "quality_routing.rs"]

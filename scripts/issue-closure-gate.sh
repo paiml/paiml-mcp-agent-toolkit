@@ -104,7 +104,7 @@ gate() {
   if [ "$rs_files" -eq 0 ]; then echo "  FAIL  VACUOUS: 0 Rust files tracked — the query leg judged nothing"; fail=1; fi
   local hits="" combined_pat out
   combined_pat=$(join_alt "${QUERY_PATTERNS[@]}")
-  if ! out=$("$pmat" query --regex "$combined_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
+  if ! out=$(PMAT_QUERY_TIMEOUT_SECS="${PMAT_QUERY_TIMEOUT_SECS:-300}" "$pmat" query --regex "$combined_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
     echo "  FAIL  pmat query --regex '$combined_pat' did not run"; fail=1
   elif check_query_json "closers" "$out"; then
     hits=$(printf '%s' "$out" | jq -r '.[] | "\(.file_path)\t\(.function_name)\t\(.start_line)"')
@@ -128,7 +128,7 @@ gate() {
     case " ${def_names[*]:-} " in *" $n "*) ;; *) def_names+=("$n") ;; esac
   done
   def_pat="fn ($(join_alt "${def_names[@]}"))\("
-  if ! defs_out=$("$pmat" query --regex "$def_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
+  if ! defs_out=$(PMAT_QUERY_TIMEOUT_SECS="${PMAT_QUERY_TIMEOUT_SECS:-300}" "$pmat" query --regex "$def_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
     echo "  FAIL  pmat query --regex '$def_pat' did not run"; fail=1
   elif check_query_json "definitions" "$defs_out"; then
     defs_ok=1

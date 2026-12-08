@@ -344,6 +344,16 @@ pub enum Commands {
         /// Include non-code assets (README, Dockerfile, etc.) in results
         #[arg(long)]
         asset_contracts: bool,
+
+        /// Hard wall-clock deadline in seconds (default: 60; 0 = unlimited).
+        /// Exits with code 124 if exceeded (FS-2026-PMAT).
+        #[arg(
+            long,
+            value_name = "SECONDS",
+            env = "PMAT_QUERY_TIMEOUT_SECS",
+            default_value_t = 60
+        )]
+        timeout: u64,
     },
 
     // ── Analysis & Demo commands ───────────────────────────────────
