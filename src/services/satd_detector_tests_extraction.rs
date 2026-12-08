@@ -386,9 +386,9 @@ fn helper_test() {{
         let temp_dir = TempDir::new().expect("internal error");
         let root = temp_dir.path();
 
-        // Create a large file (over 10MB limit)
-        let large_content = format!("// {}", "a".repeat(11_000_000));
-        fs::write(root.join("large.rs"), large_content).expect("internal error");
+        // Create a sparse file over the 10MB limit (metadata check skips without reading)
+        let large_file = std::fs::File::create(root.join("large.rs")).expect("internal error");
+        large_file.set_len(11_000_000).expect("internal error");
 
         let detector = SATDDetector::new();
         let debts = detector
