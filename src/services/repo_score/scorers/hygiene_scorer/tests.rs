@@ -408,8 +408,8 @@ async fn test_c3_detects_large_files_in_history() {
 
     // Create and commit a large file (>1MB) using sparse set_len (0 B heap)
     let large_file_path = repo_path.join("large_file.bin");
-    let large_file = fs::File::create(&large_file_path).unwrap();
-    large_file.set_len(2 * 1024 * 1024).unwrap();
+    let large_file = fs::File::create(&large_file_path).expect("create large_file.bin");
+    large_file.set_len(2 * 1024 * 1024).expect("set 2MB length");
 
     std::process::Command::new("git")
         .args(["add", "large_file.bin"])
@@ -452,8 +452,8 @@ async fn test_c3_detects_deleted_large_files() {
 
     // Create and commit a large file using sparse set_len (0 B heap)
     let large_file_path = repo_path.join("deleted_large.bin");
-    let large_file = fs::File::create(&large_file_path).unwrap();
-    large_file.set_len(3 * 1024 * 1024).unwrap();
+    let large_file = fs::File::create(&large_file_path).expect("create deleted_large.bin");
+    large_file.set_len(3 * 1024 * 1024).expect("set 3MB length");
 
     std::process::Command::new("git")
         .args(["add", "deleted_large.bin"])
