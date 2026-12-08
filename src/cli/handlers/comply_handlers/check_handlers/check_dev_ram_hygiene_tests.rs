@@ -1407,6 +1407,27 @@ mod dev_ram_hygiene_tests {
     }
 
     #[test]
+    fn cb2133_prefilter_tracks_bracket_depth_in_array_repeats() {
+        for repeat in [
+            "[buf[0]; 16_000_000]",
+            "[[0u8; 4]; 16_000_000]",
+            "[b']'; 16_000_000]",
+            "[\"]\"; 16_000_000]",
+            "[/* ] */ 0u8; 16_000_000]",
+            "[\n        buf[0];\n        16_000_000\n    ]",
+        ] {
+            let src = format!("#[test]\nfn big() {{ let _ = {repeat}; }}\n");
+            assert!(passes_fixture_prefilter(&src), "must be scanned: {repeat}");
+        }
+        assert!(
+            !passes_fixture_prefilter(
+                "#[test]\nfn ok() { let _ = a[b[0]]; let c = '['; let s = \"[;\"; }\n"
+            ),
+            "brackets closed or quoted before the `;` are not array repeats"
+        );
+    }
+
+    #[test]
     fn cb2133_included_fragment_skipped_and_standalone_parse_error_warns() {
         let dir = bin_crate("");
         write_file(

@@ -11,7 +11,8 @@ const CB2133_ALLOW_MARKER: &str = "// cb-2133-allow:";
 /// `// cb-2133-allow: <reason>` justification. Emits `CheckStatus::Warn` for
 /// moderate repeated fixtures (`>= 3` tests/file at `>= 1_000_000`, uncached
 /// corpus/model builders without `LazyLock`/`OnceLock`, or `read_dir` on a
-/// repo parent outside `tempfile::tempdir()`).
+/// repo parent outside `tempfile::tempdir()`), and for a standalone `.rs` file
+/// that cannot be read or parsed, which is not an allocation finding.
 pub(crate) fn check_dev_ram_fixture_hygiene(project_path: &Path) -> ComplianceCheck {
     let manifest_path = project_path.join("Cargo.toml");
     if !manifest_path.is_file() {
@@ -158,23 +159,26 @@ const FIXTURE_PREFILTER_TOKENS: &[&str] = &[
     "test_index(",
 ];
 
+/// True when a `;` sits inside `[...]` at any depth, ignoring comments and
+/// string/char literals.
 fn has_array_repeat_hint(content: &str) -> bool {
-    content.lines().any(|line| {
-        let mut rest = line;
-        while let Some(open) = rest.find('[') {
-            let after = &rest[open + 1..];
-            match after.find(']') {
-                Some(close) => {
-                    if after[..close].contains(';') {
-                        return true;
-                    }
-                    rest = &after[close + 1..];
-                }
-                None => return after.contains(';'),
-            }
+    let bytes = content.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some(next) = skip_rust_non_code(bytes, i) {
+            i = next;
+            continue;
         }
-        false
-    })
+        match bytes[i] {
+            b'[' => depth += 1,
+            b']' => depth = depth.saturating_sub(1),
+            b';' if depth > 0 => return true,
+            _ => {}
+        }
+        i += 1;
+    }
+    false
 }
 
 fn passes_fixture_prefilter(content: &str) -> bool {
