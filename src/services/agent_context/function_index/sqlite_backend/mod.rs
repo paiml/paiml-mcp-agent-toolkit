@@ -352,7 +352,7 @@ mod tests {
             !db_path.with_extension("db-wal").exists(),
             "save_to_sqlite must finalize scratch DB with DELETE journal mode"
         );
-        let conn = open_db_readonly(&db_path).unwrap();
+        let conn = open_db_readonly(&db_path).expect("open db read-only");
         let results = fts5_search(&conn, "error handling", 10).unwrap();
         assert!(!results.is_empty(), "should find 'error handling' results");
         assert!(
@@ -406,19 +406,19 @@ mod tests {
 
     #[test]
     fn test_save_to_sqlite_removes_stale_wal_and_shm_sidecars() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
         let db_path = dir.path().join("context.db");
 
         // Create an initial DB in WAL mode and leave stale -wal / -shm sidecars
         // simulating an older or crashed WAL-mode writer.
-        let old_conn = open_db(&db_path).unwrap();
-        create_schema(&old_conn).unwrap();
+        let old_conn = open_db(&db_path).expect("open initial db");
+        create_schema(&old_conn).expect("create initial schema");
         let old_funcs = vec![make_test_entry(
             "stale_old_fn",
             "fn stale_old_fn() {}",
             "src/old.rs",
         )];
-        insert_functions(&old_conn, &old_funcs).unwrap();
+        insert_functions(&old_conn, &old_funcs).expect("insert initial functions");
         drop(old_conn);
 
         let mut wal_path = db_path.as_os_str().to_os_string();
@@ -433,8 +433,8 @@ mod tests {
             &wal_path,
             b"stale wal frame garbage that would corrupt replay",
         )
-        .unwrap();
-        std::fs::write(&shm_path, b"stale shm index").unwrap();
+        .expect("write stale -wal");
+        std::fs::write(&shm_path, b"stale shm index").expect("write stale -shm");
         assert!(wal_path.exists());
         assert!(shm_path.exists());
 
@@ -465,7 +465,7 @@ mod tests {
             &manifest,
             &HashSet::new(),
         )
-        .unwrap();
+        .expect("save replacement sqlite db");
 
         assert!(
             !wal_path.exists(),
@@ -477,13 +477,13 @@ mod tests {
         );
 
         // Fresh DB must open read-only cleanly with integrity OK and only the new data
-        let conn = open_db_readonly(&db_path).unwrap();
+        let conn = open_db_readonly(&db_path).expect("open fresh db read-only");
         let integrity: String = conn
             .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-            .unwrap();
+            .expect("query integrity_check");
         assert_eq!(integrity, "ok", "DB integrity must be intact");
 
-        let loaded = load_functions_lightweight(&conn).unwrap();
+        let loaded = load_functions_lightweight(&conn).expect("load fresh functions");
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].function_name, "fresh_new_fn");
     }
@@ -494,7 +494,7 @@ mod tests {
     /// entries or contents.
     #[test]
     fn test_save_to_sqlite_keeps_open_old_reader_working() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
         let db_path = dir.path().join("context.db");
         let sidecar = |suffix: &str| {
             let mut p = db_path.as_os_str().to_os_string();
@@ -504,8 +504,8 @@ mod tests {
 
         // Old WAL-mode DB with committed frames still in its -wal: the writer
         // stays open, so nothing checkpoints or deletes the sidecars.
-        let old_writer = open_db(&db_path).unwrap();
-        create_schema(&old_writer).unwrap();
+        let old_writer = open_db(&db_path).expect("open old writer");
+        create_schema(&old_writer).expect("create old schema");
         insert_functions(
             &old_writer,
             &[make_test_entry(
@@ -514,12 +514,12 @@ mod tests {
                 "src/old.rs",
             )],
         )
-        .unwrap();
+        .expect("insert old snapshot");
         assert!(sidecar("-wal").exists(), "precondition: old DB has a -wal");
 
         // A reader that has already read the old file (sidecars open/mapped).
-        let old_reader = open_db_readonly(&db_path).unwrap();
-        let before = load_functions_lightweight(&old_reader).unwrap();
+        let old_reader = open_db_readonly(&db_path).expect("open old reader");
+        let before = load_functions_lightweight(&old_reader).expect("load before rename");
         assert_eq!(before.len(), 1);
         assert_eq!(before[0].function_name, "old_snapshot_fn");
 
@@ -548,12 +548,12 @@ mod tests {
             &manifest,
             &HashSet::new(),
         )
-        .unwrap();
+        .expect("save new snapshot");
         assert!(!sidecar("-wal").exists(), "old -wal removed at the path");
         assert!(!sidecar("-shm").exists(), "old -shm removed at the path");
 
         // The open old reader keeps answering from its old snapshot.
-        let after = load_functions_lightweight(&old_reader).unwrap();
+        let after = load_functions_lightweight(&old_reader).expect("load after rename");
         assert_eq!(after.len(), 1);
         assert_eq!(after[0].function_name, "old_snapshot_fn");
 
@@ -564,12 +564,12 @@ mod tests {
             !sidecar("-wal").exists(),
             "closing old connections made a -wal"
         );
-        let fresh = open_db_readonly(&db_path).unwrap();
+        let fresh = open_db_readonly(&db_path).expect("open fresh db after close");
         let integrity: String = fresh
             .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-            .unwrap();
+            .expect("query fresh integrity_check");
         assert_eq!(integrity, "ok");
-        let loaded = load_functions_lightweight(&fresh).unwrap();
+        let loaded = load_functions_lightweight(&fresh).expect("load new snapshot functions");
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].function_name, "new_snapshot_fn");
     }

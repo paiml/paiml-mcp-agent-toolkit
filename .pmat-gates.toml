@@ -131,7 +131,11 @@ exclude = [
 # 2026-12-08, LOWERED 1666 -> 1665 (GH-2160 / FS-2026-PMAT, extracting
 # build_or_reuse_under_lock in indexing.rs brought load_or_build_index up to
 # grade A; CI CB-200 ratchet passed at 1665 on PR #2164 head 892450a37).
-baseline = 1665
+# 2026-12-09, LOWERED 1665 -> 1664 (GH-2157, PR #2168). Replacing the 6-arm
+# match in cli_run_command::sigpipe_child_entry_helper with table-driven
+# SIGPIPE_CHILD_MODES dispatch brought it to grade A+, banking 1664 with zero
+# slack.
+baseline = 1664
 
 [entropy]
 # Entropy analysis configuration (#227)

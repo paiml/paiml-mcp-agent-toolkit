@@ -310,10 +310,10 @@ fn test_incremental_build_unchanged() {
 /// out_degree) rather than rebuilding an empty call graph and wiping them.
 #[test]
 fn test_incremental_build_unchanged_preserves_graph_metrics() {
-    let temp_dir = tempfile::TempDir::new().unwrap();
+    let temp_dir = tempfile::TempDir::new().expect("create tempdir");
     let project_path = temp_dir.path();
 
-    std::fs::create_dir_all(project_path.join("src")).unwrap();
+    std::fs::create_dir_all(project_path.join("src")).expect("create src dir");
     std::fs::write(
         project_path.join("src/lib.rs"),
         "pub fn entry_a() { helper_c(); }\n\
@@ -321,19 +321,20 @@ fn test_incremental_build_unchanged_preserves_graph_metrics() {
          pub fn helper_c() { leaf_d(); }\n\
          pub fn leaf_d() {}\n",
     )
-    .unwrap();
+    .expect("write src/lib.rs");
 
-    let built = AgentContextIndex::build(project_path).unwrap();
+    let built = AgentContextIndex::build(project_path).expect("build initial index");
     let idx_path = project_path.join(".pmat/context.idx");
-    built.save(&idx_path).unwrap();
+    built.save(&idx_path).expect("save index");
 
-    let loaded = AgentContextIndex::load(&idx_path).unwrap();
+    let loaded = AgentContextIndex::load(&idx_path).expect("load saved index");
     assert!(
         loaded.graph_metrics.iter().any(|m| m.in_degree > 0 || m.out_degree > 0),
         "precondition: loaded SQLite index must have non-zero call-graph degrees"
     );
 
-    let updated = AgentContextIndex::build_incremental(project_path, &loaded).unwrap();
+    let updated =
+        AgentContextIndex::build_incremental(project_path, &loaded).expect("incremental build");
     assert_eq!(updated.graph_metrics.len(), loaded.graph_metrics.len());
     for (orig, after) in loaded.graph_metrics.iter().zip(updated.graph_metrics.iter()) {
         assert_eq!(after.in_degree, orig.in_degree, "in_degree must be preserved");

@@ -393,20 +393,23 @@ mod unchanged_run_counter_tests {
 
     #[test]
     fn test_unchanged_incremental_builds_advance_run_counter() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
         let src_dir = dir.path().join("src");
-        std::fs::create_dir_all(&src_dir).unwrap();
-        std::fs::write(src_dir.join("lib.rs"), "pub fn stable_fn() -> u32 { 7 }\n").unwrap();
+        std::fs::create_dir_all(&src_dir).expect("create src dir");
+        std::fs::write(src_dir.join("lib.rs"), "pub fn stable_fn() -> u32 { 7 }\n")
+            .expect("write lib.rs");
 
-        let idx0 = AgentContextIndex::build(dir.path()).unwrap();
+        let idx0 = AgentContextIndex::build(dir.path()).expect("build initial index");
         assert_eq!(idx0.manifest.run_counter, 0);
 
         // Consecutive unchanged calls to build_incremental() must increment run_counter
-        let idx1 = AgentContextIndex::build_incremental(dir.path(), &idx0).unwrap();
+        let idx1 =
+            AgentContextIndex::build_incremental(dir.path(), &idx0).expect("first incremental");
         assert_eq!(idx1.manifest.last_incremental_changes, 0);
         assert_eq!(idx1.manifest.run_counter, 1);
 
-        let idx2 = AgentContextIndex::build_incremental(dir.path(), &idx1).unwrap();
+        let idx2 =
+            AgentContextIndex::build_incremental(dir.path(), &idx1).expect("second incremental");
         assert_eq!(idx2.manifest.last_incremental_changes, 0);
         assert_eq!(idx2.manifest.run_counter, 2);
 

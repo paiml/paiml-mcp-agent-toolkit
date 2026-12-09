@@ -239,27 +239,27 @@ mod modes_docs_upgrade_tests {
 
     #[test]
     fn test_legacy_context_db_documents_upgrade_to_documents_db() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
         let project_path = dir.path().to_path_buf();
         std::fs::write(
             project_path.join("GUIDE.md"),
             "# Quantum Architecture\n\nUnique upgrade marker phrase for migration test.\n",
         )
-        .unwrap();
+        .expect("write GUIDE.md");
 
         let pmat_dir = project_path.join(".pmat");
-        std::fs::create_dir_all(&pmat_dir).unwrap();
+        std::fs::create_dir_all(&pmat_dir).expect("create .pmat dir");
         let legacy_context_db = pmat_dir.join("context.db");
 
         // Simulate a legacy context.db that still has documents + documents_fts rows
-        let conn = open_db(&legacy_context_db).unwrap();
-        create_documents_schema(&conn).unwrap();
+        let conn = open_db(&legacy_context_db).expect("open legacy context.db");
+        create_documents_schema(&conn).expect("create legacy documents schema");
         conn.execute(
             "INSERT INTO documents (file_path, doc_type, chunk_index, text_content, file_checksum)
              VALUES ('GUIDE.md', 'markdown', 0, 'Unique upgrade marker phrase for migration test.', 'legacy')",
             [],
         )
-        .unwrap();
+        .expect("insert legacy document row");
         drop(conn);
 
         // Pin context.db's mtime to a fixed past value so an unwanted write
@@ -269,19 +269,21 @@ mod modes_docs_upgrade_tests {
         std::fs::File::options()
             .write(true)
             .open(&legacy_context_db)
-            .unwrap()
+            .expect("open legacy context.db for mtime pin")
             .set_modified(pinned_mtime)
-            .unwrap();
-        let context_bytes_before = std::fs::read(&legacy_context_db).unwrap();
+            .expect("pin legacy context.db mtime");
+        let context_bytes_before =
+            std::fs::read(&legacy_context_db).expect("read legacy context.db before query");
         let context_mtime_before = std::fs::metadata(&legacy_context_db)
-            .unwrap()
+            .expect("stat legacy context.db before query")
             .modified()
-            .unwrap();
+            .expect("read legacy context.db mtime before query");
         assert_eq!(context_mtime_before, pinned_mtime);
 
         // Run document query: must create `.pmat/documents.db`, return non-duplicated
         // results, and NOT mutate `context.db` (preserving its mtime).
-        let results = run_document_query("Quantum Architecture", 10, &project_path, true).unwrap();
+        let results = run_document_query("Quantum Architecture", 10, &project_path, true)
+            .expect("run initial document query");
         assert_eq!(
             results.len(),
             1,
@@ -293,15 +295,15 @@ mod modes_docs_upgrade_tests {
             "documents.db must be created"
         );
         let context_mtime_after = std::fs::metadata(&legacy_context_db)
-            .unwrap()
+            .expect("stat legacy context.db after query")
             .modified()
-            .unwrap();
+            .expect("read legacy context.db mtime after query");
         assert_eq!(
             context_mtime_before, context_mtime_after,
             "document query must not advance context.db mtime"
         );
         assert_eq!(
-            std::fs::read(&legacy_context_db).unwrap(),
+            std::fs::read(&legacy_context_db).expect("read legacy context.db after query"),
             context_bytes_before,
             "document query must not write context.db"
         );
@@ -310,14 +312,15 @@ mod modes_docs_upgrade_tests {
         // the byte-equality check above proves the query path left the file
         // (and so its `documents` / `documents_fts` tables) exactly as created.
         // They are not read: the single result came from documents.db.
-        let docs_conn = rusqlite::Connection::open(pmat_dir.join("documents.db")).unwrap();
+        let docs_conn =
+            rusqlite::Connection::open(pmat_dir.join("documents.db")).expect("open documents.db");
         let docs_rows: i64 = docs_conn
             .query_row(
                 "SELECT COUNT(*) FROM documents WHERE file_path = 'GUIDE.md'",
                 [],
                 |r| r.get(0),
             )
-            .unwrap();
+            .expect("count GUIDE.md rows in documents.db");
         assert!(docs_rows >= 1, "documents.db owns the GUIDE.md rows");
         drop(docs_conn);
 
@@ -343,24 +346,24 @@ mod modes_docs_upgrade_tests {
             &manifest,
             &HashSet::new(),
         )
-        .unwrap();
+        .expect("save replacement context.db");
 
-        let ro_conn = open_db_readonly(&legacy_context_db).unwrap();
+        let ro_conn = open_db_readonly(&legacy_context_db).expect("reopen context.db read-only");
         let legacy_tables: i64 = ro_conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('documents', 'documents_fts', 'doc_files')",
                 [],
                 |r| r.get(0),
             )
-            .unwrap();
+            .expect("count legacy tables in context.db");
         assert_eq!(
             legacy_tables, 0,
             "save_to_sqlite must produce context.db without orphaned legacy document tables"
         );
 
         // Document queries continue to work seamlessly from documents.db
-        let results_after =
-            run_document_query("Quantum Architecture", 10, &project_path, true).unwrap();
+        let results_after = run_document_query("Quantum Architecture", 10, &project_path, true)
+            .expect("run post-save document query");
         assert_eq!(results_after.len(), 1);
     }
 }

@@ -405,7 +405,7 @@ mod tests {
             "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
             rusqlite::params![stored.to_string()],
         )
-        .unwrap();
+        .expect("store run_counter in doc_meta");
         let second = (stored + 2) % DOC_VERIFY_SLICE_DIVISOR;
         for p in paths {
             assert!(!in_doc_verify_slice(p, stored + 2), "{p} in slice {second}");
@@ -420,7 +420,7 @@ mod tests {
         // file names rather than on the fast path.
         pin_second_build_off_verify_slices(&conn, &FIXTURE_DOCS);
 
-        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        let r1 = build_document_index(&conn, dir.path()).expect("initial document index build");
         assert_eq!(
             r1.files_scanned,
             FIXTURE_DOCS.len(),
@@ -432,7 +432,7 @@ mod tests {
         assert!(count_after_first >= 4);
 
         // Second build with unchanged files: 0 files read/hashed, 0 re-inserted
-        let r2 = build_document_index(&conn, dir.path()).unwrap();
+        let r2 = build_document_index(&conn, dir.path()).expect("second document index build");
         assert_eq!(r2.files_hashed, 0, "unchanged files must skip SHA-256");
         assert_eq!(
             r2.files_indexed, 0,
@@ -492,19 +492,19 @@ mod tests {
 
     #[test]
     fn test_same_mtime_size_edit_caught_by_verify_slice_and_ctime() {
-        let dir = tempfile::tempdir().unwrap();
-        let conn = Connection::open_in_memory().unwrap();
-        create_documents_schema(&conn).unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        create_documents_schema(&conn).expect("create documents schema");
 
         let doc_path = dir.path().join("notes.txt");
-        std::fs::write(&doc_path, "aaaa original content!").unwrap();
+        std::fs::write(&doc_path, "aaaa original content!").expect("write original notes.txt");
 
-        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        let r1 = build_document_index(&conn, dir.path()).expect("build initial doc index");
         assert_eq!(r1.files_indexed, 1);
 
         // Overwrite with SAME length, different content
-        std::fs::write(&doc_path, "zzzz modified content!").unwrap();
-        let new_stat = file_stat(&doc_path).unwrap();
+        std::fs::write(&doc_path, "zzzz modified content!").expect("write modified notes.txt");
+        let new_stat = file_stat(&doc_path).expect("stat modified notes.txt");
 
         // 1) Simulate ctime change with identical mtime & size:
         //    overwrite cached doc_files row so mtime_ns and file_size match,
@@ -513,8 +513,8 @@ mod tests {
             "UPDATE doc_files SET mtime_ns = ?1, ctime_ns = ?2, file_size = ?3 WHERE file_path = 'notes.txt'",
             rusqlite::params![new_stat.mtime_ns, new_stat.ctime_ns.wrapping_sub(1), new_stat.file_size as i64],
         )
-        .unwrap();
-        let r_ctime = build_document_index(&conn, dir.path()).unwrap();
+        .expect("update doc_files ctime");
+        let r_ctime = build_document_index(&conn, dir.path()).expect("rebuild after ctime change");
         assert_eq!(
             r_ctime.files_indexed, 1,
             "ctime mismatch with same mtime+size must trigger re-index"
@@ -523,8 +523,8 @@ mod tests {
         // 2) Now overwrite again with SAME length and force ALL cached stat fields
         //    (mtime_ns, ctime_ns, file_size) to match the new file (laundered stat).
         //    When the rotating 1/64 verify slice reaches 'notes.txt', it must heal!
-        std::fs::write(&doc_path, "yyyy healed by slice!!").unwrap();
-        let laundered_stat = file_stat(&doc_path).unwrap();
+        std::fs::write(&doc_path, "yyyy healed by slice!!").expect("write laundered notes.txt");
+        let laundered_stat = file_stat(&doc_path).expect("stat laundered notes.txt");
         conn.execute(
             "UPDATE doc_files SET mtime_ns = ?1, ctime_ns = ?2, file_size = ?3 WHERE file_path = 'notes.txt'",
             rusqlite::params![
@@ -533,7 +533,7 @@ mod tests {
                 laundered_stat.file_size as i64
             ],
         )
-        .unwrap();
+        .expect("update doc_files laundered stat");
 
         // Advance run_counter to the exact slice before 'notes.txt's slice
         let target_slice = doc_path_slice_hash("notes.txt") % DOC_VERIFY_SLICE_DIVISOR;
@@ -542,9 +542,9 @@ mod tests {
             "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
             rusqlite::params![prev_counter.to_string()],
         )
-        .unwrap();
+        .expect("set run_counter for verify slice");
 
-        let r_slice = build_document_index(&conn, dir.path()).unwrap();
+        let r_slice = build_document_index(&conn, dir.path()).expect("rebuild on verify slice");
         assert_eq!(
             r_slice.files_hashed, 1,
             "rotating 1/64 slice must re-hash even when (mtime, ctime, size) all match"
@@ -557,12 +557,12 @@ mod tests {
 
     #[test]
     fn test_empty_document_recorded_in_doc_files_and_skipped() {
-        let dir = tempfile::tempdir().unwrap();
-        let conn = Connection::open_in_memory().unwrap();
-        create_documents_schema(&conn).unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        create_documents_schema(&conn).expect("create documents schema");
 
         // Empty markdown file produces 0 chunks
-        std::fs::write(dir.path().join("empty.md"), "").unwrap();
+        std::fs::write(dir.path().join("empty.md"), "").expect("write empty.md");
 
         // Set run_counter so the 2nd build doesn't land on empty.md's verify slice
         let empty_slice = doc_path_slice_hash("empty.md") % DOC_VERIFY_SLICE_DIVISOR;
@@ -571,9 +571,9 @@ mod tests {
             "INSERT OR REPLACE INTO doc_meta (key, value) VALUES ('run_counter', ?1)",
             rusqlite::params![safe_start.to_string()],
         )
-        .unwrap();
+        .expect("set run_counter off empty.md slice");
 
-        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        let r1 = build_document_index(&conn, dir.path()).expect("first build on empty.md");
         assert_eq!(r1.files_scanned, 1);
         assert_eq!(r1.files_hashed, 1);
         assert_eq!(r1.files_indexed, 0);
@@ -586,7 +586,7 @@ mod tests {
         );
 
         // Second build must hit the fast path with 0 re-hashes
-        let r2 = build_document_index(&conn, dir.path()).unwrap();
+        let r2 = build_document_index(&conn, dir.path()).expect("second build on empty.md");
         assert_eq!(r2.files_scanned, 1);
         assert_eq!(
             r2.files_hashed, 0,
@@ -601,22 +601,22 @@ mod tests {
     /// it had before the failure.
     #[test]
     fn test_extraction_failure_is_retried_not_cached() {
-        let dir = tempfile::tempdir().unwrap();
-        let conn = Connection::open_in_memory().unwrap();
-        create_documents_schema(&conn).unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        create_documents_schema(&conn).expect("create documents schema");
         let doc_path = dir.path().join("guide.md");
         let good = "# Guide\n\nRetry marker body.\n";
         // Invalid UTF-8: `extract_markdown`'s `read_to_string` fails.
         let bad: &[u8] = b"# Guide\n\n\xff\xfe\xfd not utf-8 at all\n";
 
-        std::fs::write(&doc_path, good).unwrap();
-        let r0 = build_document_index(&conn, dir.path()).unwrap();
+        std::fs::write(&doc_path, good).expect("write good guide.md");
+        let r0 = build_document_index(&conn, dir.path()).expect("build initial good guide.md");
         assert_eq!(r0.files_indexed, 1);
         assert!(load_doc_file_stats(&conn).contains_key("guide.md"));
 
         // The file goes bad: the error is reported and its row is dropped.
-        std::fs::write(&doc_path, bad).unwrap();
-        let r1 = build_document_index(&conn, dir.path()).unwrap();
+        std::fs::write(&doc_path, bad).expect("write invalid utf-8 guide.md");
+        let r1 = build_document_index(&conn, dir.path()).expect("build bad guide.md");
         assert_eq!(
             r1.errors.len(),
             1,
@@ -628,21 +628,21 @@ mod tests {
             !load_doc_file_stats(&conn).contains_key("guide.md"),
             "a failed extraction must not record a doc_files row"
         );
-        let bad_checksum = compute_document_checksum(&doc_path).unwrap();
+        let bad_checksum = compute_document_checksum(&doc_path).expect("hash bad guide.md");
         assert!(
             !file_is_current(&conn, "guide.md", &bad_checksum),
             "a failed extraction must not make the file look current"
         );
 
         // Unchanged bad file: retried (re-hashed), error reported again.
-        let r2 = build_document_index(&conn, dir.path()).unwrap();
+        let r2 = build_document_index(&conn, dir.path()).expect("retry bad guide.md");
         assert_eq!(r2.files_hashed, 1, "failed file must be re-hashed");
         assert_eq!(r2.files_skipped, 0, "failed file must not be skipped");
         assert_eq!(r2.errors.len(), 1, "error must be reported on every build");
 
         // Extraction succeeds again with the original contents: indexed.
-        std::fs::write(&doc_path, good).unwrap();
-        let r3 = build_document_index(&conn, dir.path()).unwrap();
+        std::fs::write(&doc_path, good).expect("restore good guide.md");
+        let r3 = build_document_index(&conn, dir.path()).expect("build recovered guide.md");
         assert!(r3.errors.is_empty(), "{:?}", r3.errors);
         assert_eq!(r3.files_indexed, 1, "recovered file must be re-indexed");
         assert!(document_count(&conn) >= 1);
