@@ -8727,8 +8727,6 @@ roadmap:
   spec: null
   acceptance_criteria:
   - Default 60s wall-clock deadline on pmat query (--timeout, exit 124) with huge-repo falsifier
-  - Single-repo index reuse, serialize index builds via flock, refuse multi-repo roots
-  - Bound SQLite mmap/cache, add --max-files and --max-rss-mb
   phases: []
   subtasks: []
   estimated_effort: null
