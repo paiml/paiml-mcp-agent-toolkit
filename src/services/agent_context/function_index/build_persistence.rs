@@ -402,21 +402,23 @@ mod open_db_readonly_preservation_tests {
             return;
         }
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
         let src_dir = dir.path().join("src");
-        std::fs::create_dir_all(&src_dir).unwrap();
-        std::fs::write(src_dir.join("lib.rs"), "pub fn alpha() -> i32 { 42 }\n").unwrap();
+        std::fs::create_dir_all(&src_dir).expect("create src dir");
+        std::fs::write(src_dir.join("lib.rs"), "pub fn alpha() -> i32 { 42 }\n")
+            .expect("write lib.rs");
 
-        let index = AgentContextIndex::build(dir.path()).unwrap();
+        let index = AgentContextIndex::build(dir.path()).expect("build index");
         let index_path = dir.path().join(".pmat").join("context.idx");
-        index.save(&index_path).unwrap();
+        index.save(&index_path).expect("save index");
 
         let db_path = index_path.with_extension("db");
         assert!(db_path.exists(), "context.db must exist after save");
 
         // Make context.db unreadable so open_db_readonly fails, while parent
         // directory remains writable (so remove_file WOULD succeed if called).
-        std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o000))
+            .expect("chmod context.db 0000");
 
         let load_res = AgentContextIndex::load(&index_path);
         assert!(
@@ -429,7 +431,8 @@ mod open_db_readonly_preservation_tests {
         );
 
         // Restore permissions and verify the preserved DB still loads cleanly
-        std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o644))
+            .expect("chmod context.db 0644");
         let recovered = AgentContextIndex::load(&index_path)
             .expect("preserved context.db must still load cleanly once readable");
         assert_eq!(recovered.functions.len(), index.functions.len());
@@ -437,14 +440,15 @@ mod open_db_readonly_preservation_tests {
 
     #[test]
     fn test_lazy_schema_query_busy_lock_does_not_delete_context_db() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("create tempdir");
         let src_dir = dir.path().join("src");
-        std::fs::create_dir_all(&src_dir).unwrap();
-        std::fs::write(src_dir.join("lib.rs"), "pub fn beta() -> i32 { 7 }\n").unwrap();
+        std::fs::create_dir_all(&src_dir).expect("create src dir");
+        std::fs::write(src_dir.join("lib.rs"), "pub fn beta() -> i32 { 7 }\n")
+            .expect("write lib.rs");
 
-        let index = AgentContextIndex::build(dir.path()).unwrap();
+        let index = AgentContextIndex::build(dir.path()).expect("build index");
         let index_path = dir.path().join(".pmat").join("context.idx");
-        index.save(&index_path).unwrap();
+        index.save(&index_path).expect("save index");
 
         let db_path = index_path.with_extension("db");
         assert!(db_path.exists(), "context.db must exist after save");

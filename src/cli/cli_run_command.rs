@@ -277,8 +277,8 @@ mod sigpipe_policy_tests {
     }
 
     /// Child entry point. Does nothing unless [`CHILD_ENV`] is set, so in the
-    /// normal suite it passes trivially. In a child it points stdout at a
-    /// broken pipe and drives one real entry point:
+    /// normal suite it passes trivially. In a child it parses [`CHILD_ENV`],
+    /// points stdout at a broken pipe, and drives one real entry point:
     ///
     /// - `direct_reset`: `reset_sigpipe_default()` then `println!`
     /// - `no_reset`: `println!` only (control: proves the pipe is broken)
@@ -288,28 +288,55 @@ mod sigpipe_policy_tests {
     /// - `help_and_exit` / `help_and_exit_mcp`: the GH-285 `HelpAndExit` path
     ///   with `is_mcp_server` false / true
     #[cfg(unix)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum SigpipeChildMode {
+        DirectReset,
+        NoReset,
+        DisplayHelp,
+        DisplayVersion,
+        HelpAndExit,
+        HelpAndExitMcp,
+    }
+
+    #[cfg(unix)]
+    impl SigpipeChildMode {
+        fn parse(mode: &str) -> Result<Self, String> {
+            match mode {
+                "direct_reset" => Ok(Self::DirectReset),
+                "no_reset" => Ok(Self::NoReset),
+                "display_help" => Ok(Self::DisplayHelp),
+                "display_version" => Ok(Self::DisplayVersion),
+                "help_and_exit" => Ok(Self::HelpAndExit),
+                "help_and_exit_mcp" => Ok(Self::HelpAndExitMcp),
+                other => Err(format!("unknown {CHILD_ENV} mode {other:?}")),
+            }
+        }
+    }
+
+    #[cfg(unix)]
     #[test]
-    fn sigpipe_child_entry_helper() {
-        let Ok(mode) = std::env::var(CHILD_ENV) else {
-            return;
+    fn sigpipe_child_entry_helper() -> Result<(), String> {
+        let Ok(raw_mode) = std::env::var(CHILD_ENV) else {
+            return Ok(());
         };
+        let mode = SigpipeChildMode::parse(&raw_mode)?;
         redirect_stdout_to_broken_pipe();
-        commands::on_big_stack(move || match mode.as_str() {
-            "direct_reset" => {
+        commands::on_big_stack(move || match mode {
+            SigpipeChildMode::DirectReset => {
                 super::reset_sigpipe_default();
                 println!("pmat-sigpipe-probe-line");
             }
-            "no_reset" => println!("pmat-sigpipe-probe-line"),
-            "display_help" => {
+            SigpipeChildMode::NoReset => println!("pmat-sigpipe-probe-line"),
+            SigpipeChildMode::DisplayHelp => {
                 let _ = super::parse_with_suggestions_from(["pmat", "--help"]);
             }
-            "display_version" => {
+            SigpipeChildMode::DisplayVersion => {
                 let _ = super::parse_with_suggestions_from(["pmat", "--version"]);
             }
-            "help_and_exit" => super::print_help_and_exit_for_piped_stdin(false),
-            "help_and_exit_mcp" => super::print_help_and_exit_for_piped_stdin(true),
-            other => panic!("unknown {CHILD_ENV} mode {other:?}"),
+            SigpipeChildMode::HelpAndExit => super::print_help_and_exit_for_piped_stdin(false),
+            SigpipeChildMode::HelpAndExitMcp => super::print_help_and_exit_for_piped_stdin(true),
         });
+        Ok(())
     }
 
     /// Re-run this test binary with only `sigpipe_child_entry_helper` selected.
@@ -416,6 +443,29 @@ mod sigpipe_policy_tests {
         assert!(
             stderr.contains("no subcommand given"),
             "the misuse reason must still reach stderr: {stderr}"
+        );
+    }
+
+    /// An unrecognized `CHILD_ENV` value must fail loudly before redirecting
+    /// stdout to a broken pipe, rather than exiting cleanly or dying by signal.
+    #[cfg(unix)]
+    #[test]
+    fn test_unknown_sigpipe_child_mode_fails_loudly() {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(
+            SigpipeChildMode::parse("direct_reset"),
+            Ok(SigpipeChildMode::DirectReset)
+        );
+        let empty_err = SigpipeChildMode::parse("").expect_err("empty mode must fail");
+        assert!(empty_err.contains(CHILD_ENV), "err: {empty_err}");
+
+        let output = run_sigpipe_child("bogus_mode");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.signal(), None, "stderr: {stderr}");
+        assert!(!output.status.success(), "stderr: {stderr}");
+        assert!(
+            stderr.contains("unknown PMAT_SIGPIPE_TEST_CHILD mode"),
+            "expected unknown-mode error on stderr, got: {stderr}"
         );
     }
 }
