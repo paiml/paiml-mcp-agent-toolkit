@@ -546,7 +546,11 @@ mod argument_validation_tests {
     /// GH-2157: `pmat_get_function` and `pmat_find_similar` accept the same confined
     /// `project_path` parameter as `pmat_query_code` so sub-workspace function IDs resolve.
     #[tokio::test]
+    #[serial_test::serial(pmat_allowed_workspaces)]
     async fn get_function_and_find_similar_support_confined_project_path() {
+        // `execute` reads the ambient PMAT_ALLOWED_WORKSPACES; pin it empty so the
+        // "/tmp is rejected" assertions below cannot depend on the host environment.
+        let _env = AllowedWorkspacesEnv::set(None);
         let server_dir = indexable_dir();
         let sub_dir = server_dir.path().join("pkg_a");
         std::fs::create_dir_all(&sub_dir).expect("mkdir pkg_a");
@@ -1092,5 +1096,182 @@ mod argument_validation_tests {
                 .all(|r| r["file_path"].as_str() == Some("src/dense.rs")),
             "every returned result must be a non-test function"
         );
+    }
+
+    /// Sets (or clears) `PMAT_ALLOWED_WORKSPACES` for one test and restores the
+    /// previous value on drop. Every test that touches the variable, or calls a
+    /// tool that reads it, is `#[serial(pmat_allowed_workspaces)]`.
+    struct AllowedWorkspacesEnv(Option<std::ffi::OsString>);
+
+    impl AllowedWorkspacesEnv {
+        const KEY: &'static str = "PMAT_ALLOWED_WORKSPACES";
+
+        fn set(value: Option<&std::ffi::OsStr>) -> Self {
+            let prev = std::env::var_os(Self::KEY);
+            match value {
+                Some(v) => std::env::set_var(Self::KEY, v),
+                None => std::env::remove_var(Self::KEY),
+            }
+            Self(prev)
+        }
+    }
+
+    impl Drop for AllowedWorkspacesEnv {
+        fn drop(&mut self) {
+            match self.0.take() {
+                Some(v) => std::env::set_var(Self::KEY, v),
+                None => std::env::remove_var(Self::KEY),
+            }
+        }
+    }
+
+    /// GH-2181 review: every other confinement test calls
+    /// `parse_project_path_with_allowed` with an explicit slice, so nothing
+    /// exercised the production entry point that reads `PMAT_ALLOWED_WORKSPACES`.
+    /// Swapping the env read for `&[]` left the suite green.
+    #[test]
+    #[serial_test::serial(pmat_allowed_workspaces)]
+    fn parse_project_path_reads_the_allowed_workspaces_env() {
+        let server_dir = indexable_dir();
+        let outside_dir = tempfile::tempdir().expect("outside tempdir");
+        let canonical_outside = std::fs::canonicalize(outside_dir.path()).expect("canonicalize");
+        let params = json!({"project_path": outside_dir.path().to_str().expect("utf8")});
+
+        // Unset: the outside root is rejected.
+        let _env = AllowedWorkspacesEnv::set(None);
+        let err = parse_project_path(&params, server_dir.path())
+            .expect_err("outside root must be rejected when the env is unset");
+        assert_rejected(&err, "project_path");
+
+        // Listed in the env: the same call is accepted and canonicalised.
+        let joined = std::env::join_paths([outside_dir.path()]).expect("join_paths");
+        std::env::set_var(AllowedWorkspacesEnv::KEY, &joined);
+        let allowed = parse_project_path(&params, server_dir.path())
+            .expect("a root listed in PMAT_ALLOWED_WORKSPACES must be accepted");
+        assert_eq!(allowed, Some(canonical_outside));
+
+        // The env widens ONLY to the listed root: a different outside dir is still rejected.
+        let other = tempfile::tempdir().expect("other tempdir");
+        let err = parse_project_path(
+            &json!({"project_path": other.path().to_str().expect("utf8")}),
+            server_dir.path(),
+        )
+        .expect_err("an unlisted outside root must stay rejected");
+        assert_rejected(&err, "project_path");
+    }
+
+    /// GH-2181 review: the claim is "LRU", but the size bound alone also passes
+    /// for an arbitrary eviction. Re-reading the oldest entry must save it, and
+    /// the entry that is then least recently used must be the one evicted.
+    #[tokio::test]
+    async fn workspace_cache_evicts_the_least_recently_used_entry() {
+        let server_dir = indexable_dir();
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let mk = |i: usize| {
+            let ws = server_dir.path().join(format!("lru_{i}"));
+            std::fs::create_dir_all(&ws).expect("mkdir lru ws");
+            std::fs::write(
+                ws.join("lib.rs"),
+                format!("pub fn lru_worker_{i}() -> usize {{ {i} }}\n"),
+            )
+            .expect("write lru lib.rs");
+            ws
+        };
+        let mut arcs = Vec::new();
+        let mut roots = Vec::new();
+        for i in 0..MAX_WORKSPACE_INDEXES {
+            let ws = mk(i);
+            arcs.push(manager.get_index_for(&ws).await.expect("fill"));
+            roots.push(ws);
+        }
+        assert_eq!(manager.workspace_cache_len().await, MAX_WORKSPACE_INDEXES);
+
+        // Touch the oldest (lru_0): lru_1 becomes the least recently used.
+        let touched = manager.get_index_for(&roots[0]).await.expect("touch oldest");
+        assert!(Arc::ptr_eq(&touched, &arcs[0]), "touching must be a cache hit");
+
+        // One more workspace overflows the cache by one.
+        let extra = mk(MAX_WORKSPACE_INDEXES);
+        manager.get_index_for(&extra).await.expect("overflow");
+        assert_eq!(manager.workspace_cache_len().await, MAX_WORKSPACE_INDEXES);
+
+        let kept = manager.get_index_for(&roots[0]).await.expect("recheck lru_0");
+        assert!(
+            Arc::ptr_eq(&kept, &arcs[0]),
+            "the recently used entry must survive eviction"
+        );
+        let evicted = manager.get_index_for(&roots[1]).await.expect("recheck lru_1");
+        assert!(
+            !Arc::ptr_eq(&evicted, &arcs[1]),
+            "the least recently used entry must be the one evicted"
+        );
+    }
+
+    /// GH-2181 review: a pre-indexed workspace whose manifest carries no
+    /// checksums cannot be walked against, and `load_with_incremental_update`
+    /// (and the CLI's `try_incremental_update`) serve such an index as is. The
+    /// cached path does exactly the same; that exception is pinned here so the
+    /// `get_index_for` doc comment and the behaviour cannot drift apart.
+    #[tokio::test]
+    async fn get_index_for_pre_indexed_without_checksums_is_served_as_is() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("no_checksums");
+        std::fs::create_dir_all(&sub).expect("mkdir no_checksums");
+        std::fs::write(sub.join("lib.rs"), "pub fn legacy_before_fn() -> u32 { 1 }\n")
+            .expect("write lib.rs");
+        let mut legacy = AgentContextIndex::build(&sub).expect("build");
+        legacy.manifest.file_checksums.clear();
+        let idx_path = sub.join(".pmat/context.idx");
+        crate::utils::pmat_cache_dir::ensure_parent_dir(&idx_path).expect("mkdir .pmat");
+        legacy.save(&idx_path).expect("save legacy index");
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first");
+        assert!(
+            first.manifest().file_checksums.is_empty(),
+            "fixture must really be a checksum-less pre-indexed workspace"
+        );
+        std::fs::write(sub.join("lib.rs"), "pub fn legacy_after_fn() -> u32 { 2 }\n")
+            .expect("edit lib.rs");
+        bump_mtime(&sub.join("lib.rs"));
+        let second = manager.get_index_for(&sub).await.expect("second");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "a checksum-less pre-indexed workspace is served as is, like the loader does"
+        );
+    }
+
+    /// GH-2181 review: the `exclude_tests` schema text is the advertised contract;
+    /// it listed only some of the shapes the code filters.
+    #[test]
+    fn exclude_tests_schema_documents_every_filtered_shape() {
+        let info = crate::mcp_pmcp::tool_schemas_generated::tool_info_for("pmat_query_code");
+        let desc = info.input_schema["properties"]["exclude_tests"]["description"]
+            .as_str()
+            .expect("exclude_tests description");
+        for shape in [
+            "#[test]",
+            "#[tokio::test]",
+            "#[rstest]",
+            "#[cfg(test)]",
+            ".test.ts",
+            ".spec.ts",
+            ".test.js",
+            ".spec.js",
+        ] {
+            assert!(
+                desc.contains(shape),
+                "exclude_tests description must name {shape}: {desc}"
+            );
+            // Each advertised file suffix is really filtered.
+            if shape.starts_with('.') {
+                assert!(
+                    crate::services::agent_context::query::is_test_file_path_for_test(&format!(
+                        "src/foo{shape}"
+                    )),
+                    "{shape} must be treated as a test file"
+                );
+            }
+        }
     }
 }

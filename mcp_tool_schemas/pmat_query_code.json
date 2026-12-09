@@ -46,7 +46,7 @@
       "exclude_tests": {
         "type": "boolean",
         "default": false,
-        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, test_*, and functions marked #[test], #[tokio::test] or #[rstest]). Default false: tests stay searchable."
+        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, *.test.ts, *.spec.ts, *.test.js, *.spec.js, test_*, and functions marked #[test], #[tokio::test], #[rstest] or #[cfg(test)]). Default false: tests stay searchable."
       },
       "include_source": {
         "type": "boolean",

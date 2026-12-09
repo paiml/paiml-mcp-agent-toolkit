@@ -8,6 +8,17 @@ use std::path::Path;
 // reading as a discharged proof obligation. Caught by `contract_integrity`.
 #[provable_contracts_macros::contract("macs-artifacts-v1.yaml", equation = "manifest_faithful")]
 pub async fn handle_mcp_command(cmd: McpCommands, project_path: &Path) -> Result<()> {
+    dispatch_mcp_command(cmd, project_path, &mut std::io::stdout().lock())
+}
+
+/// Route one `pmat mcp <cmd>` to its handler. `manifest` and `config` write to
+/// `out` so a test can prove the right handler ran; `connect` and `token` print
+/// through `mcp_onboarding::handle_mcp`.
+fn dispatch_mcp_command<W: std::io::Write>(
+    cmd: McpCommands,
+    project_path: &Path,
+    out: &mut W,
+) -> Result<()> {
     match cmd {
         McpCommands::Manifest { write } => {
             if write {
@@ -16,13 +27,13 @@ pub async fn handle_mcp_command(cmd: McpCommands, project_path: &Path) -> Result
                 let manifest =
                     crate::mcp_pmcp::tool_manifest::render_manifest(env!("CARGO_PKG_VERSION"));
                 std::fs::write(&manifest_path, manifest)?;
-                println!("{}", manifest_notice(Some(canonical_tools.len())));
+                writeln!(out, "{}", manifest_notice(Some(canonical_tools.len())))?;
             } else {
-                println!("{}", manifest_notice(None));
+                writeln!(out, "{}", manifest_notice(None))?;
             }
         }
         McpCommands::Config { client } => {
-            crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)?;
+            crate::cli::handlers::mcp_onboarding::write_mcp_config(client, out)?;
         }
         McpCommands::Connect => crate::cli::handlers::mcp_onboarding::handle_mcp(false)?,
         McpCommands::Token => crate::cli::handlers::mcp_onboarding::handle_mcp(true)?,
@@ -89,7 +100,8 @@ fn manifest_notice(written: Option<usize>) -> String {
 
 #[cfg(test)]
 mod notice_tests {
-    use super::manifest_notice;
+    use super::{dispatch_mcp_command, manifest_notice};
+    use crate::cli::handlers::mcp_onboarding::render_client_config;
 
     /// PMAT-688: `mcp manifest --color always` emitted the same bytes as
     /// `--color auto`; both lines were plain `println!`s.
@@ -129,10 +141,18 @@ mod notice_tests {
             let default_cli =
                 Cli::try_parse_from(["pmat", "mcp", "config"]).expect("parse default mcp config");
             match default_cli.command {
-                Commands::Mcp(McpCommands::Config { client }) => {
-                    assert_eq!(client, McpClientProfile::ClaudeCode);
-                    crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)
-                        .expect("handle_mcp_config default");
+                Commands::Mcp(cmd @ McpCommands::Config { .. }) => {
+                    let McpCommands::Config { client } = &cmd else {
+                        unreachable!("matched Config above")
+                    };
+                    assert_eq!(*client, McpClientProfile::ClaudeCode);
+                    let out = dispatch_to_buffer(cmd);
+                    assert_eq!(
+                        out,
+                        render_client_config(McpClientProfile::ClaudeCode),
+                        "the Config arm must emit the client snippet"
+                    );
+                    assert!(out.contains("\"type\": \"stdio\""), "{out}");
                 }
                 other => panic!("expected Commands::Mcp(Config), got {other:?}"),
             }
@@ -140,13 +160,28 @@ mod notice_tests {
             let cursor_cli = Cli::try_parse_from(["pmat", "mcp", "config", "--client", "cursor"])
                 .expect("parse cursor mcp config");
             match cursor_cli.command {
-                Commands::Mcp(McpCommands::Config { client }) => {
-                    assert_eq!(client, McpClientProfile::Cursor);
-                    crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)
-                        .expect("handle_mcp_config cursor");
+                Commands::Mcp(cmd @ McpCommands::Config { .. }) => {
+                    let McpCommands::Config { client } = &cmd else {
+                        unreachable!("matched Config above")
+                    };
+                    assert_eq!(*client, McpClientProfile::Cursor);
+                    let out = dispatch_to_buffer(cmd);
+                    assert_eq!(out, render_client_config(McpClientProfile::Cursor));
+                    assert!(
+                        !out.contains("\"type\""),
+                        "cursor profile carries no `type`: {out}"
+                    );
                 }
                 other => panic!("expected Commands::Mcp(Config), got {other:?}"),
             }
         });
+    }
+
+    /// Run one parsed `McpCommands` through the dispatcher `handle_mcp_command`
+    /// itself uses and return what it wrote.
+    fn dispatch_to_buffer(cmd: crate::cli::commands::mcp_commands::McpCommands) -> String {
+        let mut buf = Vec::new();
+        dispatch_mcp_command(cmd, std::path::Path::new(""), &mut buf).expect("dispatch");
+        String::from_utf8(buf).expect("utf8 output")
     }
 }

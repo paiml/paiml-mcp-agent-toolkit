@@ -87,6 +87,11 @@ fn attribute_block_start(lines: &[String], def: usize) -> usize {
             continue;
         }
         if t.starts_with("#[") {
+            // A line that also holds a complete item (`#[test] fn a() {}`) is
+            // that item's own line, not an attribute of the definition below.
+            if !is_attribute_only_line(t) {
+                break;
+            }
             start = i;
             continue;
         }
@@ -100,6 +105,59 @@ fn attribute_block_start(lines: &[String], def: usize) -> usize {
         break;
     }
     start
+}
+
+/// Byte length of the attribute (`#[...]`) at the front of `rest`, or `None`
+/// when its closing `]` is not in `rest` (it continues on a later line).
+/// Brackets inside string literals do not count.
+fn attribute_end(rest: &str) -> Option<usize> {
+    let mut depth = 0i64;
+    let mut in_str = false;
+    let mut escaped = false;
+    for (i, c) in rest.char_indices() {
+        if in_str {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_str = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// True when the (trimmed) line, which starts with `#[`, holds only attributes
+/// and an optional trailing `//` comment, or opens an attribute that continues
+/// on the next line. False when a complete item follows its attributes on the
+/// same line (`#[test] fn a() {}`).
+fn is_attribute_only_line(line: &str) -> bool {
+    let mut rest = line;
+    loop {
+        rest = rest.trim_start();
+        if rest.is_empty() || rest.starts_with("//") {
+            return true;
+        }
+        if !rest.starts_with("#[") {
+            return false;
+        }
+        match attribute_end(rest) {
+            Some(end) => rest = &rest[end..],
+            None => return true,
+        }
+    }
 }
 
 /// Scan the attributes at the front of `text`, in order, skipping whitespace
@@ -116,34 +174,7 @@ fn leading_attributes_contain_test(text: &str) -> bool {
         if !rest.starts_with("#[") {
             return false;
         }
-        let mut depth = 0i64;
-        let mut in_str = false;
-        let mut escaped = false;
-        let mut end = None;
-        for (i, c) in rest.char_indices() {
-            if in_str {
-                match c {
-                    _ if escaped => escaped = false,
-                    '\\' => escaped = true,
-                    '"' => in_str = false,
-                    _ => {}
-                }
-                continue;
-            }
-            match c {
-                '"' => in_str = true,
-                '[' => depth += 1,
-                ']' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        end = Some(i + 1);
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let Some(end) = end else {
+        let Some(end) = attribute_end(rest) else {
             return false;
         };
         let attr: String = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
@@ -171,22 +202,11 @@ fn declares_fn(line: &str, name: &str) -> bool {
     })
 }
 
-/// Locate the definition of `name` in the CURRENT file. `start_line` comes from
-/// the index, which may predate edits to the file, so it is only a hint: the
-/// declaring line nearest to it wins. `None` when the file no longer declares
-/// the function (the caller keeps it).
-fn locate_definition(lines: &[String], start_line: usize, name: &str) -> Option<usize> {
-    let short = name.rsplit("::").next().unwrap_or(name);
-    if short.is_empty() {
-        return None;
-    }
-    let hint = start_line.saturating_sub(1);
-    lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| declares_fn(l, short))
-        .min_by_key(|(i, _)| (i.abs_diff(hint), std::cmp::Reverse(*i)))
-        .map(|(i, _)| i)
+/// True if the definition on line `def` carries a test attribute: in the
+/// attribute block above it or on its own line.
+fn definition_is_test(lines: &[String], def: usize) -> bool {
+    let start = attribute_block_start(lines, def);
+    leading_attributes_contain_test(&lines[start..=def].join("\n"))
 }
 
 /// Check whether the definition of `name` (indexed at `start_line`, 1-indexed)
@@ -196,13 +216,37 @@ fn locate_definition(lines: &[String], start_line: usize, name: &str) -> Option<
 /// on the definition's own line (`#[test] fn x() {}`). The upward walk stops at
 /// the first line that is not part of an attribute or comment, so a `"#[test]"`
 /// string literal in another function's body never matches.
+///
+/// `start_line` comes from the index, which may predate edits to the file, so
+/// it is only a hint. One declaration of the name: that one. Several: the one
+/// whose attribute block or declaration line holds the hint; when the hint
+/// pins none (a stale index), the name is a test only if EVERY declaration is,
+/// so a stale hint can never drop a production function that shares its name
+/// with a test. `false` when the file no longer declares the function (the
+/// caller keeps it).
 fn has_preceding_test_attribute(lines: &[String], start_line: usize, name: &str) -> bool {
-    let Some(def) = locate_definition(lines, start_line, name) else {
+    let short = name.rsplit("::").next().unwrap_or(name);
+    if short.is_empty() {
         return false;
-    };
-    let start = attribute_block_start(lines, def);
-    let text = lines[start..=def].join("\n");
-    leading_attributes_contain_test(&text)
+    }
+    let defs: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| declares_fn(l, short))
+        .map(|(i, _)| i)
+        .collect();
+    let hint = start_line.saturating_sub(1);
+    match defs.as_slice() {
+        [] => false,
+        [only] => definition_is_test(lines, *only),
+        _ => defs
+            .iter()
+            .find(|&&d| (attribute_block_start(lines, d)..=d).contains(&hint))
+            .map_or_else(
+                || defs.iter().all(|&d| definition_is_test(lines, d)),
+                |&d| definition_is_test(lines, d),
+            ),
+    }
 }
 
 /// Check if function is a test by name (`test_` prefix) or by test file path.
@@ -411,6 +455,46 @@ mod preceding_test_attribute_tests {
         assert!(has_preceding_test_attribute(&src, 1, "t"));
         // A function that no longer exists in the file is kept.
         assert!(!has_preceding_test_attribute(&src, 4, "vanished"));
+    }
+
+    /// GH-2181 review: a line that STARTS with `#[` but also holds a complete
+    /// item (`#[test] fn a() {}`) is that item's own line, not an attribute of the
+    /// item below it. Walking over it made `prod` inherit `a`'s `#[test]`, so
+    /// `exclude_tests: true` silently dropped a production function.
+    #[test]
+    fn same_line_attribute_and_item_above_is_not_part_of_the_attribute_block() {
+        let src = lines("#[test] fn a() {}\nfn prod() {}\n");
+        assert!(!has_preceding_test_attribute(&src, 2, "prod"));
+        let src = lines("#[test] fn a() {}\n// note\n\nfn prod() {}\n");
+        assert!(!has_preceding_test_attribute(&src, 4, "prod"));
+        let src = lines("#[tokio::test] async fn a() {}\n#[inline]\nfn prod() {}\n");
+        assert!(!has_preceding_test_attribute(&src, 3, "prod"));
+        // The same-line test itself, and a real attribute line after it, still match.
+        let src = lines("#[test] fn a() {}\n#[test]\nfn b() {}\n");
+        assert!(has_preceding_test_attribute(&src, 1, "a"));
+        assert!(has_preceding_test_attribute(&src, 3, "b"));
+        // Several attributes on one line, test last, with a trailing comment.
+        let src = lines("#[inline] #[test] // why\nfn c() {}\n");
+        assert!(has_preceding_test_attribute(&src, 2, "c"));
+    }
+
+    /// GH-2181 review: with two declarations of one short name and a stale index
+    /// hint that lands on neither, the nearest-line guess could pick the
+    /// `#[test] fn setup` and drop the production `fn setup`. An ambiguous name
+    /// is dropped only when EVERY declaration of it is a test.
+    #[test]
+    fn duplicate_names_with_a_stale_hint_never_drop_production() {
+        let src =
+            lines("#[test]\nfn setup() {}\nfn x1() {}\nfn x2() {}\nfn x3() {}\nfn setup() {}\n");
+        // The index put production `setup` at line 3; it has since moved to 6.
+        assert!(!has_preceding_test_attribute(&src, 3, "setup"));
+        // A hint inside a declaration's own attribute block pins that declaration.
+        assert!(has_preceding_test_attribute(&src, 1, "setup"));
+        assert!(has_preceding_test_attribute(&src, 2, "setup"));
+        assert!(!has_preceding_test_attribute(&src, 6, "setup"));
+        // Every declaration a test: a stale hint still drops it.
+        let src = lines("#[test]\nfn setup() {}\nfn x() {}\n#[test]\nfn setup() {}\n");
+        assert!(has_preceding_test_attribute(&src, 3, "setup"));
     }
 
     #[test]

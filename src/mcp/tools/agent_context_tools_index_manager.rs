@@ -203,6 +203,9 @@ impl IndexManager {
     /// served only while both its `.pmat/context.{idx,db}` marker and the source tree
     /// are unchanged (stat-first walk, no clone when nothing changed); a source edit
     /// reloads a pre-indexed workspace and refreshes an unindexed one in memory.
+    /// The one exception is a pre-indexed workspace whose manifest has no file
+    /// checksums: there is nothing to walk against, so it is served as is, exactly
+    /// as `load_with_incremental_update` and the CLI loader serve it.
     /// Does not write `.pmat/` into unindexed subdirectories or merge external sibling repos.
     pub async fn get_index_for(
         &self,
