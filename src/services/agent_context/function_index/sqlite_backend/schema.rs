@@ -25,15 +25,15 @@ pub(crate) const DEFAULT_MMAP_CAP_BYTES: i64 = 268_435_456;
 /// Maximum configurable SQLite mmap cap (2 GiB) via `PMAT_SQLITE_MMAP_MB`.
 pub(crate) const MAX_MMAP_CAP_BYTES: i64 = 2_147_483_648;
 
-/// Default SQLite page cache size in KiB (`64` decimal MB -> `PRAGMA cache_size = -64000` KiB,
-/// preserving SQLite's historical `-64000` convention and `f068_cache_size`).
+/// Default SQLite page cache size in KiB (`-64000` KiB = 62.5 MiB), preserving
+/// SQLite's historical `-64000` default and `f068_cache_size`.
 pub(crate) const DEFAULT_CACHE_SIZE_KIB: i64 = 64_000;
 
-/// Minimum configurable SQLite page cache size in KiB (`2` decimal MB -> `-2000` KiB).
-pub(crate) const MIN_CACHE_SIZE_KIB: i64 = 2_000;
+/// Minimum configurable SQLite page cache size in KiB (2 MiB = `-2048` KiB).
+pub(crate) const MIN_CACHE_SIZE_KIB: i64 = 2_048;
 
-/// Maximum configurable SQLite page cache size in KiB (`1024` decimal MB -> `-1024000` KiB).
-pub(crate) const MAX_CACHE_SIZE_KIB: i64 = 1_024_000;
+/// Maximum configurable SQLite page cache size in KiB (1024 MiB = `-1048576` KiB).
+pub(crate) const MAX_CACHE_SIZE_KIB: i64 = 1_048_576;
 
 /// Compute bounded SQLite `PRAGMA mmap_size` in bytes.
 ///
@@ -56,13 +56,15 @@ pub(crate) fn compute_mmap_size_with_env(db_path: &Path, env_mmap_mb: Option<&st
     }
 }
 
-/// Compute bounded SQLite `PRAGMA cache_size` (negative KiB).
+/// Compute bounded SQLite `PRAGMA cache_size` (negative KiB of 1024 bytes).
 ///
-/// Respects `env_cache_mb` (`PMAT_SQLITE_CACHE_MB`), using decimal MB (`1 MB = 1_000 KiB`)
-/// clamped to `2..=1024` (`-2000..=-1024000` KiB; `-64000` KiB when unset/invalid).
+/// When `env_cache_mb` (`PMAT_SQLITE_CACHE_MB`) is set to an integer MiB value,
+/// converts exact MiB to KiB (`mb * 1024`) and clamps to `2..=1024` MiB
+/// (`-2048..=-1048576` KiB). When unset or invalid, returns `-64000` KiB
+/// (62.5 MiB, preserving `f068_cache_size`).
 pub(crate) fn compute_cache_size_with_env(env_cache_mb: Option<&str>) -> i64 {
     let kib = match env_cache_mb.and_then(|raw| raw.trim().parse::<u64>().ok()) {
-        Some(mb) => (mb.saturating_mul(1_000).min(MAX_CACHE_SIZE_KIB as u64) as i64)
+        Some(mb) => (mb.saturating_mul(1_024).min(MAX_CACHE_SIZE_KIB as u64) as i64)
             .clamp(MIN_CACHE_SIZE_KIB, MAX_CACHE_SIZE_KIB),
         None => DEFAULT_CACHE_SIZE_KIB,
     };
@@ -336,7 +338,7 @@ mod pragma_memory_cap_tests {
             compute_cache_size_with_env(Some("not-a-num")),
             -DEFAULT_CACHE_SIZE_KIB
         );
-        assert_eq!(compute_cache_size_with_env(Some("16")), -16_000);
+        assert_eq!(compute_cache_size_with_env(Some("16")), -16_384);
         assert_eq!(compute_cache_size_with_env(Some("0")), -MIN_CACHE_SIZE_KIB);
         assert_eq!(
             compute_cache_size_with_env(Some("99999")),
@@ -356,7 +358,7 @@ mod pragma_memory_cap_tests {
         let rw_mmap: i64 = rw
             .query_row("PRAGMA mmap_size", [], |r| r.get(0))
             .expect("query rw mmap_size");
-        assert_eq!(rw_cache, -16_000);
+        assert_eq!(rw_cache, -16_384);
         assert_eq!(rw_mmap, 0);
         drop(rw);
 
@@ -367,7 +369,7 @@ mod pragma_memory_cap_tests {
         let ro_mmap: i64 = ro
             .query_row("PRAGMA mmap_size", [], |r| r.get(0))
             .expect("query ro mmap_size");
-        assert_eq!(ro_cache, -8_000);
+        assert_eq!(ro_cache, -8_192);
         assert_eq!(ro_mmap, 0);
     }
 }

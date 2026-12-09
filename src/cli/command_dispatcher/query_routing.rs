@@ -136,68 +136,107 @@ impl QueryDeadlineGuard {
         FTimeout: FnOnce() + Send + 'static,
         FOom: FnOnce(u64) + Send + 'static,
     {
-        if let Some(limit) = max_rss_bytes {
-            if let Some(rss) = rss_probe() {
-                if rss > limit {
-                    on_oom(rss);
-                    return Self {
-                        state: Arc::new((Mutex::new(true), Condvar::new())),
-                        handle: None,
-                    };
-                }
-            }
+        if let Some(rss) = rss_over_limit(max_rss_bytes, &mut rss_probe) {
+            on_oom(rss);
+            return Self {
+                state: Arc::new((Mutex::new(true), Condvar::new())),
+                handle: None,
+            };
         }
         let state = Arc::new((Mutex::new(false), Condvar::new()));
         let worker_state = Arc::clone(&state);
         let handle = std::thread::Builder::new()
             .name("pmat-query-deadline".to_string())
             .spawn(move || {
-                let (lock, cvar) = &*worker_state;
-                let deadline = timeout.map(|d| std::time::Instant::now() + d);
-                let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-                loop {
-                    if *guard {
-                        return;
-                    }
-                    if let Some(limit) = max_rss_bytes {
-                        if let Some(rss) = rss_probe() {
-                            if rss > limit {
-                                drop(guard);
-                                on_oom(rss);
-                                return;
-                            }
-                        }
-                    }
-                    let wait_for = match (deadline, max_rss_bytes) {
-                        (Some(dl), Some(_)) => {
-                            let rem = dl.saturating_duration_since(std::time::Instant::now());
-                            if rem.is_zero() {
-                                drop(guard);
-                                on_timeout();
-                                return;
-                            }
-                            rem.min(poll_interval)
-                        }
-                        (Some(dl), None) => {
-                            let rem = dl.saturating_duration_since(std::time::Instant::now());
-                            if rem.is_zero() {
-                                drop(guard);
-                                on_timeout();
-                                return;
-                            }
-                            rem
-                        }
-                        (None, Some(_)) => poll_interval,
-                        (None, None) => return,
-                    };
-                    let (next_guard, _) = cvar
-                        .wait_timeout_while(guard, wait_for, |done| !*done)
-                        .unwrap_or_else(|e| e.into_inner());
-                    guard = next_guard;
-                }
+                run_watchdog_loop(
+                    &worker_state,
+                    timeout,
+                    poll_interval,
+                    max_rss_bytes,
+                    rss_probe,
+                    on_timeout,
+                    on_oom,
+                );
             })
             .ok();
         Self { state, handle }
+    }
+}
+
+enum WatchdogNext {
+    Wait(Duration),
+    Timeout,
+    Stop,
+}
+
+fn rss_over_limit(
+    max_rss_bytes: Option<u64>,
+    rss_probe: &mut impl FnMut() -> Option<u64>,
+) -> Option<u64> {
+    let limit = max_rss_bytes?;
+    rss_probe().filter(|&rss| rss > limit)
+}
+
+fn next_watchdog_step(
+    deadline: Option<std::time::Instant>,
+    poll_interval: Duration,
+    has_rss_cap: bool,
+) -> WatchdogNext {
+    let Some(dl) = deadline else {
+        return if has_rss_cap {
+            WatchdogNext::Wait(poll_interval)
+        } else {
+            WatchdogNext::Stop
+        };
+    };
+    let rem = dl.saturating_duration_since(std::time::Instant::now());
+    if rem.is_zero() {
+        return WatchdogNext::Timeout;
+    }
+    let wait = if has_rss_cap {
+        rem.min(poll_interval)
+    } else {
+        rem
+    };
+    WatchdogNext::Wait(wait)
+}
+
+fn run_watchdog_loop<FRss, FTimeout, FOom>(
+    state: &(Mutex<bool>, Condvar),
+    timeout: Option<Duration>,
+    poll_interval: Duration,
+    max_rss_bytes: Option<u64>,
+    mut rss_probe: FRss,
+    on_timeout: FTimeout,
+    on_oom: FOom,
+) where
+    FRss: FnMut() -> Option<u64>,
+    FTimeout: FnOnce(),
+    FOom: FnOnce(u64),
+{
+    let (lock, cvar) = state;
+    let deadline = timeout.map(|d| std::time::Instant::now() + d);
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    while !*guard {
+        if let Some(rss) = rss_over_limit(max_rss_bytes, &mut rss_probe) {
+            drop(guard);
+            on_oom(rss);
+            return;
+        }
+        match next_watchdog_step(deadline, poll_interval, max_rss_bytes.is_some()) {
+            WatchdogNext::Wait(wait_for) => {
+                let (next_guard, _) = cvar
+                    .wait_timeout_while(guard, wait_for, |done| !*done)
+                    .unwrap_or_else(|e| e.into_inner());
+                guard = next_guard;
+            }
+            WatchdogNext::Timeout => {
+                drop(guard);
+                on_timeout();
+                return;
+            }
+            WatchdogNext::Stop => return,
+        }
     }
 }
 

@@ -231,6 +231,40 @@ fn load_coverage_off_files(conn: &rusqlite::Connection) -> HashSet<String> {
     serde_json::from_str(&json).unwrap_or_default()
 }
 
+/// Walk `project_root` in sorted path order respecting `.gitignore`, enforcing
+/// `max_files` (`0` = unlimited) and logging progress/skipped summaries.
+fn walk_and_index_files(project_root: &Path, max_files: usize) -> Result<BuildState, String> {
+    let mut state = BuildState::new();
+    let _compile_commands = load_compile_commands(project_root);
+
+    // Sorted walk defines the order functions are persisted in (deterministic ties).
+    for entry in WalkBuilder::new(project_root)
+        .hidden(true)
+        .git_ignore(true)
+        .git_global(true)
+        .filter_entry(|e| !is_ignored_dir(e.path()))
+        .sort_by_file_path(std::path::Path::cmp)
+        .build()
+        .filter_map(|e| e.ok())
+    {
+        index_one_file(&mut state, entry.path(), project_root);
+        if max_files > 0 && state.file_count > max_files {
+            return Err(format!(
+                "refusing to index more than {max_files} source files in {} (FS-2026-PMAT); \
+                 pass --max-files <N> (or --max-files 0 for unlimited) or narrow --project-path",
+                project_root.display()
+            ));
+        }
+    }
+    if state.file_count >= 500 {
+        eprintln!("\r  Indexed {} files", state.file_count);
+    }
+    for line in format_skipped_summary(&state.skipped_by_language) {
+        eprintln!("{line}");
+    }
+    Ok(state)
+}
+
 impl AgentContextIndex {
     /// Default maximum number of source files indexed in a single `pmat query`
     /// CLI build (FS-2026-PMAT; `0` disables the limit).
@@ -271,40 +305,6 @@ impl AgentContextIndex {
             .canonicalize()
             .map_err(|e| format!("Invalid project path: {e}"))?;
 
-        let mut state = BuildState::new();
-
-        // Load compile_commands.json for C/C++ include path discovery
-        let _compile_commands = load_compile_commands(&project_root);
-
-        // Walk the project directory respecting .gitignore (fixes issue #146),
-        // in sorted path order: this walk defines the order functions are
-        // persisted in, and therefore the order tied results are returned in.
-        // Unsorted, two indexes of the same commit differ by directory order.
-        for entry in WalkBuilder::new(&project_root)
-            .hidden(true)
-            .git_ignore(true)
-            .git_global(true)
-            .filter_entry(|e| !is_ignored_dir(e.path()))
-            .sort_by_file_path(std::path::Path::cmp)
-            .build()
-            .filter_map(|e| e.ok())
-        {
-            index_one_file(&mut state, entry.path(), &project_root);
-            if max_files > 0 && state.file_count > max_files {
-                return Err(format!(
-                    "refusing to index more than {max_files} source files in {} (FS-2026-PMAT); \
-                     pass --max-files <N> (or --max-files 0 for unlimited) or narrow --project-path",
-                    project_root.display()
-                ));
-            }
-        }
-        if state.file_count >= 500 {
-            eprintln!("\r  Indexed {} files", state.file_count);
-        }
-        for line in format_skipped_summary(&state.skipped_by_language) {
-            eprintln!("{line}");
-        }
-
         let BuildState {
             mut functions,
             file_count,
@@ -312,7 +312,7 @@ impl AgentContextIndex {
             file_checksums,
             coverage_off_files,
             ..
-        } = state;
+        } = walk_and_index_files(&project_root, max_files)?;
 
         // Build indices and corpus
         let indices = build_indices(&functions);

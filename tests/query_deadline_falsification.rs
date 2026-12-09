@@ -108,12 +108,50 @@ fn fs2026_max_files_cap_refuses_oversized_repo_and_allows_zero_override() {
             "--max-files",
             "0",
         ])
+        .env("PMAT_SQLITE_MMAP_MB", "0")
+        .env("PMAT_SQLITE_CACHE_MB", "16")
         .output()
-        .expect("spawn pmat query --max-files 0");
+        .expect("spawn pmat query --max-files 0 with sqlite pragma env vars");
     assert!(
         allowed.status.success(),
-        "--max-files 0 must succeed, stderr: {}",
+        "--max-files 0 with PMAT_SQLITE_* env vars must succeed, stderr: {}",
         String::from_utf8_lossy(&allowed.stderr)
+    );
+
+    // Exercise PMAT_QUERY_MAX_FILES env wiring end-to-end (refusal at 5, override at 0).
+    let env_refused = pmat_cmd::pmat()
+        .args([
+            "query",
+            "sample_fn",
+            "--project-path",
+            path_str,
+            "--rebuild-index",
+        ])
+        .env("PMAT_QUERY_MAX_FILES", "5")
+        .output()
+        .expect("spawn pmat query with PMAT_QUERY_MAX_FILES=5");
+    assert!(
+        !env_refused.status.success(),
+        "expected refusal when PMAT_QUERY_MAX_FILES=5 on 10-file repo"
+    );
+    assert!(
+        String::from_utf8_lossy(&env_refused.stderr)
+            .contains("refusing to index more than 5 source files"),
+        "stderr must report PMAT_QUERY_MAX_FILES refusal, got: {}",
+        String::from_utf8_lossy(&env_refused.stderr)
+    );
+
+    let env_allowed = pmat_cmd::pmat()
+        .args(["query", "sample_fn", "--project-path", path_str])
+        .env("PMAT_QUERY_MAX_FILES", "0")
+        .env("PMAT_SQLITE_MMAP_MB", "0")
+        .env("PMAT_SQLITE_CACHE_MB", "8")
+        .output()
+        .expect("spawn warm pmat query with PMAT_QUERY_MAX_FILES=0 and RO pragma env vars");
+    assert!(
+        env_allowed.status.success(),
+        "warm query with PMAT_QUERY_MAX_FILES=0 & PMAT_SQLITE_* env vars must succeed, stderr: {}",
+        String::from_utf8_lossy(&env_allowed.stderr)
     );
 }
 
