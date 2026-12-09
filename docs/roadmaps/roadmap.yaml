@@ -8726,13 +8726,13 @@ roadmap:
   updated: 2026-12-09T07:40:00Z
   spec: null
   acceptance_criteria:
-  - Default 60s deadline (--timeout, exit 124) + huge-repo falsifier (#2161)
-  - Serialize index builds via flock, refuse multi-repo roots (#2164)
-  - Bound SQLite mmap/cache, add --max-files and --max-rss-mb (#2170)
+  - Default 60s wall-clock deadline on pmat query (--timeout, exit 124) with huge-repo falsifier
+  - Single-repo index reuse, serialize index builds via flock, refuse multi-repo roots
+  - Bound SQLite mmap/cache, add --max-files and --max-rss-mb
   phases: []
   subtasks: []
   estimated_effort: null
   labels:
   - p0
   - hotfix
-  notes: 'FS-2026-PMAT completed across #2161, #2164, #2170'
+  notes: 'FS-2026-PMAT done: deadline #2161, index reuse #2164, mem caps #2170'
