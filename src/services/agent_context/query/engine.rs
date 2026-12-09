@@ -41,38 +41,85 @@ fn is_test_attribute(attr: &str) -> bool {
     last == "test" || last == "rstest" || attr.starts_with("#[cfg(test)]")
 }
 
-/// String-literal tracker for the bracket scanners below: fed one character
-/// at a time, it reports whether that character is code (outside `"..."`).
+/// Where the scanner is relative to a literal.
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Lit {
+    #[default]
+    Code,
+    /// Inside `"..."`.
+    Str,
+    /// Just after a `'`: a char literal or a lifetime.
+    Quote,
+    /// After `'x`: a `'` closes a char literal, anything else makes it a lifetime.
+    Char,
+    /// Inside an escaped char literal (`'\''`, `'\u{7d}'`).
+    CharEsc,
+}
+
+/// Literal tracker for the bracket scanners below: fed one character at a
+/// time, it reports whether that character is code (outside `"..."` and
+/// char literals such as `'{'` or `'"'`; lifetimes like `'a` are code).
+/// Its state carries across lines, so a string spanning lines stays a string.
 #[derive(Default)]
 struct StrLiteralScan {
-    in_str: bool,
+    lit: Lit,
     escaped: bool,
 }
 
 impl StrLiteralScan {
-    /// Advance over one character inside a string literal.
-    fn step_in_string(&mut self, c: char) {
+    /// Advance over one character inside a literal that ends at `end`.
+    fn step_in_literal(&mut self, c: char, end: char) {
         if self.escaped {
             self.escaped = false;
         } else if c == '\\' {
             self.escaped = true;
-        } else if c == '"' {
-            self.in_str = false;
+        } else if c == end {
+            self.lit = Lit::Code;
         }
     }
 
-    /// `Some(c)` when `c` is code, `None` when it belongs to a string literal
-    /// (the quotes included).
+    /// `Some(c)` when `c` is code, `None` when it belongs to a string or char
+    /// literal (the quotes included).
     fn code_char(&mut self, c: char) -> Option<char> {
-        if self.in_str {
-            self.step_in_string(c);
-            return None;
+        match self.lit {
+            Lit::Str => self.step_in_literal(c, '"'),
+            Lit::CharEsc => self.step_in_literal(c, '\''),
+            Lit::Quote => self.after_quote(c),
+            Lit::Char => return self.after_char(c),
+            Lit::Code => return self.start_literal(c),
         }
-        if c == '"' {
-            self.in_str = true;
-            return None;
+        None
+    }
+
+    /// `c` follows a `'`: a backslash opens an escaped char literal.
+    fn after_quote(&mut self, c: char) {
+        self.escaped = c == '\\';
+        self.lit = if self.escaped {
+            Lit::CharEsc
+        } else {
+            Lit::Char
+        };
+    }
+
+    /// `c` follows `'x`: a `'` closes the char literal; anything else means
+    /// `'x` was a lifetime, so `c` is ordinary code.
+    fn after_char(&mut self, c: char) -> Option<char> {
+        self.lit = Lit::Code;
+        if c == '\'' {
+            None
+        } else {
+            self.code_char(c)
         }
-        Some(c)
+    }
+
+    /// `c` is outside any literal: a `"` or `'` opens one, anything else is code.
+    fn start_literal(&mut self, c: char) -> Option<char> {
+        match c {
+            '"' => self.lit = Lit::Str,
+            '\'' => self.lit = Lit::Quote,
+            _ => return Some(c),
+        }
+        None
     }
 }
 
@@ -230,11 +277,17 @@ fn opens_test_module(lines: &[String], i: usize) -> bool {
 }
 
 /// Index of the line that closes the `{` block opened on line `open` (braces
-/// inside string literals do not count); `lines.len()` when it never closes.
+/// inside string and char literals do not count; the scanner state carries
+/// across lines); `lines.len()` when it never closes.
 fn block_end(lines: &[String], open: usize) -> usize {
     let mut depth = 0i64;
+    let mut scan = StrLiteralScan::default();
     for (j, line) in lines.iter().enumerate().skip(open) {
-        depth += code_delims(line, '{', '}').map(|(_, d)| d).sum::<i64>();
+        for c in line.chars().filter_map(|c| scan.code_char(c)) {
+            depth += i64::from(c == '{') - i64::from(c == '}');
+        }
+        // A line end cannot sit inside a char literal or after a lifetime.
+        scan.code_char('\n');
         if depth <= 0 {
             return j;
         }
@@ -590,5 +643,41 @@ mod preceding_test_attribute_tests {
         let src = lines("#[cfg(test)] mod t {\n    fn h() {}\n}\nfn p() {}\n");
         assert!(has_preceding_test_attribute(&src, 2, "h"));
         assert!(!has_preceding_test_attribute(&src, 4, "p"));
+    }
+
+    /// GH-2181 review: braces and quotes inside char literals, lifetimes, and
+    /// string literals that span lines must not change the module brace depth.
+    #[test]
+    fn char_literals_do_not_confuse_the_test_module_scan() {
+        // `'{'` is a char, not a brace.
+        let src = lines(
+            "#[cfg(test)]\nmod tests {\n    fn h() { let c = '{'; }\n}\nfn prod_after() {}\n",
+        );
+        assert!(has_preceding_test_attribute(&src, 3, "h"));
+        assert!(!has_preceding_test_attribute(&src, 5, "prod_after"));
+        // `'"'` does not open a string; `'\''`, `'}'` and `'\u{7d}'` are chars.
+        let src = lines(
+            "#[cfg(test)]\nmod tests {\n    fn h() { let a = '\"'; let b = '\\''; let c = '}'; let d = '\\u{7d}'; }\n}\nfn prod_after() {}\n",
+        );
+        assert!(has_preceding_test_attribute(&src, 3, "h"));
+        assert!(!has_preceding_test_attribute(&src, 5, "prod_after"));
+    }
+
+    #[test]
+    fn lifetimes_are_not_char_literals() {
+        let src = lines(
+            "#[cfg(test)]\nmod tests {\n    fn a<'a>(x: &'a str) -> &'a str {\n        x\n    }\n    fn b() -> &'static str { \"}\" }\n    fn c() {}\n}\nfn prod_after() {}\n",
+        );
+        assert!(has_preceding_test_attribute(&src, 7, "c"));
+        assert!(!has_preceding_test_attribute(&src, 9, "prod_after"));
+    }
+
+    #[test]
+    fn string_literals_spanning_lines_keep_their_state() {
+        let src = lines(
+            "#[cfg(test)]\nmod tests {\n    fn h() { let s = \"one {\n  two { \n  three\"; }\n}\nfn prod_after() {}\n",
+        );
+        assert!(has_preceding_test_attribute(&src, 3, "h"));
+        assert!(!has_preceding_test_attribute(&src, 7, "prod_after"));
     }
 }
