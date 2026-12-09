@@ -276,17 +276,6 @@ mod sigpipe_policy_tests {
         }
     }
 
-    /// Child entry point. Does nothing unless [`CHILD_ENV`] is set, so in the
-    /// normal suite it passes trivially. In a child it parses [`CHILD_ENV`],
-    /// points stdout at a broken pipe, and drives one real entry point:
-    ///
-    /// - `direct_reset`: `reset_sigpipe_default()` then `println!`
-    /// - `no_reset`: `println!` only (control: proves the pipe is broken)
-    /// - `display_help` / `display_version`: `parse_with_suggestions_from`
-    ///   with `--help` / `--version`, the clap `DisplayHelp` / `DisplayVersion`
-    ///   branches
-    /// - `help_and_exit` / `help_and_exit_mcp`: the GH-285 `HelpAndExit` path
-    ///   with `is_mcp_server` false / true
     #[cfg(unix)]
     fn sigpipe_mode_direct_reset() {
         super::reset_sigpipe_default();
@@ -336,6 +325,17 @@ mod sigpipe_policy_tests {
             .ok_or_else(|| format!("unknown {CHILD_ENV} mode {mode:?}"))
     }
 
+    /// Child entry point. Does nothing unless [`CHILD_ENV`] is set, so in the
+    /// normal suite it passes trivially. In a child it parses [`CHILD_ENV`],
+    /// points stdout at a broken pipe, and drives one real entry point:
+    ///
+    /// - `direct_reset`: `reset_sigpipe_default()` then `println!`
+    /// - `no_reset`: `println!` only (control: proves the pipe is broken)
+    /// - `display_help` / `display_version`: `parse_with_suggestions_from`
+    ///   with `--help` / `--version`, the clap `DisplayHelp` / `DisplayVersion`
+    ///   branches
+    /// - `help_and_exit` / `help_and_exit_mcp`: the GH-285 `HelpAndExit` path
+    ///   with `is_mcp_server` false / true
     #[cfg(unix)]
     #[test]
     fn sigpipe_child_entry_helper() -> Result<(), String> {
@@ -472,9 +472,10 @@ mod sigpipe_policy_tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.signal(), None, "stderr: {stderr}");
         assert!(!output.status.success(), "stderr: {stderr}");
+        let expected = format!("unknown {CHILD_ENV} mode");
         assert!(
-            stderr.contains("unknown PMAT_SIGPIPE_TEST_CHILD mode"),
-            "expected unknown-mode error on stderr, got: {stderr}"
+            stderr.contains(&expected),
+            "expected unknown-mode error ({expected}) on stderr, got: {stderr}"
         );
     }
 }
