@@ -318,6 +318,22 @@ impl CommandDispatcher {
                 // GH-215: Extract function boundaries from a single file
                 handlers::handle_extract_list(&list).await
             }
+            Commands::Review {
+                base,
+                head,
+                pr,
+                format,
+                budget_sec,
+            } => {
+                // #2176: exit 0 pass, 1 blocked, 2 not measured; never a pass on 2
+                let code =
+                    handlers::review_handler::run_review(&base, &head, pr, &format, budget_sec);
+                if code == 0 {
+                    Ok(())
+                } else {
+                    std::process::exit(code)
+                }
+            }
             Commands::Split {
                 file,
                 path,
