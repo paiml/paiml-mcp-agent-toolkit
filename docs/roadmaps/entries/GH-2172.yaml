@@ -1,0 +1,16 @@
+- id: GH-2172
+  github_issue: 2172
+  item_type: task
+  title: 'feat(comply): detect default-build compile-time & resource defects (CB-2134..CB-2138)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-09T11:46:35.122858483+00:00
+  updated: 2026-12-09T11:46:35.122858483+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
