@@ -712,6 +712,40 @@ mod argument_validation_tests {
         );
     }
 
+    /// GH-2157 review round 6: a PRE-INDEXED subdirectory was revalidated only by
+    /// its `.pmat/` marker, which a source edit never touches, so the cached entry
+    /// kept serving the pre-edit index. Source edits must now be seen, and an
+    /// unchanged tree must keep sharing the cached `Arc`.
+    #[tokio::test]
+    async fn get_index_for_pre_indexed_subdirectory_sees_source_edits() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("pre_indexed_edit");
+        std::fs::create_dir_all(&sub).expect("mkdir pre_indexed_edit");
+        std::fs::write(sub.join("lib.rs"), "pub fn before_edit_fn() -> u32 { 1 }\n")
+            .expect("write lib.rs");
+        build_and_save_index(&sub, &sub.join(".pmat/context.idx")).expect("pre-index");
+        let has = |idx: &AgentContextIndex, name: &str| {
+            idx.functions.iter().any(|f| f.function_name == name)
+        };
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first");
+        assert!(has(&first, "before_edit_fn"));
+        let unchanged = manager.get_index_for(&sub).await.expect("unchanged");
+        assert!(Arc::ptr_eq(&first, &unchanged), "unchanged tree must hit the cache");
+
+        std::fs::write(sub.join("lib.rs"), "pub fn after_edit_fn() -> u32 { 2 }\n")
+            .expect("edit lib.rs");
+        bump_mtime(&sub.join("lib.rs"));
+        let edited = manager.get_index_for(&sub).await.expect("after edit");
+        assert!(
+            has(&edited, "after_edit_fn") && !has(&edited, "before_edit_fn"),
+            "a source edit in a pre-indexed workspace must be seen"
+        );
+        let settled = manager.get_index_for(&sub).await.expect("settled");
+        assert!(Arc::ptr_eq(&edited, &settled), "settles back onto the cache");
+    }
+
     /// GH-2157 review: an UNINDEXED workspace has no on-disk marker (it is built
     /// in memory and never persisted), so marker comparison read `None == None`
     /// forever and source edits were never seen. The entry is now revalidated
@@ -765,6 +799,18 @@ mod argument_validation_tests {
         let settled = manager.get_index_for(&sub).await.expect("settled");
         assert!(Arc::ptr_eq(&deleted, &settled));
         assert!(!sub.join(".pmat").exists(), "must not persist .pmat/");
+    }
+
+    /// GH-2157 review round 6: `compact` applies no token budget (it drops fields,
+    /// `source` still follows `include_source`), so the schema must not claim one.
+    #[test]
+    fn query_code_schema_does_not_claim_a_token_budget() {
+        let schema = QueryCodeTool::schema();
+        let desc = schema["parameters"]["properties"]["format"]["description"]
+            .as_str()
+            .expect("format description");
+        assert!(!desc.contains("budget"), "unsupported claim: {desc}");
+        assert!(desc.contains("include_source"), "compact must say source follows include_source: {desc}");
     }
 
     /// GH-2157: `pmat_query_code` supports `format: "compact"` and `format: "files_only"`.

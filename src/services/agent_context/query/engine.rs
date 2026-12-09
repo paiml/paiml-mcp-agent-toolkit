@@ -22,44 +22,187 @@ pub(super) fn is_test_file_path(path: &str) -> bool {
         || file_name.ends_with(".spec.js")
 }
 
-/// True for the Rust attributes that mark a function as a test.
-fn is_test_attribute_line(trimmed: &str) -> bool {
-    trimmed == "#[test]"
-        || trimmed.starts_with("#[test(")
-        || trimmed.contains("::test]")
-        || trimmed.contains("::test(")
-        || trimmed.starts_with("#[cfg(test)]")
-        || trimmed.starts_with("#[rstest")
+/// Upper bound on the lines one attribute block may span (upward walk and
+/// forward scan), so a pathological file cannot make a query walk it whole.
+const MAX_ATTRIBUTE_SPAN: usize = 64;
+
+/// True for one complete Rust attribute (`#[...]`, whitespace collapsed) that
+/// marks a function as a test.
+fn is_test_attribute(attr: &str) -> bool {
+    let Some(path) = attr.strip_prefix("#[") else {
+        return false;
+    };
+    // The attribute path ends at `(`, `]`, `=` or whitespace.
+    let end = path
+        .find(|c: char| c == '(' || c == ']' || c == '=' || c.is_whitespace())
+        .unwrap_or(path.len());
+    let path = &path[..end];
+    let last = path.rsplit("::").next().unwrap_or(path);
+    last == "test" || last == "rstest" || attr.starts_with("#[cfg(test)]")
 }
 
-/// Check the attribute lines attached to the definition starting at `start_line`
-/// (1-indexed) for a test marker. Walks upward over attributes, doc comments and
-/// blank lines and stops at the first other line, so a `"#[test]"` string literal
-/// inside some other function's body never matches.
-fn has_preceding_test_attribute(lines: &[String], start_line: usize) -> bool {
-    let begin = start_line.saturating_sub(1).min(lines.len());
-    // The chunk may begin at its first attribute line rather than at `fn`.
-    // Only an attribute line counts here: `::test(` in a one-line production
-    // body (`fn run() { suite::test(&cfg) }`) is code, not a test marker.
-    if lines.get(begin).is_some_and(|l| {
-        let t = l.trim();
-        t.starts_with("#[") && is_test_attribute_line(t)
-    }) {
-        return true;
-    }
-    for line in lines[..begin].iter().rev() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with("//") {
+/// Bracket balance of a source line: `]` minus `[`, ignoring brackets inside
+/// string literals. Positive means the line closes brackets opened above it.
+fn bracket_balance(line: &str) -> i64 {
+    let mut balance = 0i64;
+    let mut in_str = false;
+    let mut escaped = false;
+    for c in line.chars() {
+        if in_str {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_str = false,
+                _ => {}
+            }
             continue;
         }
-        if !trimmed.starts_with("#[") {
-            return false;
-        }
-        if is_test_attribute_line(trimmed) {
-            return true;
+        match c {
+            '"' => in_str = true,
+            '[' => balance -= 1,
+            ']' => balance += 1,
+            _ => {}
         }
     }
-    false
+    balance
+}
+
+/// First line index of the attribute/comment block directly above `def`:
+/// walks upward over blank lines, `//` comments and attributes, including
+/// multi-line ones (a line that closes more brackets than it opens continues
+/// the walk until the `#[` line that balances it).
+fn attribute_block_start(lines: &[String], def: usize) -> usize {
+    let mut start = def;
+    let mut pending = 0i64;
+    for i in (def.saturating_sub(MAX_ATTRIBUTE_SPAN)..def).rev() {
+        let t = lines[i].trim();
+        if pending > 0 {
+            // An opening `#[attr(` line has a negative balance and closes the span.
+            pending = (pending + bracket_balance(t)).max(0);
+            start = i;
+            continue;
+        }
+        if t.is_empty() || t.starts_with("//") {
+            start = i;
+            continue;
+        }
+        if t.starts_with("#[") {
+            start = i;
+            continue;
+        }
+        let balance = bracket_balance(t);
+        if balance > 0 && t.ends_with(']') {
+            // The closing line of a multi-line attribute.
+            pending = balance;
+            start = i;
+            continue;
+        }
+        break;
+    }
+    start
+}
+
+/// Scan the attributes at the front of `text`, in order, skipping whitespace
+/// and `//` comments, and stop at the first token that is neither (the item).
+/// Returns true if any of them is a test attribute.
+fn leading_attributes_contain_test(text: &str) -> bool {
+    let mut rest = text;
+    loop {
+        rest = rest.trim_start();
+        if let Some(after) = rest.strip_prefix("//") {
+            rest = after.split_once('\n').map_or("", |(_, r)| r);
+            continue;
+        }
+        if !rest.starts_with("#[") {
+            return false;
+        }
+        let mut depth = 0i64;
+        let mut in_str = false;
+        let mut escaped = false;
+        let mut end = None;
+        for (i, c) in rest.char_indices() {
+            if in_str {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' => escaped = true,
+                    '"' => in_str = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match c {
+                '"' => in_str = true,
+                '[' => depth += 1,
+                ']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            return false;
+        };
+        let attr: String = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+        if is_test_attribute(&attr) {
+            return true;
+        }
+        rest = &rest[end..];
+    }
+}
+
+/// True if `line` declares `fn <name>` (word-bounded on both sides).
+fn declares_fn(line: &str, name: &str) -> bool {
+    let needle = format!("fn {name}");
+    line.match_indices(&needle).any(|(i, _)| {
+        let before_ok = i == 0
+            || !line[..i]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let after_ok = !line[i + needle.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_');
+        before_ok && after_ok
+    })
+}
+
+/// Locate the definition of `name` in the CURRENT file. `start_line` comes from
+/// the index, which may predate edits to the file, so it is only a hint: the
+/// declaring line nearest to it wins. `None` when the file no longer declares
+/// the function (the caller keeps it).
+fn locate_definition(lines: &[String], start_line: usize, name: &str) -> Option<usize> {
+    let short = name.rsplit("::").next().unwrap_or(name);
+    if short.is_empty() {
+        return None;
+    }
+    let hint = start_line.saturating_sub(1);
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| declares_fn(l, short))
+        .min_by_key(|(i, _)| (i.abs_diff(hint), std::cmp::Reverse(*i)))
+        .map(|(i, _)| i)
+}
+
+/// Check whether the definition of `name` (indexed at `start_line`, 1-indexed)
+/// carries a test attribute in the file as it is now. The definition is
+/// re-located by name (the index may be older than the file), then its
+/// attribute block is read: single- or multi-line attributes above it, and any
+/// on the definition's own line (`#[test] fn x() {}`). The upward walk stops at
+/// the first line that is not part of an attribute or comment, so a `"#[test]"`
+/// string literal in another function's body never matches.
+fn has_preceding_test_attribute(lines: &[String], start_line: usize, name: &str) -> bool {
+    let Some(def) = locate_definition(lines, start_line, name) else {
+        return false;
+    };
+    let start = attribute_block_start(lines, def);
+    let text = lines[start..=def].join("\n");
+    leading_attributes_contain_test(&text)
 }
 
 /// Check if function is a test by name (`test_` prefix) or by test file path.
@@ -83,20 +226,59 @@ impl AgentContextIndex {
     pub(super) fn retain_non_attribute_tests(&self, ranked: &mut Vec<(usize, f32)>) {
         let mut files: std::collections::HashMap<&str, Option<Vec<String>>> =
             std::collections::HashMap::new();
+        // Merged sibling functions carry `<sibling-name>/<path>`; resolved lazily.
+        let mut siblings: Option<Vec<(String, std::path::PathBuf)>> = None;
         ranked.retain(|(idx, _)| {
             let Some(func) = self.functions.get(*idx) else {
                 return true;
             };
             let lines = files.entry(func.file_path.as_str()).or_insert_with(|| {
-                std::fs::read_to_string(self.project_root.join(&func.file_path))
+                let path = resolve_source_path(&self.project_root, &func.file_path, || {
+                    siblings
+                        .get_or_insert_with(|| sibling_roots(&self.project_root))
+                        .clone()
+                })?;
+                std::fs::read_to_string(path)
                     .ok()
                     .map(|c| c.lines().map(str::to_string).collect())
             });
-            !lines
-                .as_deref()
-                .is_some_and(|l| has_preceding_test_attribute(l, func.start_line))
+            !lines.as_deref().is_some_and(|l| {
+                has_preceding_test_attribute(l, func.start_line, &func.function_name)
+            })
         });
     }
+}
+
+/// `(sibling-name, sibling-root)` for every sibling `.pmat/workspace.toml`
+/// merges into the index of `project_root` (the prefix `load_with_prefix` uses).
+fn sibling_roots(project_root: &std::path::Path) -> Vec<(String, std::path::PathBuf)> {
+    AgentContextIndex::discover_sibling_indexes(project_root)
+        .into_iter()
+        .filter_map(|(idx_path, name)| {
+            // idx_path is `<root>/.pmat/context.idx`.
+            let root = idx_path.parent()?.parent()?.to_path_buf();
+            Some((name, root))
+        })
+        .collect()
+}
+
+/// The on-disk file behind an indexed `file_path`: under `project_root`, or,
+/// for a merged sibling function (`<sibling-name>/<path>`), under that
+/// sibling's root. `siblings` is called only when the first lookup misses.
+fn resolve_source_path(
+    project_root: &std::path::Path,
+    file_path: &str,
+    siblings: impl FnOnce() -> Vec<(String, std::path::PathBuf)>,
+) -> Option<std::path::PathBuf> {
+    let local = project_root.join(file_path);
+    if local.is_file() {
+        return Some(local);
+    }
+    siblings().into_iter().find_map(|(name, root)| {
+        let rest = file_path.strip_prefix(&name)?.strip_prefix('/')?;
+        let path = root.join(rest);
+        path.is_file().then_some(path)
+    })
 }
 
 /// Parse `file:` and `fn:` prefixes from a query string.
@@ -171,22 +353,95 @@ mod preceding_test_attribute_tests {
     fn production_one_liner_calling_a_test_path_is_not_an_attribute_test() {
         // `::test(` in CODE on the definition's own line is not an attribute.
         let src = lines("fn run() { suite::test(&cfg) }\n");
-        assert!(!has_preceding_test_attribute(&src, 1));
+        assert!(!has_preceding_test_attribute(&src, 1, "run"));
         let src = lines("fn run() { suite::test] }\n");
-        assert!(!has_preceding_test_attribute(&src, 1));
+        assert!(!has_preceding_test_attribute(&src, 1, "run"));
+        // A "#[test]" string literal in the previous function's body is not ours.
+        let src = lines("fn a() {\n    let s = \"#[test]\";\n}\nfn run() {}\n");
+        assert!(!has_preceding_test_attribute(&src, 4, "run"));
     }
 
     #[test]
     fn chunk_starting_at_its_attribute_line_is_still_a_test() {
         let src = lines("#[tokio::test]\nasync fn works() {}\n");
-        assert!(has_preceding_test_attribute(&src, 1));
+        assert!(has_preceding_test_attribute(&src, 1, "works"));
         let src = lines("#[test]\nfn works() {}\n");
-        assert!(has_preceding_test_attribute(&src, 1));
+        assert!(has_preceding_test_attribute(&src, 1, "works"));
     }
 
     #[test]
     fn attribute_above_the_definition_is_still_found() {
         let src = lines("#[test]\n/// doc\nfn works() {}\n");
-        assert!(has_preceding_test_attribute(&src, 3));
+        assert!(has_preceding_test_attribute(&src, 3, "works"));
+    }
+
+    #[test]
+    fn multi_line_attributes_do_not_hide_the_test_marker() {
+        let src = lines(
+            "#[tokio::test(flavor = \"multi_thread\",\n    worker_threads = 2)]\nasync fn mt() {}\n",
+        );
+        assert!(has_preceding_test_attribute(&src, 3, "mt"));
+        let src = lines("#[test]\n#[should_panic(\n    expected = \"boom\"\n)]\nfn panics() {}\n");
+        assert!(has_preceding_test_attribute(&src, 5, "panics"));
+        // A multi-line NON-test attribute is still not a test.
+        let src = lines("#[cfg_attr(\n    feature = \"x\",\n    derive(Debug)\n)]\nfn prod() {}\n");
+        assert!(!has_preceding_test_attribute(&src, 5, "prod"));
+    }
+
+    #[test]
+    fn same_line_and_commented_test_attributes_are_tests() {
+        let src = lines("#[test] fn checks() { assert!(true) }\n");
+        assert!(has_preceding_test_attribute(&src, 1, "checks"));
+        let src = lines("#[tokio::test] async fn x() {}\n");
+        assert!(has_preceding_test_attribute(&src, 1, "x"));
+        let src = lines("#[test] // regression for X\nfn reg() {}\n");
+        assert!(has_preceding_test_attribute(&src, 2, "reg"));
+        // `#[testing]`-style lookalikes are not `#[test]`.
+        let src = lines("#[testing_helper]\nfn prod() {}\n");
+        assert!(!has_preceding_test_attribute(&src, 2, "prod"));
+    }
+
+    #[test]
+    fn stale_start_line_is_relocated_to_the_named_definition() {
+        // Indexed at line 1; two lines were inserted above since.
+        let src = lines("fn added_a() {}\nfn added_b() {}\nfn prod() {}\n#[test]\nfn t() {}\n");
+        // Stale line 4 now lands on `#[test]`, but `prod` is not a test.
+        assert!(!has_preceding_test_attribute(&src, 4, "prod"));
+        // Stale line 1 for `t` lands on production code; `t` is still a test.
+        assert!(has_preceding_test_attribute(&src, 1, "t"));
+        // A function that no longer exists in the file is kept.
+        assert!(!has_preceding_test_attribute(&src, 4, "vanished"));
+    }
+
+    #[test]
+    fn merged_sibling_paths_resolve_under_the_sibling_root() {
+        let ws = tempfile::tempdir().expect("tempdir");
+        let main = ws.path().join("main_repo");
+        let sib = ws.path().join("sib_repo");
+        std::fs::create_dir_all(main.join(".pmat")).expect("mkdir main");
+        std::fs::create_dir_all(sib.join(".pmat")).expect("mkdir sib/.pmat");
+        std::fs::create_dir_all(sib.join("src")).expect("mkdir sib/src");
+        std::fs::write(sib.join(".pmat/context.idx"), "").expect("sib marker");
+        std::fs::write(sib.join("src/lib.rs"), "#[test]\nfn t() {}\n").expect("sib src");
+        std::fs::write(
+            main.join(".pmat/workspace.toml"),
+            "siblings = [\"../sib_repo\"]\n",
+        )
+        .expect("workspace.toml");
+
+        let roots = super::sibling_roots(&main);
+        let path = super::resolve_source_path(&main, "sib_repo/src/lib.rs", || roots)
+            .expect("sibling path must resolve under the sibling root");
+        let src = lines(&std::fs::read_to_string(path).expect("read"));
+        assert!(has_preceding_test_attribute(&src, 2, "t"));
+        // A local hit never consults siblings.
+        std::fs::write(main.join("a.rs"), "fn a() {}\n").expect("local");
+        assert!(super::resolve_source_path(&main, "a.rs", || unreachable!()).is_some());
+    }
+
+    #[test]
+    fn qualified_method_names_resolve_to_their_last_segment() {
+        let src = lines("impl S {\n    #[test]\n    fn m() {}\n}\n");
+        assert!(has_preceding_test_attribute(&src, 3, "S::m"));
     }
 }

@@ -182,7 +182,7 @@ impl QueryCodeTool {
                         "type": "string",
                         "enum": ["compact", "detailed", "files_only"],
                         "default": "detailed",
-                        "description": "Output format: 'detailed' (full metadata), 'compact' (token-budgeted summary), or 'files_only' (deduplicated matching file paths)."
+                        "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
                     },
                     "exclude_tests": {
                         "type": "boolean",
