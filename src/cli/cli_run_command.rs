@@ -288,29 +288,52 @@ mod sigpipe_policy_tests {
     /// - `help_and_exit` / `help_and_exit_mcp`: the GH-285 `HelpAndExit` path
     ///   with `is_mcp_server` false / true
     #[cfg(unix)]
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    enum SigpipeChildMode {
-        DirectReset,
-        NoReset,
-        DisplayHelp,
-        DisplayVersion,
-        HelpAndExit,
-        HelpAndExitMcp,
+    fn sigpipe_mode_direct_reset() {
+        super::reset_sigpipe_default();
+        println!("pmat-sigpipe-probe-line");
     }
 
     #[cfg(unix)]
-    impl SigpipeChildMode {
-        fn parse(mode: &str) -> Result<Self, String> {
-            match mode {
-                "direct_reset" => Ok(Self::DirectReset),
-                "no_reset" => Ok(Self::NoReset),
-                "display_help" => Ok(Self::DisplayHelp),
-                "display_version" => Ok(Self::DisplayVersion),
-                "help_and_exit" => Ok(Self::HelpAndExit),
-                "help_and_exit_mcp" => Ok(Self::HelpAndExitMcp),
-                other => Err(format!("unknown {CHILD_ENV} mode {other:?}")),
-            }
-        }
+    fn sigpipe_mode_no_reset() {
+        println!("pmat-sigpipe-probe-line");
+    }
+
+    #[cfg(unix)]
+    fn sigpipe_mode_display_help() {
+        let _ = super::parse_with_suggestions_from(["pmat", "--help"]);
+    }
+
+    #[cfg(unix)]
+    fn sigpipe_mode_display_version() {
+        let _ = super::parse_with_suggestions_from(["pmat", "--version"]);
+    }
+
+    #[cfg(unix)]
+    fn sigpipe_mode_help_and_exit() {
+        super::print_help_and_exit_for_piped_stdin(false);
+    }
+
+    #[cfg(unix)]
+    fn sigpipe_mode_help_and_exit_mcp() {
+        super::print_help_and_exit_for_piped_stdin(true);
+    }
+
+    #[cfg(unix)]
+    const SIGPIPE_CHILD_MODES: &[(&str, fn())] = &[
+        ("direct_reset", sigpipe_mode_direct_reset),
+        ("no_reset", sigpipe_mode_no_reset),
+        ("display_help", sigpipe_mode_display_help),
+        ("display_version", sigpipe_mode_display_version),
+        ("help_and_exit", sigpipe_mode_help_and_exit),
+        ("help_and_exit_mcp", sigpipe_mode_help_and_exit_mcp),
+    ];
+
+    #[cfg(unix)]
+    fn resolve_sigpipe_child_mode(mode: &str) -> Result<fn(), String> {
+        SIGPIPE_CHILD_MODES
+            .iter()
+            .find_map(|(name, action)| (*name == mode).then_some(*action))
+            .ok_or_else(|| format!("unknown {CHILD_ENV} mode {mode:?}"))
     }
 
     #[cfg(unix)]
@@ -319,23 +342,9 @@ mod sigpipe_policy_tests {
         let Ok(raw_mode) = std::env::var(CHILD_ENV) else {
             return Ok(());
         };
-        let mode = SigpipeChildMode::parse(&raw_mode)?;
+        let action = resolve_sigpipe_child_mode(&raw_mode)?;
         redirect_stdout_to_broken_pipe();
-        commands::on_big_stack(move || match mode {
-            SigpipeChildMode::DirectReset => {
-                super::reset_sigpipe_default();
-                println!("pmat-sigpipe-probe-line");
-            }
-            SigpipeChildMode::NoReset => println!("pmat-sigpipe-probe-line"),
-            SigpipeChildMode::DisplayHelp => {
-                let _ = super::parse_with_suggestions_from(["pmat", "--help"]);
-            }
-            SigpipeChildMode::DisplayVersion => {
-                let _ = super::parse_with_suggestions_from(["pmat", "--version"]);
-            }
-            SigpipeChildMode::HelpAndExit => super::print_help_and_exit_for_piped_stdin(false),
-            SigpipeChildMode::HelpAndExitMcp => super::print_help_and_exit_for_piped_stdin(true),
-        });
+        commands::on_big_stack(action);
         Ok(())
     }
 
@@ -452,11 +461,11 @@ mod sigpipe_policy_tests {
     #[test]
     fn test_unknown_sigpipe_child_mode_fails_loudly() {
         use std::os::unix::process::ExitStatusExt;
-        assert_eq!(
-            SigpipeChildMode::parse("direct_reset"),
-            Ok(SigpipeChildMode::DirectReset)
+        assert!(
+            resolve_sigpipe_child_mode("direct_reset").is_ok(),
+            "known mode must resolve"
         );
-        let empty_err = SigpipeChildMode::parse("").expect_err("empty mode must fail");
+        let empty_err = resolve_sigpipe_child_mode("").expect_err("empty mode must fail");
         assert!(empty_err.contains(CHILD_ENV), "err: {empty_err}");
 
         let output = run_sigpipe_child("bogus_mode");
