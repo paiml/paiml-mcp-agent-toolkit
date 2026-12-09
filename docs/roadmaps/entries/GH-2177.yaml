@@ -1,0 +1,16 @@
+- id: GH-2177
+  github_issue: 2177
+  item_type: task
+  title: 'feat(review): claim-versus-diff check as a pure module (slice of #2174)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-09T17:04:57+00:00
+  updated: 2026-12-09T17:05:22+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

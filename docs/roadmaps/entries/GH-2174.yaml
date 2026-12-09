@@ -1,0 +1,17 @@
+- id: GH-2174
+  github_issue: 2174
+  item_type: task
+  title: 'feat(review): pmat review, a machine review step on a PR diff'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-09T15:46:19+00:00
+  updated: 2026-12-09T15:46:39+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.48.0
