@@ -29,7 +29,12 @@ fn process_changed_file(
         }
 
         let quality = extract_quality_metrics(&chunk, content);
-        let signature = chunk.content.lines().next().unwrap_or(&chunk.chunk_name).to_string();
+        let signature = chunk
+            .content
+            .lines()
+            .next()
+            .unwrap_or(&chunk.chunk_name)
+            .to_string();
         let doc_comment = extract_doc_comment(content, chunk.start_line);
 
         functions.push(FunctionEntry {
@@ -54,7 +59,11 @@ fn process_changed_file(
     }
 }
 
-fn reuse_existing_functions(existing: &AgentContextIndex, relative_path: &str, functions: &mut Vec<FunctionEntry>) {
+fn reuse_existing_functions(
+    existing: &AgentContextIndex,
+    relative_path: &str,
+    functions: &mut Vec<FunctionEntry>,
+) {
     if let Some(indices) = existing.file_index.get(relative_path) {
         for &idx in indices {
             functions.push(existing.functions[idx].clone());
@@ -192,7 +201,8 @@ fn process_rehashed_file(
     let checksum = compute_file_sha256(&content);
     let record = file_record(path, checksum.clone());
     let old_record = existing.manifest.file_checksums.get(&relative_path);
-    let stats_drifted = old_record.is_none_or(|old| old.len != record.len || old.ctime != record.ctime);
+    let stats_drifted =
+        old_record.is_none_or(|old| old.len != record.len || old.ctime != record.ctime);
     let unchanged = old_record.is_some_and(|old| old.checksum == checksum);
 
     state.file_checksums.insert(relative_path.clone(), record);
@@ -201,7 +211,9 @@ fn process_rehashed_file(
     }
 
     if unchanged {
-        state.entries.push(IncrementalFileEntry::Reuse(relative_path));
+        state
+            .entries
+            .push(IncrementalFileEntry::Reuse(relative_path));
         state.files_reused += 1;
         state.files_stat_refreshed += usize::from(stats_drifted);
     } else {
@@ -239,8 +251,12 @@ fn process_one_incremental_file(
     if let Some(reuse) =
         check_mtime_reusable(path, &relative_path, index_built_at, existing, run_counter)
     {
-        state.entries.push(IncrementalFileEntry::Reuse(relative_path.clone()));
-        state.file_checksums.insert(relative_path.clone(), reuse.checksum);
+        state
+            .entries
+            .push(IncrementalFileEntry::Reuse(relative_path.clone()));
+        state
+            .file_checksums
+            .insert(relative_path.clone(), reuse.checksum);
         if reuse.coverage_off {
             state.coverage_off_files.insert(relative_path);
         }
@@ -256,7 +272,8 @@ fn walk_incremental_files(
     project_root: &Path,
     existing: &AgentContextIndex,
     run_counter: u64,
-) -> IncrementalWalkState {
+    max_files: usize,
+) -> Result<IncrementalWalkState, String> {
     let mut state = IncrementalWalkState {
         entries: Vec::new(),
         file_count: 0,
@@ -290,9 +307,16 @@ fn walk_incremental_files(
                 run_counter,
                 &mut state,
             );
+            if max_files > 0 && state.file_count > max_files {
+                return Err(format!(
+                    "refusing to index more than {max_files} source files in {} (FS-2026-PMAT); \
+                     pass --max-files <N> (or --max-files 0 for unlimited) or narrow --project-path",
+                    project_root.display()
+                ));
+            }
         }
     }
-    state
+    Ok(state)
 }
 
 fn materialize_incremental_functions(
@@ -325,11 +349,13 @@ impl AgentContextIndex {
     /// persisted PageRank / `in_degree` / `out_degree` graph metrics (GH-2157).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn build_incremental(project_path: &Path, existing: &Self) -> Result<Self, String> {
+        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
+        let max_files = Self::resolve_max_files_env(env_val.as_deref());
         let project_root = project_path
             .canonicalize()
             .map_err(|e| format!("Invalid project path: {e}"))?;
         let run_counter = existing.manifest.run_counter.wrapping_add(1);
-        let state = walk_incremental_files(&project_root, existing, run_counter);
+        let state = walk_incremental_files(&project_root, existing, run_counter, max_files)?;
         state.log_summary();
 
         if state.is_unchanged(existing) {
@@ -356,22 +382,72 @@ impl AgentContextIndex {
 
     /// Ownership-taking variant of `build_incremental`: returns `existing`
     /// directly with zero cloning when no files changed, were added, or deleted.
+    ///
+    /// Preserves its infallible signature for legacy library callers: if an
+    /// explicit `PMAT_QUERY_MAX_FILES` cap is exceeded, logs a warning to stderr
+    /// and returns `existing` unchanged. CLI `pmat query` calls
+    /// [`Self::build_incremental_owned_with_max_files`] so cap breaches fail loudly.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn build_incremental_owned(project_path: &Path, mut existing: Self) -> Self {
+    pub fn build_incremental_owned(project_path: &Path, existing: Self) -> Self {
+        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
+        Self::build_incremental_owned_with_env(project_path, existing, env_val.as_deref())
+    }
+
+    pub(crate) fn build_incremental_owned_with_env(
+        project_path: &Path,
+        existing: Self,
+        env_raw: Option<&str>,
+    ) -> Self {
         let Ok(project_root) = project_path.canonicalize() else {
             return existing;
         };
+        let max_files = Self::resolve_max_files_env(env_raw);
         let run_counter = existing.manifest.run_counter.wrapping_add(1);
-        let state = walk_incremental_files(&project_root, &existing, run_counter);
-        state.log_summary();
+        let state = match walk_incremental_files(&project_root, &existing, run_counter, max_files) {
+            Ok(state) => state,
+            Err(err) => {
+                eprintln!(
+                    "Warning: incremental index update skipped ({err}); returning previous index"
+                );
+                return existing;
+            }
+        };
+        Self::finish_incremental_owned(project_root, existing, state, run_counter)
+    }
 
+    /// Ownership-taking incremental update enforcing `max_files` (`0` = unlimited).
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn build_incremental_owned_with_max_files(
+        project_path: &Path,
+        existing: Self,
+        max_files: usize,
+    ) -> Result<Self, String> {
+        let Ok(project_root) = project_path.canonicalize() else {
+            return Ok(existing);
+        };
+        let run_counter = existing.manifest.run_counter.wrapping_add(1);
+        let state = walk_incremental_files(&project_root, &existing, run_counter, max_files)?;
+        Ok(Self::finish_incremental_owned(
+            project_root,
+            existing,
+            state,
+            run_counter,
+        ))
+    }
+
+    fn finish_incremental_owned(
+        project_root: PathBuf,
+        mut existing: Self,
+        state: IncrementalWalkState,
+        run_counter: u64,
+    ) -> Self {
+        state.log_summary();
         if state.is_unchanged(&existing) {
             existing.manifest.last_incremental_changes = 0;
             existing.manifest.run_counter = run_counter;
             existing.manifest.built_at = chrono::Utc::now().to_rfc3339();
             return existing;
         }
-
         let functions = materialize_incremental_functions(&existing, state.entries);
         finalize_incremental_index(
             functions,
