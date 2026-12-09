@@ -39,10 +39,12 @@ fn is_test_attribute_line(trimmed: &str) -> bool {
 fn has_preceding_test_attribute(lines: &[String], start_line: usize) -> bool {
     let begin = start_line.saturating_sub(1).min(lines.len());
     // The chunk may begin at its first attribute line rather than at `fn`.
-    if lines
-        .get(begin)
-        .is_some_and(|l| is_test_attribute_line(l.trim()))
-    {
+    // Only an attribute line counts here: `::test(` in a one-line production
+    // body (`fn run() { suite::test(&cfg) }`) is code, not a test marker.
+    if lines.get(begin).is_some_and(|l| {
+        let t = l.trim();
+        t.starts_with("#[") && is_test_attribute_line(t)
+    }) {
         return true;
     }
     for line in lines[..begin].iter().rev() {
@@ -156,3 +158,35 @@ include!("engine_search.rs");
 #[cfg(test)]
 #[path = "path_pattern_glob_tests.rs"]
 mod path_pattern_glob_tests;
+
+#[cfg(test)]
+mod preceding_test_attribute_tests {
+    use super::has_preceding_test_attribute;
+
+    fn lines(src: &str) -> Vec<String> {
+        src.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn production_one_liner_calling_a_test_path_is_not_an_attribute_test() {
+        // `::test(` in CODE on the definition's own line is not an attribute.
+        let src = lines("fn run() { suite::test(&cfg) }\n");
+        assert!(!has_preceding_test_attribute(&src, 1));
+        let src = lines("fn run() { suite::test] }\n");
+        assert!(!has_preceding_test_attribute(&src, 1));
+    }
+
+    #[test]
+    fn chunk_starting_at_its_attribute_line_is_still_a_test() {
+        let src = lines("#[tokio::test]\nasync fn works() {}\n");
+        assert!(has_preceding_test_attribute(&src, 1));
+        let src = lines("#[test]\nfn works() {}\n");
+        assert!(has_preceding_test_attribute(&src, 1));
+    }
+
+    #[test]
+    fn attribute_above_the_definition_is_still_found() {
+        let src = lines("#[test]\n/// doc\nfn works() {}\n");
+        assert!(has_preceding_test_attribute(&src, 3));
+    }
+}
