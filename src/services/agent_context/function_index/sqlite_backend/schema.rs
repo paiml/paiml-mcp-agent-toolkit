@@ -25,13 +25,14 @@ pub(crate) const DEFAULT_MMAP_CAP_BYTES: i64 = 268_435_456;
 /// Maximum configurable SQLite mmap cap (2 GiB) via `PMAT_SQLITE_MMAP_MB`.
 pub(crate) const MAX_MMAP_CAP_BYTES: i64 = 2_147_483_648;
 
-/// Default SQLite page cache size in KiB (64 MiB -> `PRAGMA cache_size = -64000`).
+/// Default SQLite page cache size in KiB (`64` decimal MB -> `PRAGMA cache_size = -64000` KiB,
+/// preserving SQLite's historical `-64000` convention and `f068_cache_size`).
 pub(crate) const DEFAULT_CACHE_SIZE_KIB: i64 = 64_000;
 
-/// Minimum configurable SQLite page cache size in KiB (2 MiB).
+/// Minimum configurable SQLite page cache size in KiB (`2` decimal MB -> `-2000` KiB).
 pub(crate) const MIN_CACHE_SIZE_KIB: i64 = 2_000;
 
-/// Maximum configurable SQLite page cache size in KiB (1 GiB).
+/// Maximum configurable SQLite page cache size in KiB (`1024` decimal MB -> `-1024000` KiB).
 pub(crate) const MAX_CACHE_SIZE_KIB: i64 = 1_024_000;
 
 /// Compute bounded SQLite `PRAGMA mmap_size` in bytes.
@@ -57,8 +58,8 @@ pub(crate) fn compute_mmap_size_with_env(db_path: &Path, env_mmap_mb: Option<&st
 
 /// Compute bounded SQLite `PRAGMA cache_size` (negative KiB).
 ///
-/// Respects `env_cache_mb` (`PMAT_SQLITE_CACHE_MB`), clamped to `2..=1024` MiB
-/// (or `-64000` KiB when unset/invalid).
+/// Respects `env_cache_mb` (`PMAT_SQLITE_CACHE_MB`), using decimal MB (`1 MB = 1_000 KiB`)
+/// clamped to `2..=1024` (`-2000..=-1024000` KiB; `-64000` KiB when unset/invalid).
 pub(crate) fn compute_cache_size_with_env(env_cache_mb: Option<&str>) -> i64 {
     let kib = match env_cache_mb.and_then(|raw| raw.trim().parse::<u64>().ok()) {
         Some(mb) => (mb.saturating_mul(1_000).min(MAX_CACHE_SIZE_KIB as u64) as i64)
@@ -329,7 +330,7 @@ mod pragma_memory_cap_tests {
     }
 
     #[test]
-    fn compute_cache_size_defaults_to_64mib_and_clamps_env_overrides() {
+    fn compute_cache_size_defaults_to_64000kib_and_clamps_env_overrides() {
         assert_eq!(compute_cache_size_with_env(None), -DEFAULT_CACHE_SIZE_KIB);
         assert_eq!(
             compute_cache_size_with_env(Some("not-a-num")),

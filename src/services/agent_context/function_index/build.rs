@@ -233,17 +233,23 @@ fn load_coverage_off_files(conn: &rusqlite::Connection) -> HashSet<String> {
 
 impl AgentContextIndex {
     /// Default maximum number of source files indexed in a single `pmat query`
-    /// build (FS-2026-PMAT; `0` disables the limit).
+    /// CLI build (FS-2026-PMAT; `0` disables the limit).
     pub const DEFAULT_MAX_FILES: usize = 50_000;
 
-    /// Parse `PMAT_QUERY_MAX_FILES` (returning `DEFAULT_MAX_FILES` when unset or invalid).
+    /// Parse `PMAT_QUERY_MAX_FILES` for direct library callers (`build`,
+    /// `build_incremental`, `build_incremental_owned`): returns `0` (unlimited)
+    /// when unset or invalid so non-query library/MCP callers are not surprised
+    /// by a default-on cap, while honoring an explicit numeric env override.
+    /// The `pmat query` CLI explicitly passes `--max-files` (defaulting to
+    /// [`Self::DEFAULT_MAX_FILES`]).
     #[must_use]
     pub fn resolve_max_files_env(raw: Option<&str>) -> usize {
         raw.and_then(|s| s.trim().parse::<usize>().ok())
-            .unwrap_or(Self::DEFAULT_MAX_FILES)
+            .unwrap_or(0)
     }
 
-    /// Build index from project directory using the environment/default file cap.
+    /// Build index from project directory (unlimited unless `PMAT_QUERY_MAX_FILES`
+    /// is explicitly set; CLI `pmat query` uses [`Self::build_with_max_files`]).
     ///
     /// # Arguments
     /// * `project_path` - Root directory to index

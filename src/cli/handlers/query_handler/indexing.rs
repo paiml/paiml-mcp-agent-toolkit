@@ -912,4 +912,49 @@ mod tests {
             .expect("--max-files 0 must allow unlimited files");
         assert_eq!(unlimited.manifest().file_count, 6);
     }
+
+    #[test]
+    fn test_resolve_max_files_env_and_owned_fallback() {
+        // Library env parser defaults to 0 (unlimited) on unset/invalid values,
+        // and honors explicit non-negative integers.
+        assert_eq!(AgentContextIndex::resolve_max_files_env(None), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("0")), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("42")), 42);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some(" 100 ")), 100);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("abc")), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some(" ")), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("-1")), 0);
+
+        // Pin legacy `build_incremental_owned` fallback when an explicit env cap
+        // is exceeded: returns previous index unchanged rather than panicking,
+        // and updates normally when env is unset/unlimited.
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let project = tmp.path().to_path_buf();
+        for i in 0..3usize {
+            write_file(
+                &project,
+                &format!("src/g{i}.rs"),
+                &format!("fn g{i}() {{}}\n"),
+            );
+        }
+        let existing =
+            AgentContextIndex::build_with_max_files(&project, 3).expect("initial 3-file build");
+        assert_eq!(existing.manifest().file_count, 3);
+
+        write_file(&project, "src/g3.rs", "fn g3() {}\n");
+        let kept =
+            AgentContextIndex::build_incremental_owned_with_env(&project, existing, Some("3"));
+        assert_eq!(
+            kept.manifest().file_count,
+            3,
+            "exceeding explicit env cap in legacy owned API must preserve existing index"
+        );
+
+        let updated = AgentContextIndex::build_incremental_owned_with_env(&project, kept, None);
+        assert_eq!(
+            updated.manifest().file_count,
+            4,
+            "unset env in legacy owned API must remain unlimited and index the new file"
+        );
+    }
 }

@@ -131,8 +131,9 @@ fn fs2026_max_rss_mb_cap_aborts_with_exit_137() {
         .expect("write rs file");
     }
 
-    // 1 MiB cap is strictly below pmat's own resident footprint on Linux, so the
-    // watchdog fires on its first RSS poll with exit code 137.
+    // 1 MiB cap is strictly below pmat's own resident footprint on Linux, so
+    // `QueryDeadlineGuard::arm_with_limits` fires synchronously at arm time
+    // (before any background poll) and aborts with exit code 137.
     let output = pmat_cmd::pmat()
         .args([
             "query",

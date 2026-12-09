@@ -22,6 +22,7 @@ pub(crate) const QUERY_MEMORY_EXIT_CODE: i32 = 137;
 const RSS_POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 /// Parse `VmRSS:` (in KiB) from Linux `/proc/self/status` contents.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn parse_vm_rss_kib(status_text: &str) -> Option<u64> {
     for line in status_text.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
@@ -56,23 +57,30 @@ pub(crate) struct QueryDeadlineGuard {
 
 impl QueryDeadlineGuard {
     /// Arm a process-terminating deadline watchdog (`0` disables it).
+    #[cfg(test)]
     pub(crate) fn arm(timeout_secs: u64, project_path: PathBuf) -> Option<Self> {
         Self::arm_with_limits(timeout_secs, 0, project_path)
     }
 
     /// Arm a watchdog enforcing `timeout_secs` (exit 124) and/or `max_rss_mb`
-    /// (exit 137). Passing `0` for a limit disables that check; passing `0`
-    /// for both spawns no thread and returns `None`.
+    /// (exit 137 on Linux via `/proc/self/status` `VmRSS`). Passing `0` for a
+    /// limit disables that check; on non-Linux targets RSS polling is skipped
+    /// completely so no idle polling thread or wakeups occur. Passing `0` for
+    /// all active limits spawns no thread and returns `None`.
     pub(crate) fn arm_with_limits(
         timeout_secs: u64,
         max_rss_mb: u64,
         project_path: PathBuf,
     ) -> Option<Self> {
-        if timeout_secs == 0 && max_rss_mb == 0 {
+        let timeout = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs));
+        let max_rss_bytes = if cfg!(target_os = "linux") && max_rss_mb > 0 {
+            Some(max_rss_mb.saturating_mul(1_048_576))
+        } else {
+            None
+        };
+        if timeout.is_none() && max_rss_bytes.is_none() {
             return None;
         }
-        let timeout = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs));
-        let max_rss_bytes = (max_rss_mb > 0).then(|| max_rss_mb.saturating_mul(1_048_576));
         let path_for_timeout = project_path.clone();
         let path_for_oom = project_path;
         Some(Self::arm_with_monitors(
@@ -101,6 +109,7 @@ impl QueryDeadlineGuard {
     }
 
     /// Arm a watchdog that invokes `on_expire` if not dropped before `duration`.
+    #[cfg(test)]
     pub(crate) fn arm_with_callback<F>(duration: Duration, on_expire: F) -> Self
     where
         F: FnOnce() + Send + 'static,
