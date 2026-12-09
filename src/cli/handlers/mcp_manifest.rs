@@ -21,6 +21,9 @@ pub async fn handle_mcp_command(cmd: McpCommands, project_path: &Path) -> Result
                 println!("{}", manifest_notice(None));
             }
         }
+        McpCommands::Config { client } => {
+            crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)?;
+        }
         McpCommands::Connect => crate::cli::handlers::mcp_onboarding::handle_mcp(false)?,
         McpCommands::Token => crate::cli::handlers::mcp_onboarding::handle_mcp(true)?,
     }
@@ -114,5 +117,36 @@ mod notice_tests {
             hint.lines().count() >= 2,
             "hint, then the parity summary:\n{hint}"
         );
+    }
+
+    #[test]
+    fn mcp_config_cli_parses_default_and_explicit_client_and_dispatches() {
+        use crate::cli::commands::mcp_commands::{McpClientProfile, McpCommands};
+        use crate::cli::commands::{on_big_stack, Cli, Commands};
+        use clap::Parser;
+
+        on_big_stack(|| {
+            let default_cli =
+                Cli::try_parse_from(["pmat", "mcp", "config"]).expect("parse default mcp config");
+            match default_cli.command {
+                Commands::Mcp(McpCommands::Config { client }) => {
+                    assert_eq!(client, McpClientProfile::ClaudeCode);
+                    crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)
+                        .expect("handle_mcp_config default");
+                }
+                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
+            }
+
+            let cursor_cli = Cli::try_parse_from(["pmat", "mcp", "config", "--client", "cursor"])
+                .expect("parse cursor mcp config");
+            match cursor_cli.command {
+                Commands::Mcp(McpCommands::Config { client }) => {
+                    assert_eq!(client, McpClientProfile::Cursor);
+                    crate::cli::handlers::mcp_onboarding::handle_mcp_config(client)
+                        .expect("handle_mcp_config cursor");
+                }
+                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
+            }
+        });
     }
 }

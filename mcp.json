@@ -1,6 +1,6 @@
 {
   "name": "pmat",
-  "version": "3.47.0",
+  "version": "3.47.1",
   "description": "Project Analysis and Intelligence Modeling Toolkit",
   "main": "pmat",
   "bin": {
@@ -15,6 +15,168 @@
     },
     "tool_count": 20,
     "tools": [
+      {
+        "name": "pmat_query_code",
+        "description": "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Natural language search query describing the code intent."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "description": "Maximum number of results to return."
+            },
+            "min_grade": {
+              "type": "string",
+              "enum": [
+                "A+",
+                "A",
+                "A-",
+                "B+",
+                "B",
+                "B-",
+                "C+",
+                "C",
+                "C-",
+                "D",
+                "F"
+              ],
+              "description": "Minimum TDG grade filter (A+ is best). Case-insensitive."
+            },
+            "max_complexity": {
+              "type": "integer",
+              "description": "Maximum cyclomatic complexity filter."
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "rust",
+                "typescript",
+                "python",
+                "go",
+                "c",
+                "cpp"
+              ],
+              "description": "Language filter."
+            },
+            "path_pattern": {
+              "type": "string",
+              "description": "Path glob pattern filter."
+            },
+            "project_path": {
+              "type": "string",
+              "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "compact",
+                "detailed",
+                "files_only"
+              ],
+              "default": "detailed",
+              "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
+            },
+            "exclude_tests": {
+              "type": "boolean",
+              "default": false,
+              "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, test_*, and functions marked #[test], #[tokio::test] or #[rstest]). Default false: tests stay searchable."
+            },
+            "include_source": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include source code in results."
+            },
+            "rebuild_index": {
+              "type": "boolean",
+              "default": false,
+              "description": "Force index rebuild before query."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "pmat_get_function",
+        "description": "Get detailed information about a specific function by its ID. Returns full function metadata including source code, quality metrics, and SATD markers.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "function_id": {
+              "type": "string",
+              "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login')"
+            },
+            "include_source": {
+              "type": "boolean",
+              "description": "Include full source code (default: true)",
+              "default": true
+            },
+            "project_path": {
+              "type": "string",
+              "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+            }
+          },
+          "required": [
+            "function_id"
+          ]
+        }
+      },
+      {
+        "name": "pmat_find_similar",
+        "description": "Find functions similar to a reference function. Useful for finding related code, potential duplicates, or implementations of similar patterns.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "function_id": {
+              "type": "string",
+              "description": "Function ID to find similar functions for"
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Maximum number of similar functions (default: 5, max: 20)",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5
+            },
+            "min_similarity": {
+              "type": "number",
+              "description": "Minimum similarity score (0.0-1.0, default: 0.3)",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "default": 0.3
+            },
+            "project_path": {
+              "type": "string",
+              "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+            }
+          },
+          "required": [
+            "function_id"
+          ]
+        }
+      },
+      {
+        "name": "pmat_index_stats",
+        "description": "Get statistics about the code index including function counts, quality distribution, and index health.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "rebuild": {
+              "type": "boolean",
+              "description": "Rebuild the index before returning stats (default: false)",
+              "default": false
+            }
+          }
+        }
+      },
       {
         "name": "analyze_complexity",
         "description": "Analyze cyclomatic and cognitive complexity for source files.",
@@ -474,141 +636,6 @@
           "required": [
             "paths"
           ]
-        }
-      },
-      {
-        "name": "pmat_query_code",
-        "description": "Search code functions by natural language query with TDG quality filtering. Returns semantically ranked results with complexity, fault patterns, and call graph context.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "query": {
-              "type": "string",
-              "description": "Natural language search query describing the code intent."
-            },
-            "limit": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 10,
-              "description": "Maximum number of results to return."
-            },
-            "min_grade": {
-              "type": "string",
-              "enum": [
-                "A+",
-                "A",
-                "A-",
-                "B+",
-                "B",
-                "B-",
-                "C+",
-                "C",
-                "C-",
-                "D",
-                "F"
-              ],
-              "description": "Minimum TDG grade filter (A+ is best). Case-insensitive."
-            },
-            "max_complexity": {
-              "type": "integer",
-              "description": "Maximum cyclomatic complexity filter."
-            },
-            "language": {
-              "type": "string",
-              "enum": [
-                "rust",
-                "typescript",
-                "python",
-                "go",
-                "c",
-                "cpp"
-              ],
-              "description": "Language filter."
-            },
-            "path_pattern": {
-              "type": "string",
-              "description": "Path glob pattern filter."
-            },
-            "include_source": {
-              "type": "boolean",
-              "default": false,
-              "description": "Include source code in results."
-            },
-            "rebuild_index": {
-              "type": "boolean",
-              "default": false,
-              "description": "Force index rebuild before query."
-            }
-          },
-          "required": [
-            "query"
-          ]
-        }
-      },
-      {
-        "name": "pmat_get_function",
-        "description": "Get detailed information about a specific function by its ID. Returns full function metadata including source code, quality metrics, and SATD markers.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "function_id": {
-              "type": "string",
-              "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login')"
-            },
-            "include_source": {
-              "type": "boolean",
-              "description": "Include full source code (default: true)",
-              "default": true
-            }
-          },
-          "required": [
-            "function_id"
-          ]
-        }
-      },
-      {
-        "name": "pmat_find_similar",
-        "description": "Find functions similar to a reference function. Useful for finding related code, potential duplicates, or implementations of similar patterns.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "function_id": {
-              "type": "string",
-              "description": "Function ID to find similar functions for"
-            },
-            "limit": {
-              "type": "integer",
-              "description": "Maximum number of similar functions (default: 5, max: 20)",
-              "minimum": 1,
-              "maximum": 20,
-              "default": 5
-            },
-            "min_similarity": {
-              "type": "number",
-              "description": "Minimum similarity score (0.0-1.0, default: 0.3)",
-              "minimum": 0.0,
-              "maximum": 1.0,
-              "default": 0.3
-            }
-          },
-          "required": [
-            "function_id"
-          ]
-        }
-      },
-      {
-        "name": "pmat_index_stats",
-        "description": "Get statistics about the code index including function counts, quality distribution, and index health.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "rebuild": {
-              "type": "boolean",
-              "description": "Rebuild the index before returning stats (default: false)",
-              "default": false
-            }
-          }
         }
       }
     ]

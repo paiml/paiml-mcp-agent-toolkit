@@ -1,6 +1,6 @@
 {
   "name": "pmat_query_code",
-  "description": "Search code functions by natural language query with TDG quality filtering. Returns semantically ranked results with complexity, fault patterns, and call graph context.",
+  "description": "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -32,6 +32,21 @@
       "path_pattern": {
         "type": "string",
         "description": "Path glob pattern filter."
+      },
+      "project_path": {
+        "type": "string",
+        "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+      },
+      "format": {
+        "type": "string",
+        "enum": ["compact", "detailed", "files_only"],
+        "default": "detailed",
+        "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
+      },
+      "exclude_tests": {
+        "type": "boolean",
+        "default": false,
+        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, test_*, and functions marked #[test], #[tokio::test] or #[rstest]). Default false: tests stay searchable."
       },
       "include_source": {
         "type": "boolean",

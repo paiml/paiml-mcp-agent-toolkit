@@ -414,4 +414,683 @@ mod argument_validation_tests {
                 .unwrap_or_else(|e| panic!("{good} is a legal call and must succeed: {e}"));
         }
     }
+
+    /// GH-2157: `IndexManager::get_index()` must return a shared `Arc` instead
+    /// of deep-cloning the entire index on every MCP call.
+    #[tokio::test]
+    async fn index_manager_get_index_returns_shared_arc_ptr_eq() {
+        let dir = indexable_dir();
+        let manager = IndexManager::new(dir.path().to_path_buf());
+        let first = manager.get_index().await.expect("first get_index succeeds");
+        let second = manager.get_index().await.expect("second get_index succeeds");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "repeated get_index() calls must share the same Arc without deep cloning"
+        );
+    }
+
+    /// GH-2157: `pmat_query_code` supports `project_path` for subdirectories within
+    /// `project_root` and rejects paths outside the configured workspace root.
+    #[tokio::test]
+    async fn query_code_supports_confined_project_path_and_rejects_outside() {
+        let server_dir = indexable_dir();
+        let sub_dir = server_dir.path().join("subcrate");
+        std::fs::create_dir_all(&sub_dir).expect("mkdir subcrate");
+        std::fs::write(
+            sub_dir.join("sub.rs"),
+            "pub fn unique_subworkspace_symbol() -> u32 { 42 }\n",
+        )
+        .expect("write sub.rs");
+
+        let outside_dir = tempfile::tempdir().expect("outside tempdir");
+        std::fs::write(
+            outside_dir.path().join("outside.rs"),
+            "pub fn forbidden_outside_symbol() -> u32 { 99 }\n",
+        )
+        .expect("write outside.rs");
+
+        let tool = query_tool(&server_dir);
+
+        // (a) Subdirectory inside project_root is accepted (absolute and relative).
+        let resp = tool
+            .execute(json!({
+                "query": "unique_subworkspace_symbol",
+                "project_path": sub_dir.to_str().expect("utf8 path")
+            }))
+            .await
+            .expect("query against subdirectory project_path must succeed");
+        let results = resp["results"].as_array().expect("results array");
+        assert!(
+            results
+                .iter()
+                .any(|r| r["name"] == "unique_subworkspace_symbol"),
+            "expected symbol from subcrate project_path, got: {resp}"
+        );
+
+        let rel_resp = tool
+            .execute(json!({
+                "query": "unique_subworkspace_symbol",
+                "project_path": "subcrate"
+            }))
+            .await
+            .expect("relative subdirectory project_path must succeed");
+        assert!(
+            rel_resp["results"]
+                .as_array()
+                .expect("results array")
+                .iter()
+                .any(|r| r["name"] == "unique_subworkspace_symbol"),
+            "expected symbol from relative subcrate project_path, got: {rel_resp}"
+        );
+
+        // (b) Path outside project_root (sibling tempdir, /tmp, `..` traversal, and nonexistent)
+        // is rejected hermetically (independent of ambient PMAT_ALLOWED_WORKSPACES) with the same
+        // uniform confinement error so host path existence cannot be probed.
+        for outside in [
+            outside_dir.path().to_str().expect("utf8 path"),
+            "/tmp",
+            "..",
+            "subcrate/../..",
+            "/nonexistent/pmat-gh-2157-workspace-dir",
+        ] {
+            let err = parse_project_path_with_allowed(
+                &json!({ "project_path": outside }),
+                server_dir.path(),
+                &[],
+            )
+            .expect_err(&format!("outside project_path {outside:?} must be rejected"));
+            assert_rejected(&err, "project_path");
+            assert!(
+                err.message()
+                    .contains("project_path must be an existing directory within the configured workspace root"),
+                "expected uniform confinement message for {outside:?}, got: {err}"
+            );
+        }
+
+        // Platform-native path list parsing (std::env::split_paths) resolves allowed roots.
+        let canonical_outside = std::fs::canonicalize(outside_dir.path()).expect("canonicalize");
+        let joined = std::env::join_paths([outside_dir.path()]).expect("join_paths");
+        assert_eq!(parse_allowed_workspaces_os(&joined), vec![canonical_outside.clone()]);
+
+        // Explicitly allowed external root succeeds via parse_project_path_with_allowed.
+        let allowed = parse_project_path_with_allowed(
+            &json!({"project_path": outside_dir.path().to_str().expect("utf8")}),
+            server_dir.path(),
+            std::slice::from_ref(&canonical_outside),
+        )
+        .expect("explicitly allowed external workspace must succeed");
+        assert_eq!(allowed, Some(canonical_outside));
+
+        // get_index_for on an unindexed subdirectory must NOT litter .pmat/ on disk
+        // and must NOT merge sibling repos outside the requested path.
+        let sub_dir = server_dir.path().join("readonly_sub");
+        std::fs::create_dir_all(&sub_dir).expect("mkdir readonly_sub");
+        std::fs::write(sub_dir.join("lib.rs"), "pub fn sub_only_fn() -> i32 { 1 }\n").expect("write");
+        let sub_mgr = IndexManager::new(server_dir.path().to_path_buf());
+        let idx = sub_mgr.get_index_for(&sub_dir).await.expect("get_index_for");
+        assert!(
+            !sub_dir.join(".pmat").exists(),
+            "get_index_for must not create .pmat/ inside unindexed subdirectories"
+        );
+        assert!(
+            idx.functions.iter().any(|f| f.function_name == "sub_only_fn"),
+            "in-memory index should contain sub_only_fn"
+        );
+
+        // Production modules named test_utils.rs / test_generator.rs are not treated as test files.
+        assert!(!crate::services::agent_context::query::is_test_file_path_for_test("src/test_utils.rs"));
+        assert!(!crate::services::agent_context::query::is_test_file_path_for_test("src/test_generator.rs"));
+        assert!(crate::services::agent_context::query::is_test_file_path_for_test("src/foo_tests.rs"));
+    }
+
+    /// GH-2157: `pmat_get_function` and `pmat_find_similar` accept the same confined
+    /// `project_path` parameter as `pmat_query_code` so sub-workspace function IDs resolve.
+    #[tokio::test]
+    async fn get_function_and_find_similar_support_confined_project_path() {
+        let server_dir = indexable_dir();
+        let sub_dir = server_dir.path().join("pkg_a");
+        std::fs::create_dir_all(&sub_dir).expect("mkdir pkg_a");
+        std::fs::write(
+            sub_dir.join("billing.rs"),
+            "/// Computes invoice subtotal with tax.\n\
+             pub fn compute_invoice_total(price: u64, tax: u64) -> u64 { price + tax }\n\
+             /// Computes receipt subtotal with tax.\n\
+             pub fn compute_receipt_total(price: u64, tax: u64) -> u64 { price + tax }\n",
+        )
+        .expect("write billing.rs");
+
+        let manager = Arc::new(IndexManager::new(server_dir.path().to_path_buf()));
+        let get_tool = GetFunctionTool::new(Arc::clone(&manager));
+        let sim_tool = FindSimilarTool::new(Arc::clone(&manager));
+        let sub_str = sub_dir.to_str().expect("utf8 path");
+
+        let got = get_tool
+            .execute(json!({
+                "function_id": "billing.rs::compute_invoice_total",
+                "project_path": sub_str
+            }))
+            .await
+            .expect("pmat_get_function with sub-workspace project_path must succeed");
+        assert_eq!(got["name"], "compute_invoice_total");
+
+        let sim = sim_tool
+            .execute(json!({
+                "function_id": "billing.rs::compute_invoice_total",
+                "project_path": sub_str,
+                "min_similarity": 0.0
+            }))
+            .await
+            .expect("pmat_find_similar with sub-workspace project_path must succeed");
+        assert!(
+            sim["similar_functions"]
+                .as_array()
+                .expect("similar_functions array")
+                .iter()
+                .any(|r| r["name"] == "compute_receipt_total"),
+            "expected similar function from sub-workspace, got: {sim}"
+        );
+
+        // Outside project_path is rejected identically on both tools.
+        let err_get = get_tool
+            .execute(json!({
+                "function_id": "billing.rs::compute_invoice_total",
+                "project_path": "/tmp"
+            }))
+            .await
+            .expect_err("pmat_get_function must reject outside project_path");
+        assert_rejected(&err_get, "project_path");
+
+        let err_sim = sim_tool
+            .execute(json!({
+                "function_id": "billing.rs::compute_invoice_total",
+                "project_path": "/tmp"
+            }))
+            .await
+            .expect_err("pmat_find_similar must reject outside project_path");
+        assert_rejected(&err_sim, "project_path");
+
+        // Generated schemas advertise project_path on both tools.
+        for tool_name in ["pmat_get_function", "pmat_find_similar"] {
+            let info = crate::mcp_pmcp::tool_schemas_generated::tool_info_for(tool_name);
+            assert!(
+                info.input_schema["properties"]["project_path"].is_object(),
+                "{tool_name} generated schema must include project_path"
+            );
+        }
+    }
+
+    /// GH-2157: `IndexManager::workspace_indexes` returns shared `Arc` on cache hit,
+    /// replaces the `Arc` on `rebuild_index_for`, and bounds cache size via LRU eviction.
+    #[tokio::test]
+    async fn index_manager_workspace_cache_hit_rebuild_and_lru_bound() {
+        let server_dir = indexable_dir();
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+
+        let sub_a = server_dir.path().join("ws_a");
+        std::fs::create_dir_all(&sub_a).expect("mkdir ws_a");
+        std::fs::write(sub_a.join("a.rs"), "pub fn alpha() -> u32 { 1 }\n").expect("write a.rs");
+
+        // (a) Cache hit returns Arc::ptr_eq.
+        let first = manager.get_index_for(&sub_a).await.expect("first load");
+        let second = manager.get_index_for(&sub_a).await.expect("cache hit");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "repeated get_index_for() calls must return the same cached Arc"
+        );
+
+        // (b) rebuild_index_for replaces the cached Arc (not ptr_eq).
+        let rebuilt = manager.rebuild_index_for(&sub_a).await.expect("rebuild");
+        assert!(
+            !Arc::ptr_eq(&first, &rebuilt),
+            "rebuild_index_for() must replace the cached Arc with a newly built index"
+        );
+        let after_rebuild = manager.get_index_for(&sub_a).await.expect("post-rebuild hit");
+        assert!(
+            Arc::ptr_eq(&rebuilt, &after_rebuild),
+            "subsequent get_index_for() must serve the rebuilt Arc"
+        );
+
+        // (c) LRU eviction bounds workspace_indexes.len() <= MAX_WORKSPACE_INDEXES.
+        for i in 0..(MAX_WORKSPACE_INDEXES + 3) {
+            let ws = server_dir.path().join(format!("ws_{i}"));
+            std::fs::create_dir_all(&ws).expect("mkdir ws");
+            std::fs::write(
+                ws.join("lib.rs"),
+                format!("pub fn worker_{i}() -> usize {{ {i} }}\n"),
+            )
+            .expect("write ws lib.rs");
+            manager.get_index_for(&ws).await.expect("load ws index");
+            let len = manager.workspace_cache_len().await;
+            assert!(
+                len <= MAX_WORKSPACE_INDEXES,
+                "workspace cache grew to {len}, exceeding MAX_WORKSPACE_INDEXES ({MAX_WORKSPACE_INDEXES})"
+            );
+        }
+        assert_eq!(manager.workspace_cache_len().await, MAX_WORKSPACE_INDEXES);
+    }
+
+    /// Push `path`'s modification time a clear minute into the future so change
+    /// detection never depends on filesystem timestamp granularity.
+    fn bump_mtime(path: &std::path::Path) {
+        let future = SystemTime::now() + std::time::Duration::from_secs(60);
+        // Read-only handle: works for files and for directories (`context.idx/`).
+        std::fs::File::open(path)
+            .and_then(|f| f.set_modified(future))
+            .expect("set mtime");
+    }
+
+    /// GH-2157 review: for a PRE-INDEXED subdirectory `load_with_incremental_update`
+    /// re-saves `.pmat/context.idx`/`context.db`. The cached marker must be taken
+    /// AFTER that save, or every call sees a newer marker on disk and rebuilds
+    /// (the cache never hits). Also proves an external refresh is still noticed.
+    #[tokio::test]
+    async fn get_index_for_pre_indexed_subdirectory_hits_cache_and_sees_external_refresh() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("pre_indexed");
+        std::fs::create_dir_all(&sub).expect("mkdir pre_indexed");
+        std::fs::write(sub.join("lib.rs"), "pub fn pre_indexed_fn() -> u32 { 1 }\n")
+            .expect("write lib.rs");
+        let index_path = sub.join(".pmat/context.idx");
+        build_and_save_index(&sub, &index_path).expect("pre-index the subdirectory");
+        assert!(index_path.exists(), "fixture must be pre-indexed");
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first call");
+        let second = manager.get_index_for(&sub).await.expect("second call");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "second get_index_for on a pre-indexed subdirectory must hit the cache"
+        );
+
+        // An external refresh of the on-disk index must still invalidate the entry
+        // (a directory mtime bump: the loader only cross-checks context.db against the manifest).
+        bump_mtime(&index_path);
+        let third = manager.get_index_for(&sub).await.expect("third call");
+        assert!(
+            !Arc::ptr_eq(&second, &third),
+            "a newer on-disk index must be reloaded, not served from the stale cache entry"
+        );
+    }
+
+    /// GH-2157 review round 6: a PRE-INDEXED subdirectory was revalidated only by
+    /// its `.pmat/` marker, which a source edit never touches, so the cached entry
+    /// kept serving the pre-edit index. Source edits must now be seen, and an
+    /// unchanged tree must keep sharing the cached `Arc`.
+    #[tokio::test]
+    async fn get_index_for_pre_indexed_subdirectory_sees_source_edits() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("pre_indexed_edit");
+        std::fs::create_dir_all(&sub).expect("mkdir pre_indexed_edit");
+        std::fs::write(sub.join("lib.rs"), "pub fn before_edit_fn() -> u32 { 1 }\n")
+            .expect("write lib.rs");
+        build_and_save_index(&sub, &sub.join(".pmat/context.idx")).expect("pre-index");
+        let has = |idx: &AgentContextIndex, name: &str| {
+            idx.functions.iter().any(|f| f.function_name == name)
+        };
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first");
+        assert!(has(&first, "before_edit_fn"));
+        let unchanged = manager.get_index_for(&sub).await.expect("unchanged");
+        assert!(Arc::ptr_eq(&first, &unchanged), "unchanged tree must hit the cache");
+
+        std::fs::write(sub.join("lib.rs"), "pub fn after_edit_fn() -> u32 { 2 }\n")
+            .expect("edit lib.rs");
+        bump_mtime(&sub.join("lib.rs"));
+        let edited = manager.get_index_for(&sub).await.expect("after edit");
+        assert!(
+            has(&edited, "after_edit_fn") && !has(&edited, "before_edit_fn"),
+            "a source edit in a pre-indexed workspace must be seen"
+        );
+        let settled = manager.get_index_for(&sub).await.expect("settled");
+        assert!(Arc::ptr_eq(&edited, &settled), "settles back onto the cache");
+    }
+
+    /// GH-2157 review: an UNINDEXED workspace has no on-disk marker (it is built
+    /// in memory and never persisted), so marker comparison read `None == None`
+    /// forever and source edits were never seen. The entry is now revalidated
+    /// against the source tree: unchanged => same `Arc`; edit, add, delete =>
+    /// a fresh index.
+    #[tokio::test]
+    async fn get_index_for_unindexed_workspace_sees_source_edits_adds_and_deletes() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("unindexed");
+        std::fs::create_dir_all(&sub).expect("mkdir unindexed");
+        std::fs::write(sub.join("a.rs"), "pub fn original_name_fn() -> u32 { 1 }\n")
+            .expect("write a.rs");
+        std::fs::write(sub.join("gone.rs"), "pub fn doomed_fn() -> u32 { 9 }\n")
+            .expect("write gone.rs");
+        let has = |idx: &AgentContextIndex, name: &str| {
+            idx.functions.iter().any(|f| f.function_name == name)
+        };
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first");
+        assert!(has(&first, "original_name_fn") && has(&first, "doomed_fn"));
+        let unchanged = manager.get_index_for(&sub).await.expect("unchanged");
+        assert!(
+            Arc::ptr_eq(&first, &unchanged),
+            "an unchanged unindexed workspace must keep sharing the cached Arc"
+        );
+        assert!(!sub.join(".pmat").exists(), "must not persist .pmat/");
+
+        // Edit an existing file.
+        std::fs::write(sub.join("a.rs"), "pub fn renamed_after_edit_fn() -> u32 { 2 }\n")
+            .expect("edit a.rs");
+        bump_mtime(&sub.join("a.rs"));
+        let edited = manager.get_index_for(&sub).await.expect("after edit");
+        assert!(!Arc::ptr_eq(&first, &edited), "edit must invalidate the entry");
+        assert!(has(&edited, "renamed_after_edit_fn") && !has(&edited, "original_name_fn"));
+
+        // Add a file.
+        std::fs::write(sub.join("b.rs"), "pub fn freshly_added_fn() -> u32 { 3 }\n")
+            .expect("add b.rs");
+        let added = manager.get_index_for(&sub).await.expect("after add");
+        assert!(!Arc::ptr_eq(&edited, &added), "added file must invalidate the entry");
+        assert!(has(&added, "freshly_added_fn"));
+
+        // Delete a file.
+        std::fs::remove_file(sub.join("gone.rs")).expect("delete gone.rs");
+        let deleted = manager.get_index_for(&sub).await.expect("after delete");
+        assert!(!Arc::ptr_eq(&added, &deleted), "deleted file must invalidate the entry");
+        assert!(!has(&deleted, "doomed_fn"));
+
+        // And it settles: no further change => the refreshed entry is shared again.
+        let settled = manager.get_index_for(&sub).await.expect("settled");
+        assert!(Arc::ptr_eq(&deleted, &settled));
+        assert!(!sub.join(".pmat").exists(), "must not persist .pmat/");
+    }
+
+    /// GH-2157 review round 6: `compact` applies no token budget (it drops fields,
+    /// `source` still follows `include_source`), so the schema must not claim one.
+    #[test]
+    fn query_code_schema_does_not_claim_a_token_budget() {
+        let schema = QueryCodeTool::schema();
+        let desc = schema["parameters"]["properties"]["format"]["description"]
+            .as_str()
+            .expect("format description");
+        assert!(!desc.contains("budget"), "unsupported claim: {desc}");
+        assert!(desc.contains("include_source"), "compact must say source follows include_source: {desc}");
+    }
+
+    /// GH-2157: `pmat_query_code` supports `format: "compact"` and `format: "files_only"`.
+    #[tokio::test]
+    async fn query_code_supports_compact_and_files_only_formats() {
+        let dir = indexable_dir();
+        let tool = query_tool(&dir);
+
+        let compact = tool
+            .execute(json!({"query": "handle_error", "format": "compact"}))
+            .await
+            .expect("compact format succeeds");
+        let compact_results = compact["results"].as_array().expect("results array");
+        assert!(!compact_results.is_empty(), "compact must return matches");
+        assert!(compact_results[0]["lines"].is_array());
+        assert!(compact_results[0].get("quality").is_none());
+
+        let files_only = tool
+            .execute(json!({"query": "handle_error", "format": "files_only"}))
+            .await
+            .expect("files_only format succeeds");
+        let files = files_only["files"].as_array().expect("files array");
+        assert!(!files.is_empty(), "files_only must return matching files");
+        assert!(files_only.get("results").is_none());
+
+        let err = tool
+            .execute(json!({"query": "handle_error", "format": "xml"}))
+            .await
+            .expect_err("unknown format must be rejected");
+        assert_rejected(&err, "format");
+    }
+
+    /// GH-2157: `pmat_query_code` supports `exclude_tests: true` to filter out
+    /// test files and test functions.
+    ///
+    /// Non-vacuous by construction: the index builder already drops `test_*`
+    /// functions and `tests/` files (so those can never reach the filter), hence
+    /// the fixture uses the shapes the BUILDER KEEPS and only the query-time
+    /// filter can remove: an attribute-marked test without a `test_` name, and a
+    /// `src/tests.rs` helper. Each is asserted PRESENT with `exclude_tests: false`
+    /// and ABSENT with `exclude_tests: true`.
+    #[tokio::test]
+    async fn query_code_exclude_tests_filters_test_files_and_functions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+        std::fs::create_dir_all(dir.path().join("tests")).expect("mkdir tests");
+        std::fs::write(
+            dir.path().join("src/widget.rs"),
+            "pub fn render_widget_alpha() -> u32 { 1 }\n\
+             \n\
+             #[test]\n\
+             fn checks_render_widget_alpha() { assert_eq!(render_widget_alpha(), 1); }\n\
+             \n\
+             #[test]\n\
+             fn test_render_widget_alpha() { assert_eq!(render_widget_alpha(), 1); }\n",
+        )
+        .expect("write src/widget.rs");
+        std::fs::write(
+            dir.path().join("src/tests.rs"),
+            "pub fn helper_render_widget_alpha() -> u32 { 2 }\n",
+        )
+        .expect("write src/tests.rs");
+        std::fs::write(
+            dir.path().join("tests/widget_integration.rs"),
+            "pub fn integration_render_widget_alpha() -> u32 { 3 }\n",
+        )
+        .expect("write tests/widget_integration.rs");
+
+        // Semantics (review finding): the INDEX keeps attribute-marked tests, so the
+        // CLI `pmat query` and `exclude_tests: false` see them; only `exclude_tests: true`
+        // removes them, at query time.
+        let manager = IndexManager::new(dir.path().to_path_buf());
+        let idx = manager.get_index().await.expect("index");
+        assert!(
+            idx.functions
+                .iter()
+                .any(|f| f.function_name == "checks_render_widget_alpha"),
+            "attribute-marked tests must stay in the index"
+        );
+        assert!(
+            !idx.functions
+                .iter()
+                .any(|f| f.function_name == "test_render_widget_alpha"),
+            "the builder's pre-existing test_ filter is unchanged"
+        );
+
+        let tool = query_tool(&dir);
+        let names_for = |resp: &Value| -> Vec<String> {
+            resp["results"]
+                .as_array()
+                .expect("results array")
+                .iter()
+                .filter_map(|r| r["name"].as_str().map(str::to_string))
+                .collect()
+        };
+
+        let unfiltered = tool
+            .execute(json!({"query": "render_widget_alpha", "exclude_tests": false}))
+            .await
+            .expect("unfiltered query succeeds");
+        let all = names_for(&unfiltered);
+        for kept in [
+            "render_widget_alpha",
+            "checks_render_widget_alpha",
+            "helper_render_widget_alpha",
+        ] {
+            assert!(
+                all.iter().any(|n| n == kept),
+                "{kept} must be PRESENT with exclude_tests:false (anti-vacuity), got {all:?}"
+            );
+        }
+
+        let filtered = tool
+            .execute(json!({"query": "render_widget_alpha", "exclude_tests": true}))
+            .await
+            .expect("exclude_tests query succeeds");
+        let only_prod = names_for(&filtered);
+        assert!(
+            only_prod.iter().any(|n| n == "render_widget_alpha"),
+            "production function must remain: {only_prod:?}"
+        );
+        for gone in [
+            "checks_render_widget_alpha",
+            "helper_render_widget_alpha",
+            "test_render_widget_alpha",
+            "integration_render_widget_alpha",
+        ] {
+            assert!(
+                !only_prod.iter().any(|n| n == gone),
+                "{gone} must be ABSENT with exclude_tests:true, got {only_prod:?}"
+            );
+        }
+    }
+
+    /// GH-2157: `exclude_tests` produces identical results whether `include_source` is
+    /// `true` or `false`, and does NOT falsely drop production functions whose body
+    /// mentions `"#[test]"` or `"#[cfg(test)]"` inside a string literal.
+    ///
+    /// Non-vacuous: `exclude_tests: false` is asserted to RETURN the attribute-marked
+    /// tests (the index builder keeps them), so the filtered run proves removal.
+    #[tokio::test]
+    async fn query_code_exclude_tests_include_source_parity_and_no_string_literal_false_positive() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+        std::fs::write(
+            dir.path().join("src/analyzer.rs"),
+            "pub fn inspect_marker_gamma(src: &str) -> bool {\n\
+                 src.contains(\"#[test]\") || src.contains(\"#[cfg(test)]\")\n\
+             }\n\
+             #[test]\n\
+             fn checks_marker_gamma_behavior() {\n\
+                 assert!(inspect_marker_gamma(\"#[test]\"));\n\
+             }\n\
+             #[tokio::test]\n\
+             async fn exercises_marker_gamma_async() {\n\
+                 assert!(inspect_marker_gamma(\"#[cfg(test)]\"));\n\
+             }\n",
+        )
+        .expect("write src/analyzer.rs");
+
+        let tool = query_tool(&dir);
+        let run = |exclude_tests: bool, include_source: bool| {
+            let tool = &tool;
+            async move {
+                let resp = tool
+                    .execute(json!({
+                        "query": "marker_gamma",
+                        "exclude_tests": exclude_tests,
+                        "include_source": include_source
+                    }))
+                    .await
+                    .expect("query succeeds");
+                resp["results"]
+                    .as_array()
+                    .expect("results")
+                    .iter()
+                    .filter_map(|r| r["name"].as_str().map(str::to_string))
+                    .collect::<Vec<String>>()
+            }
+        };
+
+        let unfiltered = run(false, false).await;
+        for name in [
+            "inspect_marker_gamma",
+            "checks_marker_gamma_behavior",
+            "exercises_marker_gamma_async",
+        ] {
+            assert!(
+                unfiltered.iter().any(|n| n == name),
+                "{name} must be PRESENT with exclude_tests:false (anti-vacuity): {unfiltered:?}"
+            );
+        }
+
+        let names_without = run(true, false).await;
+        let names_with = run(true, true).await;
+        assert_eq!(
+            names_without, names_with,
+            "exclude_tests must behave identically regardless of include_source"
+        );
+        assert!(
+            names_without.iter().any(|n| n == "inspect_marker_gamma"),
+            "production function mentioning \"#[test]\" in a string literal must NOT be dropped: {names_without:?}"
+        );
+        for gone in ["checks_marker_gamma_behavior", "exercises_marker_gamma_async"] {
+            assert!(
+                !names_without.iter().any(|n| n == gone),
+                "#[test]/#[tokio::test] function {gone} must be excluded: {names_without:?}"
+            );
+        }
+    }
+
+    /// GH-2157: `exclude_tests: true` filters before applying `limit`, so even when
+    /// `limit = 100` and test density is high (>100 indexed test functions), all 100
+    /// non-test results are returned without truncation.
+    #[tokio::test]
+    async fn query_code_exclude_tests_returns_full_limit_under_high_test_density() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+
+        let mut prod_src = String::new();
+        for i in 0..100 {
+            prod_src.push_str(&format!(
+                "pub fn prod_dense_delta_{i}(x: usize) -> usize {{ x + {i} }}\n"
+            ));
+        }
+        std::fs::write(dir.path().join("src/dense.rs"), prod_src).expect("write src/dense.rs");
+
+        // `src/tests.rs` is indexed by AgentContextIndex::build, so the index
+        // genuinely holds 120 test-file functions alongside the 100 production functions.
+        let mut test_src = String::new();
+        for i in 0..120 {
+            test_src.push_str(&format!(
+                "pub fn helper_dense_delta_{i}(x: usize) -> usize {{ x + {i} }}\n"
+            ));
+        }
+        std::fs::write(dir.path().join("src/tests.rs"), test_src).expect("write src/tests.rs");
+
+        let tool = query_tool(&dir);
+
+        // Sanity check (anti-vacuity): without exclude_tests, test-file functions appear.
+        // (Query the helper names directly: with `limit` 100 a broad "dense_delta" query
+        // can be filled entirely by production hits and prove nothing.)
+        let unfiltered = tool
+            .execute(json!({
+                "query": "helper_dense_delta",
+                "limit": 100,
+                "exclude_tests": false
+            }))
+            .await
+            .expect("unfiltered query succeeds");
+        assert!(
+            unfiltered["results"]
+                .as_array()
+                .expect("results")
+                .iter()
+                .any(|r| r["file_path"].as_str() == Some("src/tests.rs")),
+            "expected src/tests.rs entries in unfiltered query so exclude_tests is non-vacuous"
+        );
+
+        let resp = tool
+            .execute(json!({
+                "query": "dense_delta",
+                "limit": 100,
+                "exclude_tests": true
+            }))
+            .await
+            .expect("high-density exclude_tests query succeeds");
+
+        let results = resp["results"].as_array().expect("results array");
+        assert_eq!(
+            results.len(),
+            100,
+            "must return full limit=100 non-test results without pre-filter truncation, got {}",
+            results.len()
+        );
+        assert!(
+            results
+                .iter()
+                .all(|r| r["file_path"].as_str() == Some("src/dense.rs")),
+            "every returned result must be a non-test function"
+        );
+    }
 }

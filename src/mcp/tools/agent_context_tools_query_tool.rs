@@ -1,6 +1,128 @@
 // QueryCodeTool implementation
 // Split from agent_context_tools.rs for maintainability
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QueryOutputFormat {
+    Detailed,
+    Compact,
+    FilesOnly,
+}
+
+fn parse_output_format(params: &Value) -> Result<QueryOutputFormat, ToolError> {
+    match string(params, "format")? {
+        None | Some("detailed") => Ok(QueryOutputFormat::Detailed),
+        Some("compact") => Ok(QueryOutputFormat::Compact),
+        Some("files_only") => Ok(QueryOutputFormat::FilesOnly),
+        Some(other) => Err(ToolError::invalid(format!(
+            "Invalid format: {other:?}. Expected one of: compact, detailed, files_only"
+        ))),
+    }
+}
+
+fn format_detailed_result(r: &crate::services::agent_context::QueryResult) -> Value {
+    let mut result = json!({
+        "id": format!("{}::{}", r.file_path, r.function_name),
+        "name": r.function_name,
+        "file_path": r.file_path,
+        "start_line": r.start_line,
+        "end_line": r.end_line,
+        "language": r.language,
+        "relevance_score": r.relevance_score,
+        "quality": {
+            "grade": r.tdg_grade,
+            "complexity": r.complexity,
+            "tdg_score": r.tdg_score,
+            "big_o": r.big_o,
+            "satd_count": r.satd_count,
+            "loc": r.loc
+        },
+        "signature": r.signature
+    });
+
+    if let Some(doc) = &r.doc_comment {
+        result["doc_comment"] = json!(doc);
+    }
+    if let Some(source) = &r.source {
+        result["source"] = json!(source);
+    }
+    if !r.calls.is_empty() {
+        result["calls"] = json!(r.calls);
+    }
+    if !r.called_by.is_empty() {
+        result["called_by"] = json!(r.called_by);
+    }
+    result
+}
+
+fn format_compact_result(r: &crate::services::agent_context::QueryResult) -> Value {
+    let mut result = json!({
+        "id": format!("{}::{}", r.file_path, r.function_name),
+        "file_path": r.file_path,
+        "lines": [r.start_line, r.end_line],
+        "signature": r.signature,
+        "grade": r.tdg_grade,
+        "complexity": r.complexity
+    });
+    if let Some(source) = &r.source {
+        result["source"] = json!(source);
+    }
+    result
+}
+
+fn deduplicated_files(results: &[crate::services::agent_context::QueryResult]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut files = Vec::new();
+    for r in results {
+        if seen.insert(r.file_path.as_str()) {
+            files.push(r.file_path.clone());
+        }
+    }
+    files
+}
+
+fn build_query_response(
+    results: &[crate::services::agent_context::QueryResult],
+    format: QueryOutputFormat,
+    query_time_ms: u64,
+    manifest: &crate::services::agent_context::IndexManifest,
+) -> Value {
+    let stats = json!({
+        "function_count": manifest.function_count,
+        "file_count": manifest.file_count,
+        "avg_tdg_score": manifest.avg_tdg_score
+    });
+    match format {
+        QueryOutputFormat::FilesOnly => {
+            let files = deduplicated_files(results);
+            let total = files.len();
+            json!({
+                "files": files,
+                "total": total,
+                "query_time_ms": query_time_ms,
+                "index_stats": stats
+            })
+        }
+        QueryOutputFormat::Compact => {
+            let results_json: Vec<Value> = results.iter().map(format_compact_result).collect();
+            json!({
+                "results": results_json,
+                "total": results.len(),
+                "query_time_ms": query_time_ms,
+                "index_stats": stats
+            })
+        }
+        QueryOutputFormat::Detailed => {
+            let results_json: Vec<Value> = results.iter().map(format_detailed_result).collect();
+            json!({
+                "results": results_json,
+                "total": results.len(),
+                "query_time_ms": query_time_ms,
+                "index_stats": stats
+            })
+        }
+    }
+}
+
 impl QueryCodeTool {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
@@ -12,7 +134,7 @@ impl QueryCodeTool {
     pub fn schema() -> Value {
         json!({
             "name": "pmat_query_code",
-            "description": "Search code functions by natural language query with TDG quality filtering. Returns functions matching the query ranked by relevance with quality annotations (grade, complexity, Big-O, SATD markers).",
+            "description": "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -52,6 +174,21 @@ impl QueryCodeTool {
                         "type": "string",
                         "description": "File path pattern filter (e.g., 'src/handlers', 'tests/')"
                     },
+                    "project_path": {
+                        "type": "string",
+                        "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+                    },
+                    "format": {
+                        "type": "string",
+                        "enum": ["compact", "detailed", "files_only"],
+                        "default": "detailed",
+                        "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
+                    },
+                    "exclude_tests": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, test_*, and functions marked #[test], #[tokio::test] or #[rstest]). Default false: tests stay searchable."
+                    },
                     "include_source": {
                         "type": "boolean",
                         "description": "Include full source code in results (default: false)",
@@ -66,6 +203,19 @@ impl QueryCodeTool {
                 "required": ["query"]
             }
         })
+    }
+
+    async fn resolve_index(
+        &self,
+        project_path: Option<&std::path::Path>,
+        rebuild_index: bool,
+    ) -> Result<Arc<AgentContextIndex>, ToolError> {
+        match (project_path, rebuild_index) {
+            (Some(path), true) => Ok(self.manager.rebuild_index_for(path).await?),
+            (Some(path), false) => Ok(self.manager.get_index_for(path).await?),
+            (None, true) => Ok(self.manager.rebuild_index().await?),
+            (None, false) => Ok(self.manager.get_index().await?),
+        }
     }
 }
 
@@ -82,46 +232,34 @@ impl McpTool for QueryCodeTool {
     async fn execute(&self, params: Value) -> Result<Value, ToolError> {
         let start = Instant::now();
 
-        // Extract query parameter
         let query = params["query"]
             .as_str()
             .ok_or_else(|| ToolError::invalid("Missing required parameter: query"))?;
-
         if query.trim().is_empty() {
             return Err(ToolError::invalid("Query cannot be empty"));
         }
 
-        // Extract optional parameters. Every bound below is the one this tool's
-        // own schema advertises, enforced at BOTH ends: `limit: 9999` was
-        // already refused while `limit: -1` and `limit: "10"` silently became
-        // the default 10, so a typo was indistinguishable from an intended
-        // value — the exact hole the upper bound was added to close.
         let limit = bounded_integer(&params, "limit", 1, 100)?.unwrap_or(10) as usize;
-
         let min_grade = string(&params, "min_grade")?
             .map(validate_min_grade)
             .transpose()?;
-        // A silently dropped `max_complexity` is worse than a silently defaulted
-        // `limit`: the caller asked for a FILTER and got unfiltered results.
         let max_complexity = bounded_integer(&params, "max_complexity", 1, 100)?.map(|n| n as u32);
         let language = string(&params, "language")?.map(std::string::ToString::to_string);
-        // #2107: an unknown language is a caller mistake (invalid params), not an internal error.
         if let Some(lang) = &language {
             crate::services::agent_context::query::raw_search::validate_language_filter(lang)
                 .map_err(ToolError::invalid)?;
         }
         let path_pattern = string(&params, "path_pattern")?.map(std::string::ToString::to_string);
+        let project_path = parse_project_path(&params, self.manager.project_root())?;
+        let format = parse_output_format(&params)?;
+        let exclude_tests = boolean(&params, "exclude_tests")?.unwrap_or(false);
         let include_source = boolean(&params, "include_source")?.unwrap_or(false);
         let rebuild_index = boolean(&params, "rebuild_index")?.unwrap_or(false);
 
-        // Get or rebuild index
-        let index = if rebuild_index {
-            self.manager.rebuild_index().await?
-        } else {
-            self.manager.get_index().await?
-        };
+        let index = self
+            .resolve_index(project_path.as_deref(), rebuild_index)
+            .await?;
 
-        // Build query options
         let options = QueryOptions {
             limit,
             min_grade,
@@ -130,70 +268,20 @@ impl McpTool for QueryCodeTool {
             language,
             path_pattern,
             include_source,
+            exclude_tests,
             rank_by: Default::default(),
             min_pagerank: None,
             ..Default::default()
         };
 
-        // Execute query
         let results = index.query(query, options)?;
 
         let query_time_ms = start.elapsed().as_millis() as u64;
-
-        // Format results
-        let results_json: Vec<Value> = results
-            .iter()
-            .map(|r| {
-                let mut result = json!({
-                    "id": format!("{}::{}", r.file_path, r.function_name),
-                    "name": r.function_name,
-                    "file_path": r.file_path,
-                    "start_line": r.start_line,
-                    "end_line": r.end_line,
-                    "language": r.language,
-                    "relevance_score": r.relevance_score,
-                    "quality": {
-                        "grade": r.tdg_grade,
-                        "complexity": r.complexity,
-                        "tdg_score": r.tdg_score,
-                        "big_o": r.big_o,
-                        "satd_count": r.satd_count,
-                        "loc": r.loc
-                    },
-                    "signature": r.signature
-                });
-
-                if let Some(doc) = &r.doc_comment {
-                    result["doc_comment"] = json!(doc);
-                }
-
-                if let Some(source) = &r.source {
-                    result["source"] = json!(source);
-                }
-
-                if !r.calls.is_empty() {
-                    result["calls"] = json!(r.calls);
-                }
-
-                if !r.called_by.is_empty() {
-                    result["called_by"] = json!(r.called_by);
-                }
-
-                result
-            })
-            .collect();
-
-        let manifest = index.manifest();
-
-        Ok(json!({
-            "results": results_json,
-            "total": results.len(),
-            "query_time_ms": query_time_ms,
-            "index_stats": {
-                "function_count": manifest.function_count,
-                "file_count": manifest.file_count,
-                "avg_tdg_score": manifest.avg_tdg_score
-            }
-        }))
+        Ok(build_query_response(
+            &results,
+            format,
+            query_time_ms,
+            index.manifest(),
+        ))
     }
 }
