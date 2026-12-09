@@ -1,0 +1,21 @@
+- id: GH-2175
+  github_issue: 2175
+  item_type: task
+  title: 'docs(review): failed-review survey table and versioned signal set (slice of #2174)'
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-09T17:06:46.241003797+00:00
+  updated: 2026-12-09T17:06:46.241003797+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] `docs/review-signals/top10.md` holds the reachable count and the top-10 signal table, with the command that rebuilds it.'
+  - '[ ] `docs/review-signals/signals-v1.tsv` has one row per signal class with its definition.'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - P0
+  - triaged
+  notes: null
