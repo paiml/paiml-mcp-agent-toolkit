@@ -60,3 +60,101 @@ fn fs2026_huge_repo_query_returns_within_deadline() {
         "stderr must report deadline expiry, got: {stderr}"
     );
 }
+
+#[test]
+fn fs2026_max_files_cap_refuses_oversized_repo_and_allows_zero_override() {
+    let tmp = TempDir::new().expect("create tempdir");
+    let src_dir = tmp.path().join("src");
+    fs::create_dir_all(&src_dir).expect("create src/");
+
+    for i in 0..10usize {
+        fs::write(
+            src_dir.join(format!("mod_{i:02}.rs")),
+            format!("pub fn sample_fn_{i}(x: u64) -> u64 {{ x + {i} }}\n"),
+        )
+        .expect("write rs file");
+    }
+
+    let path_str = tmp.path().to_str().expect("utf8 path");
+    let refused = pmat_cmd::pmat()
+        .args([
+            "query",
+            "sample_fn",
+            "--project-path",
+            path_str,
+            "--rebuild-index",
+            "--max-files",
+            "5",
+        ])
+        .output()
+        .expect("spawn pmat query --max-files 5");
+    assert!(
+        !refused.status.success(),
+        "expected refusal when repo exceeds --max-files 5"
+    );
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains("refusing to index more than 5 source files"),
+        "stderr must report --max-files refusal, got: {stderr}"
+    );
+
+    let allowed = pmat_cmd::pmat()
+        .args([
+            "query",
+            "sample_fn",
+            "--project-path",
+            path_str,
+            "--rebuild-index",
+            "--max-files",
+            "0",
+        ])
+        .output()
+        .expect("spawn pmat query --max-files 0");
+    assert!(
+        allowed.status.success(),
+        "--max-files 0 must succeed, stderr: {}",
+        String::from_utf8_lossy(&allowed.stderr)
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn fs2026_max_rss_mb_cap_aborts_with_exit_137() {
+    let tmp = TempDir::new().expect("create tempdir");
+    let src_dir = tmp.path().join("src");
+    fs::create_dir_all(&src_dir).expect("create src/");
+    for i in 0..50usize {
+        fs::write(
+            src_dir.join(format!("m_{i:02}.rs")),
+            format!("pub fn rss_fn_{i}(x: u64) -> u64 {{ x.wrapping_add({i}) }}\n"),
+        )
+        .expect("write rs file");
+    }
+
+    // 1 MiB cap is strictly below pmat's own resident footprint on Linux, so the
+    // watchdog fires on its first RSS poll with exit code 137.
+    let output = pmat_cmd::pmat()
+        .args([
+            "query",
+            "rss_fn",
+            "--project-path",
+            tmp.path().to_str().expect("utf8 path"),
+            "--rebuild-index",
+            "--max-rss-mb",
+            "1",
+        ])
+        .output()
+        .expect("spawn pmat query --max-rss-mb 1");
+    assert_eq!(
+        output.status.code(),
+        Some(137),
+        "expected exit code 137 on RSS cap breach, got {:?}; stderr: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("exceeded 1 MiB RSS cap"),
+        "stderr must report RSS cap breach, got: {stderr}"
+    );
+}

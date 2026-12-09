@@ -15,31 +15,89 @@ use std::time::Duration;
 /// Exit code matching GNU `timeout(1)` when `pmat query` exceeds its deadline.
 pub(crate) const QUERY_TIMEOUT_EXIT_CODE: i32 = 124;
 
-/// Cancellable hard wall-clock watchdog for `pmat query` (FS-2026-PMAT).
+/// Exit code matching SIGKILL/OOM (128 + 9) when `pmat query` exceeds its RSS cap.
+pub(crate) const QUERY_MEMORY_EXIT_CODE: i32 = 137;
+
+/// Polling cadence for the RSS memory cap inside [`QueryDeadlineGuard`].
+const RSS_POLL_INTERVAL: Duration = Duration::from_millis(250);
+
+/// Parse `VmRSS:` (in KiB) from Linux `/proc/self/status` contents.
+pub(crate) fn parse_vm_rss_kib(status_text: &str) -> Option<u64> {
+    for line in status_text.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            return rest.split_whitespace().next()?.parse::<u64>().ok();
+        }
+    }
+    None
+}
+
+/// Read current process resident set size in bytes (Linux `/proc/self/status`).
+#[cfg(target_os = "linux")]
+fn read_current_rss_bytes() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    parse_vm_rss_kib(&status).map(|kib| kib.saturating_mul(1024))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn read_current_rss_bytes() -> Option<u64> {
+    None
+}
+
+/// Cancellable hard wall-clock and RSS memory watchdog for `pmat query` (FS-2026-PMAT).
 ///
 /// Uses a dedicated OS thread waiting on a [`Condvar`] so synchronous CPU/IO
 /// work (tree-sitter indexing, rayon loops, SQLite queries) that cannot be
-/// preempted by `tokio::time::timeout` still terminates cleanly at the deadline.
+/// preempted by `tokio::time::timeout` still terminates cleanly at the deadline
+/// or when resident memory exceeds `--max-rss-mb`.
 pub(crate) struct QueryDeadlineGuard {
     state: Arc<(Mutex<bool>, Condvar)>,
     handle: Option<JoinHandle<()>>,
 }
 
 impl QueryDeadlineGuard {
-    /// Arm a process-terminating watchdog for `timeout_secs` (0 disables it).
+    /// Arm a process-terminating deadline watchdog (`0` disables it).
     pub(crate) fn arm(timeout_secs: u64, project_path: PathBuf) -> Option<Self> {
-        if timeout_secs == 0 {
+        Self::arm_with_limits(timeout_secs, 0, project_path)
+    }
+
+    /// Arm a watchdog enforcing `timeout_secs` (exit 124) and/or `max_rss_mb`
+    /// (exit 137). Passing `0` for a limit disables that check; passing `0`
+    /// for both spawns no thread and returns `None`.
+    pub(crate) fn arm_with_limits(
+        timeout_secs: u64,
+        max_rss_mb: u64,
+        project_path: PathBuf,
+    ) -> Option<Self> {
+        if timeout_secs == 0 && max_rss_mb == 0 {
             return None;
         }
-        let duration = Duration::from_secs(timeout_secs);
-        Some(Self::arm_with_callback(duration, move || {
-            eprintln!(
-                "error: pmat query exceeded {timeout_secs}s deadline (project_path={}); \
-                 pass --timeout <seconds> (or --timeout 0 for unlimited) or run inside a single repository.",
-                project_path.display()
-            );
-            std::process::exit(QUERY_TIMEOUT_EXIT_CODE);
-        }))
+        let timeout = (timeout_secs > 0).then(|| Duration::from_secs(timeout_secs));
+        let max_rss_bytes = (max_rss_mb > 0).then(|| max_rss_mb.saturating_mul(1_048_576));
+        let path_for_timeout = project_path.clone();
+        let path_for_oom = project_path;
+        Some(Self::arm_with_monitors(
+            timeout,
+            RSS_POLL_INTERVAL,
+            max_rss_bytes,
+            read_current_rss_bytes,
+            move || {
+                eprintln!(
+                    "error: pmat query exceeded {timeout_secs}s deadline (project_path={}); \
+                     pass --timeout <seconds> (or --timeout 0 for unlimited) or run inside a single repository.",
+                    path_for_timeout.display()
+                );
+                std::process::exit(QUERY_TIMEOUT_EXIT_CODE);
+            },
+            move |rss_bytes| {
+                let current_mb = rss_bytes / 1_048_576;
+                eprintln!(
+                    "error: pmat query exceeded {max_rss_mb} MiB RSS cap (current={current_mb} MiB, project_path={}); \
+                     pass --max-rss-mb <MB> (or --max-rss-mb 0 for unlimited) or --max-files <N>.",
+                    path_for_oom.display()
+                );
+                std::process::exit(QUERY_MEMORY_EXIT_CODE);
+            },
+        ))
     }
 
     /// Arm a watchdog that invokes `on_expire` if not dropped before `duration`.
@@ -47,18 +105,86 @@ impl QueryDeadlineGuard {
     where
         F: FnOnce() + Send + 'static,
     {
+        Self::arm_with_monitors(Some(duration), duration, None, || None, on_expire, |_| {})
+    }
+
+    /// Fully injectable watchdog for deterministic unit testing of both
+    /// deadline expiry and RSS cap enforcement.
+    ///
+    /// Performs an immediate synchronous RSS check before spawning the
+    /// background monitor thread so a process already above `max_rss_bytes`
+    /// aborts deterministically without racing against short queries.
+    pub(crate) fn arm_with_monitors<FRss, FTimeout, FOom>(
+        timeout: Option<Duration>,
+        poll_interval: Duration,
+        max_rss_bytes: Option<u64>,
+        mut rss_probe: FRss,
+        on_timeout: FTimeout,
+        on_oom: FOom,
+    ) -> Self
+    where
+        FRss: FnMut() -> Option<u64> + Send + 'static,
+        FTimeout: FnOnce() + Send + 'static,
+        FOom: FnOnce(u64) + Send + 'static,
+    {
+        if let Some(limit) = max_rss_bytes {
+            if let Some(rss) = rss_probe() {
+                if rss > limit {
+                    on_oom(rss);
+                    return Self {
+                        state: Arc::new((Mutex::new(true), Condvar::new())),
+                        handle: None,
+                    };
+                }
+            }
+        }
         let state = Arc::new((Mutex::new(false), Condvar::new()));
         let worker_state = Arc::clone(&state);
         let handle = std::thread::Builder::new()
             .name("pmat-query-deadline".to_string())
             .spawn(move || {
                 let (lock, cvar) = &*worker_state;
-                let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-                let (done, _) = cvar
-                    .wait_timeout_while(guard, duration, |done| !*done)
-                    .unwrap_or_else(|e| e.into_inner());
-                if !*done {
-                    on_expire();
+                let deadline = timeout.map(|d| std::time::Instant::now() + d);
+                let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                loop {
+                    if *guard {
+                        return;
+                    }
+                    if let Some(limit) = max_rss_bytes {
+                        if let Some(rss) = rss_probe() {
+                            if rss > limit {
+                                drop(guard);
+                                on_oom(rss);
+                                return;
+                            }
+                        }
+                    }
+                    let wait_for = match (deadline, max_rss_bytes) {
+                        (Some(dl), Some(_)) => {
+                            let rem = dl.saturating_duration_since(std::time::Instant::now());
+                            if rem.is_zero() {
+                                drop(guard);
+                                on_timeout();
+                                return;
+                            }
+                            rem.min(poll_interval)
+                        }
+                        (Some(dl), None) => {
+                            let rem = dl.saturating_duration_since(std::time::Instant::now());
+                            if rem.is_zero() {
+                                drop(guard);
+                                on_timeout();
+                                return;
+                            }
+                            rem
+                        }
+                        (None, Some(_)) => poll_interval,
+                        (None, None) => return,
+                    };
+                    let (next_guard, _) = cvar
+                        .wait_timeout_while(guard, wait_for, |done| !*done)
+                        .unwrap_or_else(|e| e.into_inner());
+                    guard = next_guard;
                 }
             })
             .ok();
@@ -138,12 +264,15 @@ impl CommandDispatcher {
             contract_score,
             asset_contracts,
             timeout,
+            max_files,
+            max_rss_mb,
         } = command
         else {
             unreachable!("route_query_command called with non-Query variant");
         };
 
-        let _deadline_guard = QueryDeadlineGuard::arm(timeout, project_path.clone());
+        let _deadline_guard =
+            QueryDeadlineGuard::arm_with_limits(timeout, max_rss_mb, project_path.clone());
 
         // Delegate to pv query for contract searches
         if contracts {
@@ -225,6 +354,7 @@ impl CommandDispatcher {
             docs_only,
             extract_candidates,
             max_module_lines,
+            max_files,
         )
         .await
     }
@@ -284,6 +414,130 @@ mod query_deadline_tests {
             "dropping guard must cancel immediately without waiting for timeout"
         );
         assert!(!fired.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn query_max_files_and_max_rss_cli_defaults_and_overrides() {
+        let parse_limits = |args: &[&str]| -> Result<(usize, u64), String> {
+            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
+            crate::cli::commands::on_big_stack(move || {
+                let cmd = Commands::augment_subcommands(clap::Command::new("pmat"));
+                let m = cmd.try_get_matches_from(args).map_err(|e| e.to_string())?;
+                let sub = m.subcommand_matches("query").ok_or("no query subcommand")?;
+                let mf = sub
+                    .get_one::<usize>("max_files")
+                    .copied()
+                    .ok_or_else(|| "missing max_files".to_string())?;
+                let rss = sub
+                    .get_one::<u64>("max_rss_mb")
+                    .copied()
+                    .ok_or_else(|| "missing max_rss_mb".to_string())?;
+                Ok((mf, rss))
+            })
+        };
+
+        assert_eq!(
+            parse_limits(&["pmat", "query", "foo"]).expect("default limits"),
+            (50_000, 4096)
+        );
+        assert_eq!(
+            parse_limits(&[
+                "pmat",
+                "query",
+                "foo",
+                "--max-files",
+                "123",
+                "--max-rss-mb",
+                "512"
+            ])
+            .expect("explicit limits"),
+            (123, 512)
+        );
+        assert_eq!(
+            parse_limits(&[
+                "pmat",
+                "query",
+                "foo",
+                "--max-files",
+                "0",
+                "--max-rss-mb",
+                "0"
+            ])
+            .expect("zero disables limits"),
+            (0, 0)
+        );
+    }
+
+    #[test]
+    fn parse_vm_rss_kib_parses_linux_proc_status() {
+        let sample = "Name:\tpmat\nVmPeak:\t  512000 kB\nVmRSS:\t  131072 kB\nThreads:\t4\n";
+        assert_eq!(parse_vm_rss_kib(sample), Some(131_072));
+        assert_eq!(parse_vm_rss_kib("Name:\tpmat\nThreads:\t1\n"), None);
+        assert_eq!(parse_vm_rss_kib("VmRSS:\tnot-a-number kB\n"), None);
+    }
+
+    #[test]
+    fn arm_with_limits_zero_zero_disables_watchdog() {
+        assert!(QueryDeadlineGuard::arm_with_limits(0, 0, PathBuf::from(".")).is_none());
+    }
+
+    #[test]
+    fn watchdog_fires_on_oom_when_rss_exceeds_cap_falsifier() {
+        // Case 1: Immediate breach at arm time fires synchronously with zero thread race.
+        let immediate_oom = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let immediate_oom_cb = Arc::clone(&immediate_oom);
+        let immediate_timeout = Arc::new(AtomicBool::new(false));
+        let immediate_timeout_cb = Arc::clone(&immediate_timeout);
+        {
+            let _guard = QueryDeadlineGuard::arm_with_monitors(
+                Some(Duration::from_secs(60)),
+                Duration::from_millis(10),
+                Some(100 * 1_048_576),
+                || Some(250 * 1_048_576),
+                move || {
+                    immediate_timeout_cb.store(true, Ordering::SeqCst);
+                },
+                move |rss| {
+                    immediate_oom_cb.store(rss, Ordering::SeqCst);
+                },
+            );
+            assert_eq!(immediate_oom.load(Ordering::SeqCst), 250 * 1_048_576);
+            assert!(!immediate_timeout.load(Ordering::SeqCst));
+        }
+
+        // Case 2: Mid-query RSS growth (50 MiB -> 300 MiB) caught by background poll loop.
+        let oom_bytes = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let oom_worker = Arc::clone(&oom_bytes);
+        let timeout_fired = Arc::new(AtomicBool::new(false));
+        let timeout_worker = Arc::clone(&timeout_fired);
+        let probe_calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let probe_calls_cb = Arc::clone(&probe_calls);
+        let start = Instant::now();
+        let _guard = QueryDeadlineGuard::arm_with_monitors(
+            Some(Duration::from_secs(60)),
+            Duration::from_millis(10),
+            Some(100 * 1_048_576),
+            move || {
+                let n = probe_calls_cb.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    Some(50 * 1_048_576)
+                } else {
+                    Some(300 * 1_048_576)
+                }
+            },
+            move || {
+                timeout_worker.store(true, Ordering::SeqCst);
+            },
+            move |rss| {
+                oom_worker.store(rss, Ordering::SeqCst);
+            },
+        );
+        while oom_bytes.load(Ordering::SeqCst) == 0 && start.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(oom_bytes.load(Ordering::SeqCst), 300 * 1_048_576);
+        assert!(probe_calls.load(Ordering::SeqCst) >= 2);
+        assert!(!timeout_fired.load(Ordering::SeqCst));
     }
 
     #[test]

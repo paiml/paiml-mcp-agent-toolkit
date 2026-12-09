@@ -232,7 +232,18 @@ fn load_coverage_off_files(conn: &rusqlite::Connection) -> HashSet<String> {
 }
 
 impl AgentContextIndex {
-    /// Build index from project directory
+    /// Default maximum number of source files indexed in a single `pmat query`
+    /// build (FS-2026-PMAT; `0` disables the limit).
+    pub const DEFAULT_MAX_FILES: usize = 50_000;
+
+    /// Parse `PMAT_QUERY_MAX_FILES` (returning `DEFAULT_MAX_FILES` when unset or invalid).
+    #[must_use]
+    pub fn resolve_max_files_env(raw: Option<&str>) -> usize {
+        raw.and_then(|s| s.trim().parse::<usize>().ok())
+            .unwrap_or(Self::DEFAULT_MAX_FILES)
+    }
+
+    /// Build index from project directory using the environment/default file cap.
     ///
     /// # Arguments
     /// * `project_path` - Root directory to index
@@ -241,6 +252,15 @@ impl AgentContextIndex {
     /// Built index ready for queries
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn build(project_path: &Path) -> Result<Self, String> {
+        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
+        let max_files = Self::resolve_max_files_env(env_val.as_deref());
+        Self::build_with_max_files(project_path, max_files)
+    }
+
+    /// Build index from project directory, refusing to index more than
+    /// `max_files` source files (`0` disables the cap, FS-2026-PMAT).
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn build_with_max_files(project_path: &Path, max_files: usize) -> Result<Self, String> {
         let project_root = project_path
             .canonicalize()
             .map_err(|e| format!("Invalid project path: {e}"))?;
@@ -264,6 +284,13 @@ impl AgentContextIndex {
             .filter_map(|e| e.ok())
         {
             index_one_file(&mut state, entry.path(), &project_root);
+            if max_files > 0 && state.file_count > max_files {
+                return Err(format!(
+                    "refusing to index more than {max_files} source files in {} (FS-2026-PMAT); \
+                     pass --max-files <N> (or --max-files 0 for unlimited) or narrow --project-path",
+                    project_root.display()
+                ));
+            }
         }
         if state.file_count >= 500 {
             eprintln!("\r  Indexed {} files", state.file_count);

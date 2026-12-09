@@ -354,6 +354,26 @@ pub enum Commands {
             default_value_t = 60
         )]
         timeout: u64,
+
+        /// Maximum number of source files to index during cold/incremental build
+        /// (default: 50000; 0 = unlimited) (FS-2026-PMAT).
+        #[arg(
+            long,
+            value_name = "COUNT",
+            env = "PMAT_QUERY_MAX_FILES",
+            default_value_t = 50_000
+        )]
+        max_files: usize,
+
+        /// Maximum resident memory (RSS) in MiB before aborting with exit code 137
+        /// (default: 4096; 0 = unlimited; Linux `/proc/self/status` VmRSS) (FS-2026-PMAT).
+        #[arg(
+            long,
+            value_name = "MB",
+            env = "PMAT_QUERY_MAX_RSS_MB",
+            default_value_t = 4096
+        )]
+        max_rss_mb: u64,
     },
 
     // ── Analysis & Demo commands ───────────────────────────────────

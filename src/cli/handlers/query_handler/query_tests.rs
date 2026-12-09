@@ -56,6 +56,7 @@ async fn test_handle_query_empty_project() {
         false,  // docs_only
         false,  // extract_candidates
         500,    // max_module_lines
+        50_000, // max_files
     )
     .await;
 
@@ -134,6 +135,7 @@ fn main() {
         false,  // docs_only
         false,  // extract_candidates
         500,    // max_module_lines
+        50_000, // max_files
     )
     .await;
 
@@ -361,6 +363,7 @@ async fn test_search_mode_semantic_returns_results() {
         false,
         false,
         500,
+        50_000,
     )
     .await;
     assert!(
@@ -432,6 +435,7 @@ async fn test_search_mode_lexical_does_not_require_embeddings() {
         false,
         false,
         500,
+        50_000,
     )
     .await;
     assert!(
@@ -495,6 +499,7 @@ async fn test_search_mode_hybrid_returns_results() {
         false,
         false,
         500,
+        50_000,
     )
     .await;
     assert!(

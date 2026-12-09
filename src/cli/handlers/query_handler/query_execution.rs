@@ -72,6 +72,7 @@ pub async fn handle_query(
     docs_only: bool,
     extract_candidates: bool,
     max_module_lines: usize,
+    max_files: usize,
 ) -> anyhow::Result<()> {
     debug_assert!(!query.is_empty() || coverage_gaps || extract_candidates,
         "query string required unless --coverage-gaps or --extract-candidates");
@@ -121,7 +122,8 @@ pub async fn handle_query(
     }
 
     // -- Load index --
-    let mut index = load_query_index(&project_path, rebuild_index, &include_project, quiet)?;
+    let mut index =
+        load_query_index(&project_path, rebuild_index, &include_project, quiet, max_files)?;
     profile.phase("load_index");
 
     let is_regex_or_literal = regex || literal;
