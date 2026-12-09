@@ -1,0 +1,19 @@
+- id: GH-2160
+  github_issue: 2160
+  item_type: task
+  title: 'P0: pmat query default 60s deadline, memory cap, and single-repo index reuse (FS-2026-PMAT)'
+  status: completed
+  priority: high
+  assigned_to: tier2-cop
+  created: 2026-12-07T20:55:00Z
+  updated: 2026-12-09T07:26:56.133602928+00:00
+  spec: null
+  acceptance_criteria:
+  - Default 60s wall-clock deadline on pmat query (--timeout, exit 124) with huge-repo falsifier
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - p0
+  - hotfix
+  notes: FS-2026-PMAT
