@@ -285,6 +285,10 @@ impl IndexManager {
     }
 
     /// Force rebuild the index for a workspace root and replace any cached entry.
+    /// Only a workspace that already has a `.pmat/context.idx` gets the rebuild
+    /// saved back; an unindexed one (for example an external
+    /// `PMAT_ALLOWED_WORKSPACES` repo) is rebuilt in memory, so a read-only
+    /// query never writes `.pmat/` into it, the same rule `get_index_for` keeps.
     pub async fn rebuild_index_for(
         &self,
         project_path: &std::path::Path,
@@ -298,7 +302,12 @@ impl IndexManager {
         let _build_guard = lock.lock().await;
 
         let index_path = key.join(".pmat/context.idx");
-        let index = Arc::new(build_and_save_index(&key, &index_path)?);
+        let index = if index_path.exists() {
+            build_and_save_index(&key, &index_path)?
+        } else {
+            AgentContextIndex::build(&key)?
+        };
+        let index = Arc::new(index);
         let post_save_mtime = index_disk_mtime(&key);
         self.insert_workspace_index(key, Arc::clone(&index), post_save_mtime)
             .await;

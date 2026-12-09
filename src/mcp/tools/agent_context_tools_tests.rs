@@ -1274,4 +1274,39 @@ mod argument_validation_tests {
             }
         }
     }
+
+    /// GH-2157 review round 2: `rebuild_index: true` with a `project_path` that
+    /// has no `.pmat/` index must rebuild in memory only, the same no-write rule
+    /// `get_index_for` keeps; a pre-indexed workspace is rebuilt and re-saved.
+    #[tokio::test]
+    async fn rebuild_index_for_never_writes_into_an_unindexed_workspace() {
+        let server_dir = indexable_dir();
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let ext = tempfile::tempdir().expect("external workspace");
+        std::fs::write(ext.path().join("lib.rs"), "pub fn ext_fn() -> u32 { 1 }\n")
+            .expect("write lib.rs");
+
+        let rebuilt = manager.rebuild_index_for(ext.path()).await.expect("rebuild");
+        assert!(
+            rebuilt.functions.iter().any(|f| f.function_name == "ext_fn"),
+            "the in-memory rebuild must index the workspace"
+        );
+        assert!(
+            !ext.path().join(".pmat").exists(),
+            "rebuild_index_for() must not create .pmat/ in an unindexed workspace"
+        );
+
+        let index_path = ext.path().join(".pmat/context.idx");
+        build_and_save_index(ext.path(), &index_path).expect("pre-index");
+        std::fs::write(ext.path().join("lib.rs"), "pub fn ext_fn2() -> u32 { 2 }\n")
+            .expect("edit lib.rs");
+        bump_mtime(&ext.path().join("lib.rs"));
+        let rebuilt = manager.rebuild_index_for(ext.path()).await.expect("rebuild");
+        assert!(rebuilt.functions.iter().any(|f| f.function_name == "ext_fn2"));
+        let reloaded = AgentContextIndex::load(&index_path).expect("reload saved index");
+        assert!(
+            reloaded.functions.iter().any(|f| f.function_name == "ext_fn2"),
+            "a pre-indexed workspace's rebuild must still be persisted"
+        );
+    }
 }

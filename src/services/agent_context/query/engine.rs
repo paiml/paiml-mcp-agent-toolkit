@@ -41,30 +41,62 @@ fn is_test_attribute(attr: &str) -> bool {
     last == "test" || last == "rstest" || attr.starts_with("#[cfg(test)]")
 }
 
+/// String-literal tracker for the bracket scanners below: fed one character
+/// at a time, it reports whether that character is code (outside `"..."`).
+#[derive(Default)]
+struct StrLiteralScan {
+    in_str: bool,
+    escaped: bool,
+}
+
+impl StrLiteralScan {
+    /// Advance over one character inside a string literal.
+    fn step_in_string(&mut self, c: char) {
+        if self.escaped {
+            self.escaped = false;
+        } else if c == '\\' {
+            self.escaped = true;
+        } else if c == '"' {
+            self.in_str = false;
+        }
+    }
+
+    /// `Some(c)` when `c` is code, `None` when it belongs to a string literal
+    /// (the quotes included).
+    fn code_char(&mut self, c: char) -> Option<char> {
+        if self.in_str {
+            self.step_in_string(c);
+            return None;
+        }
+        if c == '"' {
+            self.in_str = true;
+            return None;
+        }
+        Some(c)
+    }
+}
+
+/// Byte offset and depth change (`open` is +1, `close` is -1) of every
+/// `open`/`close` delimiter in `text` outside string literals.
+fn code_delims(text: &str, open: char, close: char) -> impl Iterator<Item = (usize, i64)> + '_ {
+    let mut scan = StrLiteralScan::default();
+    text.char_indices()
+        .filter_map(move |(i, c)| match scan.code_char(c) {
+            Some(c) if c == open => Some((i, 1)),
+            Some(c) if c == close => Some((i, -1)),
+            _ => None,
+        })
+}
+
+/// [`code_delims`] for square brackets.
+fn code_brackets(text: &str) -> impl Iterator<Item = (usize, i64)> + '_ {
+    code_delims(text, '[', ']')
+}
+
 /// Bracket balance of a source line: `]` minus `[`, ignoring brackets inside
 /// string literals. Positive means the line closes brackets opened above it.
 fn bracket_balance(line: &str) -> i64 {
-    let mut balance = 0i64;
-    let mut in_str = false;
-    let mut escaped = false;
-    for c in line.chars() {
-        if in_str {
-            match c {
-                _ if escaped => escaped = false,
-                '\\' => escaped = true,
-                '"' => in_str = false,
-                _ => {}
-            }
-            continue;
-        }
-        match c {
-            '"' => in_str = true,
-            '[' => balance -= 1,
-            ']' => balance += 1,
-            _ => {}
-        }
-    }
-    balance
+    -code_brackets(line).map(|(_, d)| d).sum::<i64>()
 }
 
 /// First line index of the attribute/comment block directly above `def`:
@@ -112,31 +144,10 @@ fn attribute_block_start(lines: &[String], def: usize) -> usize {
 /// Brackets inside string literals do not count.
 fn attribute_end(rest: &str) -> Option<usize> {
     let mut depth = 0i64;
-    let mut in_str = false;
-    let mut escaped = false;
-    for (i, c) in rest.char_indices() {
-        if in_str {
-            match c {
-                _ if escaped => escaped = false,
-                '\\' => escaped = true,
-                '"' => in_str = false,
-                _ => {}
-            }
-            continue;
-        }
-        match c {
-            '"' => in_str = true,
-            '[' => depth += 1,
-            ']' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i + 1);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
+    code_brackets(rest).find_map(|(i, d)| {
+        depth += d;
+        (d < 0 && depth == 0).then_some(i + 1)
+    })
 }
 
 /// True when the (trimmed) line, which starts with `#[`, holds only attributes
@@ -204,9 +215,43 @@ fn declares_fn(line: &str, name: &str) -> bool {
 
 /// True if the definition on line `def` carries a test attribute: in the
 /// attribute block above it or on its own line.
-fn definition_is_test(lines: &[String], def: usize) -> bool {
+fn carries_test_attribute(lines: &[String], def: usize) -> bool {
     let start = attribute_block_start(lines, def);
     leading_attributes_contain_test(&lines[start..=def].join("\n"))
+}
+
+/// True if line `i` opens an inline module (`mod x {`, any visibility) whose
+/// attributes mark it as test code (`#[cfg(test)]`).
+fn opens_test_module(lines: &[String], i: usize) -> bool {
+    let t = lines[i].trim();
+    let item = t.rsplit_once("] ").map_or(t, |(_, item)| item);
+    let is_inline_mod = (item.starts_with("mod ") || item.contains(" mod ")) && t.ends_with('{');
+    is_inline_mod && carries_test_attribute(lines, i)
+}
+
+/// Index of the line that closes the `{` block opened on line `open` (braces
+/// inside string literals do not count); `lines.len()` when it never closes.
+fn block_end(lines: &[String], open: usize) -> usize {
+    let mut depth = 0i64;
+    for (j, line) in lines.iter().enumerate().skip(open) {
+        depth += code_delims(line, '{', '}').map(|(_, d)| d).sum::<i64>();
+        if depth <= 0 {
+            return j;
+        }
+    }
+    lines.len()
+}
+
+/// True if line `def` lies inside an inline `#[cfg(test)] mod { ... }`.
+fn inside_test_module(lines: &[String], def: usize) -> bool {
+    (0..def).any(|i| opens_test_module(lines, i) && block_end(lines, i) > def)
+}
+
+/// True if the definition on line `def` is test code: it carries a test
+/// attribute, or it sits inside an inline `#[cfg(test)]` module (a helper
+/// there has no attribute of its own).
+fn definition_is_test(lines: &[String], def: usize) -> bool {
+    carries_test_attribute(lines, def) || inside_test_module(lines, def)
 }
 
 /// Check whether the definition of `name` (indexed at `start_line`, 1-indexed)
@@ -527,5 +572,23 @@ mod preceding_test_attribute_tests {
     fn qualified_method_names_resolve_to_their_last_segment() {
         let src = lines("impl S {\n    #[test]\n    fn m() {}\n}\n");
         assert!(has_preceding_test_attribute(&src, 3, "S::m"));
+    }
+
+    /// GH-2157 review round 2: a helper with no attribute of its own inside an
+    /// inline `#[cfg(test)] mod` is test code; a function after the module closes,
+    /// or in a plain `mod`, is not.
+    #[test]
+    fn helpers_inside_an_inline_cfg_test_module_are_tests() {
+        let src = lines(
+            "fn prod() {}\n#[cfg(test)]\nmod tests {\n    fn helper() -> &'static str { \"}\" }\n    mod inner {\n        fn deep() {}\n    }\n}\nfn after() {}\nmod plain {\n    fn other() {}\n}\n",
+        );
+        assert!(!has_preceding_test_attribute(&src, 1, "prod"));
+        assert!(has_preceding_test_attribute(&src, 4, "helper"));
+        assert!(has_preceding_test_attribute(&src, 6, "deep"));
+        assert!(!has_preceding_test_attribute(&src, 9, "after"));
+        assert!(!has_preceding_test_attribute(&src, 11, "other"));
+        let src = lines("#[cfg(test)] mod t {\n    fn h() {}\n}\nfn p() {}\n");
+        assert!(has_preceding_test_attribute(&src, 2, "h"));
+        assert!(!has_preceding_test_attribute(&src, 4, "p"));
     }
 }
