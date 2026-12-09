@@ -124,12 +124,21 @@ exclude = [
 # the ruchy removal in this PR). CI measured 1666 on the branch head, so the
 # baseline now carries no slack: any new below-A definition fails the gate.
 #
-# 2026-12-07, LOWERED 1666 -> 1655 (GH-2157, banking the beaten baseline
-# measured by CI after extracting IndexManager and QueryCodeTool helpers).
+# 2026-12-07, LOWERED 1666 -> 1665 (GH-2157, PR #2159). The branch removed one
+# below-A definition; the `tdg-ratchet` CI job measured 1665 on the branch head
+# ("CB-200 ratchet measured" passing at 1665), so the baseline banks it with no
+# slack.
 # 2026-12-08, LOWERED 1666 -> 1665 (GH-2160 / FS-2026-PMAT, extracting
 # build_or_reuse_under_lock in indexing.rs brought load_or_build_index up to
 # grade A; CI CB-200 ratchet passed at 1665 on PR #2164 head 892450a37).
-baseline = 1655
+# 2026-12-09, LOWERED 1665 -> 1664 (GH-2157, PR #2168). Replacing the 6-arm
+# match in cli_run_command::sigpipe_child_entry_helper with table-driven
+# SIGPIPE_CHILD_MODES dispatch brought it to grade A+, banking 1664 with zero
+# slack.
+# 2026-12-09, LOWERED 1664 -> 1663 (PR #2158). Measured with scripts/cb200-ratchet-gate.sh
+# on the merged tree (master + this PR): 1663 definitions below grade A, one
+# under the 1664 master baseline; banked with zero slack.
+baseline = 1663
 
 [entropy]
 # Entropy analysis configuration (#227)

@@ -176,7 +176,7 @@ impl QueryCodeTool {
                     },
                     "project_path": {
                         "type": "string",
-                        "description": "Optional workspace root directory to query instead of the server's working directory."
+                        "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
                     },
                     "format": {
                         "type": "string",
@@ -187,7 +187,7 @@ impl QueryCodeTool {
                     "exclude_tests": {
                         "type": "boolean",
                         "default": false,
-                        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, test_*)."
+                        "description": "Exclude test files and test functions (tests/, *_tests.rs, *_test.rs, tests.rs, test_*, and functions marked #[test], #[tokio::test] or #[rstest]). Default false: tests stay searchable."
                     },
                     "include_source": {
                         "type": "boolean",

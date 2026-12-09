@@ -669,6 +669,104 @@ mod argument_validation_tests {
         assert_eq!(manager.workspace_cache_len().await, MAX_WORKSPACE_INDEXES);
     }
 
+    /// Push `path`'s modification time a clear minute into the future so change
+    /// detection never depends on filesystem timestamp granularity.
+    fn bump_mtime(path: &std::path::Path) {
+        let future = SystemTime::now() + std::time::Duration::from_secs(60);
+        // Read-only handle: works for files and for directories (`context.idx/`).
+        std::fs::File::open(path)
+            .and_then(|f| f.set_modified(future))
+            .expect("set mtime");
+    }
+
+    /// GH-2157 review: for a PRE-INDEXED subdirectory `load_with_incremental_update`
+    /// re-saves `.pmat/context.idx`/`context.db`. The cached marker must be taken
+    /// AFTER that save, or every call sees a newer marker on disk and rebuilds
+    /// (the cache never hits). Also proves an external refresh is still noticed.
+    #[tokio::test]
+    async fn get_index_for_pre_indexed_subdirectory_hits_cache_and_sees_external_refresh() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("pre_indexed");
+        std::fs::create_dir_all(&sub).expect("mkdir pre_indexed");
+        std::fs::write(sub.join("lib.rs"), "pub fn pre_indexed_fn() -> u32 { 1 }\n")
+            .expect("write lib.rs");
+        let index_path = sub.join(".pmat/context.idx");
+        build_and_save_index(&sub, &index_path).expect("pre-index the subdirectory");
+        assert!(index_path.exists(), "fixture must be pre-indexed");
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first call");
+        let second = manager.get_index_for(&sub).await.expect("second call");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "second get_index_for on a pre-indexed subdirectory must hit the cache"
+        );
+
+        // An external refresh of the on-disk index must still invalidate the entry
+        // (a directory mtime bump: the loader only cross-checks context.db against the manifest).
+        bump_mtime(&index_path);
+        let third = manager.get_index_for(&sub).await.expect("third call");
+        assert!(
+            !Arc::ptr_eq(&second, &third),
+            "a newer on-disk index must be reloaded, not served from the stale cache entry"
+        );
+    }
+
+    /// GH-2157 review: an UNINDEXED workspace has no on-disk marker (it is built
+    /// in memory and never persisted), so marker comparison read `None == None`
+    /// forever and source edits were never seen. The entry is now revalidated
+    /// against the source tree: unchanged => same `Arc`; edit, add, delete =>
+    /// a fresh index.
+    #[tokio::test]
+    async fn get_index_for_unindexed_workspace_sees_source_edits_adds_and_deletes() {
+        let server_dir = indexable_dir();
+        let sub = server_dir.path().join("unindexed");
+        std::fs::create_dir_all(&sub).expect("mkdir unindexed");
+        std::fs::write(sub.join("a.rs"), "pub fn original_name_fn() -> u32 { 1 }\n")
+            .expect("write a.rs");
+        std::fs::write(sub.join("gone.rs"), "pub fn doomed_fn() -> u32 { 9 }\n")
+            .expect("write gone.rs");
+        let has = |idx: &AgentContextIndex, name: &str| {
+            idx.functions.iter().any(|f| f.function_name == name)
+        };
+
+        let manager = IndexManager::new(server_dir.path().to_path_buf());
+        let first = manager.get_index_for(&sub).await.expect("first");
+        assert!(has(&first, "original_name_fn") && has(&first, "doomed_fn"));
+        let unchanged = manager.get_index_for(&sub).await.expect("unchanged");
+        assert!(
+            Arc::ptr_eq(&first, &unchanged),
+            "an unchanged unindexed workspace must keep sharing the cached Arc"
+        );
+        assert!(!sub.join(".pmat").exists(), "must not persist .pmat/");
+
+        // Edit an existing file.
+        std::fs::write(sub.join("a.rs"), "pub fn renamed_after_edit_fn() -> u32 { 2 }\n")
+            .expect("edit a.rs");
+        bump_mtime(&sub.join("a.rs"));
+        let edited = manager.get_index_for(&sub).await.expect("after edit");
+        assert!(!Arc::ptr_eq(&first, &edited), "edit must invalidate the entry");
+        assert!(has(&edited, "renamed_after_edit_fn") && !has(&edited, "original_name_fn"));
+
+        // Add a file.
+        std::fs::write(sub.join("b.rs"), "pub fn freshly_added_fn() -> u32 { 3 }\n")
+            .expect("add b.rs");
+        let added = manager.get_index_for(&sub).await.expect("after add");
+        assert!(!Arc::ptr_eq(&edited, &added), "added file must invalidate the entry");
+        assert!(has(&added, "freshly_added_fn"));
+
+        // Delete a file.
+        std::fs::remove_file(sub.join("gone.rs")).expect("delete gone.rs");
+        let deleted = manager.get_index_for(&sub).await.expect("after delete");
+        assert!(!Arc::ptr_eq(&added, &deleted), "deleted file must invalidate the entry");
+        assert!(!has(&deleted, "doomed_fn"));
+
+        // And it settles: no further change => the refreshed entry is shared again.
+        let settled = manager.get_index_for(&sub).await.expect("settled");
+        assert!(Arc::ptr_eq(&deleted, &settled));
+        assert!(!sub.join(".pmat").exists(), "must not persist .pmat/");
+    }
+
     /// GH-2157: `pmat_query_code` supports `format: "compact"` and `format: "files_only"`.
     #[tokio::test]
     async fn query_code_supports_compact_and_files_only_formats() {
@@ -701,6 +799,13 @@ mod argument_validation_tests {
 
     /// GH-2157: `pmat_query_code` supports `exclude_tests: true` to filter out
     /// test files and test functions.
+    ///
+    /// Non-vacuous by construction: the index builder already drops `test_*`
+    /// functions and `tests/` files (so those can never reach the filter), hence
+    /// the fixture uses the shapes the BUILDER KEEPS and only the query-time
+    /// filter can remove: an attribute-marked test without a `test_` name, and a
+    /// `src/tests.rs` helper. Each is asserted PRESENT with `exclude_tests: false`
+    /// and ABSENT with `exclude_tests: true`.
     #[tokio::test]
     async fn query_code_exclude_tests_filters_test_files_and_functions() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -709,47 +814,97 @@ mod argument_validation_tests {
         std::fs::write(
             dir.path().join("src/widget.rs"),
             "pub fn render_widget_alpha() -> u32 { 1 }\n\
+             \n\
+             #[test]\n\
+             fn checks_render_widget_alpha() { assert_eq!(render_widget_alpha(), 1); }\n\
+             \n\
              #[test]\n\
              fn test_render_widget_alpha() { assert_eq!(render_widget_alpha(), 1); }\n",
         )
         .expect("write src/widget.rs");
         std::fs::write(
-            dir.path().join("tests/widget_integration.rs"),
+            dir.path().join("src/tests.rs"),
             "pub fn helper_render_widget_alpha() -> u32 { 2 }\n",
+        )
+        .expect("write src/tests.rs");
+        std::fs::write(
+            dir.path().join("tests/widget_integration.rs"),
+            "pub fn integration_render_widget_alpha() -> u32 { 3 }\n",
         )
         .expect("write tests/widget_integration.rs");
 
+        // Semantics (review finding): the INDEX keeps attribute-marked tests, so the
+        // CLI `pmat query` and `exclude_tests: false` see them; only `exclude_tests: true`
+        // removes them, at query time.
+        let manager = IndexManager::new(dir.path().to_path_buf());
+        let idx = manager.get_index().await.expect("index");
+        assert!(
+            idx.functions
+                .iter()
+                .any(|f| f.function_name == "checks_render_widget_alpha"),
+            "attribute-marked tests must stay in the index"
+        );
+        assert!(
+            !idx.functions
+                .iter()
+                .any(|f| f.function_name == "test_render_widget_alpha"),
+            "the builder's pre-existing test_ filter is unchanged"
+        );
+
         let tool = query_tool(&dir);
-        let resp = tool
-            .execute(json!({
-                "query": "render_widget_alpha",
-                "exclude_tests": true
-            }))
+        let names_for = |resp: &Value| -> Vec<String> {
+            resp["results"]
+                .as_array()
+                .expect("results array")
+                .iter()
+                .filter_map(|r| r["name"].as_str().map(str::to_string))
+                .collect()
+        };
+
+        let unfiltered = tool
+            .execute(json!({"query": "render_widget_alpha", "exclude_tests": false}))
+            .await
+            .expect("unfiltered query succeeds");
+        let all = names_for(&unfiltered);
+        for kept in [
+            "render_widget_alpha",
+            "checks_render_widget_alpha",
+            "helper_render_widget_alpha",
+        ] {
+            assert!(
+                all.iter().any(|n| n == kept),
+                "{kept} must be PRESENT with exclude_tests:false (anti-vacuity), got {all:?}"
+            );
+        }
+
+        let filtered = tool
+            .execute(json!({"query": "render_widget_alpha", "exclude_tests": true}))
             .await
             .expect("exclude_tests query succeeds");
-
-        let results = resp["results"].as_array().expect("results array");
+        let only_prod = names_for(&filtered);
         assert!(
-            results.iter().any(|r| r["name"] == "render_widget_alpha"),
-            "production function must remain: {resp}"
+            only_prod.iter().any(|n| n == "render_widget_alpha"),
+            "production function must remain: {only_prod:?}"
         );
-        assert!(
-            !results
-                .iter()
-                .any(|r| r["name"] == "test_render_widget_alpha"),
-            "test_ function must be excluded: {resp}"
-        );
-        assert!(
-            !results
-                .iter()
-                .any(|r| r["file_path"].as_str().unwrap_or("").starts_with("tests/")),
-            "tests/ file must be excluded: {resp}"
-        );
+        for gone in [
+            "checks_render_widget_alpha",
+            "helper_render_widget_alpha",
+            "test_render_widget_alpha",
+            "integration_render_widget_alpha",
+        ] {
+            assert!(
+                !only_prod.iter().any(|n| n == gone),
+                "{gone} must be ABSENT with exclude_tests:true, got {only_prod:?}"
+            );
+        }
     }
 
     /// GH-2157: `exclude_tests` produces identical results whether `include_source` is
     /// `true` or `false`, and does NOT falsely drop production functions whose body
     /// mentions `"#[test]"` or `"#[cfg(test)]"` inside a string literal.
+    ///
+    /// Non-vacuous: `exclude_tests: false` is asserted to RETURN the attribute-marked
+    /// tests (the index builder keeps them), so the filtered run proves removal.
     #[tokio::test]
     async fn query_code_exclude_tests_include_source_parity_and_no_string_literal_false_positive() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -763,60 +918,62 @@ mod argument_validation_tests {
              fn checks_marker_gamma_behavior() {\n\
                  assert!(inspect_marker_gamma(\"#[test]\"));\n\
              }\n\
-             #[test]\n\
-             fn test_marker_gamma_prefix() {\n\
+             #[tokio::test]\n\
+             async fn exercises_marker_gamma_async() {\n\
                  assert!(inspect_marker_gamma(\"#[cfg(test)]\"));\n\
              }\n",
         )
         .expect("write src/analyzer.rs");
 
         let tool = query_tool(&dir);
-        let without_source = tool
-            .execute(json!({
-                "query": "marker_gamma",
-                "exclude_tests": true,
-                "include_source": false
-            }))
-            .await
-            .expect("exclude_tests with include_source=false succeeds");
-        let with_source = tool
-            .execute(json!({
-                "query": "marker_gamma",
-                "exclude_tests": true,
-                "include_source": true
-            }))
-            .await
-            .expect("exclude_tests with include_source=true succeeds");
+        let run = |exclude_tests: bool, include_source: bool| {
+            let tool = &tool;
+            async move {
+                let resp = tool
+                    .execute(json!({
+                        "query": "marker_gamma",
+                        "exclude_tests": exclude_tests,
+                        "include_source": include_source
+                    }))
+                    .await
+                    .expect("query succeeds");
+                resp["results"]
+                    .as_array()
+                    .expect("results")
+                    .iter()
+                    .filter_map(|r| r["name"].as_str().map(str::to_string))
+                    .collect::<Vec<String>>()
+            }
+        };
 
-        let names_without: Vec<&str> = without_source["results"]
-            .as_array()
-            .expect("results")
-            .iter()
-            .filter_map(|r| r["name"].as_str())
-            .collect();
-        let names_with: Vec<&str> = with_source["results"]
-            .as_array()
-            .expect("results")
-            .iter()
-            .filter_map(|r| r["name"].as_str())
-            .collect();
+        let unfiltered = run(false, false).await;
+        for name in [
+            "inspect_marker_gamma",
+            "checks_marker_gamma_behavior",
+            "exercises_marker_gamma_async",
+        ] {
+            assert!(
+                unfiltered.iter().any(|n| n == name),
+                "{name} must be PRESENT with exclude_tests:false (anti-vacuity): {unfiltered:?}"
+            );
+        }
 
+        let names_without = run(true, false).await;
+        let names_with = run(true, true).await;
         assert_eq!(
             names_without, names_with,
             "exclude_tests must behave identically regardless of include_source"
         );
         assert!(
-            names_without.contains(&"inspect_marker_gamma"),
+            names_without.iter().any(|n| n == "inspect_marker_gamma"),
             "production function mentioning \"#[test]\" in a string literal must NOT be dropped: {names_without:?}"
         );
-        assert!(
-            !names_without.contains(&"test_marker_gamma_prefix"),
-            "test_ function must be excluded: {names_without:?}"
-        );
-        assert!(
-            !names_without.contains(&"checks_marker_gamma_behavior"),
-            "#[test] attributed function without test_ prefix must be excluded: {names_without:?}"
-        );
+        for gone in ["checks_marker_gamma_behavior", "exercises_marker_gamma_async"] {
+            assert!(
+                !names_without.iter().any(|n| n == gone),
+                "#[test]/#[tokio::test] function {gone} must be excluded: {names_without:?}"
+            );
+        }
     }
 
     /// GH-2157: `exclude_tests: true` filters before applying `limit`, so even when
@@ -848,9 +1005,11 @@ mod argument_validation_tests {
         let tool = query_tool(&dir);
 
         // Sanity check (anti-vacuity): without exclude_tests, test-file functions appear.
+        // (Query the helper names directly: with `limit` 100 a broad "dense_delta" query
+        // can be filled entirely by production hits and prove nothing.)
         let unfiltered = tool
             .execute(json!({
-                "query": "dense_delta",
+                "query": "helper_dense_delta",
                 "limit": 100,
                 "exclude_tests": false
             }))

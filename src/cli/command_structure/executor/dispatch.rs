@@ -149,10 +149,13 @@ impl CommandExecutor {
                 contract_score,
                 asset_contracts,
                 timeout,
+                max_files,
+                max_rss_mb,
             } => {
                 let _deadline_guard =
-                    crate::cli::command_dispatcher::query_routing::QueryDeadlineGuard::arm(
+                    crate::cli::command_dispatcher::query_routing::QueryDeadlineGuard::arm_with_limits(
                         timeout,
+                        max_rss_mb,
                         project_path.clone(),
                     );
                 if contracts {
@@ -232,6 +235,7 @@ impl CommandExecutor {
                     docs_only,
                     extract_candidates,
                     max_module_lines,
+                    max_files,
                 )
                 .await
             }

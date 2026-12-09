@@ -185,7 +185,10 @@ impl IndexManager {
         let disk_mtime = index_disk_mtime(key);
         let guard = self.workspace_indexes.read().await;
         let entry = guard.get(key)?;
-        if entry.index_mtime != disk_mtime {
+        // An entry cached without an on-disk marker (`None`) cannot be vouched for by
+        // comparing markers: both sides read `None` forever. Those entries are
+        // revalidated against the source tree in `refresh_unindexed_workspace`.
+        if entry.index_mtime.is_none() || entry.index_mtime != disk_mtime {
             return None;
         }
         entry
@@ -233,13 +236,54 @@ impl IndexManager {
             return Ok(cached);
         }
 
-        // Capture index-file mtime BEFORE loading so any concurrent refresh on disk
-        // during load is detected on the next freshness check rather than masked.
-        let pre_load_mtime = index_disk_mtime(&key);
+        if let Some(refreshed) = self.refresh_unindexed_workspace(&key).await? {
+            return Ok(refreshed);
+        }
+
         let index = Arc::new(load_or_build_index_scoped(&key, false, false)?);
-        self.insert_workspace_index(key, Arc::clone(&index), pre_load_mtime)
+        // Capture the index-file mtime AFTER loading: for a pre-indexed workspace
+        // `load_with_incremental_update` re-saves `.pmat/context.idx`, so a marker
+        // read before the load is already stale and every later lookup would miss.
+        let post_load_mtime = index_disk_mtime(&key);
+        self.insert_workspace_index(key, Arc::clone(&index), post_load_mtime)
             .await;
         Ok(index)
+    }
+
+    /// Revalidate a cached index of an UNINDEXED workspace (no `.pmat/` marker on
+    /// disk, so the marker comparison cannot see source edits) against the source
+    /// tree itself, using the stat-first incremental walk (no clone when nothing
+    /// changed). `Ok(None)` means "no usable cached entry; load from scratch".
+    async fn refresh_unindexed_workspace(
+        &self,
+        key: &PathBuf,
+    ) -> Result<Option<Arc<AgentContextIndex>>, String> {
+        if index_disk_mtime(key).is_some() {
+            return Ok(None);
+        }
+        let cached = {
+            let guard = self.workspace_indexes.read().await;
+            match guard.get(key) {
+                Some(entry) if entry.index_mtime.is_none() => Arc::clone(&entry.index),
+                _ => return Ok(None),
+            }
+        };
+        match AgentContextIndex::build_incremental_if_changed(key, &cached)? {
+            None => {
+                if let Some(entry) = self.workspace_indexes.read().await.get(key) {
+                    entry
+                        .last_used
+                        .store(self.next_access_seq(), Ordering::Relaxed);
+                }
+                Ok(Some(cached))
+            }
+            Some(updated) => {
+                let updated = Arc::new(updated);
+                self.insert_workspace_index(key.clone(), Arc::clone(&updated), None)
+                    .await;
+                Ok(Some(updated))
+            }
+        }
     }
 
     /// Force rebuild the index for a workspace root and replace any cached entry.

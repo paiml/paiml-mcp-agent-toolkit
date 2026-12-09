@@ -22,37 +22,79 @@ pub(super) fn is_test_file_path(path: &str) -> bool {
         || file_name.ends_with(".spec.js")
 }
 
-/// Check leading attribute lines before the function declaration for test markers.
-/// Stops at the first non-empty, non-comment, non-attribute line so string literals
-/// inside a function body (e.g. `"#[test]"`) never cause false positives.
-fn has_leading_test_attribute(text: &str) -> bool {
-    for line in text.lines() {
+/// True for the Rust attributes that mark a function as a test.
+fn is_test_attribute_line(trimmed: &str) -> bool {
+    trimmed == "#[test]"
+        || trimmed.starts_with("#[test(")
+        || trimmed.contains("::test]")
+        || trimmed.contains("::test(")
+        || trimmed.starts_with("#[cfg(test)]")
+        || trimmed.starts_with("#[rstest")
+}
+
+/// Check the attribute lines attached to the definition starting at `start_line`
+/// (1-indexed) for a test marker. Walks upward over attributes, doc comments and
+/// blank lines and stops at the first other line, so a `"#[test]"` string literal
+/// inside some other function's body never matches.
+fn has_preceding_test_attribute(lines: &[String], start_line: usize) -> bool {
+    let begin = start_line.saturating_sub(1).min(lines.len());
+    // The chunk may begin at its first attribute line rather than at `fn`.
+    if lines
+        .get(begin)
+        .is_some_and(|l| is_test_attribute_line(l.trim()))
+    {
+        return true;
+    }
+    for line in lines[..begin].iter().rev() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with("//") {
             continue;
         }
         if !trimmed.starts_with("#[") {
-            break;
+            return false;
         }
-        if trimmed == "#[test]"
-            || trimmed.starts_with("#[test(")
-            || trimmed.contains("::test]")
-            || trimmed.contains("::test(")
-            || trimmed.starts_with("#[cfg(test)]")
-            || trimmed.starts_with("#[rstest")
-        {
+        if is_test_attribute_line(trimmed) {
             return true;
         }
     }
     false
 }
 
-/// Check if function is a test (test_ prefix, test file path, or leading test attribute)
+/// Check if function is a test by name (`test_` prefix) or by test file path.
+///
+/// Attribute-marked tests (`#[test]`, `#[tokio::test]`, `#[rstest]`) are NOT
+/// visible here: the indexed `source`/`signature` start at the declaration, not at
+/// its attributes. They are resolved from the file on disk by
+/// [`AgentContextIndex::retain_non_attribute_tests`].
 pub(super) fn is_test_function(func: &FunctionEntry) -> bool {
-    func.function_name.starts_with("test_")
-        || is_test_file_path(&func.file_path)
-        || has_leading_test_attribute(&func.signature)
-        || has_leading_test_attribute(&func.source)
+    func.function_name.starts_with("test_") || is_test_file_path(&func.file_path)
+}
+
+impl AgentContextIndex {
+    /// `exclude_tests` support for attribute-marked tests. Removes from `ranked`
+    /// every function whose definition carries a test attribute in its source file.
+    ///
+    /// This is deliberately query-time and opt-in: the index itself keeps these
+    /// functions, so `exclude_tests: false` (the default) and every CLI consumer of
+    /// the index see exactly what they saw before. Each file is read once per call;
+    /// an unreadable file keeps its functions.
+    pub(super) fn retain_non_attribute_tests(&self, ranked: &mut Vec<(usize, f32)>) {
+        let mut files: std::collections::HashMap<&str, Option<Vec<String>>> =
+            std::collections::HashMap::new();
+        ranked.retain(|(idx, _)| {
+            let Some(func) = self.functions.get(*idx) else {
+                return true;
+            };
+            let lines = files.entry(func.file_path.as_str()).or_insert_with(|| {
+                std::fs::read_to_string(self.project_root.join(&func.file_path))
+                    .ok()
+                    .map(|c| c.lines().map(str::to_string).collect())
+            });
+            !lines
+                .as_deref()
+                .is_some_and(|l| has_preceding_test_attribute(l, func.start_line))
+        });
+    }
 }
 
 /// Parse `file:` and `fn:` prefixes from a query string.

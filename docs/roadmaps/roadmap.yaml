@@ -8699,27 +8699,34 @@ roadmap:
   status: inprogress
   priority: high
   assigned_to: null
-  created: 2026-12-07T18:10:00Z
-  updated: 2026-12-07T18:45:00Z
+  created: 2026-12-07T00:00:00Z
+  updated: 2026-12-09T00:00:00Z
   spec: null
   acceptance_criteria:
   - '[ ] >=50% faster pmat query RAG latency (eliminate self-poisoning mtime rebuild loop)'
   - '[ ] Zero-clone Arc<AgentContextIndex> in MCP IndexManager and agent-first MCP discovery'
+  - Decouple .pmat/documents.db from .pmat/context.db to eliminate mtime rebuild loop
+  - Add (mtime_ns, file_size) fast path to document indexing
+  - Short-circuit build_incremental on unchanged repos while preserving graph_metrics
+  - Use read-only SQLite connections and single-connection batch source/context backfill
+  - Finalize scratch DBs with DELETE journal mode before atomic rename
+  - Restore Unix SIGPIPE default only for `pmat query`, `--help`, `--version` and no-subcommand help output; MCP/server modes keep SIGPIPE ignored
   phases: []
   subtasks: []
   estimated_effort: null
   labels:
+  - performance
   - kind:perf
   notes: null
 - id: GH-2160
   github_issue: 2160
   item_type: task
   title: 'P0: pmat query default 60s deadline, memory cap, and single-repo index reuse (FS-2026-PMAT)'
-  status: inprogress
+  status: completed
   priority: high
-  assigned_to: tier2-cop
+  assigned_to: null
   created: 2026-12-07T20:55:00Z
-  updated: 2026-12-07T20:55:00Z
+  updated: 2026-12-09T07:40:00Z
   spec: null
   acceptance_criteria:
   - Default 60s wall-clock deadline on pmat query (--timeout, exit 124) with huge-repo falsifier
@@ -8729,4 +8736,4 @@ roadmap:
   labels:
   - p0
   - hotfix
-  notes: FS-2026-PMAT
+  notes: 'FS-2026-PMAT done: deadline #2161, index reuse #2164, mem caps #2170'

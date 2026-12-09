@@ -34,9 +34,9 @@ impl AgentContextIndex {
         query: &str,
     ) -> Result<Vec<(usize, f32)>, String> {
         use crate::services::agent_context::function_index::sqlite_backend::{
-            fts5_search, open_db,
+            fts5_search, open_db_readonly,
         };
-        let conn = open_db(db_path)?;
+        let conn = open_db_readonly(db_path)?;
         // Return more than final limit so downstream filters (grade, test, quality) have candidates
         fts5_search(&conn, query, 500)
     }

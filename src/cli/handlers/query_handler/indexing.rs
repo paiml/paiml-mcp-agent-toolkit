@@ -95,6 +95,7 @@ pub(super) fn load_query_index(
     rebuild_index: bool,
     include_project: &[PathBuf],
     quiet: bool,
+    max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
     // Refuse indexing a multi-repo container as `project_path` even when
     // `--include-project` is passed (primary `project_path` is always indexed);
@@ -116,7 +117,7 @@ pub(super) fn load_query_index(
             return Ok(cached);
         }
         // No fresh cache — load local only for speed, merge lazily
-        return load_or_build_index(project_path, &index_path, false, quiet);
+        return load_or_build_index(project_path, &index_path, false, quiet, max_files);
     }
 
     let mut siblings = AgentContextIndex::discover_sibling_indexes(project_path);
@@ -137,6 +138,7 @@ pub(super) fn load_query_index(
         &siblings,
         rebuild_index,
         quiet,
+        max_files,
     )
 }
 
@@ -244,6 +246,7 @@ pub(super) fn backfill_results_source(
     results: &mut [crate::services::agent_context::QueryResult],
     index: &AgentContextIndex,
 ) {
+    let ro_conn = index.open_readonly_conn();
     for r in results.iter_mut() {
         // Skip results that already have non-empty source
         if r.source.as_ref().is_some_and(|s| !s.is_empty()) {
@@ -253,7 +256,7 @@ pub(super) fn backfill_results_source(
         if r.source.is_none() {
             continue;
         }
-        let src = index.load_source_for(&r.file_path, r.start_line);
+        let src = index.load_source_for_with_conn(&r.file_path, r.start_line, ro_conn.as_ref());
         if !src.is_empty() {
             r.source = Some(src);
         }
@@ -272,20 +275,22 @@ fn try_incremental_update(
     index_path: &PathBuf,
     existing: AgentContextIndex,
     quiet: bool,
-) -> AgentContextIndex {
+    max_files: usize,
+) -> anyhow::Result<AgentContextIndex> {
     if existing.manifest().file_checksums.is_empty() {
-        return existing;
+        return Ok(existing);
     }
     if !quiet {
         eprintln!("Checking for incremental updates...");
     }
-    match AgentContextIndex::build_incremental(project_path, &existing) {
-        Ok(mut updated) => {
-            maybe_save_incremental(&mut updated, index_path, quiet);
-            updated
-        }
-        Err(_) => existing,
-    }
+    let mut updated = AgentContextIndex::build_incremental_owned_with_max_files(
+        project_path,
+        existing,
+        max_files,
+    )
+    .map_err(|e| anyhow::anyhow!("Failed to update index: {e}"))?;
+    maybe_save_incremental(&mut updated, index_path, quiet);
+    Ok(updated)
 }
 
 /// Save the index only when changes exceed 50 files or 5% of index size.
@@ -368,6 +373,7 @@ fn build_or_reuse_under_lock(
     db_path: &Path,
     rebuild_index: bool,
     quiet: bool,
+    max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
     let _lock = lock_or_warn(index_path, &mut std::io::stderr());
     let has_index = index_path.exists() || db_path.exists();
@@ -383,7 +389,7 @@ fn build_or_reuse_under_lock(
         eprintln!("Building index for {:?}...", project_path);
         eprintln!("  This may take 1-3 minutes for large repos (progress below).");
     }
-    build_and_save_index(project_path, index_path)
+    build_and_save_index(project_path, index_path, max_files)
 }
 
 fn load_or_build_index(
@@ -391,6 +397,7 @@ fn load_or_build_index(
     index_path: &PathBuf,
     rebuild_index: bool,
     quiet: bool,
+    max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
     // Check for either SQLite (.db) or blob (.idx/) index
     let db_path = index_path.with_extension("db");
@@ -402,27 +409,31 @@ fn load_or_build_index(
         refuse_rebuild_if_disabled(no_rebuild_requested(), "partial index", index_path)?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
         let _ = std::fs::remove_dir_all(index_path);
-        return build_and_save_index(project_path, index_path);
+        return build_and_save_index(project_path, index_path, max_files);
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
-        return build_or_reuse_under_lock(project_path, index_path, &db_path, rebuild_index, quiet);
+        return build_or_reuse_under_lock(
+            project_path,
+            index_path,
+            &db_path,
+            rebuild_index,
+            quiet,
+            max_files,
+        );
     }
     if !quiet {
         eprintln!("Loading index from {:?}...", index_path);
     }
     match AgentContextIndex::load(index_path) {
-        Ok(existing) => Ok(try_incremental_update(
-            project_path,
-            index_path,
-            existing,
-            quiet,
-        )),
+        Ok(existing) => {
+            try_incremental_update(project_path, index_path, existing, quiet, max_files)
+        }
         Err(e) => {
             eprintln!("Failed to load index ({}), rebuilding...", e);
             eprintln!("  This may take 1-3 minutes for large repos.");
             eprintln!("  Hint: run 'pmat index' explicitly if this is slow.");
-            build_and_save_index(project_path, index_path)
+            build_and_save_index(project_path, index_path, max_files)
         }
     }
 }
@@ -434,8 +445,9 @@ fn load_and_merge_index(
     siblings: &[(PathBuf, String)],
     rebuild_index: bool,
     quiet: bool,
+    max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
-    let mut index = load_or_build_index(project_path, index_path, rebuild_index, quiet)?;
+    let mut index = load_or_build_index(project_path, index_path, rebuild_index, quiet, max_files)?;
     if !siblings.is_empty() {
         merge_and_cache_workspace(&mut index, siblings, workspace_idx, quiet);
     }
@@ -524,9 +536,10 @@ fn merge_and_cache_workspace(
 fn build_and_save_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
+    max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
     let start = std::time::Instant::now();
-    let index = AgentContextIndex::build(project_path)
+    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
         .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
     eprintln!(
         "  Index built: {} functions in {:.1}s",
@@ -600,7 +613,8 @@ mod tests {
             "fn gamma() { let c = 30; }\nfn delta() { let d = 4; }\n",
         );
 
-        let updated = try_incremental_update(&project, &index_path, loaded, true);
+        let updated = try_incremental_update(&project, &index_path, loaded, true, 0)
+            .expect("incremental update");
         assert!(
             updated.db_path().is_some(),
             "incremental index must keep the db_path it loaded from"
@@ -634,7 +648,8 @@ mod tests {
 
         // No file changes: pure reuse pass, below save threshold, so the
         // in-memory entries keep deferred (empty) source.
-        let updated = try_incremental_update(&project, &index_path, loaded, true);
+        let updated = try_incremental_update(&project, &index_path, loaded, true, 0)
+            .expect("incremental update");
 
         let result = updated
             .get_function("src/a.rs", "alpha")
@@ -748,8 +763,8 @@ mod tests {
         assert!(String::from_utf8_lossy(&warning).contains("without the lock"));
 
         let db = index_path.with_extension("db");
-        let index =
-            build_or_reuse_under_lock(&project, &index_path, &db, false, true).expect("test step");
+        let index = build_or_reuse_under_lock(&project, &index_path, &db, false, true, 0)
+            .expect("test step");
         assert_eq!(index.all_functions().len(), 1);
     }
 
@@ -763,7 +778,8 @@ mod tests {
         write_file(tmp.path(), "outside.rs", "fn outside() { let a = 1; }\n");
         write_file(tmp.path(), "sub/inside.rs", "fn inside() { let b = 2; }\n");
 
-        let index = load_query_index(&tmp.path().join("sub"), false, &[], true).expect("test step");
+        let index =
+            load_query_index(&tmp.path().join("sub"), false, &[], true, 0).expect("test step");
 
         assert!(index.get_function("inside.rs", "inside").is_some());
         assert_eq!(index.all_functions().len(), 1, "query scope was widened");
@@ -792,7 +808,7 @@ mod tests {
         // Build repo_b's index first so --include-project merges it cleanly.
         build_and_save(&repo_b);
 
-        let merged = load_query_index(&repo_a, false, std::slice::from_ref(&repo_b), true)
+        let merged = load_query_index(&repo_a, false, std::slice::from_ref(&repo_b), true, 0)
             .expect("single repo with --include-project must succeed");
         assert!(merged.get_function("src/a.rs", "from_a").is_some());
         assert!(
@@ -809,6 +825,7 @@ mod tests {
             false,
             std::slice::from_ref(&repo_a),
             true,
+            0,
         )
         .err()
         .expect("multi-repo container must be refused even with --include-project");
@@ -833,7 +850,7 @@ mod tests {
         let (project_c, index_c) = (project.clone(), index_path.clone());
         let waiter = std::thread::spawn(move || {
             let db = index_c.with_extension("db");
-            let index = build_or_reuse_under_lock(&project_c, &index_c, &db, false, true)
+            let index = build_or_reuse_under_lock(&project_c, &index_c, &db, false, true, 0)
                 .expect("test step");
             tx.send(index.all_functions().len()).expect("test step");
         });
@@ -849,5 +866,95 @@ mod tests {
         let count = rx.recv_timeout(Duration::from_secs(60)).expect("test step");
         waiter.join().expect("test step");
         assert_eq!(count, 1, "waiter rebuilt instead of reusing the index");
+    }
+
+    #[test]
+    fn test_max_files_cap_enforced_on_cold_and_incremental_builds() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let project = tmp.path().to_path_buf();
+        for i in 0..5usize {
+            write_file(
+                &project,
+                &format!("src/f{i}.rs"),
+                &format!("fn f{i}() {{}}\n"),
+            );
+        }
+
+        // Cold build with cap 3 refuses 5-file repo.
+        let err = load_query_index(&project, true, &[], true, 3)
+            .err()
+            .expect("cold build exceeding --max-files must fail");
+        assert!(
+            err.to_string()
+                .contains("refusing to index more than 3 source files"),
+            "unexpected error: {err}"
+        );
+
+        // Cold build with exact cap 5 succeeds.
+        let built = load_query_index(&project, true, &[], true, 5)
+            .expect("cold build at exact --max-files boundary must succeed");
+        assert_eq!(built.manifest().file_count, 5);
+
+        // Adding a 6th file makes incremental update with cap 5 fail loudly.
+        write_file(&project, "src/f5.rs", "fn f5() {}\n");
+        let inc_err = load_query_index(&project, false, &[], true, 5)
+            .err()
+            .expect("incremental update exceeding --max-files must fail");
+        assert!(
+            inc_err
+                .to_string()
+                .contains("refusing to index more than 5 source files"),
+            "unexpected incremental error: {inc_err}"
+        );
+
+        // Cap 0 disables the limit.
+        let unlimited = load_query_index(&project, false, &[], true, 0)
+            .expect("--max-files 0 must allow unlimited files");
+        assert_eq!(unlimited.manifest().file_count, 6);
+    }
+
+    #[test]
+    fn test_resolve_max_files_env_and_owned_fallback() {
+        // Library env parser defaults to 0 (unlimited) on unset/invalid values,
+        // and honors explicit non-negative integers.
+        assert_eq!(AgentContextIndex::resolve_max_files_env(None), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("0")), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("42")), 42);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some(" 100 ")), 100);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("abc")), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some(" ")), 0);
+        assert_eq!(AgentContextIndex::resolve_max_files_env(Some("-1")), 0);
+
+        // Pin legacy `build_incremental_owned` fallback when an explicit env cap
+        // is exceeded: returns previous index unchanged rather than panicking,
+        // and updates normally when env is unset/unlimited.
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let project = tmp.path().to_path_buf();
+        for i in 0..3usize {
+            write_file(
+                &project,
+                &format!("src/g{i}.rs"),
+                &format!("fn g{i}() {{}}\n"),
+            );
+        }
+        let existing =
+            AgentContextIndex::build_with_max_files(&project, 3).expect("initial 3-file build");
+        assert_eq!(existing.manifest().file_count, 3);
+
+        write_file(&project, "src/g3.rs", "fn g3() {}\n");
+        let kept =
+            AgentContextIndex::build_incremental_owned_with_env(&project, existing, Some("3"));
+        assert_eq!(
+            kept.manifest().file_count,
+            3,
+            "exceeding explicit env cap in legacy owned API must preserve existing index"
+        );
+
+        let updated = AgentContextIndex::build_incremental_owned_with_env(&project, kept, None);
+        assert_eq!(
+            updated.manifest().file_count,
+            4,
+            "unset env in legacy owned API must remain unlimited and index the new file"
+        );
     }
 }

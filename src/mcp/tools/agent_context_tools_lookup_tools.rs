@@ -31,7 +31,7 @@ impl GetFunctionTool {
                     },
                     "project_path": {
                         "type": "string",
-                        "description": "Optional workspace root directory to query instead of the server's working directory."
+                        "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
                     }
                 },
                 "required": ["function_id"]
@@ -171,7 +171,7 @@ impl FindSimilarTool {
                     },
                     "project_path": {
                         "type": "string",
-                        "description": "Optional workspace root directory to query instead of the server's working directory."
+                        "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
                     }
                 },
                 "required": ["function_id"]
