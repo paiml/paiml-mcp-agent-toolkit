@@ -380,6 +380,47 @@ impl AgentContextIndex {
         ))
     }
 
+    /// Freshness probe for an index that has no on-disk marker (an in-memory
+    /// index of an unindexed workspace): walk `project_path` with the same
+    /// stat-first change detection as `build_incremental`, and return
+    /// `Ok(None)` when no source file was added, edited or deleted, so the
+    /// caller keeps sharing `existing` without cloning it. `Ok(Some(updated))`
+    /// carries the re-parsed index. Unlike `build_incremental` this logs
+    /// nothing, because it runs on every cache lookup.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn build_incremental_if_changed(
+        project_path: &Path,
+        existing: &Self,
+    ) -> Result<Option<Self>, String> {
+        let env_val = std::env::var("PMAT_QUERY_MAX_FILES").ok();
+        let max_files = Self::resolve_max_files_env(env_val.as_deref());
+        let project_root = project_path
+            .canonicalize()
+            .map_err(|e| format!("Invalid project path: {e}"))?;
+        let run_counter = existing.manifest.run_counter.wrapping_add(1);
+        let state = walk_incremental_files(&project_root, existing, run_counter, max_files)?;
+        if state.is_unchanged(existing) {
+            return Ok(None);
+        }
+        let functions = materialize_incremental_functions(existing, state.entries);
+        let mut updated = finalize_incremental_index(
+            functions,
+            project_root,
+            state.file_count,
+            state.files_reparsed + state.files_stat_refreshed,
+            state.languages_seen,
+            state.file_checksums,
+            state.coverage_off_files,
+            existing.db_path.clone(),
+            run_counter,
+        );
+        // Reused entries may carry deferred (empty) source. The caller caches
+        // this index and serves it as is, so backfill it here, as
+        // `load_with_incremental_update` does before it saves.
+        updated.load_all_source();
+        Ok(Some(updated))
+    }
+
     /// Ownership-taking variant of `build_incremental`: returns `existing`
     /// directly with zero cloning when no files changed, were added, or deleted.
     ///
@@ -497,5 +538,51 @@ mod unchanged_run_counter_tests {
         let idx4 = AgentContextIndex::build_incremental_owned(dir.path(), idx3);
         assert_eq!(idx4.manifest.last_incremental_changes, 0);
         assert_eq!(idx4.manifest.run_counter, 4);
+    }
+}
+
+#[cfg(test)]
+mod if_changed_source_tests {
+    use super::*;
+
+    /// The refreshed index of an unindexed workspace is cached and served as is:
+    /// reused entries must carry their source, never the deferred empty string.
+    #[test]
+    fn if_changed_refresh_keeps_source_of_unchanged_functions() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).expect("create src dir");
+        std::fs::write(src_dir.join("a.rs"), "pub fn stable_alpha() -> u32 { 7 }\n")
+            .expect("write a.rs");
+        std::fs::write(src_dir.join("b.rs"), "pub fn edited_beta() -> u32 { 1 }\n")
+            .expect("write b.rs");
+
+        let mut existing = AgentContextIndex::build(dir.path()).expect("build initial index");
+        // An index carrying deferred (empty) source, as a loaded index does.
+        for f in &mut existing.functions {
+            f.source.clear();
+        }
+        existing.db_path = None;
+
+        std::fs::write(
+            src_dir.join("b.rs"),
+            "pub fn edited_beta() -> u32 { 2 }\npub fn gamma() {}\n",
+        )
+        .expect("edit b.rs");
+
+        let updated = AgentContextIndex::build_incremental_if_changed(dir.path(), &existing)
+            .expect("incremental probe")
+            .expect("the edit must produce a refreshed index");
+        let alpha = updated
+            .functions
+            .iter()
+            .find(|f| f.function_name == "stable_alpha")
+            .expect("unchanged function is still indexed");
+        assert!(
+            alpha.source.contains("stable_alpha"),
+            "unchanged function lost its source: {:?}",
+            alpha.source
+        );
+        assert!(updated.functions.iter().all(|f| !f.source.is_empty()));
     }
 }

@@ -325,6 +325,58 @@ pub fn mcp_guide() -> String {
     )
 }
 
+/// Render a ready-to-paste MCP client configuration JSON snippet for `client`.
+#[must_use]
+pub fn render_client_config(
+    client: crate::cli::commands::mcp_commands::McpClientProfile,
+) -> String {
+    use crate::cli::commands::mcp_commands::McpClientProfile;
+    let server = match client {
+        McpClientProfile::ClaudeCode => serde_json::json!({
+            "type": "stdio",
+            "command": "pmat",
+            "args": ["--mode", "mcp"],
+            "env": { "MCP_VERSION": "1" }
+        }),
+        McpClientProfile::Antigravity | McpClientProfile::Cursor | McpClientProfile::Generic => {
+            serde_json::json!({
+                "command": "pmat",
+                "args": ["--mode", "mcp"],
+                "env": { "MCP_VERSION": "1" }
+            })
+        }
+    };
+    let config = serde_json::json!({
+        "mcpServers": {
+            "pmat": server
+        }
+    });
+    let mut out =
+        serde_json::to_string_pretty(&config).expect("client config serialization is infallible");
+    out.push('\n');
+    out
+}
+
+/// Handle `pmat mcp config --client <profile>`.
+pub fn handle_mcp_config(
+    client: crate::cli::commands::mcp_commands::McpClientProfile,
+) -> Result<()> {
+    write_mcp_config(client, &mut std::io::stdout().lock())
+}
+
+/// Write the `pmat mcp config --client <profile>` snippet to `out`.
+///
+/// # Errors
+///
+/// When `out` cannot be written.
+pub fn write_mcp_config<W: std::io::Write>(
+    client: crate::cli::commands::mcp_commands::McpClientProfile,
+    out: &mut W,
+) -> Result<()> {
+    write!(out, "{}", render_client_config(client))?;
+    Ok(())
+}
+
 /// Handle `pmat mcp connect` and `pmat mcp token`.
 ///
 /// # Errors
@@ -585,5 +637,30 @@ mod tests {
             mcp_guide().contains(&format!("SAME {n} tools")),
             "the guide must report the manifest's own count ({n})"
         );
+    }
+
+    #[test]
+    fn client_config_profiles_emit_valid_pmat_mcp_json() {
+        use crate::cli::commands::mcp_commands::McpClientProfile;
+        for profile in [
+            McpClientProfile::ClaudeCode,
+            McpClientProfile::Antigravity,
+            McpClientProfile::Cursor,
+            McpClientProfile::Generic,
+        ] {
+            let rendered = render_client_config(profile);
+            assert!(rendered.ends_with('\n'));
+            let parsed: serde_json::Value =
+                serde_json::from_str(&rendered).expect("client config must be valid JSON");
+            let server = &parsed["mcpServers"]["pmat"];
+            assert_eq!(server["command"], "pmat");
+            assert_eq!(server["args"], serde_json::json!(["--mode", "mcp"]));
+            assert_eq!(server["env"]["MCP_VERSION"], "1");
+            if profile == McpClientProfile::ClaudeCode {
+                assert_eq!(server["type"], "stdio");
+            } else {
+                assert!(server.get("type").is_none());
+            }
+        }
     }
 }

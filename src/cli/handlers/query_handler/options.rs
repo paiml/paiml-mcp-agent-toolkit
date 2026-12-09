@@ -274,6 +274,7 @@ pub(super) fn build_query_options(
         case_sensitivity,
         exclude_pattern: exclude,
         exclude_file_pattern: exclude_file,
+        exclude_tests: false,
     }
 }
 
