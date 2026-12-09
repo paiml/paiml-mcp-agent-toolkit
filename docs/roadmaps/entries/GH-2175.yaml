@@ -1,0 +1,16 @@
+- id: GH-2175
+  github_issue: 2175
+  item_type: task
+  title: 'docs(review): failed-review survey table and versioned signal set (slice of #2174)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-09T17:04:54+00:00
+  updated: 2026-12-09T17:05:17+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
