@@ -343,6 +343,27 @@ impl QueryResult {
         relevance: f32,
         include_source: bool,
     ) -> Self {
+        let ro_conn = index.open_readonly_conn();
+        Self::from_entry_with_context_conn(
+            entry,
+            func_idx,
+            index,
+            relevance,
+            include_source,
+            ro_conn.as_ref(),
+        )
+    }
+
+    /// Create from function entry with caller/callee context, reusing a shared
+    /// read-only SQLite connection across a batch of results (GH-2157).
+    pub(crate) fn from_entry_with_context_conn(
+        entry: &FunctionEntry,
+        func_idx: usize,
+        index: &AgentContextIndex,
+        relevance: f32,
+        include_source: bool,
+        conn: Option<&rusqlite::Connection>,
+    ) -> Self {
         let mut result = Self::from_entry(entry, relevance, include_source);
 
         // Add graph metrics if available
@@ -354,12 +375,12 @@ impl QueryResult {
         }
 
         // Cross-project caller count (non-zero only in workspace mode)
-        result.cross_project_callers = index.count_cross_project_callers(func_idx);
+        result.cross_project_callers = index.count_cross_project_callers_with_conn(func_idx, conn);
 
         // Deduplicate while preserving first-seen order
-        result.calls = dedup_ordered(&index.get_calls(func_idx));
+        result.calls = dedup_ordered(&index.get_calls_with_conn(func_idx, conn));
         // Separate production callers from test callers, cap display
-        let all_callers = dedup_ordered(&index.get_called_by(func_idx));
+        let all_callers = dedup_ordered(&index.get_called_by_with_conn(func_idx, conn));
         let (prod, tests): (Vec<_>, Vec<_>) = all_callers
             .into_iter()
             .partition(|name| !name.starts_with("test_"));

@@ -47,12 +47,33 @@ pub(crate) fn stale_scale_reason(found: Option<&str>) -> Option<String> {
 /// `None` covers every way the marker can be absent (no `metadata` table, no
 /// row, unreadable value) because they all mean the same thing: unmeasured.
 pub(crate) fn db_scale(conn: &rusqlite::Connection) -> Option<String> {
-    conn.query_row(
+    query_scale(conn).ok().flatten()
+}
+
+/// Like [`db_scale`], but keeps "the marker is absent" (`Ok(None)`) apart from
+/// "the database did not answer" (`Err`: lock, hot journal, I/O). Only the
+/// former may be used to discard an index.
+fn query_scale(conn: &rusqlite::Connection) -> Result<Option<String>, rusqlite::Error> {
+    let has_metadata: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'metadata')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_metadata {
+        return Ok(None);
+    }
+    let marker = conn.query_row(
         "SELECT value FROM metadata WHERE key = 'tdg_scale'",
         [],
         |r| r.get::<_, String>(0),
-    )
-    .ok()
+    );
+    match marker {
+        Ok(scale) => Ok(Some(scale)),
+        Err(rusqlite::Error::QueryReturnedNoRows | rusqlite::Error::InvalidColumnType(..)) => {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Read the `tdg_scale` marker out of an index directory's `manifest.json`.
@@ -78,8 +99,11 @@ fn manifest_scale(index_path: &Path) -> Option<String> {
 pub(crate) fn verify_index_scale(index_path: &Path) -> Result<(), String> {
     let db_candidate = index_path.with_extension("db");
     if db_candidate.exists() {
-        if let Ok(conn) = open_readonly(&db_candidate) {
-            return match stale_scale_reason(db_scale(&conn).as_deref()) {
+        // A database that cannot be opened or queried measured nothing: fall
+        // through to the manifest rather than call it unmarked and delete it.
+        let found = open_readonly(&db_candidate).and_then(|conn| query_scale(&conn));
+        if let Ok(found) = found {
+            return match stale_scale_reason(found.as_deref()) {
                 Some(reason) => Err(reason),
                 None => Ok(()),
             };

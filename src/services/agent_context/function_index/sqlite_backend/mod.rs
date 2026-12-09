@@ -24,7 +24,9 @@ mod schema;
 // --- Public re-exports (preserving original visibility) ---
 
 // From schema (used by build.rs and external callers)
-pub(crate) use schema::{has_valid_schema, open_db};
+#[cfg(test)]
+use schema::has_valid_schema;
+pub(crate) use schema::{check_schema_valid, open_db, open_db_readonly};
 // Read by tests that assert what version the code under test writes, instead of
 // hard-coding the literal (which turns a deliberate bump into a red test).
 #[cfg(test)]
@@ -345,10 +347,18 @@ mod tests {
         let size = db_path.metadata().unwrap().len();
         assert!(size > 0 && size < 1_000_000, "DB should be small: {size}");
 
-        // Verify search works
-        let conn = open_db(&db_path).unwrap();
+        // Verify search works via read-only open and produces no -wal/-shm sidecars
+        assert!(
+            !db_path.with_extension("db-wal").exists(),
+            "save_to_sqlite must finalize scratch DB with DELETE journal mode"
+        );
+        let conn = open_db_readonly(&db_path).unwrap();
         let results = fts5_search(&conn, "error handling", 10).unwrap();
         assert!(!results.is_empty(), "should find 'error handling' results");
+        assert!(
+            conn.execute("DELETE FROM metadata", []).is_err(),
+            "open_db_readonly must reject writes"
+        );
     }
 
     #[test]
@@ -392,5 +402,175 @@ mod tests {
         conn.execute_batch("CREATE TABLE functions (id INTEGER PRIMARY KEY)")
             .expect("create partial");
         assert!(!has_valid_schema(&conn));
+    }
+
+    #[test]
+    fn test_save_to_sqlite_removes_stale_wal_and_shm_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("context.db");
+
+        // Create an initial DB in WAL mode and leave stale -wal / -shm sidecars
+        // simulating an older or crashed WAL-mode writer.
+        let old_conn = open_db(&db_path).unwrap();
+        create_schema(&old_conn).unwrap();
+        let old_funcs = vec![make_test_entry(
+            "stale_old_fn",
+            "fn stale_old_fn() {}",
+            "src/old.rs",
+        )];
+        insert_functions(&old_conn, &old_funcs).unwrap();
+        drop(old_conn);
+
+        let mut wal_path = db_path.as_os_str().to_os_string();
+        wal_path.push("-wal");
+        let wal_path = std::path::PathBuf::from(wal_path);
+        let mut shm_path = db_path.as_os_str().to_os_string();
+        shm_path.push("-shm");
+        let shm_path = std::path::PathBuf::from(shm_path);
+
+        // Write non-empty stale sidecars (as a crashed WAL writer would leave behind)
+        std::fs::write(
+            &wal_path,
+            b"stale wal frame garbage that would corrupt replay",
+        )
+        .unwrap();
+        std::fs::write(&shm_path, b"stale shm index").unwrap();
+        assert!(wal_path.exists());
+        assert!(shm_path.exists());
+
+        // Atomic save over the existing DB must remove stale sidecars
+        let new_funcs = vec![make_test_entry(
+            "fresh_new_fn",
+            "fn fresh_new_fn() {}",
+            "src/new.rs",
+        )];
+        let manifest = IndexManifest {
+            version: "2.0.0".to_string(),
+            built_at: "2026-12-07T00:00:00Z".to_string(),
+            project_root: dir.path().to_string_lossy().to_string(),
+            function_count: 1,
+            file_count: 1,
+            languages: vec!["Rust".to_string()],
+            avg_tdg_score: 0.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+        };
+        save_to_sqlite(
+            &db_path,
+            &new_funcs,
+            &HashMap::new(),
+            &[GraphMetrics::default()],
+            &manifest,
+            &HashSet::new(),
+        )
+        .unwrap();
+
+        assert!(
+            !wal_path.exists(),
+            "stale -wal sidecar must be removed after atomic rename"
+        );
+        assert!(
+            !shm_path.exists(),
+            "stale -shm sidecar must be removed after atomic rename"
+        );
+
+        // Fresh DB must open read-only cleanly with integrity OK and only the new data
+        let conn = open_db_readonly(&db_path).unwrap();
+        let integrity: String = conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(integrity, "ok", "DB integrity must be intact");
+
+        let loaded = load_functions_lightweight(&conn).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].function_name, "fresh_new_fn");
+    }
+
+    /// Removing the old file's `-wal`/`-shm` after the rename must not break a
+    /// connection that is still reading the OLD WAL-mode file, and closing the
+    /// old connections afterwards must not touch the new file's directory
+    /// entries or contents.
+    #[test]
+    fn test_save_to_sqlite_keeps_open_old_reader_working() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("context.db");
+        let sidecar = |suffix: &str| {
+            let mut p = db_path.as_os_str().to_os_string();
+            p.push(suffix);
+            std::path::PathBuf::from(p)
+        };
+
+        // Old WAL-mode DB with committed frames still in its -wal: the writer
+        // stays open, so nothing checkpoints or deletes the sidecars.
+        let old_writer = open_db(&db_path).unwrap();
+        create_schema(&old_writer).unwrap();
+        insert_functions(
+            &old_writer,
+            &[make_test_entry(
+                "old_snapshot_fn",
+                "fn old_snapshot_fn() {}",
+                "src/old.rs",
+            )],
+        )
+        .unwrap();
+        assert!(sidecar("-wal").exists(), "precondition: old DB has a -wal");
+
+        // A reader that has already read the old file (sidecars open/mapped).
+        let old_reader = open_db_readonly(&db_path).unwrap();
+        let before = load_functions_lightweight(&old_reader).unwrap();
+        assert_eq!(before.len(), 1);
+        assert_eq!(before[0].function_name, "old_snapshot_fn");
+
+        let manifest = IndexManifest {
+            version: "2.0.0".to_string(),
+            built_at: "2026-12-08T00:00:00Z".to_string(),
+            project_root: dir.path().to_string_lossy().to_string(),
+            function_count: 1,
+            file_count: 1,
+            languages: vec!["Rust".to_string()],
+            avg_tdg_score: 0.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+        };
+        save_to_sqlite(
+            &db_path,
+            &[make_test_entry(
+                "new_snapshot_fn",
+                "fn new_snapshot_fn() {}",
+                "src/new.rs",
+            )],
+            &HashMap::new(),
+            &[GraphMetrics::default()],
+            &manifest,
+            &HashSet::new(),
+        )
+        .unwrap();
+        assert!(!sidecar("-wal").exists(), "old -wal removed at the path");
+        assert!(!sidecar("-shm").exists(), "old -shm removed at the path");
+
+        // The open old reader keeps answering from its old snapshot.
+        let after = load_functions_lightweight(&old_reader).unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].function_name, "old_snapshot_fn");
+
+        // Closing the old connections must leave the new file intact.
+        drop(old_reader);
+        drop(old_writer);
+        assert!(
+            !sidecar("-wal").exists(),
+            "closing old connections made a -wal"
+        );
+        let fresh = open_db_readonly(&db_path).unwrap();
+        let integrity: String = fresh
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(integrity, "ok");
+        let loaded = load_functions_lightweight(&fresh).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].function_name, "new_snapshot_fn");
     }
 }

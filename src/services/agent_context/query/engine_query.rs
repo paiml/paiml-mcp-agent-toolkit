@@ -100,16 +100,18 @@ impl AgentContextIndex {
         let mut ranked = self.rank_scores(scores, &options);
         self.sort_ranked(&mut ranked, &options);
 
+        let ro_conn = self.open_readonly_conn();
         let results: Vec<QueryResult> = ranked
             .into_iter()
             .take(limit)
             .map(|(idx, score)| {
-                QueryResult::from_entry_with_context(
+                QueryResult::from_entry_with_context_conn(
                     &self.functions[idx],
                     idx,
                     self,
                     score,
                     options.include_source,
+                    ro_conn.as_ref(),
                 )
             })
             .collect();
@@ -258,17 +260,19 @@ impl AgentContextIndex {
             .map(|(i, m)| (i, m.pagerank))
             .collect();
         indexed.sort_by(|a, b| self.rank_order(a, b));
+        let ro_conn = self.open_readonly_conn();
         indexed
             .into_iter()
             .take(limit)
             .filter_map(|(idx, pr)| {
                 self.functions.get(idx).map(|f| {
-                    QueryResult::from_entry_with_context(
+                    QueryResult::from_entry_with_context_conn(
                         f,
                         idx,
                         self,
                         pr,
                         options.include_source,
+                        ro_conn.as_ref(),
                     )
                 })
             })
@@ -319,11 +323,19 @@ impl AgentContextIndex {
 
         ranked.sort_by(|a, b| self.rank_order(a, b));
 
+        let ro_conn = self.open_readonly_conn();
         let results: Vec<QueryResult> = ranked
             .into_iter()
             .take(limit)
             .map(|(idx, score)| {
-                QueryResult::from_entry_with_context(&self.functions[idx], idx, self, score, false)
+                QueryResult::from_entry_with_context_conn(
+                    &self.functions[idx],
+                    idx,
+                    self,
+                    score,
+                    false,
+                    ro_conn.as_ref(),
+                )
             })
             .collect();
 

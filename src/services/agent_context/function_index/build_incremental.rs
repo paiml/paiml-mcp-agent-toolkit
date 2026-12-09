@@ -130,6 +130,189 @@ fn finalize_incremental_index(
     }
 }
 
+/// Deferred per-file outcome from the incremental directory walk.
+///
+/// Storing `Reuse(relative_path)` instead of eagerly cloning every `FunctionEntry`
+/// allows a zero-change walk to short-circuit without cloning 26K+ functions or
+/// rebuilding an empty call graph over deferred `source: ""` entries.
+enum IncrementalFileEntry {
+    Reuse(String),
+    Reparsed(Vec<FunctionEntry>),
+}
+
+/// Accumulated state from walking the project tree during an incremental check.
+struct IncrementalWalkState {
+    entries: Vec<IncrementalFileEntry>,
+    file_count: usize,
+    languages_seen: HashMap<String, usize>,
+    file_checksums: HashMap<String, FileRecord>,
+    coverage_off_files: HashSet<String>,
+    files_reused: usize,
+    files_stat_refreshed: usize,
+    files_reparsed: usize,
+    files_mtime_skipped: usize,
+}
+
+impl IncrementalWalkState {
+    fn is_unchanged(&self, existing: &AgentContextIndex) -> bool {
+        self.files_reparsed == 0
+            && self.files_stat_refreshed == 0
+            && self.file_count == existing.manifest.file_checksums.len()
+    }
+
+    fn log_summary(&self) {
+        let stat_note = if self.files_stat_refreshed > 0 {
+            format!(" ({} stat-refreshed)", self.files_stat_refreshed)
+        } else {
+            String::new()
+        };
+        eprintln!(
+            "Incremental update: {} mtime-skipped, {} checksum-reused, {} re-parsed{stat_note}",
+            self.files_mtime_skipped, self.files_reused, self.files_reparsed
+        );
+    }
+}
+
+fn process_rehashed_file(
+    path: &Path,
+    relative_path: String,
+    mut language: crate::services::semantic::Language,
+    existing: &AgentContextIndex,
+    state: &mut IncrementalWalkState,
+) {
+    let Ok(content) = fs::read_to_string(path) else {
+        return;
+    };
+    if language == crate::services::semantic::Language::C
+        && path.extension().and_then(|e| e.to_str()) == Some("h")
+    {
+        language = classify_header_language(&content);
+    }
+
+    let checksum = compute_file_sha256(&content);
+    let record = file_record(path, checksum.clone());
+    let old_record = existing.manifest.file_checksums.get(&relative_path);
+    let stats_drifted = old_record.is_none_or(|old| old.len != record.len || old.ctime != record.ctime);
+    let unchanged = old_record.is_some_and(|old| old.checksum == checksum);
+
+    state.file_checksums.insert(relative_path.clone(), record);
+    if has_coverage_off(&content) {
+        state.coverage_off_files.insert(relative_path.clone());
+    }
+
+    if unchanged {
+        state.entries.push(IncrementalFileEntry::Reuse(relative_path));
+        state.files_reused += 1;
+        state.files_stat_refreshed += usize::from(stats_drifted);
+    } else {
+        let mut parsed = Vec::new();
+        process_changed_file(
+            &content,
+            &relative_path,
+            language,
+            &mut parsed,
+            &mut state.languages_seen,
+        );
+        state.entries.push(IncrementalFileEntry::Reparsed(parsed));
+        state.files_reparsed += 1;
+    }
+    state.file_count += 1;
+}
+
+fn process_one_incremental_file(
+    path: &Path,
+    project_root: &Path,
+    index_built_at: &Option<std::time::SystemTime>,
+    existing: &AgentContextIndex,
+    run_counter: u64,
+    state: &mut IncrementalWalkState,
+) {
+    let Some(language) = detect_language(path) else {
+        return;
+    };
+    let relative_path = path
+        .strip_prefix(project_root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .to_string();
+
+    if let Some(reuse) =
+        check_mtime_reusable(path, &relative_path, index_built_at, existing, run_counter)
+    {
+        state.entries.push(IncrementalFileEntry::Reuse(relative_path.clone()));
+        state.file_checksums.insert(relative_path.clone(), reuse.checksum);
+        if reuse.coverage_off {
+            state.coverage_off_files.insert(relative_path);
+        }
+        state.files_mtime_skipped += 1;
+        state.file_count += 1;
+        return;
+    }
+
+    process_rehashed_file(path, relative_path, language, existing, state);
+}
+
+fn walk_incremental_files(
+    project_root: &Path,
+    existing: &AgentContextIndex,
+    run_counter: u64,
+) -> IncrementalWalkState {
+    let mut state = IncrementalWalkState {
+        entries: Vec::new(),
+        file_count: 0,
+        languages_seen: HashMap::new(),
+        file_checksums: HashMap::new(),
+        coverage_off_files: HashSet::new(),
+        files_reused: 0,
+        files_stat_refreshed: 0,
+        files_reparsed: 0,
+        files_mtime_skipped: 0,
+    };
+    let index_built_at = parse_built_at(&existing.manifest.built_at);
+
+    // Sorted walk: the order files are visited is the order functions are
+    // persisted and, on tied scores, the order results come back in.
+    for entry in WalkBuilder::new(project_root)
+        .hidden(true)
+        .git_ignore(true)
+        .git_global(true)
+        .filter_entry(|e| !is_ignored_dir(e.path()))
+        .sort_by_file_path(std::path::Path::cmp)
+        .build()
+        .filter_map(|e| e.ok())
+    {
+        if entry.path().is_file() {
+            process_one_incremental_file(
+                entry.path(),
+                project_root,
+                &index_built_at,
+                existing,
+                run_counter,
+                &mut state,
+            );
+        }
+    }
+    state
+}
+
+fn materialize_incremental_functions(
+    existing: &AgentContextIndex,
+    entries: Vec<IncrementalFileEntry>,
+) -> Vec<FunctionEntry> {
+    let mut functions = Vec::with_capacity(existing.functions.len());
+    for entry in entries {
+        match entry {
+            IncrementalFileEntry::Reuse(path) => {
+                reuse_existing_functions(existing, &path, &mut functions);
+            }
+            IncrementalFileEntry::Reparsed(parsed) => {
+                functions.extend(parsed);
+            }
+        }
+    }
+    functions
+}
+
 impl AgentContextIndex {
     /// Build an incremental index update, re-parsing only changed files.
     ///
@@ -137,135 +320,103 @@ impl AgentContextIndex {
     /// 1. **Mtime fast path**: If file mtime < index built_at, skip read+SHA256 entirely
     /// 2. **SHA256 fallback**: For files with newer mtime, read and compare checksums
     ///
-    /// Tier 1 is deliberately bypassed for the 1/64 of files in this run's
-    /// verification slice: the fast path can only ever confirm the index's own
-    /// recorded checksum, so without a rotating re-read a laundered digest
-    /// would be served forever. Those files land in tier 2 and, when their
-    /// content really is unchanged, are reported as checksum-reused (not
-    /// re-parsed) and count as no change.
+    /// When 0 files were re-parsed, 0 stats drifted, and no files were deleted,
+    /// short-circuits directly without rebuilding the call graph or overwriting
+    /// persisted PageRank / `in_degree` / `out_degree` graph metrics (GH-2157).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn build_incremental(project_path: &Path, existing: &Self) -> Result<Self, String> {
         let project_root = project_path
             .canonicalize()
             .map_err(|e| format!("Invalid project path: {e}"))?;
-
-        let mut functions = Vec::new();
-        let mut file_count = 0;
-        let mut languages_seen: HashMap<String, usize> = HashMap::new();
-        let mut file_checksums: HashMap<String, FileRecord> = HashMap::new();
-        let mut files_reused = 0usize;
-        // Files whose content is unchanged but whose recorded stat evidence
-        // (len/ctime) has drifted — a `touch`, a chmod, a restore. They cost a
-        // read today and will cost one on every future run until the refreshed
-        // record is persisted, so they count as changes for the save decision
-        // (see `maybe_save_incremental`) while remaining 0 re-parsed.
-        let mut files_stat_refreshed = 0usize;
-        let mut files_reparsed = 0usize;
-        let mut files_mtime_skipped = 0usize;
-        let mut coverage_off_files = HashSet::new();
-
-        let index_built_at = parse_built_at(&existing.manifest.built_at);
-        // This run's verification slice. The counter recorded in the manifest
-        // names the slice already swept, so this run takes the next one and
-        // persists it — 64 consecutive saved runs cover the whole tree.
         let run_counter = existing.manifest.run_counter.wrapping_add(1);
+        let state = walk_incremental_files(&project_root, existing, run_counter);
+        state.log_summary();
 
-        // Sorted walk: the order files are visited is the order functions are
-        // persisted and, on tied scores, the order results come back in. An
-        // unsorted `ignore` walk is directory-order, which differs between two
-        // checkouts of the same commit.
-        for entry in WalkBuilder::new(&project_root)
-            .hidden(true)
-            .git_ignore(true)
-            .git_global(true)
-            .filter_entry(|e| !is_ignored_dir(e.path()))
-            .sort_by_file_path(std::path::Path::cmp)
-            .build()
-            .filter_map(|e| e.ok())
-        {
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let mut language = match detect_language(path) {
-                Some(lang) => lang,
-                None => continue,
-            };
-            let relative_path = path.strip_prefix(&project_root).unwrap_or(path).to_string_lossy().to_string();
-
-            if let Some(reuse) =
-                check_mtime_reuse(path, &relative_path, &index_built_at, existing, run_counter)
-            {
-                functions.extend(reuse.functions);
-                file_checksums.insert(relative_path.clone(), reuse.checksum);
-                if reuse.coverage_off {
-                    coverage_off_files.insert(relative_path);
-                }
-                files_mtime_skipped += 1;
-                file_count += 1;
-                continue;
-            }
-
-            let content = match fs::read_to_string(path) {
-                Ok(c) => c,
-                Err(_) => continue,
-            };
-
-            // Upgrade .h files from C to C++ based on content heuristics
-            if language == crate::services::semantic::Language::C
-                && path.extension().and_then(|e| e.to_str()) == Some("h")
-            {
-                language = classify_header_language(&content);
-            }
-
-            let checksum = compute_file_sha256(&content);
-            let record = file_record(path, checksum.clone());
-            let stats_drifted = existing
-                .manifest
-                .file_checksums
-                .get(&relative_path)
-                .is_none_or(|old| old.len != record.len || old.ctime != record.ctime);
-            file_checksums.insert(relative_path.clone(), record);
-
-            if has_coverage_off(&content) {
-                coverage_off_files.insert(relative_path.clone());
-            }
-
-            let unchanged = existing
-                .manifest
-                .file_checksums
-                .get(&relative_path)
-                .map(|old| old.checksum == checksum)
-                .unwrap_or(false);
-
-            if unchanged {
-                reuse_existing_functions(existing, &relative_path, &mut functions);
-                files_reused += 1;
-                if stats_drifted {
-                    files_stat_refreshed += 1;
-                }
-            } else {
-                process_changed_file(&content, &relative_path, language, &mut functions, &mut languages_seen);
-                files_reparsed += 1;
-            }
-
-            file_count += 1;
+        if state.is_unchanged(existing) {
+            let mut unchanged = existing.clone();
+            unchanged.manifest.last_incremental_changes = 0;
+            unchanged.manifest.run_counter = run_counter;
+            unchanged.manifest.built_at = chrono::Utc::now().to_rfc3339();
+            return Ok(unchanged);
         }
 
-        let stat_note = if files_stat_refreshed > 0 {
-            format!(" ({files_stat_refreshed} stat-refreshed)")
-        } else {
-            String::new()
-        };
-        eprintln!(
-            "Incremental update: {files_mtime_skipped} mtime-skipped, {files_reused} checksum-reused, {files_reparsed} re-parsed{stat_note}"
-        );
-
+        let functions = materialize_incremental_functions(existing, state.entries);
         Ok(finalize_incremental_index(
-            functions, project_root, file_count, files_reparsed + files_stat_refreshed,
-            languages_seen, file_checksums, coverage_off_files,
+            functions,
+            project_root,
+            state.file_count,
+            state.files_reparsed + state.files_stat_refreshed,
+            state.languages_seen,
+            state.file_checksums,
+            state.coverage_off_files,
             existing.db_path.clone(),
             run_counter,
         ))
+    }
+
+    /// Ownership-taking variant of `build_incremental`: returns `existing`
+    /// directly with zero cloning when no files changed, were added, or deleted.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn build_incremental_owned(project_path: &Path, mut existing: Self) -> Self {
+        let Ok(project_root) = project_path.canonicalize() else {
+            return existing;
+        };
+        let run_counter = existing.manifest.run_counter.wrapping_add(1);
+        let state = walk_incremental_files(&project_root, &existing, run_counter);
+        state.log_summary();
+
+        if state.is_unchanged(&existing) {
+            existing.manifest.last_incremental_changes = 0;
+            existing.manifest.run_counter = run_counter;
+            existing.manifest.built_at = chrono::Utc::now().to_rfc3339();
+            return existing;
+        }
+
+        let functions = materialize_incremental_functions(&existing, state.entries);
+        finalize_incremental_index(
+            functions,
+            project_root,
+            state.file_count,
+            state.files_reparsed + state.files_stat_refreshed,
+            state.languages_seen,
+            state.file_checksums,
+            state.coverage_off_files,
+            existing.db_path.clone(),
+            run_counter,
+        )
+    }
+}
+
+#[cfg(test)]
+mod unchanged_run_counter_tests {
+    use super::*;
+
+    #[test]
+    fn test_unchanged_incremental_builds_advance_run_counter() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::write(src_dir.join("lib.rs"), "pub fn stable_fn() -> u32 { 7 }\n").unwrap();
+
+        let idx0 = AgentContextIndex::build(dir.path()).unwrap();
+        assert_eq!(idx0.manifest.run_counter, 0);
+
+        // Consecutive unchanged calls to build_incremental() must increment run_counter
+        let idx1 = AgentContextIndex::build_incremental(dir.path(), &idx0).unwrap();
+        assert_eq!(idx1.manifest.last_incremental_changes, 0);
+        assert_eq!(idx1.manifest.run_counter, 1);
+
+        let idx2 = AgentContextIndex::build_incremental(dir.path(), &idx1).unwrap();
+        assert_eq!(idx2.manifest.last_incremental_changes, 0);
+        assert_eq!(idx2.manifest.run_counter, 2);
+
+        // Consecutive unchanged calls to build_incremental_owned() must also increment run_counter
+        let idx3 = AgentContextIndex::build_incremental_owned(dir.path(), idx2);
+        assert_eq!(idx3.manifest.last_incremental_changes, 0);
+        assert_eq!(idx3.manifest.run_counter, 3);
+
+        let idx4 = AgentContextIndex::build_incremental_owned(dir.path(), idx3);
+        assert_eq!(idx4.manifest.last_incremental_changes, 0);
+        assert_eq!(idx4.manifest.run_counter, 4);
     }
 }

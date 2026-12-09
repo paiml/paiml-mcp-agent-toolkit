@@ -8674,6 +8674,47 @@ roadmap:
   - kind:fix
   notes: null
   release: 3.48.0
+- id: GH-2154
+  github_issue: 2154
+  item_type: task
+  title: 'fleet-bins: UNVERIFIABLE on paiml/paiml-mcp-agent-toolkit'
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-07T12:24:12Z
+  updated: 2026-12-07T19:00:00Z
+  spec: null
+  acceptance_criteria:
+  - '[ ] tracked by GitHub issue #2154 until resolved'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null
+- id: GH-2157
+  github_issue: 2157
+  item_type: task
+  title: 'perf(query,mcp): >=50% faster pmat query RAG performance and agent-first MCP discovery'
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: 2026-12-07T00:00:00Z
+  updated: 2026-12-07T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - Decouple .pmat/documents.db from .pmat/context.db to eliminate mtime rebuild loop
+  - Add (mtime_ns, file_size) fast path to document indexing
+  - Short-circuit build_incremental on unchanged repos while preserving graph_metrics
+  - Use read-only SQLite connections and single-connection batch source/context backfill
+  - Finalize scratch DBs with DELETE journal mode before atomic rename
+  - Restore Unix SIGPIPE default only for `pmat query`, `--help`, `--version` and no-subcommand help output; MCP/server modes keep SIGPIPE ignored
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - performance
+  notes: null
 - id: GH-2160
   github_issue: 2160
   item_type: task

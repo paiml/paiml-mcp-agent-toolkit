@@ -45,16 +45,44 @@ pub(crate) fn save_to_sqlite(
     insert_metadata(&conn, manifest)?;
     insert_coverage_off_files(&conn, coverage_off_files)?;
 
+    // Flush WAL and switch scratch DB to DELETE journal mode so it ships as a
+    // single self-contained file without sidecar -wal/-shm files.
+    conn.execute_batch(
+        "PRAGMA wal_checkpoint(TRUNCATE);
+         PRAGMA journal_mode = DELETE;",
+    )
+    .map_err(|e| format!("Failed to finalize scratch DB journal mode: {e}"))?;
+
     // Close connection before rename
     drop(conn);
 
-    // Atomic rename into place (same filesystem, so this is atomic on POSIX)
+    // Clean up any sidecar files left by the scratch DB before rename
+    remove_sqlite_sidecars(&tmp_path);
+
+    // Atomic rename into place (same filesystem, so this is atomic on POSIX).
     std::fs::rename(&tmp_path, db_path)
         .map_err(|e| format!("Failed to rename temp DB into place: {e}"))?;
 
-    // Clean up stale WAL/SHM files from the old DB (rename doesn't move them)
-    let _ = std::fs::remove_file(db_path.with_extension("db-wal"));
-    let _ = std::fs::remove_file(db_path.with_extension("db-shm"));
+    // Remove the -wal/-shm at `db_path`. They belong to the PREVIOUS file
+    // (the new one is in DELETE mode and has none), and SQLite opens a DB in
+    // WAL mode whenever a `-wal` exists beside it, so leaving one would make the
+    // next opener replay the old file's frames onto the new file: corruption.
+    //
+    // What this does to a connection still open on the OLD file:
+    // - Once it has read, it holds the old `-wal` open and the old `-shm`
+    //   mapped. Unlinking a path does not close those (POSIX), so it keeps
+    //   reading its old snapshot until it closes; it never re-resolves the
+    //   sidecar paths. On close SQLite sees the DB file was renamed and skips
+    //   deleting sidecars by path, so it cannot remove anything the new DB owns.
+    //   `test_save_to_sqlite_keeps_open_old_reader_working` checks this.
+    // - Residual race: a connection that opened the old file but has not read
+    //   yet resolves the sidecar paths on its first read and finds them gone.
+    //   The readers here run that first read right after opening
+    //   (`check_schema_valid`), so the window is open-to-first-read, and an
+    //   error there makes `try_load_sqlite_candidate` keep the DB and fall
+    //   back rather than delete it. Keeping the sidecars instead would corrupt
+    //   every later reader of the new file, which is the worse failure.
+    remove_sqlite_sidecars(db_path);
 
     eprintln!(
         "  SQLite index saved: {} functions, {} call edges, {}",
@@ -64,6 +92,17 @@ pub(crate) fn save_to_sqlite(
     );
 
     Ok(())
+}
+
+/// Remove SQLite `-wal` and `-shm` sidecar files for `db_path` if present.
+fn remove_sqlite_sidecars(db_path: &Path) {
+    let mut wal = db_path.as_os_str().to_os_string();
+    wal.push("-wal");
+    let _ = std::fs::remove_file(wal);
+
+    let mut shm = db_path.as_os_str().to_os_string();
+    shm.push("-shm");
+    let _ = std::fs::remove_file(shm);
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

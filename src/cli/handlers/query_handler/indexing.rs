@@ -244,6 +244,7 @@ pub(super) fn backfill_results_source(
     results: &mut [crate::services::agent_context::QueryResult],
     index: &AgentContextIndex,
 ) {
+    let ro_conn = index.open_readonly_conn();
     for r in results.iter_mut() {
         // Skip results that already have non-empty source
         if r.source.as_ref().is_some_and(|s| !s.is_empty()) {
@@ -253,7 +254,7 @@ pub(super) fn backfill_results_source(
         if r.source.is_none() {
             continue;
         }
-        let src = index.load_source_for(&r.file_path, r.start_line);
+        let src = index.load_source_for_with_conn(&r.file_path, r.start_line, ro_conn.as_ref());
         if !src.is_empty() {
             r.source = Some(src);
         }
@@ -279,13 +280,9 @@ fn try_incremental_update(
     if !quiet {
         eprintln!("Checking for incremental updates...");
     }
-    match AgentContextIndex::build_incremental(project_path, &existing) {
-        Ok(mut updated) => {
-            maybe_save_incremental(&mut updated, index_path, quiet);
-            updated
-        }
-        Err(_) => existing,
-    }
+    let mut updated = AgentContextIndex::build_incremental_owned(project_path, existing);
+    maybe_save_incremental(&mut updated, index_path, quiet);
+    updated
 }
 
 /// Save the index only when changes exceed 50 files or 5% of index size.

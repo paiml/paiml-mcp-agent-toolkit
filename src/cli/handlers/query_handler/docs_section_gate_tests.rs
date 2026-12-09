@@ -46,3 +46,81 @@ fn no_docs_and_lexical_modes_still_suppress() {
         "--regex/--literal search the raw tree, not the document index"
     );
 }
+
+/// GH-2157: Document indexing must write to `.pmat/documents.db`, never
+/// `.pmat/context.db`, so `--docs` does not advance `context.db` mtime past
+/// `context.idx/manifest.json` or trigger `check_manifest_not_older_than_db`.
+#[test]
+fn docs_index_write_does_not_poison_context_db_mtime() {
+    use crate::cli::QueryOutputFormat;
+    use crate::services::agent_context::AgentContextIndex;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let project = temp.path().to_path_buf();
+    std::fs::create_dir_all(project.join("src")).expect("create src");
+    std::fs::write(project.join("src/lib.rs"), "pub fn alpha() -> u32 { 1 }\n")
+        .expect("write src/lib.rs");
+    std::fs::write(
+        project.join("README.md"),
+        "# Alpha Guide\n\nArchitecture notes for alpha.\n",
+    )
+    .expect("write README.md");
+
+    let index_path = project.join(".pmat/context.idx");
+    let built = AgentContextIndex::build(&project).expect("build index");
+    built.save(&index_path).expect("save index");
+
+    let context_db = project.join(".pmat/context.db");
+    let original_mtime = std::fs::metadata(&context_db)
+        .expect("context.db metadata")
+        .modified()
+        .expect("context.db mtime");
+
+    // Pin context.db's mtime to a fixed past value instead of sleeping, so any
+    // accidental write moves it whatever the filesystem's timestamp
+    // granularity. The original mtime is restored before the reload below so
+    // the staleness check sees the index exactly as saved.
+    let set_mtime = |t: std::time::SystemTime| {
+        std::fs::File::options()
+            .write(true)
+            .open(&context_db)
+            .expect("open context.db to set mtime")
+            .set_modified(t)
+            .expect("set context.db mtime");
+    };
+    let pinned_mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    set_mtime(pinned_mtime);
+    let bytes_before = std::fs::read(&context_db).expect("read context.db");
+    let mtime_before = std::fs::metadata(&context_db)
+        .expect("context.db metadata")
+        .modified()
+        .expect("context.db mtime");
+    assert_eq!(mtime_before, pinned_mtime, "mtime pin took effect");
+
+    super::emit_docs_section("alpha", 5, &project, &QueryOutputFormat::Text, true)
+        .expect("emit_docs_section should succeed");
+
+    assert!(
+        project.join(".pmat/documents.db").exists(),
+        "documents must be stored in .pmat/documents.db"
+    );
+    let mtime_after = std::fs::metadata(&context_db)
+        .expect("context.db metadata after")
+        .modified()
+        .expect("context.db mtime after");
+    assert_eq!(
+        mtime_before, mtime_after,
+        "document indexing must not modify context.db mtime"
+    );
+    assert_eq!(
+        std::fs::read(&context_db).expect("read context.db after"),
+        bytes_before,
+        "document indexing must not write context.db"
+    );
+    set_mtime(original_mtime);
+
+    // Loading the function index must succeed without staleness discard.
+    let reloaded = AgentContextIndex::load(&index_path)
+        .expect("context.db must remain fresh after document indexing");
+    assert_eq!(reloaded.all_functions().len(), built.all_functions().len());
+}

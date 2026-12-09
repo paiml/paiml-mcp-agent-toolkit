@@ -1,26 +1,79 @@
 impl AgentContextIndex {
-    /// Get callees for a given function index.
-    ///
-    /// Uses in-memory HashMap when available (blob load), falls back to
-    /// on-demand SQLite query (SQLite load — avoids loading 3.8M edges upfront).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_calls(&self, func_idx: usize) -> Vec<&str> {
+    /// Open a read-only SQLite connection to this index's backing DB (if any).
+    pub(crate) fn open_readonly_conn(&self) -> Option<rusqlite::Connection> {
+        self.db_path
+            .as_deref()
+            .and_then(|p| super::sqlite_backend::open_db_readonly(p).ok())
+    }
+
+    /// Get callees for a given function index, reusing an existing DB connection if provided.
+    pub(crate) fn get_calls_with_conn(
+        &self,
+        func_idx: usize,
+        conn: Option<&rusqlite::Connection>,
+    ) -> Vec<&str> {
         if let Some(indices) = self.calls.get(&func_idx) {
             return indices
                 .iter()
                 .map(|&i| self.functions[i].function_name.as_str())
                 .collect();
         }
-        // On-demand SQLite query when call graph not loaded in memory
-        if let Some(ref db_path) = self.db_path {
-            if let Ok(conn) = super::sqlite_backend::open_db(db_path) {
-                if let Ok(indices) = super::sqlite_backend::query_callees(&conn, func_idx) {
-                    return indices
-                        .iter()
-                        .filter(|&&i| i < self.functions.len())
-                        .map(|&i| self.functions[i].function_name.as_str())
-                        .collect();
-                }
+        let owned;
+        let db = match conn {
+            Some(c) => Some(c),
+            None => {
+                owned = self.open_readonly_conn();
+                owned.as_ref()
+            }
+        };
+        if let Some(c) = db {
+            if let Ok(indices) = super::sqlite_backend::query_callees(c, func_idx) {
+                return indices
+                    .iter()
+                    .filter(|&&i| i < self.functions.len())
+                    .map(|&i| self.functions[i].function_name.as_str())
+                    .collect();
+            }
+        }
+        Vec::new()
+    }
+
+    /// Get callees for a given function index.
+    ///
+    /// Uses in-memory HashMap when available (blob load), falls back to
+    /// on-demand SQLite query (SQLite load — avoids loading 3.8M edges upfront).
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn get_calls(&self, func_idx: usize) -> Vec<&str> {
+        self.get_calls_with_conn(func_idx, None)
+    }
+
+    /// Get callers for a given function index, reusing an existing DB connection if provided.
+    pub(crate) fn get_called_by_with_conn(
+        &self,
+        func_idx: usize,
+        conn: Option<&rusqlite::Connection>,
+    ) -> Vec<&str> {
+        if let Some(indices) = self.called_by.get(&func_idx) {
+            return indices
+                .iter()
+                .map(|&i| self.functions[i].function_name.as_str())
+                .collect();
+        }
+        let owned;
+        let db = match conn {
+            Some(c) => Some(c),
+            None => {
+                owned = self.open_readonly_conn();
+                owned.as_ref()
+            }
+        };
+        if let Some(c) = db {
+            if let Ok(indices) = super::sqlite_backend::query_callers(c, func_idx) {
+                return indices
+                    .iter()
+                    .filter(|&&i| i < self.functions.len())
+                    .map(|&i| self.functions[i].function_name.as_str())
+                    .collect();
             }
         }
         Vec::new()
@@ -32,25 +85,7 @@ impl AgentContextIndex {
     /// on-demand SQLite query (SQLite load — avoids loading 3.8M edges upfront).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_called_by(&self, func_idx: usize) -> Vec<&str> {
-        if let Some(indices) = self.called_by.get(&func_idx) {
-            return indices
-                .iter()
-                .map(|&i| self.functions[i].function_name.as_str())
-                .collect();
-        }
-        // On-demand SQLite query when call graph not loaded in memory
-        if let Some(ref db_path) = self.db_path {
-            if let Ok(conn) = super::sqlite_backend::open_db(db_path) {
-                if let Ok(indices) = super::sqlite_backend::query_callers(&conn, func_idx) {
-                    return indices
-                        .iter()
-                        .filter(|&&i| i < self.functions.len())
-                        .map(|&i| self.functions[i].function_name.as_str())
-                        .collect();
-                }
-            }
-        }
-        Vec::new()
+        self.get_called_by_with_conn(func_idx, None)
     }
 
     /// Get raw caller indices for a function (O(1) from in-memory map).
@@ -75,21 +110,17 @@ impl AgentContextIndex {
             .position(|f| f.file_path == file_path && f.function_name == function_name)
     }
 
-    /// Count callers from different projects for a given function.
-    ///
-    /// In a workspace index, file paths are prefixed with the project name
-    /// (e.g., `aprender/src/lib.rs`). A cross-project caller is one whose
-    /// project prefix differs from the callee's prefix.
-    ///
-    /// Falls back to on-demand SQLite query when call graph is not loaded in memory.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn count_cross_project_callers(&self, func_idx: usize) -> u32 {
+    /// Count callers from different projects, reusing an existing DB connection if provided.
+    pub(crate) fn count_cross_project_callers_with_conn(
+        &self,
+        func_idx: usize,
+        conn: Option<&rusqlite::Connection>,
+    ) -> u32 {
         if func_idx >= self.functions.len() {
             return 0;
         }
         let callee_project = project_prefix(&self.functions[func_idx].file_path);
 
-        // In-memory path (eager-loaded call graph from blob or rebuild)
         if let Some(caller_indices) = self.called_by.get(&func_idx) {
             return caller_indices
                 .iter()
@@ -100,21 +131,38 @@ impl AgentContextIndex {
                 .count() as u32;
         }
 
-        // SQLite fallback when call graph not eagerly loaded
-        if let Some(ref db_path) = self.db_path {
-            if let Ok(conn) = super::sqlite_backend::open_db(db_path) {
-                if let Ok(indices) = super::sqlite_backend::query_callers(&conn, func_idx) {
-                    return indices
-                        .iter()
-                        .filter(|&&i| {
-                            i < self.functions.len()
-                                && project_prefix(&self.functions[i].file_path) != callee_project
-                        })
-                        .count() as u32;
-                }
+        let owned;
+        let db = match conn {
+            Some(c) => Some(c),
+            None => {
+                owned = self.open_readonly_conn();
+                owned.as_ref()
+            }
+        };
+        if let Some(c) = db {
+            if let Ok(indices) = super::sqlite_backend::query_callers(c, func_idx) {
+                return indices
+                    .iter()
+                    .filter(|&&i| {
+                        i < self.functions.len()
+                            && project_prefix(&self.functions[i].file_path) != callee_project
+                    })
+                    .count() as u32;
             }
         }
         0
+    }
+
+    /// Count callers from different projects for a given function.
+    ///
+    /// In a workspace index, file paths are prefixed with the project name
+    /// (e.g., `aprender/src/lib.rs`). A cross-project caller is one whose
+    /// project prefix differs from the callee's prefix.
+    ///
+    /// Falls back to on-demand SQLite query when call graph is not loaded in memory.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn count_cross_project_callers(&self, func_idx: usize) -> u32 {
+        self.count_cross_project_callers_with_conn(func_idx, None)
     }
 
     /// Load source code for all entries that are missing it (deferred-source mode).
@@ -144,7 +192,7 @@ impl AgentContextIndex {
             Some(ref p) => p,
             None => return,
         };
-        let conn = match super::sqlite_backend::open_db(db_path) {
+        let conn = match super::sqlite_backend::open_db_readonly(db_path) {
             Ok(c) => c,
             Err(_) => return,
         };
@@ -203,7 +251,7 @@ impl AgentContextIndex {
             return; // Already loaded
         }
         if let Some(ref db_path) = self.db_path {
-            if let Ok(conn) = super::sqlite_backend::open_db(db_path) {
+            if let Ok(conn) = super::sqlite_backend::open_db_readonly(db_path) {
                 if let Ok((calls, called_by)) = super::sqlite_backend::load_call_graph(&conn) {
                     self.calls = calls;
                     self.called_by = called_by;
@@ -241,16 +289,36 @@ impl AgentContextIndex {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "non_empty_index")]
-    /// Load source for.
+    /// Load source for a single function by file path and start line.
     pub fn load_source_for(&self, file_path: &str, start_line: usize) -> String {
+        self.load_source_for_with_conn(file_path, start_line, None)
+    }
+
+    fn load_source_from_db_or_conn(
+        &self,
+        file_path: &str,
+        start_line: usize,
+        conn: Option<&rusqlite::Connection>,
+    ) -> Option<String> {
+        if let Some(c) = conn {
+            return load_source_from_conn(c, file_path, start_line);
+        }
+        load_source_from_sqlite(self.db_path.as_deref()?, file_path, start_line)
+    }
+
+    /// Load source for a single function, reusing an open read-only SQLite connection if provided.
+    pub(crate) fn load_source_for_with_conn(
+        &self,
+        file_path: &str,
+        start_line: usize,
+        conn: Option<&rusqlite::Connection>,
+    ) -> String {
         let (in_memory, end_line) = self.find_in_memory(file_path, start_line);
         if let Some(src) = in_memory {
             return src;
         }
-        if let Some(ref db_path) = self.db_path {
-            if let Some(src) = load_source_from_sqlite(db_path, file_path, start_line) {
-                return src;
-            }
+        if let Some(src) = self.load_source_from_db_or_conn(file_path, start_line, conn) {
+            return src;
         }
         load_source_from_file(file_path, start_line, end_line).unwrap_or_default()
     }

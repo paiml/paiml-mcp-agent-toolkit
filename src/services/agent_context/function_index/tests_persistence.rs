@@ -304,6 +304,56 @@ fn test_incremental_build_unchanged() {
     assert_eq!(incremental.functions.len(), original.functions.len());
 }
 
+/// GH-2157: When 0 files changed, `build_incremental` on a SQLite-loaded index
+/// (whose `source` is deferred `""` and `calls`/`called_by` are empty) must
+/// short-circuit and preserve persisted `graph_metrics` (PageRank, in_degree,
+/// out_degree) rather than rebuilding an empty call graph and wiping them.
+#[test]
+fn test_incremental_build_unchanged_preserves_graph_metrics() {
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let project_path = temp_dir.path();
+
+    std::fs::create_dir_all(project_path.join("src")).unwrap();
+    std::fs::write(
+        project_path.join("src/lib.rs"),
+        "pub fn entry_a() { helper_c(); }\n\
+         pub fn entry_b() { helper_c(); }\n\
+         pub fn helper_c() { leaf_d(); }\n\
+         pub fn leaf_d() {}\n",
+    )
+    .unwrap();
+
+    let built = AgentContextIndex::build(project_path).unwrap();
+    let idx_path = project_path.join(".pmat/context.idx");
+    built.save(&idx_path).unwrap();
+
+    let loaded = AgentContextIndex::load(&idx_path).unwrap();
+    assert!(
+        loaded.graph_metrics.iter().any(|m| m.in_degree > 0 || m.out_degree > 0),
+        "precondition: loaded SQLite index must have non-zero call-graph degrees"
+    );
+
+    let updated = AgentContextIndex::build_incremental(project_path, &loaded).unwrap();
+    assert_eq!(updated.graph_metrics.len(), loaded.graph_metrics.len());
+    for (orig, after) in loaded.graph_metrics.iter().zip(updated.graph_metrics.iter()) {
+        assert_eq!(after.in_degree, orig.in_degree, "in_degree must be preserved");
+        assert_eq!(after.out_degree, orig.out_degree, "out_degree must be preserved");
+        assert!(
+            (after.pagerank - orig.pagerank).abs() < 1e-6,
+            "pagerank must be preserved: expected {}, got {}",
+            orig.pagerank,
+            after.pagerank
+        );
+    }
+
+    let owned = AgentContextIndex::build_incremental_owned(project_path, loaded.clone());
+    for (orig, after) in loaded.graph_metrics.iter().zip(owned.graph_metrics.iter()) {
+        assert_eq!(after.in_degree, orig.in_degree);
+        assert_eq!(after.out_degree, orig.out_degree);
+        assert!((after.pagerank - orig.pagerank).abs() < 1e-6);
+    }
+}
+
 #[test]
 fn test_incremental_build_with_change() {
     let temp_dir = tempfile::TempDir::new().unwrap();
