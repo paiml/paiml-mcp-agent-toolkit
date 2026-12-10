@@ -1,16 +1,21 @@
 - id: GH-2241
   github_issue: 2241
   item_type: task
-  title: 'pmat query: unwrap ratchet back under baseline (metrics_ratchet the_committed_ratchet_holds_at_head)'
-  status: planned
-  priority: medium
+  title: 'unwrap ratchet back under baseline: the shared query index tests (shared_index.rs, index_lock_tests.rs) added .unwrap() calls since the baseline was lowered in #2169, so metrics_ratchet::the_committed_ratchet_holds_at_head measured unwrap_calls_src_total 20329 against 20302; replace them with expect messages and raise no baseline'
+  status: in_progress
+  priority: high
   assigned_to: null
-  created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  created: 2026-12-10T00:00:00Z
+  updated: 2026-12-10T00:00:00Z
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - 'metrics_ratchet::the_committed_ratchet_holds_at_head passes on the fix branch, with no baseline in .pmat-ratchet.toml raised'
+  - 'the .unwrap() occurrences added in src/cli/handlers/query_handler/shared_index.rs and src/cli/handlers/query_handler/index_lock_tests.rs are gone; the query_handler module tests pass'
   phases: []
   subtasks: []
   estimated_effort: null
-  labels: []
-  notes: null
+  labels:
+  - kind:code
+  - andon-fix
+  notes: Found by the andon on master. Parent of the shared-index work is #2174. Test-only change; production code in those files has no unwrap calls.
+  release: backlog
