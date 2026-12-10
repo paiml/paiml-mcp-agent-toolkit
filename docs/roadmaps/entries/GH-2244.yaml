@@ -1,0 +1,16 @@
+- id: GH-2244
+  github_issue: 2244
+  item_type: task
+  title: 'ci: catch roadmap orphans and unwrap-ratchet regressions at PR time, not after merge'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T17:53:16.139501751+00:00
+  updated: 2026-12-10T17:53:16.139501751+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
