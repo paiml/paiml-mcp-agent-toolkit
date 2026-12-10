@@ -1,0 +1,21 @@
+- id: GH-2204
+  github_issue: 2204
+  item_type: task
+  title: 'fix(query): never block on the index writer lock'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T12:23:04.685088001+00:00
+  updated: 2026-12-10T12:23:04.685088001+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] `pmat query` returns without waiting on the index writer lock.'
+  - '[ ] A test holds the writer lock and asserts the query completes.'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - P0
+  - triaged
+  notes: null

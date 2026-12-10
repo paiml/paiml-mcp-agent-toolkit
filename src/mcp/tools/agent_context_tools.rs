@@ -356,3 +356,4 @@ include!("agent_context_tools_index_manager.rs");
 include!("agent_context_tools_query_tool.rs");
 include!("agent_context_tools_lookup_tools.rs");
 include!("agent_context_tools_tests.rs");
+include!("agent_context_tools_index_lock_tests.rs");

@@ -158,11 +158,13 @@ fn test_load_rejects_index_written_under_old_tdg_scale() {
             .unwrap_or_default()
     );
 
-    // And it must have removed the stale database so the next build regenerates
-    // it, rather than leaving a file that fails forever.
+    // A reader must not delete the stale database; only the lock holder's
+    // rebuild removes it, so the next build regenerates it.
+    assert!(db_path.exists(), "a reader must not delete the stale database");
+    AgentContextIndex::discard_for_rebuild(&index_path);
     assert!(
         !db_path.exists(),
-        "stale-scale database should have been discarded"
+        "stale-scale database should be discarded by the lock holder"
     );
 }
 
@@ -203,7 +205,12 @@ fn test_stale_scale_rejection_discards_the_whole_index() {
 
     let first = AgentContextIndex::load(&index_path);
     assert!(first.is_err(), "a stale-scale index must be rejected");
-    assert!(!db_path.exists(), "stale .db must be discarded");
+    assert!(
+        db_path.exists() && index_path.exists(),
+        "a reader must not delete the stale index"
+    );
+    AgentContextIndex::discard_for_rebuild(&index_path);
+    assert!(!db_path.exists(), "stale .db must be discarded by the lock holder");
     assert!(
         !index_path.exists(),
         "stale index directory must be discarded so the next load rebuilds; \
@@ -248,8 +255,13 @@ fn test_stale_manifest_rejection_discards_index_dir() {
     };
     assert!(err.contains("rebuild required"), "got: {err}");
     assert!(
+        index_path.exists(),
+        "a reader must not delete the stale index directory"
+    );
+    AgentContextIndex::discard_for_rebuild(&index_path);
+    assert!(
         !index_path.exists(),
-        "stale index directory must be discarded"
+        "stale index directory must be discarded by the lock holder"
     );
 }
 
@@ -913,6 +925,16 @@ fn test_load_rejects_a_manifest_older_than_its_db() {
 
     let manifest_file = index_path.join("manifest.json");
     let db_file = index_path.with_extension("db");
+    // A split pair: the manifest names a different save than the database holds.
+    // (A newer db of the SAME save is benign and is served; see build_persistence.)
+    let raw = std::fs::read_to_string(&manifest_file).expect("manifest text");
+    let mut value: serde_json::Value = serde_json::from_str(&raw).expect("manifest json");
+    value["built_at"] = serde_json::json!("2000-01-01T00:00:00+00:00");
+    std::fs::write(
+        &manifest_file,
+        serde_json::to_string_pretty(&value).expect("manifest json"),
+    )
+    .expect("rewrite manifest");
     let newer = std::fs::metadata(&manifest_file)
         .expect("manifest metadata")
         .modified()
@@ -946,8 +968,8 @@ fn test_load_rejects_a_manifest_older_than_its_db() {
 }
 
 #[test]
-fn test_load_read_only_never_deletes_a_db_missing_required_tables() {
-    // A linked worktree reads its checkout's `.pmat` through `load_read_only`,
+fn test_load_overlay_never_deletes_a_db_missing_required_tables() {
+    // A linked worktree reads its checkout's `.pmat` through `load_overlay`,
     // which must never remove files. A db that cleanly reports a missing
     // required table is the one case that used to be deleted on the read path.
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
