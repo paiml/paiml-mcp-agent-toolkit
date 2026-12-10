@@ -1,0 +1,164 @@
+use super::*;
+
+/// A unified diff that adds `count` lines to `file` in one hunk.
+fn added_diff(file: &str, count: usize) -> String {
+    let mut out = format!(
+        "diff --git a/{file} b/{file}\n--- /dev/null\n+++ b/{file}\n@@ -0,0 +1,{count} @@\n"
+    );
+    for i in 0..count {
+        out.push_str(&format!("+line {i}\n"));
+    }
+    out
+}
+
+#[test]
+fn review_exits_2_on_unparseable_diff() {
+    assert_eq!(
+        evaluate(Ok("this is not a diff\n".into()), None)
+            .verdict
+            .exit_code(),
+        2
+    );
+    assert_eq!(evaluate(Ok(String::new()), None).verdict.exit_code(), 2);
+    assert_eq!(
+        evaluate(Err("unknown commit: abc".into()), None)
+            .verdict
+            .exit_code(),
+        2
+    );
+    assert!(parse_added_lines("@@ bogus @@\n").is_err());
+    assert!(parse_added_lines("@@ -0,0 +1,1 @@\n+a\n+b\n").is_err());
+}
+
+#[test]
+fn review_size_cap_200_passes_201_blocks() {
+    let at_cap = evaluate(Ok(added_diff("src/lib.rs", 200)), None);
+    assert_eq!(at_cap.verdict.exit_code(), 0);
+    assert_eq!(at_cap.added_source_lines, 200);
+
+    let over = evaluate(Ok(added_diff("src/lib.rs", 201)), None);
+    assert_eq!(over.verdict.exit_code(), 1);
+    assert_eq!(over.added_source_lines, 201);
+    assert!(over
+        .findings
+        .iter()
+        .any(|f| f.class == "size-cap" && f.blocking));
+}
+
+#[test]
+fn review_added_test_lines_do_not_count() {
+    for file in ["tests/big.rs", "src/parser_tests.rs", "src/tests.rs"] {
+        let report = evaluate(Ok(added_diff(file, 300)), None);
+        assert_eq!(report.verdict.exit_code(), 0, "{file}");
+        assert_eq!(report.added_source_lines, 0, "{file}");
+    }
+}
+
+#[test]
+fn review_lockfile_and_data_table_lines_do_not_count() {
+    let mut diff = String::new();
+    for file in ["Cargo.lock", "data/rows.csv", "docs/guide.md"] {
+        diff.push_str(&added_diff(file, 300));
+    }
+    let report = evaluate(Ok(diff), None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert_eq!(report.added_source_lines, 0);
+}
+
+#[test]
+fn review_deletions_do_not_count() {
+    let mut diff = String::from(
+        "diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1,300 +0,0 @@\n",
+    );
+    for i in 0..300 {
+        diff.push_str(&format!("-old {i}\n"));
+    }
+    let report = evaluate(Ok(diff), None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert_eq!(report.added_source_lines, 0);
+}
+
+#[test]
+fn review_exempt_paths_table() {
+    let cases = [
+        ("src/cli/handlers/review_handler/mod.rs", false),
+        ("src/lib.rs", false),
+        ("src/contest.rs", false),
+        ("src/latest.rs", false),
+        ("Cargo.toml", false),
+        ("tests/integration.rs", true),
+        ("src/foo/tests/bar.rs", true),
+        ("benches/speed.rs", true),
+        ("fixtures/sample.rs", true),
+        ("src/parser_tests.rs", true),
+        ("src/parser_test.rs", true),
+        ("src/test_parser.rs", true),
+        ("src/review/tests.rs", true),
+        ("Cargo.lock", true),
+        ("web/package-lock.json", true),
+        ("docs/table.tsv", true),
+        ("data/rows.csv", true),
+        ("config/app.json", true),
+        ("config/app.yaml", true),
+        ("config/app.yml", true),
+        ("docs/guide.md", true),
+    ];
+    for (path, exempt) in cases {
+        assert_eq!(is_exempt_path(path), exempt, "{path}");
+    }
+}
+
+#[test]
+fn review_md_and_json_carry_verdict_and_count() {
+    let report = evaluate(Ok(added_diff("src/lib.rs", 201)), Some(42));
+    let md = render_md(&report);
+    assert!(md.contains("verdict: blocked (exit 1)"), "{md}");
+    assert!(md.contains("added non-test source lines: 201"), "{md}");
+    assert!(md.contains("pr: #42"), "{md}");
+
+    let json = render_json(&report);
+    assert!(json.contains("\"verdict\":\"blocked\""), "{json}");
+    assert!(json.contains("\"exit_code\":1"), "{json}");
+    assert!(json.contains("\"added_source_lines\":201"), "{json}");
+}
+
+#[test]
+fn review_parses_added_lines_with_new_side_numbers() {
+    // Context line 5, then an added line 6 whose text starts with "++".
+    let diff = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -5,1 +5,2 @@\n a\n+++x\n";
+    let added = parse_added_lines(diff).unwrap_or_default();
+    assert_eq!(
+        added,
+        vec![AddedLine {
+            file: "src/a.rs".to_string(),
+            line: 6,
+            text: "++x".to_string(),
+        }]
+    );
+}
+
+#[test]
+fn review_quoted_non_ascii_new_path_is_unquoted() {
+    // git quotes paths with non-ASCII bytes (core.quotePath is true by default).
+    // "tests/naïve.rs" is quoted as "b/tests/na\303\257ve.rs" with the quotes kept.
+    let body: String = (0..300).map(|i| format!("+line {i}\n")).collect();
+    let diff = format!(
+        "diff --git \"a/tests/na\\303\\257ve.rs\" \"b/tests/na\\303\\257ve.rs\"\n--- \"a/tests/na\\303\\257ve.rs\"\n+++ \"b/tests/na\\303\\257ve.rs\"\n@@ -0,0 +1,300 @@\n{body}"
+    );
+    let added = parse_added_lines(&diff).unwrap_or_default();
+    assert_eq!(added.len(), 300);
+    assert!(added.iter().all(|l| l.file == "tests/na\u{ef}ve.rs"));
+    assert_eq!(evaluate(Ok(diff), None).added_source_lines, 0);
+}
+
+#[test]
+fn review_quoted_docs_path_keeps_data_table_exemption() {
+    // "docs/café.md" is quoted by git; its extension must still read as md.
+    let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();
+    let diff = format!(
+        "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"\n--- \"a/docs/caf\\303\\251.md\"\n+++ \"b/docs/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
+    );
+    let report = evaluate(Ok(diff), None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert_eq!(report.added_source_lines, 0);
+}

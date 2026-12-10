@@ -383,6 +383,23 @@ impl SimpleUnifiedServer {
             .name("paiml-mcp-agent-toolkit")
             .version(env!("CARGO_PKG_VERSION"))
             .capabilities(ServerCapabilities::tools_only())
+            // === Agent Context Tools (4) — Agent-First Discovery (GH-2157, KAIZEN-0165) ===
+            .tool(
+                "pmat_query_code",
+                PmatQueryCodeHandler::new(index_manager.clone()),
+            )
+            .tool(
+                "pmat_get_function",
+                PmatGetFunctionHandler::new(index_manager.clone()),
+            )
+            .tool(
+                "pmat_find_similar",
+                PmatFindSimilarHandler::new(index_manager.clone()),
+            )
+            .tool(
+                "pmat_index_stats",
+                PmatIndexStatsHandler::new(index_manager.clone()),
+            )
             // === Core Analysis Tools (6) ===
             .tool("analyze_complexity", AnalyzeComplexityTool)
             .tool("analyze_satd", AnalyzeSatdTool)
@@ -434,24 +451,7 @@ impl SimpleUnifiedServer {
             // === Git and Context Tools (3) ===
             .tool("git_operation", GitTool)
             .tool("generate_context", GenerateContextTool)
-            .tool("scaffold_project", ScaffoldProjectTool)
-            // === Agent Context Tools (4) — KAIZEN-0165 ===
-            .tool(
-                "pmat_query_code",
-                PmatQueryCodeHandler::new(index_manager.clone()),
-            )
-            .tool(
-                "pmat_get_function",
-                PmatGetFunctionHandler::new(index_manager.clone()),
-            )
-            .tool(
-                "pmat_find_similar",
-                PmatFindSimilarHandler::new(index_manager.clone()),
-            )
-            .tool(
-                "pmat_index_stats",
-                PmatIndexStatsHandler::new(index_manager.clone()),
-            );
+            .tool("scaffold_project", ScaffoldProjectTool);
         let builder = match auth {
             Some(provider) => builder.auth_provider(ArcAuthProvider(provider)),
             None => builder,

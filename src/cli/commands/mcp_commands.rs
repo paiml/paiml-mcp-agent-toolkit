@@ -1,4 +1,18 @@
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
+
+/// Supported MCP client harnesses for `pmat mcp config --client <profile>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum McpClientProfile {
+    /// Claude Code (`.mcp.json` / user MCP config)
+    #[value(name = "claude-code")]
+    ClaudeCode,
+    /// Antigravity (`~/.gemini/antigravity/mcp_config.json`)
+    Antigravity,
+    /// Cursor (`.cursor/mcp.json`)
+    Cursor,
+    /// Generic MCP stdio client config snippet
+    Generic,
+}
 
 /// Commands for MCP manifest management and client onboarding
 #[derive(Debug, Clone, Subcommand, PartialEq)]
@@ -8,6 +22,13 @@ pub enum McpCommands {
         /// Write the manifest to mcp.json
         #[arg(long)]
         write: bool,
+    },
+
+    /// Print ready-to-paste MCP client configuration JSON for an agentic coding harness
+    Config {
+        /// Target MCP client profile (default: claude-code, the client `pmat mcp connect` documents first)
+        #[arg(long, value_enum, default_value = "claude-code")]
+        client: McpClientProfile,
     },
 
     /// Print how to connect pmat to an MCP client — every transport, in one place

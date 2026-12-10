@@ -1,0 +1,23 @@
+- id: GH-2176
+  github_issue: 2176
+  item_type: task
+  title: 'feat(review): pmat review verb skeleton, exit codes and size cap (slice of #2174)'
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: 2026-12-09T17:04:56+00:00
+  updated: 2026-12-09T17:07:08.142956661+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] `cargo test review_handler` passes.'
+  - '[ ] Empty or unparseable diff exits 2: test `review_exits_2_on_unparseable_diff`.'
+  - '[ ] A diff with 201 added non-test source lines exits 1; 200 exits 0; added test lines do not count.'
+  - '[ ] The check ships with the one-line change that turns its test red.'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - P0
+  - triaged
+  notes: null
