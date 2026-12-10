@@ -510,7 +510,7 @@ same change; do not edit counts by hand.
 
 ## Residual — what this walk could not reach
 
-35 `mod` declaration(s) name a file this walk could not find, so every count above is a FLOOR. Each is a subtree that may hide more:
+36 `mod` declaration(s) name a file this walk could not find, so every count above is a FLOOR. Each is a subtree that may hide more:
 
 - unresolved: examples/issue_053_batch2_context_churn.rs: mod models;
 - unresolved: examples/issue_053_batch2_context_churn.rs: mod services;
@@ -525,6 +525,7 @@ same change; do not edit counts by hand.
 - unresolved: tests/modules/deep_context_cli_integration.rs: mod database;
 - unresolved: tests/modules/deep_context_cli_integration.rs: mod api;
 - unresolved: tests/modules/determinism_tests.rs: mod utils;
+- unresolved: src/cli/handlers/review_claims.rs: mod x;
 - unresolved: src/services/big_o_analyzer_issue54_test.rs: mod analyzer;
 - unresolved: src/services/big_o_analyzer_issue54_test.rs: mod processor;
 - unresolved: src/services/local_semantic_tests.rs: mod utils;
