@@ -112,7 +112,10 @@ fn review_exempt_paths_table() {
 fn review_md_and_json_carry_verdict_and_count() {
     let report = evaluate(Ok(added_diff("src/lib.rs", 201)), Some(42));
     let md = render_md(&report);
-    assert!(md.contains("verdict: blocked (exit 1)"), "{md}");
+    assert!(
+        md.contains("verdict: blocked (1 of 1 checks ran: size-cap)"),
+        "{md}"
+    );
     assert!(md.contains("added non-test source lines: 201"), "{md}");
     assert!(md.contains("pr: #42"), "{md}");
 
@@ -120,6 +123,92 @@ fn review_md_and_json_carry_verdict_and_count() {
     assert!(json.contains("\"verdict\":\"blocked\""), "{json}");
     assert!(json.contains("\"exit_code\":1"), "{json}");
     assert!(json.contains("\"added_source_lines\":201"), "{json}");
+}
+
+#[test]
+fn review_report_names_checks_and_head() {
+    let report = evaluate(Ok(added_diff("src/lib.rs", 1)), None);
+    let md = render_md(&report);
+    assert!(
+        md.contains("verdict: pass (1 of 1 checks ran: size-cap)"),
+        "{md}"
+    );
+
+    let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
+    assert_eq!(json["schema_version"], 1, "{json}");
+    assert_eq!(
+        json["checks_run"],
+        serde_json::json!(["size-cap"]),
+        "{json}"
+    );
+    assert_eq!(json["checks_skipped"], serde_json::json!([]), "{json}");
+    assert!(json.get("base").is_some(), "{json}");
+    assert!(json.get("head").is_some(), "{json}");
+    assert!(json.get("merge_base").is_some(), "{json}");
+    assert!(json.get("elapsed_ms").is_some(), "{json}");
+}
+
+/// Run git in `dir`; true when it exits 0.
+fn git_ok(dir: &std::path::Path, args: &[&str]) -> bool {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Stdout of git in `dir`, trimmed, when it succeeds.
+fn git_line(dir: &std::path::Path, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[test]
+fn review_receipt_head_is_resolved_commit() {
+    let dir = std::env::temp_dir().join(format!("pmat-review-receipt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+    let identity = [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+    ];
+    let commit = |msg: &str| {
+        let mut args = identity.to_vec();
+        args.extend(["commit", "-q", "--allow-empty", "-m", msg]);
+        git_ok(&dir, &args)
+    };
+    assert!(git_ok(&dir, &["init", "-q"]));
+    assert!(commit("base"));
+    assert!(std::fs::write(dir.join("a.rs"), "fn a() {}\n").is_ok());
+    assert!(git_ok(&dir, &["add", "a.rs"]));
+    assert!(commit("head"));
+
+    let head_sha = git_line(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
+    let base_sha = git_line(&dir, &["rev-parse", "HEAD~1^{commit}"]).unwrap_or_default();
+    let report = review_in(&dir, "HEAD~1", "HEAD", None, 600);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(report.verdict, Verdict::Pass, "{report:?}");
+    assert_eq!(report.receipt.head.as_deref(), Some(head_sha.as_str()));
+    assert_eq!(report.receipt.base.as_deref(), Some(base_sha.as_str()));
+    assert_eq!(
+        report.receipt.merge_base.as_deref(),
+        Some(base_sha.as_str())
+    );
+    let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
+    assert_eq!(json["head"], head_sha.as_str(), "{json}");
 }
 
 #[test]
