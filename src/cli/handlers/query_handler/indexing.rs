@@ -116,7 +116,13 @@ pub(super) fn load_query_index(
         {
             return Ok(cached);
         }
-        // No fresh cache — load local only for speed, merge lazily
+        // No fresh cache — read the shared base if there is no local index, else
+        // load local only for speed, merge lazily
+        if let Some(shared) =
+            super::shared_index::shared_fallback(project_path, &index_path, rebuild_index, quiet)
+        {
+            return Ok(shared);
+        }
         return load_or_build_index(project_path, &index_path, false, quiet, max_files);
     }
 

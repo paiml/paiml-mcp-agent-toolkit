@@ -56,14 +56,20 @@ fn check_manifest_integrity(index_path: &Path) -> Result<(), String> {
     if !manifest_file.exists() {
         return Ok(());
     }
-    let raw = fs::read_to_string(&manifest_file)
-        .map_err(|e| format!("manifest.json at {} is unreadable: {e}", index_path.display()))?;
-    serde_json::from_str::<IndexManifest>(&raw).map(|_| ()).map_err(|e| {
+    let raw = fs::read_to_string(&manifest_file).map_err(|e| {
         format!(
-            "manifest.json at {} is torn or corrupt ({e})",
+            "manifest.json at {} is unreadable: {e}",
             index_path.display()
         )
-    })
+    })?;
+    serde_json::from_str::<IndexManifest>(&raw)
+        .map(|_| ())
+        .map_err(|e| {
+            format!(
+                "manifest.json at {} is torn or corrupt ({e})",
+                index_path.display()
+            )
+        })
 }
 
 /// Refuse a pair whose `context.db` was written AFTER its `manifest.json`.
@@ -214,6 +220,36 @@ impl AgentContextIndex {
         }
 
         Self::load_from_blob(index_path)
+    }
+
+    /// Load an index that this process does not own (a shared base), without
+    /// deleting or writing anything. Unlike [`Self::load`], every failed check
+    /// leaves the files in place, and `project_root` is rewritten in memory
+    /// only (the file on disk keeps the publisher's root).
+    pub fn load_read_only(index_path: &Path, project_root: &str) -> Result<Self, String> {
+        Self::check_read_only_files(index_path)?;
+        let mut index = Self::load_read_only_db(&index_path.with_extension("db"))?;
+        index.manifest.project_root = project_root.to_string();
+        Ok(index)
+    }
+
+    /// Open `db_candidate` read-only, require its schema, and load the index from it.
+    fn load_read_only_db(db_candidate: &Path) -> Result<Self, String> {
+        let conn = super::sqlite_backend::open_db_readonly(db_candidate)?;
+        if !super::sqlite_backend::check_schema_valid(&conn)? {
+            return Err(format!(
+                "{} lacks the required tables",
+                db_candidate.display()
+            ));
+        }
+        Self::load_from_sqlite_conn(&conn, db_candidate)
+    }
+
+    /// The manifest and scale checks a read-only load runs before it opens the database.
+    fn check_read_only_files(index_path: &Path) -> Result<(), String> {
+        check_manifest_integrity(index_path)?;
+        check_manifest_not_older_than_db(index_path)?;
+        super::scale_guard::verify_index_scale(index_path)
     }
 
     /// Reject, and delete, an index no backend may answer from: a torn
