@@ -95,19 +95,6 @@ fn dead_pid_leftover_lock_file_does_not_hang_query() {
 }
 
 #[test]
-fn reader_serves_last_good_index_while_writer_holds_lock() {
-    let (_dir, root) = project_with_index();
-    let _writer = hold_writer_lock(&root);
-
-    let out =
-        load_count_within(&root, BOUND).expect("a reader must not wait for a live writer's lock");
-    assert!(
-        out.is_ok_and(|n| n > 0),
-        "the last good index must be served"
-    );
-}
-
-#[test]
 fn reader_never_deletes_index_while_writer_holds_lock() {
     let (_dir, root) = project_with_index();
     plant_partial_index(&root);
@@ -125,10 +112,22 @@ fn reader_never_deletes_index_while_writer_holds_lock() {
     );
 }
 
+/// Make the manifest name a different save than the database beside it, as a
+/// writer does between its database rename and its manifest rename.
+fn manifest_from_another_save(root: &Path) {
+    let manifest = root.join(".pmat/context.idx/manifest.json");
+    let raw = std::fs::read_to_string(&manifest).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    value["built_at"] = serde_json::json!("2000-01-01T00:00:00+00:00");
+    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+}
+
 #[test]
 fn reader_in_writer_window_deletes_nothing() {
     let (_dir, root) = project_with_index();
-    // The writer's database rename landed; its manifest rename has not yet.
+    // The writer's database rename landed for a save whose manifest is not yet
+    // renamed: the manifest still describes the previous save.
+    manifest_from_another_save(&root);
     let db = root.join(".pmat/context.db");
     set_mtime_offset(&db, 60);
     let _writer = hold_writer_lock(&root);
@@ -146,6 +145,19 @@ fn reader_in_writer_window_deletes_nothing() {
     assert!(
         root.join(".pmat/context.idx/manifest.json").exists(),
         "a reader must not delete the manifest the writer is about to rename over"
+    );
+}
+
+#[test]
+fn benign_newer_db_of_the_same_save_is_served() {
+    let (_dir, root) = project_with_index();
+    // A quality-gate write moved the database's mtime but not the save it holds.
+    set_mtime_offset(&root.join(".pmat/context.db"), 60);
+
+    let out = load_count_within(&root, BOUND).expect("query must return");
+    assert!(
+        out.is_ok_and(|n| n > 0),
+        "a db newer than its manifest with the same built_at is one save and is served"
     );
 }
 

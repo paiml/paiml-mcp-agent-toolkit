@@ -887,6 +887,16 @@ fn test_load_rejects_a_manifest_older_than_its_db() {
 
     let manifest_file = index_path.join("manifest.json");
     let db_file = index_path.with_extension("db");
+    // A split pair: the manifest names a different save than the database holds.
+    // (A newer db of the SAME save is benign and is served; see build_persistence.)
+    let raw = std::fs::read_to_string(&manifest_file).expect("manifest text");
+    let mut value: serde_json::Value = serde_json::from_str(&raw).expect("manifest json");
+    value["built_at"] = serde_json::json!("2000-01-01T00:00:00+00:00");
+    std::fs::write(
+        &manifest_file,
+        serde_json::to_string_pretty(&value).expect("manifest json"),
+    )
+    .expect("rewrite manifest");
     let newer = std::fs::metadata(&manifest_file)
         .expect("manifest metadata")
         .modified()

@@ -1,34 +1,54 @@
 // IndexManager implementation
 // Split from agent_context_tools.rs for maintainability
 
-/// Build or incrementally load an `AgentContextIndex` for a given project root.
-///
-/// When `persist_new` is `false`, an unindexed caller-supplied subdirectory is
-/// built in-memory without writing `.pmat/` sidecars onto disk. When
-/// `merge_siblings` is `false`, sibling repos outside `project_path` are never
-/// merged (preserving workspace confinement).
 /// Message for a rebuild that a live writer in another process holds the lock for.
-const INDEX_BUSY_MSG: &str =
-    "index is being rebuilt by another pmat process; retry shortly";
+const INDEX_BUSY_MSG: &str = "index is being rebuilt by another pmat process; retry shortly";
 
 /// Rebuild and save the index under the writer lock, without waiting.
 ///
-/// `Ok(None)` means a live writer holds the lock: the caller must neither delete
-/// nor rewrite anything and must not block. Only the lock holder removes the old
-/// artifacts (`discard_for_rebuild`), the same rule the CLI loader keeps.
+/// The old index stays live while the new one is built, and the swap is a
+/// rename (`save_via_staging`), so a reader never sees "no index" mid-rebuild.
+/// `Ok(None)` means the lock is busy: a live writer holds it, or the lock file
+/// cannot be opened. Either way the caller must neither delete nor rewrite
+/// anything and must not block.
 fn rebuild_under_writer_lock(
     project_path: &std::path::Path,
     index_path: &std::path::Path,
 ) -> Result<Option<AgentContextIndex>, String> {
     let writer = crate::cli::handlers::query_handler::index_lock::try_writer_lock(index_path)
-        .map_err(|e| format!("cannot lock the index {}: {e}", index_path.display()))?;
+        .unwrap_or(None);
     let Some(_writer) = writer else {
         return Ok(None);
     };
-    AgentContextIndex::discard_for_rebuild(index_path);
-    build_and_save_index(project_path, index_path).map(Some)
+    let index = AgentContextIndex::build(project_path)?;
+    crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)
+        .map_err(|e| format!("Failed to create .pmat directory: {}", e))?;
+    index.save_via_staging(index_path)?;
+    Ok(Some(index))
 }
 
+/// Test fixture: build and save an index with no writer lock. Production code
+/// never calls this; every production write goes through `rebuild_under_writer_lock`
+/// or `save_via_staging` under the lock.
+#[cfg(test)]
+fn build_and_save_index(
+    project_path: &std::path::Path,
+    index_path: &std::path::Path,
+) -> Result<AgentContextIndex, String> {
+    let idx = AgentContextIndex::build(project_path)?;
+    crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)
+        .map_err(|e| format!("Failed to create .pmat directory: {}", e))?;
+    idx.save(index_path)?;
+    Ok(idx)
+}
+
+/// Build or incrementally load an `AgentContextIndex` for a given project root.
+///
+/// When `persist_new` is `false`, an unindexed caller-supplied subdirectory is
+/// built in-memory without writing `.pmat/` sidecars onto disk. When
+/// `merge_siblings` is `false`, sibling repos outside `project_path` are never
+/// merged (preserving workspace confinement). Every write goes through the
+/// writer lock; a busy lock serves `last_good` or returns `INDEX_BUSY_MSG`.
 fn load_or_build_index_scoped(
     project_path: &std::path::Path,
     persist_new: bool,
@@ -45,7 +65,10 @@ fn load_or_build_index_scoped(
             },
         }
     } else if persist_new {
-        build_and_save_index(project_path, &index_path)?
+        match rebuild_under_writer_lock(project_path, &index_path)? {
+            Some(built) => built,
+            None => return last_good.ok_or_else(|| INDEX_BUSY_MSG.to_string()),
+        }
     } else {
         AgentContextIndex::build(project_path)?
     };
@@ -72,24 +95,18 @@ fn incremental_update_loaded(
             // Backfill deferred (empty) source for reused entries before save()
             // rewrites the DB, or every reused row would persist with source=''.
             updated.load_all_source();
-            let _ = updated.save(index_path);
+            // This is the reader path: persist only under the writer lock. A busy
+            // lock (or one that cannot be opened) skips the save and serves the
+            // in-memory update, which is what the caller asked for anyway.
+            if let Ok(Some(_writer)) =
+                crate::cli::handlers::query_handler::index_lock::try_writer_lock(index_path)
+            {
+                let _ = updated.save_via_staging(index_path);
+            }
             Ok(updated)
         }
         Err(_) => Ok(existing),
     }
-}
-
-fn build_and_save_index(
-    project_path: &std::path::Path,
-    index_path: &std::path::Path,
-) -> Result<AgentContextIndex, String> {
-    let idx = AgentContextIndex::build(project_path)?;
-    // #1070: `.pmat/` gets its ignore rule as it is created, so building
-    // an index does not leave `?? .pmat/` in the indexed repo.
-    crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)
-        .map_err(|e| format!("Failed to create .pmat directory: {}", e))?;
-    idx.save(index_path)?;
-    Ok(idx)
 }
 
 fn canonical_root(path: &std::path::Path) -> PathBuf {

@@ -86,16 +86,26 @@ fn lock_for_rebuild(index_path: &Path) -> anyhow::Result<Option<std::fs::File>> 
 }
 
 /// Rebuild and save while holding the writer lock (stale base or partial index).
-/// Only this lock holder removes the old artifacts: a busy lock returns before
-/// anything is deleted, so a reader can never destroy a live writer's index.
+/// The old index stays live through the whole build; the new one is swapped in
+/// by renames after it is written, so a reader never sees "no index" mid-rebuild.
+/// A busy lock returns before anything is written or deleted.
 fn build_and_save_index_locked(
     project_path: &PathBuf,
     index_path: &PathBuf,
     max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
     let _lock = lock_for_rebuild(index_path)?;
-    AgentContextIndex::discard_for_rebuild(index_path);
-    build_and_save_index(project_path, index_path, max_files)
+    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
+        .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
+    let _ = crate::utils::pmat_cache_dir::ensure_parent_dir(index_path);
+    match index.save_via_staging(index_path) {
+        Ok(()) => eprintln!("Index saved to {:?}", index_path),
+        Err(e) => eprintln!(
+            "Warning: Failed to save index ({}), using in-memory index",
+            e
+        ),
+    }
+    Ok(index)
 }
 
 /// Load the function index with workspace support.
