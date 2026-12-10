@@ -148,21 +148,19 @@ fn review_report_names_checks_and_head() {
     assert!(json.get("elapsed_ms").is_some(), "{json}");
 }
 
-/// Run git in `dir`; true when it exits 0.
-fn git_ok(dir: &std::path::Path, args: &[&str]) -> bool {
-    std::process::Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
-/// Stdout of git in `dir`, trimmed, when it succeeds.
-fn git_line(dir: &std::path::Path, args: &[&str]) -> Option<String> {
+/// Trimmed stdout of git in `dir` when it succeeds, with a fixed test identity.
+fn git_in(dir: &std::path::Path, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(dir)
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .output()
         .ok()?;
@@ -176,27 +174,15 @@ fn review_receipt_head_is_resolved_commit() {
     let dir = std::env::temp_dir().join(format!("pmat-review-receipt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(std::fs::create_dir_all(&dir).is_ok());
-    let identity = [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-    ];
-    let commit = |msg: &str| {
-        let mut args = identity.to_vec();
-        args.extend(["commit", "-q", "--allow-empty", "-m", msg]);
-        git_ok(&dir, &args)
-    };
-    assert!(git_ok(&dir, &["init", "-q"]));
+    let commit = |msg: &str| git_in(&dir, &["commit", "-q", "--allow-empty", "-m", msg]).is_some();
+    assert!(git_in(&dir, &["init", "-q"]).is_some());
     assert!(commit("base"));
     assert!(std::fs::write(dir.join("a.rs"), "fn a() {}\n").is_ok());
-    assert!(git_ok(&dir, &["add", "a.rs"]));
+    assert!(git_in(&dir, &["add", "a.rs"]).is_some());
     assert!(commit("head"));
 
-    let head_sha = git_line(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
-    let base_sha = git_line(&dir, &["rev-parse", "HEAD~1^{commit}"]).unwrap_or_default();
+    let head_sha = git_in(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
+    let base_sha = git_in(&dir, &["rev-parse", "HEAD~1^{commit}"]).unwrap_or_default();
     let report = review_in(&dir, "HEAD~1", "HEAD", None, 600);
     let _ = std::fs::remove_dir_all(&dir);
 

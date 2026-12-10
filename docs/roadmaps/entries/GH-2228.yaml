@@ -1,0 +1,16 @@
+- id: GH-2228
+  github_issue: 2228
+  item_type: task
+  title: 'query: `PMAT_QUERY_NO_REBUILD=1` is ignored when the index cannot be loaded'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-10T17:40:51.742473657+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
