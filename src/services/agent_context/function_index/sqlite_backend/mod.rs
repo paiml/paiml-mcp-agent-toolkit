@@ -258,6 +258,7 @@ mod tests {
             file_checksums: HashMap::new(),
             last_incremental_changes: 0,
             run_counter: 0,
+            built_at_commit: None,
         };
         insert_metadata(&conn, &manifest).unwrap();
 
@@ -330,6 +331,7 @@ mod tests {
             file_checksums: HashMap::new(),
             last_incremental_changes: 0,
             run_counter: 0,
+            built_at_commit: None,
         };
 
         save_to_sqlite(
@@ -456,6 +458,7 @@ mod tests {
             file_checksums: HashMap::new(),
             last_incremental_changes: 0,
             run_counter: 0,
+            built_at_commit: None,
         };
         save_to_sqlite(
             &db_path,
@@ -535,6 +538,7 @@ mod tests {
             file_checksums: HashMap::new(),
             last_incremental_changes: 0,
             run_counter: 0,
+            built_at_commit: None,
         };
         save_to_sqlite(
             &db_path,

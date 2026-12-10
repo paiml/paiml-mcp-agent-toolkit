@@ -351,6 +351,7 @@ impl AgentContextIndex {
             file_checksums,
             last_incremental_changes: 0, // Full build, not incremental
             run_counter: 0,
+            built_at_commit: git_head_commit(&project_root),
         };
 
         // Pre-compute lowercase corpus (avoids per-query lowercasing of 42K+ docs)

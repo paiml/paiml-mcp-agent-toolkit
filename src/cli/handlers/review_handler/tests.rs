@@ -152,6 +152,71 @@ fn review_quoted_non_ascii_new_path_is_unquoted() {
 }
 
 #[test]
+fn review_worklist_maps_added_lines_to_function() {
+    let added: Vec<AddedLine> = [12, 13, 50]
+        .iter()
+        .map(|&line| AddedLine {
+            file: "src/a.rs".to_string(),
+            line,
+            text: "x".to_string(),
+        })
+        .collect();
+    let spans = vec![FnSpan {
+        file: "src/a.rs".to_string(),
+        function: "foo".to_string(),
+        start_line: 10,
+        end_line: 20,
+        is_test: false,
+    }];
+    let (changed, unattributed) = map_added_lines(&added, &spans);
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].function, "foo");
+    assert_eq!(changed[0].added_lines, 2);
+    assert_eq!(unattributed, vec![("src/a.rs".to_string(), 1)]);
+}
+
+#[test]
+fn review_worklist_attributes_nested_line_to_innermost_function() {
+    let added = vec![AddedLine {
+        file: "src/a.rs".to_string(),
+        line: 13,
+        text: "x".to_string(),
+    }];
+    let span = |function: &str, start_line, end_line| FnSpan {
+        file: "src/a.rs".to_string(),
+        function: function.to_string(),
+        start_line,
+        end_line,
+        is_test: false,
+    };
+    let spans = vec![span("outer", 10, 30), span("inner", 12, 14)];
+    let (changed, _) = map_added_lines(&added, &spans);
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].function, "inner");
+}
+
+#[test]
+fn review_worklist_index_at_head_is_fresh() {
+    assert_eq!(freshness(Some("abc123"), "abc123"), Freshness::Fresh);
+}
+
+#[test]
+fn review_worklist_index_not_at_head_is_stale() {
+    assert_eq!(
+        freshness(Some("abc123"), "def456"),
+        Freshness::Stale {
+            built_at: "abc123".to_string(),
+            head: "def456".to_string(),
+        }
+    );
+}
+
+#[test]
+fn review_worklist_index_without_commit_is_age_unknown() {
+    assert_eq!(freshness(None, "def456"), Freshness::AgeUnknown);
+}
+
+#[test]
 fn review_quoted_docs_path_keeps_data_table_exemption() {
     // "docs/café.md" is quoted by git; its extension must still read as md.
     let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();

@@ -363,5 +363,7 @@ pub(crate) fn load_metadata(conn: &Connection) -> Result<IndexManifest, String> 
         file_checksums,
         last_incremental_changes: 0,
         run_counter,
+        // Absent on indexes built before this key existed: reads as unknown.
+        built_at_commit: rows.get("built_at_commit").cloned(),
     })
 }

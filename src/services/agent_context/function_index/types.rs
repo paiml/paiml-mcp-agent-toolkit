@@ -229,6 +229,68 @@ pub struct IndexManifest {
     /// manifests deserialise to 0, which is a valid slice, not a sentinel.
     #[serde(default)]
     pub run_counter: u64,
+    /// Git commit (`git rev-parse HEAD`) the index was built at. `None` when
+    /// the project is not a git checkout or the manifest predates this field:
+    /// the reader must report that age as unknown, never as fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_at_commit: Option<String>,
+}
+
+/// `git rev-parse HEAD` in `project_root`, or `None` outside a git checkout
+/// (or when git cannot run). Read at build time for `built_at_commit`.
+#[must_use]
+pub(crate) fn git_head_commit(project_root: &std::path::Path) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(project_root)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let sha = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!sha.is_empty()).then_some(sha)
+}
+
+#[cfg(test)]
+mod built_at_commit_tests {
+    use super::IndexManifest;
+
+    const PRE_FIELD_MANIFEST: &str = r#"{
+        "version": "1.4.0",
+        "built_at": "2026-12-01T00:00:00Z",
+        "project_root": "/tmp/p",
+        "function_count": 0,
+        "file_count": 0,
+        "languages": [],
+        "avg_tdg_score": 0.0
+    }"#;
+
+    #[test]
+    fn manifest_without_built_at_commit_loads_as_none() {
+        let m: IndexManifest =
+            serde_json::from_str(PRE_FIELD_MANIFEST).expect("old manifest loads");
+        assert_eq!(
+            m.built_at_commit, None,
+            "an old manifest must read as age unknown"
+        );
+    }
+
+    #[test]
+    fn built_at_commit_round_trips_and_is_omitted_when_none() {
+        let mut m: IndexManifest =
+            serde_json::from_str(PRE_FIELD_MANIFEST).expect("old manifest loads");
+        let without = serde_json::to_string(&m).expect("serialize");
+        assert!(
+            !without.contains("built_at_commit"),
+            "None must not be written"
+        );
+        m.built_at_commit = Some("abc123".to_string());
+        let with = serde_json::to_string(&m).expect("serialize");
+        let back: IndexManifest = serde_json::from_str(&with).expect("round trip");
+        assert_eq!(back.built_at_commit.as_deref(), Some("abc123"));
+    }
 }
 
 /// Serialized payload for the index (v1.4.0 with cached indices)
