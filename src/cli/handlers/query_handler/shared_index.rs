@@ -42,6 +42,26 @@ pub(super) fn load_shared_base(project: &Path, base_dir: &Path) -> Option<AgentC
     AgentContextIndex::load_read_only(&base_dir.join("context.idx"), &root).ok()
 }
 
+/// The shared base to read in place when there is no local index and no `--rebuild`.
+/// Nothing is written locally and the base is never touched. `None` means the caller
+/// builds or loads its own index as before.
+pub(super) fn shared_fallback(
+    project: &Path,
+    index_path: &Path,
+    rebuild_index: bool,
+    quiet: bool,
+) -> Option<AgentContextIndex> {
+    if rebuild_index || index_path.exists() || index_path.with_extension("db").exists() {
+        return None;
+    }
+    let base = shared_base_dir(project)?;
+    let shared = load_shared_base(project, &base)?;
+    if !quiet {
+        eprintln!("Using shared index from {:?}", base);
+    }
+    Some(shared)
+}
+
 /// Files that differ between the base's HEAD and `project`'s working tree:
 /// committed changes since the base HEAD, tracked dirty files, and untracked
 /// files. Paths are absolute. Consumed by the overlay (Q7).
@@ -158,7 +178,7 @@ fn git_output(dir: &Path, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::indexing::load_or_build_index;
+    use super::super::indexing::load_query_index;
     use super::*;
     use std::collections::BTreeMap;
     use std::time::SystemTime;
@@ -232,9 +252,8 @@ mod tests {
             &origin,
             &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()],
         );
-        let wt_idx = wt.join(".pmat/context.idx");
 
-        let loaded = load_or_build_index(&wt, &wt_idx, false, true, 0)
+        let loaded = load_query_index(&wt, false, &[], true, 0)
             .expect("a fresh worktree must load the shared base");
 
         let wt_root = wt.canonicalize().unwrap().display().to_string();
@@ -309,7 +328,7 @@ mod tests {
             "a corrupt base must not be served"
         );
         assert!(
-            load_or_build_index(&wt, &wt.join(".pmat/context.idx"), false, true, 0).is_ok(),
+            load_query_index(&wt, false, &[], true, 0).is_ok(),
             "a corrupt base must fall back to the local build"
         );
         assert_eq!(
