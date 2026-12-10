@@ -1,0 +1,19 @@
+- id: GH-2211
+  github_issue: 2211
+  item_type: task
+  title: 'pmat review: harden claim-vs-diff check (advisory findings on review_claims)'
+  status: in_progress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T18:00:00.000000000+00:00
+  updated: 2026-12-10T18:00:00.000000000+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - triaged
+  notes: null
+  release: 3.48.0
