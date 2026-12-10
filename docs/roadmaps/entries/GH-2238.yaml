@@ -2,11 +2,11 @@
   github_issue: 2238
   item_type: task
   title: 'pmat query: regenerate unrun-tests ledger after #2207 added tests (master andon)'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-10T16:30:00.000000000+00:00
-  updated: 2026-12-10T16:30:00.000000000+00:00
+  updated: 2026-12-10T17:40:51.742473657+00:00
   spec: null
   acceptance_criteria: []
   phases: []

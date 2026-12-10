@@ -2,11 +2,11 @@
   github_issue: 2177
   item_type: task
   title: 'feat(review): claim-versus-diff check as a pure module (slice of #2174)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-09T17:07:21.884626966+00:00
-  updated: 2026-12-09T17:07:21.884626966+00:00
+  updated: 2026-12-10T17:27:41.847071235+00:00
   spec: null
   acceptance_criteria:
   - '[ ] `cargo test review_claims` passes.'

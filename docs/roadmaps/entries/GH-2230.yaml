@@ -1,0 +1,16 @@
+- id: GH-2230
+  github_issue: 2230
+  item_type: task
+  title: 'query: path filter is anchored, breaks on regex metacharacters and compiles a regex per row; FTS keeps 500 rows before filters'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-10T17:40:51.742473657+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
