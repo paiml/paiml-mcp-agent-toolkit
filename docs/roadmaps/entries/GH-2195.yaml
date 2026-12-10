@@ -1,0 +1,19 @@
+- id: GH-2195
+  github_issue: 2195
+  item_type: task
+  title: 'feat(review): 50-PR replay harness for the false-alarm rate (slice of #2174)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T12:00:00+00:00
+  updated: 2026-12-10T12:00:00+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] `scripts/review-replay.sh` replays the last N merged PRs and prints a false-alarm rate.'
+  - '[ ] Smoke test on 3 PRs passes; the 50-PR run waits for the query fix.'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null
