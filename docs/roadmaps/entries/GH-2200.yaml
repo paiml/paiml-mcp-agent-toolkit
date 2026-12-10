@@ -1,0 +1,19 @@
+- id: GH-2200
+  github_issue: 2200
+  item_type: task
+  title: 'test(query): falsifier harness for index load time'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T12:23:01.040969000+00:00
+  updated: 2026-12-10T12:23:01.040969000+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - P0
+  - triaged
+  notes: null
