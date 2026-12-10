@@ -29,14 +29,22 @@ The script:
    20 times inside the worktree. Each run is its own process group and runs
    under `timeout -k 5 $FALSIFIER_PMAT_TIMEOUT_S` (default 30 s). Wall time,
    exit status and output are recorded. A timeout ends the loop early.
-5. Waits 1 s (the settle time), then checks for stray child processes left in
-   any run's process group, and for a `.pmat` entry in the worktree.
+5. Waits 1 s (the settle time), then looks for stray processes: any process
+   left in a run's process group, and any live process whose cwd or command
+   line is under the temp dir. This catches `setsid` children, which leave the
+   group. It then checks for a `.pmat` entry in the worktree.
 6. Runs the remaining checks, waits another 1 s, and repeats the stray-process
    and `.pmat` checks just before cleanup.
 
+Stray processes found are SIGKILLed and counted, and the check fails.
+
 On SIGINT, SIGTERM or SIGHUP the harness kills every run's process group and
-removes the temp dir (fixture, worktree, planted lock). The EXIT trap does the
-same on normal exit.
+every temp-dir process, then removes the temp dir (fixture, worktree, planted
+lock). The EXIT trap does the same on normal exit.
+
+Out of scope: a writer that outlives the harness (it survives the final settle
+and is killed by cleanup, after the verdicts are printed) is not reported as a
+failure. The harness can only judge what is alive at the two settle points.
 
 ## Assertions
 
@@ -49,7 +57,7 @@ and the limit. The script exits 0 only if every assertion passes.
 | `pmat_exit` | every run exits 0 (a timeout is already a `lock_hang` failure) |
 | `stray_children` | after the 1 s settle, no run's process group is still alive |
 | `no_worktree_pmat` | after the 1 s settle, the worktree has no `.pmat` entry (a directory or a symlink, dangling or not) |
-| `index_db_size` | the index DB (`context.db`) is under 100 MB |
+| `index_db_size` | the index is real: `context.db` is under 100 MB, `context.idx/manifest.json` exists, and `SELECT count(*) FROM functions` on `context.db` is above 0 (checked with the `sqlite3` CLI, which the harness requires) |
 | `dirty_edits_found` | both dirty edits are listed in all 20 runs |
 | `query_p95` | the 95th percentile wall time is under 500 ms and no run exited non-zero or timed out |
 | `query_max` | the slowest single run is under 2000 ms |
@@ -111,8 +119,9 @@ pmat not found or not executable).
 
 ## Self-test (control arms)
 
-`--self-test <repo-dir>` runs the harness against seven fake pmat binaries and
+`--self-test <repo-dir>` runs the harness against nine fake pmat binaries and
 checks each gets its expected verdict. Each arm sets its own pmat timeout.
+After the arms it checks that no `sleep 1000` from an arm survived.
 
 | Arm | Fake behaviour | Timeout | Expected |
 |-----|----------------|---------|----------|
@@ -122,10 +131,15 @@ checks each gets its expected verdict. Each arm sets its own pmat timeout.
 | `delayed` | on the last run, backgrounds a writer that creates `.pmat` 0.3 s later | 2 s | RESULT FAIL with `FAIL no_worktree_pmat` |
 | `orphan` | leaves a `sleep 1000` child behind after each query | 2 s | RESULT FAIL with `FAIL stray_children` |
 | `dangling` | creates `.pmat` as a dangling symlink | 2 s | RESULT FAIL with `FAIL no_worktree_pmat` |
-| `healthy` | lists the dirty files, writes a DB | 10 s | RESULT PASS |
+| `emptydb` | touches an empty `context.db` in the common dir | 2 s | RESULT FAIL with `FAIL index_db_size` |
+| `setsid` | leaves a `setsid sleep 1000` child (it escapes the process group) | 2 s | RESULT FAIL with `FAIL stray_children`, and the child is killed |
+| `healthy` | writes a real SQLite index (manifest and one function row), lists the dirty files | 10 s | RESULT PASS |
 
-The self-test prints `SELF-TEST PASS` only if all seven arms behave as
-expected. It takes about 15 s.
+The self-test prints `SELF-TEST PASS` only if all nine arms behave as
+expected. It takes about 75 s.
+
+Red-first evidence (the previous script): `emptydb` gave `PASS index_db_size`
+(`measured=0B`), and `setsid` gave `PASS stray_children`.
 
 Red-first evidence (the pre-change script, which checked `.pmat` once right
 after the last query with `[ -e ]`): the `delayed` arm reported

@@ -66,6 +66,7 @@ kill_groups() {
 
 cleanup() {
   kill_groups
+  kill_tmp_procs
   if [ -n "$TMP" ]; then
     rm -rf "${TMP:?}"
   fi
@@ -205,10 +206,42 @@ group_alive() {
   kill -0 -- "-$1" 2>/dev/null
 }
 
-# settle_and_count_strays: wait for stragglers, count and kill any group that
-# is still alive after the settle time.
+# tmp_procs: print the pid of every live process whose cwd or command line is
+# under this run's temp dir. This also finds children that left the process
+# group (setsid), which a group check cannot see. The pattern is written as a
+# character class so that the grep process does not match its own argv.
+tmp_procs() {
+  local pat link pid
+  pat="[/]${TMP#/}"
+  link="[/]${TMP#/}*"
+  {
+    find /proc -maxdepth 2 -path '/proc/[0-9]*/cwd' -lname "$link" 2>/dev/null
+    grep -la -E -- "$pat" /proc/[0-9]*/cmdline 2>/dev/null
+  } | while IFS= read -r pid; do
+    pid=${pid#/proc/}
+    pid=${pid%%/*}
+    [ "$pid" = "$$" ] || printf '%s\n' "$pid"
+  done | sort -un
+}
+
+# kill_tmp_procs: SIGKILL every process found by tmp_procs.
+kill_tmp_procs() {
+  local -a pids=()
+  [ -n "$TMP" ] || return 0
+  mapfile -t pids < <(tmp_procs)
+  if [ "${#pids[@]}" -gt 0 ]; then
+    kill -KILL "${pids[@]}" 2>/dev/null
+  fi
+  return 0
+}
+
+# settle_and_count_strays: wait for stragglers, count and kill any process
+# group or temp-dir process still alive after the settle time. A process
+# counts once in the group check and again in the temp-dir check, so STRAY is
+# an upper bound on the number of stray processes; any value above 0 fails.
 settle_and_count_strays() {
   local p
+  local -a pids=()
   sleep "$SETTLE_S"
   for p in "${RUN_PIDS[@]}"; do
     if group_alive "$p"; then
@@ -216,6 +249,9 @@ settle_and_count_strays() {
       kill -KILL -- "-$p" 2>/dev/null
     fi
   done
+  mapfile -t pids < <(tmp_procs)
+  STRAY=$((STRAY + ${#pids[@]}))
+  kill_tmp_procs
 }
 
 # worktree_pmat_present: a .pmat entry, including a dangling symlink.
@@ -262,7 +298,7 @@ check_lock_hang() {
 
 check_stray_children() {
   local name=${1:-stray_children}
-  verdict "$name" "$((STRAY > 0))" "${STRAY}_groups_left_children" "0_children_after_${SETTLE_S}s_settle"
+  verdict "$name" "$((STRAY > 0))" "${STRAY}_stray_processes" "0_stray_processes_after_${SETTLE_S}s_settle"
 }
 
 check_pmat_exit() {
@@ -280,16 +316,35 @@ check_no_worktree_pmat() {
   fi
 }
 
+# index_base: the .pmat dir that holds the index: the worktree's if it has a
+# context.db, else the fixture's git common dir.
+index_base() {
+  if [ -f "$WT/.pmat/context.db" ]; then
+    printf '%s' "$WT/.pmat"
+  else
+    printf '%s' "$COMMON/.pmat"
+  fi
+}
+
+# check_index_db_size: the index must be real, not a touched file. It needs a
+# size under the cap, the index manifest (context.idx/manifest.json) and at
+# least one row in the functions table of context.db.
 check_index_db_size() {
-  local db size
-  db="$COMMON/.pmat/context.db"
-  [ -f "$db" ] || db="$WT/.pmat/context.db"
+  local base db size rows nomanifest=1
+  base=$(index_base)
+  db="$base/context.db"
   if [ ! -f "$db" ]; then
     verdict index_db_size 1 not_measured "<$DB_MAX_BYTES bytes"
     return
   fi
   size=$(stat -c %s "$db")
-  verdict index_db_size "$((size >= DB_MAX_BYTES))" "${size}B" "<${DB_MAX_BYTES}B"
+  [ -f "$base/context.idx/manifest.json" ] && nomanifest=0
+  rows=$(sqlite3 -readonly "$db" 'SELECT count(*) FROM functions' 2>/dev/null)
+  rows=${rows:-0}
+  verdict index_db_size \
+    "$((size >= DB_MAX_BYTES || nomanifest == 1 || rows <= 0))" \
+    "${size}B,manifest=$((1 - nomanifest)),functions=${rows}" \
+    "<${DB_MAX_BYTES}B,manifest=1,functions>0"
 }
 
 check_dirty_edits() {
@@ -347,7 +402,21 @@ EOF
 #!/usr/bin/env bash
 if [ "$1" = "--version" ]; then echo "pmat fake-healthy"; exit 0; fi
 d=$(git rev-parse --path-format=absolute --git-common-dir)/.pmat
+mkdir -p "$d/context.idx" && : >"$d/context.idx/manifest.json"
+[ -f "$d/context.db" ] || sqlite3 "$d/context.db" 'CREATE TABLE functions(name TEXT); INSERT INTO functions VALUES("f");'
+git diff --name-only
+EOF
+  cat >"$d/emptydb" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = "--version" ]; then echo "pmat fake-emptydb"; exit 0; fi
+d=$(git rev-parse --path-format=absolute --git-common-dir)/.pmat
 mkdir -p "$d" && : >"$d/context.db"
+git diff --name-only
+EOF
+  cat >"$d/setsid" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = "--version" ]; then echo "pmat fake-setsid"; exit 0; fi
+setsid sleep 1000 &
 git diff --name-only
 EOF
   cat >"$d/delayed" <<'EOF'
@@ -368,7 +437,8 @@ if [ "$1" = "--version" ]; then echo "pmat fake-dangling"; exit 0; fi
 ln -s /nonexistent-falsifier-target .pmat
 git diff --name-only
 EOF
-  chmod +x "$d/exit1" "$d/hang" "$d/slow1" "$d/healthy" "$d/delayed" "$d/orphan" "$d/dangling"
+  chmod +x "$d/exit1" "$d/hang" "$d/slow1" "$d/healthy" "$d/delayed" "$d/orphan" \
+    "$d/dangling" "$d/emptydb" "$d/setsid"
 }
 
 # self_arm DIR NAME TIMEOUT_S WANT_RC PATTERN: run one control arm with its
@@ -401,9 +471,17 @@ self_test() {
   self_arm "$dir" delayed 2 1 "FAIL no_worktree_pmat"
   self_arm "$dir" orphan 2 1 "FAIL stray_children"
   self_arm "$dir" dangling 2 1 "FAIL no_worktree_pmat"
+  self_arm "$dir" emptydb 2 1 "FAIL index_db_size"
+  self_arm "$dir" setsid 2 1 "FAIL stray_children"
   self_arm "$dir" healthy 10 0 "RESULT PASS"
+  # The setsid arm must leave nothing behind: its sleep 1000 is killed.
+  if pgrep -fx 'sleep 1000' >/dev/null 2>&1; then
+    printf 'ARM BAD  leftover: a "sleep 1000" from a control arm survived\n'
+    pkill -KILL -fx 'sleep 1000' 2>/dev/null
+    SELF_FAILS=$((SELF_FAILS + 1))
+  fi
   if [ "$SELF_FAILS" -eq 0 ]; then
-    printf 'SELF-TEST PASS (7 control arms)\n'
+    printf 'SELF-TEST PASS (9 control arms)\n'
     return 0
   fi
   printf 'SELF-TEST FAIL (%d arms)\n' "$SELF_FAILS"
@@ -412,6 +490,7 @@ self_test() {
 
 main() {
   local pmat_arg resolved
+  command -v sqlite3 >/dev/null 2>&1 || die "sqlite3 CLI is required to read the index"
   if [ "${1:-}" = "--self-test" ]; then
     [ "$#" -eq 2 ] || die "usage: $0 --self-test <repo-dir>"
     REPO=$(realpath -- "$2") || die "cannot resolve $2"
