@@ -6,6 +6,11 @@
 mod coverage;
 pub(crate) mod coverage_exclusion;
 mod engine;
+
+#[cfg(test)]
+pub(crate) fn is_test_file_path_for_test(path: &str) -> bool {
+    engine::is_test_file_path(path)
+}
 mod enrichment;
 pub(crate) mod extract_candidates;
 mod formatters;

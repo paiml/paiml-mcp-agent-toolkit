@@ -9,9 +9,10 @@ use crate::services::agent_context::{AgentContextIndex, QueryOptions};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
-use tokio::sync::RwLock;
+use std::time::{Instant, SystemTime};
+use tokio::sync::{Mutex, RwLock};
 
 /// Why a `pmat_*` tool failed: the caller's input, or ours.
 ///
@@ -93,10 +94,22 @@ pub trait McpTool: Send + Sync {
 // Struct Definitions
 // ============================================================================
 
+/// Maximum number of non-default workspace indexes retained in memory.
+const MAX_WORKSPACE_INDEXES: usize = 8;
+
+struct CachedWorkspaceIndex {
+    index: Arc<AgentContextIndex>,
+    last_used: AtomicU64,
+    index_mtime: Option<SystemTime>,
+}
+
 /// Manages the agent context index lifecycle
 pub struct IndexManager {
-    index: RwLock<Option<AgentContextIndex>>,
+    index: RwLock<Option<Arc<AgentContextIndex>>>,
     project_path: PathBuf,
+    workspace_indexes: RwLock<std::collections::HashMap<PathBuf, CachedWorkspaceIndex>>,
+    access_seq: AtomicU64,
+    build_locks: Mutex<std::collections::HashMap<PathBuf, Arc<Mutex<()>>>>,
 }
 
 /// Search functions by natural language query with quality filtering
@@ -212,6 +225,72 @@ fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, ToolError
 // ============================================================================
 // Helper Functions
 // ============================================================================
+
+/// Parse platform-native path-list (`std::env::split_paths`) workspace roots.
+fn parse_allowed_workspaces_os(raw: &std::ffi::OsStr) -> Vec<PathBuf> {
+    std::env::split_paths(raw)
+        .filter(|p| !p.as_os_str().is_empty())
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .collect()
+}
+
+/// Parse canonical workspace roots from `PMAT_ALLOWED_WORKSPACES`.
+fn allowed_workspaces_from_env() -> Vec<PathBuf> {
+    let Some(raw) = std::env::var_os("PMAT_ALLOWED_WORKSPACES") else {
+        return Vec::new();
+    };
+    parse_allowed_workspaces_os(&raw)
+}
+
+/// Validate an optional `project_path` parameter against the server's configured
+/// `project_root` and any explicitly allowed workspace roots.
+///
+/// Uses a single uniform error for non-existent, non-directory, and out-of-root
+/// paths so callers cannot probe host filesystem existence outside allowed roots.
+fn parse_project_path_with_allowed(
+    params: &Value,
+    project_root: &std::path::Path,
+    extra_allowed: &[PathBuf],
+) -> Result<Option<PathBuf>, ToolError> {
+    let Some(raw) = string(params, "project_path")? else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ToolError::invalid("project_path cannot be empty"));
+    }
+    let raw_path = std::path::Path::new(trimmed);
+    let candidate = if raw_path.is_relative() {
+        project_root.join(raw_path)
+    } else {
+        raw_path.to_path_buf()
+    };
+    let reject = || {
+        ToolError::invalid(format!(
+            "Invalid project_path: {trimmed:?} — project_path must be an existing directory within the configured workspace root"
+        ))
+    };
+    let canonical = std::fs::canonicalize(&candidate).map_err(|_| reject())?;
+    let canonical_project_root = canonical_root(project_root);
+    let is_allowed = canonical.starts_with(&canonical_project_root)
+        || extra_allowed
+            .iter()
+            .any(|allowed| canonical.starts_with(allowed));
+    if !is_allowed || !canonical.is_dir() {
+        return Err(reject());
+    }
+    Ok(Some(canonical))
+}
+
+/// Parse and confine an optional `project_path` against `project_root` and
+/// `PMAT_ALLOWED_WORKSPACES`.
+fn parse_project_path(
+    params: &Value,
+    project_root: &std::path::Path,
+) -> Result<Option<PathBuf>, ToolError> {
+    let extra_allowed = allowed_workspaces_from_env();
+    parse_project_path_with_allowed(params, project_root, &extra_allowed)
+}
 
 /// Parse function ID in format "file_path::function_name"
 fn parse_function_id(function_id: &str) -> Result<(String, String), ToolError> {

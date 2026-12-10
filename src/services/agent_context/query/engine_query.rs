@@ -136,6 +136,10 @@ impl AgentContextIndex {
             })
             .collect();
 
+        if options.exclude_tests {
+            self.retain_non_attribute_tests(&mut ranked);
+        }
+
         if let Some(min_pr) = options.min_pagerank {
             ranked.retain(|(idx, _)| {
                 idx < &self.graph_metrics.len() && self.graph_metrics[*idx].pagerank >= min_pr
@@ -259,6 +263,9 @@ impl AgentContextIndex {
             .filter(|(i, _)| self.passes_filters(*i, options))
             .map(|(i, m)| (i, m.pagerank))
             .collect();
+        if options.exclude_tests {
+            self.retain_non_attribute_tests(&mut indexed);
+        }
         indexed.sort_by(|a, b| self.rank_order(a, b));
         let ro_conn = self.open_readonly_conn();
         indexed
