@@ -138,24 +138,41 @@ setup() {
   done
 }
 
+# parse_load_ms OUT WALL_MS: print the load_index value for one run, or nothing.
+# pmat prints the profile block (header "query profile: N ms total", then
+# indented "  load_index: N ms [ANDON]") only when some phase exceeds 500 ms
+# (ANDON_THRESHOLD_MS). With no block, every phase is <= 500 ms, which does not
+# bound load_index below LOAD_MAX_MS. The run's wall time does: load_index is
+# at most the wall time. So a missing block counts as load_index <= wall time
+# when wall < LOAD_MAX_MS, and is otherwise unmeasured.
+parse_load_ms() {
+  local out=$1 wall=$2 value
+  value=$(sed -e 's/\x1b\[[0-9;]*m//g' "$out" |
+    sed -n 's/^[[:space:]]*load_index: \([0-9][0-9]*\)ms.*/\1/p' | head -n 1)
+  if [ -n "$value" ]; then
+    printf '%s' "$value"
+  elif ! grep -Fq "query profile:" "$out" && [ "$wall" -lt "$LOAD_MAX_MS" ]; then
+    printf '%s' "$wall"
+  fi
+}
+
 # run_probes: run the query RUNS times, recording wall time and output.
 run_probes() {
-  local i start end out line
+  local i start end out wall value
   for ((i = 1; i <= RUNS; i++)); do
     out="$TMP/run-$i.out"
     start=$(date +%s%N)
     (cd "$WT" && "$PMAT" query "$PROBE_QUERY" --limit 5 --files-with-matches >"$out" 2>&1)
     end=$(date +%s%N)
-    WALL_MS+=("$(((end - start) / 1000000))")
+    wall=$(((end - start) / 1000000))
+    WALL_MS+=("$wall")
     if grep -Fxq "${FILES[0]}" "$out" && grep -Fxq "${FILES[1]}" "$out"; then
       FOUND_RUNS=$((FOUND_RUNS + 1))
     fi
-    while IFS= read -r line; do
-      if [[ $line == *"query profile:"* ]] &&
-        [[ $line =~ load_index[^0-9]*([0-9]+)(\.[0-9]+)?[[:space:]]*ms ]]; then
-        LOAD_MS+=("${BASH_REMATCH[1]}")
-      fi
-    done <"$out"
+    value=$(parse_load_ms "$out" "$wall")
+    if [ -n "$value" ]; then
+      LOAD_MS+=("$value")
+    fi
   done
 }
 
@@ -198,7 +215,7 @@ check_query_p95() {
 check_load_index() {
   local p
   if [ "${#LOAD_MS[@]}" -ne "$RUNS" ]; then
-    verdict load_index_p95 1 "not_measured(${#LOAD_MS[@]}/${RUNS}_profile_lines)" "<${LOAD_MAX_MS}ms"
+    verdict load_index_p95 1 "not_measured(${#LOAD_MS[@]}/${RUNS}_runs_measurable)" "<${LOAD_MAX_MS}ms"
     return
   fi
   p=$(p95 "${LOAD_MS[@]}")

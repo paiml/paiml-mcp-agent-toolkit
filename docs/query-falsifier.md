@@ -34,11 +34,37 @@ and the limit. The script exits 0 only if every assertion passes.
 | `index_db_size` | the index DB (`context.db`) is under 100 MB |
 | `dirty_edits_found` | both dirty edits are listed in all 20 runs |
 | `query_p95` | the 95th percentile wall time is under 500 ms |
-| `load_index_p95` | the 95th percentile of `load_index` ms from `query profile:` lines is under 200 ms |
+| `load_index_p95` | the 95th percentile of per-run `load_index` ms is under 200 ms |
 
 A value that cannot be measured is printed as `not_measured` and counts as a
-failure. For example, `load_index_p95` is `not_measured` when fewer than 20
-runs print a `query profile:` line with a `load_index ... ms` value.
+failure.
+
+### How `load_index` is read
+
+pmat prints a profile block to stderr only when some query phase takes longer
+than `ANDON_THRESHOLD_MS` (500 ms, `src/cli/handlers/query_handler/options.rs`).
+The block is:
+
+```
+query profile: 1111ms total
+  load_index: 1107ms ANDON
+  query: 4ms
+  ...
+```
+
+The `ANDON` suffix is optional. The only switch is `-q` (quiet), which
+suppresses the block. No environment variable enables it, so the harness does
+not set one.
+
+Per run, the harness takes `load_index` ms as follows:
+
+- If a `load_index: N ms` line is present, the value is N.
+- If no block is printed and the run's wall time is under 200 ms, the value is
+  the wall time. `load_index` cannot exceed wall time, so this is an upper
+  bound. The absent block only means every phase was at most 500 ms, which
+  alone does not bound `load_index` below 200 ms.
+- Otherwise the run is unmeasurable. If any run is unmeasurable,
+  `load_index_p95` is `not_measured` and fails.
 
 The index DB is read from the git common dir's `.pmat/` if present, otherwise
 from the worktree's `.pmat/`.
@@ -52,7 +78,11 @@ On pmat 3.47.1 the index is built per worktree (`<worktree>/.pmat/`), and the
 binary prints no `query profile:` lines. The expected result is:
 
 - `no_worktree_pmat` FAIL (measured `present`)
-- `load_index_p95` FAIL (measured `not_measured`)
-- the other four assertions PASS on a small repo
+- the other five assertions PASS on a small repo, because every query there
+  is fast and no profile block is printed (`load_index_p95` is bounded by the
+  wall time)
+
+On a large repo whose first query rebuilds the index, the block appears
+(`load_index` over 500 ms) and `load_index_p95` FAILs with the measured value.
 
 A run that passes all six assertions means the defect is fixed.
