@@ -329,6 +329,7 @@ mod modes_docs_upgrade_tests {
             version: "2.0.0".to_string(),
             built_at: "2026-12-07T00:00:00Z".to_string(),
             project_root: project_path.to_string_lossy().to_string(),
+            head_sha: String::new(),
             function_count: 0,
             file_count: 0,
             languages: vec![],

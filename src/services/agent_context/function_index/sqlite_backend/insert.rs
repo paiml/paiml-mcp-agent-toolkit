@@ -194,6 +194,14 @@ pub(crate) fn insert_metadata(conn: &Connection, manifest: &IndexManifest) -> Re
     )
     .map_err(|e| format!("Failed to insert project_root: {e}"))?;
 
+    // Persisted so the SQLite load path, which every query takes, keeps the
+    // commit the index was built at (GH-2231).
+    conn.execute(
+        "INSERT OR REPLACE INTO metadata (key, value) VALUES ('head_sha', ?1)",
+        params![manifest.head_sha],
+    )
+    .map_err(|e| format!("Failed to insert head_sha: {e}"))?;
+
     conn.execute(
         "INSERT OR REPLACE INTO metadata (key, value) VALUES ('function_count', ?1)",
         params![manifest.function_count.to_string()],

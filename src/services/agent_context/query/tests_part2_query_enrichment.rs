@@ -93,6 +93,7 @@ fn test_from_entry_with_context_basic() {
             version: "1.3.0".to_string(),
             built_at: "test".to_string(),
             project_root: "/tmp".to_string(),
+            head_sha: String::new(),
             function_count: 0,
             file_count: 0,
             languages: vec![],
@@ -133,6 +134,7 @@ fn test_from_entry_with_context_out_of_bounds() {
             version: "1.3.0".to_string(),
             built_at: "test".to_string(),
             project_root: "/tmp".to_string(),
+            head_sha: String::new(),
             function_count: 0,
             file_count: 0,
             languages: vec![],
@@ -193,6 +195,7 @@ fn test_from_entry_with_context_callers_capping() {
             version: "1.3.0".to_string(),
             built_at: "test".to_string(),
             project_root: "/tmp".to_string(),
+            head_sha: String::new(),
             function_count: 0,
             file_count: 0,
             languages: vec![],
@@ -448,4 +451,3 @@ fn test_glob_matches_basic() {
     assert!(!glob_matches("src/**/*.rs", "tests/mod.rs"));
     assert!(glob_matches("utils", "src/utils.rs"));
 }
-

@@ -31,7 +31,8 @@ fn make_test_index() -> AgentContextIndex {
         churn_score: 0.0,
         clone_count: 0,
         pattern_diversity: 0.0,
-        fault_annotations: Vec::new(), linked_definition: None,
+        fault_annotations: Vec::new(),
+        linked_definition: None,
     };
     let mut name_index = HashMap::new();
     name_index.insert("main".to_string(), vec![0usize]);
@@ -57,6 +58,7 @@ fn make_test_index() -> AgentContextIndex {
             version: "1.3.0".to_string(),
             built_at: "test".to_string(),
             project_root: "/tmp/test".to_string(),
+            head_sha: String::new(),
             function_count: 1,
             file_count: 1,
             languages: vec!["Rust".to_string()],
@@ -99,6 +101,7 @@ fn test_stats_empty_index() {
             version: "1.3.0".to_string(),
             built_at: "test".to_string(),
             project_root: "/tmp".to_string(),
+            head_sha: String::new(),
             function_count: 0,
             file_count: 0,
             languages: vec![],
@@ -219,7 +222,8 @@ fn test_call_graph_excludes_generic_names() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
         FunctionEntry {
             file_path: "b.rs".to_string(),
@@ -238,7 +242,8 @@ fn test_call_graph_excludes_generic_names() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
         FunctionEntry {
             file_path: "c.rs".to_string(),
@@ -256,7 +261,8 @@ fn test_call_graph_excludes_generic_names() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
     ];
 

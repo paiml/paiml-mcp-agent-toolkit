@@ -66,6 +66,7 @@ fn index_of(paths: &[&str]) -> AgentContextIndex {
             version: "1.2.0".to_string(),
             built_at: "2025-01-01T00:00:00Z".to_string(),
             project_root: "/test".to_string(),
+            head_sha: String::new(),
             function_count: paths.len(),
             file_count: paths.len(),
             languages: vec!["Rust".to_string()],

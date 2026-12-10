@@ -168,6 +168,7 @@ mod tests {
                 version: "1.3.0".to_string(),
                 built_at: "test".to_string(),
                 project_root: "/tmp/test".to_string(),
+                head_sha: String::new(),
                 function_count: entries.len(),
                 file_count: file_index.len(),
                 languages: vec!["rust".to_string()],
