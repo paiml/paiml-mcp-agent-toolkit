@@ -7,14 +7,43 @@
 /// built in-memory without writing `.pmat/` sidecars onto disk. When
 /// `merge_siblings` is `false`, sibling repos outside `project_path` are never
 /// merged (preserving workspace confinement).
+/// Message for a rebuild that a live writer in another process holds the lock for.
+const INDEX_BUSY_MSG: &str =
+    "index is being rebuilt by another pmat process; retry shortly";
+
+/// Rebuild and save the index under the writer lock, without waiting.
+///
+/// `Ok(None)` means a live writer holds the lock: the caller must neither delete
+/// nor rewrite anything and must not block. Only the lock holder removes the old
+/// artifacts (`discard_for_rebuild`), the same rule the CLI loader keeps.
+fn rebuild_under_writer_lock(
+    project_path: &std::path::Path,
+    index_path: &std::path::Path,
+) -> Result<Option<AgentContextIndex>, String> {
+    let writer = crate::cli::handlers::query_handler::index_lock::try_writer_lock(index_path)
+        .map_err(|e| format!("cannot lock the index {}: {e}", index_path.display()))?;
+    let Some(_writer) = writer else {
+        return Ok(None);
+    };
+    AgentContextIndex::discard_for_rebuild(index_path);
+    build_and_save_index(project_path, index_path).map(Some)
+}
+
 fn load_or_build_index_scoped(
     project_path: &std::path::Path,
     persist_new: bool,
     merge_siblings: bool,
-) -> Result<AgentContextIndex, String> {
+    last_good: Option<Arc<AgentContextIndex>>,
+) -> Result<Arc<AgentContextIndex>, String> {
     let index_path = project_path.join(".pmat/context.idx");
     let mut index = if index_path.exists() {
-        load_with_incremental_update(project_path, &index_path)?
+        match AgentContextIndex::load(&index_path) {
+            Ok(existing) => incremental_update_loaded(project_path, &index_path, existing)?,
+            Err(reason) => match rebuild_under_writer_lock(project_path, &index_path)? {
+                Some(rebuilt) => rebuilt,
+                None => return last_good.ok_or_else(|| format!("{INDEX_BUSY_MSG} ({reason})")),
+            },
+        }
     } else if persist_new {
         build_and_save_index(project_path, &index_path)?
     } else {
@@ -27,14 +56,14 @@ fn load_or_build_index_scoped(
             index.merge_siblings(&siblings);
         }
     }
-    Ok(index)
+    Ok(Arc::new(index))
 }
 
-fn load_with_incremental_update(
+fn incremental_update_loaded(
     project_path: &std::path::Path,
     index_path: &std::path::Path,
+    existing: AgentContextIndex,
 ) -> Result<AgentContextIndex, String> {
-    let existing = AgentContextIndex::load(index_path)?;
     if existing.manifest().file_checksums.is_empty() {
         return Ok(existing);
     }
@@ -154,7 +183,7 @@ impl IndexManager {
             }
         }
 
-        let index = Arc::new(load_or_build_index_scoped(&self.project_path, true, true)?);
+        let index = load_or_build_index_scoped(&self.project_path, true, true, None)?;
         {
             let mut guard = self.index.write().await;
             *guard = Some(Arc::clone(&index));
@@ -164,6 +193,9 @@ impl IndexManager {
     }
 
     /// Force rebuild the index and return a shared `Arc<AgentContextIndex>`.
+    /// The rebuild runs under the writer lock. If a live writer holds it, the last
+    /// good index is returned (or a retry error when there is none) and nothing is
+    /// deleted or rewritten.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn rebuild_index(&self) -> Result<Arc<AgentContextIndex>, String> {
         let key = canonical_root(&self.project_path);
@@ -171,7 +203,13 @@ impl IndexManager {
         let _build_guard = lock.lock().await;
 
         let index_path = self.project_path.join(".pmat/context.idx");
-        let index = Arc::new(build_and_save_index(&self.project_path, &index_path)?);
+        let index = match rebuild_under_writer_lock(&self.project_path, &index_path)? {
+            Some(rebuilt) => Arc::new(rebuilt),
+            None => {
+                let last_good = self.index.read().await.as_ref().map(Arc::clone);
+                return last_good.ok_or_else(|| INDEX_BUSY_MSG.to_string());
+            }
+        };
 
         {
             let mut guard = self.index.write().await;
@@ -223,7 +261,8 @@ impl IndexManager {
             return Ok(cached);
         }
 
-        let index = Arc::new(load_or_build_index_scoped(&key, false, false)?);
+        let last_good = self.cached_workspace(&key).await;
+        let index = load_or_build_index_scoped(&key, false, false, last_good)?;
         // Capture the index-file mtime AFTER loading: for a pre-indexed workspace
         // `load_with_incremental_update` re-saves `.pmat/context.idx`, so a marker
         // read before the load is already stale and every later lookup would miss.
@@ -276,6 +315,16 @@ impl IndexManager {
         }
     }
 
+    /// The cached index for a workspace root, if any: the last good one to serve
+    /// while a live writer holds the lock.
+    async fn cached_workspace(&self, key: &PathBuf) -> Option<Arc<AgentContextIndex>> {
+        self.workspace_indexes
+            .read()
+            .await
+            .get(key)
+            .map(|entry| Arc::clone(&entry.index))
+    }
+
     async fn touch_workspace(&self, key: &PathBuf) {
         if let Some(entry) = self.workspace_indexes.read().await.get(key) {
             entry
@@ -303,11 +352,18 @@ impl IndexManager {
 
         let index_path = key.join(".pmat/context.idx");
         let index = if index_path.exists() {
-            build_and_save_index(&key, &index_path)?
+            match rebuild_under_writer_lock(&key, &index_path)? {
+                Some(rebuilt) => Arc::new(rebuilt),
+                None => {
+                    return self
+                        .cached_workspace(&key)
+                        .await
+                        .ok_or_else(|| INDEX_BUSY_MSG.to_string());
+                }
+            }
         } else {
-            AgentContextIndex::build(&key)?
+            Arc::new(AgentContextIndex::build(&key)?)
         };
-        let index = Arc::new(index);
         let post_save_mtime = index_disk_mtime(&key);
         self.insert_workspace_index(key, Arc::clone(&index), post_save_mtime)
             .await;

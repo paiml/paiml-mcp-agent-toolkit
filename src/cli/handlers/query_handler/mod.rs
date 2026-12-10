@@ -8,7 +8,7 @@
 mod enrichments;
 mod formatting;
 mod git_history;
-mod index_lock;
+pub(crate) mod index_lock;
 mod indexing;
 mod modes;
 mod options;

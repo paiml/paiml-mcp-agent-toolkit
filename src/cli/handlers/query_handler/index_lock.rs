@@ -15,7 +15,7 @@ use std::path::Path;
 ///
 /// `Ok(Some(file))` holds the lock until `file` is dropped; `Ok(None)` means a
 /// live writer holds it; `Err` means the lock file itself could not be opened.
-pub(super) fn try_writer_lock(index_path: &Path) -> std::io::Result<Option<File>> {
+pub(crate) fn try_writer_lock(index_path: &Path) -> std::io::Result<Option<File>> {
     crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)?;
     let file = OpenOptions::new()
         .create(true)
