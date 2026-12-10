@@ -1,0 +1,17 @@
+- id: GH-2183
+  github_issue: 2183
+  item_type: task
+  title: 'P0: master red since #2181 (ratchet panic/unwrap, unrun ledger, query_code description test)'
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T07:15:28+00:00
+  updated: 2026-12-10T07:15:28+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.48.0
