@@ -109,6 +109,12 @@ pub(super) fn load_query_index(
     // Local only unless siblings are asked for; siblings are merged in memory
     // per query, never cached on disk (no workspace.db copy of context.db).
     if include_project.is_empty() && !rebuild_index {
+        // No local index: seed from the shared base when one serves this tree.
+        if let Some(shared) =
+            super::shared_index::shared_fallback(project_path, &index_path, rebuild_index, quiet)
+        {
+            return Ok(shared);
+        }
         return load_or_build_index(project_path, &index_path, false, quiet, max_files);
     }
 
@@ -445,7 +451,7 @@ fn load_or_build_in_memory(
     let has_index = index_path.exists() || db_path.exists();
     if !rebuild_index && has_index {
         // Read without discarding: a torn or stale index belongs to the checkout.
-        if let Ok(existing) = AgentContextIndex::load_read_only(index_path) {
+        if let Ok(existing) = AgentContextIndex::load_overlay(index_path) {
             return try_incremental_update(project_path, index_path, existing, quiet, max_files);
         }
     }

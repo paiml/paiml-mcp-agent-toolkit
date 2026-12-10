@@ -37,30 +37,44 @@ fn load_with_incremental_update(
     // A linked worktree overlays its checkout's index: it reads the index
     // without discarding it, and the updated index is never saved.
     let overlay = crate::utils::pmat_cache_dir::is_linked_worktree(project_path);
-    let existing = if overlay {
-        match AgentContextIndex::load_read_only(index_path) {
-            Ok(idx) => idx,
-            Err(_) => return AgentContextIndex::build(project_path),
-        }
-    } else {
-        AgentContextIndex::load(index_path)?
+    let existing = match load_existing(index_path, overlay) {
+        Ok(idx) => idx,
+        Err(_) if overlay => return AgentContextIndex::build(project_path),
+        Err(e) => return Err(e),
     };
     if existing.manifest().file_checksums.is_empty() {
         return Ok(existing);
     }
-    match AgentContextIndex::build_incremental(project_path, &existing) {
-        Ok(mut updated) => {
-            if overlay {
-                return Ok(updated);
-            }
-            // Backfill deferred (empty) source for reused entries before save()
-            // rewrites the DB, or every reused row would persist with source=''.
-            updated.load_all_source();
-            let _ = updated.save(index_path);
-            Ok(updated)
-        }
-        Err(_) => Ok(existing),
+    Ok(
+        AgentContextIndex::build_incremental(project_path, &existing)
+            .map(|updated| persist_unless_overlay(updated, index_path, overlay))
+            .unwrap_or(existing),
+    )
+}
+
+/// Load the index for an update: read-only for a linked worktree's overlay.
+fn load_existing(index_path: &std::path::Path, overlay: bool) -> Result<AgentContextIndex, String> {
+    if overlay {
+        AgentContextIndex::load_overlay(index_path)
+    } else {
+        AgentContextIndex::load(index_path)
     }
+}
+
+/// Save an incrementally updated index, unless this is a linked worktree's overlay.
+fn persist_unless_overlay(
+    mut updated: AgentContextIndex,
+    index_path: &std::path::Path,
+    overlay: bool,
+) -> AgentContextIndex {
+    if overlay {
+        return updated;
+    }
+    // Backfill deferred (empty) source for reused entries before save()
+    // rewrites the DB, or every reused row would persist with source=''.
+    updated.load_all_source();
+    let _ = updated.save(index_path);
+    updated
 }
 
 fn build_and_save_index(
@@ -197,7 +211,6 @@ impl IndexManager {
 
         Ok(index)
     }
-
 
     async fn insert_workspace_index(
         &self,

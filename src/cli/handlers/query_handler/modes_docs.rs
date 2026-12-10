@@ -107,10 +107,11 @@ pub(super) fn run_document_query(
 }
 
 /// Linked worktree (`.git` is a file): the document store lives in the
-/// repository's shared git dir, `<git-common-dir>/pmat/documents.db`, so no
-/// `.pmat` is created in the worktree. The writer takes a non-blocking lock;
-/// when it is busy the existing store is served read-only, and with no store
-/// the docs section is skipped. Nothing blocks and nothing is deleted.
+/// repository's shared git dir, one store per worktree at
+/// `<git-common-dir>/pmat/worktrees/<key>/documents.db`, so no `.pmat` is created
+/// in the worktree and no checkout reads or replaces another's rows. The writer
+/// takes a non-blocking lock; when it is busy the worktree's own store is served
+/// read-only, and with no store the docs section is skipped. Nothing blocks.
 fn run_shared_document_query(
     query: &str,
     limit: usize,
@@ -122,7 +123,9 @@ fn run_shared_document_query(
     let Some(common) = git_common_dir(project_path) else {
         return Ok(Vec::new());
     };
-    let dir = common.join("pmat");
+    let root = crate::utils::pmat_cache_dir::linked_worktree_root(project_path)
+        .unwrap_or_else(|| project_path.clone());
+    let dir = worktree_store_dir(&common, &root);
     let db_path = dir.join("documents.db");
     let Some(_lock) = try_store_writer_lock(&dir) else {
         return query_existing_store_readonly(&db_path, query, limit);
@@ -149,6 +152,19 @@ fn git_common_dir(project_path: &std::path::Path) -> Option<PathBuf> {
     } else {
         project_path.join(raw)
     })
+}
+
+/// The document store directory of one linked worktree, keyed by its canonical
+/// root so that two checkouts never share rows.
+fn worktree_store_dir(common: &std::path::Path, root: &std::path::Path) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    root.hash(&mut hasher);
+    common
+        .join("pmat")
+        .join("worktrees")
+        .join(format!("{:016x}", hasher.finish()))
 }
 
 /// Non-blocking exclusive lock on `<dir>/index.lock`, the writer lock the code

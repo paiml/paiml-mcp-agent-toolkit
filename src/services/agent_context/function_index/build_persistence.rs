@@ -56,14 +56,20 @@ fn check_manifest_integrity(index_path: &Path) -> Result<(), String> {
     if !manifest_file.exists() {
         return Ok(());
     }
-    let raw = fs::read_to_string(&manifest_file)
-        .map_err(|e| format!("manifest.json at {} is unreadable: {e}", index_path.display()))?;
-    serde_json::from_str::<IndexManifest>(&raw).map(|_| ()).map_err(|e| {
+    let raw = fs::read_to_string(&manifest_file).map_err(|e| {
         format!(
-            "manifest.json at {} is torn or corrupt ({e})",
+            "manifest.json at {} is unreadable: {e}",
             index_path.display()
         )
-    })
+    })?;
+    serde_json::from_str::<IndexManifest>(&raw)
+        .map(|_| ())
+        .map_err(|e| {
+            format!(
+                "manifest.json at {} is torn or corrupt ({e})",
+                index_path.display()
+            )
+        })
 }
 
 /// Refuse a pair whose `context.db` was written AFTER its `manifest.json`.
@@ -162,12 +168,20 @@ impl AgentContextIndex {
         Ok(())
     }
 
+    /// Remove a `context.db` that lacks required tables, unless the caller is a
+    /// read-only reader (`may_delete == false`), which must leave it be.
+    fn remove_missing_schema_db(db_candidate: &Path, may_delete: bool) {
+        if may_delete {
+            let _ = std::fs::remove_file(db_candidate);
+        }
+    }
+
     /// Try loading `context.db` over a single read-only connection.
     ///
     /// Deletes `context.db` ONLY when SQLite cleanly queries `sqlite_master`
     /// and confirms required tables are missing; preserves the file on any
     /// open-time or lazy-query error (lock, hot journal, missing `-shm`, I/O).
-    fn try_load_sqlite_candidate(db_candidate: &Path) -> Option<Self> {
+    fn try_load_sqlite_candidate(db_candidate: &Path, may_delete: bool) -> Option<Self> {
         let checked = super::sqlite_backend::open_db_readonly(db_candidate).and_then(|conn| {
             super::sqlite_backend::check_schema_valid(&conn).map(|valid| (conn, valid))
         });
@@ -182,7 +196,7 @@ impl AgentContextIndex {
             Ok((_, false)) => {
                 // SQLite queried sqlite_master cleanly and confirmed required tables are
                 // missing; remove so the next save() regenerates a valid SQLite DB.
-                let _ = std::fs::remove_file(db_candidate);
+                Self::remove_missing_schema_db(db_candidate, may_delete);
                 None
             }
             Err(e) => {
@@ -204,31 +218,62 @@ impl AgentContextIndex {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn load(index_path: &Path) -> Result<Self, String> {
         Self::discard_unusable_index(index_path)?;
-        Self::load_backends(index_path)
+        Self::load_backends(index_path, true)
     }
 
     /// Load without discarding anything. For a reader that may not delete the
     /// index it reads, such as a linked worktree overlaying its checkout's
     /// `.pmat`. An index no backend may answer from is an `Err`, and it stays on
     /// disk for its owner to judge.
-    pub fn load_read_only(index_path: &Path) -> Result<Self, String> {
+    pub fn load_overlay(index_path: &Path) -> Result<Self, String> {
         check_manifest_integrity(index_path)?;
         check_manifest_not_older_than_db(index_path)?;
         super::scale_guard::verify_index_scale(index_path)?;
-        Self::load_backends(index_path)
+        Self::load_backends(index_path, false)
     }
 
     /// Read the index from whichever backend holds it: SQLite first, then blob.
-    fn load_backends(index_path: &Path) -> Result<Self, String> {
+    /// `may_delete` is passed down so a read-only reader never removes `context.db`.
+    fn load_backends(index_path: &Path, may_delete: bool) -> Result<Self, String> {
         // Try SQLite path first (v2.0) — single read-only connection
         let db_candidate = index_path.with_extension("db");
         if db_candidate.exists() {
-            if let Some(index) = Self::try_load_sqlite_candidate(&db_candidate) {
+            if let Some(index) = Self::try_load_sqlite_candidate(&db_candidate, may_delete) {
                 return Ok(index);
             }
         }
 
         Self::load_from_blob(index_path)
+    }
+
+    /// Load an index that this process does not own (a shared base), without
+    /// deleting or writing anything. Unlike [`Self::load`], every failed check
+    /// leaves the files in place, and `project_root` is rewritten in memory
+    /// only (the file on disk keeps the publisher's root).
+    pub fn load_read_only(index_path: &Path, project_root: &str) -> Result<Self, String> {
+        Self::check_read_only_files(index_path)?;
+        let mut index = Self::load_read_only_db(&index_path.with_extension("db"))?;
+        index.manifest.project_root = project_root.to_string();
+        Ok(index)
+    }
+
+    /// Open `db_candidate` read-only, require its schema, and load the index from it.
+    fn load_read_only_db(db_candidate: &Path) -> Result<Self, String> {
+        let conn = super::sqlite_backend::open_db_readonly(db_candidate)?;
+        if !super::sqlite_backend::check_schema_valid(&conn)? {
+            return Err(format!(
+                "{} lacks the required tables",
+                db_candidate.display()
+            ));
+        }
+        Self::load_from_sqlite_conn(&conn, db_candidate)
+    }
+
+    /// The manifest and scale checks a read-only load runs before it opens the database.
+    fn check_read_only_files(index_path: &Path) -> Result<(), String> {
+        check_manifest_integrity(index_path)?;
+        check_manifest_not_older_than_db(index_path)?;
+        super::scale_guard::verify_index_scale(index_path)
     }
 
     /// Reject, and delete, an index no backend may answer from: a torn

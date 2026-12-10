@@ -112,9 +112,84 @@ fn linked_worktree_docs_query_returns_results_and_writes_no_pmat() {
         "a linked worktree must never create .pmat"
     );
     assert!(
-        main.join(".git/pmat/documents.db").exists(),
-        "the document store must live in the shared git dir"
+        main.join(".git/pmat/worktrees").is_dir(),
+        "the document store must live in the shared git dir, per worktree"
     );
+}
+
+/// Two linked worktrees with different documents: each one's query returns its
+/// own documents, A's rows survive B's build, and A never serves B's rows.
+#[test]
+fn linked_worktrees_keep_their_own_documents() {
+    use super::modes::run_document_query;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let main = temp.path().join("main");
+    let wt_a = temp.path().join("wt-a");
+    let wt_b = temp.path().join("wt-b");
+    std::fs::create_dir_all(&main).expect("create main repo");
+    git(&main, &["init", "-q"]);
+    git(
+        &main,
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "docs-a",
+            &wt_a.to_string_lossy(),
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "docs-b",
+            &wt_b.to_string_lossy(),
+        ],
+    );
+    // Same relative path in both worktrees: the store is keyed by it.
+    std::fs::write(wt_a.join("GUIDE.md"), "# Alpha Guide\n\nalphadoc marker.\n")
+        .expect("write A GUIDE.md");
+    std::fs::write(wt_b.join("GUIDE.md"), "# Beta Guide\n\nbetadoc marker.\n")
+        .expect("write B GUIDE.md");
+
+    let a_own = run_document_query("alphadoc", 5, &wt_a, true).expect("A docs query");
+    assert!(!a_own.is_empty(), "A must return its own documents");
+    let b_own = run_document_query("betadoc", 5, &wt_b, true).expect("B docs query");
+    assert!(!b_own.is_empty(), "B must return its own documents");
+
+    // Hold the shared writer lock so A's query takes the read-only path: it
+    // serves whatever store exists, which must be A's own documents only.
+    let lock_dir = main.join(".git/pmat");
+    std::fs::create_dir_all(&lock_dir).expect("create store dir");
+    let held = std::fs::File::create(lock_dir.join("index.lock")).expect("create lock");
+    fs2::FileExt::try_lock_exclusive(&held).expect("hold the writer lock");
+
+    let a_sees_b = run_document_query("betadoc", 5, &wt_a, true).expect("A cross query");
+    assert!(
+        a_sees_b.is_empty(),
+        "A must never serve B's documents: {a_sees_b:?}"
+    );
+    let a_after = run_document_query("alphadoc", 5, &wt_a, true).expect("A query after B");
+    assert!(!a_after.is_empty(), "A's rows must survive B's build");
 }
 
 /// Sweep: a plain `pmat query` (default flags, `--docs` on) in a linked worktree
