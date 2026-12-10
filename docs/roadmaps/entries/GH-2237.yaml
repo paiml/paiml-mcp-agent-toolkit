@@ -1,0 +1,16 @@
+- id: GH-2237
+  github_issue: 2237
+  item_type: task
+  title: 'pmat query: unified-protocol CLI decoder misses Commands::Index (master andon)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-10T17:40:51.742473657+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
