@@ -217,6 +217,15 @@ pub(crate) fn insert_metadata(conn: &Connection, manifest: &IndexManifest) -> Re
     )
     .map_err(|e| format!("Failed to insert run_counter: {e}"))?;
 
+    // Written only when known: an absent key reads back as `None` (age unknown).
+    if let Some(commit) = &manifest.built_at_commit {
+        conn.execute(
+            "INSERT OR REPLACE INTO metadata (key, value) VALUES ('built_at_commit', ?1)",
+            params![commit],
+        )
+        .map_err(|e| format!("Failed to insert built_at_commit: {e}"))?;
+    }
+
     let checksums_json = serde_json::to_string(&manifest.file_checksums).unwrap_or_default();
     conn.execute(
         "INSERT OR REPLACE INTO metadata (key, value) VALUES ('file_checksums', ?1)",
