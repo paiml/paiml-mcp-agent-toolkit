@@ -136,14 +136,26 @@ fn incremental_update_loaded(
             // This is the reader path: persist only under the writer lock. A busy
             // lock (or one that cannot be opened) skips the save and serves the
             // in-memory update, which is what the caller asked for anyway.
-            if let Ok(Some(_writer)) =
-                crate::cli::handlers::query_handler::index_lock::try_writer_lock(index_path)
-            {
-                let _ = updated.save_via_staging(index_path);
+            let persisted = match crate::cli::handlers::query_handler::index_lock::try_writer_lock(
+                index_path,
+            ) {
+                Ok(Some(_writer)) => updated.save_via_staging(index_path).is_ok(),
+                _ => false,
+            };
+            // The on-disk FTS rows still carry the old function ids. If the DB was
+            // not rewritten, scoring must not map them onto the renumbered functions.
+            if !persisted {
+                updated.forget_db_path();
             }
             Ok(updated)
         }
-        Err(_) => Ok(existing),
+        Err(_) => {
+            // The update failed, so the existing index is served. Its entries may be
+            // deferred (empty source), so backfill it or queries return empty bodies.
+            let mut existing = existing;
+            existing.load_all_source();
+            Ok(existing)
+        }
     }
 }
 
