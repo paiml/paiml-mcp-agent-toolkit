@@ -136,3 +136,29 @@ fn review_parses_added_lines_with_new_side_numbers() {
         }]
     );
 }
+
+#[test]
+fn review_quoted_non_ascii_new_path_is_unquoted() {
+    // git quotes paths with non-ASCII bytes (core.quotePath is true by default).
+    // "tests/naïve.rs" is quoted as "b/tests/na\303\257ve.rs" with the quotes kept.
+    let body: String = (0..300).map(|i| format!("+line {i}\n")).collect();
+    let diff = format!(
+        "diff --git \"a/tests/na\\303\\257ve.rs\" \"b/tests/na\\303\\257ve.rs\"\n--- \"a/tests/na\\303\\257ve.rs\"\n+++ \"b/tests/na\\303\\257ve.rs\"\n@@ -0,0 +1,300 @@\n{body}"
+    );
+    let added = parse_added_lines(&diff).unwrap_or_default();
+    assert_eq!(added.len(), 300);
+    assert!(added.iter().all(|l| l.file == "tests/na\u{ef}ve.rs"));
+    assert_eq!(evaluate(Ok(diff), None).added_source_lines, 0);
+}
+
+#[test]
+fn review_quoted_docs_path_keeps_data_table_exemption() {
+    // "docs/café.md" is quoted by git; its extension must still read as md.
+    let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();
+    let diff = format!(
+        "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"\n--- \"a/docs/caf\\303\\251.md\"\n+++ \"b/docs/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
+    );
+    let report = evaluate(Ok(diff), None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert_eq!(report.added_source_lines, 0);
+}

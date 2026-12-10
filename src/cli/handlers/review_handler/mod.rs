@@ -115,73 +115,140 @@ pub fn parse_added_lines(diff: &str) -> Result<Vec<AddedLine>, String> {
     if diff.trim().is_empty() {
         return Err("empty diff: nothing to review".to_string());
     }
-    let mut added = Vec::new();
-    let mut file: Option<String> = None;
-    let mut saw_header = false;
-    let mut new_line = 0usize;
-    // Lines the current hunk still owes on the old and the new side.
-    let (mut old_left, mut new_left) = (0usize, 0usize);
+    let mut parser = DiffParser::default();
     for raw in diff.lines() {
-        if old_left > 0 || new_left > 0 {
-            let marker = raw.as_bytes().first().copied();
-            let (old_step, new_step) = match marker {
-                Some(b'+') => (0, 1),
-                Some(b'-') => (1, 0),
-                Some(b'\\') => (0, 0),
-                None | Some(b' ') => (1, 1),
-                _ => return Err(format!("malformed hunk line: {raw}")),
-            };
-            if old_step > old_left || new_step > new_left {
-                return Err(format!("hunk has more lines than its header says: {raw}"));
+        if parser.in_hunk() {
+            parser.hunk_line(raw)?;
+        } else {
+            parser.header_line(raw)?;
+        }
+    }
+    if parser.in_hunk() {
+        return Err("truncated diff: a hunk ends before its header says".to_string());
+    }
+    if !parser.saw_header {
+        return Err("unparseable diff: no file or hunk header".to_string());
+    }
+    Ok(parser.added)
+}
+
+/// State of one pass over a unified diff. `hunk_line` reads a line while a hunk
+/// still owes lines; `header_line` reads everything else.
+#[derive(Default)]
+struct DiffParser {
+    added: Vec<AddedLine>,
+    file: Option<String>,
+    saw_header: bool,
+    new_line: usize,
+    /// Lines the current hunk still owes on the old and the new side.
+    old_left: usize,
+    new_left: usize,
+}
+
+impl DiffParser {
+    fn in_hunk(&self) -> bool {
+        self.old_left > 0 || self.new_left > 0
+    }
+
+    fn hunk_line(&mut self, raw: &str) -> Result<(), String> {
+        let marker = raw.as_bytes().first().copied();
+        let (old_step, new_step) = match marker {
+            Some(b'+') => (0, 1),
+            Some(b'-') => (1, 0),
+            Some(b'\\') => (0, 0),
+            None | Some(b' ') => (1, 1),
+            _ => return Err(format!("malformed hunk line: {raw}")),
+        };
+        if old_step > self.old_left || new_step > self.new_left {
+            return Err(format!("hunk has more lines than its header says: {raw}"));
+        }
+        self.old_left -= old_step;
+        self.new_left -= new_step;
+        if new_step == 1 {
+            if let (Some(b'+'), Some(path)) = (marker, self.file.as_ref()) {
+                self.added.push(AddedLine {
+                    file: path.clone(),
+                    line: self.new_line,
+                    text: raw.strip_prefix('+').unwrap_or_default().to_string(),
+                });
             }
-            old_left -= old_step;
-            new_left -= new_step;
-            if new_step == 1 {
-                if let (Some(b'+'), Some(path)) = (marker, file.as_ref()) {
-                    added.push(AddedLine {
-                        file: path.clone(),
-                        line: new_line,
-                        text: raw.strip_prefix('+').unwrap_or_default().to_string(),
-                    });
-                }
-                new_line += 1;
-            }
-        } else if let Some(path) = raw.strip_prefix("+++ ") {
-            file = parse_new_path(path);
-            saw_header = true;
-        } else if raw.starts_with("diff --git ") || raw.starts_with("--- ") {
-            if raw.starts_with("diff --git ") {
-                file = None;
-            }
-            saw_header = true;
+            self.new_line += 1;
+        }
+        Ok(())
+    }
+
+    fn header_line(&mut self, raw: &str) -> Result<(), String> {
+        if let Some(path) = raw.strip_prefix("+++ ") {
+            self.file = parse_new_path(path);
+            self.saw_header = true;
+        } else if raw.starts_with("diff --git ") {
+            self.file = None;
+            self.saw_header = true;
+        } else if raw.starts_with("--- ") {
+            self.saw_header = true;
         } else if raw.starts_with("@@") {
             let (start, old_count, new_count) = parse_hunk_header(raw)?;
-            new_line = start;
-            old_left = old_count;
-            new_left = new_count;
-            saw_header = true;
+            self.new_line = start;
+            self.old_left = old_count;
+            self.new_left = new_count;
+            self.saw_header = true;
         } else if matches!(raw.as_bytes().first(), Some(b'+' | b'-' | b' ')) {
             // A content line outside any hunk: the hunk ended early or the text is not a diff.
             return Err(format!("stray diff line outside a hunk: {raw}"));
         }
+        Ok(())
     }
-    if old_left > 0 || new_left > 0 {
-        return Err("truncated diff: a hunk ends before its header says".to_string());
-    }
-    if !saw_header {
-        return Err("unparseable diff: no file or hunk header".to_string());
-    }
-    Ok(added)
 }
 
 /// The new-side path from a `+++ b/<path>` line. `/dev/null` is a deletion.
+/// Git quotes a path that holds non-ASCII bytes or special characters
+/// (`"b/caf\303\251.md"`), so the quotes are removed and C escapes decoded first.
 fn parse_new_path(path: &str) -> Option<String> {
     let path = path.trim_end_matches('\t');
     if path == "/dev/null" {
-        None
-    } else {
-        Some(path.strip_prefix("b/").unwrap_or(path).to_string())
+        return None;
     }
+    let unquoted = match path.strip_prefix('"').and_then(|p| p.strip_suffix('"')) {
+        Some(inner) => unquote_c(inner),
+        None => path.to_string(),
+    };
+    Some(unquoted.strip_prefix("b/").unwrap_or(&unquoted).to_string())
+}
+
+/// Decode the body of a git C-quoted path: `\\`, `\"`, `\t`, `\n` and the
+/// three-digit octal byte escapes (`\303`). Bytes are read as UTF-8, lossily.
+fn unquote_c(inner: &str) -> String {
+    let bytes = inner.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'\\' || i + 1 >= bytes.len() {
+            out.push(bytes[i]);
+            i += 1;
+            continue;
+        }
+        let next = bytes[i + 1];
+        let octal = bytes
+            .get(i + 1..i + 4)
+            .filter(|d| d.iter().all(|b| (b'0'..=b'7').contains(b)));
+        if let Some(digits) = octal {
+            let value = digits
+                .iter()
+                .fold(0u32, |acc, b| acc * 8 + u32::from(b - b'0'));
+            out.push(u8::try_from(value).unwrap_or(b'?'));
+            i += 4;
+            continue;
+        }
+        let decoded = match next {
+            b't' => b'\t',
+            b'n' => b'\n',
+            b'r' => b'\r',
+            other => other,
+        };
+        out.push(decoded);
+        i += 2;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// `@@ -old[,n] +new[,m] @@` to (new start, old count, new count).
