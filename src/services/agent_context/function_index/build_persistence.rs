@@ -44,7 +44,7 @@ fn write_manifest_atomically(index_path: &Path, manifest: &IndexManifest) -> Res
         let _ = fs::remove_file(&tmp);
         format!("Failed to replace manifest: {e}")
     })?;
-    Ok(())
+    super::sqlite_backend::sync_parent_dir(&index_path.join("manifest.json"))
 }
 
 /// Reject an index whose `manifest.json` is present but not parseable.
@@ -144,11 +144,17 @@ impl AgentContextIndex {
         Ok(())
     }
 
+    /// Remove the persisted index so the next build starts clean. Only a lock
+    /// holder may call this (the rebuild path); readers never delete.
+    pub fn discard_for_rebuild(index_path: &Path) {
+        super::scale_guard::discard_stale_index(index_path);
+    }
+
     /// Try loading `context.db` over a single read-only connection.
     ///
-    /// Deletes `context.db` ONLY when SQLite cleanly queries `sqlite_master`
-    /// and confirms required tables are missing; preserves the file on any
-    /// open-time or lazy-query error (lock, hot journal, missing `-shm`, I/O).
+    /// Never deletes: a read-only open or lazy-query failure (lock, hot journal,
+    /// missing `-shm`, I/O) and a schema mismatch both fall back to the rebuild
+    /// path, which runs under the writer lock.
     fn try_load_sqlite_candidate(db_candidate: &Path) -> Option<Self> {
         let checked = super::sqlite_backend::open_db_readonly(db_candidate).and_then(|conn| {
             super::sqlite_backend::check_schema_valid(&conn).map(|valid| (conn, valid))
@@ -162,9 +168,9 @@ impl AgentContextIndex {
                 }
             },
             Ok((_, false)) => {
-                // SQLite queried sqlite_master cleanly and confirmed required tables are
-                // missing; remove so the next save() regenerates a valid SQLite DB.
-                let _ = std::fs::remove_file(db_candidate);
+                // SQLite confirmed the required tables are missing. Readers never
+                // delete: the lock holder's rebuild overwrites this file.
+                eprintln!("  Warning: context.db lacks required tables, falling back to blob.");
                 None
             }
             Err(e) => {
@@ -198,9 +204,11 @@ impl AgentContextIndex {
         Self::load_from_blob(index_path)
     }
 
-    /// Reject, and delete, an index no backend may answer from: a torn
-    /// manifest, a manifest older than its database, or a pre-0-100 score
-    /// scale. `Err` carries the reason.
+    /// Reject an index no backend may answer from: a torn manifest, a manifest
+    /// older than its database, or a pre-0-100 score scale. `Err` carries the
+    /// reason. Never deletes: this runs on the lock-free read path, where a
+    /// database newer than its manifest is usually a live writer mid-save. The
+    /// lock holder that rebuilds does the removal (see `discard_for_rebuild`).
     fn discard_unusable_index(index_path: &Path) -> Result<(), String> {
         // R30: ONE scale check, ahead of both backends, with ONE remediation.
         //
@@ -222,8 +230,7 @@ impl AgentContextIndex {
         // about to answer. Checked before the scale guard so the message names
         // the real problem rather than "no scale marker".
         if let Err(reason) = check_manifest_integrity(index_path) {
-            eprintln!("  {reason} — discarding the index and rebuilding.");
-            super::scale_guard::discard_stale_index(index_path);
+            eprintln!("  {reason} — the index needs a rebuild.");
             return Err(reason);
         }
 
@@ -231,8 +238,7 @@ impl AgentContextIndex {
         // torn one — the two artifacts no longer describe one save — so it is
         // judged in the same place, before either backend answers.
         if let Err(reason) = check_manifest_not_older_than_db(index_path) {
-            eprintln!("  {reason} — discarding the index and rebuilding.");
-            super::scale_guard::discard_stale_index(index_path);
+            eprintln!("  {reason} — the index needs a rebuild.");
             return Err(reason);
         }
 
@@ -241,7 +247,6 @@ impl AgentContextIndex {
                 "  Index at {} is stale: {reason} (scores are now 0-100, higher is better).",
                 index_path.display()
             );
-            super::scale_guard::discard_stale_index(index_path);
             return Err(reason);
         }
         Ok(())

@@ -86,12 +86,15 @@ fn lock_for_rebuild(index_path: &Path) -> anyhow::Result<Option<std::fs::File>> 
 }
 
 /// Rebuild and save while holding the writer lock (stale base or partial index).
+/// Only this lock holder removes the old artifacts: a busy lock returns before
+/// anything is deleted, so a reader can never destroy a live writer's index.
 fn build_and_save_index_locked(
     project_path: &PathBuf,
     index_path: &PathBuf,
     max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
     let _lock = lock_for_rebuild(index_path)?;
+    AgentContextIndex::discard_for_rebuild(index_path);
     build_and_save_index(project_path, index_path, max_files)
 }
 
@@ -426,7 +429,6 @@ fn load_or_build_index(
     if !db_path.exists() && manifest_exists && !blob_exists {
         refuse_rebuild_if_disabled(no_rebuild_requested(), "partial index", index_path)?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
-        let _ = std::fs::remove_dir_all(index_path);
         return build_and_save_index_locked(project_path, index_path, max_files);
     }
 

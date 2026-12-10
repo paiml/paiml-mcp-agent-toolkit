@@ -68,6 +68,8 @@ pub(crate) fn save_to_sqlite(
     // Atomic rename into place (same filesystem, so this is atomic on POSIX).
     std::fs::rename(&tmp_path, db_path)
         .map_err(|e| format!("Failed to rename temp DB into place: {e}"))?;
+    // The rename is only durable once its directory entry is fsynced.
+    sync_parent_dir(db_path)?;
 
     // Remove the -wal/-shm at `db_path`. They belong to the PREVIOUS file
     // (the new one is in DELETE mode and has none), and SQLite opens a DB in
@@ -98,6 +100,21 @@ pub(crate) fn save_to_sqlite(
     );
 
     Ok(())
+}
+
+/// Flush the directory entry of `path` to disk.
+///
+/// `rename(2)` is atomic, but the new directory entry is durable only once the
+/// containing directory is fsynced; without this a power loss after a save can
+/// bring back the old name.
+pub(crate) fn sync_parent_dir(path: &Path) -> Result<(), String> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::File::open(dir)
+        .and_then(|d| d.sync_all())
+        .map_err(|e| format!("Failed to sync directory {}: {e}", dir.display()))
 }
 
 /// Remove SQLite `-wal` and `-shm` sidecar files for `db_path` if present.

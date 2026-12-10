@@ -33,7 +33,7 @@ pub(crate) use schema::{check_schema_valid, open_db, open_db_readonly};
 pub(crate) use schema::SCHEMA_VERSION;
 
 // From save (used by build.rs)
-pub(crate) use save::save_to_sqlite;
+pub(crate) use save::{save_to_sqlite, sync_parent_dir};
 
 // From query (used by build.rs and query engine)
 pub(crate) use query::{fts5_search, query_callees, query_callers};

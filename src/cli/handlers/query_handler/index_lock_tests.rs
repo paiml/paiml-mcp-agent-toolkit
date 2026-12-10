@@ -57,15 +57,41 @@ fn hold_writer_lock(root: &Path) -> std::fs::File {
     lock
 }
 
+/// Drop the SQLite half of a saved index, leaving only `manifest.json`: the
+/// partial state a crashed rebuild leaves behind.
+fn plant_partial_index(root: &Path) {
+    std::fs::remove_file(root.join(".pmat/context.db")).unwrap();
+}
+
+/// Make `path` look written `secs` seconds from now (or in the past when negative).
+fn set_mtime_offset(path: &Path, secs: i64) {
+    let now = std::time::SystemTime::now();
+    let when = if secs >= 0 {
+        now + Duration::from_secs(secs.unsigned_abs())
+    } else {
+        now - Duration::from_secs(secs.unsigned_abs())
+    };
+    OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+}
+
 #[test]
 fn dead_pid_leftover_lock_file_does_not_hang_query() {
     let (_dir, root) = project_with_index();
+    plant_partial_index(&root);
     // A crashed writer leaves a 0-byte index.lock behind; nothing holds its flock.
     std::fs::write(root.join(".pmat/index.lock"), b"").unwrap();
 
     let out = load_count_within(&root, BOUND)
         .expect("query must not hang on a leftover 0-byte index.lock");
-    assert!(out.is_ok_and(|n| n > 0), "the saved index must still load");
+    assert!(
+        out.is_ok_and(|n| n > 0),
+        "a dead lock must not block rebuilding a partial index"
+    );
 }
 
 #[test]
@@ -78,6 +104,48 @@ fn reader_serves_last_good_index_while_writer_holds_lock() {
     assert!(
         out.is_ok_and(|n| n > 0),
         "the last good index must be served"
+    );
+}
+
+#[test]
+fn reader_never_deletes_index_while_writer_holds_lock() {
+    let (_dir, root) = project_with_index();
+    plant_partial_index(&root);
+    let _writer = hold_writer_lock(&root);
+
+    let out = load_count_within(&root, BOUND)
+        .expect("a reader must return while a live writer holds the lock");
+    assert!(
+        out.is_err(),
+        "a partial index with a live writer has nothing to serve"
+    );
+    assert!(
+        root.join(".pmat/context.idx/manifest.json").exists(),
+        "a reader must not delete the live writer's index directory"
+    );
+}
+
+#[test]
+fn reader_in_writer_window_deletes_nothing() {
+    let (_dir, root) = project_with_index();
+    // The writer's database rename landed; its manifest rename has not yet.
+    let db = root.join(".pmat/context.db");
+    set_mtime_offset(&db, 60);
+    let _writer = hold_writer_lock(&root);
+
+    let out =
+        load_count_within(&root, BOUND).expect("a reader inside the writer window must return");
+    assert!(
+        out.is_err(),
+        "a db newer than its manifest with a live writer has nothing to serve"
+    );
+    assert!(
+        db.exists(),
+        "a reader must not delete the database a writer is replacing"
+    );
+    assert!(
+        root.join(".pmat/context.idx/manifest.json").exists(),
+        "a reader must not delete the manifest the writer is about to rename over"
     );
 }
 
@@ -118,10 +186,16 @@ fn temp_file_left_by_killed_writer_is_ignored() {
     let (_dir, root) = project_with_index();
     let scratch = crate::utils::scratch::scratch_path(&root.join(".pmat/context.db"));
     std::fs::write(&scratch, b"half-written garbage").unwrap();
+    // Old enough for the writer-side sweep to reclaim it: a reader must still leave it.
+    set_mtime_offset(&scratch, -7200);
 
     let out = load_count_within(&root, BOUND).expect("query must return");
     assert!(
         out.is_ok_and(|n| n > 0),
-        "a leftover scratch file must not be read"
+        "the index must load from context.db, not the leftover scratch file"
+    );
+    assert!(
+        scratch.exists(),
+        "a reader must not sweep a scratch file a writer may still own"
     );
 }

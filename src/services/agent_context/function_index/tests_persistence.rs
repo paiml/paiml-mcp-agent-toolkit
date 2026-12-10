@@ -162,11 +162,13 @@ fn test_load_rejects_index_written_under_old_tdg_scale() {
             .unwrap_or_default()
     );
 
-    // And it must have removed the stale database so the next build regenerates
-    // it, rather than leaving a file that fails forever.
+    // A reader must not delete the stale database; only the lock holder's
+    // rebuild removes it, so the next build regenerates it.
+    assert!(db_path.exists(), "a reader must not delete the stale database");
+    AgentContextIndex::discard_for_rebuild(&index_path);
     assert!(
         !db_path.exists(),
-        "stale-scale database should have been discarded"
+        "stale-scale database should be discarded by the lock holder"
     );
 }
 
@@ -207,7 +209,12 @@ fn test_stale_scale_rejection_discards_the_whole_index() {
 
     let first = AgentContextIndex::load(&index_path);
     assert!(first.is_err(), "a stale-scale index must be rejected");
-    assert!(!db_path.exists(), "stale .db must be discarded");
+    assert!(
+        db_path.exists() && index_path.exists(),
+        "a reader must not delete the stale index"
+    );
+    AgentContextIndex::discard_for_rebuild(&index_path);
+    assert!(!db_path.exists(), "stale .db must be discarded by the lock holder");
     assert!(
         !index_path.exists(),
         "stale index directory must be discarded so the next load rebuilds; \
@@ -252,8 +259,13 @@ fn test_stale_manifest_rejection_discards_index_dir() {
     };
     assert!(err.contains("rebuild required"), "got: {err}");
     assert!(
+        index_path.exists(),
+        "a reader must not delete the stale index directory"
+    );
+    AgentContextIndex::discard_for_rebuild(&index_path);
+    assert!(
         !index_path.exists(),
-        "stale index directory must be discarded"
+        "stale index directory must be discarded by the lock holder"
     );
 }
 
