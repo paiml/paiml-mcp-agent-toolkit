@@ -104,6 +104,7 @@ pub mod refactor_auto_types; // Types extracted for file health (CB-040)
 pub mod refactor_docs_handlers;
 pub mod refactor_handlers;
 pub mod repo_score_handlers; // Sprint 48: Repository health scoring
+mod review_claims; // #2177: claim-versus-diff check (pure, not yet wired)
 pub mod roadmap_handler;
 pub mod rust_project_score_handlers; // Sprint 3: Rust Project Score v1.1
 pub mod satd_handler;
