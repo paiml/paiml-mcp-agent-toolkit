@@ -1743,6 +1743,25 @@ pub enum Commands {
         list: PathBuf,
     },
 
+    /// Machine review of a PR diff: exit 0 pass, 1 blocked, 2 not measured (#2176)
+    Review {
+        /// Base commit SHA
+        #[arg(long)]
+        base: String,
+        /// Head commit SHA
+        #[arg(long)]
+        head: String,
+        /// PR number, recorded in the report
+        #[arg(long)]
+        pr: Option<u64>,
+        /// Report format
+        #[arg(long, value_parser = ["md", "json"], default_value = "md")]
+        format: String,
+        /// Wall-clock budget in seconds; a run over it is not measured
+        #[arg(long, default_value_t = 300)]
+        budget_sec: u64,
+    },
+
     /// Analyze and suggest semantic file splits using Louvain community detection
     ///
     /// Examines function call graphs within a file and clusters related functions.
