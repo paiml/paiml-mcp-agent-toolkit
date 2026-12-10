@@ -1,0 +1,17 @@
+- id: GH-2189
+  github_issue: 2189
+  item_type: task
+  title: 'review: enforce --budget-sec around git subprocess calls (slice of #2174)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-10T09:19:47+00:00
+  updated: 2026-12-10T09:19:47+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: null

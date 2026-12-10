@@ -1470,6 +1470,14 @@ Aliases: `health`
 pmat repo-score --help
 ```
 
+### `review`
+
+Machine review of a PR diff: exit 0 pass, 1 blocked, 2 not measured (#2176)
+
+```bash
+pmat review --help
+```
+
 ### `roadmap`
 
 Roadmap management with PDMT todos and quality gates

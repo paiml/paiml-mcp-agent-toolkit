@@ -2,10 +2,10 @@
   github_issue: 2176
   item_type: task
   title: 'feat(review): pmat review verb skeleton, exit codes and size cap (slice of #2174)'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
-  created: 2026-12-09T17:07:08.142956661+00:00
+  created: 2026-12-09T17:04:56+00:00
   updated: 2026-12-09T17:07:08.142956661+00:00
   spec: null
   acceptance_criteria:
