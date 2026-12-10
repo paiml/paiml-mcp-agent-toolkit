@@ -271,8 +271,8 @@ fn try_incremental_update(
 }
 
 /// A linked `git worktree` has a `.git` file where a checkout has a directory.
-fn is_linked_worktree(project_path: &Path) -> bool {
-    project_path.join(".git").is_file()
+pub(super) fn is_linked_worktree(project_path: &Path) -> bool {
+    crate::utils::pmat_cache_dir::is_linked_worktree(project_path)
 }
 
 /// Save the index only when changes exceed 50 files or 5% of index size.
@@ -444,7 +444,8 @@ fn load_or_build_in_memory(
 ) -> anyhow::Result<AgentContextIndex> {
     let has_index = index_path.exists() || db_path.exists();
     if !rebuild_index && has_index {
-        if let Ok(existing) = AgentContextIndex::load(index_path) {
+        // Read without discarding: a torn or stale index belongs to the checkout.
+        if let Ok(existing) = AgentContextIndex::load_read_only(index_path) {
             return try_incremental_update(project_path, index_path, existing, quiet, max_files);
         }
     }
@@ -702,12 +703,52 @@ mod tests {
         let index = load_query_index(&project, false, &[], true, 0).expect("query index");
 
         assert!(!index.all_functions().is_empty());
-        // `load` discards a torn manifest (pre-existing behaviour, not a save), so
-        // the pre-existing paths may go; nothing new may appear under .pmat.
+        // A torn manifest belongs to the checkout that wrote it: a linked
+        // worktree may read it but must never delete it, and nothing new may
+        // appear under .pmat.
+        assert!(
+            project.join(".pmat/context.idx/manifest.json").exists(),
+            "a linked worktree must not delete the index it reads"
+        );
         let after = pmat_entries(&project);
         assert!(
             after.iter().all(|p| before.contains(p)),
             "a linked worktree must not create anything under .pmat: {after:?}"
+        );
+    }
+
+    /// A linked worktree's subdirectory is the same worktree: querying from
+    /// `<worktree>/src` writes no `.pmat` in the subdirectory or the root.
+    #[test]
+    fn linked_worktree_subdirectory_query_writes_no_pmat() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().to_path_buf();
+        make_linked_worktree(&project);
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+
+        load_query_index(&project.join("src"), false, &[], true, 0).expect("query index");
+
+        assert!(
+            !project.join("src/.pmat").exists(),
+            "a subdirectory of a linked worktree must not create .pmat"
+        );
+        assert!(!project.join(".pmat").exists());
+    }
+
+    /// A submodule's `.git` is also a file, but it points into `modules/`, not
+    /// `worktrees/`: a submodule is a checkout and keeps persisting its index.
+    #[test]
+    fn submodule_checkout_still_persists_its_index() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().join("sub");
+        write_file(&project, ".git", "gitdir: ../.git/modules/sub\n");
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+
+        load_query_index(&project, false, &[], true, 0).expect("query index");
+
+        assert!(
+            project.join(".pmat/context.db").exists(),
+            "a submodule checkout must keep persisting its index"
         );
     }
 
@@ -998,7 +1039,11 @@ mod tests {
     fn test_worktree_overlay_finds_dirty_edits_and_writes_no_pmat() {
         let temp = tempfile::TempDir::new().expect("test step");
         let project = temp.path().to_path_buf();
-        std::fs::write(project.join(".git"), "gitdir: /nonexistent/worktree\n").expect("test step");
+        std::fs::write(
+            project.join(".git"),
+            "gitdir: /nonexistent/.git/worktrees/x\n",
+        )
+        .expect("test step");
         write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
         write_file(&project, "src/b.rs", "fn beta() { let b = 2; }\n");
         build_and_save(&project);

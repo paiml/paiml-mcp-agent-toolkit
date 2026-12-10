@@ -316,6 +316,10 @@ pub(super) fn write_coverage_cache(
     project_root: &Path,
     files: &HashMap<String, HashMap<usize, u64>>,
 ) {
+    // A linked worktree never writes `.pmat/`: the cache is simply not kept.
+    if crate::utils::pmat_cache_dir::is_linked_worktree(project_root) {
+        return;
+    }
     let (mtime, dir) = get_profdata_mtime_and_dir(project_root, None)
         .map(|(m, d)| (Some(m), Some(d)))
         .unwrap_or((None, None));
@@ -344,6 +348,10 @@ pub(super) fn write_negative_coverage_cache(
     head_hash: &str,
     project_root: &Path,
 ) {
+    // A linked worktree never writes `.pmat/`: the cache is simply not kept.
+    if crate::utils::pmat_cache_dir::is_linked_worktree(project_root) {
+        return;
+    }
     let (mtime, dir) = get_profdata_mtime_fast(project_root, None)
         .map(|(m, d)| (Some(m), Some(d)))
         .unwrap_or((None, None));
@@ -890,5 +898,37 @@ mod tests {
         write(&cache_path, &serde_json::to_string(&cache).unwrap());
         let loaded = load_coverage_from_cache(&cache_path, "h", tmp.path());
         assert!(loaded.is_none(), "stale mtime must invalidate cache");
+    }
+}
+
+#[cfg(test)]
+mod linked_worktree_cache_tests {
+    use super::*;
+
+    /// A linked worktree never writes `.pmat/coverage-cache.json`, positive or
+    /// negative: its `.pmat` must not appear, and the checkout's cache is not
+    /// the worktree's to write.
+    #[test]
+    fn linked_worktree_never_writes_the_coverage_cache() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        std::fs::write(
+            temp.path().join(".git"),
+            "gitdir: /nonexistent/.git/worktrees/x\n",
+        )
+        .expect("write .git file");
+        let cache = temp.path().join(".pmat/coverage-cache.json");
+
+        write_coverage_cache(
+            &cache,
+            "abc",
+            temp.path(),
+            &std::collections::HashMap::new(),
+        );
+        write_negative_coverage_cache(&cache, "abc", temp.path());
+
+        assert!(
+            !temp.path().join(".pmat").exists(),
+            "a linked worktree must never create .pmat for the coverage cache"
+        );
     }
 }

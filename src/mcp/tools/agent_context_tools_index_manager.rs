@@ -34,12 +34,25 @@ fn load_with_incremental_update(
     project_path: &std::path::Path,
     index_path: &std::path::Path,
 ) -> Result<AgentContextIndex, String> {
-    let existing = AgentContextIndex::load(index_path)?;
+    // A linked worktree overlays its checkout's index: it reads the index
+    // without discarding it, and the updated index is never saved.
+    let overlay = crate::utils::pmat_cache_dir::is_linked_worktree(project_path);
+    let existing = if overlay {
+        match AgentContextIndex::load_read_only(index_path) {
+            Ok(idx) => idx,
+            Err(_) => return AgentContextIndex::build(project_path),
+        }
+    } else {
+        AgentContextIndex::load(index_path)?
+    };
     if existing.manifest().file_checksums.is_empty() {
         return Ok(existing);
     }
     match AgentContextIndex::build_incremental(project_path, &existing) {
         Ok(mut updated) => {
+            if overlay {
+                return Ok(updated);
+            }
             // Backfill deferred (empty) source for reused entries before save()
             // rewrites the DB, or every reused row would persist with source=''.
             updated.load_all_source();
@@ -55,6 +68,10 @@ fn build_and_save_index(
     index_path: &std::path::Path,
 ) -> Result<AgentContextIndex, String> {
     let idx = AgentContextIndex::build(project_path)?;
+    // A linked worktree overlays its checkout's index: built in memory, never written.
+    if crate::utils::pmat_cache_dir::is_linked_worktree(project_path) {
+        return Ok(idx);
+    }
     // #1070: `.pmat/` gets its ignore rule as it is created, so building
     // an index does not leave `?? .pmat/` in the indexed repo.
     crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)
@@ -317,5 +334,44 @@ impl IndexManager {
     #[cfg(test)]
     pub(crate) async fn workspace_cache_len(&self) -> usize {
         self.workspace_indexes.read().await.len()
+    }
+}
+
+#[cfg(test)]
+mod linked_worktree_overlay_tests {
+    use super::*;
+
+    /// A linked worktree (`.git` is a file) with one source file and no `.pmat`.
+    fn linked_worktree() -> tempfile::TempDir {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        std::fs::write(
+            temp.path().join(".git"),
+            "gitdir: /nonexistent/.git/worktrees/x\n",
+        )
+        .expect("write .git file");
+        std::fs::create_dir_all(temp.path().join("src")).expect("mkdir src");
+        std::fs::write(temp.path().join("src/a.rs"), "fn alpha() { let a = 1; }\n")
+            .expect("write source");
+        temp
+    }
+
+    /// The MCP index manager answers `get_index` and `rebuild_index` from memory
+    /// in a linked worktree: neither may create `.pmat` in it.
+    #[tokio::test]
+    async fn linked_worktree_get_and_rebuild_index_write_no_pmat() {
+        let temp = linked_worktree();
+        let manager = IndexManager::new(temp.path().to_path_buf());
+
+        manager.get_index().await.expect("get_index");
+        assert!(
+            !temp.path().join(".pmat").exists(),
+            "get_index must not create .pmat in a linked worktree"
+        );
+
+        manager.rebuild_index().await.expect("rebuild_index");
+        assert!(
+            !temp.path().join(".pmat").exists(),
+            "rebuild_index must not create .pmat in a linked worktree"
+        );
     }
 }

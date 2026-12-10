@@ -204,7 +204,22 @@ impl AgentContextIndex {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn load(index_path: &Path) -> Result<Self, String> {
         Self::discard_unusable_index(index_path)?;
+        Self::load_backends(index_path)
+    }
 
+    /// Load without discarding anything. For a reader that may not delete the
+    /// index it reads, such as a linked worktree overlaying its checkout's
+    /// `.pmat`. An index no backend may answer from is an `Err`, and it stays on
+    /// disk for its owner to judge.
+    pub fn load_read_only(index_path: &Path) -> Result<Self, String> {
+        check_manifest_integrity(index_path)?;
+        check_manifest_not_older_than_db(index_path)?;
+        super::scale_guard::verify_index_scale(index_path)?;
+        Self::load_backends(index_path)
+    }
+
+    /// Read the index from whichever backend holds it: SQLite first, then blob.
+    fn load_backends(index_path: &Path) -> Result<Self, String> {
         // Try SQLite path first (v2.0) — single read-only connection
         let db_candidate = index_path.with_extension("db");
         if db_candidate.exists() {

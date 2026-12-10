@@ -67,14 +67,17 @@ pub(super) fn emit_docs_section(
 }
 
 /// Execute the document query: build index if needed, then FTS5 search.
-fn run_document_query(
+pub(super) fn run_document_query(
     query: &str,
     limit: usize,
     project_path: &PathBuf,
     quiet: bool,
 ) -> anyhow::Result<Vec<crate::services::agent_context::DocumentResult>> {
-    use crate::services::agent_context::document_index::{build_document_index, query_documents};
     use crate::services::agent_context::function_index::sqlite_backend::open_db;
+
+    if super::indexing::is_linked_worktree(project_path) {
+        return run_shared_document_query(query, limit, project_path, quiet);
+    }
 
     // Dedicated document index DB, separate from `.pmat/context.db` (GH-2157).
     // Sharing `context.db` advanced its mtime past `context.idx/manifest.json`
@@ -100,9 +103,97 @@ fn run_document_query(
     }
 
     let conn = open_db(&db_path).map_err(|e| anyhow::anyhow!("{e}"))?;
+    build_and_query_documents(&conn, query, limit, project_path, quiet)
+}
+
+/// Linked worktree (`.git` is a file): the document store lives in the
+/// repository's shared git dir, `<git-common-dir>/pmat/documents.db`, so no
+/// `.pmat` is created in the worktree. The writer takes a non-blocking lock;
+/// when it is busy the existing store is served read-only, and with no store
+/// the docs section is skipped. Nothing blocks and nothing is deleted.
+fn run_shared_document_query(
+    query: &str,
+    limit: usize,
+    project_path: &PathBuf,
+    quiet: bool,
+) -> anyhow::Result<Vec<crate::services::agent_context::DocumentResult>> {
+    use crate::services::agent_context::function_index::sqlite_backend::open_db;
+
+    let Some(common) = git_common_dir(project_path) else {
+        return Ok(Vec::new());
+    };
+    let dir = common.join("pmat");
+    let db_path = dir.join("documents.db");
+    let Some(_lock) = try_store_writer_lock(&dir) else {
+        return query_existing_store_readonly(&db_path, query, limit);
+    };
+    let conn = open_db(&db_path).map_err(|e| anyhow::anyhow!("{e}"))?;
+    build_and_query_documents(&conn, query, limit, project_path, quiet)
+}
+
+/// The repository's common git dir (`.git` for a checkout, the shared dir for a
+/// linked worktree), absolute. `None` when git cannot answer.
+fn git_common_dir(project_path: &std::path::Path) -> Option<PathBuf> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(project_path)
+        .args(["rev-parse", "--git-common-dir"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let raw = PathBuf::from(String::from_utf8(out.stdout).ok()?.trim());
+    Some(if raw.is_absolute() {
+        raw
+    } else {
+        project_path.join(raw)
+    })
+}
+
+/// Non-blocking exclusive lock on `<dir>/index.lock`, the writer lock the code
+/// index also uses. `None` when it is busy or cannot be taken.
+fn try_store_writer_lock(dir: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::create_dir_all(dir).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(dir.join("index.lock"))
+        .ok()?;
+    fs2::FileExt::try_lock_exclusive(&file).ok()?;
+    Some(file)
+}
+
+/// Serve an existing document store read-only; no store means no results.
+fn query_existing_store_readonly(
+    db_path: &std::path::Path,
+    query: &str,
+    limit: usize,
+) -> anyhow::Result<Vec<crate::services::agent_context::DocumentResult>> {
+    use crate::services::agent_context::document_index::query_documents;
+    use crate::services::agent_context::function_index::sqlite_backend::open_db_readonly;
+
+    if !db_path.exists() {
+        return Ok(Vec::new());
+    }
+    let conn = open_db_readonly(db_path).map_err(|e| anyhow::anyhow!("{e}"))?;
+    query_documents(&conn, query, limit).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Create the documents schema, index the project's documents, then search.
+fn build_and_query_documents(
+    conn: &rusqlite::Connection,
+    query: &str,
+    limit: usize,
+    project_path: &PathBuf,
+    quiet: bool,
+) -> anyhow::Result<Vec<crate::services::agent_context::DocumentResult>> {
+    use crate::services::agent_context::document_index::{build_document_index, query_documents};
 
     // Ensure documents schema exists (may be missing on pre-existing DBs)
-    crate::services::agent_context::document_index::create_documents_schema(&conn)
+    crate::services::agent_context::document_index::create_documents_schema(conn)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
     // Lazy-build document index
@@ -110,7 +201,7 @@ fn run_document_query(
         eprint!("{DIM}Building document index...{RESET}");
     }
     let build_result =
-        build_document_index(&conn, project_path).map_err(|e| anyhow::anyhow!("{e}"))?;
+        build_document_index(conn, project_path).map_err(|e| anyhow::anyhow!("{e}"))?;
     if !quiet {
         eprintln!(
             "\r{DIM}Documents: {} scanned, {} indexed, {} cached{RESET}",
@@ -121,8 +212,7 @@ fn run_document_query(
         }
     }
 
-    let results = query_documents(&conn, query, limit).map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(results)
+    query_documents(conn, query, limit).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 /// Print document results to terminal with colors.
