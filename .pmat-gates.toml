@@ -138,7 +138,7 @@ exclude = [
 # 2026-12-09, LOWERED 1664 -> 1663 (PR #2158). Measured with scripts/cb200-ratchet-gate.sh
 # on the merged tree (master + this PR): 1663 definitions below grade A, one
 # under the 1664 master baseline; banked with zero slack.
-baseline = 1663
+baseline = 1662
 
 [entropy]
 # Entropy analysis configuration (#227)
