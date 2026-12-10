@@ -75,34 +75,43 @@ pub(super) fn publish_index_to_shared(project: &Path, base_dir: &Path) -> Result
 
     let staging = base_dir.join(format!("staging-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging).map_err(|e| format!("create staging: {e}"))?;
-    let built = AgentContextIndex::build(project)
-        .and_then(|index| index.save(&staging.join("context.idx")));
-    if let Err(e) = built {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(e);
-    }
-    let stamp = staging.join(HEAD_STAMP);
-    std::fs::write(&stamp, format!("{head}\n")).map_err(|e| format!("write stamp: {e}"))?;
-
-    for file in [
-        staging.join("context.db"),
-        staging.join("context.idx/manifest.json"),
-        stamp.clone(),
-    ] {
-        std::fs::File::open(&file)
-            .and_then(|f| f.sync_all())
-            .map_err(|e| format!("fsync {}: {e}", file.display()))?;
-    }
-
-    let renamed = rename_into_place(&staging.join("context.db"), &base_dir.join("context.db"))
-        .and_then(|()| {
-            rename_into_place(&staging.join("context.idx"), &base_dir.join("context.idx"))
-        })
-        .and_then(|()| rename_into_place(&stamp, &base_dir.join(HEAD_STAMP)));
+    let built = build_staging(project, &staging, &head);
+    let renamed = built.and_then(|()| install_staged(&staging, base_dir));
     let _ = std::fs::remove_dir_all(&staging);
     renamed?;
     Ok(base_dir.join("context.db"))
+}
+
+/// Build the index of `project` and its HEAD stamp into `staging`, then fsync
+/// every file that publish will rename into place.
+fn build_staging(project: &Path, staging: &Path, head: &str) -> Result<(), String> {
+    std::fs::create_dir_all(staging).map_err(|e| format!("create staging: {e}"))?;
+    AgentContextIndex::build(project).and_then(|index| index.save(&staging.join("context.idx")))?;
+    std::fs::write(staging.join(HEAD_STAMP), format!("{head}\n"))
+        .map_err(|e| format!("write stamp: {e}"))?;
+    fsync_all(&[
+        staging.join("context.db"),
+        staging.join("context.idx/manifest.json"),
+        staging.join(HEAD_STAMP),
+    ])
+}
+
+/// Flush each file to disk, failing on the first one that cannot be synced.
+fn fsync_all(files: &[PathBuf]) -> Result<(), String> {
+    files.iter().try_for_each(|file| {
+        std::fs::File::open(file)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| format!("fsync {}: {e}", file.display()))
+    })
+}
+
+/// Move the staged database, index and HEAD stamp into `base_dir`, in that order.
+fn install_staged(staging: &Path, base_dir: &Path) -> Result<(), String> {
+    rename_into_place(&staging.join("context.db"), &base_dir.join("context.db"))
+        .and_then(|()| {
+            rename_into_place(&staging.join("context.idx"), &base_dir.join("context.idx"))
+        })
+        .and_then(|()| rename_into_place(&staging.join(HEAD_STAMP), &base_dir.join(HEAD_STAMP)))
 }
 
 /// Move `from` over `to`, replacing a directory `to` if one is there.
