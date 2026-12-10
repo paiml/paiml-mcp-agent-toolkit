@@ -26,11 +26,17 @@ The script:
    two tracked source files of the fixture's dominant language (rs, py, ts, js
    or go, by extension). These are the dirty edits.
 4. Runs `pmat query pmat_falsifier_probe --limit 5 --files-with-matches`
-   20 times inside the worktree, each under `timeout -k 5 $FALSIFIER_PMAT_TIMEOUT_S`
-   (default 30 s), measuring wall time, exit status and output. A timeout
-   ends the loop early.
+   20 times inside the worktree. Each run is its own process group and runs
+   under `timeout -k 5 $FALSIFIER_PMAT_TIMEOUT_S` (default 30 s). Wall time,
+   exit status and output are recorded. A timeout ends the loop early.
+5. Waits 1 s (the settle time), then checks for stray child processes left in
+   any run's process group, and for a `.pmat` entry in the worktree.
+6. Runs the remaining checks, waits another 1 s, and repeats the stray-process
+   and `.pmat` checks just before cleanup.
 
-The temp dir (fixture, worktree, planted lock) is removed on exit.
+On SIGINT, SIGTERM or SIGHUP the harness kills every run's process group and
+removes the temp dir (fixture, worktree, planted lock). The EXIT trap does the
+same on normal exit.
 
 ## Assertions
 
@@ -41,16 +47,25 @@ and the limit. The script exits 0 only if every assertion passes.
 |------|-------------|
 | `lock_hang` | no run timed out, and every run takes under 5000 ms |
 | `pmat_exit` | every run exits 0 (a timeout is already a `lock_hang` failure) |
-| `no_worktree_pmat` | the fresh worktree has no `.pmat` directory |
+| `stray_children` | after the 1 s settle, no run's process group is still alive |
+| `no_worktree_pmat` | after the 1 s settle, the worktree has no `.pmat` entry (a directory or a symlink, dangling or not) |
 | `index_db_size` | the index DB (`context.db`) is under 100 MB |
 | `dirty_edits_found` | both dirty edits are listed in all 20 runs |
 | `query_p95` | the 95th percentile wall time is under 500 ms and no run exited non-zero or timed out |
 | `query_max` | the slowest single run is under 2000 ms |
 | `load_index_p95` | the 95th percentile of per-run `load_index` ms is under 200 ms |
+| `stray_children_final` | as `stray_children`, after the final settle |
+| `no_worktree_pmat_final` | as `no_worktree_pmat`, after the final settle, just before cleanup |
 
 A value that cannot be measured is printed as `not_measured` and counts as a
 failure. A run that exits non-zero contributes no `load_index` value and no
 hits, so it cannot make a check pass.
+
+### Why the checks are repeated after a settle
+
+A `.pmat` written by a background process a fraction of a second after the
+last query was not visible to a check made right after that query. The settle
+waits for such writers, and the final pass catches one that lands later.
 
 ### Why `query_max` exists
 
@@ -96,18 +111,26 @@ pmat not found or not executable).
 
 ## Self-test (control arms)
 
-`--self-test <repo-dir>` runs the harness against four fake pmat binaries and
-checks each gets its expected verdict:
+`--self-test <repo-dir>` runs the harness against seven fake pmat binaries and
+checks each gets its expected verdict. Each arm sets its own pmat timeout.
 
-| Arm | Fake behaviour | Expected |
-|-----|----------------|----------|
-| `exit1` | exits 1 on every query, no output | RESULT FAIL with `FAIL pmat_exit` |
-| `hang` | sleeps forever (timeout set to 2 s) | RESULT FAIL with `FAIL lock_hang: measured=timeout` |
-| `slow1` | run 7 of 20 sleeps 2.5 s, the rest are fast | RESULT FAIL with `FAIL query_max` |
-| `healthy` | lists the dirty files, writes a DB | RESULT PASS |
+| Arm | Fake behaviour | Timeout | Expected |
+|-----|----------------|---------|----------|
+| `exit1` | exits 1 on every query, no output | 2 s | RESULT FAIL with `FAIL pmat_exit` |
+| `hang` | sleeps forever | 2 s | RESULT FAIL with `FAIL lock_hang: measured=timeout` (the run is killed by the timeout) |
+| `slow1` | run 7 of 20 sleeps 2.5 s, the rest are fast | 10 s | RESULT FAIL with `FAIL query_max` (the slow run finishes, it is not killed) |
+| `delayed` | on the last run, backgrounds a writer that creates `.pmat` 0.3 s later | 2 s | RESULT FAIL with `FAIL no_worktree_pmat` |
+| `orphan` | leaves a `sleep 1000` child behind after each query | 2 s | RESULT FAIL with `FAIL stray_children` |
+| `dangling` | creates `.pmat` as a dangling symlink | 2 s | RESULT FAIL with `FAIL no_worktree_pmat` |
+| `healthy` | lists the dirty files, writes a DB | 10 s | RESULT PASS |
 
-The self-test prints `SELF-TEST PASS` only if all four arms behave as
-expected. It takes about 20 s.
+The self-test prints `SELF-TEST PASS` only if all seven arms behave as
+expected. It takes about 15 s.
+
+Red-first evidence (the pre-change script, which checked `.pmat` once right
+after the last query with `[ -e ]`): the `delayed` arm reported
+`PASS no_worktree_pmat`, and the `dangling` arm reported
+`PASS no_worktree_pmat`. Both are now FAIL.
 
 ## Expected result on pmat 3.47.1
 
@@ -115,10 +138,14 @@ On pmat 3.47.1 the index is built per worktree (`<worktree>/.pmat/`), and the
 binary prints no `query profile:` lines on small repos. Observed when the
 harness was run against this repo (about 4600 indexed files):
 
-- `no_worktree_pmat` FAIL (measured `present`)
-- `lock_hang` and `query_max` FAIL: the first query builds the index and took
-  about 30 s; the later runs are fast
-- `load_index_p95` FAIL (`not_measured`) because the cold run is unmeasurable
-- `pmat_exit`, `query_p95`, `dirty_edits_found`, `index_db_size` PASS
+- `no_worktree_pmat` and `no_worktree_pmat_final` FAIL (measured `present`)
+- `stray_children` and `stray_children_final` PASS
+- The first query builds the index, which takes about 30 s on this repo. In
+  one run it finished in 29.7 s, and in a later run it hit the 30 s timeout.
+  The 30 s timeout is the default, so a timeout ends the loop and fails
+  `lock_hang`, `pmat_exit`, `query_p95`, `query_max`, `dirty_edits_found`,
+  `index_db_size` and `load_index_p95`. These results depend on the cold build
+  time, so they are not a stable baseline for this repo. Use
+  `FALSIFIER_PMAT_TIMEOUT_S` above the cold build time to get per-run values.
 
-A run that passes all eight assertions means the defect is fixed.
+A run that passes all eleven assertions means the defect is fixed.

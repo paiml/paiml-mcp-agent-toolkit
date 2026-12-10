@@ -46,16 +46,34 @@ BAD_RUNS=0
 HUNG=0
 RC_LAST=0
 WALL_LAST=0
+RUN_PIDS=()
+STRAY=0
+SETTLE_S=1
 
 die() {
   printf 'query-falsifier: %s\n' "$*" >&2
   exit 2
 }
 
+# kill_groups: SIGKILL every pmat process group still alive (the group id is
+# the pid of the run's timeout process, which is its own group leader).
+kill_groups() {
+  local p
+  for p in "${RUN_PIDS[@]}"; do
+    kill -KILL -- "-$p" 2>/dev/null
+  done
+}
+
 cleanup() {
+  kill_groups
   if [ -n "$TMP" ]; then
     rm -rf "${TMP:?}"
   fi
+}
+
+# on_signal CODE: stop the children, then exit (EXIT trap does the cleanup).
+on_signal() {
+  exit "$1"
 }
 
 # verdict NAME VIOLATED(0|1) MEASURED LIMIT
@@ -163,15 +181,46 @@ parse_load_ms() {
 }
 
 # run_one OUT: run the probe once in the worktree under timeout.
-# Sets RC_LAST (exit status; 124 or 137 = timed out) and WALL_LAST (ms).
+# Job control gives the run its own process group, whose id is the pid of the
+# timeout process. Children the run leaves behind stay in that group, so they
+# can be found and killed. Sets RC_LAST (exit status; 124 or 137 = timed out)
+# and WALL_LAST (ms).
 run_one() {
-  local out=$1 start end
+  local out=$1 start end pid
   start=$(date +%s%N)
-  (cd "$WT" && timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT" query "$PROBE_QUERY" \
-    --limit 5 --files-with-matches >"$out" 2>&1)
+  set -m
+  (cd "$WT" && exec timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT" query "$PROBE_QUERY" \
+    --limit 5 --files-with-matches >"$out" 2>&1 </dev/null) &
+  pid=$!
+  set +m
+  RUN_PIDS+=("$pid")
+  wait "$pid"
   RC_LAST=$?
   end=$(date +%s%N)
   WALL_LAST=$(((end - start) / 1000000))
+}
+
+# group_alive PGID: succeed if any process is still in the group.
+group_alive() {
+  kill -0 -- "-$1" 2>/dev/null
+}
+
+# settle_and_count_strays: wait for stragglers, count and kill any group that
+# is still alive after the settle time.
+settle_and_count_strays() {
+  local p
+  sleep "$SETTLE_S"
+  for p in "${RUN_PIDS[@]}"; do
+    if group_alive "$p"; then
+      STRAY=$((STRAY + 1))
+      kill -KILL -- "-$p" 2>/dev/null
+    fi
+  done
+}
+
+# worktree_pmat_present: a .pmat entry, including a dangling symlink.
+worktree_pmat_present() {
+  [ -e "$WT/.pmat" ] || [ -L "$WT/.pmat" ]
 }
 
 # run_probes: run the query RUNS times. A timeout stops the loop (a hang
@@ -211,15 +260,23 @@ check_lock_hang() {
   verdict lock_hang "$((max >= LOCK_MAX_MS))" "${max}ms(max_of_${RUNS})" "<${LOCK_MAX_MS}ms per run"
 }
 
+check_stray_children() {
+  local name=${1:-stray_children}
+  verdict "$name" "$((STRAY > 0))" "${STRAY}_groups_left_children" "0_children_after_${SETTLE_S}s_settle"
+}
+
 check_pmat_exit() {
   verdict pmat_exit "$((BAD_RUNS > 0 || HUNG == 1))" "${BAD_RUNS}_nonzero_exit_runs" "0/${RUNS}_runs"
 }
 
+# check_no_worktree_pmat NAME: the fresh worktree must not gain a .pmat entry
+# (a real dir or a symlink, dangling or not). Run after the settle time.
 check_no_worktree_pmat() {
-  if [ -e "$WT/.pmat" ]; then
-    verdict no_worktree_pmat 1 present absent
+  local name=${1:-no_worktree_pmat}
+  if worktree_pmat_present; then
+    verdict "$name" 1 present absent
   else
-    verdict no_worktree_pmat 0 absent absent
+    verdict "$name" 0 absent absent
   fi
 }
 
@@ -293,14 +350,33 @@ d=$(git rev-parse --path-format=absolute --git-common-dir)/.pmat
 mkdir -p "$d" && : >"$d/context.db"
 git diff --name-only
 EOF
-  chmod +x "$d/exit1" "$d/hang" "$d/slow1" "$d/healthy"
+  cat >"$d/delayed" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = "--version" ]; then echo "pmat fake-delayed"; exit 0; fi
+( sleep 0.3; mkdir -p .pmat ) &
+git diff --name-only
+EOF
+  cat >"$d/orphan" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = "--version" ]; then echo "pmat fake-orphan"; exit 0; fi
+sleep 1000 &
+git diff --name-only
+EOF
+  cat >"$d/dangling" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = "--version" ]; then echo "pmat fake-dangling"; exit 0; fi
+ln -s /nonexistent-falsifier-target .pmat
+git diff --name-only
+EOF
+  chmod +x "$d/exit1" "$d/hang" "$d/slow1" "$d/healthy" "$d/delayed" "$d/orphan" "$d/dangling"
 }
 
-# self_arm DIR NAME WANT_RC PATTERN: run one control arm, check rc and output.
+# self_arm DIR NAME TIMEOUT_S WANT_RC PATTERN: run one control arm with its
+# own pmat timeout, then check rc and output.
 self_arm() {
-  local dir=$1 name=$2 want=$3 pat=$4 rc=0 out
+  local dir=$1 name=$2 tmo=$3 want=$4 pat=$5 rc=0 out
   out="$dir/$name.out"
-  FALSIFIER_PMAT_TIMEOUT_S=2 "$SCRIPT" "$REPO" "$dir/$name" >"$out" 2>&1 || rc=$?
+  FALSIFIER_PMAT_TIMEOUT_S=$tmo "$SCRIPT" "$REPO" "$dir/$name" >"$out" 2>&1 || rc=$?
   if [ "$rc" -eq "$want" ] && grep -Fq "$pat" "$out"; then
     printf 'ARM ok   %s: rc=%s saw "%s"\n' "$name" "$rc" "$pat"
   else
@@ -310,18 +386,24 @@ self_arm() {
 }
 
 # self_test REPO: control arms. Each fake must produce its expected verdict.
+# hang and exit1 use a 2 s pmat timeout. slow1 sleeps 2.5 s, so it gets a 10 s
+# timeout: it must finish and fail query_max, not be killed as a timeout.
 self_test() {
   local dir
   SELF_FAILS=0
   dir=$(mktemp -d "${TMPDIR:-/tmp}/pmat-falsifier-self.XXXXXX") || die "mktemp failed"
+  SELF_DIR=$dir
+  trap 'rm -rf "${SELF_DIR:?}"' EXIT
   write_fakes "$dir"
-  self_arm "$dir" exit1 1 "FAIL pmat_exit"
-  self_arm "$dir" hang 1 "FAIL lock_hang: measured=timeout"
-  self_arm "$dir" slow1 1 "FAIL query_max"
-  self_arm "$dir" healthy 0 "RESULT PASS"
-  rm -rf "${dir:?}"
+  self_arm "$dir" exit1 2 1 "FAIL pmat_exit"
+  self_arm "$dir" hang 2 1 "FAIL lock_hang: measured=timeout"
+  self_arm "$dir" slow1 10 1 "FAIL query_max"
+  self_arm "$dir" delayed 2 1 "FAIL no_worktree_pmat"
+  self_arm "$dir" orphan 2 1 "FAIL stray_children"
+  self_arm "$dir" dangling 2 1 "FAIL no_worktree_pmat"
+  self_arm "$dir" healthy 10 0 "RESULT PASS"
   if [ "$SELF_FAILS" -eq 0 ]; then
-    printf 'SELF-TEST PASS (4 control arms)\n'
+    printf 'SELF-TEST PASS (7 control arms)\n'
     return 0
   fi
   printf 'SELF-TEST FAIL (%d arms)\n' "$SELF_FAILS"
@@ -347,17 +429,25 @@ main() {
   [ -x "$PMAT" ] || die "not executable: $PMAT"
   printf 'pmat: %s\n' "$(timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT" --version 2>&1 | head -n 1)"
   trap cleanup EXIT
+  trap 'on_signal 130' INT
+  trap 'on_signal 143' TERM
+  trap 'on_signal 129' HUP
   setup
   printf 'worktree: %s\nlock: %s\nedits: %s, %s\n' "$WT" "$COMMON/.pmat/index.lock" "${FILES[0]}" "${FILES[1]}"
   run_probes
+  settle_and_count_strays
   check_lock_hang
   check_pmat_exit
+  check_stray_children
   check_no_worktree_pmat
   check_index_db_size
   check_dirty_edits
   check_query_p95
   check_query_max
   check_load_index
+  settle_and_count_strays
+  check_stray_children stray_children_final
+  check_no_worktree_pmat no_worktree_pmat_final
   if [ "$FAILS" -eq 0 ]; then
     printf 'RESULT PASS (0 failures)\n'
     exit 0
