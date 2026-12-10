@@ -3,7 +3,6 @@
 use super::helpers::*;
 use super::types::*;
 use crate::services::semantic::{chunk_code, CodeChunk};
-use ignore::WalkBuilder;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -238,12 +237,7 @@ fn walk_and_index_files(project_root: &Path, max_files: usize) -> Result<BuildSt
     let _compile_commands = load_compile_commands(project_root);
 
     // Sorted walk defines the order functions are persisted in (deterministic ties).
-    for entry in WalkBuilder::new(project_root)
-        .hidden(true)
-        .git_ignore(true)
-        .git_global(true)
-        .filter_entry(|e| !is_ignored_dir(e.path()))
-        .sort_by_file_path(std::path::Path::cmp)
+    for entry in super::index_walk::index_walk_builder(project_root)
         .build()
         .filter_map(|e| e.ok())
     {

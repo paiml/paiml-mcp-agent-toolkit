@@ -105,57 +105,23 @@ pub(super) fn load_query_index(
         .map(PathBuf::from);
     reject_multi_repo_container(project_path, home.as_deref())?;
     let index_path = project_path.join(".pmat/context.idx");
-    let workspace_idx = project_path.join(".pmat/workspace.idx");
 
-    // Fast path: if no --include-project, check if workspace cache is fresh
-    // and load it, otherwise load local-only (skip expensive sibling discovery)
+    // Local only unless siblings are asked for; siblings are merged in memory
+    // per query, never cached on disk (no workspace.db copy of context.db).
     if include_project.is_empty() && !rebuild_index {
-        let siblings = AgentContextIndex::discover_sibling_indexes(project_path);
-        if let Some(cached) =
-            try_load_fresh_workspace_cache(&workspace_idx, &siblings, &index_path, quiet)
-        {
-            return Ok(cached);
-        }
-        // No fresh cache — load local only for speed, merge lazily
         return load_or_build_index(project_path, &index_path, false, quiet, max_files);
     }
 
     let mut siblings = AgentContextIndex::discover_sibling_indexes(project_path);
     extend_siblings_with_includes(&mut siblings, include_project, quiet);
-
-    if !rebuild_index {
-        if let Some(cached) =
-            try_load_fresh_workspace_cache(&workspace_idx, &siblings, &index_path, quiet)
-        {
-            return Ok(cached);
-        }
-    }
-
     load_and_merge_index(
         project_path,
         &index_path,
-        &workspace_idx,
         &siblings,
         rebuild_index,
         quiet,
         max_files,
     )
-}
-
-/// Load the cached workspace index if it exists and is fresh (O(1) mtime check)
-fn try_load_fresh_workspace_cache(
-    workspace_idx: &std::path::Path,
-    siblings: &[(PathBuf, String)],
-    index_path: &std::path::Path,
-    quiet: bool,
-) -> Option<AgentContextIndex> {
-    if siblings.is_empty() || !is_workspace_cache_fresh(workspace_idx, siblings, index_path) {
-        return None;
-    }
-    if !quiet {
-        eprintln!("Loading cached workspace index...");
-    }
-    AgentContextIndex::load(workspace_idx).ok()
 }
 
 /// Add explicitly-included projects to the sibling list (deduplicated)
@@ -289,8 +255,24 @@ fn try_incremental_update(
         max_files,
     )
     .map_err(|e| anyhow::anyhow!("Failed to update index: {e}"))?;
-    maybe_save_incremental(&mut updated, index_path, quiet);
+    if is_linked_worktree(project_path) {
+        // Overlay: the changed files live in memory for this query only. The
+        // base index on disk is shared with the checkout, so it is not written.
+        if !quiet && updated.manifest().last_incremental_changes > 0 {
+            eprintln!(
+                "Overlay: {} changed file(s) kept in memory (linked worktree, index not written)",
+                updated.manifest().last_incremental_changes
+            );
+        }
+    } else {
+        maybe_save_incremental(&mut updated, index_path, quiet);
+    }
     Ok(updated)
+}
+
+/// A linked `git worktree` has a `.git` file where a checkout has a directory.
+fn is_linked_worktree(project_path: &Path) -> bool {
+    project_path.join(".git").is_file()
 }
 
 /// Save the index only when changes exceed 50 files or 5% of index size.
@@ -441,7 +423,6 @@ fn load_or_build_index(
 fn load_and_merge_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
-    workspace_idx: &std::path::Path,
     siblings: &[(PathBuf, String)],
     rebuild_index: bool,
     quiet: bool,
@@ -449,83 +430,12 @@ fn load_and_merge_index(
 ) -> anyhow::Result<AgentContextIndex> {
     let mut index = load_or_build_index(project_path, index_path, rebuild_index, quiet, max_files)?;
     if !siblings.is_empty() {
-        merge_and_cache_workspace(&mut index, siblings, workspace_idx, quiet);
+        if !quiet {
+            eprintln!("Merging {} sibling project(s):", siblings.len());
+        }
+        index.merge_siblings(siblings);
     }
     Ok(index)
-}
-
-/// Check if the cached workspace index is newer than all sibling indexes and local index.
-fn is_workspace_cache_fresh(
-    workspace_idx: &std::path::Path,
-    siblings: &[(PathBuf, String)],
-    local_idx: &std::path::Path,
-) -> bool {
-    // Prefer workspace.db mtime, fall back to workspace.idx/manifest.json
-    let cache_mtime = newest_index_mtime(workspace_idx);
-    let cache_mtime = match cache_mtime {
-        Some(t) => t,
-        None => return false, // No cache
-    };
-
-    // Check local index is not newer than cache
-    if let Some(local_mtime) = newest_index_mtime(local_idx) {
-        if local_mtime > cache_mtime {
-            return false; // Local index updated since cache
-        }
-    }
-
-    // Cache is fresh if it's newer than every sibling's index
-    siblings.iter().all(|(idx_path, _)| {
-        match newest_index_mtime(idx_path) {
-            Some(sibling_mtime) => cache_mtime > sibling_mtime,
-            None => true, // Sibling gone, cache still valid for others
-        }
-    })
-}
-
-/// Get the newest mtime for an index (checks context.db and context.idx/manifest.json).
-fn newest_index_mtime(idx_path: &std::path::Path) -> Option<std::time::SystemTime> {
-    let db_path = idx_path.with_extension("db");
-    let manifest_path = idx_path.join("manifest.json");
-
-    let db_mtime = std::fs::metadata(&db_path).and_then(|m| m.modified()).ok();
-    let manifest_mtime = std::fs::metadata(&manifest_path)
-        .and_then(|m| m.modified())
-        .ok();
-
-    match (db_mtime, manifest_mtime) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (Some(a), None) => Some(a),
-        (None, Some(b)) => Some(b),
-        (None, None) => None,
-    }
-}
-
-/// Merge siblings into index and save the combined result as workspace cache.
-fn merge_and_cache_workspace(
-    index: &mut AgentContextIndex,
-    siblings: &[(PathBuf, String)],
-    workspace_idx: &std::path::Path,
-    quiet: bool,
-) {
-    if !quiet {
-        eprintln!("Merging {} sibling project(s):", siblings.len());
-    }
-    index.merge_siblings(siblings);
-
-    // Cache the merged index for next time
-    match index.save(workspace_idx) {
-        Ok(()) => {
-            if !quiet {
-                eprintln!("Workspace index cached.");
-            }
-        }
-        Err(e) => {
-            if !quiet {
-                eprintln!("Failed to cache workspace index: {}", e);
-            }
-        }
-    }
 }
 
 /// Build index and save to disk.
@@ -911,6 +821,82 @@ mod tests {
         let unlimited = load_query_index(&project, false, &[], true, 0)
             .expect("--max-files 0 must allow unlimited files");
         assert_eq!(unlimited.manifest().file_count, 6);
+    }
+
+    /// Every file under `dir` with its bytes, for "this run wrote nothing" checks.
+    fn snapshot(dir: &std::path::Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut out = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    out.extend(snapshot(&path));
+                } else if let Ok(bytes) = std::fs::read(&path) {
+                    out.push((path, bytes));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// A linked worktree (`.git` is a file) with a base index and two dirty
+    /// edits, one changed and one untracked: the query must see both and must
+    /// leave `.pmat/` byte-identical.
+    #[test]
+    fn test_worktree_overlay_finds_dirty_edits_and_writes_no_pmat() {
+        let temp = tempfile::TempDir::new().expect("test step");
+        let project = temp.path().to_path_buf();
+        std::fs::write(project.join(".git"), "gitdir: /nonexistent/worktree\n").expect("test step");
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        write_file(&project, "src/b.rs", "fn beta() { let b = 2; }\n");
+        build_and_save(&project);
+        let before = snapshot(&project.join(".pmat"));
+
+        write_file(
+            &project,
+            "src/a.rs",
+            "fn alpha() { let a = 1; }\nfn modified_fn() { let m = 3; }\n",
+        );
+        write_file(&project, "src/new.rs", "fn fresh_fn() { let f = 4; }\n");
+
+        let index = load_query_index(&project, false, &[], true, 0).expect("test step");
+        assert!(
+            index.get_function("src/a.rs", "modified_fn").is_some(),
+            "tracked edit missing from the overlay"
+        );
+        assert!(
+            index.get_function("src/new.rs", "fresh_fn").is_some(),
+            "untracked file missing from the overlay"
+        );
+        assert_eq!(
+            snapshot(&project.join(".pmat")),
+            before,
+            "the overlay wrote into .pmat"
+        );
+    }
+
+    /// Merging siblings for a query must not write a `workspace.db` (a full
+    /// copy of the merged rows next to `context.db`).
+    #[test]
+    fn test_query_never_writes_workspace_db() {
+        let temp = tempfile::TempDir::new().expect("test step");
+        let project = temp.path().join("project");
+        let sibling = temp.path().join("sibling");
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        write_file(&sibling, "src/s.rs", "fn from_sibling() { let s = 1; }\n");
+        build_and_save(&project);
+        build_and_save(&sibling);
+
+        let merged = load_query_index(&project, false, std::slice::from_ref(&sibling), true, 0)
+            .expect("test step");
+        // Sibling paths are prefixed with the project name on merge.
+        assert!(merged
+            .all_functions()
+            .iter()
+            .any(|f| f.function_name == "from_sibling"));
+        assert!(!project.join(".pmat/workspace.db").exists());
+        assert!(!project.join(".pmat/workspace.idx").exists());
     }
 
     #[test]
