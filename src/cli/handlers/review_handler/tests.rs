@@ -102,10 +102,65 @@ fn review_exempt_paths_table() {
         ("config/app.yaml", true),
         ("config/app.yml", true),
         ("docs/guide.md", true),
+        (".github/workflows/ci.yml", false),
+        (".github/dependabot.yml", false),
+        ("config/gate.toml", false),
+        ("Makefile", false),
+        ("scripts/release.sh", false),
+        ("pkg/server_test.go", true),
+        ("pkg/test_app.py", true),
+        ("web/app.test.ts", true),
     ];
     for (path, exempt) in cases {
         assert_eq!(is_exempt_path(path), exempt, "{path}");
     }
+}
+
+#[test]
+fn review_report_counts_exempt_lines_by_category() {
+    let diff = [
+        added_diff("tests/a.rs", 10),
+        added_diff("docs/b.md", 20),
+        added_diff("data/c.csv", 30),
+        added_diff("Cargo.lock", 40),
+    ]
+    .concat();
+    let report = evaluate(Ok(diff), None);
+    let md = render_md(&report);
+    assert!(
+        md.contains("exempt: {tests: 10, docs: 20, data: 30, lockfiles: 40}"),
+        "{md}"
+    );
+    let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
+    assert_eq!(json["exempt"]["tests"], 10, "{json}");
+    assert_eq!(json["exempt"]["lockfiles"], 40, "{json}");
+}
+
+#[test]
+fn review_test_named_file_without_tests_is_flagged() {
+    let report = evaluate(Ok(added_diff("src/foo_tests.rs", 3)), None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.class == "test-named-no-tests"
+                && !f.blocking
+                && f.file == "src/foo_tests.rs"),
+        "{report:?}"
+    );
+    let with_test = "diff --git a/src/foo_tests.rs b/src/foo_tests.rs\n--- /dev/null\n+++ b/src/foo_tests.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn t() {}\n";
+    let report = evaluate(Ok(with_test.to_string()), None);
+    assert!(!report
+        .findings
+        .iter()
+        .any(|f| f.class == "test-named-no-tests"));
+    let attr = "diff --git a/src/bar_tests.rs b/src/bar_tests.rs\n--- /dev/null\n+++ b/src/bar_tests.rs\n@@ -0,0 +1,2 @@\n+#[tokio::test]\n+async fn t() {}\n";
+    let report = evaluate(Ok(attr.to_string()), None);
+    assert!(!report
+        .findings
+        .iter()
+        .any(|f| f.class == "test-named-no-tests"));
 }
 
 #[test]

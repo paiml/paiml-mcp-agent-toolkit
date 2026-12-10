@@ -65,6 +65,7 @@ pub struct Report {
     pub verdict: Verdict,
     pub pr: Option<u64>,
     pub added_source_lines: usize,
+    pub exempt: Exempt,
     pub findings: Vec<Finding>,
 }
 
@@ -75,6 +76,7 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
         verdict: Verdict::NotMeasured,
         pr,
         added_source_lines: 0,
+        exempt: Exempt::default(),
         findings: vec![Finding {
             class: "not-measured",
             file: String::new(),
@@ -94,7 +96,7 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         Err(reason) => return not_measured(reason, pr),
     };
     let (counted, cap) = check_size_cap(&added, SIZE_CAP_ADDED_LINES);
-    let findings: Vec<Finding> = cap.into_iter().collect();
+    let findings: Vec<Finding> = cap.into_iter().chain(check_test_names(&added)).collect();
     let verdict = if findings.iter().any(|f| f.blocking) {
         Verdict::Blocked
     } else {
@@ -104,6 +106,7 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         verdict,
         pr,
         added_source_lines: counted,
+        exempt: count_exempt(&added),
         findings,
     }
 }
@@ -292,26 +295,106 @@ fn parse_range(spec: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// Paths exempt from the size cap: test files and test directories, lockfiles,
-/// and data tables. Pure over the path text.
+/// Why a path is exempt from the size cap, or `None` when its lines count.
+/// Workflow, gate and build files always count, whatever their extension.
+/// Pure over the path text.
 #[must_use]
-pub fn is_exempt_path(path: &str) -> bool {
+pub fn exempt_category(path: &str) -> Option<&'static str> {
     let parts: Vec<&str> = path.split('/').collect();
-    let Some((file, dirs)) = parts.split_last() else {
-        return false;
-    };
+    let (file, dirs) = parts.split_last()?;
     let ext = file.rsplit_once('.').map_or("", |(_, e)| e);
+    let gate =
+        dirs.contains(&".github") || matches!(ext, "toml" | "sh" | "bash") || *file == "Makefile";
+    if gate {
+        return None;
+    }
     let in_test_dir = dirs
         .iter()
         .any(|d| matches!(*d, "tests" | "benches" | "fixtures"));
     let test_file = matches!(*file, "tests.rs" | "test.rs")
         || file.ends_with("_test.rs")
         || file.ends_with("_tests.rs")
-        || (file.starts_with("test_") && file.ends_with(".rs"));
-    let lockfile = file.ends_with(".lock")
-        || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum");
-    let data_table = matches!(ext, "tsv" | "csv" | "json" | "yaml" | "yml" | "md");
-    in_test_dir || test_file || lockfile || data_table
+        || file.ends_with("_test.go")
+        || file.ends_with(".test.ts")
+        || file.ends_with(".test.js")
+        || (file.starts_with("test_") && (file.ends_with(".rs") || file.ends_with(".py")));
+    if in_test_dir || test_file {
+        return Some("tests");
+    }
+    if file.ends_with(".lock") || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum")
+    {
+        return Some("lockfiles");
+    }
+    match ext {
+        "md" => Some("docs"),
+        "tsv" | "csv" | "json" | "yaml" | "yml" => Some("data"),
+        _ => None,
+    }
+}
+
+/// Paths exempt from the size cap. See `exempt_category`.
+#[must_use]
+pub fn is_exempt_path(path: &str) -> bool {
+    exempt_category(path).is_some()
+}
+
+/// Added lines exempt from the cap, by category.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Exempt {
+    pub tests: usize,
+    pub docs: usize,
+    pub data: usize,
+    pub lockfiles: usize,
+}
+
+/// Count the added lines that are exempt, grouped by category.
+#[must_use]
+pub fn count_exempt(added: &[AddedLine]) -> Exempt {
+    let mut out = Exempt::default();
+    for line in added {
+        let slot = match exempt_category(&line.file) {
+            Some("tests") => &mut out.tests,
+            Some("docs") => &mut out.docs,
+            Some("data") => &mut out.data,
+            Some("lockfiles") => &mut out.lockfiles,
+            _ => continue,
+        };
+        *slot += 1;
+    }
+    out
+}
+
+/// Non-blocking: a test-named file under `src/` whose added lines carry no
+/// `#[test]`. Its lines are exempt, so the reviewer should look at it.
+#[must_use]
+pub fn check_test_names(added: &[AddedLine]) -> Vec<Finding> {
+    let is_test_named =
+        |file: &str| file.starts_with("src/") && exempt_category(file) == Some("tests");
+    let has_test = |file: &str| {
+        added
+            .iter()
+            .any(|l| l.file == file && (l.text.contains("#[test]") || l.text.contains("::test]")))
+    };
+    let mut files: Vec<&str> = added
+        .iter()
+        .map(|l| l.file.as_str())
+        .filter(|f| is_test_named(f))
+        .collect();
+    files.sort_unstable();
+    files.dedup();
+    files
+        .into_iter()
+        .filter(|file| !has_test(file))
+        .map(|file| Finding {
+            class: "test-named-no-tests",
+            file: file.to_string(),
+            line: 0,
+            message: format!(
+                "{file} is named as a test but adds no #[test]; its lines are not counted"
+            ),
+            blocking: false,
+        })
+        .collect()
 }
 
 /// Count the added lines outside exempt paths. Returns the count and, when it
@@ -350,6 +433,11 @@ pub fn render_md(report: &Report) -> String {
         "added non-test source lines: {} (cap {SIZE_CAP_ADDED_LINES})",
         report.added_source_lines
     ));
+    let e = report.exempt;
+    lines.push(format!(
+        "exempt: {{tests: {}, docs: {}, data: {}, lockfiles: {}}}",
+        e.tests, e.docs, e.data, e.lockfiles
+    ));
     for finding in &report.findings {
         let severity = if finding.blocking { "blocking" } else { "info" };
         lines.push(format!(
@@ -382,6 +470,12 @@ pub fn render_json(report: &Report) -> String {
         "pr": report.pr,
         "cap": SIZE_CAP_ADDED_LINES,
         "added_source_lines": report.added_source_lines,
+        "exempt": {
+            "tests": report.exempt.tests,
+            "docs": report.exempt.docs,
+            "data": report.exempt.data,
+            "lockfiles": report.exempt.lockfiles,
+        },
         "findings": findings,
     })
     .to_string()
