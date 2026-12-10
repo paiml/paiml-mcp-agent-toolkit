@@ -2,7 +2,7 @@
   github_issue: 2183
   item_type: task
   title: 'P0: master red since #2181 (ratchet panic/unwrap, unrun ledger, query_code description test)'
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-10T07:15:28+00:00
