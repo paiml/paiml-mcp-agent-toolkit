@@ -14,8 +14,9 @@ const BOUND: Duration = Duration::from_secs(2);
 const MAX_FILES: usize = 1000;
 
 fn source_project() -> (TempDir, PathBuf) {
-    let dir = TempDir::new().unwrap();
-    std::fs::write(dir.path().join("lib.rs"), "pub fn alpha() -> u32 { 1 }\n").unwrap();
+    let dir = TempDir::new().expect("a temp dir for the test project");
+    std::fs::write(dir.path().join("lib.rs"), "pub fn alpha() -> u32 { 1 }\n")
+        .expect("write the test source file");
     let root = dir.path().to_path_buf();
     (dir, root)
 }
@@ -23,8 +24,10 @@ fn source_project() -> (TempDir, PathBuf) {
 /// A project whose `.pmat/context.idx` was saved by a complete writer.
 fn project_with_index() -> (TempDir, PathBuf) {
     let (dir, root) = source_project();
-    let index = AgentContextIndex::build(&root).unwrap();
-    index.save(&root.join(".pmat/context.idx")).unwrap();
+    let index = AgentContextIndex::build(&root).expect("build the test index");
+    index
+        .save(&root.join(".pmat/context.idx"))
+        .expect("save the test index");
     (dir, root)
 }
 
@@ -45,22 +48,22 @@ fn load_count_within(root: &Path, bound: Duration) -> Option<Result<usize, Strin
 /// Hold the writer lock the way a live writer does: an exclusive flock on the
 /// open `index.lock`. The guard must stay alive for the duration of the test.
 fn hold_writer_lock(root: &Path) -> std::fs::File {
-    std::fs::create_dir_all(root.join(".pmat")).unwrap();
+    std::fs::create_dir_all(root.join(".pmat")).expect("create the .pmat test directory");
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
         .open(root.join(".pmat/index.lock"))
-        .unwrap();
-    lock.lock_exclusive().unwrap();
+        .expect("open the test index.lock");
+    lock.lock_exclusive().expect("take the writer lock");
     lock
 }
 
 /// Drop the SQLite half of a saved index, leaving only `manifest.json`: the
 /// partial state a crashed rebuild leaves behind.
 fn plant_partial_index(root: &Path) {
-    std::fs::remove_file(root.join(".pmat/context.db")).unwrap();
+    std::fs::remove_file(root.join(".pmat/context.db")).expect("remove the test context.db");
 }
 
 /// Make `path` look written `secs` seconds from now (or in the past when negative).
@@ -74,9 +77,9 @@ fn set_mtime_offset(path: &Path, secs: i64) {
     OpenOptions::new()
         .write(true)
         .open(path)
-        .unwrap()
+        .expect("open the file whose mtime is set")
         .set_modified(when)
-        .unwrap();
+        .expect("set the test mtime");
 }
 
 #[test]
@@ -84,7 +87,7 @@ fn dead_pid_leftover_lock_file_does_not_hang_query() {
     let (_dir, root) = project_with_index();
     plant_partial_index(&root);
     // A crashed writer leaves a 0-byte index.lock behind; nothing holds its flock.
-    std::fs::write(root.join(".pmat/index.lock"), b"").unwrap();
+    std::fs::write(root.join(".pmat/index.lock"), b"").expect("plant the leftover index.lock");
 
     let out = load_count_within(&root, BOUND)
         .expect("query must not hang on a leftover 0-byte index.lock");
@@ -116,10 +119,14 @@ fn reader_never_deletes_index_while_writer_holds_lock() {
 /// writer does between its database rename and its manifest rename.
 fn manifest_from_another_save(root: &Path) {
     let manifest = root.join(".pmat/context.idx/manifest.json");
-    let raw = std::fs::read_to_string(&manifest).unwrap();
-    let mut value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let raw = std::fs::read_to_string(&manifest).expect("read the test manifest");
+    let mut value: serde_json::Value = serde_json::from_str(&raw).expect("parse the test manifest");
     value["built_at"] = serde_json::json!("2000-01-01T00:00:00+00:00");
-    std::fs::write(&manifest, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    std::fs::write(
+        &manifest,
+        serde_json::to_string_pretty(&value).expect("serialise the test manifest"),
+    )
+    .expect("write the test manifest");
 }
 
 #[test]
@@ -182,7 +189,8 @@ fn second_writer_skips_instead_of_rebuilding_in_parallel() {
 fn stale_base_rebuild_skips_while_writer_holds_lock() {
     let (_dir, root) = project_with_index();
     // A torn manifest makes the base unloadable, so the query would rebuild.
-    std::fs::write(root.join(".pmat/context.idx/manifest.json"), "{ torn").unwrap();
+    std::fs::write(root.join(".pmat/context.idx/manifest.json"), "{ torn")
+        .expect("tear the test manifest");
     let _writer = hold_writer_lock(&root);
 
     let out = load_count_within(&root, BOUND)
@@ -197,7 +205,7 @@ fn stale_base_rebuild_skips_while_writer_holds_lock() {
 fn temp_file_left_by_killed_writer_is_ignored() {
     let (_dir, root) = project_with_index();
     let scratch = crate::utils::scratch::scratch_path(&root.join(".pmat/context.db"));
-    std::fs::write(&scratch, b"half-written garbage").unwrap();
+    std::fs::write(&scratch, b"half-written garbage").expect("plant the scratch file");
     // Old enough for the writer-side sweep to reclaim it: a reader must still leave it.
     set_mtime_offset(&scratch, -7200);
 
@@ -217,7 +225,7 @@ fn unopenable_lock_file_is_busy_and_writes_nothing() {
     let (_dir, root) = project_with_index();
     plant_partial_index(&root);
     // The lock path cannot be opened as a file: a directory sits where index.lock goes.
-    std::fs::create_dir_all(root.join(".pmat/index.lock")).unwrap();
+    std::fs::create_dir_all(root.join(".pmat/index.lock")).expect("plant a directory as the lock");
 
     let out = load_count_within(&root, BOUND).expect("query must return");
     assert!(
