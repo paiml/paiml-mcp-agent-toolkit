@@ -2,11 +2,11 @@
   github_issue: 2204
   item_type: task
   title: 'fix(query): never block on the index writer lock'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-10T12:23:04.685088001+00:00
-  updated: 2026-12-10T12:23:04.685088001+00:00
+  updated: 2026-12-10T17:27:41.847071235+00:00
   spec: null
   acceptance_criteria:
   - '[ ] `pmat query` returns without waiting on the index writer lock.'
