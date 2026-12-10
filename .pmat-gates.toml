@@ -135,7 +135,10 @@ exclude = [
 # match in cli_run_command::sigpipe_child_entry_helper with table-driven
 # SIGPIPE_CHILD_MODES dispatch brought it to grade A+, banking 1664 with zero
 # slack.
-baseline = 1664
+# 2026-12-09, LOWERED 1664 -> 1663 (PR #2158). Measured with scripts/cb200-ratchet-gate.sh
+# on the merged tree (master + this PR): 1663 definitions below grade A, one
+# under the 1664 master baseline; banked with zero slack.
+baseline = 1663
 
 [entropy]
 # Entropy analysis configuration (#227)
