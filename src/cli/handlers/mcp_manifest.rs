@@ -154,7 +154,7 @@ mod notice_tests {
                     );
                     assert!(out.contains("\"type\": \"stdio\""), "{out}");
                 }
-                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
+                _ => unreachable!("parse of `pmat mcp config` yields Commands::Mcp(Config)"),
             }
 
             let cursor_cli = Cli::try_parse_from(["pmat", "mcp", "config", "--client", "cursor"])
@@ -172,7 +172,9 @@ mod notice_tests {
                         "cursor profile carries no `type`: {out}"
                     );
                 }
-                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
+                _ => unreachable!(
+                    "parse of `pmat mcp config --client cursor` yields Commands::Mcp(Config)"
+                ),
             }
         });
     }
