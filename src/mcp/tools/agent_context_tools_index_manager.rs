@@ -56,21 +56,9 @@ fn load_or_build_index_scoped(
     last_good: Option<Arc<AgentContextIndex>>,
 ) -> Result<Arc<AgentContextIndex>, String> {
     let index_path = project_path.join(".pmat/context.idx");
-    let mut index = if index_path.exists() {
-        match AgentContextIndex::load(&index_path) {
-            Ok(existing) => incremental_update_loaded(project_path, &index_path, existing)?,
-            Err(reason) => match rebuild_under_writer_lock(project_path, &index_path)? {
-                Some(rebuilt) => rebuilt,
-                None => return last_good.ok_or_else(|| format!("{INDEX_BUSY_MSG} ({reason})")),
-            },
-        }
-    } else if persist_new {
-        match rebuild_under_writer_lock(project_path, &index_path)? {
-            Some(built) => built,
-            None => return last_good.ok_or_else(|| INDEX_BUSY_MSG.to_string()),
-        }
-    } else {
-        AgentContextIndex::build(project_path)?
+    let mut index = match load_base_index(project_path, &index_path, persist_new, last_good)? {
+        Ok(index) => index,
+        Err(served) => return Ok(served),
     };
 
     if merge_siblings {
@@ -80,6 +68,56 @@ fn load_or_build_index_scoped(
         }
     }
     Ok(Arc::new(index))
+}
+
+/// The project's own index, before sibling merge. `Err` carries `last_good`, served
+/// as-is when the writer lock is busy and the index cannot be read or built now.
+fn load_base_index(
+    project_path: &std::path::Path,
+    index_path: &std::path::Path,
+    persist_new: bool,
+    last_good: Option<Arc<AgentContextIndex>>,
+) -> Result<Result<AgentContextIndex, Arc<AgentContextIndex>>, String> {
+    if index_path.exists() {
+        return load_existing_index(project_path, index_path, last_good);
+    }
+    if !persist_new {
+        return Ok(Ok(AgentContextIndex::build(project_path)?));
+    }
+    match rebuild_under_writer_lock(project_path, index_path)? {
+        Some(built) => Ok(Ok(built)),
+        None => busy_or_last_good(last_good, INDEX_BUSY_MSG.to_string()),
+    }
+}
+
+/// Load the index on disk, or rebuild it when it cannot be read.
+fn load_existing_index(
+    project_path: &std::path::Path,
+    index_path: &std::path::Path,
+    last_good: Option<Arc<AgentContextIndex>>,
+) -> Result<Result<AgentContextIndex, Arc<AgentContextIndex>>, String> {
+    match AgentContextIndex::load(index_path) {
+        Ok(existing) => Ok(Ok(incremental_update_loaded(
+            project_path,
+            index_path,
+            existing,
+        )?)),
+        Err(reason) => match rebuild_under_writer_lock(project_path, index_path)? {
+            Some(rebuilt) => Ok(Ok(rebuilt)),
+            None => busy_or_last_good(last_good, format!("{INDEX_BUSY_MSG} ({reason})")),
+        },
+    }
+}
+
+/// `last_good` when present, otherwise the busy message as an error.
+fn busy_or_last_good(
+    last_good: Option<Arc<AgentContextIndex>>,
+    busy: String,
+) -> Result<Result<AgentContextIndex, Arc<AgentContextIndex>>, String> {
+    match last_good {
+        Some(index) => Ok(Err(index)),
+        None => Err(busy),
+    }
 }
 
 fn incremental_update_loaded(
@@ -235,7 +273,6 @@ impl IndexManager {
 
         Ok(index)
     }
-
 
     async fn insert_workspace_index(
         &self,

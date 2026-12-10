@@ -12,9 +12,10 @@ pub(crate) mod index_lock;
 mod indexing;
 mod modes;
 mod options;
+mod shared_index;
 
 use crate::cli::QueryOutputFormat;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use enrichments::{apply_all_enrichments, fetch_git_data, merge_raw_results};
 use formatting::emit_query_output;
@@ -33,6 +34,31 @@ use options::{
 };
 
 include!("query_execution.rs");
+
+/// `pmat index`: rebuild the local index, or with `publish_shared` write the
+/// per-repository base that worktrees read in place.
+pub fn run_index(
+    project_path: &Path,
+    publish_shared: bool,
+    max_files: usize,
+) -> anyhow::Result<()> {
+    if publish_shared {
+        return publish_shared_index(project_path);
+    }
+    let project = project_path.to_path_buf();
+    indexing::load_query_index(&project, true, &[], false, max_files)?;
+    Ok(())
+}
+
+/// Write the shared base for `project_path` and report where it went.
+fn publish_shared_index(project_path: &Path) -> anyhow::Result<()> {
+    let base = shared_index::shared_base_dir(project_path)
+        .ok_or_else(|| anyhow::anyhow!("{} is not in a git repository", project_path.display()))?;
+    let written =
+        shared_index::publish_index_to_shared(project_path, &base).map_err(anyhow::Error::msg)?;
+    println!("Published shared index to {}", written.display());
+    Ok(())
+}
 
 // Own file, not a `#[cfg(test)]` block inside the include, so no item follows a
 // test module inside `query_execution.rs` (clippy::items_after_test_module).

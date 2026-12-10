@@ -211,3 +211,21 @@ fn temp_file_left_by_killed_writer_is_ignored() {
         "a reader must not sweep a scratch file a writer may still own"
     );
 }
+
+#[test]
+fn unopenable_lock_file_is_busy_and_writes_nothing() {
+    let (_dir, root) = project_with_index();
+    plant_partial_index(&root);
+    // The lock path cannot be opened as a file: a directory sits where index.lock goes.
+    std::fs::create_dir_all(root.join(".pmat/index.lock")).unwrap();
+
+    let out = load_count_within(&root, BOUND).expect("query must return");
+    assert!(
+        out.is_err(),
+        "an unopenable lock is treated as a live writer: nothing to serve without a last good index"
+    );
+    assert!(
+        !root.join(".pmat/context.db").exists(),
+        "a query whose lock cannot be opened must not write context.db over a possible live writer"
+    );
+}

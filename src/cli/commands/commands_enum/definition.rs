@@ -120,6 +120,30 @@ pub enum Commands {
         languages: Option<Vec<String>>,
     },
 
+    /// Build the function index, or publish it as the repository's shared base
+    ///
+    /// Without a flag, rebuilds the local `.pmat/` index. With `--publish-shared`,
+    /// writes the index to `<git-common-dir>/pmat`, which every worktree of the
+    /// repository reads in place when it has no local index.
+    Index {
+        /// Project to index (default: current directory)
+        #[arg(long, default_value = ".")]
+        project_path: std::path::PathBuf,
+
+        /// Write the index to the shared per-repository base
+        #[arg(long)]
+        publish_shared: bool,
+
+        /// Maximum number of files to index
+        #[arg(
+            long,
+            value_name = "COUNT",
+            env = "PMAT_QUERY_MAX_FILES",
+            default_value_t = crate::services::agent_context::AgentContextIndex::DEFAULT_MAX_FILES
+        )]
+        max_files: usize,
+    },
+
     /// Semantic code search with quality annotations (RAG-powered)
     ///
     /// Search functions by intent, returns results ranked by relevance and quality.
