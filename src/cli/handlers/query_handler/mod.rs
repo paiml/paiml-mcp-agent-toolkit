@@ -42,16 +42,20 @@ pub fn run_index(
     max_files: usize,
 ) -> anyhow::Result<()> {
     if publish_shared {
-        let base = shared_index::shared_base_dir(project_path).ok_or_else(|| {
-            anyhow::anyhow!("{} is not in a git repository", project_path.display())
-        })?;
-        let written = shared_index::publish_index_to_shared(project_path, &base)
-            .map_err(anyhow::Error::msg)?;
-        println!("Published shared index to {}", written.display());
-        return Ok(());
+        return publish_shared_index(project_path);
     }
     let project = project_path.to_path_buf();
     indexing::load_query_index(&project, true, &[], false, max_files)?;
+    Ok(())
+}
+
+/// Write the shared base for `project_path` and report where it went.
+fn publish_shared_index(project_path: &Path) -> anyhow::Result<()> {
+    let base = shared_index::shared_base_dir(project_path)
+        .ok_or_else(|| anyhow::anyhow!("{} is not in a git repository", project_path.display()))?;
+    let written =
+        shared_index::publish_index_to_shared(project_path, &base).map_err(anyhow::Error::msg)?;
+    println!("Published shared index to {}", written.display());
     Ok(())
 }
 

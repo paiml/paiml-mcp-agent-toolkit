@@ -69,17 +69,29 @@ pub(super) fn changed_files_since_base(project: &Path, base_head: &str) -> Vec<P
 pub(super) fn publish_index_to_shared(project: &Path, base_dir: &Path) -> Result<PathBuf, String> {
     let head = git_output(project, &["rev-parse", "HEAD"])
         .ok_or_else(|| format!("{} has no HEAD to stamp", project.display()))?;
+    with_build_lock(base_dir, || publish_locked(project, base_dir, &head))?;
+    Ok(base_dir.join("context.db"))
+}
+
+/// Run `publish` while holding the index build lock of `base_dir`.
+fn with_build_lock(
+    base_dir: &Path,
+    publish: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
     std::fs::create_dir_all(base_dir).map_err(|e| format!("create {}: {e}", base_dir.display()))?;
     let _lock = indexing::acquire_index_build_lock(&base_dir.join("context.idx"))
         .map_err(|e| format!("lock the shared base: {e}"))?;
+    publish()
+}
 
+/// Stage, then install, the index of `project` into `base_dir`. The caller holds the build lock.
+fn publish_locked(project: &Path, base_dir: &Path, head: &str) -> Result<(), String> {
     let staging = base_dir.join(format!("staging-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
-    let built = build_staging(project, &staging, &head);
+    let built = build_staging(project, &staging, head);
     let renamed = built.and_then(|()| install_staged(&staging, base_dir));
     let _ = std::fs::remove_dir_all(&staging);
-    renamed?;
-    Ok(base_dir.join("context.db"))
+    renamed
 }
 
 /// Build the index of `project` and its HEAD stamp into `staging`, then fsync
