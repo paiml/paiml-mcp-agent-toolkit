@@ -209,6 +209,7 @@ pub fn classify_command(command: &Commands) -> (CommandCategory, &'static str) {
         Commands::Spec { .. } => (Workflow, "spec"),
         Commands::Kaizen { .. } => (Workflow, "kaizen"),
         Commands::Extract { .. } => (Workflow, "extract"),
+        Commands::Review { .. } => (Analysis, "review"),
         Commands::Split { .. } => (Workflow, "split"),
         Commands::CiLocal { .. } => (Workflow, "ci-local"),
         Commands::TestStability { .. } => (Workflow, "test-stability"),
