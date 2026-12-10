@@ -181,10 +181,32 @@ fn try_load_fresh_workspace_cache(
     if siblings.is_empty() || !is_workspace_cache_fresh(workspace_idx, siblings, index_path) {
         return None;
     }
+    let cache_mtime = newest_index_mtime(workspace_idx)?;
+    let cached = AgentContextIndex::load(workspace_idx).ok()?;
+    // Index-file mtimes say nothing about edits to sources: a source changed
+    // after the cache was written, or gone, sends the query to the local path.
+    let project_root = index_path.parent()?.parent()?;
+    if source_changed_since(&cached, project_root, cache_mtime) {
+        return None;
+    }
     if !quiet {
         eprintln!("Loading cached workspace index...");
     }
-    AgentContextIndex::load(workspace_idx).ok()
+    Some(cached)
+}
+
+/// True when a source file recorded in the cache is newer than the cache, or missing.
+fn source_changed_since(
+    cached: &AgentContextIndex,
+    project_root: &std::path::Path,
+    cache_mtime: std::time::SystemTime,
+) -> bool {
+    cached.manifest().file_checksums.keys().any(|rel| {
+        match std::fs::metadata(project_root.join(rel)).and_then(|m| m.modified()) {
+            Ok(modified) => modified > cache_mtime,
+            Err(_) => true,
+        }
+    })
 }
 
 /// Add explicitly-included projects to the sibling list (deduplicated)
