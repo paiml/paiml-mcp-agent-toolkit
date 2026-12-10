@@ -356,7 +356,9 @@ mod tests {
         let metadata = tool.metadata();
 
         assert_eq!(metadata.name, "pmat_query_code");
-        assert!(metadata.description.contains("Search code functions"));
+        assert!(metadata
+            .description
+            .contains("USE THIS FIRST for code search"));
         assert_eq!(metadata.input_schema["type"], "object");
     }
 

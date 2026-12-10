@@ -27,7 +27,7 @@ pub enum McpCommands {
     /// Print ready-to-paste MCP client configuration JSON for an agentic coding harness
     Config {
         /// Target MCP client profile (default: claude-code, the client `pmat mcp connect` documents first)
-        #[arg(long, value_enum, default_value_t = McpClientProfile::ClaudeCode)]
+        #[arg(long, value_enum, default_value = "claude-code")]
         client: McpClientProfile,
     },
 

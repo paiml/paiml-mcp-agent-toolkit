@@ -138,42 +138,49 @@ mod notice_tests {
         use clap::Parser;
 
         on_big_stack(|| {
-            let default_cli =
-                Cli::try_parse_from(["pmat", "mcp", "config"]).expect("parse default mcp config");
-            match default_cli.command {
-                Commands::Mcp(cmd @ McpCommands::Config { .. }) => {
-                    let McpCommands::Config { client } = &cmd else {
-                        unreachable!("matched Config above")
-                    };
-                    assert_eq!(*client, McpClientProfile::ClaudeCode);
-                    let out = dispatch_to_buffer(cmd);
-                    assert_eq!(
-                        out,
-                        render_client_config(McpClientProfile::ClaudeCode),
-                        "the Config arm must emit the client snippet"
-                    );
-                    assert!(out.contains("\"type\": \"stdio\""), "{out}");
+            let parse = |argv: &[&str]| {
+                let cli = Cli::try_parse_from(argv).expect("parse mcp config");
+                match cli.command {
+                    Commands::Mcp(cmd) => Ok(cmd),
+                    other => Err(other),
                 }
-                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
-            }
+                .expect("`pmat mcp ...` parses to Commands::Mcp")
+            };
 
-            let cursor_cli = Cli::try_parse_from(["pmat", "mcp", "config", "--client", "cursor"])
-                .expect("parse cursor mcp config");
-            match cursor_cli.command {
-                Commands::Mcp(cmd @ McpCommands::Config { .. }) => {
-                    let McpCommands::Config { client } = &cmd else {
-                        unreachable!("matched Config above")
-                    };
-                    assert_eq!(*client, McpClientProfile::Cursor);
-                    let out = dispatch_to_buffer(cmd);
-                    assert_eq!(out, render_client_config(McpClientProfile::Cursor));
-                    assert!(
-                        !out.contains("\"type\""),
-                        "cursor profile carries no `type`: {out}"
-                    );
-                }
-                other => panic!("expected Commands::Mcp(Config), got {other:?}"),
-            }
+            let cmd = parse(&["pmat", "mcp", "config"]);
+            assert!(
+                matches!(
+                    cmd,
+                    McpCommands::Config {
+                        client: McpClientProfile::ClaudeCode
+                    }
+                ),
+                "default client must be claude-code, got {cmd:?}"
+            );
+            let out = dispatch_to_buffer(cmd);
+            assert_eq!(
+                out,
+                render_client_config(McpClientProfile::ClaudeCode),
+                "the Config arm must emit the client snippet"
+            );
+            assert!(out.contains("\"type\": \"stdio\""), "{out}");
+
+            let cmd = parse(&["pmat", "mcp", "config", "--client", "cursor"]);
+            assert!(
+                matches!(
+                    cmd,
+                    McpCommands::Config {
+                        client: McpClientProfile::Cursor
+                    }
+                ),
+                "--client cursor must select Cursor, got {cmd:?}"
+            );
+            let out = dispatch_to_buffer(cmd);
+            assert_eq!(out, render_client_config(McpClientProfile::Cursor));
+            assert!(
+                !out.contains("\"type\""),
+                "cursor profile carries no `type`: {out}"
+            );
         });
     }
 
