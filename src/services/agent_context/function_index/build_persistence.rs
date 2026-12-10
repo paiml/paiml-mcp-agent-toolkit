@@ -36,7 +36,10 @@ fn write_manifest_atomically(index_path: &Path, manifest: &IndexManifest) -> Res
     let manifest_json = serde_json::to_string_pretty(manifest)
         .map_err(|e| format!("Failed to serialize manifest: {e}"))?;
     let tmp = index_path.join("manifest.json.tmp");
-    fs::write(&tmp, manifest_json).map_err(|e| format!("Failed to write manifest: {e}"))?;
+    let mut file = fs::File::create(&tmp).map_err(|e| format!("Failed to write manifest: {e}"))?;
+    std::io::Write::write_all(&mut file, manifest_json.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|e| format!("Failed to write manifest: {e}"))?;
     fs::rename(&tmp, index_path.join("manifest.json")).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("Failed to replace manifest: {e}")

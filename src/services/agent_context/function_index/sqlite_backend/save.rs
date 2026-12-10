@@ -59,6 +59,12 @@ pub(crate) fn save_to_sqlite(
     // Clean up any sidecar files left by the scratch DB before rename
     remove_sqlite_sidecars(&tmp_path);
 
+    // Durable before rename: a crash after the rename must not leave a torn DB
+    // under the final name.
+    std::fs::File::open(&tmp_path)
+        .and_then(|f| f.sync_all())
+        .map_err(|e| format!("Failed to sync temp DB: {e}"))?;
+
     // Atomic rename into place (same filesystem, so this is atomic on POSIX).
     std::fs::rename(&tmp_path, db_path)
         .map_err(|e| format!("Failed to rename temp DB into place: {e}"))?;

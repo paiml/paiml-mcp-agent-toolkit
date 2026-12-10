@@ -8,6 +8,7 @@
 mod enrichments;
 mod formatting;
 mod git_history;
+mod index_lock;
 mod indexing;
 mod modes;
 mod options;
@@ -38,6 +39,10 @@ include!("query_execution.rs");
 #[cfg(test)]
 #[path = "docs_section_gate_tests.rs"]
 mod docs_section_gate_tests;
+
+#[cfg(test)]
+#[path = "index_lock_tests.rs"]
+mod index_lock_tests;
 
 #[cfg(test)]
 mod tests {
