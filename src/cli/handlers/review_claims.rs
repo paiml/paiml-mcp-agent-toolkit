@@ -52,11 +52,10 @@ pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
     out
 }
 
-/// Words that mark a line as describing a change to a file.
-const CHANGE_VERBS: &[&str] = &[
-    "add", "new", "creat", "modif", "chang", "updat", "edit", "touch", "renam", "delet", "remov",
-    "rewrit", "introduc",
-];
+/// Whole words that mark a line as describing a change to a file. Matched
+/// with word boundaries: "add" must not fire on "address", "edit" not on
+/// "credit", "new" not on "renewal".
+const CHANGE_VERBS: &str = r"(?i)\b(?:add|adds|added|adding|new|create|creates|created|creating|modif(?:y|ies|ied|ying)|change|changes|changed|changing|updat(?:e|es|ed|ing)|edit(?:s|ed|ing)?|touch(?:es|ed|ing)?|renam(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|rewrit(?:e|es|ing)|rewrote|rewritten|introduc(?:e|es|ed|ing))\b";
 
 /// Extensions that make a backticked token a repo file path rather than a command or a name.
 const REPO_EXTENSIONS: &[&str] = &[
@@ -97,21 +96,21 @@ impl DiffFacts {
     fn parse(diff: &str) -> Self {
         let mut facts = Self::default();
         let mut in_hunk = false;
+        // The `--- a/` path of the current file. It counts only when the file is
+        // deleted (`+++ /dev/null`); otherwise the `+++ b/` path names the same
+        // file, and a rename would count it twice.
+        let mut pending_old: Option<String> = None;
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
                 in_hunk = false;
+                flush_old(&mut facts, &mut pending_old);
                 if let Some((_, b_path)) = rest.rsplit_once(" b/") {
                     facts.files.insert(b_path.to_string());
                 }
             } else if line.starts_with("@@") {
                 in_hunk = true;
             } else if !in_hunk {
-                let header = line
-                    .strip_prefix("+++ b/")
-                    .or_else(|| line.strip_prefix("--- a/"));
-                if let Some(path) = header {
-                    facts.files.insert(header_path(path));
-                }
+                read_file_header(&mut facts, &mut pending_old, line);
             } else if let Some(added) = line.strip_prefix('+') {
                 facts.added += 1;
                 facts.added_lines.push(added.to_string());
@@ -119,6 +118,7 @@ impl DiffFacts {
                 facts.removed += 1;
             }
         }
+        flush_old(&mut facts, &mut pending_old);
         facts
     }
 
@@ -128,6 +128,25 @@ impl DiffFacts {
         self.files
             .iter()
             .any(|f| f == token || f.ends_with(&suffix))
+    }
+}
+
+/// One `---`/`+++` line outside a hunk. See `DiffFacts::parse` for why `--- a/` waits.
+fn read_file_header(facts: &mut DiffFacts, pending_old: &mut Option<String>, line: &str) {
+    if let Some(path) = line.strip_prefix("--- a/") {
+        flush_old(facts, pending_old);
+        *pending_old = Some(header_path(path));
+    } else if let Some(path) = line.strip_prefix("+++ b/") {
+        *pending_old = None;
+        facts.files.insert(header_path(path));
+    } else if line.starts_with("+++ /dev/null") {
+        flush_old(facts, pending_old);
+    }
+}
+
+fn flush_old(facts: &mut DiffFacts, pending_old: &mut Option<String>) {
+    if let Some(old) = pending_old.take() {
+        facts.files.insert(old);
     }
 }
 
@@ -153,8 +172,10 @@ fn push(out: &mut Vec<Mismatch>, kind: ClaimKind, claimed: String, observed: Str
 }
 
 fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let lower = line.to_ascii_lowercase();
-    if !CHANGE_VERBS.iter().any(|verb| lower.contains(verb)) {
+    let Some(verbs) = compile(CHANGE_VERBS) else {
+        return;
+    };
+    if !verbs.is_match(line) {
         return;
     }
     let Some(re) = compile(r"`([^`\s]+)`") else {
@@ -206,47 +227,65 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     if line.to_ascii_lowercase().contains("commit") {
         return;
     }
+    check_pair_counts(line, facts, out);
+    check_word_count(
+        line,
+        r"(?i)\b(\d+)\s+insertions?\b",
+        "insertions",
+        facts.added,
+        out,
+    );
+    check_word_count(
+        line,
+        r"(?i)\b(\d+)\s+deletions?\b",
+        "deletions",
+        facts.removed,
+        out,
+    );
+}
+
+/// `+N/-M` claims against the diff's added and removed counts.
+fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
-    if let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") {
-        for cap in re.captures_iter(line) {
-            let (Some(n), Some(m)) = (group_number(&cap, 1), group_number(&cap, 2)) else {
-                continue;
-            };
-            if n != facts.added || m != facts.removed {
-                push(
-                    out,
-                    ClaimKind::LineCount,
-                    format!("+{n}/-{m}"),
-                    observed_pair.clone(),
-                    line,
-                );
-            }
+    let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") else {
+        return;
+    };
+    for cap in re.captures_iter(line) {
+        let (Some(n), Some(m)) = (group_number(&cap, 1), group_number(&cap, 2)) else {
+            continue;
+        };
+        if n != facts.added || m != facts.removed {
+            push(
+                out,
+                ClaimKind::LineCount,
+                format!("+{n}/-{m}"),
+                observed_pair.clone(),
+                line,
+            );
         }
     }
-    if let Some(re) = compile(r"(?i)\b(\d+)\s+insertions?\b") {
-        for cap in re.captures_iter(line) {
-            if let Some(n) = group_number(&cap, 1).filter(|n| *n != facts.added) {
-                push(
-                    out,
-                    ClaimKind::LineCount,
-                    format!("{n} insertions"),
-                    format!("{} insertions", facts.added),
-                    line,
-                );
-            }
-        }
-    }
-    if let Some(re) = compile(r"(?i)\b(\d+)\s+deletions?\b") {
-        for cap in re.captures_iter(line) {
-            if let Some(n) = group_number(&cap, 1).filter(|n| *n != facts.removed) {
-                push(
-                    out,
-                    ClaimKind::LineCount,
-                    format!("{n} deletions"),
-                    format!("{} deletions", facts.removed),
-                    line,
-                );
-            }
+}
+
+/// "N insertions" or "M deletions" against the diff's count of that kind.
+fn check_word_count(
+    line: &str,
+    pattern: &str,
+    noun: &str,
+    observed: usize,
+    out: &mut Vec<Mismatch>,
+) {
+    let Some(re) = compile(pattern) else {
+        return;
+    };
+    for cap in re.captures_iter(line) {
+        if let Some(n) = group_number(&cap, 1).filter(|n| *n != observed) {
+            push(
+                out,
+                ClaimKind::LineCount,
+                format!("{n} {noun}"),
+                format!("{observed} {noun}"),
+                line,
+            );
         }
     }
 }
@@ -337,6 +376,31 @@ diff --git a/src/cli/handlers/mod.rs b/src/cli/handlers/mod.rs
 -mod old;
 +mod review_claims;
 ";
+
+    /// A rename with one edit: git reports one file, with `--- a/` and `+++ b/` naming two paths.
+    const RENAME_DIFF: &str = r"diff --git a/src/old_name.rs b/src/new_name.rs
+similarity index 80%
+rename from src/old_name.rs
+rename to src/new_name.rs
+--- a/src/old_name.rs
++++ b/src/new_name.rs
+@@ -1 +1 @@
+-fn a() {}
++fn b() {}
+";
+
+    #[test]
+    fn plain_diff_rename_counts_one_file() {
+        let plain = "--- a/src/old_name.rs\n+++ b/src/new_name.rs\n@@ -1 +1 @@\n-x\n+y\n";
+        assert_eq!(DiffFacts::parse(plain).files.len(), 1);
+        assert_eq!(DiffFacts::parse(RENAME_DIFF).files.len(), 1);
+    }
+
+    #[test]
+    fn plain_diff_deletion_is_counted() {
+        let plain = "--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
+        assert!(DiffFacts::parse(plain).files.contains("src/gone.rs"));
+    }
 
     #[test]
     fn review_claims_table() {
@@ -448,6 +512,24 @@ diff --git a/src/cli/handlers/mod.rs b/src/cli/handlers/mod.rs
                 "fix count prose not flagged",
                 "Fix 3 bugs in parser.",
                 DIFF,
+                &[],
+            ),
+            (
+                "verb inside a longer word is not a change verb",
+                "Read `docs/spec.md` for the address mapping and the credit terms, see renewal notes.",
+                DIFF,
+                &[],
+            ),
+            (
+                "edit verb as a word still checked",
+                "Edits `src/cli/handlers/ghost.rs` for the parser.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "renamed file with edits counts once",
+                "1 files changed in total.",
+                RENAME_DIFF,
                 &[],
             ),
             (
