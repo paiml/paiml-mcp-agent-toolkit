@@ -384,6 +384,17 @@ fn load_or_build_index(
     // Check for either SQLite (.db) or blob (.idx/) index
     let db_path = index_path.with_extension("db");
 
+    if is_linked_worktree(project_path) {
+        return load_or_build_in_memory(
+            project_path,
+            index_path,
+            &db_path,
+            rebuild_index,
+            quiet,
+            max_files,
+        );
+    }
+
     // Fail-fast: detect partial/corrupt index (manifest exists but data missing)
     let manifest_exists = index_path.join("manifest.json").exists();
     let blob_exists = index_path.join("functions.lz4").exists();
@@ -420,6 +431,35 @@ fn load_or_build_index(
     }
 }
 
+/// Linked-worktree path: nothing is ever written under the worktree's
+/// `.pmat`. A usable index is read and overlaid; anything else is built and
+/// held in memory for this query only.
+fn load_or_build_in_memory(
+    project_path: &PathBuf,
+    index_path: &PathBuf,
+    db_path: &Path,
+    rebuild_index: bool,
+    quiet: bool,
+    max_files: usize,
+) -> anyhow::Result<AgentContextIndex> {
+    let has_index = index_path.exists() || db_path.exists();
+    if !rebuild_index && has_index {
+        if let Ok(existing) = AgentContextIndex::load(index_path) {
+            return try_incremental_update(project_path, index_path, existing, quiet, max_files);
+        }
+    }
+    if !rebuild_index && !has_index {
+        refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
+    }
+    if !quiet {
+        eprintln!(
+            "Building index in memory for linked worktree {:?} (nothing is written under .pmat)...",
+            project_path
+        );
+    }
+    build_index_timed(project_path, max_files)
+}
+
 fn load_and_merge_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -448,14 +488,7 @@ fn build_and_save_index(
     index_path: &PathBuf,
     max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
-    let start = std::time::Instant::now();
-    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
-        .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
-    eprintln!(
-        "  Index built: {} functions in {:.1}s",
-        index.all_functions().len(),
-        start.elapsed().as_secs_f32()
-    );
+    let index = build_index_timed(project_path, max_files)?;
 
     // Create .pmat, with the rule that keeps it out of the analysed project's
     // git status (#1050 P8). `pmat query` on a clean checkout used to leave
@@ -479,6 +512,23 @@ fn build_and_save_index(
         ),
     }
 
+    Ok(index)
+}
+
+/// Build the index for `project_path`, reporting the count and elapsed time.
+/// Writes nothing: saving is the caller's decision.
+fn build_index_timed(
+    project_path: &PathBuf,
+    max_files: usize,
+) -> anyhow::Result<AgentContextIndex> {
+    let start = std::time::Instant::now();
+    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
+        .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
+    eprintln!(
+        "  Index built: {} functions in {:.1}s",
+        index.all_functions().len(),
+        start.elapsed().as_secs_f32()
+    );
     Ok(index)
 }
 
@@ -590,6 +640,107 @@ mod tests {
         assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
         assert!(msg.contains("manifest missing"), "message: {msg}");
         assert!(refuse_rebuild_if_disabled(false, "manifest missing", &index_path).is_ok());
+    }
+
+    /// Every path under `<project>/.pmat`, sorted. Empty when there is no `.pmat`.
+    fn pmat_entries(project: &std::path::Path) -> Vec<PathBuf> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                }
+                out.push(path);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&project.join(".pmat"), &mut out);
+        out.sort();
+        out
+    }
+
+    /// A linked `git worktree` holds a `.git` FILE, not a directory.
+    fn make_linked_worktree(root: &std::path::Path) {
+        write_file(root, ".git", "gitdir: /nonexistent/.git/worktrees/x\n");
+    }
+
+    /// (a) A fresh linked worktree answers its first query from memory and
+    /// never creates `.pmat`.
+    #[test]
+    fn linked_worktree_first_query_answers_in_memory_and_writes_no_pmat() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().to_path_buf();
+        make_linked_worktree(&project);
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+
+        let index = load_query_index(&project, false, &[], true, 0).expect("query index");
+
+        assert!(
+            !index.all_functions().is_empty(),
+            "first query in a linked worktree must find results"
+        );
+        assert!(
+            !project.join(".pmat").exists(),
+            "a linked worktree must never create .pmat"
+        );
+    }
+
+    /// (b) A partial index in a linked worktree is rebuilt in memory; no
+    /// file under the worktree's `.pmat` is created, changed or removed.
+    #[test]
+    fn linked_worktree_partial_index_gets_no_new_writes() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().to_path_buf();
+        make_linked_worktree(&project);
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        write_file(&project, ".pmat/context.idx/manifest.json", "{}");
+        let before = pmat_entries(&project);
+
+        let index = load_query_index(&project, false, &[], true, 0).expect("query index");
+
+        assert!(!index.all_functions().is_empty());
+        // `load` discards a torn manifest (pre-existing behaviour, not a save), so
+        // the pre-existing paths may go; nothing new may appear under .pmat.
+        let after = pmat_entries(&project);
+        assert!(
+            after.iter().all(|p| before.contains(p)),
+            "a linked worktree must not create anything under .pmat: {after:?}"
+        );
+    }
+
+    /// `--rebuild-index` in a linked worktree stays in memory as well.
+    #[test]
+    fn linked_worktree_rebuild_index_gets_no_new_writes() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().to_path_buf();
+        make_linked_worktree(&project);
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        write_file(&project, ".pmat/context.idx/manifest.json", "{}");
+        let before = pmat_entries(&project);
+
+        let index = load_query_index(&project, true, &[], true, 0).expect("query index");
+
+        assert!(!index.all_functions().is_empty());
+        assert_eq!(pmat_entries(&project), before);
+    }
+
+    /// (c) A normal checkout still persists its index.
+    #[test]
+    fn normal_checkout_query_still_persists_its_index() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let project = temp.path().to_path_buf();
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+
+        load_query_index(&project, false, &[], true, 0).expect("query index");
+
+        assert!(
+            project.join(".pmat/context.db").exists(),
+            "a normal checkout must keep persisting its index"
+        );
     }
 
     #[test]

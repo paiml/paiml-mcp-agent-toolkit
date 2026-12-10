@@ -138,7 +138,11 @@ exclude = [
 # 2026-12-09, LOWERED 1664 -> 1663 (PR #2158). Measured with scripts/cb200-ratchet-gate.sh
 # on the merged tree (master + this PR): 1663 definitions below grade A, one
 # under the 1664 master baseline; banked with zero slack.
-baseline = 1662
+# 2026-12-10, RAISED 1662 -> 1663 to match origin/master d126dd83f, which records
+# 1663 and measures 1663 (scripts/cb200-ratchet-gate.sh on a clean archive of
+# master: PASS). The 1662 on this branch was never on master. The merged tree
+# with the linked-worktree fix measures 1663, so this is the CI number, not new debt.
+baseline = 1663
 
 [entropy]
 # Entropy analysis configuration (#227)
