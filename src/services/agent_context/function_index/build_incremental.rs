@@ -289,12 +289,7 @@ fn walk_incremental_files(
 
     // Sorted walk: the order files are visited is the order functions are
     // persisted and, on tied scores, the order results come back in.
-    for entry in WalkBuilder::new(project_root)
-        .hidden(true)
-        .git_ignore(true)
-        .git_global(true)
-        .filter_entry(|e| !is_ignored_dir(e.path()))
-        .sort_by_file_path(std::path::Path::cmp)
+    for entry in super::index_walk::index_walk_builder(project_root)
         .build()
         .filter_map(|e| e.ok())
     {

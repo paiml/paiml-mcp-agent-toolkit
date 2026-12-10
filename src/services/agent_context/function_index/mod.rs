@@ -5,6 +5,7 @@
 
 mod build;
 pub(crate) mod helpers;
+mod index_walk;
 pub(crate) mod scale_guard;
 pub(crate) mod sqlite_backend;
 mod types;

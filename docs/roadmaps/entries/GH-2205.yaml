@@ -1,0 +1,22 @@
+- id: GH-2205
+  github_issue: 2205
+  item_type: task
+  title: 'fix(query): in-memory overlay for linked worktrees, shared walker filters'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T00:00:00.000000000+00:00
+  updated: 2026-12-10T00:00:00.000000000+00:00
+  spec: null
+  acceptance_criteria:
+  - '[ ] `cargo test query` passes.'
+  - '[ ] Linked worktrees use the in-memory dirty overlay and see their own uncommitted files.'
+  - '[ ] Index file filters are applied by the shared walker.'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - P0
+  - triaged
+  notes: null

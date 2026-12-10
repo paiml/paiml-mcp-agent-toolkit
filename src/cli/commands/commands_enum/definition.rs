@@ -1,4 +1,3 @@
-
 /// Main command enum
 //
 // Note: `Query` variant is the largest (50+ fields covering enrichment flags,
@@ -350,7 +349,10 @@ pub enum Commands {
         contracts: bool,
 
         /// Show functions WITHOUT contract bindings, ranked by importance
-        #[arg(long, help = "Find undercontracted functions (no binding in binding-index.json)")]
+        #[arg(
+            long,
+            help = "Find undercontracted functions (no binding in binding-index.json)"
+        )]
         contract_gaps: bool,
 
         /// Filter: only functions at or above this verification level (L0-L5)
@@ -669,7 +671,13 @@ pub enum Commands {
         project_path: PathBuf,
 
         /// Output format
-        #[arg(short = 'f', long, visible_alias = "format", value_enum, default_value = "json")]
+        #[arg(
+            short = 'f',
+            long,
+            visible_alias = "format",
+            value_enum,
+            default_value = "json"
+        )]
         output_format: ReportOutputFormat,
 
         /// Generate text report (shortcut for --format text)
@@ -720,7 +728,13 @@ pub enum Commands {
         path: PathBuf,
         #[arg(long, help = "Minimum score threshold (exit 1 if below)")]
         gate: Option<f64>,
-        #[arg(short = 'f', long, value_enum, default_value = "text", help = "Output format")]
+        #[arg(
+            short = 'f',
+            long,
+            value_enum,
+            default_value = "text",
+            help = "Output format"
+        )]
         format: RepoScoreOutputFormat,
         #[arg(short = 'o', long, help = "Write output to file")]
         output: Option<PathBuf>,
@@ -1960,9 +1974,7 @@ fn parse_sbfl_formula_value(s: &str) -> Result<String, String> {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod enum_valued_option_tests {
-    use super::{
-        parse_definition_type_value, parse_rank_by_value, parse_sbfl_formula_value,
-    };
+    use super::{parse_definition_type_value, parse_rank_by_value, parse_sbfl_formula_value};
 
     /// `--rank-by bogus` used to exit 0 with output byte-identical to
     /// `--rank-by relevance` (`unwrap_or_default()` on the parse).
@@ -2019,7 +2031,13 @@ mod enum_valued_option_tests {
             !parses(&["pmat", "query", "dispatch", "--rank-by", "bogus"]),
             "--rank-by bogus must be rejected, not silently treated as relevance"
         );
-        assert!(parses(&["pmat", "query", "dispatch", "--rank-by", "pagerank"]));
+        assert!(parses(&[
+            "pmat",
+            "query",
+            "dispatch",
+            "--rank-by",
+            "pagerank"
+        ]));
 
         assert!(
             !parses(&["pmat", "query", "cache", "--type", "bogus"]),
@@ -2204,9 +2222,7 @@ mod command_availability_tests {
         use clap::ValueEnum;
         let values: Vec<String> = crate::cli::commands::ServeTransport::value_variants()
             .iter()
-            .filter_map(|v| {
-                clap::ValueEnum::to_possible_value(v).map(|p| p.get_name().to_string())
-            })
+            .filter_map(|v| clap::ValueEnum::to_possible_value(v).map(|p| p.get_name().to_string()))
             .collect();
         assert!(
             values.iter().any(|v| v == "http"),
@@ -2238,7 +2254,9 @@ mod command_availability_tests {
         sentences(help).into_iter().find(|s| {
             let lower = s.to_lowercase();
             s.contains("PMAT_MCP_HTTP_TOKEN")
-                && (lower.contains("unset") || lower.contains("not set") || lower.contains("without"))
+                && (lower.contains("unset")
+                    || lower.contains("not set")
+                    || lower.contains("without"))
         })
     }
 
@@ -2432,7 +2450,10 @@ mod command_availability_tests {
                 .find(|s| s.get_name() == "init")
                 .expect("init subcommand must exist")
                 .clone();
-            let about = init.get_about().map(ToString::to_string).unwrap_or_default();
+            let about = init
+                .get_about()
+                .map(ToString::to_string)
+                .unwrap_or_default();
             let targets: Vec<String> = init
                 .get_arguments()
                 .find(|a| a.get_id() == "target")

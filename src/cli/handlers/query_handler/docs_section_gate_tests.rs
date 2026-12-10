@@ -47,6 +47,326 @@ fn no_docs_and_lexical_modes_still_suppress() {
     );
 }
 
+/// Run `git` in `dir`, failing the test on error.
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .status()
+        .expect("run git");
+    assert!(status.success(), "git {args:?} failed in {dir:?}");
+}
+
+/// A default `--docs` query in a linked worktree (`.git` is a file) returns its
+/// documents, keeps the store in the repository's shared git dir, and creates
+/// no `.pmat` in the worktree.
+#[test]
+fn linked_worktree_docs_query_returns_results_and_writes_no_pmat() {
+    use super::modes::run_document_query;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let main = temp.path().join("main");
+    let wt = temp.path().join("wt");
+    std::fs::create_dir_all(&main).expect("create main repo");
+    git(&main, &["init", "-q"]);
+    git(
+        &main,
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "docs-wt",
+            &wt.to_string_lossy(),
+        ],
+    );
+    std::fs::write(
+        wt.join("GUIDE.md"),
+        "# Overlay Guide\n\nLinked worktree documents marker.\n",
+    )
+    .expect("write GUIDE.md");
+
+    let results = run_document_query("marker", 5, &wt, true).expect("docs query");
+
+    assert!(
+        !results.is_empty(),
+        "documents must come back in a linked worktree"
+    );
+    assert!(
+        !wt.join(".pmat").exists(),
+        "a linked worktree must never create .pmat"
+    );
+    assert!(
+        main.join(".git/pmat/worktrees").is_dir(),
+        "the document store must live in the shared git dir, per worktree"
+    );
+}
+
+/// Two linked worktrees with different documents: each one's query returns its
+/// own documents, A's rows survive B's build, and A never serves B's rows.
+#[test]
+fn linked_worktrees_keep_their_own_documents() {
+    use super::modes::run_document_query;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let main = temp.path().join("main");
+    let wt_a = temp.path().join("wt-a");
+    let wt_b = temp.path().join("wt-b");
+    std::fs::create_dir_all(&main).expect("create main repo");
+    git(&main, &["init", "-q"]);
+    git(
+        &main,
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "docs-a",
+            &wt_a.to_string_lossy(),
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "docs-b",
+            &wt_b.to_string_lossy(),
+        ],
+    );
+    // Same relative path in both worktrees: the store is keyed by it.
+    std::fs::write(wt_a.join("GUIDE.md"), "# Alpha Guide\n\nalphadoc marker.\n")
+        .expect("write A GUIDE.md");
+    std::fs::write(wt_b.join("GUIDE.md"), "# Beta Guide\n\nbetadoc marker.\n")
+        .expect("write B GUIDE.md");
+
+    let a_own = run_document_query("alphadoc", 5, &wt_a, true).expect("A docs query");
+    assert!(!a_own.is_empty(), "A must return its own documents");
+    let b_own = run_document_query("betadoc", 5, &wt_b, true).expect("B docs query");
+    assert!(!b_own.is_empty(), "B must return its own documents");
+
+    // Hold the writer lock on the path the production code derives for A's
+    // store, so A's query takes the read-only branch. That branch must serve
+    // A's own rows only, never B's.
+    let lock_dir = super::modes::worktree_docs_store_dir(&wt_a).expect("A store dir");
+    std::fs::create_dir_all(&lock_dir).expect("create A store dir");
+    let held = std::fs::File::create(lock_dir.join("index.lock")).expect("create lock");
+    fs2::FileExt::try_lock_exclusive(&held).expect("hold the writer lock");
+
+    let a_own_locked = run_document_query("alphadoc", 5, &wt_a, true).expect("A locked query");
+    assert!(
+        !a_own_locked.is_empty(),
+        "A must return its own documents while its store is busy"
+    );
+    let a_sees_b = run_document_query("betadoc", 5, &wt_a, true).expect("A cross query");
+    assert!(
+        a_sees_b.is_empty(),
+        "A must never serve B's documents: {a_sees_b:?}"
+    );
+    drop(held);
+    let a_after = run_document_query("alphadoc", 5, &wt_a, true).expect("A query after B");
+    assert!(!a_after.is_empty(), "A's rows must survive B's build");
+}
+
+/// A busy docs writer must never fail a reader's query. The writer holds the
+/// lock while its store is still schema-less (mid-create), so the read-only path
+/// must skip the docs section and return `Ok`: code results still print and the
+/// command exits 0.
+#[test]
+fn busy_docs_writer_never_fails_the_query() {
+    use super::modes::{run_document_query, worktree_docs_store_dir};
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let main = temp.path().join("main");
+    let wt = temp.path().join("wt");
+    std::fs::create_dir_all(&main).expect("create main repo");
+    git(&main, &["init", "-q"]);
+    git(
+        &main,
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "busy-wt",
+            &wt.to_string_lossy(),
+        ],
+    );
+    std::fs::write(
+        wt.join("GUIDE.md"),
+        "# Overlay Guide\n\nBusy writer marker.\n",
+    )
+    .expect("write GUIDE.md");
+    run_document_query("marker", 5, &wt, true).expect("first docs query builds the store");
+
+    // The writer is mid-create: the store file exists but has no schema yet.
+    let dir = worktree_docs_store_dir(&wt).expect("worktree store dir");
+    for name in ["documents.db", "documents.db-wal", "documents.db-shm"] {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
+    std::fs::write(dir.join("documents.db"), b"").expect("write half-created store");
+    let held = std::fs::File::create(dir.join("index.lock")).expect("create lock");
+    fs2::FileExt::try_lock_exclusive(&held).expect("hold the writer lock");
+
+    let results = run_document_query("marker", 5, &wt, true);
+    assert!(
+        results.is_ok(),
+        "a busy docs writer must not fail the query: {:?}",
+        results.err()
+    );
+}
+
+/// Sweep: a plain `pmat query` (default flags, `--docs` on) in a linked worktree
+/// leaves no `.pmat` behind, whichever writer it reaches (code index, document
+/// store, or anything else on the path).
+#[tokio::test]
+async fn linked_worktree_plain_query_writes_no_pmat() {
+    use crate::cli::QueryOutputFormat;
+
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let main = temp.path().join("main");
+    let wt = temp.path().join("wt");
+    std::fs::create_dir_all(&main).expect("create main repo");
+    git(&main, &["init", "-q"]);
+    git(
+        &main,
+        &[
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+    );
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "plain-wt",
+            &wt.to_string_lossy(),
+        ],
+    );
+    std::fs::create_dir_all(wt.join("src")).expect("create src");
+    std::fs::write(wt.join("src/lib.rs"), "pub fn alpha() -> u32 { 1 }\n").expect("write lib.rs");
+    std::fs::write(
+        wt.join("GUIDE.md"),
+        "# Overlay Guide\n\nLinked worktree documents marker.\n",
+    )
+    .expect("write GUIDE.md");
+
+    // `handle_query` with default flags; `docs` on.
+    let result = super::handle_query(
+        "alpha".to_string(), // query
+        5,                   // limit
+        None,                // min_grade
+        None,                // max_complexity
+        None,                // language
+        None,                // path_pattern
+        wt.clone(),          // project_path
+        QueryOutputFormat::Text,
+        false,      // include_source
+        false,      // rebuild_index
+        false,      // exclude_tests
+        None,       // rank_by
+        None,       // min_pagerank
+        Vec::new(), // include_project
+        false,      // churn
+        false,      // duplicates
+        false,      // entropy
+        false,      // faults
+        false,      // coverage
+        false,      // uncovered_only
+        None,       // coverage_diff
+        None,       // coverage_file
+        false,      // coverage_gaps
+        false,      // include_excluded
+        None,       // definition_type
+        false,      // code
+        false,      // git_history
+        false,      // regex
+        false,      // literal
+        None,       // search_mode
+        false,      // raw
+        false,      // case_sensitive
+        false,      // ignore_case
+        Vec::new(), // exclude
+        Vec::new(), // exclude_file
+        false,      // files_with_matches
+        false,      // count
+        None,       // after_context
+        None,       // before_context
+        None,       // context_lines
+        false,      // ptx_flow
+        false,      // ptx_diagnostics
+        false,      // suggest_rename
+        false,      // apply
+        true,       // docs
+        false,      // docs_only
+        false,      // extract_candidates
+        0,          // max_module_lines
+        0,          // max_files
+    )
+    .await;
+
+    result.expect("plain query in a linked worktree");
+    assert!(
+        !wt.join(".pmat").exists(),
+        "a plain query in a linked worktree must never create .pmat"
+    );
+}
+
 /// GH-2157: Document indexing must write to `.pmat/documents.db`, never
 /// `.pmat/context.db`, so `--docs` does not advance `context.db` mtime past
 /// `context.idx/manifest.json` or trigger `check_manifest_not_older_than_db`.

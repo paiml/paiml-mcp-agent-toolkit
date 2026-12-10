@@ -93,6 +93,53 @@ pub fn pmat_dir(project_root: &Path) -> PathBuf {
     project_root.join(".pmat")
 }
 
+/// The root of the linked `git worktree` holding `project_path`, when it is one.
+///
+/// Walks up from `project_path`, so a subdirectory of a worktree resolves to
+/// the worktree. The first `.git` entry on the way up decides: a linked
+/// worktree's is a FILE whose `gitdir:` names `<common>/worktrees/<name>`. A
+/// submodule's `.git` is also a file, but it names `<common>/modules/<name>`,
+/// and a submodule is an ordinary checkout for pmat.
+#[must_use]
+pub fn linked_worktree_root(project_path: &Path) -> Option<PathBuf> {
+    let start = std::fs::canonicalize(project_path).unwrap_or_else(|_| project_path.to_path_buf());
+    for dir in start.ancestors() {
+        let dotgit = dir.join(".git");
+        if dotgit.exists() {
+            return is_worktree_gitfile(&dotgit).then(|| dir.to_path_buf());
+        }
+    }
+    None
+}
+
+/// True when `project_path` sits inside a linked `git worktree`.
+#[must_use]
+pub fn is_linked_worktree(project_path: &Path) -> bool {
+    linked_worktree_root(project_path).is_some()
+}
+
+/// True when the `.git` file at `dotgit` points into a `worktrees/` directory.
+fn is_worktree_gitfile(dotgit: &Path) -> bool {
+    if !dotgit.is_file() {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(dotgit) else {
+        return false;
+    };
+    let Some(target) = text.lines().find_map(|line| line.strip_prefix("gitdir:")) else {
+        return false;
+    };
+    let target = Path::new(target.trim());
+    let gitdir = match dotgit.parent() {
+        Some(parent) if target.is_relative() => parent.join(target),
+        _ => target.to_path_buf(),
+    };
+    gitdir
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == "worktrees")
+}
+
 /// The `.pmat-metrics/` directory of `project_root`.
 #[must_use]
 pub fn pmat_metrics_dir(project_root: &Path) -> PathBuf {
