@@ -319,6 +319,8 @@ pub(crate) fn load_metadata(conn: &Connection) -> Result<IndexManifest, String> 
         .get("project_root")
         .cloned()
         .unwrap_or_else(|| ".".to_string());
+    // Absent (pre-GH-2231 database) reads as unknown, never as a commit.
+    let head_sha = rows.get("head_sha").cloned().unwrap_or_default();
     let function_count: usize = rows
         .get("function_count")
         .and_then(|v| v.parse().ok())
@@ -355,6 +357,7 @@ pub(crate) fn load_metadata(conn: &Connection) -> Result<IndexManifest, String> 
         version,
         built_at,
         project_root,
+        head_sha,
         function_count,
         file_count,
         languages: Vec::new(), // Populated from functions

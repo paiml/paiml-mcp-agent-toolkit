@@ -4,6 +4,7 @@
 //! Builds a searchable index of all functions in a project with quality annotations.
 
 mod build;
+pub(crate) mod head;
 pub(crate) mod helpers;
 pub(crate) mod scale_guard;
 pub(crate) mod sqlite_backend;

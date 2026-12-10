@@ -19,7 +19,8 @@ fn test_build_indices() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
         FunctionEntry {
             file_path: "a.rs".to_string(),
@@ -37,7 +38,8 @@ fn test_build_indices() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
     ];
     let indices = build_indices(&functions);
@@ -67,7 +69,8 @@ fn test_build_call_graph() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
         FunctionEntry {
             file_path: "a.rs".to_string(),
@@ -85,7 +88,8 @@ fn test_build_call_graph() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
     ];
     let indices = build_indices(&functions);
@@ -118,7 +122,8 @@ fn test_get_calls_and_called_by() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
         FunctionEntry {
             file_path: "a.rs".to_string(),
@@ -136,7 +141,8 @@ fn test_get_calls_and_called_by() {
             churn_score: 0.0,
             clone_count: 0,
             pattern_diversity: 0.0,
-            fault_annotations: Vec::new(), linked_definition: None,
+            fault_annotations: Vec::new(),
+            linked_definition: None,
         },
     ];
 
@@ -160,6 +166,7 @@ fn test_get_calls_and_called_by() {
             version: "1.3.0".to_string(),
             built_at: "2025-01-01T00:00:00Z".to_string(),
             project_root: "/test".to_string(),
+            head_sha: String::new(),
             function_count: 2,
             file_count: 1,
             languages: vec!["Rust".to_string()],
@@ -205,7 +212,8 @@ fn test_find_function_index() {
         churn_score: 0.0,
         clone_count: 0,
         pattern_diversity: 0.0,
-        fault_annotations: Vec::new(), linked_definition: None,
+        fault_annotations: Vec::new(),
+        linked_definition: None,
     }];
 
     let indices = build_indices(&functions);
@@ -226,6 +234,7 @@ fn test_find_function_index() {
             version: "1.3.0".to_string(),
             built_at: "2025-01-01T00:00:00Z".to_string(),
             project_root: "/test".to_string(),
+            head_sha: String::new(),
             function_count: 1,
             file_count: 1,
             languages: vec!["Rust".to_string()],

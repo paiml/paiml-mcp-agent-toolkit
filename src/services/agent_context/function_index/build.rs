@@ -343,6 +343,7 @@ impl AgentContextIndex {
             version: "1.4.0".to_string(), // v1.4.0: call graph exclusion, test filtering, lazy corpus_lower
             built_at: chrono::Utc::now().to_rfc3339(),
             project_root: project_root.to_string_lossy().to_string(),
+            head_sha: super::head::git_head_sha(project_root.as_ref()),
             function_count: functions.len(),
             file_count,
             languages: languages_seen.keys().cloned().collect(),

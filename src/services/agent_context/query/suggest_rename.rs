@@ -168,6 +168,7 @@ mod tests {
                 version: "test".to_string(),
                 built_at: String::new(),
                 project_root: ".".to_string(),
+                head_sha: String::new(),
                 function_count: 1,
                 file_count: 1,
                 languages: vec![],

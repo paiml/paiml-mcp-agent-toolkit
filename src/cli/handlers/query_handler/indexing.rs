@@ -235,9 +235,13 @@ pub(super) fn prepare_index_for_mode(
 pub(super) fn emit_index_stats(index: &AgentContextIndex, quiet: bool) {
     if !quiet {
         let manifest = index.manifest();
+        let current = manifest.current_head();
         eprintln!(
-            "Index: {} functions in {} files (avg TDG: {:.1})",
-            manifest.function_count, manifest.file_count, manifest.avg_tdg_score
+            "Index: {} functions in {} files (avg TDG: {:.1}), {}",
+            manifest.function_count,
+            manifest.file_count,
+            manifest.avg_tdg_score,
+            manifest.provenance_text(&current, chrono::Utc::now())
         );
     }
 }

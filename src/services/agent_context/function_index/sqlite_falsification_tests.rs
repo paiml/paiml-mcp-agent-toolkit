@@ -64,6 +64,7 @@ mod tests {
             version: "2.0.0".to_string(),
             built_at: "2026-02-08T00:00:00Z".to_string(),
             project_root: "/test".to_string(),
+            head_sha: String::new(),
             function_count: fc,
             file_count: flc,
             languages: vec!["Rust".to_string()],

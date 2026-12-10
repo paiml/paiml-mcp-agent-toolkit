@@ -195,6 +195,10 @@ pub struct IndexManifest {
     pub built_at: String,
     /// Project root path
     pub project_root: String,
+    /// Git HEAD (full sha) the index was built at. Empty = unknown: not a git
+    /// checkout, or an index written before this field existed.
+    #[serde(default)]
+    pub head_sha: String,
     /// Number of functions indexed
     pub function_count: usize,
     /// Number of files processed
