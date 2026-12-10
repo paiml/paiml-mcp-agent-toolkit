@@ -8,6 +8,8 @@
 #[cfg(test)]
 mod tests;
 
+use super::review_claims::{claim_vs_diff, ClaimKind};
+use std::path::Path;
 use std::time::Instant;
 
 /// Added non-test source lines a diff may carry before the size cap blocks it.
@@ -86,15 +88,29 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
 }
 
 /// Evaluate a diff (or the reason it could not be read) against every check.
+/// Without a claims text the claim check is reported as skipped.
 #[must_use]
 pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
+    evaluate_with_claims(diff, None, pr)
+}
+
+/// Evaluate a diff against every check, plus the claim-versus-diff check when
+/// `claims` (the PR title, body and commit messages) is given.
+#[must_use]
+pub fn evaluate_with_claims(
+    diff: Result<String, String>,
+    claims: Option<&str>,
+    pr: Option<u64>,
+) -> Report {
+    let diff_text = diff.clone().unwrap_or_default();
     let parsed = diff.and_then(|text| parse_added_lines(&text));
     let added = match parsed {
         Ok(added) => added,
         Err(reason) => return not_measured(reason, pr),
     };
     let (counted, cap) = check_size_cap(&added, SIZE_CAP_ADDED_LINES);
-    let findings: Vec<Finding> = cap.into_iter().collect();
+    let mut findings: Vec<Finding> = cap.into_iter().collect();
+    findings.extend(claim_check_findings(claims, &diff_text));
     let verdict = if findings.iter().any(|f| f.blocking) {
         Verdict::Blocked
     } else {
@@ -332,6 +348,44 @@ pub fn check_size_cap(added: &[AddedLine], cap: usize) -> (usize, Option<Finding
     (counted, Some(finding))
 }
 
+/// Findings of the claim-versus-diff check. No claims text: one non-blocking
+/// `claim-check-skipped` note. Otherwise one blocking finding per false claim.
+fn claim_check_findings(claims: Option<&str>, diff: &str) -> Vec<Finding> {
+    let Some(text) = claims else {
+        return vec![Finding {
+            class: "claim-check-skipped",
+            file: String::new(),
+            line: 0,
+            message: "no --claims-file: the claim-versus-diff check did not run".to_string(),
+            blocking: false,
+        }];
+    };
+    claim_vs_diff(text, diff)
+        .into_iter()
+        .map(|m| Finding {
+            class: claim_class(m.kind),
+            file: String::new(),
+            line: 0,
+            message: format!(
+                "claims {} but the diff shows {} (\"{}\")",
+                m.claimed, m.observed, m.quote
+            ),
+            blocking: true,
+        })
+        .collect()
+}
+
+/// The finding class a claim kind reports under.
+fn claim_class(kind: ClaimKind) -> &'static str {
+    match kind {
+        ClaimKind::FilePath => "claim-file-path",
+        ClaimKind::LineCount => "claim-line-count",
+        ClaimKind::FileCount => "claim-file-count",
+        ClaimKind::TestName => "claim-test-name",
+        ClaimKind::CloseKeyword => "claim-close-keyword",
+    }
+}
+
 /// Human-readable report, one finding per line.
 #[must_use]
 pub fn render_md(report: &Report) -> String {
@@ -415,15 +469,28 @@ fn resolve_commit(sha: &str) -> Result<String, String> {
 }
 
 /// Entry point for `pmat review`: diff the two commits, evaluate, print, and
-/// return the exit code. A run that overran `budget_sec` is not measured.
+/// return the exit code. A run that overran `budget_sec` is not measured. An
+/// unreadable `claims_file` is not measured too (exit 2).
 #[must_use]
-pub fn run_review(base: &str, head: &str, pr: Option<u64>, format: &str, budget_sec: u64) -> i32 {
+pub fn run_review(
+    base: &str,
+    head: &str,
+    pr: Option<u64>,
+    format: &str,
+    budget_sec: u64,
+    claims_file: Option<&Path>,
+) -> i32 {
     let started = Instant::now();
-    let diff = match (resolve_commit(base), resolve_commit(head)) {
-        (Ok(b), Ok(h)) => git_stdout(&["diff", "--no-ext-diff", "--no-color", &b, &h]),
-        (Err(e), _) | (_, Err(e)) => Err(e),
+    let mut report = match claims_file.map(std::fs::read_to_string).transpose() {
+        Err(e) => not_measured(format!("cannot read --claims-file: {e}"), pr),
+        Ok(claims) => {
+            let diff = match (resolve_commit(base), resolve_commit(head)) {
+                (Ok(b), Ok(h)) => git_stdout(&["diff", "--no-ext-diff", "--no-color", &b, &h]),
+                (Err(e), _) | (_, Err(e)) => Err(e),
+            };
+            evaluate_with_claims(diff, claims.as_deref(), pr)
+        }
     };
-    let mut report = evaluate(diff, pr);
     if started.elapsed().as_secs() > budget_sec {
         report = not_measured(format!("review overran the {budget_sec}s budget"), pr);
     }

@@ -152,6 +152,36 @@ fn review_quoted_non_ascii_new_path_is_unquoted() {
 }
 
 #[test]
+fn review_false_claim_blocks() {
+    let diff = added_diff("src/lib.rs", 3);
+    let report = evaluate_with_claims(Ok(diff), Some("adds test `foo`"), None);
+    assert_eq!(report.verdict.exit_code(), 1);
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.class == "claim-test-name" && f.blocking));
+}
+
+#[test]
+fn review_unreadable_claims_file_exits_2() {
+    let missing = std::path::Path::new("/nonexistent/pmat-review-claims.txt");
+    assert_eq!(
+        run_review("HEAD", "HEAD", None, "md", 300, Some(missing)),
+        2
+    );
+}
+
+#[test]
+fn review_without_claims_file_reports_claim_check_skipped() {
+    let report = evaluate(Ok(added_diff("src/lib.rs", 3)), None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.class == "claim-check-skipped" && !f.blocking));
+}
+
+#[test]
 fn review_quoted_docs_path_keeps_data_table_exemption() {
     // "docs/café.md" is quoted by git; its extension must still read as md.
     let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();

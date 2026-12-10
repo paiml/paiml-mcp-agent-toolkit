@@ -1,16 +1,21 @@
 - id: GH-2213
   github_issue: 2213
   item_type: task
-  title: 'review: wire the claim-versus-diff check into `pmat review` behind `--claims-file`'
+  title: 'review: wire the claim-versus-diff check into `pmat review` behind --claims-file'
   status: planned
-  priority: medium
+  priority: high
   assigned_to: null
-  created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  created: 2026-12-10T12:00:00.000000000+00:00
+  updated: 2026-12-10T12:00:00.000000000+00:00
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - a false claim in the claims text blocks the review (exit 1, class claim-test-name)
+  - an unreadable --claims-file exits 2
+  - without --claims-file the report lists the claim check as skipped
   phases: []
   subtasks: []
   estimated_effort: null
-  labels: []
-  notes: null
+  labels:
+  - kind:code
+  - triaged
+  notes: Part of epic #2212. Scope is src/cli/handlers/review_handler/, the Review variant in definition.rs and command_routing.rs.
