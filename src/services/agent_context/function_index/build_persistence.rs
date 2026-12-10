@@ -36,12 +36,15 @@ fn write_manifest_atomically(index_path: &Path, manifest: &IndexManifest) -> Res
     let manifest_json = serde_json::to_string_pretty(manifest)
         .map_err(|e| format!("Failed to serialize manifest: {e}"))?;
     let tmp = index_path.join("manifest.json.tmp");
-    fs::write(&tmp, manifest_json).map_err(|e| format!("Failed to write manifest: {e}"))?;
+    let mut file = fs::File::create(&tmp).map_err(|e| format!("Failed to write manifest: {e}"))?;
+    std::io::Write::write_all(&mut file, manifest_json.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|e| format!("Failed to write manifest: {e}"))?;
     fs::rename(&tmp, index_path.join("manifest.json")).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("Failed to replace manifest: {e}")
     })?;
-    Ok(())
+    super::sqlite_backend::sync_parent_dir(&index_path.join("manifest.json"))
 }
 
 /// Reject an index whose `manifest.json` is present but not parseable.
@@ -168,11 +171,58 @@ impl AgentContextIndex {
         Ok(())
     }
 
+    /// Remove the persisted index so the next build starts clean. Only a lock
+    /// holder may call this (the rebuild path); readers never delete.
+    pub fn discard_for_rebuild(index_path: &Path) {
+        super::scale_guard::discard_stale_index(index_path);
+    }
+
+    /// Save this index beside the live one, then swap it into place.
+    ///
+    /// The caller must hold the writer lock for `index_path`. The new pair is
+    /// written into a staging directory first, so the live database and manifest
+    /// stay readable for the whole write. Only then are the two files renamed
+    /// over the live ones, database first and manifest last, the order `save`
+    /// keeps. Each rename replaces its old file atomically, so no old artifact is
+    /// deleted before the new one is in place. The one exception is the old
+    /// database's `-wal`/`-shm` sidecars, removed after the new database lands.
+    pub fn save_via_staging(&self, index_path: &Path) -> Result<(), String> {
+        let pmat_dir = index_path
+            .parent()
+            .ok_or_else(|| format!("index path {} has no parent", index_path.display()))?;
+        let staging = pmat_dir.join("rebuild-staging");
+        // Left behind only by a writer that was killed mid-swap: the lock holder owns it.
+        let _ = fs::remove_dir_all(&staging);
+        let staged_idx = staging.join("context.idx");
+        self.save(&staged_idx)?;
+
+        fs::create_dir_all(index_path)
+            .map_err(|e| format!("Failed to create index directory: {e}"))?;
+        let live_db = index_path.with_extension("db");
+        fs::rename(staged_idx.with_extension("db"), &live_db)
+            .map_err(|e| format!("Failed to install the index database: {e}"))?;
+        for suffix in ["-wal", "-shm"] {
+            let mut sidecar = live_db.clone().into_os_string();
+            sidecar.push(suffix);
+            let _ = fs::remove_file(std::path::PathBuf::from(sidecar));
+        }
+        fs::rename(
+            staged_idx.join("manifest.json"),
+            index_path.join("manifest.json"),
+        )
+        .map_err(|e| format!("Failed to install the index manifest: {e}"))?;
+        if let Ok(dir) = fs::File::open(pmat_dir) {
+            let _ = dir.sync_all();
+        }
+        let _ = fs::remove_dir_all(&staging);
+        Ok(())
+    }
+
     /// Try loading `context.db` over a single read-only connection.
     ///
-    /// Deletes `context.db` ONLY when SQLite cleanly queries `sqlite_master`
-    /// and confirms required tables are missing; preserves the file on any
-    /// open-time or lazy-query error (lock, hot journal, missing `-shm`, I/O).
+    /// Never deletes: a read-only open or lazy-query failure (lock, hot journal,
+    /// missing `-shm`, I/O) and a schema mismatch both fall back to the rebuild
+    /// path, which runs under the writer lock.
     fn try_load_sqlite_candidate(db_candidate: &Path) -> Option<Self> {
         let checked = super::sqlite_backend::open_db_readonly(db_candidate).and_then(|conn| {
             super::sqlite_backend::check_schema_valid(&conn).map(|valid| (conn, valid))
@@ -186,9 +236,9 @@ impl AgentContextIndex {
                 }
             },
             Ok((_, false)) => {
-                // SQLite queried sqlite_master cleanly and confirmed required tables are
-                // missing; remove so the next save() regenerates a valid SQLite DB.
-                let _ = std::fs::remove_file(db_candidate);
+                // SQLite confirmed the required tables are missing. Readers never
+                // delete: the lock holder's rebuild overwrites this file.
+                eprintln!("  Warning: context.db lacks required tables, falling back to blob.");
                 None
             }
             Err(e) => {
@@ -252,9 +302,11 @@ impl AgentContextIndex {
         super::scale_guard::verify_index_scale(index_path)
     }
 
-    /// Reject, and delete, an index no backend may answer from: a torn
-    /// manifest, a manifest older than its database, or a pre-0-100 score
-    /// scale. `Err` carries the reason.
+    /// Reject an index no backend may answer from: a torn manifest, a manifest
+    /// older than its database, or a pre-0-100 score scale. `Err` carries the
+    /// reason. Never deletes: this runs on the lock-free read path, where a
+    /// database newer than its manifest is usually a live writer mid-save. The
+    /// lock holder that rebuilds does the removal (see `discard_for_rebuild`).
     fn discard_unusable_index(index_path: &Path) -> Result<(), String> {
         // R30: ONE scale check, ahead of both backends, with ONE remediation.
         //
@@ -265,19 +317,16 @@ impl AgentContextIndex {
         // (the BEST legacy score) into an F. Structure valid does not mean
         // contents readable.
         //
-        // The remediation is to DISCARD both artifacts, not merely to report.
-        // This used to be split: the SQLite branch deleted its own stale `.db`
-        // and let the blob path produce the error, so `pmat query` self-healed
-        // while MCP's `IndexManager` — which propagates the error — answered
-        // `-32603 … rebuild required` on every default call, forever. With the
-        // whole stale index removed, the next `load()` sees no index at all and
-        // every caller (CLI, MCP, comply) takes its ordinary build path.
+        // The remediation is ONE verdict for both backends: report the reason and
+        // return it. The lock holder rebuilds and overwrites the stale pair; this
+        // read path never deletes, so a live writer's files are never removed.
+        // Both backends therefore answer the same way (MCP's `IndexManager`
+        // propagates the error and serves its last good index or retries).
         // A torn manifest invalidates the whole pair, whichever backend is
         // about to answer. Checked before the scale guard so the message names
         // the real problem rather than "no scale marker".
         if let Err(reason) = check_manifest_integrity(index_path) {
-            eprintln!("  {reason} — discarding the index and rebuilding.");
-            super::scale_guard::discard_stale_index(index_path);
+            eprintln!("  {reason} — the index needs a rebuild.");
             return Err(reason);
         }
 
@@ -285,8 +334,7 @@ impl AgentContextIndex {
         // torn one — the two artifacts no longer describe one save — so it is
         // judged in the same place, before either backend answers.
         if let Err(reason) = check_manifest_not_older_than_db(index_path) {
-            eprintln!("  {reason} — discarding the index and rebuilding.");
-            super::scale_guard::discard_stale_index(index_path);
+            eprintln!("  {reason} — the index needs a rebuild.");
             return Err(reason);
         }
 
@@ -295,7 +343,6 @@ impl AgentContextIndex {
                 "  Index at {} is stale: {reason} (scores are now 0-100, higher is better).",
                 index_path.display()
             );
-            super::scale_guard::discard_stale_index(index_path);
             return Err(reason);
         }
         Ok(())

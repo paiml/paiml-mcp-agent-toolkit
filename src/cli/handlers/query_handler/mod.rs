@@ -8,6 +8,7 @@
 mod enrichments;
 mod formatting;
 mod git_history;
+pub(crate) mod index_lock;
 mod indexing;
 mod modes;
 mod options;
@@ -64,6 +65,10 @@ fn publish_shared_index(project_path: &Path) -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "docs_section_gate_tests.rs"]
 mod docs_section_gate_tests;
+
+#[cfg(test)]
+#[path = "index_lock_tests.rs"]
+mod index_lock_tests;
 
 #[cfg(test)]
 mod tests {

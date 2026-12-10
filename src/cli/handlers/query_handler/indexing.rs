@@ -1,7 +1,6 @@
 //! Index loading, workspace indexing, incremental updates.
 
 use crate::services::agent_context::AgentContextIndex;
-use fs2::FileExt;
 use std::path::{Path, PathBuf};
 
 /// True when `dir` is a git repository or sits inside one. The walk up stops
@@ -57,33 +56,57 @@ pub(super) fn reject_multi_repo_container(root: &Path, home: Option<&Path>) -> a
     Ok(())
 }
 
-/// Acquire an advisory exclusive lock on `<pmat_dir>/index.lock` so concurrent
-/// `pmat query` processes serialize cold builds and reuse one index.
-pub(super) fn acquire_index_build_lock(index_path: &Path) -> std::io::Result<std::fs::File> {
-    // Brings the `.gitignore` with it: the build may never reach its own.
-    crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)?;
-    let lock_file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(index_path.with_file_name("index.lock"))?;
-    lock_file.lock_exclusive()?;
-    Ok(lock_file)
+/// Take the index writer lock without waiting. `Ok(Some)` holds it. `Err(())`
+/// means the caller must skip its write: either a live writer holds the lock,
+/// or the lock file cannot be opened (read-only `.pmat`, a directory in its
+/// place). An unopenable lock is treated as busy, never as "no writer", so the
+/// query serves the last good or in-memory index and writes nothing.
+fn save_lock(index_path: &Path) -> Result<Option<std::fs::File>, ()> {
+    match super::index_lock::try_writer_lock(index_path) {
+        Ok(Some(file)) => Ok(Some(file)),
+        Ok(None) => Err(()),
+        Err(e) => {
+            eprintln!(
+                "Warning: cannot open the index lock ({e}); treating the index as busy \
+                 and skipping the write"
+            );
+            Err(())
+        }
+    }
 }
 
-/// A lock that cannot be taken (read-only `.pmat`, no flock support) must not
-/// fail the query, but the unserialized build is said out loud.
-fn lock_or_warn(index_path: &Path, warn: &mut dyn std::io::Write) -> Option<std::fs::File> {
-    acquire_index_build_lock(index_path)
-        .map_err(|e| {
-            let _ = writeln!(
-                warn,
-                "Warning: cannot lock the index build ({e}); building without the lock, \
-                 so concurrent `pmat query` runs may each build the index"
-            );
-        })
-        .ok()
+/// Writer lock for a rebuild: a busy lock fails fast instead of rebuilding in
+/// parallel with the live writer.
+fn lock_for_rebuild(index_path: &Path) -> anyhow::Result<Option<std::fs::File>> {
+    save_lock(index_path).map_err(|()| {
+        anyhow::anyhow!(
+            "another pmat process is writing the index {}; retry shortly",
+            index_path.display()
+        )
+    })
+}
+
+/// Rebuild and save while holding the writer lock (stale base or partial index).
+/// The old index stays live through the whole build; the new one is swapped in
+/// by renames after it is written, so a reader never sees "no index" mid-rebuild.
+/// A busy lock returns before anything is written or deleted.
+fn build_and_save_index_locked(
+    project_path: &PathBuf,
+    index_path: &PathBuf,
+    max_files: usize,
+) -> anyhow::Result<AgentContextIndex> {
+    let _lock = lock_for_rebuild(index_path)?;
+    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
+        .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
+    let _ = crate::utils::pmat_cache_dir::ensure_parent_dir(index_path);
+    match index.save_via_staging(index_path) {
+        Ok(()) => eprintln!("Index saved to {:?}", index_path),
+        Err(e) => eprintln!(
+            "Warning: Failed to save index ({}), using in-memory index",
+            e
+        ),
+    }
+    Ok(index)
 }
 
 /// Load the function index with workspace support.
@@ -320,6 +343,15 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
         0.0
     };
     if changes > 50 || pct > 0.05 {
+        // A live writer owns the save: skip rather than write over its rebuild.
+        let Ok(_lock) = save_lock(index_path) else {
+            if !quiet {
+                eprintln!(
+                    "Skipping save ({changes} changes): another pmat process is writing the index"
+                );
+            }
+            return;
+        };
         if !quiet {
             // Announced as an ATTEMPT, before the attempt. The failure below is
             // what says whether it happened — this line never claims it did.
@@ -332,7 +364,7 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
         // with only the attempt line has told the reader nothing about whether
         // the bytes landed, and a success line printed beside the call would
         // claim they did whatever `save` returned.
-        match index.save(index_path) {
+        match index.save_via_staging(index_path) {
             Ok(()) => {
                 if !quiet {
                     eprintln!("  Index saved ({changes} changes)");
@@ -381,7 +413,7 @@ fn build_or_reuse_under_lock(
     quiet: bool,
     max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
-    let _lock = lock_or_warn(index_path, &mut std::io::stderr());
+    let _lock = lock_for_rebuild(index_path)?;
     let has_index = index_path.exists() || db_path.exists();
     if !rebuild_index && has_index {
         if let Ok(existing) = AgentContextIndex::load(index_path) {
@@ -414,8 +446,7 @@ fn load_or_build_index(
     if !db_path.exists() && manifest_exists && !blob_exists {
         refuse_rebuild_if_disabled(no_rebuild_requested(), "partial index", index_path)?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
-        let _ = std::fs::remove_dir_all(index_path);
-        return build_and_save_index(project_path, index_path, max_files);
+        return build_and_save_index_locked(project_path, index_path, max_files);
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
@@ -439,7 +470,7 @@ fn load_or_build_index(
             eprintln!("Failed to load index ({}), rebuilding...", e);
             eprintln!("  This may take 1-3 minutes for large repos.");
             eprintln!("  Hint: run 'pmat index' explicitly if this is slow.");
-            build_and_save_index(project_path, index_path, max_files)
+            build_and_save_index_locked(project_path, index_path, max_files)
         }
     }
 }
@@ -566,8 +597,9 @@ fn build_and_save_index(
         let _ = std::fs::create_dir_all(parent);
     }
 
-    // Save index -- non-fatal on failure (index is still usable in memory)
-    match index.save(index_path) {
+    // Save index -- non-fatal on failure (index is still usable in memory).
+    // Callers hold the writer lock; the staged swap keeps the old index until the new one is in place.
+    match index.save_via_staging(index_path) {
         Ok(()) => eprintln!("Index saved to {:?}", index_path),
         Err(e) => eprintln!(
             "Warning: Failed to save index ({}), using in-memory index",
@@ -756,22 +788,26 @@ mod tests {
     }
 
     #[test]
-    fn test_unavailable_lock_warns_and_still_builds() {
+    fn test_unavailable_lock_is_busy_and_writes_nothing() {
         let tmp = tempfile::TempDir::new().expect("test step");
         let project = tmp.path().to_path_buf();
         write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
-        // A file where the directory belongs: the lock cannot be taken.
+        // A file where the directory belongs: the lock cannot be opened.
         write_file(&project, ".pmat", "");
         let index_path = project.join(".pmat/context.idx");
 
-        let mut warning = Vec::new();
-        assert!(lock_or_warn(&index_path, &mut warning).is_none());
-        assert!(String::from_utf8_lossy(&warning).contains("without the lock"));
+        // An unopenable lock is busy, never "no writer": the write is skipped.
+        assert!(matches!(save_lock(&index_path), Err(())));
 
         let db = index_path.with_extension("db");
-        let index = build_or_reuse_under_lock(&project, &index_path, &db, false, true, 0)
-            .expect("test step");
-        assert_eq!(index.all_functions().len(), 1);
+        assert!(
+            build_or_reuse_under_lock(&project, &index_path, &db, false, true, 0).is_err(),
+            "a query whose lock cannot be opened must not build or write"
+        );
+        assert!(
+            !db.exists(),
+            "no context.db may be written over a possible live writer"
+        );
     }
 
     /// An explicit subdirectory stays the scope of the query: widening it only
@@ -796,8 +832,10 @@ mod tests {
     #[test]
     fn test_lock_leaves_a_self_ignoring_pmat_dir() {
         let tmp = tempfile::TempDir::new().expect("test step");
-        let _lock = acquire_index_build_lock(&tmp.path().join(".pmat/context.idx"))
-            .expect("index build lock must be acquired");
+        let _lock =
+            super::super::index_lock::try_writer_lock(&tmp.path().join(".pmat/context.idx"))
+                .expect("index lock must open")
+                .expect("index lock must be free");
         assert!(tmp.path().join(".pmat/.gitignore").exists());
     }
 
@@ -841,37 +879,60 @@ mod tests {
         );
     }
 
-    /// Drives the build path itself: it must block while another holder has the
-    /// lock, then reuse the index that holder wrote.
+    /// A second writer must not rebuild while another holds the lock: it returns
+    /// at once with an error, and writes nothing.
     #[test]
-    fn test_cold_build_waits_for_the_lock_and_reuses_the_index() {
-        use std::time::Duration;
+    fn test_cold_build_skips_while_another_writer_holds_the_lock() {
         let tmp = tempfile::TempDir::new().expect("test step");
         let project = tmp.path().to_path_buf();
         write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
         let index_path = project.join(".pmat/context.idx");
-        let holder = acquire_index_build_lock(&index_path).expect("holder lock must be acquired");
+        let holder = super::super::index_lock::try_writer_lock(&index_path)
+            .expect("test step")
+            .expect("test step");
 
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (project_c, index_c) = (project.clone(), index_path.clone());
-        let waiter = std::thread::spawn(move || {
-            let db = index_c.with_extension("db");
-            let index = build_or_reuse_under_lock(&project_c, &index_c, &db, false, true, 0)
-                .expect("test step");
-            tx.send(index.all_functions().len()).expect("test step");
-        });
+        let db = index_path.with_extension("db");
+        let skipped = build_or_reuse_under_lock(&project, &index_path, &db, false, true, 0);
+        assert!(skipped.is_err(), "build proceeded while the lock was held");
         assert!(
-            rx.recv_timeout(Duration::from_secs(2)).is_err(),
-            "build proceeded while the lock was held"
+            !db.exists(),
+            "the skipped writer must not write the database"
         );
 
-        build_and_save(&project);
-        write_file(&project, "src/b.rs", "fn beta() { let b = 2; }\n");
         drop(holder);
+        wait_for_writer_release(&index_path);
+        let index = build_or_reuse_under_lock(&project, &index_path, &db, false, true, 0)
+            .expect("test step");
+        assert_eq!(index.all_functions().len(), 1);
+    }
 
-        let count = rx.recv_timeout(Duration::from_secs(60)).expect("test step");
-        waiter.join().expect("test step");
-        assert_eq!(count, 1, "waiter rebuilt instead of reusing the index");
+    /// Poll the writer lock until it is free, for at most 5 s, in 10 ms steps.
+    ///
+    /// A lock file descriptor can outlive its guard for a moment: a parallel test
+    /// that spawns a child process holds a copy of the fd until the child execs.
+    /// Waiting for the release makes the post-release assertions deterministic.
+    /// The held-lock assertions never use this helper.
+    fn wait_for_writer_release(index_path: &Path) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !writer_lock_free(index_path) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "writer lock still held 5 s after its guard was dropped"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    /// Take and release the writer lock once; `true` when it was free.
+    fn writer_lock_free(index_path: &Path) -> bool {
+        match super::super::index_lock::try_writer_lock(index_path) {
+            Ok(Some(guard)) => {
+                drop(guard);
+                true
+            }
+            Ok(None) => false,
+            Err(e) => panic!("cannot open the writer lock: {e:?}"),
+        }
     }
 
     #[test]
@@ -897,12 +958,14 @@ mod tests {
         );
 
         // Cold build with exact cap 5 succeeds.
+        wait_for_writer_release(&project.join(".pmat/context.idx"));
         let built = load_query_index(&project, true, &[], true, 5)
             .expect("cold build at exact --max-files boundary must succeed");
         assert_eq!(built.manifest().file_count, 5);
 
         // Adding a 6th file makes incremental update with cap 5 fail loudly.
         write_file(&project, "src/f5.rs", "fn f5() {}\n");
+        wait_for_writer_release(&project.join(".pmat/context.idx"));
         let inc_err = load_query_index(&project, false, &[], true, 5)
             .err()
             .expect("incremental update exceeding --max-files must fail");
