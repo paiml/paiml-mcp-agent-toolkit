@@ -1,0 +1,19 @@
+- id: GH-2249
+  github_issue: 2249
+  item_type: task
+  title: 'andon: master red, traceability CB-2115 orphans GH-2237 and GH-2241 (issues closed, roadmap entries not completed)'
+  status: in_progress
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T18:00:00.000000000+00:00
+  updated: 2026-12-10T18:00:00.000000000+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - P0
+  - triaged
+  notes: null
