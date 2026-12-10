@@ -125,6 +125,19 @@ fn run_document_query(
     Ok(results)
 }
 
+/// Truncate a snippet to at most `max_bytes` bytes, appending `...` when cut.
+/// The cut backs off to a char boundary so multi-byte text cannot panic.
+fn truncate_snippet(snippet: &str, max_bytes: usize) -> String {
+    if snippet.len() <= max_bytes {
+        return snippet.to_string();
+    }
+    let mut end = max_bytes;
+    while !snippet.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &snippet[..end])
+}
+
 /// Print document results to terminal with colors.
 pub(super) fn print_document_results(
     results: &[crate::services::agent_context::DocumentResult],
@@ -181,13 +194,7 @@ pub(super) fn print_document_results(
             r.file_path,
         );
 
-        // Print snippet (first 200 chars)
-        let snippet = if r.snippet.len() > 200 {
-            format!("{}...", &r.snippet[..200])
-        } else {
-            r.snippet.clone()
-        };
-        println!("     {dim}{snippet}{reset}");
+        println!("     {dim}{}{reset}", truncate_snippet(&r.snippet, 200));
     }
 
     println!(
@@ -365,5 +372,46 @@ mod modes_docs_upgrade_tests {
         let results_after = run_document_query("Quantum Architecture", 10, &project_path, true)
             .expect("run post-save document query");
         assert_eq!(results_after.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod modes_docs_snippet_tests {
+    use super::{print_document_results, truncate_snippet};
+    use crate::services::agent_context::DocumentResult;
+
+    fn doc_with_snippet(snippet: String) -> DocumentResult {
+        DocumentResult {
+            file_path: "GUIDE.md".to_string(),
+            doc_type: "markdown".to_string(),
+            chunk_index: 0,
+            page_number: None,
+            section_heading: None,
+            snippet,
+            relevance_score: 1.0,
+            extraction_quality: 1.0,
+        }
+    }
+
+    #[test]
+    fn test_print_document_results_nonascii_snippet_does_not_panic() {
+        // 199 ASCII bytes, then a 3-byte em dash spanning bytes 199..202:
+        // byte 200 is inside the dash, so a raw `[..200]` slice panics.
+        let snippet = format!("{}\u{2014}{}", "a".repeat(199), "b".repeat(10));
+        assert!(snippet.len() > 200);
+        print_document_results(&[doc_with_snippet(snippet)], false);
+    }
+
+    #[test]
+    fn test_truncate_snippet_stops_on_char_boundary_and_ends_with_ellipsis() {
+        let snippet = format!("{}\u{2014}{}", "a".repeat(199), "b".repeat(10));
+        let out = truncate_snippet(&snippet, 200);
+        assert_eq!(out, format!("{}...", "a".repeat(199)));
+        assert!(out.ends_with("..."));
+    }
+
+    #[test]
+    fn test_truncate_snippet_short_input_is_unchanged() {
+        assert_eq!(truncate_snippet("short \u{2014} text", 200), "short \u{2014} text");
     }
 }

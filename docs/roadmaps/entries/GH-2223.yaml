@@ -1,0 +1,20 @@
+- id: GH-2223
+  github_issue: 2223
+  item_type: task
+  title: 'query: default text output panics on a non-ASCII document snippet (byte slice at 200 in print_document_results)'
+  status: in_progress
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T00:00:00Z
+  updated: 2026-12-10T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - 'red first: print_document_results with a snippet of 199 ASCII bytes followed by an em dash and 10 more characters does not panic (test_print_document_results_nonascii_snippet_does_not_panic)'
+  - 'truncation is on a char boundary and the output still ends with ...'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: 'Part of GH-2212 tracking. Fix scope is src/cli/handlers/query_handler/modes_docs.rs only; truncate_snippet backs off to a char boundary.'
+  release: backlog
