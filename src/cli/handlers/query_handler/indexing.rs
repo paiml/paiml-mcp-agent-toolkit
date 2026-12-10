@@ -392,7 +392,7 @@ fn build_or_reuse_under_lock(
     build_and_save_index(project_path, index_path, max_files)
 }
 
-fn load_or_build_index(
+pub(super) fn load_or_build_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
     rebuild_index: bool,
@@ -401,6 +401,19 @@ fn load_or_build_index(
 ) -> anyhow::Result<AgentContextIndex> {
     // Check for either SQLite (.db) or blob (.idx/) index
     let db_path = index_path.with_extension("db");
+
+    // No local index and no `--rebuild`: read the shared per-repo base in
+    // place. Nothing is written locally and the base is never touched.
+    if !rebuild_index && !index_path.exists() && !db_path.exists() {
+        if let Some(base) = super::shared_index::shared_base_dir(project_path) {
+            if let Some(shared) = super::shared_index::load_shared_base(project_path, &base) {
+                if !quiet {
+                    eprintln!("Using shared index from {:?}", base);
+                }
+                return Ok(shared);
+            }
+        }
+    }
 
     // Fail-fast: detect partial/corrupt index (manifest exists but data missing)
     let manifest_exists = index_path.join("manifest.json").exists();

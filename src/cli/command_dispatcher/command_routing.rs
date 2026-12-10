@@ -75,6 +75,11 @@ impl CommandDispatcher {
                 force,
                 format,
             } => handlers::init_handler::handle_init(target, &path, force, format),
+            Commands::Index {
+                project_path,
+                publish_shared,
+                max_files,
+            } => handlers::query_handler::run_index(&project_path, publish_shared, max_files),
             cmd @ Commands::Query { .. } => Self::route_query_command(cmd).await,
             Commands::Sql {
                 query,

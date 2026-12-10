@@ -1420,6 +1420,19 @@ Aliases: `gates`, `qg`
 pmat quality-gates --help
 ```
 
+### `index`
+
+Build the function index, or publish it as the repository's shared base.
+
+```bash
+pmat index [--project-path <DIR>] [--publish-shared] [--max-files <COUNT>]
+```
+
+Without a flag, rebuilds the local `.pmat/` index. With `--publish-shared`, writes
+the index to `<git-common-dir>/pmat` (temp, fsync, rename). Every worktree of the
+repository reads that base in place when it has no local index; queries never
+write to it. Run it from a timer to refresh the base.
+
 ### `query`
 
 Semantic code search with quality annotations (RAG-powered)

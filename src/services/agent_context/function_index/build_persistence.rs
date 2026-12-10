@@ -195,6 +195,24 @@ impl AgentContextIndex {
         Self::load_from_blob(index_path)
     }
 
+    /// Load an index that this process does not own (a shared base), without
+    /// deleting or writing anything. Unlike [`Self::load`], every failed check
+    /// leaves the files in place, and `project_root` is rewritten in memory
+    /// only (the file on disk keeps the publisher's root).
+    pub fn load_read_only(index_path: &Path, project_root: &str) -> Result<Self, String> {
+        check_manifest_integrity(index_path)?;
+        check_manifest_not_older_than_db(index_path)?;
+        super::scale_guard::verify_index_scale(index_path)?;
+        let db_candidate = index_path.with_extension("db");
+        let conn = super::sqlite_backend::open_db_readonly(&db_candidate)?;
+        if !super::sqlite_backend::check_schema_valid(&conn)? {
+            return Err(format!("{} lacks the required tables", db_candidate.display()));
+        }
+        let mut index = Self::load_from_sqlite_conn(&conn, &db_candidate)?;
+        index.manifest.project_root = project_root.to_string();
+        Ok(index)
+    }
+
     /// Reject, and delete, an index no backend may answer from: a torn
     /// manifest, a manifest older than its database, or a pre-0-100 score
     /// scale. `Err` carries the reason.
