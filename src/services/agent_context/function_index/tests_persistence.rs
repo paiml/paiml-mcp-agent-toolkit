@@ -758,6 +758,42 @@ fn a_torn_manifest_is_rejected_and_named() {
     );
 }
 
+/// Two near-identical functions: `find_similar` on a freshly built index and on
+/// the same index reloaded from SQLite must both return the other one (#2235).
+#[test]
+fn find_similar_after_sqlite_load_finds_the_near_duplicate() {
+    let temp_dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
+    let project_path = temp_dir.path();
+    std::fs::create_dir_all(project_path.join("src")).expect("creating src/ must succeed");
+    std::fs::write(
+        project_path.join("src/lib.rs"),
+        "pub fn parse_port_number(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n\
+         pub fn parse_port_copy(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n",
+    )
+    .expect("writing the fixture must succeed");
+
+    let built = AgentContextIndex::build(project_path).expect("building the index must succeed");
+    let found_built = built
+        .find_similar("src/lib.rs", "parse_port_number", 5)
+        .expect("find_similar on the built index must succeed");
+    assert!(
+        found_built.iter().any(|r| r.function_name == "parse_port_copy"),
+        "control: the built index must find the duplicate"
+    );
+
+    let idx_path = project_path.join("context.idx");
+    built.save(&idx_path).expect("saving to a writable dir must succeed");
+    let loaded = AgentContextIndex::load(&idx_path).expect("a clean pair loads");
+    let found_loaded = loaded
+        .find_similar("src/lib.rs", "parse_port_number", 5)
+        .expect("find_similar on the loaded index must succeed");
+    assert!(
+        found_loaded.iter().any(|r| r.function_name == "parse_port_copy"),
+        "the loaded index must find the duplicate, got {} results",
+        found_loaded.len()
+    );
+}
+
 /// The manifest is replaced by rename, so a directory that cannot be written
 /// fails the save instead of truncating the manifest that is already there.
 #[test]

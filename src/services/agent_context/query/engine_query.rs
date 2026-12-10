@@ -321,7 +321,18 @@ impl AgentContextIndex {
         };
 
         // Calculate similarity to all other functions
-        let scores = self.calculate_relevance_scores(&ref_doc)?;
+        let mut scores = self.calculate_relevance_scores(&ref_doc)?;
+        let only_self = scores.iter().all(|(idx, _)| *idx == ref_idx);
+        if only_self && self.corpus.is_empty() {
+            // After a SQLite load there is no in-memory corpus, and the FTS5
+            // query is an implicit AND over every reference token, so a near
+            // duplicate that lacks the reference's own name matches nothing;
+            // the reference itself is the only hit. Score every loaded function
+            // with TF instead.
+            let docs: Vec<String> = self.functions.iter().map(build_corpus_entry).collect();
+            let docs_lower: Vec<String> = docs.iter().map(|d| d.to_lowercase()).collect();
+            scores = tf_relevance_scores(&docs, &docs_lower, &ref_doc);
+        }
 
         let mut ranked: Vec<(usize, f32)> = scores
             .into_iter()

@@ -1,3 +1,57 @@
+/// TF scoring over an explicit corpus, normalised to the best document.
+///
+/// Free function so a caller can score documents it holds without a
+/// `corpus` on the index (the state after a SQLite load).
+pub(crate) fn tf_relevance_scores(
+    corpus: &[String],
+    corpus_lower: &[String],
+    query: &str,
+) -> Vec<(usize, f32)> {
+    let query_terms: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase())
+        .collect();
+
+    if query_terms.is_empty() {
+        return Vec::new();
+    }
+
+    let mut results = Vec::new();
+    let mut max_score = 0.0f32;
+
+    for (doc_idx, doc_lower) in corpus_lower.iter().enumerate() {
+        let mut term_score = 0.0f32;
+        let mut term_count = 0;
+        let doc_len_factor = 1.0 + (corpus[doc_idx].len() as f32).ln();
+
+        for term in &query_terms {
+            let count = doc_lower.matches(term.as_str()).count() as f32;
+            if count > 0.0 {
+                let tf = (1.0 + count.ln()) / doc_len_factor;
+                term_score += tf;
+                term_count += 1;
+            }
+        }
+
+        if term_count > 0 {
+            let score = term_score / query_terms.len() as f32;
+            if score > 0.0 {
+                max_score = max_score.max(score);
+                results.push((doc_idx, score));
+            }
+        }
+    }
+
+    if max_score > 0.0 {
+        for (_, score) in &mut results {
+            *score /= max_score;
+        }
+    }
+
+    results
+}
+
 impl AgentContextIndex {
     /// Calculate relevance scores for all documents.
     ///
@@ -49,50 +103,7 @@ impl AgentContextIndex {
         if self.corpus.is_empty() {
             return Ok(Vec::new());
         }
-
-        let query_terms: Vec<String> = query
-            .split(|c: char| !c.is_alphanumeric() && c != '_')
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_lowercase())
-            .collect();
-
-        if query_terms.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let mut results = Vec::new();
-        let mut max_score = 0.0f32;
-
-        for (doc_idx, doc_lower) in self.corpus_lower.iter().enumerate() {
-            let mut term_score = 0.0f32;
-            let mut term_count = 0;
-            let doc_len_factor = 1.0 + (self.corpus[doc_idx].len() as f32).ln();
-
-            for term in &query_terms {
-                let count = doc_lower.matches(term.as_str()).count() as f32;
-                if count > 0.0 {
-                    let tf = (1.0 + count.ln()) / doc_len_factor;
-                    term_score += tf;
-                    term_count += 1;
-                }
-            }
-
-            if term_count > 0 {
-                let score = term_score / query_terms.len() as f32;
-                if score > 0.0 {
-                    max_score = max_score.max(score);
-                    results.push((doc_idx, score));
-                }
-            }
-        }
-
-        if max_score > 0.0 {
-            for (_, score) in &mut results {
-                *score /= max_score;
-            }
-        }
-
-        Ok(results)
+        Ok(tf_relevance_scores(&self.corpus, &self.corpus_lower, query))
     }
 
     /// Calculate relevance scores for a scoped subset of documents.
