@@ -8,6 +8,12 @@
 #[cfg(test)]
 mod tests;
 
+// Not wired to `--worklist` yet: compiled for tests only, so no dead code ships.
+#[cfg(test)]
+mod worklist;
+#[cfg(test)]
+use worklist::{freshness, map_added_lines, FnSpan, Freshness};
+
 use std::time::Instant;
 
 /// Added non-test source lines a diff may carry before the size cap blocks it.
