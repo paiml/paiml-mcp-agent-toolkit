@@ -1,0 +1,23 @@
+- id: GH-2219
+  github_issue: 2219
+  item_type: task
+  title: 'review_claims: "Findings resolved: 3" is a false red, and an odd fence or the word "commit" silently turns checks off'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T17:00:00.000000000+00:00
+  updated: 2026-12-10T17:00:00.000000000+00:00
+  spec: null
+  acceptance_criteria:
+  - false-red summary lines ("Findings resolved: 3", "Tests fixed: 4", "Issues closed: 2") produce no mismatch
+  - text after an unclosed fence yields one non-blocking UncheckedFence mismatch
+  - a fence closes only on its own marker
+  - the per-commit guard requires "in commit <sha>" or "per commit", not the bare word "commit"
+  - defines_fn requires a test attribute on the preceding added line
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  - triaged
+  notes: Part of epic #2212. Scope is src/cli/handlers/review_claims.rs.

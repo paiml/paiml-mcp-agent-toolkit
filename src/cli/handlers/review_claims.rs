@@ -25,6 +25,9 @@ pub(crate) enum ClaimKind {
     TestName,
     /// "closes: N" or "close issue N": a closing keyword GitHub does not parse.
     CloseKeyword,
+    /// A fence opened and never closed: the text after it was not checked. Not a
+    /// false claim, so a consumer must not block on it.
+    UncheckedFence,
 }
 
 /// One false claim: what the text said, what the diff shows, and the quoted line.
@@ -44,12 +47,21 @@ pub(crate) struct Mismatch {
 pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
     let facts = DiffFacts::parse(diff);
     let mut out = Vec::new();
-    for line in prose_lines(text) {
+    let (lines, unclosed) = prose_lines(text);
+    for line in lines {
         check_file_paths(line, &facts, &mut out);
         check_line_counts(line, &facts, &mut out);
         check_file_count(line, &facts, &mut out);
         check_test_names(line, &facts, &mut out);
         check_close_keywords(line, &mut out);
+    }
+    if unclosed {
+        out.push(Mismatch {
+            kind: ClaimKind::UncheckedFence,
+            claimed: "unclosed fence".to_string(),
+            observed: "fence never closed: the text after it was not checked".to_string(),
+            quote: String::new(),
+        });
     }
     out
 }
@@ -68,21 +80,32 @@ const REPO_EXTENSIONS: &[&str] = &[
 /// Closing keywords, without the colon or issue forms that the check looks for.
 const CLOSE_WORDS: &str = r"(?:closes?|closed|close|fix(?:es|ed)?|resolves?|resolved)";
 
-/// Lines outside fenced code blocks.
-fn prose_lines(text: &str) -> Vec<&str> {
-    let mut in_fence = false;
+/// Lines outside fenced code blocks, and whether a fence was still open at the end.
+/// A fence closes only on a line of the same marker, at least as long as its opener.
+fn prose_lines(text: &str) -> (Vec<&str>, bool) {
+    let mut open: Option<(char, usize)> = None;
     let mut out = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if !in_fence {
-            out.push(line);
+        match (open, fence_run(trimmed)) {
+            (None, Some(run)) => open = Some(run),
+            (Some((c, n)), Some(run))
+                if run.0 == c && run.1 >= n && trimmed[run.1..].trim().is_empty() =>
+            {
+                open = None;
+            }
+            (None, None) => out.push(line),
+            _ => {}
         }
     }
-    out
+    (out, open.is_some())
+}
+
+/// The marker character and run length of a line that starts with a fence of three or more.
+fn fence_run(trimmed: &str) -> Option<(char, usize)> {
+    let marker = trimmed.chars().next().filter(|c| *c == '`' || *c == '~')?;
+    let run = trimmed.chars().take_while(|c| *c == marker).count();
+    (run >= 3).then_some((marker, run))
 }
 
 /// Facts read from a unified diff: changed files, added and removed line counts, added lines.
@@ -350,9 +373,17 @@ fn has_repo_extension(name: &str) -> bool {
     }
 }
 
+/// A line about one commit ("+3/-0 in commit abc1234", "per commit") describes
+/// that commit, not the PR head. The bare word "commit" does not count.
+fn is_per_commit_line(line: &str) -> bool {
+    if line.to_ascii_lowercase().contains("per commit") {
+        return true;
+    }
+    compile(r"(?i)\bin commit [0-9a-f]{7,40}\b").is_some_and(|re| re.is_match(line))
+}
+
 fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    // A line about one commit ("+3/-0 in commit abc") describes that commit, not the PR head.
-    if line.to_ascii_lowercase().contains("commit") {
+    if is_per_commit_line(line) {
         return;
     }
     check_pair_counts(line, facts, out);
@@ -457,16 +488,32 @@ fn check_test_names(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     }
 }
 
+/// True when an added `fn name` line directly follows an added test attribute.
+/// A comment, or a non-test function, does not define a test.
 fn defines_fn(facts: &DiffFacts, name: &str) -> bool {
-    let Some(def) = compile(&format!(r"\bfn\s+{}\b", regex::escape(name))) else {
+    let Some(def) = compile(&format!(
+        r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+{}\b",
+        regex::escape(name)
+    )) else {
         return false;
     };
-    facts.added_lines.iter().any(|l| def.is_match(l))
+    facts
+        .added_lines
+        .windows(2)
+        .any(|pair| is_test_attr(&pair[0]) && def.is_match(&pair[1]))
+}
+
+fn is_test_attr(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.starts_with("#[test]") || trimmed.starts_with("#[tokio::test")
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
-    // "closes: 2177" at the end of a line: a bare number after a colon is never a reference.
-    let Some(colon_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")) else {
+    // "closes: 2177" as the whole line (or a list item): a bare number after a colon is
+    // never a reference. A count such as "Findings resolved: 3" does not start with the verb.
+    let Some(colon_form) = compile(&format!(
+        r"(?i)^\s*(?:[-*+]\s+)?{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$"
+    )) else {
         return;
     };
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
@@ -600,7 +647,43 @@ rename to src/new_name.rs
             ),
             (
                 "commit-scoped count not checked",
-                "Previous commit was +9/-9.",
+                "Previous change in commit 1a2b3c4 was +9/-9.",
+                DIFF,
+                &[],
+            ),
+            (
+                "per-commit count not checked",
+                "Per commit: +9/-9.",
+                DIFF,
+                &[],
+            ),
+            (
+                "commit word alone does not silence a count",
+                "This commit is +900/-2.",
+                DIFF,
+                &[LineCount],
+            ),
+            (
+                "committed word alone does not silence a count",
+                "committed +900/-2.",
+                DIFF,
+                &[LineCount],
+            ),
+            (
+                "false red: resolved count is not a closing keyword",
+                "Findings resolved: 3",
+                DIFF,
+                &[],
+            ),
+            (
+                "false red: fixed count is not a closing keyword",
+                "Tests fixed: 4",
+                DIFF,
+                &[],
+            ),
+            (
+                "false red: closed count is not a closing keyword",
+                "Issues closed: 2",
                 DIFF,
                 &[],
             ),
@@ -625,9 +708,15 @@ rename to src/new_name.rs
             ),
             (
                 "new test true claim",
-                "New test `alpha` covers it.",
+                "New test `adds_thing` covers it.",
                 DIFF,
                 &[],
+            ),
+            (
+                "new test naming a non-test fn is a false claim",
+                "New test `alpha` covers it.",
+                DIFF,
+                &[TestName],
             ),
             (
                 "close colon bare number false",
@@ -683,6 +772,40 @@ rename to src/new_name.rs
             let kinds: Vec<ClaimKind> = claim_vs_diff(text, diff).iter().map(|m| m.kind).collect();
             assert_eq!(kinds.as_slice(), expect, "{label}");
         }
+    }
+
+    #[test]
+    fn review_claims_unclosed_fence_is_reported() {
+        let text = "Intro.\n```\nfn x() {}\nAdds `ghost.rs` for the parser.";
+        let found = claim_vs_diff(text, DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, ClaimKind::UncheckedFence);
+        assert!(found[0].observed.contains("not checked"));
+    }
+
+    #[test]
+    fn fence_closes_only_with_its_own_marker() {
+        // A `~~~` line inside a backtick fence does not close it: the fenced
+        // claim stays unchecked, and the prose after the real closing fence is checked.
+        let text =
+            "```\n~~~\nAdds `fenced.rs` for the parser.\n```\nAdds `prose.rs` for the parser.";
+        let found = claim_vs_diff(text, DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, ClaimKind::FilePath);
+        assert_eq!(found[0].claimed, "prose.rs");
+    }
+
+    #[test]
+    fn test_name_needs_test_attribute_on_added_line() {
+        let commented = "@@ -0,0 +1,2 @@\n+// fn helper_only() {}\n+fn helper_only() {}\n";
+        let attributed = "@@ -0,0 +1,2 @@\n+#[test]\n+fn helper_only() {}\n";
+        let text = "Adds test `helper_only` for coverage.";
+        let kinds: Vec<ClaimKind> = claim_vs_diff(text, commented)
+            .iter()
+            .map(|m| m.kind)
+            .collect();
+        assert_eq!(kinds, vec![ClaimKind::TestName]);
+        assert!(claim_vs_diff(text, attributed).is_empty());
     }
 
     #[test]
