@@ -28,8 +28,8 @@ use modes::{
     handle_suggest_rename_mode,
 };
 use options::{
-    apply_post_enrichment_sort, apply_result_filters, build_query_options, MergeContext,
-    QueryProfile,
+    apply_post_enrichment_sort, build_query_options, engine_fetch_limit, finish_filtered_results,
+    MergeContext, QueryProfile,
 };
 
 include!("query_execution.rs");

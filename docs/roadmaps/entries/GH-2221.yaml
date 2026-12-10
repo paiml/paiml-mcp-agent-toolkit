@@ -1,0 +1,20 @@
+- id: GH-2221
+  github_issue: 2221
+  item_type: task
+  title: 'query: --limit is applied before --type and --exclude-tests, so results are silently short or empty'
+  status: in_progress
+  priority: high
+  assigned_to: null
+  created: 2026-12-10T00:00:00Z
+  updated: 2026-12-10T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - 'red first: 12 test functions outrank one non-test function; --limit 3 --exclude-tests returns the non-test function'
+  - 'same for --type struct'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:code
+  notes: Part of paiml/paiml-mcp-agent-toolkit#2212. Post-engine filters now run before truncation (engine fetches all hits when a filter is active).
+  release: backlog

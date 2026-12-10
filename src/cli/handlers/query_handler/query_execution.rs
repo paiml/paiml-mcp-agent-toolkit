@@ -160,8 +160,9 @@ pub async fn handle_query(
         Vec::new()
     };
 
+    let fetch_limit = engine_fetch_limit(limit, exclude_tests, &definition_type);
     let options = build_query_options(
-        limit,
+        fetch_limit,
         min_grade,
         max_complexity,
         language,
@@ -192,7 +193,7 @@ pub async fn handle_query(
         let semantic_results = index
             .query(&query, semantic_options)
             .map_err(|e| anyhow::anyhow!("{}", e))?;
-        rrf_fuse(lexical_results, semantic_results, limit)
+        rrf_fuse(lexical_results, semantic_results, fetch_limit)
     } else {
         index
             .query(&query, options)
@@ -200,7 +201,7 @@ pub async fn handle_query(
     };
     profile.phase("query");
 
-    apply_result_filters(&mut results, exclude_tests, &definition_type);
+    finish_filtered_results(&mut results, limit, exclude_tests, &definition_type);
     apply_all_enrichments(
         &mut results,
         &project_path,

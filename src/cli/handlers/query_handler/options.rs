@@ -342,6 +342,32 @@ pub(super) fn apply_result_filters(
     }
 }
 
+/// How many hits the engine must return. The post-filters (`--exclude-tests`,
+/// `--type`) run after the engine, so truncating to `limit` first would drop
+/// the hits they keep; when one is active, fetch everything and truncate after.
+pub(super) fn engine_fetch_limit(
+    limit: usize,
+    exclude_tests: bool,
+    definition_type: &Option<String>,
+) -> usize {
+    if exclude_tests || definition_type.is_some() {
+        usize::MAX
+    } else {
+        limit
+    }
+}
+
+/// Apply the post-engine filters, then cut to `limit`.
+pub(super) fn finish_filtered_results(
+    results: &mut Vec<QueryResult>,
+    limit: usize,
+    exclude_tests: bool,
+    definition_type: &Option<String>,
+) {
+    apply_result_filters(results, exclude_tests, definition_type);
+    results.truncate(limit);
+}
+
 /// Apply filters for coverage-gaps mode (language, path, exclude-tests)
 pub(super) fn apply_result_filters_coverage(
     results: &mut Vec<QueryResult>,
@@ -433,5 +459,60 @@ mod is_test_path_tests {
         assert!(!is_test_path("src/cli/handlers/query_handler.rs"));
         // `latest.rs` must not trip the `_test`/`_tests` checks.
         assert!(!is_test_path("src/services/latest.rs"));
+    }
+}
+
+#[cfg(test)]
+mod result_limit_tests {
+    use super::{engine_fetch_limit, finish_filtered_results, QueryResult};
+
+    fn hit(name: &str, file: &str, def: &str) -> QueryResult {
+        serde_json::from_value(serde_json::json!({
+            "file_path": file,
+            "function_name": name,
+            "signature": "",
+            "definition_type": def,
+            "start_line": 1,
+            "end_line": 2,
+            "language": "rust",
+            "tdg_score": 90.0,
+            "tdg_grade": "A",
+            "complexity": 1,
+            "big_o": "O(1)",
+            "satd_count": 0,
+            "loc": 3,
+            "relevance_score": 1.0,
+            "source": null
+        }))
+        .unwrap()
+    }
+
+    /// Engine ranking: 12 hits that the filter drops, then one that it keeps.
+    fn ranked_with_one_keeper(keeper: QueryResult) -> Vec<QueryResult> {
+        (0..12)
+            .map(|i| hit(&format!("test_retry_{i}"), "src/retry.rs", "function"))
+            .chain(std::iter::once(keeper))
+            .collect()
+    }
+
+    #[test]
+    fn exclude_tests_keeps_non_test_hit_beyond_limit() {
+        let ranked = ranked_with_one_keeper(hit("retry_backoff", "src/retry.rs", "function"));
+        let fetch = engine_fetch_limit(3, true, &None);
+        let mut results: Vec<QueryResult> = ranked.into_iter().take(fetch).collect();
+        finish_filtered_results(&mut results, 3, true, &None);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].function_name, "retry_backoff");
+    }
+
+    #[test]
+    fn type_filter_keeps_struct_hit_beyond_limit() {
+        let ranked = ranked_with_one_keeper(hit("Retry", "src/retry.rs", "struct"));
+        let def = Some("struct".to_string());
+        let fetch = engine_fetch_limit(3, false, &def);
+        let mut results: Vec<QueryResult> = ranked.into_iter().take(fetch).collect();
+        finish_filtered_results(&mut results, 3, false, &def);
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].function_name, "Retry");
     }
 }
