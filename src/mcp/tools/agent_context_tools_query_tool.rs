@@ -91,6 +91,7 @@ fn build_query_response(
         "file_count": manifest.file_count,
         "avg_tdg_score": manifest.avg_tdg_score
     });
+    let index = manifest.provenance_json(&manifest.current_head());
     match format {
         QueryOutputFormat::FilesOnly => {
             let files = deduplicated_files(results);
@@ -99,7 +100,8 @@ fn build_query_response(
                 "files": files,
                 "total": total,
                 "query_time_ms": query_time_ms,
-                "index_stats": stats
+                "index_stats": stats,
+                "index": index
             })
         }
         QueryOutputFormat::Compact => {
@@ -108,7 +110,8 @@ fn build_query_response(
                 "results": results_json,
                 "total": results.len(),
                 "query_time_ms": query_time_ms,
-                "index_stats": stats
+                "index_stats": stats,
+                "index": index
             })
         }
         QueryOutputFormat::Detailed => {
@@ -117,7 +120,8 @@ fn build_query_response(
                 "results": results_json,
                 "total": results.len(),
                 "query_time_ms": query_time_ms,
-                "index_stats": stats
+                "index_stats": stats,
+                "index": index
             })
         }
     }
