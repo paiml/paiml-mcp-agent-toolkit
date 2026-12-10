@@ -5,12 +5,19 @@
   status: planned
   priority: medium
   assigned_to: null
-  created: 2026-12-09T17:04:57+00:00
-  updated: 2026-12-09T17:05:22+00:00
+  created: 2026-12-09T17:07:21.884626966+00:00
+  updated: 2026-12-09T17:07:21.884626966+00:00
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - '[ ] `cargo test review_claims` passes.'
+  - '[ ] A planted false claim of each kind is reported; a true claim of each kind is not.'
+  - '[ ] Text with no checkable claim returns no mismatch.'
+  - '[ ] Each kind ships with the one-line change that turns its test red.'
   phases: []
   subtasks: []
   estimated_effort: null
-  labels: []
+  labels:
+  - kind:code
+  - P0
+  - triaged
   notes: null
