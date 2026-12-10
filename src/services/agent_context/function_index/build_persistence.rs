@@ -95,7 +95,7 @@ fn check_manifest_not_older_than_db(index_path: &Path) -> Result<(), String> {
     let (Ok(manifest_mtime), Ok(db_mtime)) = (manifest_meta.modified(), db_meta.modified()) else {
         return Ok(());
     };
-    if db_mtime > manifest_mtime {
+    if db_mtime > manifest_mtime && !db_describes_manifest(index_path, &db_file) {
         return Err(format!(
             "the index is stale: {} was written after {}, so the manifest does not describe the database",
             db_file.display(),
@@ -103,6 +103,27 @@ fn check_manifest_not_older_than_db(index_path: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// True when the database holds the same save as the manifest beside it.
+///
+/// A later write that leaves the saved contents alone (the quality gate adds
+/// rows to this database) moves the db's mtime without changing what it
+/// indexed, so the mtime alone is not evidence of a foreign writer. The stored
+/// `built_at` names the save: equal means one save, different means the pair
+/// was split. Any read failure counts as a split, as it did before this check.
+fn db_describes_manifest(index_path: &Path, db_file: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(index_path.join("manifest.json")) else {
+        return false;
+    };
+    let Ok(manifest) = serde_json::from_str::<IndexManifest>(&raw) else {
+        return false;
+    };
+    let Ok(conn) = super::sqlite_backend::open_db_readonly(db_file) else {
+        return false;
+    };
+    super::sqlite_backend::load_metadata(&conn)
+        .is_ok_and(|stored| stored.built_at == manifest.built_at)
 }
 
 impl AgentContextIndex {
@@ -385,6 +406,86 @@ impl AgentContextIndex {
             db_path,
             coverage_off_files: HashSet::new(), // Legacy blob path — no cached data
         })
+    }
+}
+
+#[cfg(test)]
+mod benign_db_write_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    fn saved_index(root: &Path) -> (AgentContextIndex, PathBuf) {
+        let src_dir = root.join("src");
+        std::fs::create_dir_all(&src_dir).expect("create src dir");
+        std::fs::write(src_dir.join("lib.rs"), "pub fn gamma() -> i32 { 3 }\n")
+            .expect("write lib.rs");
+        let index = AgentContextIndex::build(root).expect("build index");
+        let index_path = root.join(".pmat").join("context.idx");
+        index.save(&index_path).expect("save index");
+        (index, index_path)
+    }
+
+    /// Leave the manifest an hour older than the database, as if the database
+    /// had been written again after the save finished.
+    fn age_manifest(index_path: &Path) {
+        let manifest = std::fs::File::options()
+            .write(true)
+            .open(index_path.join("manifest.json"))
+            .expect("open manifest");
+        manifest
+            .set_modified(SystemTime::now() - Duration::from_secs(3600))
+            .expect("age manifest");
+    }
+
+    #[test]
+    fn test_benign_db_write_after_manifest_still_loads() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let (index, index_path) = saved_index(dir.path());
+
+        // A write that leaves the saved contents alone (the quality gate adds
+        // rows to this same database after the index is saved).
+        {
+            let conn = rusqlite::Connection::open(index_path.with_extension("db"))
+                .expect("open db for benign write");
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS benign_probe (x INTEGER); \
+                 INSERT INTO benign_probe VALUES (1);",
+            )
+            .expect("benign write");
+        }
+        age_manifest(&index_path);
+        // A scratch file left by a killed save must not matter either.
+        std::fs::write(index_path.with_extension("db.tmp.4242"), b"partial")
+            .expect("write stray scratch");
+
+        let loaded = AgentContextIndex::load(&index_path)
+            .expect("a benign write after the manifest must not invalidate the index");
+        assert_eq!(loaded.functions.len(), index.functions.len());
+        assert!(index_path.with_extension("db").exists(), "db must survive");
+    }
+
+    #[test]
+    fn test_db_from_a_different_save_is_still_stale() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let (_index, index_path) = saved_index(dir.path());
+
+        // A database from a later save (different built_at) beside the older
+        // manifest is the interrupted-save case the check exists for.
+        {
+            let conn = rusqlite::Connection::open(index_path.with_extension("db"))
+                .expect("open db to diverge");
+            conn.execute(
+                "UPDATE metadata SET value = '2099-01-01T00:00:00Z' WHERE key = 'built_at'",
+                [],
+            )
+            .expect("diverge built_at");
+        }
+        age_manifest(&index_path);
+
+        let err = AgentContextIndex::load(&index_path)
+            .err()
+            .expect("a db from a different save must be rejected");
+        assert!(err.contains("the index is stale"), "got: {err}");
     }
 }
 
