@@ -1,4 +1,6 @@
-# REVIEW-CTX-001 Phase 0b: top-10 statically detectable signal classes
+# Phase 0b: top-10 statically detectable signal classes
+
+Reachable failed reviews: 5770 (lower bound; see COUNT.md). Rebuild command: see README.md, "Rebuild".
 
 Population: the newest 2500 failed reviews of the reachable union (disk receipts plus GitHub-only FAIL comments; see COUNT.md),
 8741 parsed finding items. 14 items were labelled `non_finding` (sub-bullets, "Repro:" lines, headings) and are excluded;

@@ -1,11 +1,11 @@
-# COUNT: failed PR reviews reachable from lambda-labs (REVIEW-CTX-001 Phase 0b)
+# COUNT: failed PR reviews reachable from the survey host (Phase 0b)
 
 Date of run: 2026-12-09. All numbers are computed by stats.sh from the cached inputs in this directory; collect.sh rebuilds them.
 
 ## Reachable count
 
 - **Reachable failed reviews (disk plus GitHub, deduped, planted drills and PR-less receipts excluded): 5770.** This is a lower bound: GitHub was read only for up to the 300 most recently updated PRs per repo (see Gap).
-- Disk: 14427 top-level files read in /mnt/nvme-raid0/cop-inbox/handoff/agy/ (subdirectories not walked). 4632 FAIL/BLOCK receipts, 4147 after dedupe on (repo, pr, head7, lane, model), of which 3478 eligible (124 planted or seeded drills excluded, 545 with no PR number excluded).
+- Disk: 14427 top-level files read from the host's receipt store (subdirectories not walked; recounted: 14427 files with mtime before the parse run). 4632 FAIL/BLOCK receipts (not re-derived: the verdict parser is the only authority; plain grep gives 4374 to 5068 depending on the pattern), 4147 after dedupe on (repo, pr, head7, lane, model), of which 3478 eligible (124 planted or seeded drills excluded, 545 with no PR number excluded).
 - GitHub: 2442 `NON-AUTHOR REVIEW ... FAIL` comments in the cache, 2292 of them with no disk receipt for the same repo, PR and head7. These are added to the union.
 - Date ranges: disk eligible receipts 2026-11-12T01:04 to 2026-12-09T15:21 (file mtime, UTC; not review time); GitHub FAIL comments 2026-11-29T12:17:56Z to 2026-12-09T15:53:31Z (createdAt).
 - Used for classification: the newest 2500 of the 5770 by date, 356 from disk and 2144 from GitHub, spanning 2026-12-04T12:52 to 2026-12-09T15:53. Disk dates are mtimes, so the order within the window is approximate.

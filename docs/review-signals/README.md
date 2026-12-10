@@ -38,22 +38,22 @@ Tracks paiml/paiml-mcp-agent-toolkit#2175 (slice of #2174).
 The table is rebuilt by the host-local pipeline, not by anything in this
 repo:
 
-    bash /mnt/nvme-raid0/cop-inbox/handoff/agy-architect/review-ctx-001/collect.sh
+    bash <survey-host-dir>/collect.sh
 
+`<survey-host-dir>` is the host-local survey directory (not in this repo).
 `collect.sh` runs `parse-disk.sh`, `build-tables.sh`, `gh-parse.sh`, the
 `classify.awk` classifier and `stats.sh`, and writes `COUNT.md` and
 `top10.md` in that directory. It contacts GitHub only when run with
 `FETCH=1` (GraphQL reads, about 31 points).
 
 This is NOT reproducible from this repository alone. Its inputs are
-host-local, on one lambda-labs machine:
+host-local:
 
-- `/mnt/nvme-raid0/cop-inbox/handoff/agy/`: disk review receipts (top level only)
-- `/mnt/nvme-raid0/cop-inbox/inbox.md`: the REVIEW-FAIL lines used for the cross-check
+- the host's disk review-receipt store (top level only)
+- the host's REVIEW-FAIL inbox lines, used for the cross-check
 - the `cache/` directory of saved GraphQL responses
 - `work/hand-sample.tsv`: the hand-judged precision sample
-- the scripts, `classes.tsv` and `class-meta.txt`, all in
-  `/mnt/nvme-raid0/cop-inbox/handoff/agy-architect/review-ctx-001/`
+- the scripts, `classes.tsv` and `class-meta.txt`, all in `<survey-host-dir>`
 
 The scripts and raw data are not committed here. The raw data contains
 private review text.
@@ -78,4 +78,5 @@ private review text.
   text names one private repository's directory.
 
 Every other count and percentage is unchanged. The `rules` column of
-`signals-v1.tsv` is copied as written.
+`signals-v1.tsv` is copied as written, except one private directory-name
+alternative in the `gate_ci_wiring` rule, shown as `<redacted-term>`.
