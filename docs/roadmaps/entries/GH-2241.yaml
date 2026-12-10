@@ -2,7 +2,7 @@
   github_issue: 2241
   item_type: task
   title: 'unwrap ratchet back under baseline: the shared query index tests (shared_index.rs, index_lock_tests.rs) added .unwrap() calls since the baseline was lowered in #2169, so metrics_ratchet::the_committed_ratchet_holds_at_head measured unwrap_calls_src_total 20329 against 20302; replace them with expect messages and raise no baseline'
-  status: in_progress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-10T00:00:00Z
