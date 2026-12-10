@@ -45,6 +45,7 @@ impl CliAdapter {
             } => Self::decode_context(toolchain.as_deref(), project_path, output, format),
             Commands::Analyze(analyze_cmd) => Self::decode_analyze_command(analyze_cmd),
             Commands::Qdd(_) => Self::cli_only_command_error(),
+            Commands::Index { .. } => Self::cli_only_command_error(),
             Commands::Demo {
                 path,
                 url,
