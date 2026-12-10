@@ -7,6 +7,8 @@
 //! line is ambiguous the check stays silent: a false red is worse than a miss.
 
 use std::collections::BTreeSet;
+use std::iter::Peekable;
+use std::str::Bytes;
 
 use regex::{Captures, Regex};
 
@@ -95,22 +97,24 @@ struct DiffFacts {
 impl DiffFacts {
     fn parse(diff: &str) -> Self {
         let mut facts = Self::default();
-        let mut in_hunk = false;
+        // Old and new lines the current hunk still owes. While either is nonzero,
+        // a `---` or `+++` line is hunk body, not a file header.
+        let mut left: (usize, usize) = (0, 0);
         // The `--- a/` path of the current file. It counts only when the file is
         // deleted (`+++ /dev/null`); otherwise the `+++ b/` path names the same
         // file, and a rename would count it twice.
         let mut pending_old: Option<String> = None;
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
-                in_hunk = false;
+                left = (0, 0);
                 flush_old(&mut facts, &mut pending_old);
                 facts.add_git_header(rest);
             } else if line.starts_with("@@") {
-                in_hunk = true;
-            } else if !in_hunk {
-                read_file_header(&mut facts, &mut pending_old, line);
+                left = hunk_counts(line).unwrap_or((0, 0));
+            } else if left != (0, 0) {
+                facts.add_hunk_line(line, &mut left);
             } else {
-                facts.add_hunk_line(line);
+                read_file_header(&mut facts, &mut pending_old, line);
             }
         }
         flush_old(&mut facts, &mut pending_old);
@@ -119,19 +123,28 @@ impl DiffFacts {
 
     /// Record the `b/` path of a `diff --git` header line.
     fn add_git_header(&mut self, rest: &str) {
-        if let Some((_, b_path)) = rest.rsplit_once(" b/") {
-            self.files.insert(b_path.to_string());
+        if let Some(path) = git_header_b_path(rest) {
+            self.files.insert(path);
         }
     }
 
-    /// Count one hunk body line: `+` adds a line, `-` removes one.
-    fn add_hunk_line(&mut self, line: &str) {
-        if let Some(added) = line.strip_prefix('+') {
+    /// Count one hunk body line and spend it from the hunk's owed lines.
+    /// `+` adds a line, `-` removes one, `\` marks no newline, anything else is context.
+    fn add_hunk_line(&mut self, line: &str, left: &mut (usize, usize)) {
+        let (old, new) = if let Some(added) = line.strip_prefix('+') {
             self.added += 1;
             self.added_lines.push(added.to_string());
+            (0, 1)
         } else if line.starts_with('-') {
             self.removed += 1;
-        }
+            (1, 0)
+        } else if line.starts_with('\\') {
+            (0, 0)
+        } else {
+            (1, 1)
+        };
+        left.0 = left.0.saturating_sub(old);
+        left.1 = left.1.saturating_sub(new);
     }
 
     /// True when `token` names a changed file, by full path or by a trailing path suffix.
@@ -145,15 +158,94 @@ impl DiffFacts {
 
 /// One `---`/`+++` line outside a hunk. See `DiffFacts::parse` for why `--- a/` waits.
 fn read_file_header(facts: &mut DiffFacts, pending_old: &mut Option<String>, line: &str) {
-    if let Some(path) = line.strip_prefix("--- a/") {
+    if let Some(path) = side_path(line, "--- ", "a/") {
         flush_old(facts, pending_old);
-        *pending_old = Some(header_path(path));
-    } else if let Some(path) = line.strip_prefix("+++ b/") {
+        *pending_old = Some(path);
+    } else if let Some(path) = side_path(line, "+++ ", "b/") {
         *pending_old = None;
-        facts.files.insert(header_path(path));
+        facts.files.insert(path);
     } else if line.starts_with("+++ /dev/null") {
         flush_old(facts, pending_old);
     }
+}
+
+/// The path on a `---`/`+++` line, unquoted, with its `a/` or `b/` side prefix removed.
+fn side_path(line: &str, marker: &str, side: &str) -> Option<String> {
+    let raw = line.strip_prefix(marker)?;
+    let path = unquote_git_path(&header_path(raw));
+    path.strip_prefix(side).map(str::to_string)
+}
+
+/// The `b/` path at the end of a `diff --git a/x b/x` line, quoted or not.
+/// Git quotes a path that holds a quote, backslash or control byte, so a quoted
+/// `b/` token always opens with ` "b/`.
+fn git_header_b_path(rest: &str) -> Option<String> {
+    if let Some((_, tail)) = rest.rsplit_once(" \"b/") {
+        return unquote_git_path(&format!("\"b/{tail}"))
+            .strip_prefix("b/")
+            .map(str::to_string);
+    }
+    rest.rsplit_once(" b/").map(|(_, tail)| tail.to_string())
+}
+
+/// Old and new line counts from a `@@ -a[,b] +c[,d] @@` header. A missing count is 1.
+fn hunk_counts(line: &str) -> Option<(usize, usize)> {
+    let mut ranges = line.split_whitespace().skip(1);
+    let old = ranges.next()?.strip_prefix('-')?;
+    let new = ranges.next()?.strip_prefix('+')?;
+    Some((range_len(old), range_len(new)))
+}
+
+fn range_len(range: &str) -> usize {
+    range
+        .split_once(',')
+        .map_or(1, |(_, count)| count.parse().unwrap_or(0))
+}
+
+/// Undo git's C-quoting: surrounding quotes, then `\"`, `\\`, `\t`, `\n` and
+/// three-digit octal bytes such as `\303`. Unquoted input is returned as is.
+fn unquote_git_path(raw: &str) -> String {
+    let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+        return raw.to_string();
+    };
+    let mut bytes = inner.bytes().peekable();
+    let mut out = Vec::with_capacity(inner.len());
+    while let Some(byte) = bytes.next() {
+        out.push(if byte == b'\\' {
+            unescape_byte(&mut bytes)
+        } else {
+            byte
+        });
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Decode the escape after a backslash. Octal takes up to three digits; an
+/// unknown escape yields its own byte.
+fn unescape_byte(bytes: &mut Peekable<Bytes<'_>>) -> u8 {
+    match bytes.next() {
+        Some(b'n') => b'\n',
+        Some(b't') => b'\t',
+        Some(first @ b'0'..=b'7') => octal_value(first, bytes),
+        Some(other) => other,
+        None => b'\\',
+    }
+}
+
+/// Value of an octal escape whose first digit is already read; up to two more digits follow.
+fn octal_value(first: u8, bytes: &mut Peekable<Bytes<'_>>) -> u8 {
+    let mut value = first - b'0';
+    for _ in 0..2 {
+        let Some(&digit) = bytes.peek() else {
+            break;
+        };
+        if !(b'0'..=b'7').contains(&digit) {
+            break;
+        }
+        value = value.wrapping_mul(8).wrapping_add(digit - b'0');
+        bytes.next();
+    }
+    value
 }
 
 fn flush_old(facts: &mut DiffFacts, pending_old: &mut Option<String>) {
@@ -162,6 +254,7 @@ fn flush_old(facts: &mut DiffFacts, pending_old: &mut Option<String>) {
     }
 }
 
+/// The path field of a header line, without the tab-separated timestamp git may append.
 fn header_path(path: &str) -> String {
     path.split('\t').next().unwrap_or(path).to_string()
 }
@@ -183,17 +276,29 @@ fn push(out: &mut Vec<Mismatch>, kind: ClaimKind, claimed: String, observed: Str
     });
 }
 
+/// Clause breaks: punctuation and contrast words. A change verb applies only
+/// to the path in its own clause, so "Unlike the old `x.rs`, this change keeps
+/// the handler" does not claim `x.rs` changed.
+const CLAUSE_BREAKS: &str = r"(?i)[,;:]|\s+(?:but|while|unlike|whereas)\s+";
+
 fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let Some(verbs) = compile(CHANGE_VERBS) else {
         return;
     };
-    if !verbs.is_match(line) {
+    let Some(breaks) = compile(CLAUSE_BREAKS) else {
         return;
+    };
+    for clause in breaks.split(line).filter(|c| verbs.is_match(c)) {
+        check_clause_paths(clause, line, facts, out);
     }
+}
+
+/// Backticked repo paths in one clause that names a change. `line` is quoted in the mismatch.
+fn check_clause_paths(clause: &str, line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let Some(re) = compile(r"`([^`\s]+)`") else {
         return;
     };
-    for cap in re.captures_iter(line) {
+    for cap in re.captures_iter(clause) {
         let Some(token) = cap.get(1).map(|m| m.as_str()) else {
             continue;
         };
@@ -395,7 +500,7 @@ diff --git a/src/cli/handlers/mod.rs b/src/cli/handlers/mod.rs
 --- a/src/cli/handlers/mod.rs
 +++ b/src/cli/handlers/mod.rs
 @@ -1 +1,2 @@
- pub mod x;
+ pub fn x() {}
 -mod old;
 +mod review_claims;
 ";
@@ -430,6 +535,18 @@ rename to src/new_name.rs
         use ClaimKind::*;
         let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
             ("empty text and empty diff", "", "", &[]),
+            (
+                "contrast clause naming a path is not a change claim",
+                "Unlike the old `src/legacy.rs`, this change keeps the handler as it was.",
+                DIFF,
+                &[],
+            ),
+            (
+                "change verb in its own clause still checks its path",
+                "Keeps the handler, adds `src/cli/handlers/ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
             ("empty diff, no claims", "Refactors the parser.", "", &[]),
             (
                 "no claims with diff",
@@ -576,6 +693,32 @@ rename to src/new_name.rs
         assert_eq!(found[0].claimed, "ghost.rs");
         assert_eq!(found[0].observed, "not among the files in the diff");
         assert_eq!(found[0].quote, "Adds `ghost.rs` for the parser.");
+    }
+
+    #[test]
+    fn quoted_git_paths_count_as_changed_files() {
+        let spaced = "diff --git \"a/na me.rs\" \"b/na me.rs\"\n--- \"a/na me.rs\"\n+++ \"b/na me.rs\"\n@@ -1 +1 @@\n-x\n+y\n";
+        let accented =
+            "diff --git \"a/caf\\303\\251.rs\" \"b/caf\\303\\251.rs\"\n@@ -1 +1 @@\n-x\n+y\n";
+        assert!(DiffFacts::parse(spaced).files.contains("na me.rs"));
+        assert!(DiffFacts::parse(accented).files.contains("café.rs"));
+        assert_eq!(claim_vs_diff("1 file changed.", accented), Vec::new());
+    }
+
+    #[test]
+    fn unquote_decodes_git_escapes() {
+        assert_eq!(unquote_git_path("\"a/na me.rs\""), "a/na me.rs");
+        assert_eq!(unquote_git_path("\"a/caf\\303\\251.rs\""), "a/café.rs");
+        assert_eq!(unquote_git_path("\"q\\\"x\\\\y\\tz\\n\""), "q\"x\\y\tz\n");
+        assert_eq!(unquote_git_path("plain.rs"), "plain.rs");
+    }
+
+    #[test]
+    fn multi_file_diff_without_git_headers() {
+        let diff = "--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-x\n+y\n--- a/src/b.rs\n+++ b/src/b.rs\n@@ -1 +1 @@\n-p\n+q\n";
+        let facts = DiffFacts::parse(diff);
+        assert_eq!(facts.files.len(), 2);
+        assert_eq!((facts.added, facts.removed), (2, 2));
     }
 
     #[test]
