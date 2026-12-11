@@ -2,15 +2,21 @@
   github_issue: 2233
   item_type: task
   title: 'mcp: swallowed save and update errors serve stale rows, wrong rows or empty source'
-  status: planned
-  priority: medium
+  status: completed
+  priority: high
   assigned_to: null
-  created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  created: 2026-12-10T00:00:00Z
+  updated: 2026-12-11T00:00:00+00:00
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - 'red test pins the failure: deleted file plus read-only .pmat, scoring a query returns an index outside the served function list (observed: out of range 1)'
+  - 'after the fix that test passes; db_path is dropped whenever the on-disk DB was not rewritten, and FTS hits past the in-memory function count are filtered'
+  - 'update-failure path backfills deferred source before the index is served'
+  - 'not yet done: warnings and stale flag on the MCP response; PMAT_QUERY_MAX_FILES=1 and missing tdg_scale acceptance checks'
   phases: []
   subtasks: []
   estimated_effort: null
-  labels: []
-  notes: null
+  labels:
+  - kind:code
+  notes: Part of paiml/paiml-mcp-agent-toolkit#2212. Source refers to master 1fc0980bbd.
+  release: backlog
