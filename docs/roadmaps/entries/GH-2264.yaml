@@ -2,7 +2,7 @@
   github_issue: 2264
   item_type: task
   title: 'fix: review gate-ish paths are never exempt (gate-order)'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
