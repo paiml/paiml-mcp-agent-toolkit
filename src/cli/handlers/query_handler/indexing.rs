@@ -947,13 +947,14 @@ mod tests {
 
     /// Take and release the writer lock once; `true` when it was free.
     fn writer_lock_free(index_path: &Path) -> bool {
-        match super::super::index_lock::try_writer_lock(index_path) {
+        let outcome = super::super::index_lock::try_writer_lock(index_path);
+        assert!(outcome.is_ok(), "cannot open the writer lock: {outcome:?}");
+        match outcome {
             Ok(Some(guard)) => {
                 drop(guard);
                 true
             }
-            Ok(None) => false,
-            Err(e) => panic!("cannot open the writer lock: {e:?}"),
+            _ => false,
         }
     }
 

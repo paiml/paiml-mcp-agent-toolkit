@@ -321,8 +321,8 @@ mod tests {
     /// A one-commit repository holding one Rust file whose body is `body`.
     fn repo_with_body(root: &Path, name: &str, body: &str) -> PathBuf {
         let repo = root.join(name);
-        std::fs::create_dir_all(repo.join("src")).unwrap();
-        std::fs::write(repo.join("src/lib.rs"), body).unwrap();
+        std::fs::create_dir_all(repo.join("src")).expect("create the test repository");
+        std::fs::write(repo.join("src/lib.rs"), body).expect("write the test source file");
         git(&repo, &["init", "-q"]);
         git(&repo, &["add", "-A"]);
         git(&repo, &["commit", "-q", "-m", "root"]);
@@ -337,15 +337,23 @@ mod tests {
     /// Bytes and mtime of every file under `dir`, keyed by relative path.
     fn snapshot(dir: &Path) -> BTreeMap<PathBuf, (Vec<u8>, SystemTime)> {
         fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, (Vec<u8>, SystemTime)>) {
-            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            for entry in std::fs::read_dir(dir)
+                .expect("read the snapshot directory")
+                .flatten()
+            {
                 let path = entry.path();
                 if path.is_dir() {
                     walk(root, &path, out);
                 } else {
-                    let bytes = std::fs::read(&path).unwrap();
-                    let mtime = entry.metadata().unwrap().modified().unwrap();
+                    let bytes = std::fs::read(&path).expect("read a snapshot file");
+                    let mtime = entry
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .expect("stat a snapshot file");
                     out.insert(
-                        path.strip_prefix(root).unwrap().to_path_buf(),
+                        path.strip_prefix(root)
+                            .expect("a snapshot file lies under its root")
+                            .to_path_buf(),
                         (bytes, mtime),
                     );
                 }
@@ -367,7 +375,13 @@ mod tests {
     fn add_worktree(origin: &Path, wt: &Path) {
         git(
             origin,
-            &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()],
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                wt.to_str().expect("a UTF-8 worktree path"),
+            ],
         );
     }
 
@@ -382,7 +396,7 @@ mod tests {
 
     #[test]
     fn fresh_worktree_query_reads_the_shared_base_without_writing_it() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
         let base = published_base(&origin);
         let before = snapshot(&base);
@@ -395,7 +409,11 @@ mod tests {
         let loaded = load_query_index(&wt, false, &[], true, 0)
             .expect("a fresh worktree must load the shared base");
 
-        let wt_root = wt.canonicalize().unwrap().display().to_string();
+        let wt_root = wt
+            .canonicalize()
+            .expect("canonicalise the worktree")
+            .display()
+            .to_string();
         assert_eq!(
             loaded.manifest().project_root,
             wt_root,
@@ -414,18 +432,21 @@ mod tests {
 
     #[test]
     fn worktree_edits_additions_and_deletions_are_visible_to_a_query() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
-        std::fs::write(origin.join("src/gone.rs"), "pub fn gone() {}\n").unwrap();
+        std::fs::write(origin.join("src/gone.rs"), "pub fn gone() {}\n")
+            .expect("write the file that is later deleted");
         git(&origin, &["add", "-A"]);
         git(&origin, &["commit", "-q", "-m", "add gone"]);
         let base = published_base(&origin);
 
         let wt = tmp.path().join("wt");
         add_worktree(&origin, &wt);
-        std::fs::write(wt.join("src/lib.rs"), "pub fn beta() -> u32 { 2 }\n").unwrap();
-        std::fs::write(wt.join("src/fresh.rs"), "pub fn fresh() {}\n").unwrap();
-        std::fs::remove_file(wt.join("src/gone.rs")).unwrap();
+        std::fs::write(wt.join("src/lib.rs"), "pub fn beta() -> u32 { 2 }\n")
+            .expect("edit a worktree file");
+        std::fs::write(wt.join("src/fresh.rs"), "pub fn fresh() {}\n")
+            .expect("add a worktree file");
+        std::fs::remove_file(wt.join("src/gone.rs")).expect("delete a worktree file");
         let before = snapshot(&base);
 
         let loaded = load_query_index(&wt, false, &[], true, 0)
@@ -445,7 +466,7 @@ mod tests {
 
     #[test]
     fn a_corrupt_base_is_never_deleted_by_a_reader() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
         let base = published_base(&origin);
         let wt = tmp.path().join("wt");
@@ -456,7 +477,8 @@ mod tests {
             "a healthy base must be served before it is corrupted"
         );
 
-        std::fs::write(base.join("context.db"), b"not a sqlite database").unwrap();
+        std::fs::write(base.join("context.db"), b"not a sqlite database")
+            .expect("corrupt the test base database");
         let before = snapshot(&base);
 
         assert!(
@@ -477,7 +499,7 @@ mod tests {
 
     #[test]
     fn a_stamp_that_disagrees_with_the_database_is_not_served() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
         let base = published_base(&origin);
         let wt = tmp.path().join("wt");
@@ -489,7 +511,7 @@ mod tests {
             built_at: "1970-01-01T00:00:00+00:00".to_owned(),
             ..stamp
         };
-        std::fs::write(base.join(HEAD_STAMP), torn.render()).unwrap();
+        std::fs::write(base.join(HEAD_STAMP), torn.render()).expect("tear the test stamp");
         let before = snapshot(&base);
 
         assert!(
@@ -505,7 +527,7 @@ mod tests {
 
     #[test]
     fn a_base_from_another_repository_is_not_served() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
         let base = published_base(&origin);
         let other = repo_with_body(tmp.path(), "other", "pub fn other() {}\n");
@@ -522,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_subdirectory_is_never_served_the_whole_repository_base() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
         let base = published_base(&origin);
         let wt = tmp.path().join("wt");
@@ -545,9 +567,10 @@ mod tests {
 
     #[test]
     fn publish_refuses_a_dirty_tree() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
-        std::fs::write(origin.join("src/lib.rs"), "pub fn dirty() {}\n").unwrap();
+        std::fs::write(origin.join("src/lib.rs"), "pub fn dirty() {}\n")
+            .expect("dirty the test repository");
         let base = shared_base_dir(&origin).expect("a git repository has a shared base dir");
 
         let err = publish_index_to_shared(&origin, &base)
@@ -561,17 +584,19 @@ mod tests {
 
     #[test]
     fn publish_returns_busy_promptly_while_the_lock_is_held() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a temp dir for the test");
         let origin = origin_repo(tmp.path());
         let base = shared_base_dir(&origin).expect("a git repository has a shared base dir");
-        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(&base).expect("create the test base directory");
         let holder = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
             .open(base.join(PUBLISH_LOCK))
-            .unwrap();
-        holder.try_lock_exclusive().unwrap();
+            .expect("open the test publish lock");
+        holder
+            .try_lock_exclusive()
+            .expect("hold the test publish lock");
 
         let (tx, rx) = std::sync::mpsc::channel();
         let (origin_for_thread, base_for_thread) = (origin.clone(), base.clone());

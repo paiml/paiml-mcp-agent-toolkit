@@ -60,11 +60,15 @@ mod index_lock_mcp_tests {
             .await
             .expect("a busy lock must not block the caller");
 
-        let err = match result {
-            Ok(_) => panic!("with no last good index a busy lock must be an error"),
-            Err(e) => e,
-        };
-        assert!(err.contains("retry"), "the error must say to retry, got: {err}");
+        assert!(
+            result.is_err(),
+            "with no last good index a busy lock must be an error"
+        );
+        let err = result.err().unwrap_or_default();
+        assert!(
+            err.contains("retry"),
+            "the error must say to retry, got: {err}"
+        );
         assert!(
             idx_path.join("manifest.json").exists(),
             "a reader must never delete a live writer's index"
