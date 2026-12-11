@@ -1,15 +1,4 @@
 impl AgentContextIndex {
-    /// Stop using the backing DB: its row ids no longer match this in-memory index.
-    pub(crate) fn forget_db_path(&mut self) {
-        self.db_path = None;
-    }
-
-    /// Test hook: point scoring at a DB that may not match this in-memory index.
-    #[cfg(test)]
-    pub(crate) fn set_db_path_for_test(&mut self, path: Option<std::path::PathBuf>) {
-        self.db_path = path;
-    }
-
     /// Open a read-only SQLite connection to this index's backing DB (if any).
     pub(crate) fn open_readonly_conn(&self) -> Option<rusqlite::Connection> {
         self.db_path
