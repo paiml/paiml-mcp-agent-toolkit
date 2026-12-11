@@ -9,12 +9,11 @@
   updated: 2026-12-11T14:55:00Z
   spec: null
   acceptance_criteria:
-  - Cargo.toml and Cargo.lock at 3.48.0, CHANGELOG 3.48.0 section, roadmap entry completed in the bump PR
-  - pmat 3.48.0 tagged and GitHub Release created from green master commit
+  - Cargo.toml and Cargo.lock at 3.48.0, CHANGELOG 3.48.0 section, roadmap entry in the bump PR
   phases: []
   subtasks: []
   estimated_effort: null
   labels:
   - kind:release
-  notes: null
+  notes: 'Covers the version bump only. The tag, GitHub Release and cargo publish are separate acts tracked on issue #2282.'
   release: 3.48.0
