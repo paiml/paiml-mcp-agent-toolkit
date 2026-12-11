@@ -373,7 +373,13 @@ pub fn is_exempt_path(path: &str) -> bool {
         || (file.starts_with("test_") && file.ends_with(".rs"));
     let lockfile = file.ends_with(".lock")
         || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum");
-    in_test_dir || test_file || lockfile
+    in_test_dir || test_file || lockfile || is_data_table(dirs, ext)
+}
+
+/// Data tables on the allowlist: `tsv` and `csv` anywhere, and `md` under a
+/// `docs` directory. Other `json`, `yaml`, `yml` and `md` files are source.
+fn is_data_table(dirs: &[&str], ext: &str) -> bool {
+    matches!(ext, "tsv" | "csv") || (ext == "md" && dirs.contains(&"docs"))
 }
 
 /// Count the added lines outside exempt paths. Returns the count and, when it

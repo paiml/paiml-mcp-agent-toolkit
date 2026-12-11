@@ -92,12 +92,23 @@ fn review_exempt_paths_table() {
         ("src/review/tests.rs", true),
         ("Cargo.lock", true),
         ("web/package-lock.json", true),
-        ("docs/table.tsv", false),
-        ("data/rows.csv", false),
+        ("docs/table.tsv", true),
+        ("data/rows.csv", true),
         ("config/app.json", false),
         ("config/app.yaml", false),
         ("config/app.yml", false),
-        ("docs/guide.md", false),
+        ("docs/guide.md", true),
+        ("README.md", false),
+        ("src/notes.md", false),
+        ("docs/schema.json", false),
+        ("fixtures/schema.json", true),
+        ("src/table.tsv", true),
+        ("src/docs.md", false),
+        ("config/docs.yml", false),
+        ("docs/notes/deep.md", true),
+        ("docs/.github/notes.md", false),
+        ("src/ci/notes.tsv", false),
+        ("data/.github/rows.csv", false),
         ("docs/.github/workflows/ci.yml", false),
         ("data/.buildkite/pipeline.yml", false),
         ("tests/azure-pipelines.yml", false),
@@ -260,10 +271,15 @@ fn review_quoted_non_ascii_new_path_is_unquoted() {
 
 #[test]
 fn review_quoted_docs_path_counts() {
-    // "docs/café.md" is quoted by git; with no data exemption it must count in full.
+    // Git quotes non-ASCII paths. The extension must still read as md, so the
+    // docs file is a data table (exempt) and the same file under src/ counts.
     let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();
-    let diff = format!(
+    let docs = format!(
         "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"\n--- \"a/docs/caf\\303\\251.md\"\n+++ \"b/docs/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
     );
-    assert_eq!(evaluate(Ok(diff), None).added_source_lines, 300);
+    assert_eq!(evaluate(Ok(docs), None).added_source_lines, 0);
+    let src = format!(
+        "diff --git \"a/src/caf\\303\\251.md\" \"b/src/caf\\303\\251.md\"\n--- \"a/src/caf\\303\\251.md\"\n+++ \"b/src/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
+    );
+    assert_eq!(evaluate(Ok(src), None).added_source_lines, 300);
 }

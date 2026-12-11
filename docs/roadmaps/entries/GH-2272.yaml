@@ -1,0 +1,16 @@
+- id: GH-2272
+  github_issue: 2272
+  item_type: task
+  title: 'review: data allowlist for the size-cap exemption'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T00:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Sub-issue of #2216. PR-B of the #2216 split; PR-A is #2264. Data tables exempt only on the allowlist (tsv and csv anywhere, md under docs).
