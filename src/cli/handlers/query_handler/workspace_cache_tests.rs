@@ -72,6 +72,26 @@ fn untouched_sources_keep_the_workspace_cache_answer() {
 }
 
 #[test]
+fn workspace_cache_does_not_serve_a_body_whose_source_was_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = workspace_fixture(tmp.path());
+
+    // The recorded source is gone. Its cached body must not be served.
+    fs::remove_file(a.join("src/lib.rs")).unwrap();
+
+    if let Ok(mut loaded) = load_query_index(&a, false, &[], true, 0) {
+        loaded.load_all_source();
+        assert!(
+            !loaded
+                .all_functions()
+                .iter()
+                .any(|f| f.function_name == "alpha"),
+            "the workspace cache served a body whose source was deleted"
+        );
+    }
+}
+
+#[test]
 fn workspace_cache_serves_the_body_on_disk_after_a_source_edit() {
     let tmp = tempfile::tempdir().unwrap();
     let a = workspace_fixture(tmp.path());
