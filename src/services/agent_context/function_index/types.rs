@@ -258,11 +258,14 @@ fn is_git_toplevel(project_root: &std::path::Path) -> bool {
 }
 
 /// Cleared so lookups depend only on `project_root`; other vars had no measured effect.
+/// `GIT_INDEX_FILE` is cleared for the test repos: a hook env sets it, and a
+/// commit with a foreign index fails.
 const GIT_DISCOVERY_ENV: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_OBJECT_DIRECTORY",
     "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
 ];
 
 fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
