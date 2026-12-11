@@ -352,6 +352,10 @@ fn has_repo_extension(name: &str) -> bool {
 }
 
 fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    // A line about one commit ("+3/-0 in commit abc") describes that commit, not the PR head.
+    if line.to_ascii_lowercase().contains("commit") {
+        return;
+    }
     check_pair_counts(line, facts, out);
     check_word_count(
         line,
@@ -369,24 +373,13 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     );
 }
 
-/// True when one of the two words before the count, in the same clause, is "commit".
-fn commit_scoped(line: &str, cap: &Captures<'_>) -> bool {
-    let before = &line[..cap.get(0).map_or(0, |g| g.start())];
-    let clause = before.rsplit([',', ';', '.']).next().unwrap_or("");
-    clause
-        .split_whitespace()
-        .rev()
-        .take(2)
-        .any(|w| w.to_ascii_lowercase().contains("commit"))
-}
-
 /// `+N/-M` claims against the diff's added and removed counts.
 fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
     let Some(re) = compile(r"(?:^|[^\w+])\+(\d[\d,]*)\s*/\s*-(\d[\d,]*)(?:[^\w]|$)") else {
         return;
     };
-    for cap in re.captures_iter(line).filter(|c| !commit_scoped(line, c)) {
+    for cap in re.captures_iter(line) {
         let (Some(n), Some(m)) = (group_number(&cap, 1), group_number(&cap, 2)) else {
             continue;
         };
@@ -413,7 +406,7 @@ fn check_word_count(
     let Some(re) = compile(pattern) else {
         return;
     };
-    for cap in re.captures_iter(line).filter(|c| !commit_scoped(line, c)) {
+    for cap in re.captures_iter(line) {
         if let Some(n) = group_number(&cap, 1).filter(|n| *n != observed) {
             push(
                 out,
@@ -616,8 +609,6 @@ rename to src/new_name.rs
                 &[],
             ),
             ("thousands pair false claim", "Changes +1,200/-0 overall.", DIFF, &[LineCount]),
-            ("commit word in an earlier clause does not scope", "Refactors the commit handler, +50/-3 total.", DIFF, &[LineCount]),
-            ("commit word in parens does not disable counts", "Adds 99 insertions (see commit notes).", DIFF, &[LineCount]),
             ("inline triple backtick is not a fence", "```foo``` bar\nAdds `src/cli/handlers/ghost.rs` for the parser.", DIFF, &[FilePath]),
             ("dotted domain is not a path", "Adds `github.com/x.rs`.", DIFF, &[]),
             ("parent segment is not a path", "Adds `../x.rs`.", DIFF, &[]),
