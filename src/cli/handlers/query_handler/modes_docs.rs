@@ -337,6 +337,7 @@ mod modes_docs_upgrade_tests {
             file_checksums: HashMap::new(),
             last_incremental_changes: 0,
             run_counter: 0,
+            built_at_commit: None,
         };
         save_to_sqlite(
             &legacy_context_db,
