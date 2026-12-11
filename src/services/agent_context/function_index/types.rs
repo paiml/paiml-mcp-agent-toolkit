@@ -236,21 +236,39 @@ pub struct IndexManifest {
     pub built_at_commit: Option<String>,
 }
 
-/// `git rev-parse HEAD` in `project_root`, or `None` outside a git checkout
-/// (or when git cannot run). Read at build time for `built_at_commit`.
+/// `git rev-parse HEAD` in `project_root`, or `None` unless `project_root`
+/// is itself the git toplevel (or when git cannot run). A project nested in
+/// an enclosing checkout reports `None`, never the outer repo's HEAD.
+/// Read at build time for `built_at_commit`.
 #[must_use]
 pub(crate) fn git_head_commit(project_root: &std::path::Path) -> Option<String> {
+    if !is_git_toplevel(project_root) {
+        return None;
+    }
+    git_stdout(project_root, &["rev-parse", "HEAD"])
+}
+
+fn is_git_toplevel(project_root: &std::path::Path) -> bool {
+    let Ok(root) = std::fs::canonicalize(project_root) else {
+        return false;
+    };
+    git_stdout(project_root, &["rev-parse", "--show-toplevel"])
+        .and_then(|top| std::fs::canonicalize(top).ok())
+        .is_some_and(|top| top == root)
+}
+
+fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
     let output = std::process::Command::new("git")
         .arg("-C")
-        .arg(project_root)
-        .args(["rev-parse", "HEAD"])
+        .arg(dir)
+        .args(args)
         .output()
         .ok()?;
     if !output.status.success() {
         return None;
     }
-    let sha = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (!sha.is_empty()).then_some(sha)
+    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!out.is_empty()).then_some(out)
 }
 
 #[cfg(test)]
@@ -290,6 +308,53 @@ mod built_at_commit_tests {
         let with = serde_json::to_string(&m).expect("serialize");
         let back: IndexManifest = serde_json::from_str(&with).expect("round trip");
         assert_eq!(back.built_at_commit.as_deref(), Some("abc123"));
+    }
+
+    fn git(dir: &std::path::Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .expect("run git");
+        assert!(status.success(), "git {args:?} failed");
+    }
+
+    /// A project nested in a git checkout that is not itself a checkout must
+    /// not inherit the enclosing repo's HEAD: that would report a stale index
+    /// as fresh.
+    #[test]
+    fn git_head_commit_ignores_enclosing_repo() {
+        let outer = tempfile::TempDir::new().expect("tempdir");
+        git(outer.path(), &["init", "-q"]);
+        git(
+            outer.path(),
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "init",
+            ],
+        );
+        assert!(
+            super::git_head_commit(outer.path()).is_some(),
+            "precondition: the enclosing checkout has a HEAD"
+        );
+
+        let nested = outer.path().join("fixtures").join("proj");
+        std::fs::create_dir_all(&nested).expect("create nested project");
+        assert_eq!(
+            super::git_head_commit(&nested),
+            None,
+            "a non-git project inside a git checkout must report no commit"
+        );
     }
 }
 

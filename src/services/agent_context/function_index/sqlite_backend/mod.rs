@@ -283,6 +283,46 @@ mod tests {
         assert_eq!(scale, crate::services::agent_context::TDG_SCALE);
     }
 
+    /// A saved `built_at_commit` must come back on load: a dropped value would
+    /// read every SQLite index as age unknown.
+    #[test]
+    fn test_built_at_commit_sqlite_roundtrip() {
+        for commit in [
+            Some("0123456789abcdef0123456789abcdef01234567".to_string()),
+            None,
+        ] {
+            let dir = tempfile::TempDir::new().unwrap();
+            let db_path = dir.path().join("test.db");
+            let manifest = IndexManifest {
+                version: "2.0.0".to_string(),
+                built_at: "2026-12-10T00:00:00Z".to_string(),
+                project_root: dir.path().to_string_lossy().to_string(),
+                function_count: 0,
+                file_count: 0,
+                languages: vec![],
+                avg_tdg_score: 0.0,
+                tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+                file_checksums: HashMap::new(),
+                last_incremental_changes: 0,
+                run_counter: 0,
+                built_at_commit: commit.clone(),
+            };
+            save_to_sqlite(
+                &db_path,
+                &[],
+                &HashMap::new(),
+                &[],
+                &manifest,
+                &HashSet::new(),
+            )
+            .expect("save sqlite db");
+
+            let conn = open_db_readonly(&db_path).expect("open sqlite db read-only");
+            let loaded = super::load::load_metadata(&conn).expect("load metadata");
+            assert_eq!(loaded.built_at_commit, commit);
+        }
+    }
+
     #[test]
     fn test_save_to_sqlite_roundtrip() {
         let temp_dir = tempfile::TempDir::new().unwrap();
