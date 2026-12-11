@@ -1,0 +1,16 @@
+- id: GH-2259
+  github_issue: 2259
+  item_type: task
+  title: 'review: claim-vs-diff misses list items, unicode minus and verb-less test claims'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T01:34:50+00:00
+  updated: 2026-12-11T01:34:50+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Open GitHub issue with no roadmap entry; added so CB-2115 bijection holds (github-to-yaml).
