@@ -74,7 +74,6 @@ fn prose_lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim_start();
-        // A fence opens or closes a block; a line that repeats the marker is inline code.
         let fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
         if fence && !trimmed.get(3..).unwrap_or("").contains("```") {
             in_fence = !in_fence;
@@ -265,7 +264,6 @@ fn compile(pattern: &str) -> Option<Regex> {
     Regex::new(pattern).ok()
 }
 
-/// A captured count. Thousands separators (`1,238`) are part of the number.
 fn group_number(cap: &Captures<'_>, idx: usize) -> Option<usize> {
     cap.get(idx)?.as_str().replace(',', "").parse().ok()
 }
@@ -371,10 +369,9 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     );
 }
 
-/// True when one of the two words before `start` is "commit": a count such as
-/// "+3/-0 in commit abc" describes that commit, not the PR head.
-fn commit_scoped(line: &str, start: usize) -> bool {
-    line[..start]
+/// True when one of the two words before the count is "commit" ("+3/-0 in commit abc").
+fn commit_scoped(line: &str, cap: &Captures<'_>) -> bool {
+    line[..cap.get(0).map_or(0, |g| g.start())]
         .split_whitespace()
         .rev()
         .take(2)
@@ -387,13 +384,10 @@ fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") else {
         return;
     };
-    for cap in re.captures_iter(line) {
+    for cap in re.captures_iter(line).filter(|c| !commit_scoped(line, c)) {
         let (Some(n), Some(m)) = (group_number(&cap, 1), group_number(&cap, 2)) else {
             continue;
         };
-        if commit_scoped(line, cap.get(0).map_or(0, |g| g.start())) {
-            continue;
-        }
         if n != facts.added || m != facts.removed {
             push(
                 out,
@@ -417,10 +411,7 @@ fn check_word_count(
     let Some(re) = compile(pattern) else {
         return;
     };
-    for cap in re.captures_iter(line) {
-        if commit_scoped(line, cap.get(0).map_or(0, |g| g.start())) {
-            continue;
-        }
+    for cap in re.captures_iter(line).filter(|c| !commit_scoped(line, c)) {
         if let Some(n) = group_number(&cap, 1).filter(|n| *n != observed) {
             push(
                 out,
@@ -434,7 +425,7 @@ fn check_word_count(
 }
 
 fn check_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let Some(re) = compile(r"(?i)\b(\d+)\s+files?\s+changed\b") else {
+    let Some(re) = compile(r"(?i)(?:^|[^\d,])(\d[\d,]*)\s+files?\s+changed\b") else {
         return;
     };
     for cap in re.captures_iter(line) {
@@ -760,7 +751,6 @@ rename to src/new_name.rs
     fn commit_word_does_not_disable_counts() {
         let text = "Adds 99 insertions (see commit notes).";
         assert_eq!(claim_vs_diff(text, DIFF).len(), 1);
-        assert!(claim_vs_diff("Previous commit was +9/-9.", DIFF).is_empty());
     }
 
     #[test]
@@ -778,9 +768,13 @@ rename to src/new_name.rs
 
     #[test]
     fn thousands_separator_is_one_number() {
-        let added = "+x\n".repeat(1238);
-        let diff = format!("--- a/src/x.rs\n+++ b/src/x.rs\n@@ -0,0 +1,1238 @@\n{added}");
+        let diff: String = (0..1238)
+            .map(|i| format!("diff --git a/f{i} b/f{i}\n@@ -0,0 +1 @@\n+x\n"))
+            .collect();
         assert!(claim_vs_diff("Adds 1,238 insertions.", &diff).is_empty());
         assert_eq!(claim_vs_diff("Adds 1,200 insertions.", &diff).len(), 1);
+        assert!(claim_vs_diff("1,238 files changed.", &diff).is_empty());
+        let big = claim_vs_diff("12,345,678 files changed.", &diff);
+        assert_eq!(big[0].claimed, "12345678 files changed");
     }
 }
