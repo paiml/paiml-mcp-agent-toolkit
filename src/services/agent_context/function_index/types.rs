@@ -344,6 +344,7 @@ mod built_at_commit_tests {
             ("GIT_DIR", outer.join(".git")),
             ("GIT_WORK_TREE", foreign),
             ("GIT_OBJECT_DIRECTORY", missing.clone()),
+            ("GIT_INDEX_FILE", missing.join("index")),
             ("GIT_COMMON_DIR", missing),
         ];
         let covered: Vec<&str> = hostile.iter().map(|(var, _)| *var).collect();
@@ -353,6 +354,7 @@ mod built_at_commit_tests {
                 "GIT_DIR",
                 "GIT_WORK_TREE",
                 "GIT_OBJECT_DIRECTORY",
+                "GIT_INDEX_FILE",
                 "GIT_COMMON_DIR"
             ]
         );
@@ -367,6 +369,23 @@ mod built_at_commit_tests {
             assert_eq!(nested_sha, None, "{var} leaked another repo's HEAD");
             assert_eq!(own_now.as_deref(), Some(own_sha.as_str()), "{var}");
         }
+    }
+
+    /// `rev-parse` never reads the index, so a foreign `GIT_INDEX_FILE` is only
+    /// observable through a command that does: `ls-files` lists the foreign index.
+    #[test]
+    fn git_stdout_ignores_foreign_index() {
+        let root = tempfile::TempDir::new().expect("tempdir");
+        let (own, foreign) = (root.path().join("own"), root.path().join("foreign"));
+        init_repo(&own, "own");
+        init_repo(&foreign, "foreign");
+        std::fs::write(foreign.join("tracked.txt"), "x").expect("write file");
+        git(&foreign, &["add", "tracked.txt"]);
+        let foreign_index = foreign.join(".git").join("index");
+        let listed = with_git_env("GIT_INDEX_FILE", &foreign_index, || {
+            super::git_stdout(&own, &["ls-files"])
+        });
+        assert_eq!(listed, None, "GIT_INDEX_FILE leaked a foreign index");
     }
 
     #[test]
