@@ -3,8 +3,7 @@
 #
 # Trigger is pull_request, same-repo only (job guard below), matching the
 # passing callers bashrs and forjar. pull_request_target is banned fleet-wide
-# (paiml/.github security P0, #107). Verification: the first run of this
-# workflow on this PR's own head.
+# (paiml/.github security P0, #107).
 name: PR Gate
 
 on:

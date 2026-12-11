@@ -115,7 +115,7 @@ jobs:
   # container image ships no `gh` and no `jq`.
   arm:
     if: github.event_name == 'schedule'
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       run: ${{ steps.arm.outputs.run }}
@@ -283,7 +283,7 @@ jobs:
     needs: [arm, mutation-diff]
     # Schedule only: a manual dispatch must not open the ticket that starts the 7-day stop.
     if: failure() && github.event_name == 'schedule'
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: open the one ticket on red
