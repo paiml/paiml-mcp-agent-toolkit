@@ -1,0 +1,20 @@
+- id: GH-2282
+  github_issue: 2282
+  item_type: task
+  title: 'release: pmat 3.48.0 version bump'
+  status: completed
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T14:50:00Z
+  updated: 2026-12-11T14:55:00Z
+  spec: null
+  acceptance_criteria:
+  - Cargo.toml and Cargo.lock at 3.48.0, CHANGELOG 3.48.0 section, roadmap entry completed in the bump PR
+  - pmat 3.48.0 tagged and GitHub Release created from green master commit
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:release
+  notes: null
+  release: 3.48.0
