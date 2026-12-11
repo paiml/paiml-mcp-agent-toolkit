@@ -1,7 +1,7 @@
 - id: GH-2268
   github_issue: 2268
   item_type: task
-  title: 'test: built_at_commit_tests scrub the git hook env (GIT_INDEX_FILE) with the product list'
+  title: 'test: built_at_commit_tests scrub the git hook env (GIT_INDEX_FILE) with the product list (#2217 part 3)'
   status: planned
   priority: medium
   assigned_to: null
