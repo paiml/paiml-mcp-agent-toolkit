@@ -1,0 +1,17 @@
+- id: GH-2257
+  github_issue: 2257
+  item_type: task
+  title: 'fix: committed unrun-tests ledger is stale on master (ci red)'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T00:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Regenerated docs/status/unrun-tests-ledger.md with pmat analyze unrun-tests --write-ledger; header counts only.
+  release: 3.48.0
