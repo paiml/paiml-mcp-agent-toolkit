@@ -355,10 +355,10 @@ fn is_gate_path(dirs: &[&str], file: &str, ext: &str) -> bool {
             "toml" | "sh" | "bash" | "mk"
         )
         || file.to_ascii_lowercase().contains("makefile")
-        || matches!(
-            file.to_ascii_lowercase().as_str(),
-            "dockerfile.ci" | "dockerfile.prod"
-        )
+        || {
+            let lower = file.to_ascii_lowercase();
+            lower.starts_with("dockerfile") && !lower.ends_with(".rs")
+        }
 }
 
 /// Paths exempt from the size cap: test files and test directories, and

@@ -149,6 +149,10 @@ fn review_exempt_paths_table() {
         ("tests/dockerfile_test.rs", true),
         ("tests/dockerfile_helpers.rs", true),
         ("tests/Dockerfile.ci.rs", true),
+        ("tests/dockerfilex.rs", true),
+        ("tests/Dockerfile.dev", false),
+        ("tests/Dockerfile.bak", false),
+        ("tests/dockerfilex", false),
     ];
     for (path, exempt) in cases {
         assert_eq!(is_exempt_path(path), exempt, "{path}");
