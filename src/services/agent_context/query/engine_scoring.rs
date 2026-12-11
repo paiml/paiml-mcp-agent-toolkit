@@ -38,7 +38,10 @@ impl AgentContextIndex {
         };
         let conn = open_db_readonly(db_path)?;
         // Return more than final limit so downstream filters (grade, test, quality) have candidates
-        fts5_search(&conn, query, 500)
+        let served = self.all_functions().len();
+        let hits = fts5_search(&conn, query, 500)?;
+        // A row id past the in-memory function list is stale: never index out of range.
+        Ok(hits.into_iter().filter(|(idx, _)| *idx < served).collect())
     }
 
     /// Legacy TF-only scoring via O(n) corpus scan.
