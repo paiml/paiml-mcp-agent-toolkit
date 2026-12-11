@@ -295,6 +295,32 @@ fn parse_range(spec: &str) -> Option<(usize, usize)> {
     }
 }
 
+/// CI workflow, composite action, build and script files: always counted.
+fn is_gate_file(dirs: &[&str], file: &str, ext: &str) -> bool {
+    dirs.iter().any(|d| matches!(*d, ".github" | ".circleci"))
+        || matches!(ext, "toml" | "sh" | "bash")
+        || matches!(
+            file,
+            "Makefile" | "action.yml" | ".gitlab-ci.yml" | ".pre-commit-config.yaml"
+        )
+}
+
+/// Test directories or test-named files.
+fn is_test_path(dirs: &[&str], file: &str) -> bool {
+    dirs.iter()
+        .any(|d| matches!(*d, "tests" | "benches" | "fixtures"))
+        || matches!(file, "tests.rs" | "test.rs")
+        || ["_test.rs", "_tests.rs", "_test.go", ".test.ts", ".test.js"]
+            .iter()
+            .any(|suffix| file.ends_with(suffix))
+        || (file.starts_with("test_") && (file.ends_with(".rs") || file.ends_with(".py")))
+}
+
+/// Lockfiles and generated dependency pins.
+fn is_lock_file(file: &str) -> bool {
+    file.ends_with(".lock") || matches!(file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum")
+}
+
 /// Why a path is exempt from the size cap, or `None` when its lines count.
 /// Workflow, gate and build files always count, whatever their extension.
 /// Pure over the path text.
@@ -303,28 +329,20 @@ pub fn exempt_category(path: &str) -> Option<&'static str> {
     let parts: Vec<&str> = path.split('/').collect();
     let (file, dirs) = parts.split_last()?;
     let ext = file.rsplit_once('.').map_or("", |(_, e)| e);
-    let gate =
-        dirs.contains(&".github") || matches!(ext, "toml" | "sh" | "bash") || *file == "Makefile";
-    if gate {
+    if is_gate_file(dirs, file, ext) {
         return None;
     }
-    let in_test_dir = dirs
-        .iter()
-        .any(|d| matches!(*d, "tests" | "benches" | "fixtures"));
-    let test_file = matches!(*file, "tests.rs" | "test.rs")
-        || file.ends_with("_test.rs")
-        || file.ends_with("_tests.rs")
-        || file.ends_with("_test.go")
-        || file.ends_with(".test.ts")
-        || file.ends_with(".test.js")
-        || (file.starts_with("test_") && (file.ends_with(".rs") || file.ends_with(".py")));
-    if in_test_dir || test_file {
+    if is_test_path(dirs, file) {
         return Some("tests");
     }
-    if file.ends_with(".lock") || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum")
-    {
+    if is_lock_file(file) {
         return Some("lockfiles");
     }
+    by_extension(ext)
+}
+
+/// Docs and data formats, by extension.
+fn by_extension(ext: &str) -> Option<&'static str> {
     match ext {
         "md" => Some("docs"),
         "tsv" | "csv" | "json" | "yaml" | "yml" => Some("data"),
