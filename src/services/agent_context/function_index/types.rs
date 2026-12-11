@@ -257,11 +257,8 @@ fn is_git_toplevel(project_root: &std::path::Path) -> bool {
         .is_some_and(|top| top == root)
 }
 
-/// Variables that repoint git at another repository, cleared so the lookup
-/// depends only on `project_root`. The other discovery variables (GIT_INDEX_FILE,
-/// GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES,
-/// GIT_NAMESPACE, GIT_CEILING_DIRECTORIES) were measured not to change the
-/// output of `rev-parse HEAD` or `--show-toplevel`, so they are not cleared.
+/// Cleared so the lookup depends only on `project_root`. Other git discovery
+/// variables were measured to not change `rev-parse HEAD` or `--show-toplevel`.
 const GIT_DISCOVERY_ENV: &[&str] = &["GIT_DIR", "GIT_WORK_TREE"];
 
 fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
@@ -326,31 +323,17 @@ mod built_at_commit_tests {
         assert!(status.success(), "git {args:?} failed");
     }
 
-    /// Creates a repo at `dir` with one commit carrying `msg`, so each repo's
-    /// HEAD differs from the others.
+    /// Creates a repo at `dir` with one commit carrying `msg`.
     fn init_repo(dir: &std::path::Path, msg: &str) {
         std::fs::create_dir_all(dir).expect("create repo dir");
         git(dir, &["init", "-q"]);
-        git(
-            dir,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.invalid",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                msg,
-            ],
-        );
+        git(dir, &["config", "user.name", "t"]);
+        git(dir, &["config", "user.email", "t@example.invalid"]);
+        git(dir, &["config", "commit.gpgsign", "false"]);
+        git(dir, &["commit", "-q", "--allow-empty", "-m", msg]);
     }
 
-    /// Runs `f` with `var` set, under a lock shared by every test that sets a
-    /// process-wide git variable. The variable is unset even if `f` panics.
+    /// Runs `f` with `var` set under a shared lock; unsets `var` even on panic.
     fn with_git_env<T>(var: &str, value: &std::path::Path, f: impl FnOnce() -> T) -> T {
         static GIT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         struct Unset<'a>(&'a str);
@@ -365,8 +348,7 @@ mod built_at_commit_tests {
         f()
     }
 
-    /// Each cleared variable, pointed at another repo, must change neither the
-    /// nested project's result (no commit) nor the own repo's HEAD.
+    /// Each cleared variable pointing at another repo must not change either result.
     #[test]
     fn git_head_commit_ignores_each_discovery_env() {
         let root = tempfile::TempDir::new().expect("tempdir");
