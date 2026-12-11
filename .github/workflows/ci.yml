@@ -161,7 +161,7 @@ jobs:
   build-pmat:
     if: ${{ github.event.pull_request.draft != true }}
     name: build pmat (once per push)
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -189,7 +189,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true }}
     name: orphan-files ledger is current
     needs: build-pmat
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -232,7 +232,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true }}
     name: roadmap validates
     needs: build-pmat
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -279,7 +279,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true }}
     name: CB-200 ratchet measured
     needs: build-pmat
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -318,7 +318,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true }}
     name: traceability
     needs: build-pmat
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

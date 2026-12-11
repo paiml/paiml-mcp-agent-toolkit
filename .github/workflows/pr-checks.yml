@@ -15,7 +15,7 @@ jobs:
   pr-body-closing-keywords:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR body closes only what its Closes lines name
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-24.04"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +34,7 @@ jobs:
   pr-title:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR Title Check
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-22.04"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -74,7 +74,7 @@ jobs:
   pr-size:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR Size Check
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-22.04"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -140,7 +140,7 @@ jobs:
   conflicts-check:
     if: ${{ github.event.pull_request.draft != true }}
     name: Merge Conflicts Check
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","gate-light"]') || fromJSON('["ubuntu-22.04"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
