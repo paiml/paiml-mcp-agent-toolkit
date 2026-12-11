@@ -1,0 +1,19 @@
+- id: GH-2282
+  github_issue: 2282
+  item_type: task
+  title: 'release: pmat 3.48.0 version bump'
+  status: in_progress
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T14:50:00Z
+  updated: 2026-12-11T19:15:00Z
+  spec: null
+  acceptance_criteria:
+  - Cargo.toml and Cargo.lock at 3.48.0, CHANGELOG 3.48.0 section, roadmap entry in the bump PR
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:release
+  notes: 'Version bump only. Set to completed in the tag/post-publish step, not in the bump PR (CB-2113: a terminal ticket may be named only if its row was open at the merge-base). Tag, GitHub Release and cargo publish are tracked on issue #2282.'
+  release: 3.48.0
