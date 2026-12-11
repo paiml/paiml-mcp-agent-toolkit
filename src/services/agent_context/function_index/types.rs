@@ -318,12 +318,12 @@ mod built_at_commit_tests {
     }
 
     fn git(dir: &std::path::Path, args: &[&str]) {
-        let ok = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .status();
-        assert!(ok.expect("run git").success(), "git {args:?} failed");
+        let mut cmd = std::process::Command::new("git");
+        for var in super::GIT_DISCOVERY_ENV {
+            cmd.env_remove(var);
+        }
+        let ok = cmd.arg("-C").arg(dir).args(args).status();
+        assert!(ok.expect("run git").success(), "git {args:?}");
     }
 
     /// Creates a repo at `dir` with one commit carrying `msg`.
@@ -347,6 +347,7 @@ mod built_at_commit_tests {
         }
         let _lock = GIT_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var(var, value);
+        assert_eq!(std::env::var_os(var).as_deref(), Some(value.as_os_str()));
         let _unset = Unset(var);
         f()
     }
@@ -393,10 +394,7 @@ mod built_at_commit_tests {
     fn git_head_commit_ignores_enclosing_repo() {
         let outer = tempfile::TempDir::new().expect("tempdir");
         init_repo(outer.path(), "outer");
-        assert!(
-            super::git_head_commit(outer.path()).is_some(),
-            "precondition: enclosing HEAD"
-        );
+        assert!(super::git_head_commit(outer.path()).is_some());
         let nested = outer.path().join("fixtures").join("proj");
         std::fs::create_dir_all(&nested).expect("create nested project");
         assert_eq!(
