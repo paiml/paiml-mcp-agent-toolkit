@@ -326,13 +326,8 @@ fn parse_range(spec: &str) -> Option<(usize, usize)> {
     }
 }
 
-fn is_gate_file(dirs: &[&str], file: &str, ext: &str) -> bool {
-    dirs.iter().any(|d| matches!(*d, ".github" | ".circleci"))
-        || matches!(ext, "toml" | "sh" | "bash")
-        || matches!(
-            file,
-            "Makefile" | "action.yml" | ".gitlab-ci.yml" | ".pre-commit-config.yaml"
-        )
+fn is_gate_file(file: &str, ext: &str) -> bool {
+    matches!(ext, "toml" | "sh" | "bash") || file.starts_with("Makefile")
 }
 
 fn is_test_path(dirs: &[&str], file: &str) -> bool {
@@ -345,13 +340,12 @@ fn is_test_path(dirs: &[&str], file: &str) -> bool {
         || (file.starts_with("test_") && (file.ends_with(".rs") || file.ends_with(".py")))
 }
 
-/// Why a path is exempt from the size cap, or `None` when its lines count.
 #[must_use]
 pub fn exempt_category(path: &str) -> Option<&'static str> {
     let parts: Vec<&str> = path.split('/').collect();
     let (file, dirs) = parts.split_last()?;
     let ext = file.rsplit_once('.').map_or("", |(_, e)| e);
-    if is_gate_file(dirs, file, ext) {
+    if is_gate_file(file, ext) {
         return None;
     }
     if is_test_path(dirs, file) {
@@ -361,24 +355,18 @@ pub fn exempt_category(path: &str) -> Option<&'static str> {
     {
         return Some("lockfiles");
     }
-    by_extension(ext)
+    by_extension(ext, dirs)
 }
 
-fn by_extension(ext: &str) -> Option<&'static str> {
+fn by_extension(ext: &str, dirs: &[&str]) -> Option<&'static str> {
+    let data_dir = dirs.iter().any(|d| matches!(*d, "docs" | "data"));
     match ext {
         "md" => Some("docs"),
-        "tsv" | "csv" | "json" | "yaml" | "yml" => Some("data"),
+        "tsv" | "csv" | "json" | "yaml" | "yml" if data_dir => Some("data"),
         _ => None,
     }
 }
 
-/// Paths exempt from the size cap. See `exempt_category`.
-#[must_use]
-pub fn is_exempt_path(path: &str) -> bool {
-    exempt_category(path).is_some()
-}
-
-/// Added lines exempt from the cap, by category.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Exempt {
     pub tests: usize,
@@ -387,7 +375,6 @@ pub struct Exempt {
     pub lockfiles: usize,
 }
 
-/// Count the added lines that are exempt, grouped by category.
 #[must_use]
 pub fn count_exempt(added: &[AddedLine]) -> Exempt {
     let mut out = Exempt::default();
@@ -404,8 +391,7 @@ pub fn count_exempt(added: &[AddedLine]) -> Exempt {
     out
 }
 
-/// Non-blocking: a test-named file under `src/` whose added lines carry no
-/// `#[test]`. Its lines are exempt, so the reviewer should look at it.
+/// Non-blocking: a test-named src file with no `#[test]` in its added lines.
 #[must_use]
 pub fn check_test_names(added: &[AddedLine]) -> Vec<Finding> {
     let is_test_named =
@@ -441,7 +427,10 @@ pub fn check_test_names(added: &[AddedLine]) -> Vec<Finding> {
 /// exceeds `cap`, a blocking finding.
 #[must_use]
 pub fn check_size_cap(added: &[AddedLine], cap: usize) -> (usize, Option<Finding>) {
-    let counted = added.iter().filter(|l| !is_exempt_path(&l.file)).count();
+    let counted = added
+        .iter()
+        .filter(|l| exempt_category(&l.file).is_none())
+        .count();
     if counted <= cap {
         return (counted, None);
     }

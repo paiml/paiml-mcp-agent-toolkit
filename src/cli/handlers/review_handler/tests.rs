@@ -98,29 +98,30 @@ fn review_exempt_paths_table() {
         ("web/package-lock.json", true),
         ("docs/table.tsv", true),
         ("data/rows.csv", true),
-        ("config/app.json", true),
-        ("config/app.yaml", true),
-        ("config/app.yml", true),
+        ("data/app.json", true),
+        ("docs/app.yaml", true),
+        ("docs/app.yml", true),
         ("docs/guide.md", true),
         (".github/workflows/ci.yml", false),
         (".github/dependabot.yml", false),
         ("config/gate.toml", false),
         ("Makefile", false),
         ("scripts/release.sh", false),
-        ("actions/setup/action.yml", false),
-        (".circleci/config.yml", false),
         (".gitlab-ci.yml", false),
-        (".pre-commit-config.yaml", false),
         ("tests/gate.toml", false),
         ("scripts/tests/run.sh", false),
         ("tests/helpers/setup.bash", false),
         ("tests/Makefile", false),
+        (".buildkite/pipeline.yml", false),
+        ("fleet/ci/run.yaml", false),
+        ("azure-pipelines.yml", false),
+        (".travis.yml", false),
         ("pkg/server_test.go", true),
         ("pkg/test_app.py", true),
         ("web/app.test.ts", true),
     ];
     for (path, exempt) in cases {
-        assert_eq!(is_exempt_path(path), exempt, "{path}");
+        assert_eq!(exempt_category(path).is_some(), exempt, "{path}");
     }
 }
 
