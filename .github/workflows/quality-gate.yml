@@ -56,7 +56,7 @@ jobs:
           cache-on-failure: true
 
       - name: Install pmat
-        run: cargo install --path . --locked
+        run: cargo install --path . --locked --force
 
       # CB-1701 (supply chain). `pmat score` is a REQUIRED status check, so a
       # blocking cargo-deny here is the only thing making a supply-chain failure
@@ -221,7 +221,7 @@ jobs:
         run: ln -sf "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
 
       - name: Install pmat
-        run: cargo install --path . --locked
+        run: cargo install --path . --locked --force
 
       # ── L1: the AllImplemented binding gate rides on `cargo install` above
       # (build.rs panics on any disallowed binding status). This step makes the
