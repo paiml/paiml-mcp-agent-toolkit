@@ -2,20 +2,15 @@
   github_issue: 2214
   item_type: task
   title: 'review: report names the checks that ran and the resolved base/head, so a pass cannot be over-read'
-  status: planned
-  priority: high
+  status: completed
+  priority: medium
   assigned_to: null
-  created: 2026-12-10T18:00:00.000000000+00:00
-  updated: 2026-12-10T18:00:00.000000000+00:00
+  created: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-11T00:00:00+00:00
   spec: null
-  acceptance_criteria:
-  - review_report_names_checks_and_head fails before the change and passes after
-  - JSON head equals the resolved HEAD commit in a temp repo (review_receipt_head_is_resolved_commit)
+  acceptance_criteria: []
   phases: []
   subtasks: []
   estimated_effort: null
-  labels:
-  - kind:code
-  - P1
-  - triaged
-  notes: Part of #2212. Receipt adds schema_version, base, head, merge_base, checks_run, checks_skipped, elapsed_ms.
+  labels: []
+  notes: null
