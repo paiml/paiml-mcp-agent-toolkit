@@ -332,40 +332,10 @@ mod built_at_commit_tests {
         assert!(status.success(), "git {args:?} failed");
     }
 
-    /// A project nested in a git checkout that is not itself a checkout must
-    /// not inherit the enclosing repo's HEAD: that would report a stale index
-    /// as fresh.
-    /// Serialises the tests that set process-wide git discovery variables.
-    static GIT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    /// A git-discovery variable must not steer the lookup: `GIT_DIR` pointing
-    /// at another repo would otherwise make a nested project report that
-    /// repo's HEAD, or make a real checkout report a foreign HEAD.
-    #[test]
-    fn git_head_commit_ignores_git_dir_env() {
-        let outer = tempfile::TempDir::new().expect("tempdir");
-        init_repo_with_commit(outer.path());
-        let nested = outer.path().join("fixtures").join("proj");
-        std::fs::create_dir_all(&nested).expect("create nested project");
-        let own = tempfile::TempDir::new().expect("tempdir");
-        init_repo_with_commit(own.path());
-        let own_sha = super::git_head_commit(own.path()).expect("own repo HEAD");
-
-        let _guard = GIT_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        std::env::set_var("GIT_DIR", outer.path().join(".git"));
-        let nested_sha = super::git_head_commit(&nested);
-        let own_with_foreign_env = super::git_head_commit(own.path());
-        std::env::remove_var("GIT_DIR");
-
-        assert_eq!(nested_sha, None, "GIT_DIR must not leak the outer HEAD");
-        assert_eq!(
-            own_with_foreign_env.as_deref(),
-            Some(own_sha.as_str()),
-            "GIT_DIR must not replace the project's own HEAD"
-        );
-    }
-
-    fn init_repo_with_commit(dir: &std::path::Path) {
+    /// Creates a repo at `dir` with one commit whose message is `msg`, so each
+    /// repo's HEAD SHA differs from the others.
+    fn init_repo_with_commit(dir: &std::path::Path, msg: &str) {
+        std::fs::create_dir_all(dir).expect("create repo dir");
         git(dir, &["init", "-q"]);
         git(
             dir,
@@ -380,9 +350,82 @@ mod built_at_commit_tests {
                 "-q",
                 "--allow-empty",
                 "-m",
-                "init",
+                msg,
             ],
         );
+    }
+
+    /// Sets `var` for the duration of `f`. Holds the lock that serialises every
+    /// test touching process-wide git variables, and unsets `var` on unwind too.
+    fn with_git_env<T>(var: &'static str, value: &std::ffi::OsStr, f: impl FnOnce() -> T) -> T {
+        static GIT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        struct Unset(&'static str);
+        impl Drop for Unset {
+            fn drop(&mut self) {
+                std::env::remove_var(self.0);
+            }
+        }
+        let _lock = GIT_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var(var, value);
+        let _unset = Unset(var);
+        f()
+    }
+
+    /// Every variable `git_head_commit` clears gets a hostile row: it points at
+    /// another repo, an empty store or a path that does not exist. The nested
+    /// project must still report no commit and the own repo its own HEAD.
+    #[test]
+    fn git_head_commit_ignores_each_discovery_env() {
+        let root = tempfile::TempDir::new().expect("tempdir");
+        let outer = root.path().join("outer");
+        let own = root.path().join("own");
+        let foreign = root.path().join("foreign");
+        let empty = root.path().join("empty");
+        let nested = outer.join("fixtures").join("proj");
+        init_repo_with_commit(&outer, "outer");
+        init_repo_with_commit(&own, "own");
+        init_repo_with_commit(&foreign, "foreign");
+        std::fs::create_dir_all(&nested).expect("create nested project");
+        std::fs::create_dir_all(&empty).expect("create empty store");
+        let own_sha = super::git_head_commit(&own).expect("own repo HEAD");
+
+        let hostile: [(&'static str, std::ffi::OsString); 8] = [
+            ("GIT_DIR", outer.join(".git").into_os_string()),
+            ("GIT_WORK_TREE", foreign.clone().into_os_string()),
+            (
+                "GIT_INDEX_FILE",
+                foreign.join("missing-index").into_os_string(),
+            ),
+            ("GIT_COMMON_DIR", foreign.join(".git").into_os_string()),
+            ("GIT_OBJECT_DIRECTORY", empty.clone().into_os_string()),
+            (
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                empty.clone().into_os_string(),
+            ),
+            ("GIT_NAMESPACE", "hostile".into()),
+            ("GIT_CEILING_DIRECTORIES", outer.clone().into_os_string()),
+        ];
+        let covered: Vec<&str> = hostile.iter().map(|(var, _)| *var).collect();
+        assert_eq!(
+            covered,
+            super::GIT_DISCOVERY_ENV,
+            "every cleared variable needs a hostile row"
+        );
+
+        for (var, value) in &hostile {
+            let (nested_sha, own_now) = with_git_env(var, value, || {
+                (
+                    super::git_head_commit(&nested),
+                    super::git_head_commit(&own),
+                )
+            });
+            assert_eq!(nested_sha, None, "{var} leaked another repo's HEAD");
+            assert_eq!(
+                own_now.as_deref(),
+                Some(own_sha.as_str()),
+                "{var} replaced the project's own HEAD"
+            );
+        }
     }
 
     #[test]
