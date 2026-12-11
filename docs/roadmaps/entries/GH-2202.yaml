@@ -2,11 +2,11 @@
   github_issue: 2202
   item_type: task
   title: 'fix(query): benign db writes no longer invalidate the index'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-10T12:22:59.971340472+00:00
-  updated: 2026-12-10T12:22:59.971340472+00:00
+  updated: 2026-12-10T17:27:41.847071235+00:00
   spec: null
   acceptance_criteria: []
   phases: []

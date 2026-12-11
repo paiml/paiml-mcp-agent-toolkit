@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **work (CAP-VALVE, GH-1650, paiml/infra#5489)**: `pmat work start` and `pmat work delegate` honour a fresh PR CAP-GRANT at the open-PR cap, and on a host with the grant file the refusal names the CAP-ESCALATE line.
 
+## [3.47.2] - 2026-12-11
+
+### Fixed
+
+- **query**: writers take an flock and readers stay lock-free, so `pmat query` never blocks on an index rebuild (#2206).
+- **query**: a missing index is seeded from a shared per-repo index (#2207).
+- **query**: benign writes no longer invalidate the index (#2210).
+
 ## [3.47.1] - 2026-12-08
 
 ### Added
