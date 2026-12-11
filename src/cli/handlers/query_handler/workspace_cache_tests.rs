@@ -2,12 +2,26 @@
 //!
 //! `is_workspace_cache_fresh` compares index-file mtimes only, so an edit to a
 //! source file leaves the cache "fresh" and the query returned the old body.
+//!
+//! The fixture is a real merged workspace cache: project `a` lists sibling `b`
+//! in `.pmat/workspace.toml`, and `workspace.idx` is what `merge_siblings` plus
+//! `save` write (the code path of `merge_and_cache_workspace`). The slow path
+//! loads project `a` only, so a function under `b/` in the loaded index proves the
+//! cache was served, and its absence proves the query fell back.
 
-use super::indexing::load_query_index;
+use super::indexing::{cached_sources_changed, load_query_index, source_stamp};
 use crate::services::agent_context::AgentContextIndex;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+
+const OLD_BODY: &str = "\n    7\n";
+
+/// Index files must be strictly newer than the sources they were built from, and
+/// an edit strictly newer than the cache, so the steps are separated by a tick.
+fn tick() {
+    std::thread::sleep(Duration::from_millis(40));
+}
 
 fn write_project(root: &Path, body: &str) {
     fs::create_dir_all(root.join("src")).unwrap();
@@ -28,117 +42,187 @@ fn set_mtime_ago(path: &Path, secs_ago: u64) {
         .unwrap();
 }
 
-fn save_index(project: &Path, blob: &Path) {
+fn save_index(project: &Path) -> PathBuf {
+    let blob = project.join(".pmat/context.idx");
     let idx = AgentContextIndex::build_with_max_files(project, 0).unwrap();
     fs::create_dir_all(blob.parent().unwrap()).unwrap();
-    idx.save_via_staging(blob).unwrap();
+    idx.save_via_staging(&blob).unwrap();
+    blob
 }
 
-/// Project `A` lists sibling `B`, so `load_query_index` takes the
-/// workspace-cache fast path with a non-empty sibling list.
-fn workspace_fixture(tmp: &Path) -> PathBuf {
+/// Project `a` (alpha returns 1) with sibling `b` (alpha returns 7) and a fresh
+/// merged workspace cache. Sources carry an old mtime, so only their ctime can
+/// tell the check that one changed.
+fn workspace_fixture(tmp: &Path) -> (PathBuf, PathBuf) {
     let a = tmp.join("a");
     let b = tmp.join("b");
     write_project(&a, "1");
     write_project(&b, "7");
     fs::create_dir_all(a.join(".pmat")).unwrap();
     fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").unwrap();
-    save_index(&b, &b.join(".pmat/context.idx"));
-    save_index(&a, &a.join(".pmat/context.idx"));
-    save_index(&a, &a.join(".pmat/workspace.idx"));
-    // Sources predate every index file, and the cache is newer than the sibling
-    // and the local index.
     set_mtime_ago(&a.join("src/lib.rs"), 400);
     set_mtime_ago(&b.join("src/lib.rs"), 400);
-    set_mtime_ago(&b.join(".pmat/context.idx/manifest.json"), 300);
-    set_mtime_ago(&a.join(".pmat/context.idx/manifest.json"), 200);
-    set_mtime_ago(&a.join(".pmat/workspace.idx/manifest.json"), 100);
-    a
+    tick();
+    let b_idx = save_index(&b);
+    tick();
+    save_index(&a);
+    tick();
+    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).unwrap();
+    merged.merge_siblings(&[(b_idx, "b".to_string())]);
+    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    tick();
+    (a, b)
+}
+
+/// Every `alpha` in the loaded index as (file_path, source).
+fn alphas(index: &mut AgentContextIndex) -> Vec<(String, String)> {
+    index.load_all_source();
+    index
+        .all_functions()
+        .iter()
+        .filter(|f| f.function_name == "alpha")
+        .map(|f| (f.file_path.clone(), f.source.clone()))
+        .collect()
+}
+
+fn body_at(found: &[(String, String)], path: &str) -> Option<String> {
+    found
+        .iter()
+        .find(|(p, _)| p == path)
+        .map(|(_, s)| s.clone())
+}
+
+fn restore_old_mtime(path: &Path) {
+    set_mtime_ago(path, 400);
 }
 
 #[test]
 fn untouched_sources_keep_the_workspace_cache_answer() {
     let tmp = tempfile::tempdir().unwrap();
-    let a = workspace_fixture(tmp.path());
+    let (a, _b) = workspace_fixture(tmp.path());
 
     let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
-    loaded.load_all_source();
-    let alpha = loaded
-        .all_functions()
-        .iter()
-        .find(|f| f.function_name == "alpha")
-        .expect("alpha is indexed");
-    assert!(alpha.source.contains("\n    1\n"), "got {:?}", alpha.source);
+    let found = alphas(&mut loaded);
+    // The sibling's function exists only in the merged cache, so this is the
+    // fast path.
+    let sibling = body_at(&found, "b/src/lib.rs").expect("the merged cache was not served");
+    assert!(sibling.contains(OLD_BODY), "got {sibling:?}");
+    assert!(body_at(&found, "src/lib.rs").unwrap().contains("\n    1\n"));
 }
 
 #[test]
 fn workspace_cache_does_not_serve_a_body_whose_source_was_deleted() {
     let tmp = tempfile::tempdir().unwrap();
-    let a = workspace_fixture(tmp.path());
+    let (a, _b) = workspace_fixture(tmp.path());
 
-    // The recorded source is gone. Its cached body must not be served.
     fs::remove_file(a.join("src/lib.rs")).unwrap();
 
-    if let Ok(mut loaded) = load_query_index(&a, false, &[], true, 0) {
-        loaded.load_all_source();
-        assert!(
-            !loaded
-                .all_functions()
-                .iter()
-                .any(|f| f.function_name == "alpha"),
-            "the workspace cache served a body whose source was deleted"
-        );
-    }
-}
-
-#[test]
-fn workspace_cache_does_not_serve_a_body_after_an_mtime_restored_edit() {
-    let tmp = tempfile::tempdir().unwrap();
-    let a = workspace_fixture(tmp.path());
-
-    // Edit the source, then give it an mtime from before the cache was written,
-    // as cp -p, tar -x or rsync -t would. Only the inode change time records the edit.
-    write_project(&a, "42");
-    let before_cache = SystemTime::now() - Duration::from_secs(400);
-    fs::OpenOptions::new()
-        .write(true)
-        .open(a.join("src/lib.rs"))
-        .unwrap()
-        .set_modified(before_cache)
-        .unwrap();
-
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
-    loaded.load_all_source();
-    let alpha = loaded
-        .all_functions()
-        .iter()
-        .find(|f| f.function_name == "alpha")
-        .expect("alpha is indexed");
+    let mut loaded = load_query_index(&a, false, &[], true, 0)
+        .expect("the local path must answer when a recorded source is gone");
+    let found = alphas(&mut loaded);
     assert!(
-        alpha.source.contains("42"),
-        "the workspace cache served a body edited under a restored mtime: {:?}",
-        alpha.source
+        body_at(&found, "src/lib.rs").is_none(),
+        "the deleted source's body was served: {found:?}"
+    );
+    assert!(
+        body_at(&found, "b/src/lib.rs").is_none(),
+        "the workspace cache was served: {found:?}"
     );
 }
 
 #[test]
 fn workspace_cache_serves_the_body_on_disk_after_a_source_edit() {
     let tmp = tempfile::tempdir().unwrap();
-    let a = workspace_fixture(tmp.path());
+    let (a, _b) = workspace_fixture(tmp.path());
 
     // Edit the source only. No index file is rewritten, so mtimes still say "fresh".
     write_project(&a, "42");
 
     let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
-    loaded.load_all_source();
-    let alpha = loaded
-        .all_functions()
-        .iter()
-        .find(|f| f.function_name == "alpha")
-        .expect("alpha is indexed");
+    let found = alphas(&mut loaded);
+    let body = body_at(&found, "src/lib.rs").expect("alpha is indexed");
     assert!(
-        alpha.source.contains("42"),
-        "the workspace cache served a stale body: {:?}",
-        alpha.source
+        body.contains("42"),
+        "the workspace cache served a stale body: {body:?}"
+    );
+    assert!(
+        body_at(&found, "b/src/lib.rs").is_none(),
+        "cache served: {found:?}"
+    );
+}
+
+#[test]
+fn workspace_cache_does_not_serve_a_body_after_an_mtime_restored_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _b) = workspace_fixture(tmp.path());
+
+    // Edit the source, then give it an mtime from before the cache was written,
+    // as cp -p, tar -x or rsync -t would. Only the inode change time records the edit.
+    write_project(&a, "42");
+    restore_old_mtime(&a.join("src/lib.rs"));
+
+    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let found = alphas(&mut loaded);
+    let body = body_at(&found, "src/lib.rs").expect("alpha is indexed");
+    assert!(
+        body.contains("42"),
+        "the workspace cache served a body edited under a restored mtime: {body:?}"
+    );
+}
+
+#[test]
+fn workspace_cache_does_not_serve_a_sibling_body_after_a_sibling_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = workspace_fixture(tmp.path());
+
+    // The sibling's source changes; its own index and the local files do not.
+    write_project(&b, "70");
+    restore_old_mtime(&b.join("src/lib.rs"));
+
+    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let found = alphas(&mut loaded);
+    assert!(
+        !found.iter().any(|(_, s)| s.contains(OLD_BODY)),
+        "the workspace cache served a sibling body edited on disk: {found:?}"
+    );
+}
+
+#[test]
+fn workspace_cache_does_not_serve_a_sibling_body_whose_source_was_deleted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = workspace_fixture(tmp.path());
+
+    fs::remove_file(b.join("src/lib.rs")).unwrap();
+
+    let mut loaded = load_query_index(&a, false, &[], true, 0)
+        .expect("the local path must answer when a sibling source is gone");
+    let found = alphas(&mut loaded);
+    assert!(
+        body_at(&found, "b/src/lib.rs").is_none(),
+        "the workspace cache served a deleted sibling source: {found:?}"
+    );
+}
+
+/// A source stamped in the same clock tick as the cache write cannot be told from
+/// an edit made just after it, so it counts as changed. One tick earlier is clean.
+#[test]
+fn a_source_stamped_at_the_cache_time_counts_as_changed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _b) = workspace_fixture(tmp.path());
+    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).unwrap();
+    let stamp = source_stamp(&fs::metadata(a.join("src/lib.rs")).unwrap()).unwrap();
+    let sibs: Vec<(PathBuf, String)> = Vec::new();
+
+    assert!(
+        cached_sources_changed(&cached, &a, &sibs, stamp),
+        "equal to the cache time"
+    );
+    assert!(
+        cached_sources_changed(&cached, &a, &sibs, stamp - Duration::from_secs(1)),
+        "after the cache time"
+    );
+    assert!(
+        !cached_sources_changed(&cached, &a, &sibs, stamp + Duration::from_secs(1)),
+        "before the cache time"
     );
 }

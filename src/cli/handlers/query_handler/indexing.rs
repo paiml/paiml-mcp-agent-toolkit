@@ -186,7 +186,7 @@ fn try_load_fresh_workspace_cache(
     // Index-file mtimes say nothing about edits to sources: a source changed
     // after the cache was written, or gone, sends the query to the local path.
     let project_root = index_path.parent()?.parent()?;
-    if source_changed_since(&cached, project_root, cache_mtime) {
+    if cached_sources_changed(&cached, project_root, siblings, cache_mtime) {
         return None;
     }
     if !quiet {
@@ -198,7 +198,7 @@ fn try_load_fresh_workspace_cache(
 /// When a source was last changed: its mtime, or on unix the later of mtime and
 /// ctime. ctime is the inode change time, which `cp -p`, `tar -x` and `rsync -t`
 /// cannot restore, so an edit given an older mtime still shows up here.
-fn source_stamp(meta: &std::fs::Metadata) -> Option<std::time::SystemTime> {
+pub(super) fn source_stamp(meta: &std::fs::Metadata) -> Option<std::time::SystemTime> {
     let mtime = meta.modified().ok()?;
     #[cfg(unix)]
     {
@@ -208,7 +208,9 @@ fn source_stamp(meta: &std::fs::Metadata) -> Option<std::time::SystemTime> {
         } else {
             let nanos = meta.ctime_nsec().clamp(0, 999_999_999) as u32;
             let since_epoch = std::time::Duration::new(meta.ctime() as u64, nanos);
-            std::time::UNIX_EPOCH.checked_add(since_epoch).unwrap_or(mtime)
+            std::time::UNIX_EPOCH
+                .checked_add(since_epoch)
+                .unwrap_or(mtime)
         };
         Some(mtime.max(ctime))
     }
@@ -218,20 +220,62 @@ fn source_stamp(meta: &std::fs::Metadata) -> Option<std::time::SystemTime> {
     }
 }
 
-/// True when a source file recorded in the cache changed after the cache was
-/// written (by mtime or ctime), or is missing or unreadable.
-fn source_changed_since(
+/// True when the file at `path` changed at or after the cache was written
+/// (by mtime or ctime), or is missing or unreadable. A stamp equal to the cache
+/// time counts as changed: two writes in one clock tick cannot be told apart,
+/// and the slow path is the safe answer.
+fn path_changed_since(path: &std::path::Path, cache_mtime: std::time::SystemTime) -> bool {
+    match std::fs::metadata(path) {
+        Ok(meta) => match source_stamp(&meta) {
+            Some(stamp) => stamp >= cache_mtime,
+            None => true,
+        },
+        Err(_) => true,
+    }
+}
+
+/// True when a source behind the cached index changed after the cache was
+/// written, or is missing or unreadable.
+///
+/// Local sources are the manifest's `file_checksums` keys, relative to the
+/// project root. `merge_fast` does not copy a sibling's `file_checksums` into the
+/// workspace manifest, so sibling sources are found through the functions'
+/// `file_path`, which `load_with_prefix` rewrites to `<sibling name>/<path>`;
+/// each is resolved against that sibling's own root (the parent of its `.pmat`).
+pub(super) fn cached_sources_changed(
     cached: &AgentContextIndex,
     project_root: &std::path::Path,
+    siblings: &[(PathBuf, String)],
     cache_mtime: std::time::SystemTime,
 ) -> bool {
-    cached.manifest().file_checksums.keys().any(|rel| {
-        match std::fs::metadata(project_root.join(rel)) {
-            Ok(meta) => match source_stamp(&meta) {
-                Some(stamp) => stamp > cache_mtime,
-                None => true,
-            },
-            Err(_) => true,
+    let local_changed = cached
+        .manifest()
+        .file_checksums
+        .keys()
+        .any(|rel| path_changed_since(&project_root.join(rel), cache_mtime));
+    if local_changed {
+        return true;
+    }
+    let roots: std::collections::HashMap<&str, &std::path::Path> = siblings
+        .iter()
+        .filter_map(|(idx_path, name)| {
+            let root = idx_path.parent()?.parent()?;
+            Some((name.as_str(), root))
+        })
+        .collect();
+    if roots.is_empty() {
+        return false;
+    }
+    let mut seen = std::collections::HashSet::new();
+    cached.all_functions().iter().any(|func| {
+        let Some((name, rest)) = func.file_path.split_once('/') else {
+            return false;
+        };
+        match roots.get(name) {
+            Some(root) if seen.insert(func.file_path.as_str()) => {
+                path_changed_since(&root.join(rest), cache_mtime)
+            }
+            _ => false,
         }
     })
 }
