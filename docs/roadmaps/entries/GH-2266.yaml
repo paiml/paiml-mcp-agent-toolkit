@@ -2,7 +2,7 @@
   github_issue: 2266
   item_type: task
   title: 'fix: review gate-order: classify CI dirs in every path segment, add 5 CI file names'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
