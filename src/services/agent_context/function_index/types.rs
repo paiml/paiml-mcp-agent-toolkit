@@ -257,9 +257,13 @@ fn is_git_toplevel(project_root: &std::path::Path) -> bool {
         .is_some_and(|top| top == root)
 }
 
-/// Cleared so the lookup depends only on `project_root`. Other git discovery
-/// variables were measured to not change `rev-parse HEAD` or `--show-toplevel`.
-const GIT_DISCOVERY_ENV: &[&str] = &["GIT_DIR", "GIT_WORK_TREE"];
+/// Cleared so lookups depend only on `project_root`; other vars had no measured effect.
+const GIT_DISCOVERY_ENV: &[&str] = &[
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+];
 
 fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
     let mut cmd = std::process::Command::new("git");
@@ -314,13 +318,12 @@ mod built_at_commit_tests {
     }
 
     fn git(dir: &std::path::Path, args: &[&str]) {
-        let status = std::process::Command::new("git")
+        let ok = std::process::Command::new("git")
             .arg("-C")
             .arg(dir)
             .args(args)
-            .status()
-            .expect("run git");
-        assert!(status.success(), "git {args:?} failed");
+            .status();
+        assert!(ok.expect("run git").success(), "git {args:?} failed");
     }
 
     /// Creates a repo at `dir` with one commit carrying `msg`.
@@ -364,26 +367,25 @@ mod built_at_commit_tests {
         std::fs::create_dir_all(&nested).expect("create nested project");
         let own_sha = super::git_head_commit(&own).expect("own repo HEAD");
 
-        let hostile = [("GIT_DIR", outer.join(".git")), ("GIT_WORK_TREE", foreign)];
+        let missing = root.path().join("missing");
+        let hostile = [
+            ("GIT_DIR", outer.join(".git")),
+            ("GIT_WORK_TREE", foreign),
+            ("GIT_OBJECT_DIRECTORY", missing.clone()),
+            ("GIT_COMMON_DIR", missing),
+        ];
         let covered: Vec<&str> = hostile.iter().map(|(var, _)| *var).collect();
-        assert_eq!(
-            covered,
-            super::GIT_DISCOVERY_ENV,
-            "every cleared variable needs a row"
-        );
+        assert_eq!(covered, super::GIT_DISCOVERY_ENV);
+        let probe = || {
+            (
+                super::git_head_commit(&nested),
+                super::git_head_commit(&own),
+            )
+        };
         for (var, value) in hostile {
-            let (nested_sha, own_now) = with_git_env(var, &value, || {
-                (
-                    super::git_head_commit(&nested),
-                    super::git_head_commit(&own),
-                )
-            });
+            let (nested_sha, own_now) = with_git_env(var, &value, probe);
             assert_eq!(nested_sha, None, "{var} leaked another repo's HEAD");
-            assert_eq!(
-                own_now.as_deref(),
-                Some(own_sha.as_str()),
-                "{var} replaced the own HEAD"
-            );
+            assert_eq!(own_now.as_deref(), Some(own_sha.as_str()), "{var}");
         }
     }
 
