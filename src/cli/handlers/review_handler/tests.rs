@@ -55,12 +55,8 @@ fn review_added_test_lines_do_not_count() {
 }
 
 #[test]
-fn review_lockfile_and_data_table_lines_do_not_count() {
-    let mut diff = String::new();
-    for file in ["Cargo.lock", "data/rows.csv", "docs/guide.md"] {
-        diff.push_str(&added_diff(file, 300));
-    }
-    let report = evaluate(Ok(diff), None);
+fn review_lockfile_lines_do_not_count() {
+    let report = evaluate(Ok(added_diff("Cargo.lock", 300)), None);
     assert_eq!(report.verdict.exit_code(), 0);
     assert_eq!(report.added_source_lines, 0);
 }
@@ -96,12 +92,31 @@ fn review_exempt_paths_table() {
         ("src/review/tests.rs", true),
         ("Cargo.lock", true),
         ("web/package-lock.json", true),
-        ("docs/table.tsv", true),
-        ("data/rows.csv", true),
-        ("config/app.json", true),
-        ("config/app.yaml", true),
-        ("config/app.yml", true),
-        ("docs/guide.md", true),
+        ("docs/table.tsv", false),
+        ("data/rows.csv", false),
+        ("config/app.json", false),
+        ("config/app.yaml", false),
+        ("config/app.yml", false),
+        ("docs/guide.md", false),
+        ("docs/.github/workflows/ci.yml", false),
+        ("data/.buildkite/pipeline.yml", false),
+        ("tests/azure-pipelines.yml", false),
+        ("fixtures/fleet/ci/run.yaml", false),
+        (".github/workflows/ci.yml", false),
+        (".GITHUB/Workflows/ci.yml", false),
+        (".github/dependabot.yml", false),
+        (".circleci/config.yml", false),
+        (".gitlab-ci.yml", false),
+        (".travis.yml", false),
+        ("Jenkinsfile", false),
+        ("tests/helpers/setup.bash", false),
+        ("tests/Makefile", false),
+        ("tests/Makefile.inc", false),
+        ("tests/.circleci/config.yml", false),
+        ("tests/.gitlab-ci.yml", false),
+        ("src/test.rs", true),
+        ("go.sum", true),
+        ("scripts/tests/run.sh", false),
     ];
     for (path, exempt) in cases {
         assert_eq!(is_exempt_path(path), exempt, "{path}");
@@ -227,13 +242,11 @@ fn review_quoted_non_ascii_new_path_is_unquoted() {
 }
 
 #[test]
-fn review_quoted_docs_path_keeps_data_table_exemption() {
-    // "docs/café.md" is quoted by git; its extension must still read as md.
+fn review_quoted_docs_path_counts() {
+    // "docs/café.md" is quoted by git; with no data exemption it must count in full.
     let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();
     let diff = format!(
         "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"\n--- \"a/docs/caf\\303\\251.md\"\n+++ \"b/docs/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
     );
-    let report = evaluate(Ok(diff), None);
-    assert_eq!(report.verdict.exit_code(), 0);
-    assert_eq!(report.added_source_lines, 0);
+    assert_eq!(evaluate(Ok(diff), None).added_source_lines, 300);
 }
