@@ -57,7 +57,7 @@ pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
 /// Whole words that mark a line as describing a change to a file. Matched
 /// with word boundaries: "add" must not fire on "address", "edit" not on
 /// "credit", "new" not on "renewal".
-const CHANGE_VERBS: &str = r"(?i)\b(?:add|adds|added|adding|new|create|creates|created|creating|modif(?:y|ies|ied|ying)|change|changes|changed|changing|updat(?:e|es|ed|ing)|edit(?:s|ed|ing)?|touch(?:es|ed|ing)?|renam(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|rewrit(?:e|es|ing)|rewrote|rewritten|introduc(?:e|es|ed|ing))\b";
+const CHANGE_VERBS: &str = r"(?i)\b(?:add|adds|added|adding|new|create|creates|created|creating|modif(?:y|ies|ied|ying)|change|changes|changed|changing|updat(?:e|es|ed|ing)|edit(?:s|ed|ing)?|touch(?:es|ed|ing)?|renam(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|rewrit(?:e|es|ing)|rewrote|rewritten|introduc(?:e|es|ed|ing)|fix(?:es|ed)?|wires?|wired|implement(?:s|ed|ing)?|refactor(?:s|ed|ing)?|patch(?:es|ed|ing)?|extend(?:s|ed|ing)?)\b";
 
 /// Extensions that make a backticked token a repo file path rather than a command or a name.
 const REPO_EXTENSIONS: &[&str] = &[
@@ -74,7 +74,9 @@ fn prose_lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+        // A fence opens or closes a block; a line that repeats the marker is inline code.
+        let fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+        if fence && !trimmed.get(3..).unwrap_or("").contains("```") {
             in_fence = !in_fence;
             continue;
         }
@@ -263,8 +265,9 @@ fn compile(pattern: &str) -> Option<Regex> {
     Regex::new(pattern).ok()
 }
 
+/// A captured count. Thousands separators (`1,238`) are part of the number.
 fn group_number(cap: &Captures<'_>, idx: usize) -> Option<usize> {
-    cap.get(idx)?.as_str().parse().ok()
+    cap.get(idx)?.as_str().replace(',', "").parse().ok()
 }
 
 fn push(out: &mut Vec<Mismatch>, kind: ClaimKind, claimed: String, observed: String, line: &str) {
@@ -351,25 +354,31 @@ fn has_repo_extension(name: &str) -> bool {
 }
 
 fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    // A line about one commit ("+3/-0 in commit abc") describes that commit, not the PR head.
-    if line.to_ascii_lowercase().contains("commit") {
-        return;
-    }
     check_pair_counts(line, facts, out);
     check_word_count(
         line,
-        r"(?i)\b(\d+)\s+insertions?\b",
+        r"(?i)(?:^|[^\d,])(\d[\d,]*)\s+insertions?\b",
         "insertions",
         facts.added,
         out,
     );
     check_word_count(
         line,
-        r"(?i)\b(\d+)\s+deletions?\b",
+        r"(?i)(?:^|[^\d,])(\d[\d,]*)\s+deletions?\b",
         "deletions",
         facts.removed,
         out,
     );
+}
+
+/// True when one of the two words before `start` is "commit": a count such as
+/// "+3/-0 in commit abc" describes that commit, not the PR head.
+fn commit_scoped(line: &str, start: usize) -> bool {
+    line[..start]
+        .split_whitespace()
+        .rev()
+        .take(2)
+        .any(|w| w.to_ascii_lowercase().contains("commit"))
 }
 
 /// `+N/-M` claims against the diff's added and removed counts.
@@ -382,6 +391,9 @@ fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
         let (Some(n), Some(m)) = (group_number(&cap, 1), group_number(&cap, 2)) else {
             continue;
         };
+        if commit_scoped(line, cap.get(0).map_or(0, |g| g.start())) {
+            continue;
+        }
         if n != facts.added || m != facts.removed {
             push(
                 out,
@@ -406,6 +418,9 @@ fn check_word_count(
         return;
     };
     for cap in re.captures_iter(line) {
+        if commit_scoped(line, cap.get(0).map_or(0, |g| g.start())) {
+            continue;
+        }
         if let Some(n) = group_number(&cap, 1).filter(|n| *n != observed) {
             push(
                 out,
@@ -461,7 +476,10 @@ fn defines_fn(facts: &DiffFacts, name: &str) -> bool {
     let Some(def) = compile(&format!(r"\bfn\s+{}\b", regex::escape(name))) else {
         return false;
     };
-    facts.added_lines.iter().any(|l| def.is_match(l))
+    facts
+        .added_lines
+        .iter()
+        .any(|l| !l.trim_start().starts_with("//") && def.is_match(l))
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
@@ -728,5 +746,41 @@ rename to src/new_name.rs
         assert_eq!(facts.added, 5);
         assert_eq!(facts.removed, 1);
         assert!(facts.added_lines.iter().any(|l| l == "fn adds_thing() {"));
+    }
+
+    #[test]
+    fn common_change_verbs_check_their_paths() {
+        for verb in ["Fixes", "Wires", "Implements", "Refactors"] {
+            let text = format!("{verb} `src/cli/handlers/ghost.rs` parser bug.");
+            assert_eq!(claim_vs_diff(&text, DIFF).len(), 1, "{verb}");
+        }
+    }
+
+    #[test]
+    fn commit_word_does_not_disable_counts() {
+        let text = "Adds 99 insertions (see commit notes).";
+        assert_eq!(claim_vs_diff(text, DIFF).len(), 1);
+        assert!(claim_vs_diff("Previous commit was +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn inline_triple_backtick_is_not_a_fence() {
+        let text = "```foo``` bar\nAdds `src/cli/handlers/ghost.rs` for the parser.";
+        assert_eq!(claim_vs_diff(text, DIFF).len(), 1);
+    }
+
+    #[test]
+    fn commented_out_fn_does_not_define_a_test() {
+        let diff = "--- a/src/x.rs\n+++ b/src/x.rs\n@@ -0,0 +1 @@\n+// fn commented() {}\n";
+        let text = "Adds test `commented` for coverage.";
+        assert_eq!(claim_vs_diff(text, diff).len(), 1);
+    }
+
+    #[test]
+    fn thousands_separator_is_one_number() {
+        let added = "+x\n".repeat(1238);
+        let diff = format!("--- a/src/x.rs\n+++ b/src/x.rs\n@@ -0,0 +1,1238 @@\n{added}");
+        assert!(claim_vs_diff("Adds 1,238 insertions.", &diff).is_empty());
+        assert_eq!(claim_vs_diff("Adds 1,200 insertions.", &diff).len(), 1);
     }
 }
