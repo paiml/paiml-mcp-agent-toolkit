@@ -2,11 +2,11 @@
   github_issue: 2233
   item_type: task
   title: 'mcp: swallowed save and update errors serve stale rows, wrong rows or empty source'
-  status: in_progress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-10T00:00:00Z
-  updated: 2026-12-10T00:00:00Z
+  updated: 2026-12-11T00:00:00+00:00
   spec: null
   acceptance_criteria:
   - 'red test pins the failure: deleted file plus read-only .pmat, scoring a query returns an index outside the served function list (observed: out of range 1)'
