@@ -277,11 +277,10 @@ fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    // Strip only the line terminator: `--show-toplevel` prints a path, and a
-    // folder name may legitimately start or end with whitespace.
-    let out = String::from_utf8_lossy(&output.stdout)
-        .trim_end_matches(['\n', '\r'])
-        .to_string();
+    // Strip exactly one line terminator: `--show-toplevel` prints a path, and a
+    // folder name may legitimately start or end with whitespace, `\r` or `\n`.
+    let text = String::from_utf8_lossy(&output.stdout);
+    let out = text.strip_suffix('\n').unwrap_or(&text).to_string();
     (!out.is_empty()).then_some(out)
 }
 
@@ -403,6 +402,23 @@ mod built_at_commit_tests {
             .trim()
             .to_string();
         assert_eq!(super::git_head_commit(&spaced), Some(head));
+    }
+
+    /// A project folder whose name ends in a carriage return or a newline is
+    /// still a git root: only the one terminator git adds may be stripped.
+    #[cfg(unix)]
+    #[test]
+    fn git_head_commit_keeps_trailing_cr_and_lf_in_path() {
+        for name in ["proj\r", "proj\n"] {
+            let root = tempfile::TempDir::new().expect("tempdir");
+            let odd = root.path().join(name);
+            init_repo(&odd, "odd");
+            let head = String::from_utf8(git(&odd, &["rev-parse", "HEAD"]).stdout)
+                .expect("utf8")
+                .trim()
+                .to_string();
+            assert_eq!(super::git_head_commit(&odd), Some(head), "dir {name:?}");
+        }
     }
 
     #[test]
