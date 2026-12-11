@@ -8,6 +8,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::path::Path;
 use std::time::Instant;
 
 /// Added non-test source lines a diff may carry before the size cap blocks it.
@@ -59,6 +60,24 @@ pub struct Finding {
     pub blocking: bool,
 }
 
+/// Version of the JSON receipt. Bump when a field changes meaning.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Every check `evaluate` runs, in order.
+pub const CHECKS: &[&str] = &["size-cap"];
+
+/// What one run measured: the resolved commits and which checks ran. A reader
+/// of a pass can see how much was checked, and bind it to the head commit.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Receipt {
+    pub base: Option<String>,
+    pub head: Option<String>,
+    pub merge_base: Option<String>,
+    pub checks_run: Vec<&'static str>,
+    pub checks_skipped: Vec<(&'static str, String)>,
+    pub elapsed_ms: u128,
+}
+
 /// The outcome of one review run, before it is rendered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
@@ -67,6 +86,7 @@ pub struct Report {
     pub added_source_lines: usize,
     pub exempt: Exempt,
     pub findings: Vec<Finding>,
+    pub receipt: Receipt,
 }
 
 /// A report for a run that could not measure. Exit 2, never a pass.
@@ -84,6 +104,13 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
             message: reason,
             blocking: false,
         }],
+        receipt: Receipt {
+            checks_skipped: CHECKS
+                .iter()
+                .map(|check| (*check, "run not measured".to_string()))
+                .collect(),
+            ..Receipt::default()
+        },
     }
 }
 
@@ -108,6 +135,10 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         added_source_lines: counted,
         exempt: count_exempt(&added),
         findings,
+        receipt: Receipt {
+            checks_run: CHECKS.to_vec(),
+            ..Receipt::default()
+        },
     }
 }
 
@@ -427,16 +458,32 @@ pub fn check_size_cap(added: &[AddedLine], cap: usize) -> (usize, Option<Finding
 /// Human-readable report, one finding per line.
 #[must_use]
 pub fn render_md(report: &Report) -> String {
+    let receipt = &report.receipt;
+    let names = if receipt.checks_run.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", receipt.checks_run.join(", "))
+    };
+    let total = receipt.checks_run.len() + receipt.checks_skipped.len();
     let mut lines = vec![
         "# pmat review".to_string(),
         format!(
-            "verdict: {} (exit {})",
+            "verdict: {} ({} of {total} checks ran{names})",
             report.verdict.label(),
-            report.verdict.exit_code()
+            receipt.checks_run.len()
         ),
     ];
     if let Some(pr) = report.pr {
         lines.push(format!("pr: #{pr}"));
+    }
+    for (label, value) in [
+        ("base", &receipt.base),
+        ("head", &receipt.head),
+        ("merge base", &receipt.merge_base),
+    ] {
+        if let Some(sha) = value {
+            lines.push(format!("{label}: {sha}"));
+        }
     }
     lines.push(format!(
         "added non-test source lines: {} (cap {SIZE_CAP_ADDED_LINES})",
@@ -473,10 +520,20 @@ pub fn render_json(report: &Report) -> String {
             })
         })
         .collect();
+    let receipt = &report.receipt;
+    let skipped: Vec<serde_json::Value> = receipt
+        .checks_skipped
+        .iter()
+        .map(|(check, reason)| serde_json::json!({ "check": check, "reason": reason }))
+        .collect();
     serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
         "verdict": report.verdict.label(),
         "exit_code": report.verdict.exit_code(),
         "pr": report.pr,
+        "base": receipt.base,
+        "head": receipt.head,
+        "merge_base": receipt.merge_base,
         "cap": SIZE_CAP_ADDED_LINES,
         "added_source_lines": report.added_source_lines,
         "exempt": {
@@ -485,14 +542,19 @@ pub fn render_json(report: &Report) -> String {
             "data": report.exempt.data,
             "lockfiles": report.exempt.lockfiles,
         },
+        "checks_run": receipt.checks_run,
+        "checks_skipped": skipped,
+        "elapsed_ms": receipt.elapsed_ms,
         "findings": findings,
     })
     .to_string()
 }
 
-/// Run one git command and return its stdout, or why it failed.
-fn git_stdout(args: &[&str]) -> Result<String, String> {
+/// Run one git command in `dir` and return its stdout, or why it failed.
+fn git_stdout(dir: &Path, args: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
         .args(args)
         .output()
         .map_err(|e| format!("cannot run git: {e}"))?;
@@ -507,29 +569,51 @@ fn git_stdout(args: &[&str]) -> Result<String, String> {
 }
 
 /// Resolve a SHA to a full commit id. Anything that is not a commit is an error.
-fn resolve_commit(sha: &str) -> Result<String, String> {
+fn resolve_commit(dir: &Path, sha: &str) -> Result<String, String> {
     if sha.is_empty() || sha.starts_with('-') {
         return Err(format!("not a commit: {sha:?}"));
     }
     let spec = format!("{sha}^{{commit}}");
-    git_stdout(&["rev-parse", "--verify", "--quiet", &spec])
+    git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec])
         .map(|out| out.trim().to_string())
         .map_err(|_| format!("unknown commit: {sha}"))
 }
 
-/// Entry point for `pmat review`: diff the two commits, evaluate, print, and
-/// return the exit code. A run that overran `budget_sec` is not measured.
+/// Diff the two commits in `dir` and evaluate them. The receipt carries the
+/// resolved base and head, their merge base, and the run time. A run that
+/// overran `budget_sec` is not measured.
 #[must_use]
-pub fn run_review(base: &str, head: &str, pr: Option<u64>, format: &str, budget_sec: u64) -> i32 {
+pub fn review_in(dir: &Path, base: &str, head: &str, pr: Option<u64>, budget_sec: u64) -> Report {
     let started = Instant::now();
-    let diff = match (resolve_commit(base), resolve_commit(head)) {
-        (Ok(b), Ok(h)) => git_stdout(&["diff", "--no-ext-diff", "--no-color", &b, &h]),
+    let mut receipt = Receipt::default();
+    let diff = match (resolve_commit(dir, base), resolve_commit(dir, head)) {
+        (Ok(b), Ok(h)) => {
+            receipt.merge_base = git_stdout(dir, &["merge-base", &b, &h])
+                .ok()
+                .map(|out| out.trim().to_string());
+            let diff = git_stdout(dir, &["diff", "--no-ext-diff", "--no-color", &b, &h]);
+            receipt.base = Some(b);
+            receipt.head = Some(h);
+            diff
+        }
         (Err(e), _) | (_, Err(e)) => Err(e),
     };
     let mut report = evaluate(diff, pr);
     if started.elapsed().as_secs() > budget_sec {
         report = not_measured(format!("review overran the {budget_sec}s budget"), pr);
     }
+    report.receipt.base = receipt.base;
+    report.receipt.head = receipt.head;
+    report.receipt.merge_base = receipt.merge_base;
+    report.receipt.elapsed_ms = started.elapsed().as_millis();
+    report
+}
+
+/// Entry point for `pmat review`: review the repository in the current
+/// directory, print the report, and return the exit code.
+#[must_use]
+pub fn run_review(base: &str, head: &str, pr: Option<u64>, format: &str, budget_sec: u64) -> i32 {
+    let report = review_in(Path::new("."), base, head, pr, budget_sec);
     let text = if format == "json" {
         render_json(&report)
     } else {
