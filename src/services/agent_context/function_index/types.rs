@@ -277,7 +277,11 @@ fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    // Strip only the line terminator: `--show-toplevel` prints a path, and a
+    // folder name may legitimately start or end with whitespace.
+    let out = String::from_utf8_lossy(&output.stdout)
+        .trim_end_matches(['\n', '\r'])
+        .to_string();
     (!out.is_empty()).then_some(out)
 }
 
@@ -386,6 +390,19 @@ mod built_at_commit_tests {
             super::git_stdout(&own, &["ls-files"])
         });
         assert_eq!(listed, None, "GIT_INDEX_FILE leaked a foreign index");
+    }
+
+    /// A project folder whose name ends in a space is still a git root.
+    #[test]
+    fn git_head_commit_keeps_path_whitespace() {
+        let root = tempfile::TempDir::new().expect("tempdir");
+        let spaced = root.path().join("proj ");
+        init_repo(&spaced, "spaced");
+        let head = String::from_utf8(git(&spaced, &["rev-parse", "HEAD"]).stdout)
+            .expect("utf8")
+            .trim()
+            .to_string();
+        assert_eq!(super::git_head_commit(&spaced), Some(head));
     }
 
     #[test]
