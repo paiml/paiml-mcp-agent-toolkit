@@ -295,7 +295,6 @@ fn parse_range(spec: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// CI workflow, composite action, build and script files: always counted.
 fn is_gate_file(dirs: &[&str], file: &str, ext: &str) -> bool {
     dirs.iter().any(|d| matches!(*d, ".github" | ".circleci"))
         || matches!(ext, "toml" | "sh" | "bash")
@@ -305,7 +304,6 @@ fn is_gate_file(dirs: &[&str], file: &str, ext: &str) -> bool {
         )
 }
 
-/// Test directories or test-named files.
 fn is_test_path(dirs: &[&str], file: &str) -> bool {
     dirs.iter()
         .any(|d| matches!(*d, "tests" | "benches" | "fixtures"))
@@ -316,14 +314,7 @@ fn is_test_path(dirs: &[&str], file: &str) -> bool {
         || (file.starts_with("test_") && (file.ends_with(".rs") || file.ends_with(".py")))
 }
 
-/// Lockfiles and generated dependency pins.
-fn is_lock_file(file: &str) -> bool {
-    file.ends_with(".lock") || matches!(file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum")
-}
-
 /// Why a path is exempt from the size cap, or `None` when its lines count.
-/// Workflow, gate and build files always count, whatever their extension.
-/// Pure over the path text.
 #[must_use]
 pub fn exempt_category(path: &str) -> Option<&'static str> {
     let parts: Vec<&str> = path.split('/').collect();
@@ -335,13 +326,13 @@ pub fn exempt_category(path: &str) -> Option<&'static str> {
     if is_test_path(dirs, file) {
         return Some("tests");
     }
-    if is_lock_file(file) {
+    if file.ends_with(".lock") || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum")
+    {
         return Some("lockfiles");
     }
     by_extension(ext)
 }
 
-/// Docs and data formats, by extension.
 fn by_extension(ext: &str) -> Option<&'static str> {
     match ext {
         "md" => Some("docs"),
