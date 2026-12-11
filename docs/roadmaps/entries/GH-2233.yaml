@@ -1,7 +1,7 @@
 - id: GH-2233
   github_issue: 2233
   item_type: task
-  title: 'mcp index: a failed save leaves the old FTS rows live against a renumbered in-memory index, so a scored hit can point past the served function list; a failed update serves an index without source backfill'
+  title: 'mcp: swallowed save and update errors serve stale rows, wrong rows or empty source'
   status: in_progress
   priority: high
   assigned_to: null
