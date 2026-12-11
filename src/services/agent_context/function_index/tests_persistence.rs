@@ -758,6 +758,53 @@ fn a_torn_manifest_is_rejected_and_named() {
     );
 }
 
+/// A near-duplicate must be found after a SQLite load even when FTS5 hits a function
+/// whose tokens are a superset of the reference (`parse_port_number_or_zero`; FTS5 ANDs
+/// every reference token, so the identical-body `parse_port_copy` is not a hit), and a
+/// function sharing only generic tokens (`fn`, `input`) must not be reported as a
+/// near-duplicate (#2235).
+#[test]
+fn find_similar_after_sqlite_load_keeps_near_duplicate_beside_superset_name() {
+    let temp_dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
+    let project_path = temp_dir.path();
+    std::fs::create_dir_all(project_path.join("src")).expect("creating src/ must succeed");
+    std::fs::write(
+        project_path.join("src/lib.rs"),
+        "pub fn parse_port_number(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n\
+         pub fn parse_port_copy(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n\
+         pub fn parse_port_number_checked(input: &str) -> Option<u16> { input.trim().parse().ok() }\n\
+         pub fn parse_port_number_or_zero(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n\
+         pub fn render_html_table(input: &str) -> String { format!(\"<table>{input}</table>\") }\n",
+    )
+    .expect("writing the fixture must succeed");
+
+    let built = AgentContextIndex::build(project_path).expect("building the index must succeed");
+    let found_built = built
+        .find_similar("src/lib.rs", "parse_port_number", 5)
+        .expect("find_similar on the built index must succeed");
+    assert!(
+        found_built.iter().any(|r| r.function_name == "parse_port_copy"),
+        "control: the built index must find the duplicate"
+    );
+
+    let idx_path = project_path.join("context.idx");
+    built.save(&idx_path).expect("saving to a writable dir must succeed");
+    let loaded = AgentContextIndex::load(&idx_path).expect("a clean pair loads");
+    let found_loaded = loaded
+        .find_similar("src/lib.rs", "parse_port_number", 5)
+        .expect("find_similar on the loaded index must succeed");
+    assert!(
+        found_loaded.iter().any(|r| r.function_name == "parse_port_copy"),
+        "the loaded index must find the duplicate, got {} results",
+        found_loaded.len()
+    );
+    assert!(
+        !found_loaded.iter().any(|r| r.function_name == "render_html_table"),
+        "generic-token overlap (fn/input) must not be reported as a near-duplicate, got {:?}",
+        found_loaded.iter().map(|r| r.function_name.as_str()).collect::<Vec<_>>()
+    );
+}
+
 /// The manifest is replaced by rename, so a directory that cannot be written
 /// fails the save instead of truncating the manifest that is already there.
 #[test]

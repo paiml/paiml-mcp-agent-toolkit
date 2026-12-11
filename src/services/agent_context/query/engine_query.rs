@@ -321,7 +321,19 @@ impl AgentContextIndex {
         };
 
         // Calculate similarity to all other functions
-        let scores = self.calculate_relevance_scores(&ref_doc)?;
+        let scores = if self.corpus.is_empty() {
+            // After a SQLite load there is no in-memory corpus, and the FTS5
+            // query is an implicit AND over every reference token: a near
+            // duplicate that lacks one of them matches nothing, and a function
+            // whose tokens are a superset hides it (#2235). Whatever FTS5 would
+            // hit, score every loaded function with TF so the answer does not
+            // depend on which other functions share the reference's tokens.
+            let docs: Vec<String> = self.functions.iter().map(build_corpus_entry).collect();
+            let docs_lower: Vec<String> = docs.iter().map(|d| d.to_lowercase()).collect();
+            tf_relevance_scores_with_cutoff(&docs, &docs_lower, &ref_doc)
+        } else {
+            self.calculate_relevance_scores(&ref_doc)?
+        };
 
         let mut ranked: Vec<(usize, f32)> = scores
             .into_iter()

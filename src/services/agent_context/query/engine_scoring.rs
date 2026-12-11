@@ -1,3 +1,86 @@
+/// Minimum un-normalised TF score for a document to count as a match.
+///
+/// A document that shares only generic tokens (`fn`, `input`, ...) with the
+/// query scores far below this, so it is dropped instead of being normalised
+/// up to a top hit of 1.0.
+///
+/// Calibrated on the SQLite-load fixture: generic-only overlap scored 0.139 and
+/// real near-duplicates 0.256 and 0.265, so 0.2 sits between them.
+pub(crate) const MIN_TF_RELEVANCE: f32 = 0.2;
+
+/// Un-normalised TF scores: `(doc_idx, term_score / query_terms)` for every
+/// document that matches at least one query term.
+fn tf_raw_scores(corpus: &[String], corpus_lower: &[String], query: &str) -> Vec<(usize, f32)> {
+    let query_terms: Vec<String> = query
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase())
+        .collect();
+
+    if query_terms.is_empty() {
+        return Vec::new();
+    }
+
+    let mut results = Vec::new();
+    for (doc_idx, doc_lower) in corpus_lower.iter().enumerate() {
+        let mut term_score = 0.0f32;
+        let mut term_count = 0;
+        let doc_len_factor = 1.0 + (corpus[doc_idx].len() as f32).ln();
+
+        for term in &query_terms {
+            let count = doc_lower.matches(term.as_str()).count() as f32;
+            if count > 0.0 {
+                let tf = (1.0 + count.ln()) / doc_len_factor;
+                term_score += tf;
+                term_count += 1;
+            }
+        }
+
+        if term_count > 0 {
+            let score = term_score / query_terms.len() as f32;
+            if score > 0.0 {
+                results.push((doc_idx, score));
+            }
+        }
+    }
+    results
+}
+
+/// Scale scores so the best document is 1.0.
+fn normalise_to_best(mut results: Vec<(usize, f32)>) -> Vec<(usize, f32)> {
+    let max_score = results.iter().map(|(_, s)| *s).fold(0.0f32, f32::max);
+    if max_score > 0.0 {
+        for (_, score) in &mut results {
+            *score /= max_score;
+        }
+    }
+    results
+}
+
+/// TF scoring over an explicit corpus, normalised to the best document.
+///
+/// Free function so a caller can score documents it holds without a
+/// `corpus` on the index (the state after a SQLite load).
+pub(crate) fn tf_relevance_scores(
+    corpus: &[String],
+    corpus_lower: &[String],
+    query: &str,
+) -> Vec<(usize, f32)> {
+    normalise_to_best(tf_raw_scores(corpus, corpus_lower, query))
+}
+
+/// Like [`tf_relevance_scores`], but drops documents whose raw score is below
+/// [`MIN_TF_RELEVANCE`] before normalising, so weak overlap never becomes a top hit.
+pub(crate) fn tf_relevance_scores_with_cutoff(
+    corpus: &[String],
+    corpus_lower: &[String],
+    query: &str,
+) -> Vec<(usize, f32)> {
+    let mut raw = tf_raw_scores(corpus, corpus_lower, query);
+    raw.retain(|(_, s)| *s >= MIN_TF_RELEVANCE);
+    normalise_to_best(raw)
+}
+
 impl AgentContextIndex {
     /// Calculate relevance scores for all documents.
     ///
@@ -49,50 +132,7 @@ impl AgentContextIndex {
         if self.corpus.is_empty() {
             return Ok(Vec::new());
         }
-
-        let query_terms: Vec<String> = query
-            .split(|c: char| !c.is_alphanumeric() && c != '_')
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_lowercase())
-            .collect();
-
-        if query_terms.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let mut results = Vec::new();
-        let mut max_score = 0.0f32;
-
-        for (doc_idx, doc_lower) in self.corpus_lower.iter().enumerate() {
-            let mut term_score = 0.0f32;
-            let mut term_count = 0;
-            let doc_len_factor = 1.0 + (self.corpus[doc_idx].len() as f32).ln();
-
-            for term in &query_terms {
-                let count = doc_lower.matches(term.as_str()).count() as f32;
-                if count > 0.0 {
-                    let tf = (1.0 + count.ln()) / doc_len_factor;
-                    term_score += tf;
-                    term_count += 1;
-                }
-            }
-
-            if term_count > 0 {
-                let score = term_score / query_terms.len() as f32;
-                if score > 0.0 {
-                    max_score = max_score.max(score);
-                    results.push((doc_idx, score));
-                }
-            }
-        }
-
-        if max_score > 0.0 {
-            for (_, score) in &mut results {
-                *score /= max_score;
-            }
-        }
-
-        Ok(results)
+        Ok(tf_relevance_scores(&self.corpus, &self.corpus_lower, query))
     }
 
     /// Calculate relevance scores for a scoped subset of documents.
