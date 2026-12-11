@@ -92,6 +92,36 @@ fn workspace_cache_does_not_serve_a_body_whose_source_was_deleted() {
 }
 
 #[test]
+fn workspace_cache_does_not_serve_a_body_after_an_mtime_restored_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = workspace_fixture(tmp.path());
+
+    // Edit the source, then give it an mtime from before the cache was written,
+    // as cp -p, tar -x or rsync -t would. Only the inode change time records the edit.
+    write_project(&a, "42");
+    let before_cache = SystemTime::now() - Duration::from_secs(400);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(a.join("src/lib.rs"))
+        .unwrap()
+        .set_modified(before_cache)
+        .unwrap();
+
+    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    loaded.load_all_source();
+    let alpha = loaded
+        .all_functions()
+        .iter()
+        .find(|f| f.function_name == "alpha")
+        .expect("alpha is indexed");
+    assert!(
+        alpha.source.contains("42"),
+        "the workspace cache served a body edited under a restored mtime: {:?}",
+        alpha.source
+    );
+}
+
+#[test]
 fn workspace_cache_serves_the_body_on_disk_after_a_source_edit() {
     let tmp = tempfile::tempdir().unwrap();
     let a = workspace_fixture(tmp.path());

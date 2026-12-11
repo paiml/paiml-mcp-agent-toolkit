@@ -195,15 +195,42 @@ fn try_load_fresh_workspace_cache(
     Some(cached)
 }
 
-/// True when a source file recorded in the cache is newer than the cache, or missing.
+/// When a source was last changed: its mtime, or on unix the later of mtime and
+/// ctime. ctime is the inode change time, which `cp -p`, `tar -x` and `rsync -t`
+/// cannot restore, so an edit given an older mtime still shows up here.
+fn source_stamp(meta: &std::fs::Metadata) -> Option<std::time::SystemTime> {
+    let mtime = meta.modified().ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let ctime = if meta.ctime() < 0 {
+            std::time::UNIX_EPOCH
+        } else {
+            let nanos = meta.ctime_nsec().clamp(0, 999_999_999) as u32;
+            let since_epoch = std::time::Duration::new(meta.ctime() as u64, nanos);
+            std::time::UNIX_EPOCH.checked_add(since_epoch).unwrap_or(mtime)
+        };
+        Some(mtime.max(ctime))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(mtime)
+    }
+}
+
+/// True when a source file recorded in the cache changed after the cache was
+/// written (by mtime or ctime), or is missing or unreadable.
 fn source_changed_since(
     cached: &AgentContextIndex,
     project_root: &std::path::Path,
     cache_mtime: std::time::SystemTime,
 ) -> bool {
     cached.manifest().file_checksums.keys().any(|rel| {
-        match std::fs::metadata(project_root.join(rel)).and_then(|m| m.modified()) {
-            Ok(modified) => modified > cache_mtime,
+        match std::fs::metadata(project_root.join(rel)) {
+            Ok(meta) => match source_stamp(&meta) {
+                Some(stamp) => stamp > cache_mtime,
+                None => true,
+            },
             Err(_) => true,
         }
     })
