@@ -809,6 +809,13 @@ rename to src/new_name.rs
     }
 
     #[test]
+    fn test_name_accepts_tokio_test_attribute() {
+        let diff = "@@ -0,0 +1,2 @@\n+#[tokio::test]\n+async fn tokio_case() {}\n";
+        let text = "Adds test `tokio_case` for coverage.";
+        assert!(claim_vs_diff(text, diff).is_empty());
+    }
+
+    #[test]
     fn mismatch_carries_claim_observed_and_quote() {
         let text = "Notes first.\n  Adds `ghost.rs` for the parser.  ";
         let found = claim_vs_diff(text, DIFF);
