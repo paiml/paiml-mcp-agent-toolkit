@@ -331,7 +331,7 @@ impl AgentContextIndex {
             // with TF instead.
             let docs: Vec<String> = self.functions.iter().map(build_corpus_entry).collect();
             let docs_lower: Vec<String> = docs.iter().map(|d| d.to_lowercase()).collect();
-            scores = tf_relevance_scores(&docs, &docs_lower, &ref_doc);
+            scores = tf_relevance_scores_with_cutoff(&docs, &docs_lower, &ref_doc);
         }
 
         let mut ranked: Vec<(usize, f32)> = scores

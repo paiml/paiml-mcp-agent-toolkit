@@ -758,17 +758,20 @@ fn a_torn_manifest_is_rejected_and_named() {
     );
 }
 
-/// Two near-identical functions: `find_similar` on a freshly built index and on
-/// the same index reloaded from SQLite must both return the other one (#2235).
+/// A near-duplicate must be found beside a superset-named function after a SQLite
+/// load, and a function sharing only generic tokens (`fn`, `input`) must not be
+/// reported as a near-duplicate (#2235).
 #[test]
-fn find_similar_after_sqlite_load_finds_the_near_duplicate() {
+fn find_similar_after_sqlite_load_keeps_near_duplicate_beside_superset_name() {
     let temp_dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
     let project_path = temp_dir.path();
     std::fs::create_dir_all(project_path.join("src")).expect("creating src/ must succeed");
     std::fs::write(
         project_path.join("src/lib.rs"),
         "pub fn parse_port_number(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n\
-         pub fn parse_port_copy(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n",
+         pub fn parse_port_copy(input: &str) -> u16 { input.trim().parse().unwrap_or(0) }\n\
+         pub fn parse_port_number_checked(input: &str) -> Option<u16> { input.trim().parse().ok() }\n\
+         pub fn render_html_table(input: &str) -> String { format!(\"<table>{input}</table>\") }\n",
     )
     .expect("writing the fixture must succeed");
 
@@ -791,6 +794,11 @@ fn find_similar_after_sqlite_load_finds_the_near_duplicate() {
         found_loaded.iter().any(|r| r.function_name == "parse_port_copy"),
         "the loaded index must find the duplicate, got {} results",
         found_loaded.len()
+    );
+    assert!(
+        !found_loaded.iter().any(|r| r.function_name == "render_html_table"),
+        "generic-token overlap (fn/input) must not be reported as a near-duplicate, got {:?}",
+        found_loaded.iter().map(|r| r.function_name.as_str()).collect::<Vec<_>>()
     );
 }
 

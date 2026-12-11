@@ -6,16 +6,11 @@
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T18:00:00.000000000+00:00
+  updated: 2026-12-10T17:40:51.742473657+00:00
   spec: null
-  acceptance_criteria:
-  - save then load an index with two near-identical functions; find_similar on one returns the other
-  - the regression test fails when the TF fallback in find_similar is removed
-  - the FTS5 path is unchanged; the fallback runs only when the only FTS5 hit is the reference itself and no in-memory corpus exists
+  acceptance_criteria: []
   phases: []
   subtasks: []
   estimated_effort: null
-  labels:
-  - kind:code
-  - triaged
-  notes: Part of epic #2212. Scope is src/services/agent_context/query/engine_query.rs and engine_scoring.rs. Does not change the shared FTS5 tokenizer (#2222 covers the AND-then-OR change).
+  labels: []
+  notes: null
