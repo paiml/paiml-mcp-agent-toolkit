@@ -8,6 +8,7 @@
 #[cfg(test)]
 mod tests;
 
+use super::review_claims::{claim_vs_diff, ClaimKind};
 use std::path::Path;
 use std::time::Instant;
 
@@ -109,6 +110,60 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
                 .collect(),
             ..Receipt::default()
         },
+    }
+}
+
+pub fn evaluate_with_claims(
+    diff: Result<String, String>,
+    claims: Option<&str>,
+    pr: Option<u64>,
+) -> Report {
+    let diff_text = diff.clone().unwrap_or_default();
+    let mut report = evaluate(diff, pr);
+    if report.verdict == Verdict::NotMeasured {
+        return report;
+    }
+    report
+        .findings
+        .append(&mut claim_check_findings(claims, &diff_text));
+    if report.findings.iter().any(|f| f.blocking) {
+        report.verdict = Verdict::Blocked;
+    }
+    report
+}
+
+fn claim_check_findings(claims: Option<&str>, diff: &str) -> Vec<Finding> {
+    let Some(text) = claims else {
+        return vec![Finding {
+            class: "claim-check-skipped",
+            file: String::new(),
+            line: 0,
+            message: "no --claims-file: the claim-versus-diff check did not run".to_string(),
+            blocking: false,
+        }];
+    };
+    claim_vs_diff(text, diff)
+        .into_iter()
+        .map(|m| Finding {
+            class: claim_class(m.kind),
+            file: String::new(),
+            line: 0,
+            message: format!(
+                "claims {} but the diff shows {} (\"{}\")",
+                m.claimed, m.observed, m.quote
+            ),
+            blocking: true,
+        })
+        .collect()
+}
+
+fn claim_class(kind: ClaimKind) -> &'static str {
+    match kind {
+        ClaimKind::FilePath => "claim-file-path",
+        ClaimKind::LineCount => "claim-line-count",
+        ClaimKind::FileCount => "claim-file-count",
+        ClaimKind::TestName => "claim-test-name",
+        ClaimKind::CloseKeyword => "claim-close-keyword",
     }
 }
 
@@ -511,7 +566,14 @@ fn resolve_commit(dir: &Path, sha: &str) -> Result<String, String> {
 /// resolved base and head, their merge base, and the run time. A run that
 /// overran `budget_sec` is not measured.
 #[must_use]
-pub fn review_in(dir: &Path, base: &str, head: &str, pr: Option<u64>, budget_sec: u64) -> Report {
+pub fn review_in(
+    dir: &Path,
+    base: &str,
+    head: &str,
+    pr: Option<u64>,
+    budget_sec: u64,
+    claims: Option<&str>,
+) -> Report {
     let started = Instant::now();
     let mut receipt = Receipt::default();
     let diff = match (resolve_commit(dir, base), resolve_commit(dir, head)) {
@@ -526,7 +588,7 @@ pub fn review_in(dir: &Path, base: &str, head: &str, pr: Option<u64>, budget_sec
         }
         (Err(e), _) | (_, Err(e)) => Err(e),
     };
-    let mut report = evaluate(diff, pr);
+    let mut report = evaluate_with_claims(diff, claims, pr);
     if started.elapsed().as_secs() > budget_sec {
         report = not_measured(format!("review overran the {budget_sec}s budget"), pr);
     }
@@ -540,8 +602,18 @@ pub fn review_in(dir: &Path, base: &str, head: &str, pr: Option<u64>, budget_sec
 /// Entry point for `pmat review`: review the repository in the current
 /// directory, print the report, and return the exit code.
 #[must_use]
-pub fn run_review(base: &str, head: &str, pr: Option<u64>, format: &str, budget_sec: u64) -> i32 {
-    let report = review_in(Path::new("."), base, head, pr, budget_sec);
+pub fn run_review(
+    base: &str,
+    head: &str,
+    pr: Option<u64>,
+    format: &str,
+    budget_sec: u64,
+    claims_file: Option<&Path>,
+) -> i32 {
+    let report = match claims_file.map(std::fs::read_to_string).transpose() {
+        Err(e) => not_measured(format!("cannot read --claims-file: {e}"), pr),
+        Ok(text) => review_in(Path::new("."), base, head, pr, budget_sec, text.as_deref()),
+    };
     let text = if format == "json" {
         render_json(&report)
     } else {

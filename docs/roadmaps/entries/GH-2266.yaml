@@ -1,0 +1,16 @@
+- id: GH-2266
+  github_issue: 2266
+  item_type: task
+  title: 'fix: review gate-order: classify CI dirs in every path segment, add 5 CI file names'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T00:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Part of #2216. Follow-up to #2263 (adversarial survivor g25 and five CI file names).

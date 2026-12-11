@@ -604,6 +604,8 @@ rename to src/new_name.rs
                 DIFF,
                 &[],
             ),
+            ("dotted domain is not a path", "Adds `github.com/x.rs`.", DIFF, &[]),
+            ("parent segment is not a path", "Adds `../x.rs`.", DIFF, &[]),
             (
                 "file count false claim",
                 "Touches 3 files changed in total.",
