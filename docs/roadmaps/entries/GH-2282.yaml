@@ -1,7 +1,7 @@
 - id: GH-2282
   github_issue: 2282
   item_type: task
-  title: 'release: pmat 3.48.0 version bump'
+  title: pmat 3.48.0 release prep (version bump, CHANGELOG, roadmap entry)
   status: in_progress
   priority: high
   assigned_to: null

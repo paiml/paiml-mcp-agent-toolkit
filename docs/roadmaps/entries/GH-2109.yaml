@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: 2026-12-04T11:56:12Z
-  updated: 2026-12-05T22:53:04.099645564+00:00
+  updated: 2026-12-11T20:08:00.153647503+00:00
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: 3.48.0
+  release: 3.49.0
