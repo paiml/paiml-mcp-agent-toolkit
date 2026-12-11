@@ -1,0 +1,17 @@
+- id: GH-2260
+  github_issue: 2260
+  item_type: task
+  title: 'fix: roadmap entry GH-2257 orphaned after its issue closed (master red CB-2115)'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T00:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Master-red fix. Flip GH-2257 to completed to match the closed issue; close #2260 and flip this entry to completed in a follow-up.
+  release: 3.48.0
