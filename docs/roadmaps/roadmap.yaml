@@ -8673,7 +8673,7 @@ roadmap:
   labels:
   - kind:fix
   notes: null
-  release: 3.48.0
+  release: 3.49.0
 - id: GH-2154
   github_issue: 2154
   item_type: task

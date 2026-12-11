@@ -116,6 +116,7 @@ fn finalize_incremental_index(
         file_checksums,
         last_incremental_changes: files_changed,
         run_counter,
+        built_at_commit: git_head_commit(&project_root),
     };
 
     AgentContextIndex {

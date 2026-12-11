@@ -231,6 +231,7 @@ fn build_test_index() -> AgentContextIndex {
             file_checksums: HashMap::new(),
             last_incremental_changes: 0,
             run_counter: 0,
+            built_at_commit: None,
         },
         db_path: None,
         coverage_off_files: HashSet::new(),

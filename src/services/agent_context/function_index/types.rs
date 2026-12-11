@@ -229,6 +229,211 @@ pub struct IndexManifest {
     /// manifests deserialise to 0, which is a valid slice, not a sentinel.
     #[serde(default)]
     pub run_counter: u64,
+    /// Git commit (`git rev-parse HEAD`) the index was built at. `None` when
+    /// the project is not a git checkout or the manifest predates this field:
+    /// the reader must report that age as unknown, never as fresh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_at_commit: Option<String>,
+}
+
+/// `git rev-parse HEAD` in `project_root`, or `None` unless `project_root`
+/// is itself the git toplevel (or when git cannot run). A project nested in
+/// an enclosing checkout reports `None`, never the outer repo's HEAD.
+/// Read at build time for `built_at_commit`.
+#[must_use]
+pub(crate) fn git_head_commit(project_root: &std::path::Path) -> Option<String> {
+    if !is_git_toplevel(project_root) {
+        return None;
+    }
+    git_stdout(project_root, &["rev-parse", "HEAD"])
+}
+
+fn is_git_toplevel(project_root: &std::path::Path) -> bool {
+    let Ok(root) = std::fs::canonicalize(project_root) else {
+        return false;
+    };
+    git_stdout(project_root, &["rev-parse", "--show-toplevel"])
+        .and_then(|top| std::fs::canonicalize(top).ok())
+        .is_some_and(|top| top == root)
+}
+
+/// Cleared so lookups depend only on `project_root`; other vars had no measured effect.
+/// `GIT_INDEX_FILE` is cleared for the test repos: a hook env sets it, and a
+/// commit with a foreign index fails.
+const GIT_DISCOVERY_ENV: &[&str] = &[
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+];
+
+fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
+    let mut cmd = std::process::Command::new("git");
+    for var in GIT_DISCOVERY_ENV {
+        cmd.env_remove(var);
+    }
+    let output = cmd.arg("-C").arg(dir).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    // Strip exactly one line terminator: `--show-toplevel` prints a path, and a
+    // folder name may legitimately start or end with whitespace, `\r` or `\n`.
+    let text = String::from_utf8_lossy(&output.stdout);
+    let out = text.strip_suffix('\n').unwrap_or(&text).to_string();
+    (!out.is_empty()).then_some(out)
+}
+
+#[cfg(test)]
+mod built_at_commit_tests {
+    fn git(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
+        let mut cmd = std::process::Command::new("git");
+        for var in super::GIT_DISCOVERY_ENV {
+            cmd.env_remove(var);
+        }
+        let out = cmd.arg("-C").arg(dir).args(args).output();
+        let out = out.expect("run git");
+        assert!(out.status.success(), "git {args:?}");
+        out
+    }
+
+    /// Creates a repo at `dir` with one commit carrying `msg`.
+    fn init_repo(dir: &std::path::Path, msg: &str) {
+        std::fs::create_dir_all(dir).expect("create repo dir");
+        git(dir, &["init", "-q"]);
+        git(dir, &["config", "user.name", "t"]);
+        git(dir, &["config", "user.email", "t@example.invalid"]);
+        git(dir, &["config", "commit.gpgsign", "false"]);
+        git(dir, &["commit", "-q", "--allow-empty", "-m", msg]);
+    }
+
+    /// Runs `f` with `var` set under a shared lock; unsets `var` even on panic.
+    fn with_git_env<T>(var: &str, value: &std::path::Path, f: impl FnOnce() -> T) -> T {
+        static GIT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        struct Unset<'a>(&'a str);
+        impl Drop for Unset<'_> {
+            fn drop(&mut self) {
+                std::env::remove_var(self.0);
+            }
+        }
+        let _lock = GIT_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var(var, value);
+        assert_eq!(std::env::var_os(var).as_deref(), Some(value.as_os_str()));
+        let _unset = Unset(var);
+        f()
+    }
+
+    /// Each cleared variable pointing at another repo must not change either result.
+    #[test]
+    fn git_head_commit_ignores_each_discovery_env() {
+        let root = tempfile::TempDir::new().expect("tempdir");
+        let (outer, own, foreign) = (
+            root.path().join("outer"),
+            root.path().join("own"),
+            root.path().join("foreign"),
+        );
+        init_repo(&outer, "outer");
+        init_repo(&own, "own");
+        init_repo(&foreign, "foreign");
+        let nested = outer.join("fixtures").join("proj");
+        std::fs::create_dir_all(&nested).expect("create nested project");
+        let own_sha = String::from_utf8(git(&own, &["rev-parse", "HEAD"]).stdout)
+            .expect("utf8 sha")
+            .trim()
+            .to_string();
+
+        let missing = root.path().join("missing");
+        let hostile = [
+            ("GIT_DIR", outer.join(".git")),
+            ("GIT_WORK_TREE", foreign),
+            ("GIT_OBJECT_DIRECTORY", missing.clone()),
+            ("GIT_INDEX_FILE", missing.join("index")),
+            ("GIT_COMMON_DIR", missing),
+        ];
+        let covered: Vec<&str> = hostile.iter().map(|(var, _)| *var).collect();
+        assert_eq!(
+            covered,
+            [
+                "GIT_DIR",
+                "GIT_WORK_TREE",
+                "GIT_OBJECT_DIRECTORY",
+                "GIT_INDEX_FILE",
+                "GIT_COMMON_DIR"
+            ]
+        );
+        let probe = || {
+            (
+                super::git_head_commit(&nested),
+                super::git_head_commit(&own),
+            )
+        };
+        for (var, value) in hostile {
+            let (nested_sha, own_now) = with_git_env(var, &value, probe);
+            assert_eq!(nested_sha, None, "{var} leaked another repo's HEAD");
+            assert_eq!(own_now.as_deref(), Some(own_sha.as_str()), "{var}");
+        }
+    }
+
+    /// `rev-parse` never reads the index, so a foreign `GIT_INDEX_FILE` is only
+    /// observable through a command that does: `ls-files` lists the foreign index.
+    #[test]
+    fn git_stdout_ignores_foreign_index() {
+        let root = tempfile::TempDir::new().expect("tempdir");
+        let (own, foreign) = (root.path().join("own"), root.path().join("foreign"));
+        init_repo(&own, "own");
+        init_repo(&foreign, "foreign");
+        std::fs::write(foreign.join("tracked.txt"), "x").expect("write file");
+        git(&foreign, &["add", "tracked.txt"]);
+        let foreign_index = foreign.join(".git").join("index");
+        let listed = with_git_env("GIT_INDEX_FILE", &foreign_index, || {
+            super::git_stdout(&own, &["ls-files"])
+        });
+        assert_eq!(listed, None, "GIT_INDEX_FILE leaked a foreign index");
+    }
+
+    /// A project folder whose name ends in a space is still a git root.
+    #[test]
+    fn git_head_commit_keeps_path_whitespace() {
+        let root = tempfile::TempDir::new().expect("tempdir");
+        let spaced = root.path().join("proj ");
+        init_repo(&spaced, "spaced");
+        let head = String::from_utf8(git(&spaced, &["rev-parse", "HEAD"]).stdout)
+            .expect("utf8")
+            .trim()
+            .to_string();
+        assert_eq!(super::git_head_commit(&spaced), Some(head));
+    }
+
+    /// A project folder whose name ends in a carriage return or a newline is
+    /// still a git root: only the one terminator git adds may be stripped.
+    #[cfg(unix)]
+    #[test]
+    fn git_head_commit_keeps_trailing_cr_and_lf_in_path() {
+        for name in ["proj\r", "proj\n"] {
+            let root = tempfile::TempDir::new().expect("tempdir");
+            let odd = root.path().join(name);
+            init_repo(&odd, "odd");
+            let head = String::from_utf8(git(&odd, &["rev-parse", "HEAD"]).stdout)
+                .expect("utf8")
+                .trim()
+                .to_string();
+            assert_eq!(super::git_head_commit(&odd), Some(head), "dir {name:?}");
+        }
+    }
+
+    #[test]
+    fn git_head_commit_ignores_enclosing_repo() {
+        let outer = tempfile::TempDir::new().expect("tempdir");
+        init_repo(outer.path(), "outer");
+        assert!(super::git_head_commit(outer.path()).is_some());
+        let nested = outer.path().join("fixtures").join("proj");
+        std::fs::create_dir_all(&nested).expect("create nested project");
+        assert_eq!(
+            super::git_head_commit(&nested),
+            None,
+            "a non-git project inside a git checkout must report no commit"
+        );
+    }
 }
 
 /// Serialized payload for the index (v1.4.0 with cached indices)

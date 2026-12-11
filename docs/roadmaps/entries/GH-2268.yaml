@@ -2,11 +2,11 @@
   github_issue: 2268
   item_type: task
   title: 'test: built_at_commit_tests scrub the git hook env (GIT_INDEX_FILE) with the product list (#2217 part 3)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
-  updated: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T20:23:20.138494769+00:00
   spec: null
   acceptance_criteria: []
   phases: []
