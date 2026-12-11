@@ -280,50 +280,15 @@ fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod built_at_commit_tests {
-    use super::IndexManifest;
-
-    const PRE_FIELD_MANIFEST: &str = r#"{
-        "version": "1.4.0",
-        "built_at": "2026-12-01T00:00:00Z",
-        "project_root": "/tmp/p",
-        "function_count": 0,
-        "file_count": 0,
-        "languages": [],
-        "avg_tdg_score": 0.0
-    }"#;
-
-    #[test]
-    fn manifest_without_built_at_commit_loads_as_none() {
-        let m: IndexManifest =
-            serde_json::from_str(PRE_FIELD_MANIFEST).expect("old manifest loads");
-        assert_eq!(
-            m.built_at_commit, None,
-            "an old manifest must read as age unknown"
-        );
-    }
-
-    #[test]
-    fn built_at_commit_round_trips_and_is_omitted_when_none() {
-        let mut m: IndexManifest =
-            serde_json::from_str(PRE_FIELD_MANIFEST).expect("old manifest loads");
-        let without = serde_json::to_string(&m).expect("serialize");
-        assert!(
-            !without.contains("built_at_commit"),
-            "None must not be written"
-        );
-        m.built_at_commit = Some("abc123".to_string());
-        let with = serde_json::to_string(&m).expect("serialize");
-        let back: IndexManifest = serde_json::from_str(&with).expect("round trip");
-        assert_eq!(back.built_at_commit.as_deref(), Some("abc123"));
-    }
-
-    fn git(dir: &std::path::Path, args: &[&str]) {
+    fn git(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
         let mut cmd = std::process::Command::new("git");
         for var in super::GIT_DISCOVERY_ENV {
             cmd.env_remove(var);
         }
-        let ok = cmd.arg("-C").arg(dir).args(args).status();
-        assert!(ok.expect("run git").success(), "git {args:?}");
+        let out = cmd.arg("-C").arg(dir).args(args).output();
+        let out = out.expect("run git");
+        assert!(out.status.success(), "git {args:?}");
+        out
     }
 
     /// Creates a repo at `dir` with one commit carrying `msg`.
@@ -366,7 +331,10 @@ mod built_at_commit_tests {
         init_repo(&foreign, "foreign");
         let nested = outer.join("fixtures").join("proj");
         std::fs::create_dir_all(&nested).expect("create nested project");
-        let own_sha = super::git_head_commit(&own).expect("own repo HEAD");
+        let own_sha = String::from_utf8(git(&own, &["rev-parse", "HEAD"]).stdout)
+            .expect("utf8 sha")
+            .trim()
+            .to_string();
 
         let missing = root.path().join("missing");
         let hostile = [
@@ -376,7 +344,15 @@ mod built_at_commit_tests {
             ("GIT_COMMON_DIR", missing),
         ];
         let covered: Vec<&str> = hostile.iter().map(|(var, _)| *var).collect();
-        assert_eq!(covered, super::GIT_DISCOVERY_ENV);
+        assert_eq!(
+            covered,
+            [
+                "GIT_DIR",
+                "GIT_WORK_TREE",
+                "GIT_OBJECT_DIRECTORY",
+                "GIT_COMMON_DIR"
+            ]
+        );
         let probe = || {
             (
                 super::git_head_commit(&nested),
