@@ -1,0 +1,17 @@
+- id: GH-2139
+  github_issue: 2139
+  item_type: task
+  title: 'Nightly Bench: re-enable the schedule once its bench gate is green (NIGHTLY-001)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T00:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.48.0
