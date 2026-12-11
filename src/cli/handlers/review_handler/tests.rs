@@ -134,6 +134,18 @@ fn review_exempt_paths_table() {
         ("tests/Jenkinsfile", false),
         ("tests/Dockerfile", false),
         ("scripts/tests/run.sh", false),
+        (".github/x/tests/y.rs", false),
+        ("ci/tests/a.rs", false),
+        ("src/.github/tests/a.rs", false),
+        ("src/ci/tests/y.rs", false),
+        ("tests/ci/sub/data.rs", false),
+        ("tests/workflows/sub/data.rs", false),
+        ("tests/x/.github/y.rs", false),
+        ("tests/rules.mk", false),
+        ("tests/Dockerfile.ci", false),
+        ("tests/Dockerfile.prod", false),
+        ("tests/appveyor.yaml", false),
+        ("tests/.gitlab-ci.yaml", false),
     ];
     for (path, exempt) in cases {
         assert_eq!(is_exempt_path(path), exempt, "{path}");
