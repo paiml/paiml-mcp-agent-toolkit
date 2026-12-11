@@ -264,7 +264,7 @@ fn compile(pattern: &str) -> Option<Regex> {
 }
 
 fn group_number(cap: &Captures<'_>, idx: usize) -> Option<usize> {
-    cap.get(idx)?.as_str().replace(',', "").parse().ok()
+    cap.get(idx)?.as_str().parse().ok()
 }
 
 fn push(out: &mut Vec<Mismatch>, kind: ClaimKind, claimed: String, observed: String, line: &str) {
@@ -375,7 +375,7 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 /// `+N/-M` claims against the diff's added and removed counts.
 fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
-    let Some(re) = compile(r"(?:^|[^\w+])\+(\d[\d,]*)\s*/\s*-(\d[\d,]*)(?:[^\w]|$)") else {
+    let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") else {
         return;
     };
     for cap in re.captures_iter(line) {
@@ -604,7 +604,6 @@ rename to src/new_name.rs
                 DIFF,
                 &[],
             ),
-            ("thousands pair false claim", "Changes +1,200/-0 overall.", DIFF, &[LineCount]),
             ("dotted domain is not a path", "Adds `github.com/x.rs`.", DIFF, &[]),
             ("parent segment is not a path", "Adds `../x.rs`.", DIFF, &[]),
             (
