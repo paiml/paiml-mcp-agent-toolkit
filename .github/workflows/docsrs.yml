@@ -59,7 +59,7 @@ jobs:
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: docs build (docs.rs environment)
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gate-light]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -157,7 +157,7 @@ jobs:
   published:
     name: published version builds on docs.rs
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gate-light]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

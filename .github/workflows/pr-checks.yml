@@ -15,7 +15,7 @@ jobs:
   pr-body-closing-keywords:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR body closes only what its Closes lines name
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, gate-light]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +34,7 @@ jobs:
   pr-title:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR Title Check
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, gate-light]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -74,7 +74,7 @@ jobs:
   pr-size:
     if: ${{ github.event.pull_request.draft != true }}
     name: PR Size Check
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, gate-light]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -140,7 +140,7 @@ jobs:
   conflicts-check:
     if: ${{ github.event.pull_request.draft != true }}
     name: Merge Conflicts Check
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, gate-light]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

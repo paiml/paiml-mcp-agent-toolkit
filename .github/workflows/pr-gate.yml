@@ -1,9 +1,14 @@
 # PR Authorization Gate — block PRs from unauthorized contributors
 # Calls reusable workflow from paiml/.github
+#
+# Trigger is pull_request, same-repo only (job guard below), matching the
+# passing callers bashrs and forjar. pull_request_target is banned fleet-wide
+# (paiml/.github security P0, #107). Verification: the first run of this
+# workflow on this PR's own head.
 name: PR Gate
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 concurrency:
@@ -12,4 +17,7 @@ concurrency:
 
 jobs:
   authorize:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      pull-requests: write
     uses: paiml/.github/.github/workflows/pr-gate.yml@fbee3788a0ed92d09974ac21ea9bc97d373af6f0 # main
