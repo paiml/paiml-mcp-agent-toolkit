@@ -2,11 +2,11 @@
   github_issue: 2269
   item_type: task
   title: 'fix: CB-2115 master red, complete GH-2196 GH-2264 entries and add GH-2262 GH-2265 GH-2266'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-11T07:51:23+00:00
-  updated: 2026-12-11T07:51:23+00:00
+  updated: 2026-12-11T12:00:00+00:00
   spec: null
   acceptance_criteria: []
   phases: []
