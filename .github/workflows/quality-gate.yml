@@ -56,7 +56,9 @@ jobs:
           cache-on-failure: true
 
       - name: Install pmat
-        run: cargo install --path . --locked --force
+        run: |
+          cargo install --path . --locked --root "$RUNNER_TEMP/pmat-root"
+          echo "$RUNNER_TEMP/pmat-root/bin" >> "$GITHUB_PATH"
 
       # CB-1701 (supply chain). `pmat score` is a REQUIRED status check, so a
       # blocking cargo-deny here is the only thing making a supply-chain failure
@@ -107,7 +109,9 @@ jobs:
       # The thrift finding named above is currently ACCEPTED, not fixed:
       # acknowledged by noahgift, expiring 2026-10-24, pending #1075.
       - name: Install cargo-deny
-        run: cargo install cargo-deny --locked --force
+        run: |
+          cargo install cargo-deny --locked --root "$RUNNER_TEMP/cargo-deny-root"
+          echo "$RUNNER_TEMP/cargo-deny-root/bin" >> "$GITHUB_PATH"
 
       - name: Supply chain gate — cargo deny (blocking, all families)
         run: cargo deny check
@@ -221,7 +225,9 @@ jobs:
         run: ln -sf "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
 
       - name: Install pmat
-        run: cargo install --path . --locked --force
+        run: |
+          cargo install --path . --locked --root "$RUNNER_TEMP/pmat-root"
+          echo "$RUNNER_TEMP/pmat-root/bin" >> "$GITHUB_PATH"
 
       # ── L1: the AllImplemented binding gate rides on `cargo install` above
       # (build.rs panics on any disallowed binding status). This step makes the
@@ -247,7 +253,9 @@ jobs:
       # request without a commit here. 0.63.0 is the version the gate was
       # verified against; bump it deliberately and re-run the gate locally.
       - name: Install pv (provable-contracts CLI)
-        run: cargo install aprender-contracts-cli --version 0.63.0 --locked --force
+        run: |
+          cargo install aprender-contracts-cli --version 0.63.0 --locked --root "$RUNNER_TEMP/pv-root"
+          echo "$RUNNER_TEMP/pv-root/bin" >> "$GITHUB_PATH"
       - name: L2/L3 — every contract validates and its obligations are visible to pv
         run: python3 scripts/pv-obligation-gate.py
 
