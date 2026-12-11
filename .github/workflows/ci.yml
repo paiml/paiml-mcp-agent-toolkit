@@ -540,7 +540,7 @@ jobs:
   dp1-dp5-release-lint:
     if: ${{ github.event.pull_request.draft != true }}
     name: DP-1/DP-5 release policy lint
-    runs-on: [self-hosted, clean-room]
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","clean-room"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
