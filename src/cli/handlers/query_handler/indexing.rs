@@ -256,7 +256,7 @@ pub(super) fn cached_sources_changed(
     if local_changed {
         return true;
     }
-    let roots: std::collections::HashMap<&str, &std::path::Path> = siblings
+    let roots: std::collections::BTreeMap<&str, &std::path::Path> = siblings
         .iter()
         .filter_map(|(idx_path, name)| {
             let root = idx_path.parent()?.parent()?;
