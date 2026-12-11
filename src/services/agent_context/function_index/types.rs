@@ -257,13 +257,25 @@ fn is_git_toplevel(project_root: &std::path::Path) -> bool {
         .is_some_and(|top| top == root)
 }
 
+/// Variables that point git at a repository other than the one `-C` names.
+/// Cleared so the lookup depends only on `project_root`, never the caller's env.
+const GIT_DISCOVERY_ENV: &[&str] = &[
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES",
+];
+
 fn git_stdout(dir: &std::path::Path, args: &[&str]) -> Option<String> {
-    let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .ok()?;
+    let mut cmd = std::process::Command::new("git");
+    for var in GIT_DISCOVERY_ENV {
+        cmd.env_remove(var);
+    }
+    let output = cmd.arg("-C").arg(dir).args(args).output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -323,6 +335,56 @@ mod built_at_commit_tests {
     /// A project nested in a git checkout that is not itself a checkout must
     /// not inherit the enclosing repo's HEAD: that would report a stale index
     /// as fresh.
+    /// Serialises the tests that set process-wide git discovery variables.
+    static GIT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// A git-discovery variable must not steer the lookup: `GIT_DIR` pointing
+    /// at another repo would otherwise make a nested project report that
+    /// repo's HEAD, or make a real checkout report a foreign HEAD.
+    #[test]
+    fn git_head_commit_ignores_git_dir_env() {
+        let outer = tempfile::TempDir::new().expect("tempdir");
+        init_repo_with_commit(outer.path());
+        let nested = outer.path().join("fixtures").join("proj");
+        std::fs::create_dir_all(&nested).expect("create nested project");
+        let own = tempfile::TempDir::new().expect("tempdir");
+        init_repo_with_commit(own.path());
+        let own_sha = super::git_head_commit(own.path()).expect("own repo HEAD");
+
+        let _guard = GIT_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("GIT_DIR", outer.path().join(".git"));
+        let nested_sha = super::git_head_commit(&nested);
+        let own_with_foreign_env = super::git_head_commit(own.path());
+        std::env::remove_var("GIT_DIR");
+
+        assert_eq!(nested_sha, None, "GIT_DIR must not leak the outer HEAD");
+        assert_eq!(
+            own_with_foreign_env.as_deref(),
+            Some(own_sha.as_str()),
+            "GIT_DIR must not replace the project's own HEAD"
+        );
+    }
+
+    fn init_repo_with_commit(dir: &std::path::Path) {
+        git(dir, &["init", "-q"]);
+        git(
+            dir,
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "init",
+            ],
+        );
+    }
+
     #[test]
     fn git_head_commit_ignores_enclosing_repo() {
         let outer = tempfile::TempDir::new().expect("tempdir");
