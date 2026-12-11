@@ -14,4 +14,3 @@
   estimated_effort: null
   labels: []
   notes: Open GitHub issue with no roadmap entry; added so CB-2115 bijection holds (github-to-yaml).
-  release: 3.48.0

@@ -14,4 +14,3 @@
   estimated_effort: null
   labels: []
   notes: Master-red fix. Flip GH-2257 to completed to match the closed issue; close #2260 and flip this entry to completed in a follow-up.
-  release: 3.48.0
