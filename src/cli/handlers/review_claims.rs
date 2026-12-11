@@ -369,9 +369,11 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     );
 }
 
-/// True when one of the two words before the count is "commit" ("+3/-0 in commit abc").
+/// True when one of the two words before the count, in the same clause, is "commit".
 fn commit_scoped(line: &str, cap: &Captures<'_>) -> bool {
-    line[..cap.get(0).map_or(0, |g| g.start())]
+    let before = &line[..cap.get(0).map_or(0, |g| g.start())];
+    let clause = before.rsplit([',', ';', '.']).next().unwrap_or("");
+    clause
         .split_whitespace()
         .rev()
         .take(2)
@@ -381,7 +383,7 @@ fn commit_scoped(line: &str, cap: &Captures<'_>) -> bool {
 /// `+N/-M` claims against the diff's added and removed counts.
 fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
-    let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") else {
+    let Some(re) = compile(r"(?:^|[^\w+])\+(\d[\d,]*)\s*/\s*-(\d[\d,]*)(?:[^\w]|$)") else {
         return;
     };
     for cap in re.captures_iter(line).filter(|c| !commit_scoped(line, c)) {
@@ -613,6 +615,12 @@ rename to src/new_name.rs
                 DIFF,
                 &[],
             ),
+            ("thousands pair false claim", "Changes +1,200/-0 overall.", DIFF, &[LineCount]),
+            ("commit word in an earlier clause does not scope", "Refactors the commit handler, +50/-3 total.", DIFF, &[LineCount]),
+            ("commit word in parens does not disable counts", "Adds 99 insertions (see commit notes).", DIFF, &[LineCount]),
+            ("inline triple backtick is not a fence", "```foo``` bar\nAdds `src/cli/handlers/ghost.rs` for the parser.", DIFF, &[FilePath]),
+            ("dotted domain is not a path", "Adds `github.com/x.rs`.", DIFF, &[]),
+            ("parent segment is not a path", "Adds `../x.rs`.", DIFF, &[]),
             (
                 "file count false claim",
                 "Touches 3 files changed in total.",
@@ -745,18 +753,6 @@ rename to src/new_name.rs
             let text = format!("{verb} `src/cli/handlers/ghost.rs` parser bug.");
             assert_eq!(claim_vs_diff(&text, DIFF).len(), 1, "{verb}");
         }
-    }
-
-    #[test]
-    fn commit_word_does_not_disable_counts() {
-        let text = "Adds 99 insertions (see commit notes).";
-        assert_eq!(claim_vs_diff(text, DIFF).len(), 1);
-    }
-
-    #[test]
-    fn inline_triple_backtick_is_not_a_fence() {
-        let text = "```foo``` bar\nAdds `src/cli/handlers/ghost.rs` for the parser.";
-        assert_eq!(claim_vs_diff(text, DIFF).len(), 1);
     }
 
     #[test]
