@@ -378,8 +378,37 @@ fn parse_range(spec: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// Paths exempt from the size cap: test files and test directories, lockfiles,
-/// and data tables. Pure over the path text.
+/// CI system files and gate scripts. These are never exempt, whatever
+/// directory they sit in.
+fn is_gate_path(dirs: &[&str], file: &str, ext: &str) -> bool {
+    const CI_DIRS: [&str; 6] = [
+        ".github",
+        ".buildkite",
+        ".circleci",
+        "ci",
+        ".ci",
+        "workflows",
+    ];
+    const CI_FILES: [&str; 9] = [
+        ".gitlab-ci.yml",
+        "azure-pipelines.yml",
+        ".travis.yml",
+        ".drone.yml",
+        "bitbucket-pipelines.yml",
+        "appveyor.yml",
+        "cloudbuild.yaml",
+        "jenkinsfile",
+        "dockerfile",
+    ];
+    dirs.iter()
+        .any(|d| CI_DIRS.iter().any(|c| d.eq_ignore_ascii_case(c)))
+        || CI_FILES.iter().any(|f| file.eq_ignore_ascii_case(f))
+        || matches!(ext.to_ascii_lowercase().as_str(), "toml" | "sh" | "bash")
+        || file.to_ascii_lowercase().contains("makefile")
+}
+
+/// Paths exempt from the size cap: test files and test directories, and
+/// lockfiles. Gate paths are never exempt. Pure over the path text.
 #[must_use]
 pub fn is_exempt_path(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
@@ -387,6 +416,9 @@ pub fn is_exempt_path(path: &str) -> bool {
         return false;
     };
     let ext = file.rsplit_once('.').map_or("", |(_, e)| e);
+    if is_gate_path(dirs, file, ext) {
+        return false;
+    }
     let in_test_dir = dirs
         .iter()
         .any(|d| matches!(*d, "tests" | "benches" | "fixtures"));
@@ -396,8 +428,7 @@ pub fn is_exempt_path(path: &str) -> bool {
         || (file.starts_with("test_") && file.ends_with(".rs"));
     let lockfile = file.ends_with(".lock")
         || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum");
-    let data_table = matches!(ext, "tsv" | "csv" | "json" | "yaml" | "yml" | "md");
-    in_test_dir || test_file || lockfile || data_table
+    in_test_dir || test_file || lockfile
 }
 
 /// Count the added lines outside exempt paths. Returns the count and, when it
