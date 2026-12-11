@@ -329,10 +329,17 @@ impl CommandDispatcher {
                 pr,
                 format,
                 budget_sec,
+                claims_file,
             } => {
                 // #2176: exit 0 pass, 1 blocked, 2 not measured; never a pass on 2
-                let code =
-                    handlers::review_handler::run_review(&base, &head, pr, &format, budget_sec);
+                let code = handlers::review_handler::run_review(
+                    &base,
+                    &head,
+                    pr,
+                    &format,
+                    budget_sec,
+                    claims_file.as_deref(),
+                );
                 if code == 0 {
                     Ok(())
                 } else {

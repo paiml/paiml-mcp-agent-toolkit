@@ -1784,6 +1784,9 @@ pub enum Commands {
         /// Wall-clock budget in seconds; a run over it is not measured
         #[arg(long, default_value_t = 300)]
         budget_sec: u64,
+        /// Text file with the PR title, body and commit messages; checked against the diff
+        #[arg(long)]
+        claims_file: Option<PathBuf>,
     },
 
     /// Analyze and suggest semantic file splits using Louvain community detection

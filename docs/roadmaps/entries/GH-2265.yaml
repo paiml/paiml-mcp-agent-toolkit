@@ -1,0 +1,17 @@
+- id: GH-2265
+  github_issue: 2265
+  item_type: bug
+  title: 'work add: R1 ticket cap reads a built-in 100, not the repo flow-owner.toml ticket_cap (999)'
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-11T00:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: 3.48.0

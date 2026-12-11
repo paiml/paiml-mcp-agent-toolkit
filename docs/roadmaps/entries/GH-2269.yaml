@@ -1,0 +1,16 @@
+- id: GH-2269
+  github_issue: 2269
+  item_type: task
+  title: 'fix: CB-2115 master red, complete GH-2196 GH-2264 entries and add GH-2262 GH-2265 GH-2266'
+  status: completed
+  priority: high
+  assigned_to: null
+  created: 2026-12-11T07:51:23+00:00
+  updated: 2026-12-11T12:00:00+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Sub-issue of #2212. Closed by this PR. Planned here because CB-2113 rejects completed on a new entry; a follow-up flips it to completed after merge.

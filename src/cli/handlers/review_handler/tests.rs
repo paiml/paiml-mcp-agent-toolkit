@@ -215,7 +215,7 @@ fn review_receipt_head_is_resolved_commit() {
 
     let head_sha = git_in(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
     let base_sha = git_in(&dir, &["rev-parse", "HEAD~1^{commit}"]).unwrap_or_default();
-    let report = review_in(&dir, "HEAD~1", "HEAD", None, 600);
+    let report = review_in(&dir, "HEAD~1", "HEAD", None, 600, None);
     let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(report.verdict, Verdict::Pass, "{report:?}");
@@ -256,6 +256,36 @@ fn review_quoted_non_ascii_new_path_is_unquoted() {
     assert_eq!(added.len(), 300);
     assert!(added.iter().all(|l| l.file == "tests/na\u{ef}ve.rs"));
     assert_eq!(evaluate(Ok(diff), None).added_source_lines, 0);
+}
+
+#[test]
+fn review_false_claim_blocks() {
+    let diff = added_diff("src/lib.rs", 3);
+    let report = evaluate_with_claims(Ok(diff), Some("adds test `foo`"), None);
+    assert_eq!(report.verdict.exit_code(), 1);
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.class == "claim-test-name" && f.blocking));
+}
+
+#[test]
+fn review_unreadable_claims_file_exits_2() {
+    let missing = std::path::Path::new("/nonexistent/pmat-review-claims.txt");
+    assert_eq!(
+        run_review("HEAD", "HEAD", None, "md", 300, Some(missing)),
+        2
+    );
+}
+
+#[test]
+fn review_without_claims_file_reports_claim_check_skipped() {
+    let report = evaluate_with_claims(Ok(added_diff("src/lib.rs", 3)), None, None);
+    assert_eq!(report.verdict.exit_code(), 0);
+    assert!(report
+        .findings
+        .iter()
+        .any(|f| f.class == "claim-check-skipped" && !f.blocking));
 }
 
 #[test]
