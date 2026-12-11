@@ -114,7 +114,7 @@ jobs:
           echo "$RUNNER_TEMP/cargo-deny-root/bin" >> "$GITHUB_PATH"
 
       - name: Supply chain gate — cargo deny (blocking, all families)
-        run: cargo deny check
+        run: cargo-deny check
 
       - name: Run unified quality gate
         run: pmat score --gate 60 --format json -o score.json
