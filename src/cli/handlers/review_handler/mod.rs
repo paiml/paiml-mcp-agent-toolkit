@@ -9,8 +9,10 @@
 mod tests;
 
 use super::review_claims::{claim_vs_diff, ClaimKind};
+use std::io::Read;
 use std::path::Path;
-use std::time::Instant;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Added non-test source lines a diff may carry before the size cap blocks it.
 pub const SIZE_CAP_ADDED_LINES: usize = 200;
@@ -533,31 +535,83 @@ pub fn render_json(report: &Report) -> String {
     .to_string()
 }
 
-/// Run one git command in `dir` and return its stdout, or why it failed.
-fn git_stdout(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map_err(|e| format!("cannot run git: {e}"))?;
-    if !output.status.success() {
+/// How often `run_until` checks whether a child has exited.
+const POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+/// Run one git command in `dir` and return its stdout, or why it failed. The
+/// call is killed if it is still running at `deadline`.
+fn git_stdout(dir: &Path, args: &[&str], deadline: Instant) -> Result<String, String> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(dir).args(args);
+    let label = format!("git {}", args.first().copied().unwrap_or_default());
+    run_until(&mut command, &label, deadline)
+}
+
+/// Run `command` to completion and return its stdout. A child still running at
+/// `deadline` is killed and reported as over budget, so a hung git cannot hold
+/// the review past its `--budget-sec`. Stdin is closed so no prompt can block.
+fn run_until(command: &mut Command, label: &str, deadline: Instant) -> Result<String, String> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("cannot run {label}: {e}"))?;
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let status = wait_until(&mut child, label, deadline)?;
+    let out = stdout.join().unwrap_or_default();
+    if !status.success() {
+        let err = stderr.join().unwrap_or_default();
         return Err(format!(
-            "git {} failed: {}",
-            args.first().copied().unwrap_or_default(),
-            String::from_utf8_lossy(&output.stderr).trim()
+            "{label} failed: {}",
+            String::from_utf8_lossy(&err).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// Wait for `child` to exit; kill it and report it over budget at `deadline`.
+fn wait_until(
+    child: &mut std::process::Child,
+    label: &str,
+    deadline: Instant,
+) -> Result<std::process::ExitStatus, String> {
+    loop {
+        let status = child
+            .try_wait()
+            .map_err(|e| format!("cannot wait for {label}: {e}"))?;
+        if let Some(status) = status {
+            return Ok(status);
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{label} did not finish within the budget"));
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+/// Read a child's pipe on its own thread, so a full pipe cannot stall the child.
+fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    })
 }
 
 /// Resolve a SHA to a full commit id. Anything that is not a commit is an error.
-fn resolve_commit(dir: &Path, sha: &str) -> Result<String, String> {
+fn resolve_commit(dir: &Path, sha: &str, deadline: Instant) -> Result<String, String> {
     if sha.is_empty() || sha.starts_with('-') {
         return Err(format!("not a commit: {sha:?}"));
     }
     let spec = format!("{sha}^{{commit}}");
-    git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec])
+    git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec], deadline)
         .map(|out| out.trim().to_string())
         .map_err(|_| format!("unknown commit: {sha}"))
 }
@@ -575,13 +629,26 @@ pub fn review_in(
     claims: Option<&str>,
 ) -> Report {
     let started = Instant::now();
+    // Clamped so a huge budget cannot overflow the Instant arithmetic (136 years).
+    let deadline = started + Duration::from_secs(budget_sec.min(u64::from(u32::MAX)));
     let mut receipt = Receipt::default();
-    let diff = match (resolve_commit(dir, base), resolve_commit(dir, head)) {
+    let diff = match (
+        resolve_commit(dir, base, deadline),
+        resolve_commit(dir, head, deadline),
+    ) {
         (Ok(b), Ok(h)) => {
-            receipt.merge_base = git_stdout(dir, &["merge-base", &b, &h])
-                .ok()
+            // The size cap counts what the branch adds: diff from the merge base,
+            // not from the base tip, which may have moved on since the fork.
+            let merge_base = git_stdout(dir, &["merge-base", &b, &h], deadline)
                 .map(|out| out.trim().to_string());
-            let diff = git_stdout(dir, &["diff", "--no-ext-diff", "--no-color", &b, &h]);
+            let diff = merge_base.clone().and_then(|mb| {
+                git_stdout(
+                    dir,
+                    &["diff", "--no-ext-diff", "--no-color", &mb, &h],
+                    deadline,
+                )
+            });
+            receipt.merge_base = merge_base.ok();
             receipt.base = Some(b);
             receipt.head = Some(h);
             diff
