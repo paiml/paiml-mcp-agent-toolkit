@@ -146,7 +146,14 @@ pub(super) fn load_query_index(
         {
             return Ok(shared);
         }
-        return load_or_build_index(project_path, &index_path, false, quiet, max_files);
+        return load_or_build_index(
+            project_path,
+            &index_path,
+            false,
+            quiet,
+            max_files,
+            no_rebuild_requested(),
+        );
     }
 
     let mut siblings = AgentContextIndex::discover_sibling_indexes(project_path);
@@ -564,6 +571,7 @@ fn load_or_build_index(
     rebuild_index: bool,
     quiet: bool,
     max_files: usize,
+    no_rebuild: bool,
 ) -> anyhow::Result<AgentContextIndex> {
     // Check for either SQLite (.db) or blob (.idx/) index
     let db_path = index_path.with_extension("db");
@@ -572,7 +580,7 @@ fn load_or_build_index(
     let manifest_exists = index_path.join("manifest.json").exists();
     let blob_exists = index_path.join("functions.lz4").exists();
     if !db_path.exists() && manifest_exists && !blob_exists {
-        refuse_rebuild_if_disabled(no_rebuild_requested(), "partial index", index_path)?;
+        refuse_rebuild_if_disabled(no_rebuild, "partial index", index_path)?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
         return build_and_save_index_locked(project_path, index_path, max_files);
     }
@@ -598,7 +606,7 @@ fn load_or_build_index(
             project_path,
             index_path,
             max_files,
-            no_rebuild_requested(),
+            no_rebuild,
             &e.to_string(),
         ),
     }
@@ -630,7 +638,14 @@ fn load_and_merge_index(
     quiet: bool,
     max_files: usize,
 ) -> anyhow::Result<AgentContextIndex> {
-    let mut index = load_or_build_index(project_path, index_path, rebuild_index, quiet, max_files)?;
+    let mut index = load_or_build_index(
+        project_path,
+        index_path,
+        rebuild_index,
+        quiet,
+        max_files,
+        no_rebuild_requested(),
+    )?;
     if !siblings.is_empty() {
         merge_and_cache_workspace(&mut index, siblings, workspace_idx, quiet);
     }
@@ -889,6 +904,40 @@ mod tests {
         assert!(
             !index_path.join("manifest.json").exists(),
             "refused path must not write an index"
+        );
+    }
+
+    /// #2228: with the no-rebuild guard on and a corrupt `.pmat/context.db`,
+    /// the load must fail naming the unreadable index and must not start a
+    /// build: the database bytes stay as they were and no index is written.
+    #[test]
+    fn test_corrupt_context_db_with_no_rebuild_refuses_without_building() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let project = tmp.path().to_path_buf();
+        write_file(&project, "src/a.rs", "fn alpha() { let a = 1; }\n");
+        let pmat_dir = project.join(".pmat");
+        std::fs::create_dir_all(&pmat_dir).expect("test step");
+        let corrupt = b"this is not a sqlite database".to_vec();
+        std::fs::write(pmat_dir.join("context.db"), &corrupt).expect("test step");
+        let index_path = pmat_dir.join("context.idx");
+
+        let err = load_or_build_index(&project, &index_path, false, true, 0, true)
+            .err()
+            .expect("load over a corrupt index must fail when no-rebuild is on");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("context.idx"),
+            "error must name the index: {msg}"
+        );
+        assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
+        assert_eq!(
+            std::fs::read(pmat_dir.join("context.db")).expect("test step"),
+            corrupt,
+            "the refused query must not rewrite the database"
+        );
+        assert!(
+            !index_path.join("manifest.json").exists() && !index_path.exists(),
+            "the refused query must not write an index"
         );
     }
 
