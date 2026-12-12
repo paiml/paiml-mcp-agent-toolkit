@@ -94,13 +94,13 @@ fn prose_lines(text: &str) -> Vec<&str> {
     text.lines()
         .filter(|line| match open {
             Some(fence) => {
-                if closes_fence(line.trim_start(), fence) {
+                if fence_text(line).is_some_and(|t| closes_fence(t, fence)) {
                     open = None;
                 }
                 false
             }
             None => {
-                open = fence_opener(line.trim_start());
+                open = fence_text(line).and_then(fence_opener);
                 open.is_none()
             }
         })
@@ -111,7 +111,18 @@ fn prose_lines(text: &str) -> Vec<&str> {
 fn fence_opener(trimmed: &str) -> Option<(char, usize)> {
     let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let run = trimmed.chars().take_while(|&c| c == marker).count();
-    (run >= 3).then_some((marker, run))
+    // CommonMark: a backtick fence's info string holds no backtick, so "```x``` text" is
+    // inline code on a prose line, not a fence.
+    let inline_code = marker == '`' && trimmed[run..].contains('`');
+    (run >= 3 && !inline_code).then_some((marker, run))
+}
+
+/// The text of `line` after at most three leading spaces. CommonMark lets a fence marker sit
+/// that far in; four spaces make indented code, and a tab or other whitespace (a no-break
+/// space, say) before the marker keeps it from being one. Such lines hold no marker here.
+fn fence_text(line: &str) -> Option<&str> {
+    let rest = line.trim_start_matches(' ');
+    (line.len() - rest.len() < 4).then_some(rest)
 }
 
 /// True when `trimmed` closes the open fence: the same marker, at least as long, and nothing after it.
@@ -135,11 +146,16 @@ struct DiffFacts {
     lexer: Lexer,
     /// Unclosed `[` of an attribute that started on an earlier new-side line.
     attr_depth: usize,
+    /// False inside a file that is not Rust: its lines are prose or data, never test fns.
+    rust: bool,
 }
 
 impl DiffFacts {
     fn parse(diff: &str) -> Self {
-        let mut facts = Self::default();
+        let mut facts = Self {
+            rust: true,
+            ..Self::default()
+        };
         // Old and new lines the current hunk still owes. While either is nonzero,
         // a `---` or `+++` line is hunk body, not a file header.
         let mut left: (usize, usize) = (0, 0);
@@ -150,7 +166,7 @@ impl DiffFacts {
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
                 left = (0, 0);
-                facts.reset_hunk();
+                facts.reset_file();
                 flush_old(&mut facts, &mut pending_old);
                 facts.add_git_header(rest);
             } else if line.starts_with("@@") {
@@ -159,6 +175,9 @@ impl DiffFacts {
             } else if left != (0, 0) {
                 facts.add_hunk_line(line, &mut left);
             } else {
+                if line.starts_with("--- ") {
+                    facts.reset_file();
+                }
                 read_file_header(&mut facts, &mut pending_old, line);
             }
         }
@@ -169,6 +188,7 @@ impl DiffFacts {
     /// Record the `b/` path of a `diff --git` header line.
     fn add_git_header(&mut self, rest: &str) {
         if let Some(path) = git_header_b_path(rest) {
+            self.enter_file(&path);
             self.files.insert(path);
         }
     }
@@ -181,14 +201,14 @@ impl DiffFacts {
             self.add_line(added);
             (0, 1)
         } else if line.starts_with('-') {
+            // A removed line is not on the new side, so it leaves the carry alone: git may
+            // put one between an added attribute and the added fn it owns.
             self.removed += 1;
-            self.reset_carry();
             (1, 0)
         } else if line.starts_with('\\') {
             (0, 0)
         } else {
-            self.scan(line.get(1..).unwrap_or(""));
-            self.reset_carry();
+            self.add_context_line(line.get(1..).unwrap_or(""));
             (1, 1)
         };
         left.0 = left.0.saturating_sub(old);
@@ -212,18 +232,45 @@ impl DiffFacts {
         (code, between)
     }
 
+    /// A context line is on the new side: it lexes like an added line and a test attribute on
+    /// it owns the next added fn (git may slide an insertion past a shared `#[test]`), but
+    /// its own fn is not an added one.
+    fn add_context_line(&mut self, text: &str) {
+        if !self.rust {
+            return;
+        }
+        let (code, between) = self.scan(text);
+        if !between {
+            self.reset_carry();
+        } else if is_test_attr(&code) && test_fn_names(&code, false).is_empty() {
+            self.after_test_attr = true;
+        }
+    }
+
     /// Record one added line, and whether it directly follows an added test attribute.
     /// Only code counts: a `fn` inside a comment or a string never defines a test.
     fn add_line(&mut self, text: &str) {
-        let (code, between) = self.scan(text);
-        let inline_fn = is_test_attr(&code) && code.contains("fn ");
-        if (self.after_test_attr && !between) || inline_fn {
-            self.test_fn_lines.push(code.clone());
-        }
-        if !(self.after_test_attr && between) {
-            self.after_test_attr = is_test_attr(&code) && !inline_fn;
-        }
         self.added_lines.push(text.to_string());
+        if !self.rust {
+            return;
+        }
+        let depth_before = self.attr_depth;
+        let (code, between) = self.scan(text);
+        let carried = self.after_test_attr && !between;
+        // `#[test]` then `#[ignore] fn real() {}`: the item sits on a line whose attribute is
+        // complete. A line inside an attribute that is still open owns no item.
+        let attr_item = self.after_test_attr
+            && between
+            && !is_test_attr(&code)
+            && self.attr_depth == 0
+            && (depth_before > 0 || code.trim_start().starts_with("#["));
+        let names = test_fn_names(&code, carried || attr_item);
+        if !names.is_empty() {
+            self.after_test_attr = false;
+        } else if !(self.after_test_attr && between) {
+            self.after_test_attr = is_test_attr(&code);
+        }
+        self.test_fn_lines.extend(names);
     }
 
     /// A context line, a removed line, a hunk or a file ends a test attribute's carry.
@@ -231,11 +278,24 @@ impl DiffFacts {
         self.after_test_attr = false;
     }
 
-    /// A hunk or a file starts: the lexer cannot know what the lines above it held.
+    /// A hunk starts. The lines between two hunks are not in the diff, so a comment or string
+    /// the last hunk left open is assumed to still be open: the lexer state carries over. A
+    /// comment that closed in the gap makes a real test unseen, which the author can fix.
     fn reset_hunk(&mut self) {
         self.reset_carry();
-        self.lexer = Lexer::default();
         self.attr_depth = 0;
+    }
+
+    /// A file starts: nothing of the previous file's lexing applies.
+    fn reset_file(&mut self) {
+        self.reset_hunk();
+        self.lexer = Lexer::default();
+        self.rust = true;
+    }
+
+    /// The file whose hunks follow: only `.rs` files hold test fns.
+    fn enter_file(&mut self, path: &str) {
+        self.rust = path.ends_with(".rs");
     }
 
     /// True when `token` names a changed file, by full path or by a trailing path suffix.
@@ -254,6 +314,7 @@ fn read_file_header(facts: &mut DiffFacts, pending_old: &mut Option<String>, lin
         *pending_old = Some(path);
     } else if let Some(path) = side_path(line, "+++ ", "b/") {
         *pending_old = None;
+        facts.enter_file(&path);
         facts.files.insert(path);
     } else if line.starts_with("+++ /dev/null") {
         flush_old(facts, pending_old);
@@ -575,9 +636,9 @@ fn prev_is_ident(c: &[char], i: usize) -> bool {
     i > 0 && (c[i - 1].is_alphanumeric() || c[i - 1] == '_')
 }
 
-/// True when the character before `i` is a lone `b` (the `br"..."` prefix).
+/// True when the character before `i` is a lone `b` or `c`: the `br"..."` and `cr"..."` prefixes.
 fn prev_is_byte_prefix(c: &[char], i: usize) -> bool {
-    i > 0 && c[i - 1] == 'b' && !(i > 1 && prev_is_ident(c, i - 1))
+    i > 0 && matches!(c[i - 1], 'b' | 'c') && !(i > 1 && prev_is_ident(c, i - 1))
 }
 
 /// The `[` depth after `code`, starting from `depth`.
@@ -589,14 +650,53 @@ fn bracket_depth(code: &str, depth: usize) -> usize {
     })
 }
 
+/// The fns a test attribute names on this code line, as `fn name`. Only the first `fn` after an
+/// attribute is its test: `fn real() {} fn ghost() {}` or a fn nested in the test is not one.
+/// `carried` is true when an attribute on an earlier line owns this line's first `fn`.
+fn test_fn_names(code: &str, carried: bool) -> Vec<String> {
+    let Some(fn_def) = compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)") else {
+        return Vec::new();
+    };
+    let attrs = code
+        .match_indices("#[")
+        .filter(|&(at, _)| starts_test_attr(&code[at..]))
+        .map(|(at, _)| at);
+    carried
+        .then_some(0)
+        .into_iter()
+        .chain(attrs)
+        .filter_map(|from| fn_def.captures(&code[from..]))
+        .map(|caps| format!("fn {}", &caps[1]))
+        .collect()
+}
+
+/// Attributes that make the next fn a test, as the text they start with. `#[rstest::fixture]`
+/// and `#[rstest_reuse::template]` are not here: they mark a fixture or a template.
+const TEST_ATTRS: [&str; 13] = [
+    "#[test]",
+    "#[tokio::test",
+    "#[async_std::test",
+    "#[actix_web::test",
+    "#[actix_rt::test",
+    "#[sqlx::test",
+    "#[test_log::test",
+    "#[wasm_bindgen_test",
+    "#[rstest]",
+    "#[rstest(",
+    "#[rstest::rstest",
+    "#[test_case",
+    "#[quickcheck",
+];
+
+/// True when `text` begins with a test attribute.
+fn starts_test_attr(text: &str) -> bool {
+    TEST_ATTRS.iter().any(|attr| text.starts_with(attr))
+}
+
 /// A test attribute line: `#[test]` (alone or with its fn on the same line), `#[tokio::test]`,
 /// `#[rstest]` or `#[test_case(..)]`, with or without arguments.
 fn is_test_attr(text: &str) -> bool {
-    let t = text.trim();
-    t.starts_with("#[test]")
-        || t.starts_with("#[tokio::test")
-        || t.starts_with("#[rstest")
-        || t.starts_with("#[test_case")
+    starts_test_attr(text.trim())
 }
 
 /// Sentence and clause breaks for counts. Commas stay inside a clause: they are
@@ -1184,6 +1284,48 @@ rename to src/new_name.rs
                 DIFF,
                 &[FilePath],
             ),
+            (
+                "no-break space before a fence is not an indent",
+                "\u{a0}```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "inline code with three backticks is prose, not a fence",
+                "```x``` Adds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "indented three backticks is indented code, not a fence",
+                "    ```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "tab indented fence is indented code, not a fence",
+                "\t```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "three space indent still opens a fence",
+                "   ```\nAdds `ghost.rs`.\n   ```",
+                DIFF,
+                &[],
+            ),
+            (
+                "tilde fence may carry a backtick in its info string",
+                "~~~ a`b\nAdds `ghost.rs`.\n~~~",
+                DIFF,
+                &[],
+            ),
+            (
+                "backtick fence with an info string still opens",
+                "```rust\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
         ];
         assert_kinds(cases);
     }
@@ -1285,9 +1427,10 @@ rename to src/new_name.rs
     }
 
     #[test]
-    fn test_attr_does_not_carry_over_a_removed_line() {
+    fn test_attr_carries_over_a_removed_line() {
+        // the removed line is not on the new side, where the attribute sits right above the fn
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,2 @@\n+#[test]\n-x\n+fn ghost() {\n";
-        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+        assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
     }
 
     #[test]
@@ -1369,6 +1512,130 @@ rename to src/new_name.rs
             "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1,{old} +1,{new} @@\n{}\n",
             lines.join("\n")
         )
+    }
+
+    #[test]
+    fn test_name_follows_the_new_side_of_the_diff() {
+        let ghost = "Adds test `ghost`.";
+        let flagged: [&[&str]; 5] = [
+            &[
+                "+#[test]",
+                "+#[cfg(any(",
+                "+x))] fn helper() {}",
+                "+fn ghost() {}",
+            ],
+            // The item sits on a non-test attribute line; `ghost` is a plain fn after it.
+            &["+#[test]", "+#[ignore] fn helper() {}", "+fn ghost() {}"],
+            &["+#[rstest::fixture]", "+pub fn ghost() -> u32 { 1 }"],
+            &["+#[rstest_reuse::template]", "+fn ghost() {}"],
+            &["+#[test]", "+fn real() {}", "+fn ghost() {}"],
+        ];
+        for lines in flagged {
+            assert_eq!(claim_vs_diff(ghost, &hunk(lines)).len(), 1, "{lines:?}");
+        }
+        let accepted: [(&str, &[&str]); 8] = [
+            ("`helper`", &["+#[test]", "+#[ignore] fn helper() {}"]),
+            ("`ghost`", &["+#[sqlx::test]", "+async fn ghost() {}"]),
+            ("`ghost`", &["+#[rstest]", "+fn ghost() {}"]),
+            (
+                "`ghost`",
+                &["+#[cfg(test)] mod t { #[test] fn ghost() {} }"],
+            ),
+            // git slid the insertion past the shared attribute, which is now context
+            (
+                "`ghost`",
+                &[
+                    " #[test]",
+                    "+fn ghost() {}",
+                    "+",
+                    "+#[test]",
+                    " fn old() {}",
+                ],
+            ),
+            ("`ghost`", &["+#[test]", "-fn old() {}", "+fn ghost() {}"]),
+            ("`ghost`", &[" #[test]", " #[ignore]", "+fn ghost() {}"]),
+            (
+                "`ghost`",
+                &["+#[test]", "+#[test_case(1)] fn ghost(x: u8) {}"],
+            ),
+        ];
+        for (name, lines) in accepted {
+            let claim = format!("Adds test {name}.");
+            assert!(claim_vs_diff(&claim, &hunk(lines)).is_empty(), "{lines:?}");
+        }
+        // a context fn is not an added one
+        let context_fn = hunk(&[" #[test]", " fn ghost() {}", "+let x = 1;"]);
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", &context_fn).len(), 1);
+    }
+
+    #[test]
+    fn test_name_ignores_fns_in_files_that_are_not_rust() {
+        let doc = "diff --git a/docs/t.md b/docs/t.md\n--- a/docs/t.md\n+++ b/docs/t.md\n@@ -1 +1,3 @@\n+#[test]\n+fn ghost() {}\n+x\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", doc).len(), 1);
+        let both = format!("{doc}diff --git a/src/t.rs b/src/t.rs\n--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,2 @@\n+#[test]\n+fn ghost() {{}}\n");
+        assert!(claim_vs_diff("Adds test `ghost`.", &both).is_empty());
+    }
+
+    #[test]
+    fn test_name_counts_only_the_first_fn_after_the_attribute() {
+        for lines in [
+            &["+#[test]", "+fn real() {} fn ghost() {}"][..],
+            &["+#[test]", "+fn real() { fn ghost() {} }"][..],
+            &["+#[test] fn real() {} fn ghost() {}"][..],
+            &[
+                "+#[test]",
+                "+#[ignore]",
+                "+async fn real() { fn ghost() {} }",
+            ][..],
+        ] {
+            assert_eq!(
+                claim_vs_diff("Adds test `ghost`.", &hunk(lines)).len(),
+                1,
+                "{lines:?}"
+            );
+        }
+        for lines in [
+            &["+#[test]", "+fn real() {} fn other() {}"][..],
+            &["+#[test] fn one() {} #[test] fn ghost() {}"][..],
+            &[
+                "+#[tokio::test(flavor = \"multi_thread\")]",
+                "+pub async fn ghost() {}",
+            ][..],
+        ] {
+            let claim = if lines[0].contains("one()") || lines[1].contains("ghost") {
+                "Adds test `ghost`."
+            } else {
+                "Adds test `real`."
+            };
+            assert!(claim_vs_diff(claim, &hunk(lines)).is_empty(), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn test_name_lexes_c_raw_strings() {
+        let diff = hunk(&[
+            "+let s = cr\"\\\";",
+            "+/*",
+            "+\"#[test]",
+            "+fn ghost() {}",
+            "+*/",
+        ]);
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", &diff).len(), 1);
+        let diff = hunk(&["+let s = cr#\"a\"b\"#;", "+#[test]", "+fn ghost() {}"]);
+        assert!(claim_vs_diff("Adds test `ghost`.", &diff).is_empty());
+    }
+
+    #[test]
+    fn test_name_lexer_state_carries_across_hunks_but_not_files() {
+        let open = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1,0 +1 @@\n+/*\n";
+        let second_hunk = "@@ -9,0 +10,2 @@\n+#[test]\n+fn ghost() {}\n";
+        let one_file = format!("{open}{second_hunk}");
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", &one_file).len(), 1);
+        let git_files =
+            format!("diff --git a/src/t.rs b/src/t.rs\n{open}diff --git a/src/u.rs b/src/u.rs\n--- a/src/u.rs\n+++ b/src/u.rs\n{second_hunk}");
+        assert!(claim_vs_diff("Adds test `ghost`.", &git_files).is_empty());
+        let plain_files = format!("{open}--- a/src/u.rs\n+++ b/src/u.rs\n{second_hunk}");
+        assert!(claim_vs_diff("Adds test `ghost`.", &plain_files).is_empty());
     }
 
     #[test]
