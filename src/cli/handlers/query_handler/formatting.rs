@@ -490,23 +490,40 @@ fn print_query_output(
         }
     }
 
-    if let Some((ref git_hits, ref all_commits)) = git_data {
-        if !git_hits.is_empty() {
-            let git_output = super::git_history::format_git_history_colorized(
-                git_hits,
-                project_path,
-                index,
-                all_commits,
-            );
-            println!("{}", git_output);
-        }
-    }
+    print_git_history(git_data, format, project_path, index);
 }
 
 /// Whether `--git-history` text may share stdout with the result body.
 /// `--format json` owns stdout (one parseable document), so there it goes to stderr.
-fn git_history_goes_to_stdout(_format: &QueryOutputFormat) -> bool {
-    true
+fn git_history_goes_to_stdout(format: &QueryOutputFormat) -> bool {
+    !matches!(format, QueryOutputFormat::Json)
+}
+
+/// Print the `--git-history` section after the result body. Under `--format json`
+/// it goes to stderr, so stdout parses as the one JSON document.
+fn print_git_history(
+    git_data: &Option<(Vec<GitSearchResult>, Vec<CommitInfo>)>,
+    format: &QueryOutputFormat,
+    project_path: &std::path::Path,
+    index: &AgentContextIndex,
+) {
+    let Some((git_hits, all_commits)) = git_data else {
+        return;
+    };
+    if git_hits.is_empty() {
+        return;
+    }
+    let git_output = super::git_history::format_git_history_colorized(
+        git_hits,
+        project_path,
+        index,
+        all_commits,
+    );
+    if git_history_goes_to_stdout(format) {
+        println!("{}", git_output);
+    } else {
+        eprintln!("{}", git_output);
+    }
 }
 
 #[cfg(test)]
