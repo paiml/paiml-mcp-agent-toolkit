@@ -301,7 +301,7 @@ pub enum Commands {
         #[arg(long)]
         count: bool,
 
-        /// Exit 1 when nothing matches, like grep's exit status (documents count as matches)
+        /// Exit 1 when nothing matches, like grep's exit status (document hits count only where documents are searched: the default mode and --docs-only, not --literal or --regex)
         #[arg(long)]
         fail_on_empty: bool,
 

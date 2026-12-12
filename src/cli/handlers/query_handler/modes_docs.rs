@@ -7,6 +7,7 @@ pub(super) fn handle_docs_search(
     project_path: &PathBuf,
     format: &QueryOutputFormat,
     quiet: bool,
+    fail_on_empty: bool,
 ) -> anyhow::Result<()> {
     let doc_results = run_document_query(query, limit, project_path, quiet)?;
 
@@ -20,7 +21,7 @@ pub(super) fn handle_docs_search(
             print_document_results(&doc_results, false);
         }
     }
-    Ok(())
+    super::fail_on_empty_verdict(fail_on_empty, !doc_results.is_empty(), query)
 }
 
 /// Emit a document results section appended after code results (for `--docs`).

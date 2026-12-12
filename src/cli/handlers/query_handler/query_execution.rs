@@ -114,12 +114,13 @@ pub async fn handle_query(
             before_context,
             &project_path,
             exclude_tests,
+            fail_on_empty,
         );
     }
 
     // -- Docs-only mode: search documents, skip code index --
     if docs_only {
-        return handle_docs_search(&query, limit, &project_path, &format, quiet);
+        return handle_docs_search(&query, limit, &project_path, &format, quiet, fail_on_empty);
     }
 
     // -- Load index --
