@@ -299,10 +299,68 @@ fn an_edit_under_a_sibling_named_bc_is_seen_next_to_one_named_b() {
     prefix_sibling_edit_is_seen("bc", "11", "110");
 }
 
+/// Project `a` (alpha 1) and sibling `b` (alpha 7) are indexed, one source is
+/// edited, and only then is the workspace cache written, merged from the stale
+/// on-disk indexes. The cache file is newer than the edit but holds the old body.
+/// Returns what a query loads and whether the freshness check flagged the edit.
+fn edit_between_index_build_and_cache_write(edit_sibling: bool) -> (Vec<(String, String)>, bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = tmp.path().join("a");
+    let b = tmp.path().join("b");
+    write_project(&a, "1");
+    write_project(&b, "7");
+    fs::create_dir_all(a.join(".pmat")).unwrap();
+    fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").unwrap();
+    set_mtime_ago(&a.join("src/lib.rs"), 400);
+    set_mtime_ago(&b.join("src/lib.rs"), 400);
+    tick();
+    let b_idx = save_index(&b);
+    let a_idx = save_index(&a);
+    tick();
+    if edit_sibling {
+        write_project(&b, "70");
+    } else {
+        write_project(&a, "10");
+    }
+    tick();
+    let mut merged = AgentContextIndex::load(&a_idx).unwrap();
+    merged.merge_siblings(&[(b_idx.clone(), "b".to_string())]);
+    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    tick();
+
+    // The cache file is newer than the edit, so a check against the cache time
+    // alone calls the stale body fresh. The check is asked directly as well,
+    // because `alphas` re-reads local sources from disk and would hide it.
+    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).unwrap();
+    let sibs: Vec<(PathBuf, String)> = vec![(b_idx, "b".to_string())];
+    let flagged = cached_sources_changed(&cached, &a, &sibs, SystemTime::now());
+    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    (alphas(&mut loaded), flagged)
+}
+
+#[test]
+fn workspace_cache_does_not_serve_a_sibling_body_edited_after_its_index_was_built() {
+    let (found, flagged) = edit_between_index_build_and_cache_write(true);
+    assert!(
+        flagged,
+        "the freshness check passed an edited sibling source"
+    );
+    assert!(
+        !found.iter().any(|(_, s)| s.contains(OLD_BODY)),
+        "the cache served the sibling's pre-edit body: {found:?}"
+    );
+}
+
+#[test]
+fn workspace_cache_does_not_serve_a_local_body_edited_after_its_index_was_built() {
+    let (_, flagged) = edit_between_index_build_and_cache_write(false);
+    assert!(flagged, "the freshness check passed an edited local source");
+}
+
 /// A source stamped in the same clock tick as the cache write cannot be told from
 /// an edit made just after it, so it counts as changed. One tick earlier is clean.
 #[test]
-fn a_source_stamped_at_the_cache_time_counts_as_changed() {
+fn source_stamps_are_compared_with_the_cache_time_inclusively() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, b) = workspace_fixture(tmp.path());
     let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).unwrap();

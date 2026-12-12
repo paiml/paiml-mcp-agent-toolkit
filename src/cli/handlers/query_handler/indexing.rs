@@ -248,21 +248,32 @@ pub(super) fn cached_sources_changed(
     siblings: &[(PathBuf, String)],
     cache_mtime: std::time::SystemTime,
 ) -> bool {
+    // A source is stale when it changed after the index that holds its body was
+    // built, not after the cache was written: the cache can be merged from
+    // on-disk indexes that were already behind the source. Each baseline is the
+    // older of the cache time and that index's own stamp.
+    let baseline = |idx_path: &std::path::Path| -> Option<std::time::SystemTime> {
+        newest_index_mtime(idx_path).map(|built| built.min(cache_mtime))
+    };
+    let Some(local_base) = baseline(&project_root.join(".pmat/context.idx")) else {
+        return true;
+    };
     let local_changed = cached
         .manifest()
         .file_checksums
         .keys()
-        .any(|rel| path_changed_since(&project_root.join(rel), cache_mtime));
+        .any(|rel| path_changed_since(&project_root.join(rel), local_base));
     if local_changed {
         return true;
     }
-    let roots: std::collections::BTreeMap<&str, &std::path::Path> = siblings
-        .iter()
-        .filter_map(|(idx_path, name)| {
-            let root = idx_path.parent()?.parent()?;
-            Some((name.as_str(), root))
-        })
-        .collect();
+    let roots: std::collections::BTreeMap<&str, (&std::path::Path, Option<std::time::SystemTime>)> =
+        siblings
+            .iter()
+            .filter_map(|(idx_path, name)| {
+                let root = idx_path.parent()?.parent()?;
+                Some((name.as_str(), (root, baseline(idx_path))))
+            })
+            .collect();
     let local = &cached.manifest().file_checksums;
     let mut seen = std::collections::HashSet::new();
     cached.all_functions().iter().any(|func| {
@@ -275,7 +286,8 @@ pub(super) fn cached_sources_changed(
         // longer be checked, so it counts as changed.
         match func.file_path.split_once('/') {
             Some((name, rest)) => match roots.get(name) {
-                Some(root) => path_changed_since(&root.join(rest), cache_mtime),
+                Some((root, Some(base))) => path_changed_since(&root.join(rest), *base),
+                Some((_, None)) => true,
                 None => true,
             },
             None => true,
