@@ -614,8 +614,10 @@ impl Lexer {
 
     /// One token of code: a comment or string opener changes the state.
     fn code_step(&mut self, c: &[char], i: usize) -> (usize, bool) {
-        let at = |k: usize| c.get(k).copied();
-        match (c[i], at(i + 1)) {
+        if c[i] == '\'' {
+            return char_literal_end(c, i).map_or((i + 1, true), |end| (end, false));
+        }
+        match (c[i], c.get(i + 1).copied()) {
             ('/', Some('/')) => (c.len(), false),
             ('/', Some('*')) => {
                 self.state = Lex::Block(1);
@@ -625,11 +627,6 @@ impl Lexer {
                 self.state = Lex::Str;
                 (i + 1, false)
             }
-            ('\'', Some('\\')) => {
-                let close = (i + 3..c.len()).find(|&k| c[k] == '\'');
-                (close.map_or(c.len(), |k| k + 1), false)
-            }
-            ('\'', Some(_)) if at(i + 2) == Some('\'') => (i + 3, false),
             ('r', _) if !prev_is_ident(c, i) || prev_is_byte_prefix(c, i) => self.raw_open(c, i),
             _ => (i + 1, true),
         }
@@ -643,6 +640,18 @@ impl Lexer {
         }
         self.state = Lex::Raw(hashes);
         (i + 2 + hashes, false)
+    }
+}
+
+/// Where a character literal that opens at `i` ends: `'\n'`, `'a'`. A lifetime is not one.
+fn char_literal_end(c: &[char], i: usize) -> Option<usize> {
+    match c.get(i + 1) {
+        Some('\\') => {
+            let close = (i + 3..c.len()).find(|&k| c[k] == '\'');
+            Some(close.map_or(c.len(), |k| k + 1))
+        }
+        Some(_) if c.get(i + 2) == Some(&'\'') => Some(i + 3),
+        _ => None,
     }
 }
 
