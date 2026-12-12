@@ -6,11 +6,12 @@
   priority: high
   assigned_to: null
   created: 2026-12-12T08:05:00.000000000+00:00
-  updated: 2026-12-12T08:05:00.000000000+00:00
+  updated: 2026-12-12T08:25:00.000000000+00:00
   spec: null
   acceptance_criteria: []
   phases: []
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: Quorum receipt q-rel348 voted B; the bump PR flips this entry to completed.
+  release: 3.48.1
+  notes: Quorum receipt q-rel348 voted B; a later roadmap PR marks it completed once the issue is closed.
