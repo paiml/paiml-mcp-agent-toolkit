@@ -2,7 +2,7 @@
   github_issue: 2305
   item_type: task
   title: 'fix: master red on package size, the crate is 9.0 MiB compressed at the 9.0 MiB budget'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-12T06:25:00.000000000+00:00
@@ -13,4 +13,4 @@
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: Master-red fix under #1645; flipped to completed by the PR that closes it.
+  notes: Exclude /tests/ from the published package (8.4 MiB measured on intel); the 9.0 budget is unchanged.
