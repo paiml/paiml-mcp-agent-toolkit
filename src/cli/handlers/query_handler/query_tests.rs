@@ -45,6 +45,7 @@ async fn test_handle_query_empty_project() {
         Vec::new(),   // exclude_file
         false,  // files_with_matches
         false,  // count
+        false,  // fail_on_empty
         None,   // after_context
         None,   // before_context
         None,   // context_lines
@@ -124,6 +125,7 @@ fn main() {
         Vec::new(),   // exclude_file
         false,  // files_with_matches
         false,  // count
+        false,  // fail_on_empty
         None,   // after_context
         None,   // before_context
         None,   // context_lines
@@ -352,6 +354,7 @@ async fn test_search_mode_semantic_returns_results() {
         Vec::new(),
         false,
         false,
+        false,  // fail_on_empty
         None,
         None,
         None,
@@ -424,6 +427,7 @@ async fn test_search_mode_lexical_does_not_require_embeddings() {
         Vec::new(),
         false,
         false,
+        false,  // fail_on_empty
         None,
         None,
         None,
@@ -488,6 +492,7 @@ async fn test_search_mode_hybrid_returns_results() {
         Vec::new(),
         false,
         false,
+        false,  // fail_on_empty
         None,
         None,
         None,
@@ -587,4 +592,70 @@ fn test_rrf_fuse_top_within_lexical_or_semantic_top10() {
             "every hybrid result must come from the lexical or semantic top-10"
         );
     }
+}
+
+#[test]
+fn fail_on_empty_fails_only_a_query_with_no_hits() {
+    use super::fail_on_empty_verdict;
+    // Flag off: a miss is not an error (default behaviour, unchanged).
+    assert!(fail_on_empty_verdict(false, false, "zzz").is_ok());
+    // Flag on, something found: exit 0.
+    assert!(fail_on_empty_verdict(true, true, "zzz").is_ok());
+    // Flag on, nothing found: an error whose message names the query.
+    let err = fail_on_empty_verdict(true, false, "zzz").expect_err("a miss must fail");
+    assert!(err.to_string().contains("zzz"), "message names the query: {err}");
+}
+
+/// `--raw` returns before the index, so it must carry the `--fail-on-empty`
+/// verdict itself (r111: it exited 0 on a miss while the help said exit 1).
+#[test]
+fn fail_on_empty_is_honoured_in_raw_mode() {
+    let dir = TempDir::new().expect("temp dir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle_present() {}\n").expect("write fixture");
+    let run = |query: &str, fail_on_empty: bool| {
+        handle_raw_search_mode(
+            query,
+            10,
+            &QueryOutputFormat::Json,
+            true,
+            true,
+            false,
+            &None,
+            &[],
+            &[],
+            false,
+            false,
+            None,
+            None,
+            None,
+            dir.path(),
+            false,
+            fail_on_empty,
+        )
+    };
+    assert!(run("needle_present", true).is_ok(), "a hit exits 0");
+    assert!(run("zzz_absent_qqq", false).is_ok(), "no flag: a miss is not an error");
+    let err = run("zzz_absent_qqq", true).expect_err("a miss with the flag must fail");
+    assert!(err.to_string().contains("zzz_absent_qqq"), "names the query: {err}");
+}
+
+/// `--docs-only` returns before the code index, so it carries the verdict too.
+#[test]
+fn fail_on_empty_is_honoured_in_docs_only_mode() {
+    let dir = TempDir::new().expect("temp dir");
+    std::fs::write(dir.path().join("README.md"), "# Title\n\nneedledoc lives here.\n").expect("write fixture");
+    let path = dir.path().to_path_buf();
+    let run = |query: &str, fail_on_empty: bool| {
+        handle_docs_search(
+            query,
+            10,
+            &path,
+            &QueryOutputFormat::Json,
+            true,
+            fail_on_empty,
+        )
+    };
+    assert!(run("zzz_absent_qqq", false).is_ok(), "no flag: a miss is not an error");
+    let err = run("zzz_absent_qqq", true).expect_err("a miss with the flag must fail");
+    assert!(err.to_string().contains("zzz_absent_qqq"), "names the query: {err}");
 }

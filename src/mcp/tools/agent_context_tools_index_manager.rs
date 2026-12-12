@@ -147,6 +147,22 @@ fn incremental_update_loaded(
     }
 }
 
+/// The default-root index brought up to the source tree, or `None` when the
+/// cached one is still current. A changed tree reloads through
+/// `load_or_build_index_scoped`, the same path as the first build. A failed walk
+/// or reload keeps the cached index rather than failing the query.
+fn reload_if_changed(
+    project_path: &std::path::Path,
+    cached: &Arc<AgentContextIndex>,
+) -> Option<Arc<AgentContextIndex>> {
+    match AgentContextIndex::build_incremental_if_changed(project_path, cached) {
+        Ok(None) | Err(_) => None,
+        Ok(Some(_)) => {
+            load_or_build_index_scoped(project_path, true, true, Some(Arc::clone(cached))).ok()
+        }
+    }
+}
+
 fn canonical_root(path: &std::path::Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
@@ -216,15 +232,37 @@ impl IndexManager {
         )
     }
 
+    /// Revalidate the default-root index against the source tree: the same check
+    /// `get_index_for` runs for other roots. Single-flight under the key lock: a task
+    /// that waited for the lock serves what a sibling task just refreshed.
+    async fn revalidate_default(&self, seen: Arc<AgentContextIndex>) -> Arc<AgentContextIndex> {
+        let key = canonical_root(&self.project_path);
+        let lock = self.key_lock(&key).await;
+        let _build_guard = lock.lock().await;
+
+        let Some(current) = self.index.read().await.as_ref().map(Arc::clone) else {
+            return seen;
+        };
+        if !Arc::ptr_eq(&current, &seen) {
+            return current;
+        }
+        let Some(fresh) = reload_if_changed(&self.project_path, &current) else {
+            return current;
+        };
+        let mut guard = self.index.write().await;
+        *guard = Some(Arc::clone(&fresh));
+        fresh
+    }
+
     /// Get or build the index, using incremental updates when possible.
     /// Returns a shared `Arc<AgentContextIndex>` without deep-cloning the index.
+    /// A cached index is revalidated against the source tree on every call; an
+    /// unchanged tree serves the same `Arc`.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_index(&self) -> Result<Arc<AgentContextIndex>, String> {
-        {
-            let guard = self.index.read().await;
-            if let Some(idx) = guard.as_ref() {
-                return Ok(Arc::clone(idx));
-            }
+        let cached = self.index.read().await.as_ref().map(Arc::clone);
+        if let Some(seen) = cached {
+            return Ok(self.revalidate_default(seen).await);
         }
 
         let key = canonical_root(&self.project_path);
@@ -427,5 +465,54 @@ impl IndexManager {
     #[cfg(test)]
     pub(crate) async fn workspace_cache_len(&self) -> usize {
         self.workspace_indexes.read().await.len()
+    }
+}
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod default_root_revalidate_tests {
+    use super::*;
+
+    /// A nested temp repo with one source file. The nesting keeps the root deterministic.
+    fn repo_with_one_fn() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
+        let root = dir.path().join("repo");
+        std::fs::create_dir_all(root.join("src")).expect("creating src/ must succeed");
+        std::fs::write(root.join("src/lib.rs"), "pub fn before_edit() -> u32 { 1 }\n")
+            .expect("writing the fixture must succeed");
+        (dir, root)
+    }
+
+    fn has_fn(index: &AgentContextIndex, name: &str) -> bool {
+        index.all_functions().iter().any(|f| f.function_name == name)
+    }
+
+    #[tokio::test]
+    async fn default_root_finds_a_function_written_after_startup() {
+        let (_dir, root) = repo_with_one_fn();
+        let manager = IndexManager::new(root.clone());
+        let first = manager.get_index().await.expect("the first build must succeed");
+        assert!(has_fn(&first, "before_edit"), "the startup build sees the fixture");
+
+        std::fs::write(
+            root.join("src/fresh.rs"),
+            "pub fn added_after_startup_2232() -> u32 { 2 }\n",
+        )
+        .expect("writing the new file must succeed");
+
+        let second = manager.get_index().await.expect("the revalidated query must succeed");
+        assert!(
+            has_fn(&second, "added_after_startup_2232"),
+            "a function written after startup must be found by the default root"
+        );
+    }
+
+    #[tokio::test]
+    async fn unchanged_default_root_serves_the_same_arc() {
+        let (_dir, root) = repo_with_one_fn();
+        let manager = IndexManager::new(root);
+        let first = manager.get_index().await.expect("the first build must succeed");
+        let second = manager.get_index().await.expect("the second query must succeed");
+        assert!(Arc::ptr_eq(&first, &second), "an unchanged tree must serve the cached Arc");
     }
 }
