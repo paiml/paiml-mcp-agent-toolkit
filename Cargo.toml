@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.48.0"
+version = "3.48.1"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -35,7 +35,11 @@ exclude = ["target/", "*.log", "*.profraw", ".pmat-cache", "proptest-regressions
     # some at run time (work_ledger_tests.rs, dogfood_skill_drift_tests.rs,
     # qa_mcp_sweep.rs), so `cargo test` from the unpacked crate fails those.
     "/fixtures/receipts/", "/.claude/", "/.agents/skills/", "/.agents/rules/",
-    "/contracts/work/", "/deno.lock", "/bug-reports/", "/models/training-data.json"]
+    "/contracts/work/", "/deno.lock", "/bug-reports/", "/models/training-data.json",
+    # Integration test tree minus tests/fixtures (src include_str!s those): nothing else reads it and
+    # cargo drops the [[test]] targets with a warning. Master measured 9.0 MiB
+    # compressed, at the package-size job budget; this brings it to 8.4 MiB (full cargo package verify passed).
+    "/tests/*", "!/tests/fixtures/"]
 # PERF: Disable autotest discovery - 193 .rs files = 193 binaries = slow coverage
 # Instead, use explicit [[test]] declarations for unified test binaries
 autotests = false
