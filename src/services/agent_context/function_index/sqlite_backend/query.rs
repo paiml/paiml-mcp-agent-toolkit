@@ -18,12 +18,33 @@ pub(crate) fn fts5_search(
     query: &str,
     limit: usize,
 ) -> Result<Vec<(usize, f32)>, String> {
-    // FTS5 match syntax: quote terms for phrase, OR for alternatives
-    let fts_query = tokenize_query_for_fts5(query);
-    if fts_query.is_empty() {
+    // Implicit AND first: functions holding every term rank first.
+    let and_query = tokenize_query_for_fts5(query);
+    if and_query.is_empty() {
         return Ok(Vec::new());
     }
+    let mut hits = match_fts5(conn, &and_query, limit)?;
 
+    // Fewer than `limit` AND hits: top up with the OR form (#2222), so terms
+    // that live in different functions still return results.
+    if hits.len() < limit {
+        let or_query = tokenize_query_for_fts5_or(query);
+        if or_query != and_query {
+            let extra = match_fts5(conn, &or_query, limit)?;
+            append_unseen_hits(&mut hits, extra, limit);
+        }
+    }
+
+    Ok(normalise_hit_scores(hits))
+}
+
+/// Run one FTS5 MATCH expression; `(0-based id, positive BM25 score)` in rank order.
+#[allow(clippy::cast_possible_truncation)]
+fn match_fts5(
+    conn: &Connection,
+    fts_query: &str,
+    limit: usize,
+) -> Result<Vec<(usize, f32)>, String> {
     let mut stmt = conn
         .prepare_cached(
             "SELECT rowid, rank
@@ -34,7 +55,7 @@ pub(crate) fn fts5_search(
         )
         .map_err(|e| format!("FTS5 query failed: {e}"))?;
 
-    let results: Vec<(usize, f32)> = stmt
+    let results = stmt
         .query_map(params![fts_query, limit as i64], |row| {
             let rowid: i64 = row.get(0)?;
             let rank: f64 = row.get(1)?;
@@ -47,17 +68,41 @@ pub(crate) fn fts5_search(
         .map_err(|e| format!("FTS5 query_map failed: {e}"))?
         .filter_map(|r| r.ok())
         .collect();
+    Ok(results)
+}
 
-    // Normalize scores to 0-1
-    let max_score = results.iter().map(|(_, s)| *s).fold(0.0f32, f32::max);
-    if max_score > 0.0 {
-        Ok(results
-            .into_iter()
-            .map(|(idx, s)| (idx, s / max_score))
-            .collect())
-    } else {
-        Ok(results)
+/// Append hits from `extra` whose ids are not already in `hits`, up to `limit`.
+fn append_unseen_hits(hits: &mut Vec<(usize, f32)>, extra: Vec<(usize, f32)>, limit: usize) {
+    for hit in extra {
+        if hits.len() >= limit {
+            break;
+        }
+        if !hits.iter().any(|(idx, _)| *idx == hit.0) {
+            hits.push(hit);
+        }
     }
+}
+
+/// Scale scores to 0-1 by the best hit.
+fn normalise_hit_scores(hits: Vec<(usize, f32)>) -> Vec<(usize, f32)> {
+    let max_score = hits.iter().map(|(_, s)| *s).fold(0.0f32, f32::max);
+    if max_score > 0.0 {
+        hits.into_iter()
+            .map(|(idx, s)| (idx, s / max_score))
+            .collect()
+    } else {
+        hits
+    }
+}
+
+/// Quoted, lowercased FTS5 terms of a natural language query (keywords and
+/// one-character tokens dropped).
+fn fts5_terms(query: &str) -> Vec<String> {
+    query
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|s| s.len() >= 2 && !is_keyword(s))
+        .map(|s| format!("\"{}\"", s.to_lowercase()))
+        .collect()
 }
 
 /// Convert a natural language query to FTS5 match syntax.
@@ -65,12 +110,13 @@ pub(crate) fn fts5_search(
 /// Splits into tokens, filters keywords/stop words, joins with implicit AND.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn tokenize_query_for_fts5(query: &str) -> String {
-    query
-        .split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|s| s.len() >= 2 && !is_keyword(s))
-        .map(|s| format!("\"{}\"", s.to_lowercase()))
-        .collect::<Vec<_>>()
-        .join(" ")
+    fts5_terms(query).join(" ")
+}
+
+/// OR form of [`tokenize_query_for_fts5`]: matches any term, BM25 ranks the
+/// functions holding more of them first.
+fn tokenize_query_for_fts5_or(query: &str) -> String {
+    fts5_terms(query).join(" OR ")
 }
 
 /// Query call graph for a single function from SQLite (on-demand).

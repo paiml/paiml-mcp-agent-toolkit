@@ -377,6 +377,70 @@ mod tests {
         );
     }
 
+    /// #2222: a multi-word query after a SQLite save+load must not return
+    /// nothing when the terms live in different functions (implicit AND).
+    #[test]
+    fn test_fts5_multiword_query_falls_back_to_or_after_load() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let db_path = dir.path().join("multi.db");
+        let functions = vec![
+            make_test_entry("alpha_fn", "fn alpha_fn() { alpha(); }", "src/a.rs"),
+            make_test_entry("beta_fn", "fn beta_fn() { beta(); }", "src/b.rs"),
+            make_test_entry(
+                "alpha_beta",
+                "fn alpha_beta() { alpha(); beta(); }",
+                "src/ab.rs",
+            ),
+        ];
+        let manifest = IndexManifest {
+            version: "2.0.0".to_string(),
+            built_at: "2026-12-12T00:00:00Z".to_string(),
+            project_root: "/test".to_string(),
+            function_count: 3,
+            file_count: 3,
+            languages: vec!["Rust".to_string()],
+            avg_tdg_score: 0.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+            built_at_commit: None,
+        };
+        save_to_sqlite(
+            &db_path,
+            &functions,
+            &HashMap::new(),
+            &[
+                GraphMetrics::default(),
+                GraphMetrics::default(),
+                GraphMetrics::default(),
+            ],
+            &manifest,
+            &HashSet::new(),
+        )
+        .unwrap();
+
+        let conn = open_db_readonly(&db_path).unwrap();
+        let results = fts5_search(&conn, "alpha beta", 10).unwrap();
+        let names: Vec<&str> = results
+            .iter()
+            .map(|(idx, _)| functions[*idx].function_name.as_str())
+            .collect();
+        assert!(
+            names.contains(&"alpha_fn"),
+            "missing alpha-only hit: {names:?}"
+        );
+        assert!(
+            names.contains(&"beta_fn"),
+            "missing beta-only hit: {names:?}"
+        );
+        assert_eq!(
+            names.first(),
+            Some(&"alpha_beta"),
+            "function with both terms must rank first: {names:?}"
+        );
+    }
+
     #[test]
     fn test_humanize_bytes() {
         use super::save::humanize_bytes;
