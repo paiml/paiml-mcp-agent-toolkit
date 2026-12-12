@@ -3,13 +3,16 @@
 //! Pure: no I/O, no git, no network. The caller passes the PR text (title,
 //! body and commit messages) and the unified diff at head. Each checkable
 //! claim in the text that the diff does not bear out becomes one `Mismatch`.
-//! Fenced code blocks are quoted material and are never checked. Where a
-//! line is ambiguous the check stays silent: a false red is worse than a miss.
+//! Fenced code, HTML comments and raw-text elements such as `<pre>` are quoted or hidden
+//! material and are never checked. Where a line is ambiguous the check stays silent: a
+//! false red is worse than a miss.
 
 use std::collections::BTreeSet;
 use std::iter::Peekable;
+use std::ops::Range;
 use std::str::Bytes;
 
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 use regex::{Captures, Regex};
 
 /// Kind of checkable claim that a mismatch refers to.
@@ -46,10 +49,10 @@ pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
     if diff.len() > MAX_INPUT_BYTES {
         return Vec::new();
     }
-    let text = cap_text(text);
+    let text = normalized(cap_text(text));
     let facts = DiffFacts::parse(diff);
     let mut out = Vec::new();
-    for line in prose_lines(text) {
+    for line in prose_lines(&text) {
         check_file_paths(line, &facts, &mut out);
         check_line_counts(line, &facts, &mut out);
         check_file_count(line, &facts, &mut out);
@@ -88,52 +91,99 @@ fn cap_text(text: &str) -> &str {
 /// Closing keywords, without the colon or issue forms that the check looks for.
 const CLOSE_WORDS: &str = r"(?:closes?|closed|close|fix(?:es|ed)?|resolves?|resolved)";
 
-/// Lines outside fenced code blocks. A fence closes only on its own marker.
+/// A stretch of the text that is quoted or hidden rather than said.
+struct Quoted {
+    range: Range<usize>,
+    /// Closing markers of a raw HTML block; text after one renders again. A fence has none.
+    closers: &'static [&'static str],
+}
+
+impl Quoted {
+    /// What `line` of this block says after a closing marker, if it holds one.
+    fn after_closer<'a>(&self, line: &'a str) -> Option<&'a str> {
+        let lower = line.to_ascii_lowercase();
+        let end = self
+            .closers
+            .iter()
+            .filter_map(|closer| lower.find(closer).map(|at| at + closer.len()))
+            .min()?;
+        Some(&line[end..])
+    }
+}
+
+/// Elements whose HTML block (CommonMark type 1) holds raw text.
+const RAW_TAGS: &[&str] = &["script", "pre", "style", "textarea"];
+
+/// Closing tags of `RAW_TAGS`. Any one of them ends a type 1 block.
+const RAW_END_TAGS: &[&str] = &["</script>", "</pre>", "</style>", "</textarea>"];
+
+/// `text` with every CommonMark line ending (LF, CRLF or a bare CR) written as LF, and no
+/// trailing spaces or tabs, which never change block structure. `str::lines` does not end a
+/// line at a bare CR, and the parser does not close a fence that a tab follows.
+fn normalized(text: &str) -> String {
+    let lf = text.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = lf
+        .split('\n')
+        .map(|line| line.trim_end_matches([' ', '\t']))
+        .collect();
+    lines.join("\n")
+}
+
+/// What is said in `text`, line by line: everything outside fenced code, comments and raw-text
+/// elements. A CommonMark parser finds those, so list items and block quotes end them as they
+/// do on GitHub. `text` must be `normalized`.
 fn prose_lines(text: &str) -> Vec<&str> {
-    let mut open: Option<(char, usize)> = None;
-    text.lines()
-        .filter(|line| match open {
-            Some(fence) => {
-                if fence_text(line).is_some_and(|t| closes_fence(t, fence)) {
-                    open = None;
-                }
-                false
-            }
-            None => {
-                open = fence_text(line).and_then(fence_opener);
-                open.is_none()
-            }
+    let blocks = quoted_blocks(text);
+    let mut at = 0;
+    let mut out = Vec::new();
+    for raw in text.split_inclusive('\n') {
+        out.extend(said(&blocks, raw.strip_suffix('\n').unwrap_or(raw), at));
+        at += raw.len();
+    }
+    out
+}
+
+/// The quoted blocks of `text`, in text order. None of them holds another.
+fn quoted_blocks(text: &str) -> Vec<Quoted> {
+    Parser::new_ext(text, Options::ENABLE_FOOTNOTES)
+        .into_offset_iter()
+        .filter_map(|(event, range)| {
+            let closers: &'static [&'static str] = match event {
+                Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => &[],
+                Event::Start(Tag::HtmlBlock) => raw_closers(&text[range.clone()])?,
+                _ => return None,
+            };
+            Some(Quoted { range, closers })
         })
         .collect()
 }
 
-/// The marker character and run length of a line that opens a fence (``` or ~~~).
-fn fence_opener(trimmed: &str) -> Option<(char, usize)> {
-    let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
-    let run = trimmed.chars().take_while(|&c| c == marker).count();
-    // CommonMark: a backtick fence's info string holds no backtick, so "```x``` text" is
-    // inline code on a prose line, not a fence.
-    let inline_code = marker == '`' && trimmed[run..].contains('`');
-    (run >= 3 && !inline_code).then_some((marker, run))
+/// The closing markers of an HTML block that is a comment or holds raw text. Any other HTML
+/// block is checked like prose.
+fn raw_closers(block: &str) -> Option<&'static [&'static str]> {
+    let block = block.trim_start();
+    if block.starts_with("<!--") {
+        return Some(&["-->"]);
+    }
+    let tag = block.strip_prefix('<')?;
+    let end = tag
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(tag.len());
+    let (name, after) = tag.split_at(end);
+    let complete = after.is_empty() || after.starts_with([' ', '\t', '\n', '>']);
+    (complete && RAW_TAGS.contains(&name.to_ascii_lowercase().as_str())).then_some(RAW_END_TAGS)
 }
 
-/// The text of `line` after at most three leading spaces. CommonMark lets a fence marker sit
-/// that far in; four spaces make indented code, and a tab or other whitespace (a no-break
-/// space, say) before the marker keeps it from being one. Such lines hold no marker here.
-fn fence_text(line: &str) -> Option<&str> {
-    let rest = line.trim_start_matches(' ');
-    (line.len() - rest.len() < 4).then_some(rest)
-}
-
-/// True when `trimmed` closes the open fence: the same marker, at least as long, and nothing
-/// after it but spaces, tabs or a line-ending CR. CommonMark allows no other trailing character
-/// (a no-break space, say), so such a line stays fence content.
-fn closes_fence(trimmed: &str, (marker, len): (char, usize)) -> bool {
-    let run = trimmed.chars().take_while(|&c| c == marker).count();
-    run >= len
-        && trimmed[run..]
-            .chars()
-            .all(|c| matches!(c, ' ' | '\t' | '\r'))
+/// The prose of the line that starts at byte `at`, if it has any.
+fn said<'a>(blocks: &[Quoted], line: &'a str, at: usize) -> Option<&'a str> {
+    // A block inside a list item or quote starts after the marker, and one that has ended may
+    // reach into the next line's indent, so the line's first visible byte is what counts.
+    let content = at + line.len() - line.trim_start_matches([' ', '\t']).len();
+    let next = blocks.partition_point(|block| block.range.end <= content);
+    match blocks.get(next).filter(|b| b.range.start < at + line.len()) {
+        Some(block) => block.after_closer(line),
+        None => Some(line),
+    }
 }
 
 /// Facts read from a unified diff: changed files, added and removed line counts, added lines.
@@ -1381,6 +1431,288 @@ rename to src/new_name.rs
                 "```rust\nAdds `ghost.rs`.\n```",
                 DIFF,
                 &[],
+            ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_line_endings() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
+            (
+                "a bare CR after a closing fence ends its line",
+                "```\nx\n```\rAdds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "a bare CR separates two prose claims",
+                "Adds `ghost.rs`.\rAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "bare CR line endings open and close a fence",
+                "Notes.\r```\rAdds `ghost.rs`.\r```\rAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_html_blocks() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
+            (
+                "no fence opens inside a details block",
+                "<details>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence after the blank line in a details block opens",
+                "<details><summary>Log</summary>\n\n```\nAdds `ghost.rs`.\n```\n\n</details>\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a line of spaces and tabs is blank",
+                "<div>\n \t\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a no-break space line is not blank",
+                "<details>\n\u{a0}\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a closing block tag starts a block",
+                "</details>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "block tag names ignore case",
+                "<DETAILS open>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a self-closed block tag starts a block",
+                "<hr/>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "an inline tag does not start a block",
+                "<b>x</b>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "an autolink does not start a block",
+                "<https://example.com>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a longer tag name with text after it does not start a block",
+                "<divx> x\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "any complete tag alone on its line starts a block",
+                "<divx>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "an indented tag is code, not a block",
+                "    <details>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a blank line does not end a pre block",
+                "<pre>\n\n```\n</pre>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence inside a pre block is quoted",
+                "<pre>\n```\nAdds `ghost.rs`.\n```\n</pre>",
+                DIFF,
+                &[],
+            ),
+            (
+                "text after a closing pre tag is checked",
+                "<pre>\nAdds `ghost.rs`.\n</pre> Adds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a pre block may end on its first line",
+                "<pre>x</PRE>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a blank line does not end a comment",
+                "<!--\n\n```\n-->\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a comment may end on its first line",
+                "<!-- note -->\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence after the closing line of a comment opens",
+                "<!--\nnote\n-->\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "an HTML tag inside a fence does not start a block",
+                "```\n<details>\n```\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_containers() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
+            (
+                "a comment ends with its list item",
+                "- a\n  <!--\n```\n-->\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a details block ends with its list item",
+                "- a\n  <details>\n```\n\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "an unclosed pre block ends with its list item",
+                "- a\n  <pre>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a pre block after a blank line ends with its list item",
+                "- item\n\n  <pre>\n  log\n\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence four columns into a list item is quoted",
+                "1. a\n\n    ```\n    Adds `ghost.rs`.\n    ```",
+                DIFF,
+                &[],
+            ),
+            (
+                "an unclosed fence in a list item runs to the end of it",
+                "- a\n    ```\n  Adds `ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "a tab before a fence in a list item still opens it",
+                "- a\n\t```\n  Adds `ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence opens after a comment the list item closed",
+                "- a\n  <!--\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence opens after a comment with a blank line in a list item",
+                "- a\n\n  <!--\n\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence opens after a details block in a list item",
+                "1. Run it:\n\n   <details>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence in a list item ends with it",
+                "- ```\n  Adds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence in a block quote ends with it",
+                "> ```\n> Adds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence in a footnote is quoted",
+                "[^1]: x\n\n    ```\n    Adds `ghost.rs`.\n    ```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a declaration ends at its first closing bracket",
+                "<!X\n<div>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "an example inside a comment is hidden",
+                "<!--\nExample:\n```\nAdds `ghost.rs`, +9/-9\n```\n-->\nReal text.",
+                DIFF,
+                &[],
+            ),
+            (
+                "text after the end of a comment is checked",
+                "<!--\nAdds `ghost.rs`.\n--> Adds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a script block is quoted",
+                "<script>\n```\nAdds `ghost.rs`.\n```\n</script>",
+                DIFF,
+                &[],
+            ),
+            (
+                "text before a closing pre tag is quoted",
+                "<pre>\n```\nAdds `ghost.rs`.</pre>",
+                DIFF,
+                &[],
+            ),
+            (
+                "a longer tag name is not a pre block",
+                "<prelude>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a pre tag inside another HTML block quotes nothing",
+                "<span>\n<pre>\n\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
             ),
         ];
         assert_kinds(cases);
