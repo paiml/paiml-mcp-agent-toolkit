@@ -660,15 +660,35 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<V
     })
 }
 
-/// Resolve a SHA to a full commit id. Anything that is not a commit is an error.
+/// Resolve a SHA to a full commit id. Anything that is not a commit is an error,
+/// and the error names the cause: no repository, a commit missing from a shallow
+/// clone, or an object that is not a commit.
 fn resolve_commit(dir: &Path, sha: &str, deadline: Instant) -> Result<String, String> {
     if sha.is_empty() || sha.starts_with('-') {
         return Err(format!("not a commit: {sha:?}"));
     }
     let spec = format!("{sha}^{{commit}}");
-    git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec], deadline)
-        .map(|out| out.trim().to_string())
-        .map_err(|_| format!("unknown commit: {sha}"))
+    match git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec], deadline) {
+        Ok(out) => Ok(out.trim().to_string()),
+        Err(_) => Err(format!(
+            "cannot resolve {sha}: {}",
+            unresolved_reason(dir, sha, deadline)
+        )),
+    }
+}
+
+/// Why `sha` does not resolve to a commit in `dir`. The probes ask git directly
+/// instead of parsing its stderr, which depends on the locale.
+fn unresolved_reason(dir: &Path, sha: &str, deadline: Instant) -> &'static str {
+    if Instant::now() >= deadline {
+        "git did not finish within the budget"
+    } else if git_stdout(dir, &["rev-parse", "--git-dir"], deadline).is_err() {
+        "not a git repository"
+    } else if git_stdout(dir, &["cat-file", "-e", sha], deadline).is_ok() {
+        "not a commit"
+    } else {
+        "commit not present (shallow clone? run git fetch)"
+    }
 }
 
 /// Diff the two commits in `dir` and evaluate them. The receipt carries the
@@ -697,9 +717,20 @@ pub fn review_in(
             let merge_base = git_stdout(dir, &["merge-base", &b, &h], deadline)
                 .map(|out| out.trim().to_string());
             let diff = merge_base.clone().and_then(|mb| {
+                // Explicit prefixes and no textconv: the parser reads `b/<path>`
+                // headers, whatever `diff.noprefix` or `diff.mnemonicPrefix` say.
                 git_stdout(
                     dir,
-                    &["diff", "--no-ext-diff", "--no-color", &mb, &h],
+                    &[
+                        "diff",
+                        "--no-ext-diff",
+                        "--no-color",
+                        "--no-textconv",
+                        "--src-prefix=a/",
+                        "--dst-prefix=b/",
+                        &mb,
+                        &h,
+                    ],
                     deadline,
                 )
             });
