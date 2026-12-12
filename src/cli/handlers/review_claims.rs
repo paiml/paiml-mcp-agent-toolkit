@@ -606,6 +606,14 @@ rename to src/new_name.rs
         assert!(DiffFacts::parse(plain).files.contains("src/gone.rs"));
     }
 
+    /// Each case is (label, text, diff, the claim kinds it must report).
+    fn assert_kinds(cases: &[(&str, &str, &str, &[ClaimKind])]) {
+        for &(label, text, diff, expect) in cases {
+            let kinds: Vec<ClaimKind> = claim_vs_diff(text, diff).iter().map(|m| m.kind).collect();
+            assert_eq!(kinds.as_slice(), expect, "{label}");
+        }
+    }
+
     #[test]
     fn review_claims_table() {
         use ClaimKind::*;
@@ -750,6 +758,14 @@ rename to src/new_name.rs
                 RENAME_DIFF,
                 &[],
             ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_quoting_and_lists() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
             (
                 "fenced block is quoted, not checked",
                 "```\nAdds `ghost.rs`, +9/-9, 9 files changed, adds test `nope`, closes: 1\n```",
@@ -787,10 +803,7 @@ rename to src/new_name.rs
                 &[],
             ),
         ];
-        for &(label, text, diff, expect) in cases {
-            let kinds: Vec<ClaimKind> = claim_vs_diff(text, diff).iter().map(|m| m.kind).collect();
-            assert_eq!(kinds.as_slice(), expect, "{label}");
-        }
+        assert_kinds(cases);
     }
 
     #[test]
