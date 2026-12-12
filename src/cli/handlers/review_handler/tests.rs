@@ -289,6 +289,54 @@ fn review_without_claims_file_reports_claim_check_skipped() {
 }
 
 #[test]
+fn review_git_call_is_killed_at_the_budget() {
+    let started = Instant::now();
+    let deadline = started + std::time::Duration::from_millis(200);
+    let result = run_until(
+        std::process::Command::new("sleep").arg("30"),
+        "sleep",
+        deadline,
+    );
+    assert!(result.is_err(), "{result:?}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "a hung git call ran {:?} past a 200ms budget",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn review_size_cap_counts_the_branch_change_not_base_drift() {
+    // The base removes a 300-line file after the branch point; the branch adds
+    // one line. Only the merge-base diff sees the branch change alone.
+    let dir = std::env::temp_dir().join(format!("pmat-review-mergebase-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(dir.join("src")).is_ok());
+    assert!(git_in(&dir, &["init", "-q"]).is_some());
+    let body: String = (0..300).map(|i| format!("fn l{i}() {{}}\n")).collect();
+    assert!(std::fs::write(dir.join("src/old.rs"), body).is_ok());
+    assert!(git_in(&dir, &["add", "src/old.rs"]).is_some());
+    assert!(git_in(&dir, &["commit", "-q", "-m", "fork"]).is_some());
+    let fork = git_in(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
+    assert!(git_in(&dir, &["checkout", "-q", "-b", "feature"]).is_some());
+    assert!(std::fs::write(dir.join("src/lib.rs"), "fn a() {}\n").is_ok());
+    assert!(git_in(&dir, &["add", "src/lib.rs"]).is_some());
+    assert!(git_in(&dir, &["commit", "-q", "-m", "branch"]).is_some());
+    let head = git_in(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
+    assert!(git_in(&dir, &["checkout", "-q", &fork]).is_some());
+    assert!(git_in(&dir, &["rm", "-q", "src/old.rs"]).is_some());
+    assert!(git_in(&dir, &["commit", "-q", "-m", "base drift"]).is_some());
+    let base = git_in(&dir, &["rev-parse", "HEAD^{commit}"]).unwrap_or_default();
+
+    let report = review_in(&dir, &base, &head, None, 600, None);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(report.verdict, Verdict::Pass, "{report:?}");
+    assert_eq!(report.added_source_lines, 1);
+    assert_eq!(report.receipt.merge_base.as_deref(), Some(fork.as_str()));
+}
+
+#[test]
 fn review_quoted_docs_path_counts() {
     // "docs/café.md" is quoted by git; with no data exemption it must count in full.
     let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();
