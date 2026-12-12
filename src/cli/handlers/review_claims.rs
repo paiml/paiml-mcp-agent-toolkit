@@ -131,8 +131,10 @@ struct DiffFacts {
     test_fn_lines: Vec<String>,
     /// True when the last diff line was an added test attribute.
     after_test_attr: bool,
-    /// True inside an added `/* ... */` comment that follows a test attribute.
-    in_block_comment: bool,
+    /// Comment and string state of the new-side lines of the current hunk.
+    lexer: Lexer,
+    /// Unclosed `[` of an attribute that started on an earlier new-side line.
+    attr_depth: usize,
 }
 
 impl DiffFacts {
@@ -148,12 +150,12 @@ impl DiffFacts {
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
                 left = (0, 0);
-                facts.reset_carry();
+                facts.reset_hunk();
                 flush_old(&mut facts, &mut pending_old);
                 facts.add_git_header(rest);
             } else if line.starts_with("@@") {
                 left = hunk_counts(line).unwrap_or((0, 0));
-                facts.reset_carry();
+                facts.reset_hunk();
             } else if left != (0, 0) {
                 facts.add_hunk_line(line, &mut left);
             } else {
@@ -185,6 +187,7 @@ impl DiffFacts {
         } else if line.starts_with('\\') {
             (0, 0)
         } else {
+            self.scan(line.get(1..).unwrap_or(""));
             self.reset_carry();
             (1, 1)
         };
@@ -192,28 +195,33 @@ impl DiffFacts {
         left.1 = left.1.saturating_sub(new);
     }
 
+    /// Lex one new-side line (added or context). Returns its code with comments and strings
+    /// blanked, and whether it holds only blank, comment or attribute text.
+    fn scan(&mut self, text: &str) -> (String, bool) {
+        let code = self.lexer.scan(text);
+        let trimmed = code.trim();
+        let between = if self.attr_depth > 0 {
+            self.attr_depth = bracket_depth(trimmed, self.attr_depth);
+            true
+        } else if trimmed.starts_with("#[") || trimmed.starts_with("#![") {
+            self.attr_depth = bracket_depth(trimmed, 0);
+            true
+        } else {
+            trimmed.is_empty()
+        };
+        (code, between)
+    }
+
     /// Record one added line, and whether it directly follows an added test attribute.
+    /// Only code counts: a `fn` inside a comment or a string never defines a test.
     fn add_line(&mut self, text: &str) {
-        let trimmed = text.trim_start();
-        let was_in_block = self.in_block_comment;
-        if self.in_block_comment {
-            self.in_block_comment = !trimmed.contains("*/");
-        } else if trimmed.starts_with("/*") {
-            self.in_block_comment = !trimmed.contains("*/");
-        }
-        // Blank lines, attributes and comments between `#[test]` and its fn keep the carry.
-        let between = was_in_block
-            || trimmed.is_empty()
-            || ["#[", "//", "/*"].iter().any(|p| trimmed.starts_with(p));
-        let inline_fn = is_test_attr(text)
-            && text
-                .split_once(']')
-                .is_some_and(|(_, rest)| rest.contains("fn "));
+        let (code, between) = self.scan(text);
+        let inline_fn = is_test_attr(&code) && code.contains("fn ");
         if (self.after_test_attr && !between) || inline_fn {
-            self.test_fn_lines.push(text.to_string());
+            self.test_fn_lines.push(code.clone());
         }
         if !(self.after_test_attr && between) {
-            self.after_test_attr = is_test_attr(text) && !inline_fn;
+            self.after_test_attr = is_test_attr(&code) && !inline_fn;
         }
         self.added_lines.push(text.to_string());
     }
@@ -221,7 +229,13 @@ impl DiffFacts {
     /// A context line, a removed line, a hunk or a file ends a test attribute's carry.
     fn reset_carry(&mut self) {
         self.after_test_attr = false;
-        self.in_block_comment = false;
+    }
+
+    /// A hunk or a file starts: the lexer cannot know what the lines above it held.
+    fn reset_hunk(&mut self) {
+        self.reset_carry();
+        self.lexer = Lexer::default();
+        self.attr_depth = 0;
     }
 
     /// True when `token` names a changed file, by full path or by a trailing path suffix.
@@ -449,6 +463,130 @@ fn has_repo_extension(name: &str) -> bool {
         Some((stem, ext)) => !stem.is_empty() && REPO_EXTENSIONS.contains(&ext),
         None => false,
     }
+}
+
+/// Where the next character of a Rust source line sits.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+enum Lex {
+    #[default]
+    Code,
+    /// Inside a (nested) block comment of this depth.
+    Block(usize),
+    /// Inside a `"` string that has not closed.
+    Str,
+    /// Inside a raw string closed by `"` and this many `#`.
+    Raw(usize),
+}
+
+/// A lexer that carries comment and string state from one line to the next.
+#[derive(Debug, Default)]
+struct Lexer {
+    state: Lex,
+}
+
+impl Lexer {
+    /// The line with every comment and string body blanked to spaces, so what is left is code.
+    fn scan(&mut self, text: &str) -> String {
+        let c: Vec<char> = text.chars().collect();
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        while i < c.len() {
+            let (next, keep) = self.step(&c, i);
+            for &ch in &c[i..next] {
+                out.push(if keep { ch } else { ' ' });
+            }
+            i = next;
+        }
+        out
+    }
+
+    /// Consume the token at `i`: where it ends, and whether it is code.
+    fn step(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        let at = |k: usize| c.get(k).copied();
+        match self.state {
+            Lex::Block(depth) => match (c[i], at(i + 1)) {
+                ('*', Some('/')) => {
+                    self.state = if depth > 1 {
+                        Lex::Block(depth - 1)
+                    } else {
+                        Lex::Code
+                    };
+                    (i + 2, false)
+                }
+                ('/', Some('*')) => {
+                    self.state = Lex::Block(depth + 1);
+                    (i + 2, false)
+                }
+                _ => (i + 1, false),
+            },
+            Lex::Str => match c[i] {
+                '\\' => ((i + 2).min(c.len()), false),
+                '"' => {
+                    self.state = Lex::Code;
+                    (i + 1, false)
+                }
+                _ => (i + 1, false),
+            },
+            Lex::Raw(hashes) => {
+                if c[i] == '"' && (1..=hashes).all(|k| at(i + k) == Some('#')) {
+                    self.state = Lex::Code;
+                    return ((i + 1 + hashes).min(c.len()), false);
+                }
+                (i + 1, false)
+            }
+            Lex::Code => self.code_step(c, i),
+        }
+    }
+
+    /// One token of code: a comment or string opener changes the state.
+    fn code_step(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        let at = |k: usize| c.get(k).copied();
+        match (c[i], at(i + 1)) {
+            ('/', Some('/')) => (c.len(), false),
+            ('/', Some('*')) => {
+                self.state = Lex::Block(1);
+                (i + 2, false)
+            }
+            ('"', _) => {
+                self.state = Lex::Str;
+                (i + 1, false)
+            }
+            ('\'', Some('\\')) => {
+                let close = (i + 3..c.len()).find(|&k| c[k] == '\'');
+                (close.map_or(c.len(), |k| k + 1), false)
+            }
+            ('\'', Some(_)) if at(i + 2) == Some('\'') => (i + 3, false),
+            ('r', _) if !prev_is_ident(c, i) || prev_is_byte_prefix(c, i) => {
+                let hashes = c[i + 1..].iter().take_while(|&&h| h == '#').count();
+                if at(i + 1 + hashes) == Some('"') {
+                    self.state = Lex::Raw(hashes);
+                    (i + 2 + hashes, false)
+                } else {
+                    (i + 1, true)
+                }
+            }
+            _ => (i + 1, true),
+        }
+    }
+}
+
+/// True when the character before `i` can continue an identifier.
+fn prev_is_ident(c: &[char], i: usize) -> bool {
+    i > 0 && (c[i - 1].is_alphanumeric() || c[i - 1] == '_')
+}
+
+/// True when the character before `i` is a lone `b` (the `br"..."` prefix).
+fn prev_is_byte_prefix(c: &[char], i: usize) -> bool {
+    i > 0 && c[i - 1] == 'b' && !(i > 1 && prev_is_ident(c, i - 1))
+}
+
+/// The `[` depth after `code`, starting from `depth`.
+fn bracket_depth(code: &str, depth: usize) -> usize {
+    code.chars().fold(depth, |d, ch| match ch {
+        '[' => d + 1,
+        ']' => d.saturating_sub(1),
+        _ => d,
+    })
 }
 
 /// A test attribute line: `#[test]` (alone or with its fn on the same line), `#[tokio::test]`,
@@ -1221,6 +1359,159 @@ rename to src/new_name.rs
     fn test_name_resumes_after_a_block_comment_closes() {
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+/* note\n+ more */\n+fn ghost() {}\n";
         assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
+    }
+
+    /// A one-hunk diff whose body is `lines` (each already prefixed with `+`, ` ` or `-`).
+    fn hunk(lines: &[&str]) -> String {
+        let new = lines.iter().filter(|l| !l.starts_with('-')).count();
+        let old = lines.iter().filter(|l| !l.starts_with('+')).count();
+        format!(
+            "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1,{old} +1,{new} @@\n{}\n",
+            lines.join("\n")
+        )
+    }
+
+    #[test]
+    fn test_name_ignores_a_fn_hidden_by_comment_or_string_state() {
+        // Each form hides `fn ghost` from the compiler; none may count as a test definition.
+        let forms: [(&str, &[&str]); 9] = [
+            (
+                "inline block comment after the attribute",
+                &["+#[test] /* fn ghost() {} */"],
+            ),
+            (
+                "context line inside an open block comment",
+                &["+/*", " x", "+#[test]", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "comment opened mid-line after an attribute",
+                &["+#[test]", "+#[ignore] /*", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "second comment opened on the same line",
+                &["+#[test]", "+/* a */ /*", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "multi-line attribute string",
+                &["+#[test]", "+#[ignore = \"", "+fn ghost() {}", "+\"]"],
+            ),
+            (
+                "nested block comment",
+                &["+#[test]", "+/* a /* b */", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "raw string",
+                &["+#[test]", "+#[doc = r#\"", "+fn ghost() {}", "+\"#]"],
+            ),
+            (
+                "test attribute inside a comment",
+                &["+/*", "+#[test]", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "multi-line attribute never closed",
+                &["+#[test]", "+#[cfg(any(", "+fn ghost() {}"],
+            ),
+        ];
+        for (what, lines) in forms {
+            assert_eq!(
+                claim_vs_diff("Adds test `ghost`.", &hunk(lines)).len(),
+                1,
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_name_accepts_a_real_fn_after_comment_and_string_state() {
+        let forms: [(&str, &[&str]); 8] = [
+            (
+                "multi-line attribute string",
+                &["+#[test]", "+#[ignore = \"one", "+two\"]", "+fn ghost() {}"],
+            ),
+            (
+                "multi-line attribute",
+                &[
+                    "+#[test]",
+                    "+#[cfg(any(",
+                    "+unix,",
+                    "+))]",
+                    "+fn ghost() {}",
+                ],
+            ),
+            (
+                "block comment closes on a later added line",
+                &["+#[test]", "+/* a", "+ b */", "+fn ghost() {}"],
+            ),
+            (
+                "comment then fn on its own line",
+                &["+#[test]", "+/* a */ /* b */", "+fn ghost() {}"],
+            ),
+            (
+                "slash-star inside a string is no comment",
+                &["+#[test]", "+#[doc = \"/*\"]", "+fn ghost() {}"],
+            ),
+            (
+                "quote in a char literal is no string",
+                &["+#[test]", "+#[doc = \"'\\\"'\"]", "+fn ghost() {}"],
+            ),
+            (
+                "raw string attribute",
+                &["+#[test]", "+#[doc = r#\"a\"b\"#]", "+fn ghost() {}"],
+            ),
+            (
+                "one-line test after a closed comment",
+                &["+/* a */ #[test] fn ghost() {}"],
+            ),
+        ];
+        for (what, lines) in forms {
+            assert!(
+                claim_vs_diff("Adds test `ghost`.", &hunk(lines)).is_empty(),
+                "{what}"
+            );
+        }
+    }
+
+    /// What the lexer leaves of `text`, with runs of blanks collapsed to one space.
+    fn lexed(lx: &mut Lexer, text: &str) -> String {
+        lx.scan(text)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn lexer_blanks_comments_and_strings_and_carries_state() {
+        let mut lx = Lexer::default();
+        let steps: [(&str, &str, Lex); 16] = [
+            ("let a = \"x\"; // fn b", "let a = ;", Lex::Code),
+            ("fn a() /* open", "fn a()", Lex::Block(1)),
+            ("fn b /* deeper", "", Lex::Block(2)),
+            ("*/ */ fn c()", "fn c()", Lex::Code),
+            ("let s = \"open", "let s =", Lex::Str),
+            ("fn d\\\" still\"; fn e", "; fn e", Lex::Code),
+            ("let r = r##\"a\"# b", "let r =", Lex::Raw(2)),
+            ("c\"## fn f", "fn f", Lex::Code),
+            ("let q = '\"'; fn g", "let q = ; fn g", Lex::Code),
+            ("let t = '\\''; fn h", "let t = ; fn h", Lex::Code),
+            ("let n = '\\n'; fn k", "let n = ; fn k", Lex::Code),
+            ("fn i<'a>(x: &'a str)", "fn i<'a>(x: &'a str)", Lex::Code),
+            ("let u = br#\"x\"#; fn j", "let u = b ; fn j", Lex::Code),
+            ("for_r\"x", "for_r", Lex::Str),
+            ("end\"; fn m", "; fn m", Lex::Code),
+            ("fn n() {} // \"", "fn n() {}", Lex::Code),
+        ];
+        for (text, want, state) in steps {
+            assert_eq!(lexed(&mut lx, text), want, "{text}");
+            assert_eq!(lx.state, state, "{text}");
+        }
+    }
+
+    #[test]
+    fn bracket_depth_counts_open_attribute_brackets() {
+        assert_eq!(bracket_depth("#[a(b[0])]", 0), 0);
+        assert_eq!(bracket_depth("#[cfg(any(", 0), 1);
+        assert_eq!(bracket_depth("))]", 1), 0);
+        assert_eq!(bracket_depth("]]", 0), 0);
     }
 
     #[test]
