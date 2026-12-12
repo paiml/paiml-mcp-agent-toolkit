@@ -588,3 +588,15 @@ fn test_rrf_fuse_top_within_lexical_or_semantic_top10() {
         );
     }
 }
+
+#[test]
+fn fail_on_empty_fails_only_a_query_with_no_hits() {
+    use super::fail_on_empty_verdict;
+    // Flag off: a miss is not an error (default behaviour, unchanged).
+    assert!(fail_on_empty_verdict(false, false, "zzz").is_ok());
+    // Flag on, something found: exit 0.
+    assert!(fail_on_empty_verdict(true, true, "zzz").is_ok());
+    // Flag on, nothing found: an error whose message names the query.
+    let err = fail_on_empty_verdict(true, false, "zzz").expect_err("a miss must fail");
+    assert!(err.to_string().contains("zzz"), "message names the query: {err}");
+}
