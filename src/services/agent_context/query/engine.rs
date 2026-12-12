@@ -681,3 +681,61 @@ mod preceding_test_attribute_tests {
         assert!(!has_preceding_test_attribute(&src, 7, "prod_after"));
     }
 }
+
+/// GH-2230: the path filter was anchored and escaped only `.`, so a plain
+/// `handlers/*.rs` missed `src/handlers/a.rs` and `(`/`[`/`+` made the regex
+/// fail to compile, which `is_ok_and` reported as "no match".
+#[cfg(test)]
+mod path_filter_glob_regression_tests {
+    use super::{glob_matches, AgentContextIndex, QueryOptions, SearchMode};
+
+    #[test]
+    fn single_star_glob_matches_below_a_leading_directory() {
+        assert!(glob_matches("handlers/*.rs", "src/handlers/a.rs"));
+    }
+
+    #[test]
+    fn regex_metacharacters_in_a_glob_match_literally() {
+        assert!(glob_matches("a(1)/*.rs", "a(1)/x.rs"));
+    }
+
+    /// 600 functions match the query and outrank the one in `handlers/`, so a
+    /// cap of 500 FTS rows, taken before the path filter, drops the match.
+    #[test]
+    fn path_filter_keeps_a_match_that_fts_ranks_below_500_decoys() {
+        let dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src/handlers")).expect("creating src/handlers");
+        let decoys: String = (0..600)
+            .map(|i| {
+                format!(
+                    "pub fn decoy_{i}(input: &str) -> usize {{ let _ = \"quasar quasar quasar\"; input.len() }}\n"
+                )
+            })
+            .collect();
+        std::fs::write(root.join("src/decoys.rs"), decoys).expect("writing decoys");
+        std::fs::write(
+            root.join("src/handlers/a.rs"),
+            "pub fn target(input: &str) -> usize { let _ = \"quasar\"; input.len() }\n",
+        )
+        .expect("writing the target");
+
+        let built = AgentContextIndex::build(root).expect("building the index must succeed");
+        let idx_path = root.join("context.idx");
+        built.save(&idx_path).expect("saving must succeed");
+        // The FTS path runs only when the index has a database behind it.
+        let loaded = AgentContextIndex::load(&idx_path).expect("a clean pair loads");
+        let options = QueryOptions {
+            limit: 10,
+            search_mode: SearchMode::Semantic,
+            path_pattern: Some("handlers/*.rs".to_string()),
+            ..QueryOptions::default()
+        };
+        let results = loaded.query("quasar", options).expect("query must succeed");
+        assert!(
+            results.iter().any(|r| r.function_name == "target"),
+            "the path-filtered match must be returned, got {} results",
+            results.len()
+        );
+    }
+}
