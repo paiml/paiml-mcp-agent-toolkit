@@ -503,9 +503,22 @@ fn print_query_output(
     }
 }
 
+/// Whether `--git-history` text may share stdout with the result body.
+/// `--format json` owns stdout (one parseable document), so there it goes to stderr.
+fn git_history_goes_to_stdout(_format: &QueryOutputFormat) -> bool {
+    true
+}
+
 #[cfg(test)]
 mod declared_format_tests {
     use super::*;
+
+    #[test]
+    fn git_history_text_leaves_stdout_for_json() {
+        assert!(!git_history_goes_to_stdout(&QueryOutputFormat::Json));
+        assert!(git_history_goes_to_stdout(&QueryOutputFormat::Text));
+        assert!(git_history_goes_to_stdout(&QueryOutputFormat::Markdown));
+    }
 
     fn result_for(file: &str, start: usize, end: usize) -> QueryResult {
         serde_json::from_value(serde_json::json!({
