@@ -9,6 +9,7 @@
 mod tests;
 
 use super::review_claims::{claim_vs_diff, ClaimKind};
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -16,6 +17,9 @@ use std::time::{Duration, Instant};
 
 /// Added non-test source lines a diff may carry before the size cap blocks it.
 pub const SIZE_CAP_ADDED_LINES: usize = 200;
+
+/// Files the size-cap message and the JSON `by_file` array name.
+pub const SIZE_CAP_TOP_FILES: usize = 5;
 
 /// Verdict of one review run. `exit_code` is the process contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +91,8 @@ pub struct Report {
     pub verdict: Verdict,
     pub pr: Option<u64>,
     pub added_source_lines: usize,
+    /// The largest counted files, most lines first. Empty when nothing counted.
+    pub by_file: Vec<(String, usize)>,
     pub findings: Vec<Finding>,
     pub receipt: Receipt,
 }
@@ -98,6 +104,7 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
         verdict: Verdict::NotMeasured,
         pr,
         added_source_lines: 0,
+        by_file: Vec::new(),
         findings: vec![Finding {
             class: "not-measured",
             file: String::new(),
@@ -188,6 +195,7 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         verdict,
         pr,
         added_source_lines: counted,
+        by_file: largest_files(&added, SIZE_CAP_TOP_FILES),
         findings,
         receipt: Receipt {
             checks_run: CHECKS.to_vec(),
@@ -441,14 +449,54 @@ pub fn check_size_cap(added: &[AddedLine], cap: usize) -> (usize, Option<Finding
     if counted <= cap {
         return (counted, None);
     }
+    let largest = largest_files(added, SIZE_CAP_TOP_FILES);
     let finding = Finding {
         class: "size-cap",
         file: String::new(),
         line: 0,
-        message: format!("{counted} added non-test source lines exceed the cap of {cap}"),
+        message: format!(
+            "{counted} added non-test source lines exceed the cap of {cap}; largest files: {}",
+            list_files(&largest)
+        ),
         blocking: true,
     };
     (counted, Some(finding))
+}
+
+/// The `limit` files with the most counted (non-exempt) added lines, as
+/// `(path, lines)`: most lines first, and path order among equal counts.
+#[must_use]
+pub fn largest_files(added: &[AddedLine], limit: usize) -> Vec<(String, usize)> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for line in added.iter().filter(|l| !is_exempt_path(&l.file)) {
+        *counts.entry(line.file.as_str()).or_default() += 1;
+    }
+    // The sort is stable, so the path order from the BTreeMap holds among equal counts.
+    let mut files: Vec<(String, usize)> = counts
+        .into_iter()
+        .map(|(file, n)| (file.to_string(), n))
+        .collect();
+    files.sort_by_key(|(_, lines)| std::cmp::Reverse(*lines));
+    files.truncate(limit);
+    files
+}
+
+/// `path (lines), ...` for the size-cap message.
+fn list_files(files: &[(String, usize)]) -> String {
+    files
+        .iter()
+        .map(|(file, n)| format!("{file} ({n})"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A finding's message, prefixed with `path:line` when the finding names a file.
+fn with_location(finding: &Finding) -> String {
+    if finding.file.is_empty() {
+        finding.message.clone()
+    } else {
+        format!("{}:{}: {}", finding.file, finding.line, finding.message)
+    }
 }
 
 /// Human-readable report, one finding per line.
@@ -489,7 +537,8 @@ pub fn render_md(report: &Report) -> String {
         let severity = if finding.blocking { "blocking" } else { "info" };
         lines.push(format!(
             "- [{severity}] {}: {}",
-            finding.class, finding.message
+            finding.class,
+            with_location(finding)
         ));
     }
     lines.join("\n")
@@ -511,6 +560,11 @@ pub fn render_json(report: &Report) -> String {
             })
         })
         .collect();
+    let by_file: Vec<serde_json::Value> = report
+        .by_file
+        .iter()
+        .map(|(file, added)| serde_json::json!({ "file": file, "added": added }))
+        .collect();
     let receipt = &report.receipt;
     let skipped: Vec<serde_json::Value> = receipt
         .checks_skipped
@@ -531,6 +585,7 @@ pub fn render_json(report: &Report) -> String {
         "checks_skipped": skipped,
         "elapsed_ms": receipt.elapsed_ms,
         "findings": findings,
+        "by_file": by_file,
     })
     .to_string()
 }
