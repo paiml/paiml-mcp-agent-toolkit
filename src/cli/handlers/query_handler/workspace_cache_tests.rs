@@ -24,12 +24,12 @@ fn tick() {
 }
 
 fn write_project(root: &Path, body: &str) {
-    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("src")).expect("test fixture");
     fs::write(
         root.join("src/lib.rs"),
         format!("pub fn alpha() -> u32 {{\n    {body}\n}}\n"),
     )
-    .unwrap();
+    .expect("test fixture");
 }
 
 fn set_mtime_ago(path: &Path, secs_ago: u64) {
@@ -37,16 +37,16 @@ fn set_mtime_ago(path: &Path, secs_ago: u64) {
     fs::OpenOptions::new()
         .write(true)
         .open(path)
-        .unwrap()
+        .expect("test fixture")
         .set_modified(when)
-        .unwrap();
+        .expect("test fixture");
 }
 
 fn save_index(project: &Path) -> PathBuf {
     let blob = project.join(".pmat/context.idx");
-    let idx = AgentContextIndex::build_with_max_files(project, 0).unwrap();
-    fs::create_dir_all(blob.parent().unwrap()).unwrap();
-    idx.save_via_staging(&blob).unwrap();
+    let idx = AgentContextIndex::build_with_max_files(project, 0).expect("test fixture");
+    fs::create_dir_all(blob.parent().expect("test fixture")).expect("test fixture");
+    idx.save_via_staging(&blob).expect("test fixture");
     blob
 }
 
@@ -58,8 +58,8 @@ fn workspace_fixture(tmp: &Path) -> (PathBuf, PathBuf) {
     let b = tmp.join("b");
     write_project(&a, "1");
     write_project(&b, "7");
-    fs::create_dir_all(a.join(".pmat")).unwrap();
-    fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").unwrap();
+    fs::create_dir_all(a.join(".pmat")).expect("test fixture");
+    fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").expect("test fixture");
     set_mtime_ago(&a.join("src/lib.rs"), 400);
     set_mtime_ago(&b.join("src/lib.rs"), 400);
     tick();
@@ -67,9 +67,11 @@ fn workspace_fixture(tmp: &Path) -> (PathBuf, PathBuf) {
     tick();
     save_index(&a);
     tick();
-    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).unwrap();
+    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).expect("test fixture");
     merged.merge_siblings(&[(b_idx, "b".to_string())]);
-    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
     (a, b)
 }
@@ -98,24 +100,26 @@ fn restore_old_mtime(path: &Path) {
 
 #[test]
 fn untouched_sources_keep_the_workspace_cache_answer() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, _b) = workspace_fixture(tmp.path());
 
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     let found = alphas(&mut loaded);
     // The sibling's function exists only in the merged cache, so this is the
     // fast path.
     let sibling = body_at(&found, "b/src/lib.rs").expect("the merged cache was not served");
     assert!(sibling.contains(OLD_BODY), "got {sibling:?}");
-    assert!(body_at(&found, "src/lib.rs").unwrap().contains("\n    1\n"));
+    assert!(body_at(&found, "src/lib.rs")
+        .expect("test fixture")
+        .contains("\n    1\n"));
 }
 
 #[test]
 fn workspace_cache_does_not_serve_a_body_whose_source_was_deleted() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, _b) = workspace_fixture(tmp.path());
 
-    fs::remove_file(a.join("src/lib.rs")).unwrap();
+    fs::remove_file(a.join("src/lib.rs")).expect("test fixture");
 
     let mut loaded = load_query_index(&a, false, &[], true, 0)
         .expect("the local path must answer when a recorded source is gone");
@@ -132,13 +136,13 @@ fn workspace_cache_does_not_serve_a_body_whose_source_was_deleted() {
 
 #[test]
 fn workspace_cache_serves_the_body_on_disk_after_a_source_edit() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, _b) = workspace_fixture(tmp.path());
 
     // Edit the source only. No index file is rewritten, so mtimes still say "fresh".
     write_project(&a, "42");
 
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     let found = alphas(&mut loaded);
     let body = body_at(&found, "src/lib.rs").expect("alpha is indexed");
     assert!(
@@ -153,7 +157,7 @@ fn workspace_cache_serves_the_body_on_disk_after_a_source_edit() {
 
 #[test]
 fn workspace_cache_does_not_serve_a_body_after_an_mtime_restored_edit() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, _b) = workspace_fixture(tmp.path());
 
     // Edit the source, then give it an mtime from before the cache was written,
@@ -161,7 +165,7 @@ fn workspace_cache_does_not_serve_a_body_after_an_mtime_restored_edit() {
     write_project(&a, "42");
     restore_old_mtime(&a.join("src/lib.rs"));
 
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     let found = alphas(&mut loaded);
     let body = body_at(&found, "src/lib.rs").expect("alpha is indexed");
     assert!(
@@ -172,14 +176,14 @@ fn workspace_cache_does_not_serve_a_body_after_an_mtime_restored_edit() {
 
 #[test]
 fn workspace_cache_does_not_serve_a_sibling_body_after_a_sibling_edit() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, b) = workspace_fixture(tmp.path());
 
     // The sibling's source changes; its own index and the local files do not.
     write_project(&b, "70");
     restore_old_mtime(&b.join("src/lib.rs"));
 
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     let found = alphas(&mut loaded);
     assert!(
         !found.iter().any(|(_, s)| s.contains(OLD_BODY)),
@@ -189,10 +193,10 @@ fn workspace_cache_does_not_serve_a_sibling_body_after_a_sibling_edit() {
 
 #[test]
 fn workspace_cache_does_not_serve_a_sibling_body_whose_source_was_deleted() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, b) = workspace_fixture(tmp.path());
 
-    fs::remove_file(b.join("src/lib.rs")).unwrap();
+    fs::remove_file(b.join("src/lib.rs")).expect("test fixture");
 
     let mut loaded = load_query_index(&a, false, &[], true, 0)
         .expect("the local path must answer when a sibling source is gone");
@@ -208,7 +212,7 @@ fn workspace_cache_does_not_serve_a_sibling_body_whose_source_was_deleted() {
 /// changed, not as unchanged.
 #[test]
 fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, b) = workspace_fixture(tmp.path());
     // A second sibling `c` stays, so discovery still finds one and the cache is
     // judged against that shorter list.
@@ -222,16 +226,18 @@ fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
         a.join(".pmat/workspace.toml"),
         "siblings = [\"../b\", \"../c\"]\n",
     )
-    .unwrap();
-    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).unwrap();
+    .expect("test fixture");
+    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).expect("test fixture");
     merged.merge_siblings(&[
         (b.join(".pmat/context.idx"), "b".to_string()),
         (c_idx, "c".to_string()),
     ]);
-    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
 
-    fs::remove_dir_all(&b).unwrap();
+    fs::remove_dir_all(&b).expect("test fixture");
 
     let mut loaded = load_query_index(&a, false, &[], true, 0)
         .expect("the local path must answer when a sibling is gone");
@@ -248,7 +254,7 @@ fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
 /// match, whichever order it walks the siblings in) misses the edit in one of the
 /// two tests below, whatever the iteration order is.
 fn prefix_sibling_edit_is_seen(edited: &str, old: &str, new: &str) {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, b) = workspace_fixture(tmp.path());
     let bc = tmp.path().join("bc");
     write_project(&bc, "11");
@@ -260,17 +266,19 @@ fn prefix_sibling_edit_is_seen(edited: &str, old: &str, new: &str) {
         a.join(".pmat/workspace.toml"),
         "siblings = [\"../b\", \"../bc\"]\n",
     )
-    .unwrap();
-    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).unwrap();
+    .expect("test fixture");
+    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).expect("test fixture");
     merged.merge_siblings(&[
         (b.join(".pmat/context.idx"), "b".to_string()),
         (bc_idx, "bc".to_string()),
     ]);
-    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
 
     // Control: nothing changed, so the merged cache is served, both siblings in it.
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     let found = alphas(&mut loaded);
     assert!(
         body_at(&found, "bc/src/lib.rs").is_some(),
@@ -281,7 +289,7 @@ fn prefix_sibling_edit_is_seen(edited: &str, old: &str, new: &str) {
     write_project(root, new);
     restore_old_mtime(&root.join("src/lib.rs"));
 
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     let found = alphas(&mut loaded);
     assert!(
         !found.iter().any(|(_, s)| s.contains(&format!("{old}\n"))),
@@ -304,13 +312,13 @@ fn an_edit_under_a_sibling_named_bc_is_seen_next_to_one_named_b() {
 /// on-disk indexes. The cache file is newer than the edit but holds the old body.
 /// Returns what a query loads and whether the freshness check flagged the edit.
 fn edit_between_index_build_and_cache_write(edit_sibling: bool) -> (Vec<(String, String)>, bool) {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let a = tmp.path().join("a");
     let b = tmp.path().join("b");
     write_project(&a, "1");
     write_project(&b, "7");
-    fs::create_dir_all(a.join(".pmat")).unwrap();
-    fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").unwrap();
+    fs::create_dir_all(a.join(".pmat")).expect("test fixture");
+    fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").expect("test fixture");
     set_mtime_ago(&a.join("src/lib.rs"), 400);
     set_mtime_ago(&b.join("src/lib.rs"), 400);
     tick();
@@ -323,18 +331,20 @@ fn edit_between_index_build_and_cache_write(edit_sibling: bool) -> (Vec<(String,
         write_project(&a, "10");
     }
     tick();
-    let mut merged = AgentContextIndex::load(&a_idx).unwrap();
+    let mut merged = AgentContextIndex::load(&a_idx).expect("test fixture");
     merged.merge_siblings(&[(b_idx.clone(), "b".to_string())]);
-    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
 
     // The cache file is newer than the edit, so a check against the cache time
     // alone calls the stale body fresh. The check is asked directly as well,
     // because `alphas` re-reads local sources from disk and would hide it.
-    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).unwrap();
+    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).expect("test fixture");
     let sibs: Vec<(PathBuf, String)> = vec![(b_idx, "b".to_string())];
     let flagged = cached_sources_changed(&cached, &a, &sibs, SystemTime::now());
-    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let mut loaded = load_query_index(&a, false, &[], true, 0).expect("test fixture");
     (alphas(&mut loaded), flagged)
 }
 
@@ -361,10 +371,11 @@ fn workspace_cache_does_not_serve_a_local_body_edited_after_its_index_was_built(
 /// an edit made just after it, so it counts as changed. One tick earlier is clean.
 #[test]
 fn source_stamps_are_compared_with_the_cache_time_inclusively() {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("test fixture");
     let (a, b) = workspace_fixture(tmp.path());
-    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).unwrap();
-    let stamp = source_stamp(&fs::metadata(a.join("src/lib.rs")).unwrap()).unwrap();
+    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).expect("test fixture");
+    let stamp = source_stamp(&fs::metadata(a.join("src/lib.rs")).expect("test fixture"))
+        .expect("test fixture");
     let sibs: Vec<(PathBuf, String)> = vec![(b.join(".pmat/context.idx"), "b".to_string())];
 
     assert!(

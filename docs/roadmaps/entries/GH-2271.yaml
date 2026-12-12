@@ -2,11 +2,11 @@
   github_issue: 2271
   item_type: task
   title: 'pmat query: workspace cache serves a body changed on disk'
-  status: in_progress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
-  updated: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-12T10:35:00.000000000+00:00
   spec: null
   acceptance_criteria: []
   phases: []

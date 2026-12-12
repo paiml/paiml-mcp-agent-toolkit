@@ -2,11 +2,11 @@
   github_issue: 2060
   item_type: task
   title: 'deny: ignore RUSTSEC-2026-0620 until 2026-12-15, master Quality Gate red'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-03T23:01:46.946555086+00:00
-  updated: 2026-12-04T09:04:39.904111244+00:00
+  updated: 2026-12-12T10:35:00.000000000+00:00
   spec: null
   acceptance_criteria: []
   phases: []
