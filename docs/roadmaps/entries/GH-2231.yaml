@@ -2,15 +2,15 @@
   github_issue: 2231
   item_type: task
   title: 'query: output never says how old the index is or which commit it was built at'
-  status: planned
+  status: in_progress
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-10T21:10:00.000000000+00:00
   spec: null
   acceptance_criteria: []
   phases: []
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: null
+  notes: 'Part of paiml/paiml-mcp-agent-toolkit#2212. Workspace-cache fast path returned a stale body after a source edit (is_workspace_cache_fresh compares index mtimes only). Head_sha and index envelope not yet done.'

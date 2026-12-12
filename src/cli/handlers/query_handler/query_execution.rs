@@ -161,47 +161,30 @@ pub async fn handle_query(
         Vec::new()
     };
 
-    let options = build_query_options(
-        limit,
-        min_grade,
-        max_complexity,
-        language,
-        path_pattern,
-        effective_include_source,
-        &rank_by,
-        min_pagerank,
-        regex,
-        literal,
-        case_sensitive,
-        ignore_case,
-        exclude,
-        exclude_file,
-    );
-    let mut results = if is_search_mode_hybrid {
-        // Hybrid mode (issue #562): run both lexical and semantic, RRF-fuse
-        // the two ranked lists at k=60 (matches `pmat semantic search
-        // --search-mode hybrid`). Lexical pass uses the options built above
-        // with literal=true; semantic pass uses a clone with the search mode
-        // forced to Semantic.
-        let lexical_options = options.clone();
-        let mut semantic_options = options;
-        semantic_options.search_mode =
-            crate::services::agent_context::SearchMode::Semantic;
-        let lexical_results = index
-            .query(&query, lexical_options)
-            .map_err(|e| anyhow::anyhow!("{}", e))?;
-        let semantic_results = index
-            .query(&query, semantic_options)
-            .map_err(|e| anyhow::anyhow!("{}", e))?;
-        rrf_fuse(lexical_results, semantic_results, limit)
-    } else {
-        index
-            .query(&query, options)
-            .map_err(|e| anyhow::anyhow!("{}", e))?
-    };
+    let mut results = ranked_results(
+        &index,
+        &query,
+        RankedQuery {
+            limit,
+            exclude_tests,
+            definition_type: &definition_type,
+            hybrid: is_search_mode_hybrid,
+            min_grade,
+            max_complexity,
+            language,
+            path_pattern,
+            include_source: effective_include_source,
+            rank_by: &rank_by,
+            min_pagerank,
+            regex,
+            literal,
+            case_sensitive,
+            ignore_case,
+            exclude,
+            exclude_file,
+        },
+    )?;
     profile.phase("query");
-
-    apply_result_filters(&mut results, exclude_tests, &definition_type);
     apply_all_enrichments(
         &mut results,
         &project_path,
@@ -300,6 +283,87 @@ pub(super) fn fail_on_empty_verdict(
         anyhow::bail!("no matches for: {query}");
     }
     Ok(())
+}
+
+/// Everything `handle_query` hands to the ranking step: the CLI limit, the
+/// post-ranking filters, and the options that reach the index engine.
+pub(super) struct RankedQuery<'a> {
+    pub limit: usize,
+    pub exclude_tests: bool,
+    pub definition_type: &'a Option<String>,
+    pub hybrid: bool,
+    pub min_grade: Option<String>,
+    pub max_complexity: Option<u32>,
+    pub language: Option<String>,
+    pub path_pattern: Option<String>,
+    pub include_source: bool,
+    pub rank_by: &'a Option<String>,
+    pub min_pagerank: Option<f32>,
+    pub regex: bool,
+    pub literal: bool,
+    pub case_sensitive: bool,
+    pub ignore_case: bool,
+    pub exclude: Vec<String>,
+    pub exclude_file: Vec<String>,
+}
+
+/// Rank, filter and truncate (#2221): `--exclude-tests` reaches the engine, a
+/// `--type` filter sees every ranked row, and `limit` truncates last.
+pub(super) fn ranked_results(
+    index: &crate::services::agent_context::AgentContextIndex,
+    query: &str,
+    q: RankedQuery<'_>,
+) -> anyhow::Result<Vec<crate::services::agent_context::QueryResult>> {
+    let fetch_limit = engine_fetch_limit(q.limit, q.definition_type, q.exclude_tests);
+    let options = build_query_options(
+        fetch_limit,
+        q.min_grade,
+        q.max_complexity,
+        q.language,
+        q.path_pattern,
+        q.include_source,
+        q.rank_by,
+        q.min_pagerank,
+        q.regex,
+        q.literal,
+        q.case_sensitive,
+        q.ignore_case,
+        q.exclude,
+        q.exclude_file,
+        q.exclude_tests,
+    );
+    let mut results = if q.hybrid {
+        hybrid_results(index, query, options, fetch_limit)?
+    } else {
+        index
+            .query(query, options)
+            .map_err(|e| anyhow::anyhow!("{}", e))?
+    };
+    apply_result_filters(&mut results, q.exclude_tests, q.definition_type);
+    results.truncate(effective_limit(q.limit));
+    Ok(results)
+}
+
+/// Hybrid mode (issue #562): run both lexical and semantic, RRF-fuse the two
+/// ranked lists at k=60 (matches `pmat semantic search --search-mode hybrid`).
+/// The lexical pass uses `options` as built; the semantic pass uses a clone
+/// with the search mode forced to Semantic.
+fn hybrid_results(
+    index: &crate::services::agent_context::AgentContextIndex,
+    query: &str,
+    options: crate::services::agent_context::QueryOptions,
+    fetch_limit: usize,
+) -> anyhow::Result<Vec<crate::services::agent_context::QueryResult>> {
+    let lexical_options = options.clone();
+    let mut semantic_options = options;
+    semantic_options.search_mode = crate::services::agent_context::SearchMode::Semantic;
+    let lexical_results = index
+        .query(query, lexical_options)
+        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    let semantic_results = index
+        .query(query, semantic_options)
+        .map_err(|e| anyhow::anyhow!("{}", e))?;
+    Ok(rrf_fuse(lexical_results, semantic_results, fetch_limit))
 }
 
 /// RRF (Reciprocal Rank Fusion) of two ranked QueryResult lists at k=60.
@@ -442,4 +506,141 @@ fn should_emit_docs_section(
     count: bool,
 ) -> bool {
     docs && !is_regex_or_literal && !files_with_matches && !count
+}
+
+#[cfg(test)]
+mod ranked_query_tests {
+    use crate::cli::handlers::query_handler::indexing::load_query_index;
+    use super::{ranked_results, RankedQuery};
+    use crate::services::agent_context::{AgentContextIndex, QueryResult};
+    use std::process::Command;
+
+    /// A repository with 12 `#[test]` functions that outrank one plain function and
+    /// one struct for the query `frobnicate`. The names carry no `test_` prefix, so
+    /// only the engine's attribute check can drop them.
+    fn fixture() -> (tempfile::TempDir, AgentContextIndex) {
+        let dir = tempfile::tempdir().expect("a temp dir for the test");
+        let mut src = String::new();
+        for n in 0..12 {
+            src.push_str(&format!(
+                "/// frobnicate frobnicate frobnicate {n}\n#[test]\npub fn frobnicate_case_{n}() -> u32 {{ {n} }}\n"
+            ));
+        }
+        src.push_str("/// frobnicate once\npub fn frobnicate_widget() -> u32 { 99 }\n");
+        src.push_str("/// frobnicate once\npub fn frobnicate_gadget() -> u32 { 98 }\n");
+        src.push_str("/// frobnicate once\npub fn frobnicate_sprocket() -> u32 { 97 }\n");
+        src.push_str("/// frobnicate once\npub struct Widgetry {\n    pub size: u32,\n}\n");
+        std::fs::create_dir_all(dir.path().join("src")).expect("create src");
+        std::fs::create_dir_all(dir.path().join("examples")).expect("create examples");
+        std::fs::write(
+            dir.path().join("examples/demo.rs"),
+            "/// frobnicate frobnicate frobnicate frobnicate\npub fn frobnicate_demo_a() -> u32 { 1 }\n/// frobnicate frobnicate frobnicate frobnicate\npub fn frobnicate_demo_b() -> u32 { 2 }\n",
+        )
+        .expect("write the examples fixture");
+        std::fs::write(dir.path().join("src/lib.rs"), src).expect("write the fixture");
+        for args in [
+            vec!["init", "-q"],
+            vec!["add", "-A"],
+            vec![
+                "-c",
+                "user.name=pmat-test",
+                "-c",
+                "user.email=pmat-test@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "root",
+            ],
+        ] {
+            let status = Command::new("git")
+                .args(&args)
+                .current_dir(dir.path())
+                .status()
+                .expect("git must be installed to run this test");
+            assert!(status.success(), "git {args:?} failed");
+        }
+        let index = load_query_index(&dir.path().to_path_buf(), true, &[], true, 0)
+            .expect("build the fixture index");
+        (dir, index)
+    }
+
+    fn run(
+        index: &AgentContextIndex,
+        limit: usize,
+        exclude_tests: bool,
+        definition_type: &Option<String>,
+        hybrid: bool,
+    ) -> Vec<QueryResult> {
+        ranked_results(
+            index,
+            "frobnicate",
+            RankedQuery {
+                limit,
+                exclude_tests,
+                definition_type,
+                hybrid,
+                min_grade: None,
+                max_complexity: None,
+                language: None,
+                path_pattern: None,
+                include_source: false,
+                rank_by: &None,
+                min_pagerank: None,
+                regex: false,
+                literal: false,
+                case_sensitive: false,
+                ignore_case: false,
+                exclude: Vec::new(),
+                exclude_file: Vec::new(),
+            },
+        )
+        .expect("the ranked query must succeed")
+    }
+
+    fn names(results: &[QueryResult]) -> Vec<&str> {
+        results.iter().map(|r| r.function_name.as_str()).collect()
+    }
+
+    /// #2221: `--exclude-tests --limit 3` over 12 outranking test functions
+    /// still returns the non-test match.
+    #[test]
+    fn exclude_tests_is_applied_before_the_limit_cuts() {
+        let (_dir, index) = fixture();
+        let results = run(&index, 3, true, &None, false);
+        let found = names(&results);
+        assert!(found.contains(&"frobnicate_widget"), "got {found:?}");
+        assert!(found.iter().all(|n| !n.starts_with("frobnicate_case_")), "got {found:?}");
+    }
+
+    /// #2221: the engine keeps examples/ rows that the post-filter drops, so
+    /// `--exclude-tests --limit 3` must still return 3 rows (plain and hybrid).
+    #[test]
+    fn exclude_tests_returns_a_full_page_past_dropped_examples() {
+        let (_dir, index) = fixture();
+        for hybrid in [false, true] {
+            let results = run(&index, 3, true, &None, hybrid);
+            assert_eq!(results.len(), 3, "hybrid={hybrid} got {:?}", names(&results));
+            assert!(
+                results.iter().all(|r| !r.file_path.starts_with("examples/")),
+                "hybrid={hybrid} got {:?}",
+                names(&results)
+            );
+        }
+    }
+
+    /// #2221: `--type struct --limit 1` sees every ranked row, not the top one.
+    #[test]
+    fn type_filter_is_applied_before_the_limit_cuts() {
+        let (_dir, index) = fixture();
+        let results = run(&index, 1, false, &Some("struct".to_string()), false);
+        assert_eq!(names(&results), vec!["Widgetry"]);
+    }
+
+    /// #2221: a type filter fetches every row, so the CLI limit must truncate.
+    #[test]
+    fn the_limit_truncates_after_a_type_filter() {
+        let (_dir, index) = fixture();
+        let results = run(&index, 3, false, &Some("fn".to_string()), false);
+        assert_eq!(results.len(), 3, "got {:?}", names(&results));
+    }
 }

@@ -181,10 +181,138 @@ fn try_load_fresh_workspace_cache(
     if siblings.is_empty() || !is_workspace_cache_fresh(workspace_idx, siblings, index_path) {
         return None;
     }
+    let cache_mtime = newest_index_mtime(workspace_idx)?;
+    let cached = AgentContextIndex::load(workspace_idx).ok()?;
+    // Index-file mtimes say nothing about edits to sources: a source changed
+    // after the cache was written, or gone, sends the query to the local path.
+    let project_root = index_path.parent()?.parent()?;
+    if cached_sources_changed(&cached, project_root, siblings, cache_mtime) {
+        return None;
+    }
     if !quiet {
         eprintln!("Loading cached workspace index...");
     }
-    AgentContextIndex::load(workspace_idx).ok()
+    Some(cached)
+}
+
+/// When a source was last changed: its mtime, or on unix the later of mtime and
+/// ctime. ctime is the inode change time, which `cp -p`, `tar -x` and `rsync -t`
+/// cannot restore, so an edit given an older mtime still shows up here.
+pub(super) fn source_stamp(meta: &std::fs::Metadata) -> Option<std::time::SystemTime> {
+    let mtime = meta.modified().ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let ctime = if meta.ctime() < 0 {
+            std::time::UNIX_EPOCH
+        } else {
+            let nanos = meta.ctime_nsec().clamp(0, 999_999_999) as u32;
+            let since_epoch = std::time::Duration::new(meta.ctime() as u64, nanos);
+            std::time::UNIX_EPOCH
+                .checked_add(since_epoch)
+                .unwrap_or(mtime)
+        };
+        Some(mtime.max(ctime))
+    }
+    #[cfg(not(unix))]
+    {
+        Some(mtime)
+    }
+}
+
+/// True when the file at `path` changed at or after the cache was written
+/// (by mtime or ctime), or is missing or unreadable. A stamp equal to the cache
+/// time counts as changed: two writes in one clock tick cannot be told apart,
+/// and the slow path is the safe answer.
+fn path_changed_since(path: &std::path::Path, cache_mtime: std::time::SystemTime) -> bool {
+    match std::fs::metadata(path) {
+        Ok(meta) => match source_stamp(&meta) {
+            Some(stamp) => stamp >= cache_mtime,
+            None => true,
+        },
+        Err(_) => true,
+    }
+}
+
+/// True when a source behind the cached index changed after the cache was
+/// written, or is missing or unreadable.
+///
+/// Local sources are the manifest's `file_checksums` keys, relative to the
+/// project root. `merge_fast` does not copy a sibling's `file_checksums` into the
+/// workspace manifest, so sibling sources are found through the functions'
+/// `file_path`, which `load_with_prefix` rewrites to `<sibling name>/<path>`;
+/// each is resolved against that sibling's own root (the parent of its `.pmat`).
+pub(super) fn cached_sources_changed(
+    cached: &AgentContextIndex,
+    project_root: &std::path::Path,
+    siblings: &[(PathBuf, String)],
+    cache_mtime: std::time::SystemTime,
+) -> bool {
+    // A source is stale when it changed after the index that holds its body was
+    // built, not after the cache was written: the cache can be merged from
+    // on-disk indexes that were already behind the source.
+    let Some(local_base) = index_baseline(&project_root.join(".pmat/context.idx"), cache_mtime)
+    else {
+        return true;
+    };
+    let local = &cached.manifest().file_checksums;
+    if local
+        .keys()
+        .any(|rel| path_changed_since(&project_root.join(rel), local_base))
+    {
+        return true;
+    }
+    let roots = sibling_roots(siblings, cache_mtime);
+    let mut seen = std::collections::HashSet::new();
+    cached.all_functions().iter().any(|func| {
+        // Local files were checked above.
+        if local.contains_key(&func.file_path) || !seen.insert(func.file_path.as_str()) {
+            return false;
+        }
+        sibling_source_changed(&roots, &func.file_path)
+    })
+}
+
+/// A sibling's root and the time to judge its sources against (`None` when its
+/// index has no stamp).
+type SiblingRoots<'a> =
+    std::collections::BTreeMap<&'a str, (&'a std::path::Path, Option<std::time::SystemTime>)>;
+
+/// The time to judge an index's sources against: the older of the cache time
+/// and that index's own newest stamp. `None` when the index has no stamp.
+fn index_baseline(
+    idx_path: &std::path::Path,
+    cache_mtime: std::time::SystemTime,
+) -> Option<std::time::SystemTime> {
+    newest_index_mtime(idx_path).map(|built| built.min(cache_mtime))
+}
+
+/// Each discovered sibling's root (the parent of its `.pmat`) and baseline.
+fn sibling_roots(
+    siblings: &[(PathBuf, String)],
+    cache_mtime: std::time::SystemTime,
+) -> SiblingRoots<'_> {
+    siblings
+        .iter()
+        .filter_map(|(idx_path, name)| {
+            let root = idx_path.parent()?.parent()?;
+            Some((name.as_str(), (root, index_baseline(idx_path, cache_mtime))))
+        })
+        .collect()
+}
+
+/// True when a cached function's file, named `<sibling>/<path>`, changed after
+/// its sibling's index was built. A sibling that discovery dropped (directory or
+/// index gone), an index with no stamp, and a path with no sibling prefix all
+/// count as changed: the cached body can no longer be checked.
+fn sibling_source_changed(roots: &SiblingRoots<'_>, file_path: &str) -> bool {
+    let Some((name, rest)) = file_path.split_once('/') else {
+        return true;
+    };
+    match roots.get(name) {
+        Some((root, Some(base))) => path_changed_since(&root.join(rest), *base),
+        _ => true,
+    }
 }
 
 /// Add explicitly-included projects to the sibling list (deduplicated)

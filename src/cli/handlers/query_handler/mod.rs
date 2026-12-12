@@ -29,8 +29,8 @@ use modes::{
     handle_suggest_rename_mode,
 };
 use options::{
-    apply_post_enrichment_sort, apply_result_filters, build_query_options, MergeContext,
-    QueryProfile,
+    apply_post_enrichment_sort, apply_result_filters, build_query_options, effective_limit,
+    engine_fetch_limit, MergeContext, QueryProfile,
 };
 
 include!("query_execution.rs");
@@ -69,6 +69,10 @@ mod docs_section_gate_tests;
 #[cfg(test)]
 #[path = "index_lock_tests.rs"]
 mod index_lock_tests;
+
+#[cfg(test)]
+#[path = "workspace_cache_tests.rs"]
+mod workspace_cache_tests;
 
 #[cfg(test)]
 mod tests {
