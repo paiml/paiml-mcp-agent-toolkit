@@ -30,11 +30,12 @@ pub(super) fn emit_docs_section(
     project_path: &PathBuf,
     format: &QueryOutputFormat,
     quiet: bool,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<usize> {
     let doc_results = run_document_query(query, limit, project_path, quiet)?;
+    let hits = doc_results.len();
 
     if doc_results.is_empty() {
-        return Ok(());
+        return Ok(0);
     }
 
     match format {
@@ -63,7 +64,7 @@ pub(super) fn emit_docs_section(
             print_document_results(&doc_results, true);
         }
     }
-    Ok(())
+    Ok(hits)
 }
 
 /// Execute the document query: build index if needed, then FTS5 search.

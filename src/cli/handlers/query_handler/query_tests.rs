@@ -45,6 +45,7 @@ async fn test_handle_query_empty_project() {
         Vec::new(),   // exclude_file
         false,  // files_with_matches
         false,  // count
+        false,  // fail_on_empty
         None,   // after_context
         None,   // before_context
         None,   // context_lines
@@ -124,6 +125,7 @@ fn main() {
         Vec::new(),   // exclude_file
         false,  // files_with_matches
         false,  // count
+        false,  // fail_on_empty
         None,   // after_context
         None,   // before_context
         None,   // context_lines
@@ -352,6 +354,7 @@ async fn test_search_mode_semantic_returns_results() {
         Vec::new(),
         false,
         false,
+        false,  // fail_on_empty
         None,
         None,
         None,
@@ -424,6 +427,7 @@ async fn test_search_mode_lexical_does_not_require_embeddings() {
         Vec::new(),
         false,
         false,
+        false,  // fail_on_empty
         None,
         None,
         None,
@@ -488,6 +492,7 @@ async fn test_search_mode_hybrid_returns_results() {
         Vec::new(),
         false,
         false,
+        false,  // fail_on_empty
         None,
         None,
         None,

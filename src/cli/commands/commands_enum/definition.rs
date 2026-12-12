@@ -301,6 +301,10 @@ pub enum Commands {
         #[arg(long)]
         count: bool,
 
+        /// Exit 1 when nothing matches, like grep's exit status (documents count as matches)
+        #[arg(long)]
+        fail_on_empty: bool,
+
         /// Show N lines of context after each match (like rg -A)
         #[arg(short = 'A', long = "after-context", value_name = "NUM")]
         after_context: Option<usize>,
