@@ -282,8 +282,12 @@ pub(super) fn build_query_options(
 /// Rows to ask the engine for. `--type` is not a `QueryOptions` field, so it is
 /// applied after ranking and must see every ranked row before `limit` truncates
 /// (#2221). Without it, the limit reaches the engine unchanged.
-pub(super) fn engine_fetch_limit(limit: usize, definition_type: &Option<String>) -> usize {
-    if definition_type.is_some() {
+pub(super) fn engine_fetch_limit(
+    limit: usize,
+    definition_type: &Option<String>,
+    exclude_tests: bool,
+) -> usize {
+    if definition_type.is_some() || exclude_tests {
         usize::MAX
     } else {
         limit
@@ -309,14 +313,21 @@ mod limit_after_filters_tests {
     #[test]
     fn type_filter_fetches_every_ranked_row() {
         assert_eq!(
-            engine_fetch_limit(3, &Some("struct".to_string())),
+            engine_fetch_limit(3, &Some("struct".to_string()), false),
             usize::MAX
         );
     }
 
+    /// #2221: the engine drops only attribute tests; `apply_result_filters` then drops
+    /// examples/benches/fixtures, so the engine must not truncate first.
+    #[test]
+    fn exclude_tests_fetches_every_ranked_row() {
+        assert_eq!(engine_fetch_limit(3, &None, true), usize::MAX);
+    }
+
     #[test]
     fn without_type_filter_the_limit_reaches_the_engine_unchanged() {
-        assert_eq!(engine_fetch_limit(3, &None), 3);
+        assert_eq!(engine_fetch_limit(3, &None, false), 3);
     }
 
     #[test]

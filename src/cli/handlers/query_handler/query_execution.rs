@@ -297,7 +297,7 @@ pub(super) fn ranked_results(
     query: &str,
     q: RankedQuery<'_>,
 ) -> anyhow::Result<Vec<crate::services::agent_context::QueryResult>> {
-    let fetch_limit = engine_fetch_limit(q.limit, q.definition_type);
+    let fetch_limit = engine_fetch_limit(q.limit, q.definition_type, q.exclude_tests);
     let options = build_query_options(
         fetch_limit,
         q.min_grade,
@@ -510,8 +510,16 @@ mod ranked_query_tests {
             ));
         }
         src.push_str("/// frobnicate once\npub fn frobnicate_widget() -> u32 { 99 }\n");
+        src.push_str("/// frobnicate once\npub fn frobnicate_gadget() -> u32 { 98 }\n");
+        src.push_str("/// frobnicate once\npub fn frobnicate_sprocket() -> u32 { 97 }\n");
         src.push_str("/// frobnicate once\npub struct Widgetry {\n    pub size: u32,\n}\n");
         std::fs::create_dir_all(dir.path().join("src")).expect("create src");
+        std::fs::create_dir_all(dir.path().join("examples")).expect("create examples");
+        std::fs::write(
+            dir.path().join("examples/demo.rs"),
+            "/// frobnicate frobnicate frobnicate frobnicate\npub fn frobnicate_demo_a() -> u32 { 1 }\n/// frobnicate frobnicate frobnicate frobnicate\npub fn frobnicate_demo_b() -> u32 { 2 }\n",
+        )
+        .expect("write the examples fixture");
         std::fs::write(dir.path().join("src/lib.rs"), src).expect("write the fixture");
         for args in [
             vec!["init", "-q"],
@@ -544,6 +552,7 @@ mod ranked_query_tests {
         limit: usize,
         exclude_tests: bool,
         definition_type: &Option<String>,
+        hybrid: bool,
     ) -> Vec<QueryResult> {
         ranked_results(
             index,
@@ -552,7 +561,7 @@ mod ranked_query_tests {
                 limit,
                 exclude_tests,
                 definition_type,
-                hybrid: false,
+                hybrid,
                 min_grade: None,
                 max_complexity: None,
                 language: None,
@@ -580,17 +589,33 @@ mod ranked_query_tests {
     #[test]
     fn exclude_tests_is_applied_before_the_limit_cuts() {
         let (_dir, index) = fixture();
-        let results = run(&index, 3, true, &None);
+        let results = run(&index, 3, true, &None, false);
         let found = names(&results);
         assert!(found.contains(&"frobnicate_widget"), "got {found:?}");
         assert!(found.iter().all(|n| !n.starts_with("frobnicate_case_")), "got {found:?}");
+    }
+
+    /// #2221: the engine keeps examples/ rows that the post-filter drops, so
+    /// `--exclude-tests --limit 3` must still return 3 rows (plain and hybrid).
+    #[test]
+    fn exclude_tests_returns_a_full_page_past_dropped_examples() {
+        let (_dir, index) = fixture();
+        for hybrid in [false, true] {
+            let results = run(&index, 3, true, &None, hybrid);
+            assert_eq!(results.len(), 3, "hybrid={hybrid} got {:?}", names(&results));
+            assert!(
+                results.iter().all(|r| !r.file_path.starts_with("examples/")),
+                "hybrid={hybrid} got {:?}",
+                names(&results)
+            );
+        }
     }
 
     /// #2221: `--type struct --limit 1` sees every ranked row, not the top one.
     #[test]
     fn type_filter_is_applied_before_the_limit_cuts() {
         let (_dir, index) = fixture();
-        let results = run(&index, 1, false, &Some("struct".to_string()));
+        let results = run(&index, 1, false, &Some("struct".to_string()), false);
         assert_eq!(names(&results), vec!["Widgetry"]);
     }
 
@@ -598,7 +623,7 @@ mod ranked_query_tests {
     #[test]
     fn the_limit_truncates_after_a_type_filter() {
         let (_dir, index) = fixture();
-        let results = run(&index, 3, false, &Some("fn".to_string()));
+        let results = run(&index, 3, false, &Some("fn".to_string()), false);
         assert_eq!(results.len(), 3, "got {:?}", names(&results));
     }
 }
