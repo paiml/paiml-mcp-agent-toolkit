@@ -61,6 +61,7 @@ pub async fn handle_query(
     exclude_file: Vec<String>,
     files_with_matches: bool,
     count: bool,
+    fail_on_empty: bool,
     after_context: Option<usize>,
     before_context: Option<usize>,
     context_lines: Option<usize>,
@@ -113,12 +114,13 @@ pub async fn handle_query(
             before_context,
             &project_path,
             exclude_tests,
+            fail_on_empty,
         );
     }
 
     // -- Docs-only mode: search documents, skip code index --
     if docs_only {
-        return handle_docs_search(&query, limit, &project_path, &format, quiet);
+        return handle_docs_search(&query, limit, &project_path, &format, quiet, fail_on_empty);
     }
 
     // -- Load index --
@@ -231,6 +233,9 @@ pub async fn handle_query(
         &results,
     );
 
+    let mut has_hits = !results.is_empty()
+        || !raw_results.is_empty()
+        || git_data.as_ref().is_some_and(|(hits, _)| !hits.is_empty());
     emit_query_output(
         &results,
         &raw_results,
@@ -260,11 +265,24 @@ pub async fn handle_query(
     // prose to a loop expecting filenames. Suppressed here, at the one place
     // the section is emitted, rather than taught to each printer.
     if should_emit_docs_section(docs, is_regex_or_literal, files_with_matches, count) {
-        emit_docs_section(&query, limit, &project_path, &format, quiet)?;
+        has_hits |= emit_docs_section(&query, limit, &project_path, &format, quiet)? > 0;
         profile.phase("docs");
     }
 
     profile.emit(quiet);
+    fail_on_empty_verdict(fail_on_empty, has_hits, &query)
+}
+
+/// Exit verdict for `--fail-on-empty` (grep-style): an error, so exit 1, when
+/// the query produced no hit in any section, documents included.
+pub(super) fn fail_on_empty_verdict(
+    fail_on_empty: bool,
+    has_hits: bool,
+    query: &str,
+) -> anyhow::Result<()> {
+    if fail_on_empty && !has_hits {
+        anyhow::bail!("no matches for: {query}");
+    }
     Ok(())
 }
 

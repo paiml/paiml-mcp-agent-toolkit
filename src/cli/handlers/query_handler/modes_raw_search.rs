@@ -53,6 +53,7 @@ pub(super) fn handle_raw_search_mode(
     before_context: Option<usize>,
     project_path: &std::path::Path,
     exclude_tests: bool,
+    fail_on_empty: bool,
 ) -> anyhow::Result<()> {
     let ctx_after = context_lines.or(after_context).unwrap_or(0);
     let ctx_before = context_lines.or(before_context).unwrap_or(0);
@@ -79,7 +80,13 @@ pub(super) fn handle_raw_search_mode(
     } else {
         output
     };
-    print_raw_search_output(&output, format, quiet)
+    let has_hits = match &output {
+        RawSearchOutput::Files(files) => !files.is_empty(),
+        RawSearchOutput::Counts(counts) => !counts.is_empty(),
+        RawSearchOutput::Lines(lines) => !lines.is_empty(),
+    };
+    print_raw_search_output(&output, format, quiet)?;
+    super::fail_on_empty_verdict(fail_on_empty, has_hits, query)
 }
 
 /// Drop raw-search results originating from test files (for `--exclude-tests`).
