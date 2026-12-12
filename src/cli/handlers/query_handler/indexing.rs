@@ -250,49 +250,69 @@ pub(super) fn cached_sources_changed(
 ) -> bool {
     // A source is stale when it changed after the index that holds its body was
     // built, not after the cache was written: the cache can be merged from
-    // on-disk indexes that were already behind the source. Each baseline is the
-    // older of the cache time and that index's own stamp.
-    let baseline = |idx_path: &std::path::Path| -> Option<std::time::SystemTime> {
-        newest_index_mtime(idx_path).map(|built| built.min(cache_mtime))
-    };
-    let Some(local_base) = baseline(&project_root.join(".pmat/context.idx")) else {
+    // on-disk indexes that were already behind the source.
+    let Some(local_base) = index_baseline(&project_root.join(".pmat/context.idx"), cache_mtime)
+    else {
         return true;
     };
-    let local_changed = cached
-        .manifest()
-        .file_checksums
+    let local = &cached.manifest().file_checksums;
+    if local
         .keys()
-        .any(|rel| path_changed_since(&project_root.join(rel), local_base));
-    if local_changed {
+        .any(|rel| path_changed_since(&project_root.join(rel), local_base))
+    {
         return true;
     }
-    let roots: std::collections::BTreeMap<&str, (&std::path::Path, Option<std::time::SystemTime>)> =
-        siblings
-            .iter()
-            .filter_map(|(idx_path, name)| {
-                let root = idx_path.parent()?.parent()?;
-                Some((name.as_str(), (root, baseline(idx_path))))
-            })
-            .collect();
-    let local = &cached.manifest().file_checksums;
+    let roots = sibling_roots(siblings, cache_mtime);
     let mut seen = std::collections::HashSet::new();
     cached.all_functions().iter().any(|func| {
         // Local files were checked above.
         if local.contains_key(&func.file_path) || !seen.insert(func.file_path.as_str()) {
             return false;
         }
-        // Not local: it belongs to a sibling. A sibling that discovery dropped
-        // (directory or index gone) has no root here, and its cached body can no
-        // longer be checked, so it counts as changed.
-        match func.file_path.split_once('/') {
-            Some((name, rest)) => match roots.get(name) {
-                Some((root, Some(base))) => path_changed_since(&root.join(rest), *base),
-                Some((_, None)) => true,
-                None => true,
-            },
-            None => true,
-        }
+        sibling_source_changed(&roots, &func.file_path)
     })
+}
+
+/// A sibling's root and the time to judge its sources against (`None` when its
+/// index has no stamp).
+type SiblingRoots<'a> =
+    std::collections::BTreeMap<&'a str, (&'a std::path::Path, Option<std::time::SystemTime>)>;
+
+/// The time to judge an index's sources against: the older of the cache time
+/// and that index's own newest stamp. `None` when the index has no stamp.
+fn index_baseline(
+    idx_path: &std::path::Path,
+    cache_mtime: std::time::SystemTime,
+) -> Option<std::time::SystemTime> {
+    newest_index_mtime(idx_path).map(|built| built.min(cache_mtime))
+}
+
+/// Each discovered sibling's root (the parent of its `.pmat`) and baseline.
+fn sibling_roots(
+    siblings: &[(PathBuf, String)],
+    cache_mtime: std::time::SystemTime,
+) -> SiblingRoots<'_> {
+    siblings
+        .iter()
+        .filter_map(|(idx_path, name)| {
+            let root = idx_path.parent()?.parent()?;
+            Some((name.as_str(), (root, index_baseline(idx_path, cache_mtime))))
+        })
+        .collect()
+}
+
+/// True when a cached function's file, named `<sibling>/<path>`, changed after
+/// its sibling's index was built. A sibling that discovery dropped (directory or
+/// index gone), an index with no stamp, and a path with no sibling prefix all
+/// count as changed: the cached body can no longer be checked.
+fn sibling_source_changed(roots: &SiblingRoots<'_>, file_path: &str) -> bool {
+    let Some((name, rest)) = file_path.split_once('/') else {
+        return true;
+    };
+    match roots.get(name) {
+        Some((root, Some(base))) => path_changed_since(&root.join(rest), *base),
+        _ => true,
+    }
 }
 
 /// Add explicitly-included projects to the sibling list (deduplicated)
