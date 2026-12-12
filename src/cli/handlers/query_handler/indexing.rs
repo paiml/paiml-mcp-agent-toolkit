@@ -393,7 +393,7 @@ fn refuse_rebuild_if_disabled(
 ) -> anyhow::Result<()> {
     if no_rebuild {
         anyhow::bail!(
-            "index {} needs a rebuild ({reason}) but PMAT_QUERY_NO_REBUILD is set; run `pmat index` first",
+            "index {} needs a rebuild ({reason}) but PMAT_QUERY_NO_REBUILD is set; rebuild with `pmat query <query> --rebuild-index`",
             index_path.display()
         );
     }
@@ -466,13 +466,31 @@ fn load_or_build_index(
         Ok(existing) => {
             try_incremental_update(project_path, index_path, existing, quiet, max_files)
         }
-        Err(e) => {
-            eprintln!("Failed to load index ({}), rebuilding...", e);
-            eprintln!("  This may take 1-3 minutes for large repos.");
-            eprintln!("  Hint: run 'pmat index' explicitly if this is slow.");
-            build_and_save_index_locked(project_path, index_path, max_files)
-        }
+        Err(e) => rebuild_after_load_failure(
+            project_path,
+            index_path,
+            max_files,
+            no_rebuild_requested(),
+            &e.to_string(),
+        ),
     }
+}
+
+/// GH-2074: an unreadable index (missing or torn manifest) is a rebuild like any
+/// other. Honour the no-rebuild guard before starting one, since a read-path
+/// caller under a timeout would otherwise rebuild in-process and be killed.
+fn rebuild_after_load_failure(
+    project_path: &PathBuf,
+    index_path: &PathBuf,
+    max_files: usize,
+    no_rebuild: bool,
+    load_error: &str,
+) -> anyhow::Result<AgentContextIndex> {
+    refuse_rebuild_if_disabled(no_rebuild, "index unreadable", index_path)?;
+    eprintln!("Failed to load index ({load_error}), rebuilding...");
+    eprintln!("  This may take 1-3 minutes for large repos.");
+    eprintln!("  Hint: to rebuild now, run `pmat query <query> --rebuild-index --limit 1` with no timeout.");
+    build_and_save_index_locked(project_path, index_path, max_files)
 }
 
 fn load_and_merge_index(
@@ -718,6 +736,32 @@ mod tests {
         assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
         assert!(msg.contains("manifest missing"), "message: {msg}");
         assert!(refuse_rebuild_if_disabled(false, "manifest missing", &index_path).is_ok());
+    }
+
+    /// GH-2074: an empty index dir (no manifest) is the reported state. With the
+    /// guard on, the load-failure path must refuse and must not rebuild.
+    #[test]
+    fn test_load_failure_respects_no_rebuild_guard() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let index_path = tmp.path().join(".pmat/context.idx");
+        std::fs::create_dir_all(&index_path).expect("test step");
+        let project_path = tmp.path().to_path_buf();
+        let err = rebuild_after_load_failure(
+            &project_path,
+            &index_path,
+            100,
+            true,
+            "Failed to read manifest",
+        )
+        .err()
+        .expect("guard must refuse a rebuild after a load failure");
+        let msg = err.to_string();
+        assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
+        assert!(msg.contains("index unreadable"), "message: {msg}");
+        assert!(
+            !index_path.join("manifest.json").exists(),
+            "refused path must not write an index"
+        );
     }
 
     #[test]
