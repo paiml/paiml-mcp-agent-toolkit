@@ -192,10 +192,14 @@ impl DiffFacts {
 
     /// Record one added line, and whether it directly follows an added test attribute.
     fn add_line(&mut self, text: &str) {
-        if self.after_test_attr {
+        let trimmed = text.trim_start();
+        let between = trimmed.starts_with("#[") || trimmed.starts_with("//");
+        if self.after_test_attr && !between {
             self.test_fn_lines.push(text.to_string());
         }
-        self.after_test_attr = is_test_attr(text);
+        if !(self.after_test_attr && between) {
+            self.after_test_attr = is_test_attr(text);
+        }
         self.added_lines.push(text.to_string());
     }
 
@@ -592,7 +596,7 @@ fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
     };
     let colon_claim = colon_form
         .find(line)
-        .filter(|m| !follows_counted_noun(&line[..m.start()]));
+        .filter(|m| !(is_past_tense(m.as_str()) && follows_counted_noun(&line[..m.start()])));
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
     let Some(issue_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")) else {
         return;
@@ -613,6 +617,18 @@ const COUNTED_NOUNS: &[&str] = &[
     "findings", "tests", "issues", "bugs", "items", "checks", "comments", "failures", "errors",
     "warnings", "problems", "tickets", "cases", "defects", "prs",
 ];
+
+/// True when the keyword is a past participle ("resolved: 3"), the shape of a count.
+fn is_past_tense(matched: &str) -> bool {
+    let word: String = matched
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    matches!(
+        word.to_ascii_lowercase().as_str(),
+        "closed" | "fixed" | "resolved"
+    )
+}
 
 /// True when the word directly before the keyword is a counted noun ("Findings resolved: 3").
 /// A noun that ends a clause ("Fixed 3 bugs. Closes: 2177.", "Tests: closes: 2177") does not count.
@@ -873,6 +889,24 @@ rename to src/new_name.rs
                 &[],
             ),
             (
+                "noun without punctuation, present tense keyword",
+                "Fixed 3 bugs Closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "prs noun, present tense keyword",
+                "Merged 2 PRs closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "issues noun, present tense keyword",
+                "Issues closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
                 "bulleted closes colon still flagged",
                 "- closes: 2177",
                 DIFF,
@@ -1074,6 +1108,31 @@ rename to src/new_name.rs
     #[test]
     fn test_attr_does_not_carry_over_a_hunk_boundary() {
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1 @@\n+#[test]\n@@ -5,0 +7 @@\n+fn ghost() {\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_accepts_attributes_and_comments_between_attr_and_fn() {
+        for between in [
+            "#[should_panic]",
+            "#[ignore]",
+            "#[cfg(unix)]",
+            "/// docs",
+            "// note",
+        ] {
+            let diff = format!(
+                "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+{between}\n+fn ghost() {{\n+}}\n"
+            );
+            assert!(
+                claim_vs_diff("Adds test `ghost`.", &diff).is_empty(),
+                "{between}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_name_ignores_a_comment_that_mentions_the_fn() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+// fn ghost() is covered elsewhere\n";
         assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
     }
 
