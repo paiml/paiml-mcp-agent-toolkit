@@ -21,7 +21,7 @@ pub(crate) enum ClaimKind {
     LineCount,
     /// "N files changed" that differs from the number of files in the diff.
     FileCount,
-    /// "adds test `name`" where no added line defines `fn name`.
+    /// "adds test `name`" where no added `#[test]` defines `fn name`.
     TestName,
     /// "closes: N" or "close issue N": a closing keyword GitHub does not parse.
     CloseKeyword,
@@ -88,21 +88,36 @@ fn cap_text(text: &str) -> &str {
 /// Closing keywords, without the colon or issue forms that the check looks for.
 const CLOSE_WORDS: &str = r"(?:closes?|closed|close|fix(?:es|ed)?|resolves?|resolved)";
 
-/// Lines outside fenced code blocks.
+/// Lines outside fenced code blocks. A fence closes only on its own marker.
 fn prose_lines(text: &str) -> Vec<&str> {
-    let mut in_fence = false;
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if !in_fence {
-            out.push(line);
-        }
-    }
-    out
+    let mut open: Option<(char, usize)> = None;
+    text.lines()
+        .filter(|line| match open {
+            Some(fence) => {
+                if closes_fence(line.trim_start(), fence) {
+                    open = None;
+                }
+                false
+            }
+            None => {
+                open = fence_opener(line.trim_start());
+                open.is_none()
+            }
+        })
+        .collect()
+}
+
+/// The marker character and run length of a line that opens a fence (``` or ~~~).
+fn fence_opener(trimmed: &str) -> Option<(char, usize)> {
+    let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let run = trimmed.chars().take_while(|&c| c == marker).count();
+    (run >= 3).then_some((marker, run))
+}
+
+/// True when `trimmed` closes the open fence: the same marker, at least as long, and nothing after it.
+fn closes_fence(trimmed: &str, (marker, len): (char, usize)) -> bool {
+    let run = trimmed.chars().take_while(|&c| c == marker).count();
+    run >= len && trimmed[run..].trim().is_empty()
 }
 
 /// Facts read from a unified diff: changed files, added and removed line counts, added lines.
@@ -112,6 +127,10 @@ struct DiffFacts {
     added: usize,
     removed: usize,
     added_lines: Vec<String>,
+    /// Added lines that directly follow an added `#[test]` or `#[tokio::test]` line.
+    test_fn_lines: Vec<String>,
+    /// True when the last diff line was an added test attribute.
+    after_test_attr: bool,
 }
 
 impl DiffFacts {
@@ -127,10 +146,12 @@ impl DiffFacts {
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
                 left = (0, 0);
+                facts.after_test_attr = false;
                 flush_old(&mut facts, &mut pending_old);
                 facts.add_git_header(rest);
             } else if line.starts_with("@@") {
                 left = hunk_counts(line).unwrap_or((0, 0));
+                facts.after_test_attr = false;
             } else if left != (0, 0) {
                 facts.add_hunk_line(line, &mut left);
             } else {
@@ -153,18 +174,29 @@ impl DiffFacts {
     fn add_hunk_line(&mut self, line: &str, left: &mut (usize, usize)) {
         let (old, new) = if let Some(added) = line.strip_prefix('+') {
             self.added += 1;
-            self.added_lines.push(added.to_string());
+            self.add_line(added);
             (0, 1)
         } else if line.starts_with('-') {
             self.removed += 1;
+            self.after_test_attr = false;
             (1, 0)
         } else if line.starts_with('\\') {
             (0, 0)
         } else {
+            self.after_test_attr = false;
             (1, 1)
         };
         left.0 = left.0.saturating_sub(old);
         left.1 = left.1.saturating_sub(new);
+    }
+
+    /// Record one added line, and whether it directly follows an added test attribute.
+    fn add_line(&mut self, text: &str) {
+        if self.after_test_attr {
+            self.test_fn_lines.push(text.to_string());
+        }
+        self.after_test_attr = is_test_attr(text);
+        self.added_lines.push(text.to_string());
     }
 
     /// True when `token` names a changed file, by full path or by a trailing path suffix.
@@ -394,6 +426,12 @@ fn has_repo_extension(name: &str) -> bool {
     }
 }
 
+/// A test attribute line: `#[test]`, or `#[tokio::test]` with or without arguments.
+fn is_test_attr(text: &str) -> bool {
+    let t = text.trim();
+    t == "#[test]" || t.starts_with("#[tokio::test")
+}
+
 /// Sentence and clause breaks for counts. Commas stay inside a clause: they are
 /// thousands separators in "1,000 files".
 const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
@@ -412,7 +450,11 @@ fn head_clauses(line: &str) -> Vec<&str> {
         start = m.end();
     }
     clauses.push(&line[start..]);
-    clauses.retain(|c| !c.to_ascii_lowercase().contains("commit"));
+    let Some(commit_scope) = compile(r"(?i)\bin\s+commit\s+[0-9a-f]{7,40}\b|\bper[\s-]commit\b")
+    else {
+        return clauses;
+    };
+    clauses.retain(|c| !commit_scope.is_match(c));
     clauses
 }
 
@@ -521,28 +563,31 @@ fn check_test_names(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
         let Some(name) = cap.get(1).map(|m| m.as_str()) else {
             continue;
         };
-        if !defines_fn(facts, name) {
+        if !defines_test_fn(facts, name) {
             push(
                 out,
                 ClaimKind::TestName,
                 name.to_string(),
-                format!("no added line defines `fn {name}`"),
+                format!("no added test defines `fn {name}`"),
                 line,
             );
         }
     }
 }
 
-fn defines_fn(facts: &DiffFacts, name: &str) -> bool {
+/// True when an added test attribute directly precedes an added line that defines `fn name`.
+fn defines_test_fn(facts: &DiffFacts, name: &str) -> bool {
     let Some(def) = compile(&format!(r"\bfn\s+{}\b", regex::escape(name))) else {
         return false;
     };
-    facts.added_lines.iter().any(|l| def.is_match(l))
+    facts.test_fn_lines.iter().any(|l| def.is_match(l))
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
     // "closes: 2177" at the end of a line: a bare number after a colon is never a reference.
-    let Some(colon_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")) else {
+    let Some(colon_form) = compile(&format!(
+        r"(?i)^\s*(?:[-*+>]\s+)?{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$"
+    )) else {
         return;
     };
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
