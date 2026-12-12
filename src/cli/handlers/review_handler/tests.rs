@@ -371,7 +371,10 @@ fn review_md_prints_file_and_line() {
 
     // A finding that names no file prints no location: no ":0" anywhere.
     let capped = render_md(&evaluate(Ok(added_diff("src/lib.rs", 201)), None));
-    assert!(capped.contains("- [blocking] size-cap: 201 added"), "{capped}");
+    assert!(
+        capped.contains("- [blocking] size-cap: 201 added"),
+        "{capped}"
+    );
     assert!(!capped.contains(":0"), "{capped}");
 }
 
@@ -416,9 +419,16 @@ fn review_size_cap_lists_five_largest_counted_files() {
     let report = evaluate(Ok(diff), None);
     let message = size_cap_message(&report);
     assert!(message.contains("largest files: src/a.rs (150), src/b.rs (60), src/c.rs (10), src/d.rs (5), src/e.rs (5)"), "{message}");
-    assert!(!message.contains("src/f.rs") && !message.contains("big.rs"), "{message}");
+    assert!(
+        !message.contains("src/f.rs") && !message.contains("big.rs"),
+        "{message}"
+    );
 
     let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
     assert_eq!(json["by_file"].as_array().map(Vec::len), Some(5), "{json}");
-    assert_eq!(json["by_file"][4], serde_json::json!({"file": "src/e.rs", "added": 5}), "{json}");
+    assert_eq!(
+        json["by_file"][4],
+        serde_json::json!({"file": "src/e.rs", "added": 5}),
+        "{json}"
+    );
 }
