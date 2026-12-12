@@ -2,11 +2,11 @@
   github_issue: 2211
   item_type: task
   title: 'pmat review: harden claim-vs-diff check (advisory findings on review_claims)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-12T05:42:00+00:00
   spec: null
   acceptance_criteria: []
   phases: []
