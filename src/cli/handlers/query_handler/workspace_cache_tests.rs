@@ -242,6 +242,50 @@ fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
     );
 }
 
+/// Sibling names `b` and `bc` share a prefix. A `bc/...` function must be checked
+/// against `bc`'s own root, not against `b`'s, so an edit under `bc` is seen.
+#[test]
+fn workspace_cache_does_not_serve_a_body_of_a_sibling_whose_name_extends_another() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = workspace_fixture(tmp.path());
+    let bc = tmp.path().join("bc");
+    write_project(&bc, "11");
+    set_mtime_ago(&bc.join("src/lib.rs"), 400);
+    tick();
+    let bc_idx = save_index(&bc);
+    tick();
+    fs::write(
+        a.join(".pmat/workspace.toml"),
+        "siblings = [\"../b\", \"../bc\"]\n",
+    )
+    .unwrap();
+    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).unwrap();
+    merged.merge_siblings(&[
+        (b.join(".pmat/context.idx"), "b".to_string()),
+        (bc_idx, "bc".to_string()),
+    ]);
+    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    tick();
+
+    // Control: nothing changed, so the merged cache is served, both siblings in it.
+    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let found = alphas(&mut loaded);
+    assert!(
+        body_at(&found, "bc/src/lib.rs").is_some(),
+        "the merged cache was not served: {found:?}"
+    );
+
+    write_project(&bc, "110");
+    restore_old_mtime(&bc.join("src/lib.rs"));
+
+    let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
+    let found = alphas(&mut loaded);
+    assert!(
+        !found.iter().any(|(_, s)| s.contains("11\n")),
+        "the workspace cache served a stale body of sibling bc: {found:?}"
+    );
+}
+
 /// A source stamped in the same clock tick as the cache write cannot be told from
 /// an edit made just after it, so it counts as changed. One tick earlier is clean.
 #[test]
