@@ -125,10 +125,15 @@ fn fence_text(line: &str) -> Option<&str> {
     (line.len() - rest.len() < 4).then_some(rest)
 }
 
-/// True when `trimmed` closes the open fence: the same marker, at least as long, and nothing after it.
+/// True when `trimmed` closes the open fence: the same marker, at least as long, and nothing
+/// after it but spaces, tabs or a line-ending CR. CommonMark allows no other trailing character
+/// (a no-break space, say), so such a line stays fence content.
 fn closes_fence(trimmed: &str, (marker, len): (char, usize)) -> bool {
     let run = trimmed.chars().take_while(|&c| c == marker).count();
-    run >= len && trimmed[run..].trim().is_empty()
+    run >= len
+        && trimmed[run..]
+            .chars()
+            .all(|c| matches!(c, ' ' | '\t' | '\r'))
 }
 
 /// Facts read from a unified diff: changed files, added and removed line counts, added lines.
@@ -1310,6 +1315,30 @@ rename to src/new_name.rs
                 "```\nx\n```\nAdds `ghost.rs`.",
                 DIFF,
                 &[FilePath],
+            ),
+            (
+                "trailing spaces and tabs still close a fence",
+                "```\nx\n```  \t\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a CR line ending still closes a fence",
+                "```\r\nx\r\n```\r\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "trailing no-break space does not close a fence",
+                "```\nx\n```\u{a0}\n```\nAdds `ghost2.rs`.\n```",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "text after the closing marker does not close a fence",
+                "```\nx\n``` y\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
             ),
             (
                 "no-break space before a fence is not an indent",
