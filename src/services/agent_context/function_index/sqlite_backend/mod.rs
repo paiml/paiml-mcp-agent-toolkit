@@ -381,7 +381,7 @@ mod tests {
     /// nothing when the terms live in different functions (implicit AND).
     #[test]
     fn test_fts5_multiword_query_falls_back_to_or_after_load() {
-        let dir = tempfile::TempDir::new().unwrap();
+        let dir = tempfile::TempDir::new().expect("temp dir");
         let db_path = dir.path().join("multi.db");
         let functions = vec![
             make_test_entry("alpha_fn", "fn alpha_fn() { alpha(); }", "src/a.rs"),
@@ -418,10 +418,10 @@ mod tests {
             &manifest,
             &HashSet::new(),
         )
-        .unwrap();
+        .expect("save index");
 
-        let conn = open_db_readonly(&db_path).unwrap();
-        let results = fts5_search(&conn, "alpha beta", 10).unwrap();
+        let conn = open_db_readonly(&db_path).expect("open index");
+        let results = fts5_search(&conn, "alpha beta", 10).expect("fts5 search");
         let names: Vec<&str> = results
             .iter()
             .map(|(idx, _)| functions[*idx].function_name.as_str())
