@@ -203,15 +203,54 @@ fn workspace_cache_does_not_serve_a_sibling_body_whose_source_was_deleted() {
     );
 }
 
+/// A sibling whose whole directory is gone is dropped by sibling discovery, so
+/// its cached functions have no root to be checked against. They must count as
+/// changed, not as unchanged.
+#[test]
+fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = workspace_fixture(tmp.path());
+    // A second sibling `c` stays, so discovery still finds one and the cache is
+    // judged against that shorter list.
+    let c = tmp.path().join("c");
+    write_project(&c, "9");
+    set_mtime_ago(&c.join("src/lib.rs"), 400);
+    tick();
+    let c_idx = save_index(&c);
+    tick();
+    fs::write(
+        a.join(".pmat/workspace.toml"),
+        "siblings = [\"../b\", \"../c\"]\n",
+    )
+    .unwrap();
+    let mut merged = AgentContextIndex::build_with_max_files(&a, 0).unwrap();
+    merged.merge_siblings(&[
+        (b.join(".pmat/context.idx"), "b".to_string()),
+        (c_idx, "c".to_string()),
+    ]);
+    merged.save(&a.join(".pmat/workspace.idx")).unwrap();
+    tick();
+
+    fs::remove_dir_all(&b).unwrap();
+
+    let mut loaded = load_query_index(&a, false, &[], true, 0)
+        .expect("the local path must answer when a sibling is gone");
+    let found = alphas(&mut loaded);
+    assert!(
+        body_at(&found, "b/src/lib.rs").is_none(),
+        "the workspace cache served the body of a vanished sibling: {found:?}"
+    );
+}
+
 /// A source stamped in the same clock tick as the cache write cannot be told from
 /// an edit made just after it, so it counts as changed. One tick earlier is clean.
 #[test]
 fn a_source_stamped_at_the_cache_time_counts_as_changed() {
     let tmp = tempfile::tempdir().unwrap();
-    let (a, _b) = workspace_fixture(tmp.path());
+    let (a, b) = workspace_fixture(tmp.path());
     let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).unwrap();
     let stamp = source_stamp(&fs::metadata(a.join("src/lib.rs")).unwrap()).unwrap();
-    let sibs: Vec<(PathBuf, String)> = Vec::new();
+    let sibs: Vec<(PathBuf, String)> = vec![(b.join(".pmat/context.idx"), "b".to_string())];
 
     assert!(
         cached_sources_changed(&cached, &a, &sibs, stamp),

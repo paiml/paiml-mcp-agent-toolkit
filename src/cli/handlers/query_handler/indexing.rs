@@ -263,19 +263,22 @@ pub(super) fn cached_sources_changed(
             Some((name.as_str(), root))
         })
         .collect();
-    if roots.is_empty() {
-        return false;
-    }
+    let local = &cached.manifest().file_checksums;
     let mut seen = std::collections::HashSet::new();
     cached.all_functions().iter().any(|func| {
-        let Some((name, rest)) = func.file_path.split_once('/') else {
+        // Local files were checked above.
+        if local.contains_key(&func.file_path) || !seen.insert(func.file_path.as_str()) {
             return false;
-        };
-        match roots.get(name) {
-            Some(root) if seen.insert(func.file_path.as_str()) => {
-                path_changed_since(&root.join(rest), cache_mtime)
-            }
-            _ => false,
+        }
+        // Not local: it belongs to a sibling. A sibling that discovery dropped
+        // (directory or index gone) has no root here, and its cached body can no
+        // longer be checked, so it counts as changed.
+        match func.file_path.split_once('/') {
+            Some((name, rest)) => match roots.get(name) {
+                Some(root) => path_changed_since(&root.join(rest), cache_mtime),
+                None => true,
+            },
+            None => true,
         }
     })
 }
