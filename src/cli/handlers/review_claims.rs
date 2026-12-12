@@ -614,16 +614,13 @@ const COUNTED_NOUNS: &[&str] = &[
     "warnings", "problems", "tickets", "cases", "defects", "prs",
 ];
 
-/// True when the last word of `before` is a counted noun.
+/// True when the word directly before the keyword is a counted noun ("Findings resolved: 3").
+/// A noun that ends a clause ("Fixed 3 bugs. Closes: 2177.", "Tests: closes: 2177") does not count.
 fn follows_counted_noun(before: &str) -> bool {
-    before
-        .split_whitespace()
-        .next_back()
-        .map(|w| {
-            w.trim_matches(|c: char| !c.is_ascii_alphabetic())
-                .to_ascii_lowercase()
-        })
-        .is_some_and(|w| COUNTED_NOUNS.contains(&w.as_str()))
+    before.split_whitespace().next_back().is_some_and(|w| {
+        let word = w.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+        COUNTED_NOUNS.contains(&word.to_ascii_lowercase().as_str())
+    })
 }
 
 #[cfg(test)]
@@ -858,6 +855,24 @@ rename to src/new_name.rs
             ),
             ("false red: bugs fixed", "Bugs fixed: 5", DIFF, &[]),
             (
+                "noun ending a sentence does not exempt",
+                "Fixed 3 bugs. Closes: 2177.",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "noun with its own colon does not exempt",
+                "Tests: closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "colon number not at line end is prose",
+                "Fixes: 12 in parser",
+                DIFF,
+                &[],
+            ),
+            (
                 "bulleted closes colon still flagged",
                 "- closes: 2177",
                 DIFF,
@@ -1042,6 +1057,24 @@ rename to src/new_name.rs
     fn test_name_accepts_tokio_test_attribute() {
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,3 @@\n+#[tokio::test]\n+async fn runs() {\n+}\n";
         assert!(claim_vs_diff("Adds test `runs`.", diff).is_empty());
+    }
+
+    #[test]
+    fn test_attr_does_not_carry_over_a_context_line() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,3 @@\n+#[test]\n x\n+fn ghost() {\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_attr_does_not_carry_over_a_removed_line() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,2 @@\n+#[test]\n-x\n+fn ghost() {\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_attr_does_not_carry_over_a_hunk_boundary() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1 @@\n+#[test]\n@@ -5,0 +7 @@\n+fn ghost() {\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
     }
 
     #[test]
