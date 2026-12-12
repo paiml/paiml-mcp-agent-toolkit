@@ -193,12 +193,18 @@ impl DiffFacts {
     /// Record one added line, and whether it directly follows an added test attribute.
     fn add_line(&mut self, text: &str) {
         let trimmed = text.trim_start();
-        let between = trimmed.starts_with("#[") || trimmed.starts_with("//");
-        if self.after_test_attr && !between {
+        let between = ["#[", "//", "/*", "*"]
+            .iter()
+            .any(|p| trimmed.starts_with(p));
+        let inline_fn = is_test_attr(text)
+            && text
+                .split_once(']')
+                .is_some_and(|(_, rest)| rest.contains("fn "));
+        if (self.after_test_attr && !between) || inline_fn {
             self.test_fn_lines.push(text.to_string());
         }
         if !(self.after_test_attr && between) {
-            self.after_test_attr = is_test_attr(text);
+            self.after_test_attr = is_test_attr(text) && !inline_fn;
         }
         self.added_lines.push(text.to_string());
     }
@@ -430,10 +436,14 @@ fn has_repo_extension(name: &str) -> bool {
     }
 }
 
-/// A test attribute line: `#[test]`, or `#[tokio::test]` with or without arguments.
+/// A test attribute line: `#[test]` (alone or with its fn on the same line), `#[tokio::test]`,
+/// `#[rstest]` or `#[test_case(..)]`, with or without arguments.
 fn is_test_attr(text: &str) -> bool {
     let t = text.trim();
-    t == "#[test]" || t.starts_with("#[tokio::test")
+    t.starts_with("#[test]")
+        || t.starts_with("#[tokio::test")
+        || t.starts_with("#[rstest")
+        || t.starts_with("#[test_case")
 }
 
 /// Sentence and clause breaks for counts. Commas stay inside a clause: they are
@@ -588,15 +598,19 @@ fn defines_test_fn(facts: &DiffFacts, name: &str) -> bool {
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
+    // A whole line that is a status count ("Findings resolved: 3") is not a closing claim.
+    // Every other line is checked exactly as before, so no clause or prefix can hide a claim.
+    let Some(count_line) = compile(&format!(
+        r"(?i)^\s*(?:[-*+]\s+)?(?:{COUNTED_NOUNS})\s+(?:closed|fixed|resolved)\s*:\s*\d{{1,2}}\s*[.;,]?\s*$"
+    )) else {
+        return;
+    };
     // "closes: 2177" at the end of a line, wherever the sentence starts ("This PR closes: 2177."):
-    // a bare number after a colon is never a reference. A counted noun before the word ("Findings
-    // resolved: 3") makes it a status count, not a closing claim.
+    // a bare number after a colon is never a reference.
     let Some(colon_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")) else {
         return;
     };
-    let colon_claim = colon_form
-        .find(line)
-        .filter(|m| !(is_past_tense(m.as_str()) && follows_counted_noun(&line[..m.start()])));
+    let colon_claim = colon_form.find(line).filter(|_| !count_line.is_match(line));
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
     let Some(issue_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")) else {
         return;
@@ -612,32 +626,8 @@ fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
     }
 }
 
-/// Nouns that make "<noun> resolved: 3" a count of things, not a closing claim.
-const COUNTED_NOUNS: &[&str] = &[
-    "findings", "tests", "issues", "bugs", "items", "checks", "comments", "failures", "errors",
-    "warnings", "problems", "tickets", "cases", "defects", "prs",
-];
-
-/// True when the keyword is a past participle ("resolved: 3"), the shape of a count.
-fn is_past_tense(matched: &str) -> bool {
-    let word: String = matched
-        .chars()
-        .take_while(|c| c.is_ascii_alphabetic())
-        .collect();
-    matches!(
-        word.to_ascii_lowercase().as_str(),
-        "closed" | "fixed" | "resolved"
-    )
-}
-
-/// True when the word directly before the keyword is a counted noun ("Findings resolved: 3").
-/// A noun that ends a clause ("Fixed 3 bugs. Closes: 2177.", "Tests: closes: 2177") does not count.
-fn follows_counted_noun(before: &str) -> bool {
-    before.split_whitespace().next_back().is_some_and(|w| {
-        let word = w.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
-        COUNTED_NOUNS.contains(&word.to_ascii_lowercase().as_str())
-    })
-}
+/// Nouns that make "<noun> resolved: 3" a count of things, as a regex alternation.
+const COUNTED_NOUNS: &str = "findings|tests|issues|bugs|items|checks|comments|failures|errors|warnings|problems|tickets|cases|defects|prs";
 
 #[cfg(test)]
 mod tests {
@@ -907,6 +897,48 @@ rename to src/new_name.rs
                 &[CloseKeyword],
             ),
             (
+                "issue-sized past tense with noun still flagged",
+                "Fixed 3 bugs closed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "bugs closed issue number",
+                "Bugs closed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "tests fixed issue number",
+                "Tests fixed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "prs closed issue number",
+                "PRs closed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "twelve is still a number after a noun and a keyword",
+                "Fixed 3 bugs closed: 12",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "noun then bare keyword clause",
+                "Findings resolved: 3 and closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "count line with bullet and period is exempt",
+                "- Tests fixed: 4.",
+                DIFF,
+                &[],
+            ),
+            (
                 "bulleted closes colon still flagged",
                 "- closes: 2177",
                 DIFF,
@@ -1133,6 +1165,26 @@ rename to src/new_name.rs
     #[test]
     fn test_name_ignores_a_comment_that_mentions_the_fn() {
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+// fn ghost() is covered elsewhere\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_accepts_rstest_and_one_line_test_fns() {
+        let one = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1 @@\n+#[test] fn ghost() {}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", one).is_empty());
+        let rs = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,3 @@\n+#[rstest]\n+fn ghost() {\n+}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", rs).is_empty());
+    }
+
+    #[test]
+    fn test_name_one_line_test_does_not_carry_to_the_next_fn() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test] fn other() {}\n+fn ghost() {}\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_ignores_a_block_comment_that_mentions_the_fn() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+/* fn ghost() */\n";
         assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
     }
 
