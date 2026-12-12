@@ -744,3 +744,102 @@ pub fn run_review(
     println!("{text}");
     report.verdict.exit_code()
 }
+
+#[cfg(test)]
+mod resolve_commit_tests {
+    use super::{resolve_commit, review_in, Verdict};
+    use std::path::Path;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// Stdout of `git -C dir args`, with a fixed identity. Panics on failure.
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .expect("run git");
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn deadline() -> Instant {
+        Instant::now() + Duration::from_secs(600)
+    }
+
+    #[test]
+    fn outside_a_repository_the_reason_says_not_a_git_repository() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let report = review_in(dir.path(), "HEAD~1", "HEAD", None, 600, None);
+        assert_eq!(report.verdict, Verdict::NotMeasured, "{report:?}");
+        let message = report.findings.first().map_or("", |f| f.message.as_str());
+        assert!(message.contains("not a git repository"), "{message}");
+    }
+
+    #[test]
+    fn a_tree_sha_is_reported_as_not_a_commit() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let repo = dir.path();
+        git(repo, &["init", "-q"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        let tree = git(repo, &["rev-parse", "HEAD^{tree}"]);
+        let err = resolve_commit(repo, &tree, deadline()).expect_err("a tree is not a commit");
+        assert!(err.contains("not a commit"), "{err}");
+    }
+
+    #[test]
+    fn a_commit_missing_from_a_shallow_clone_says_so() {
+        let src = tempfile::TempDir::new().expect("tempdir");
+        git(src.path(), &["init", "-q"]);
+        git(src.path(), &["commit", "-q", "--allow-empty", "-m", "base"]);
+        let base = git(src.path(), &["rev-parse", "HEAD"]);
+        git(src.path(), &["commit", "-q", "--allow-empty", "-m", "head"]);
+        let clone_root = tempfile::TempDir::new().expect("tempdir");
+        let clone = clone_root.path().join("shallow");
+        let url = format!("file://{}", src.path().display());
+        let status = Command::new("git")
+            .args(["clone", "-q", "--depth", "1", &url])
+            .arg(&clone)
+            .status()
+            .expect("run git clone");
+        assert!(status.success(), "git clone failed");
+        let report = review_in(&clone, &base, "HEAD", None, 600, None);
+        assert_eq!(report.verdict, Verdict::NotMeasured, "{report:?}");
+        let message = report.findings.first().map_or("", |f| f.message.as_str());
+        assert!(
+            message.contains("commit not present (shallow clone? run git fetch)"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn diff_config_does_not_change_the_paths_the_review_reads() {
+        // `diff.noprefix` and `diff.mnemonicPrefix` must not turn `b/x.rs` into `x.rs`.
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let repo = dir.path();
+        git(repo, &["init", "-q"]);
+        git(repo, &["config", "diff.noprefix", "true"]);
+        git(repo, &["config", "diff.mnemonicPrefix", "true"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        std::fs::create_dir_all(repo.join("b")).expect("mkdir b");
+        std::fs::write(repo.join("b").join("x.rs"), "fn x() {}\n").expect("write x.rs");
+        git(repo, &["add", "b/x.rs"]);
+        git(repo, &["commit", "-q", "-m", "head"]);
+        let report = review_in(repo, "HEAD~1", "HEAD", None, 600, None);
+        assert_eq!(report.verdict, Verdict::Pass, "{report:?}");
+        assert_eq!(report.by_file, vec![("b/x.rs".to_string(), 1)]);
+    }
+}
