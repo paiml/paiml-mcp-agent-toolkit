@@ -131,6 +131,8 @@ struct DiffFacts {
     test_fn_lines: Vec<String>,
     /// True when the last diff line was an added test attribute.
     after_test_attr: bool,
+    /// True inside an added `/* ... */` comment that follows a test attribute.
+    in_block_comment: bool,
 }
 
 impl DiffFacts {
@@ -146,12 +148,12 @@ impl DiffFacts {
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
                 left = (0, 0);
-                facts.after_test_attr = false;
+                facts.reset_carry();
                 flush_old(&mut facts, &mut pending_old);
                 facts.add_git_header(rest);
             } else if line.starts_with("@@") {
                 left = hunk_counts(line).unwrap_or((0, 0));
-                facts.after_test_attr = false;
+                facts.reset_carry();
             } else if left != (0, 0) {
                 facts.add_hunk_line(line, &mut left);
             } else {
@@ -178,12 +180,12 @@ impl DiffFacts {
             (0, 1)
         } else if line.starts_with('-') {
             self.removed += 1;
-            self.after_test_attr = false;
+            self.reset_carry();
             (1, 0)
         } else if line.starts_with('\\') {
             (0, 0)
         } else {
-            self.after_test_attr = false;
+            self.reset_carry();
             (1, 1)
         };
         left.0 = left.0.saturating_sub(old);
@@ -193,9 +195,16 @@ impl DiffFacts {
     /// Record one added line, and whether it directly follows an added test attribute.
     fn add_line(&mut self, text: &str) {
         let trimmed = text.trim_start();
-        let between = ["#[", "//", "/*", "*"]
-            .iter()
-            .any(|p| trimmed.starts_with(p));
+        let was_in_block = self.in_block_comment;
+        if self.in_block_comment {
+            self.in_block_comment = !trimmed.contains("*/");
+        } else if trimmed.starts_with("/*") {
+            self.in_block_comment = !trimmed.contains("*/");
+        }
+        // Blank lines, attributes and comments between `#[test]` and its fn keep the carry.
+        let between = was_in_block
+            || trimmed.is_empty()
+            || ["#[", "//", "/*"].iter().any(|p| trimmed.starts_with(p));
         let inline_fn = is_test_attr(text)
             && text
                 .split_once(']')
@@ -207,6 +216,12 @@ impl DiffFacts {
             self.after_test_attr = is_test_attr(text) && !inline_fn;
         }
         self.added_lines.push(text.to_string());
+    }
+
+    /// A context line, a removed line, a hunk or a file ends a test attribute's carry.
+    fn reset_carry(&mut self) {
+        self.after_test_attr = false;
+        self.in_block_comment = false;
     }
 
     /// True when `token` names a changed file, by full path or by a trailing path suffix.
@@ -1186,6 +1201,26 @@ rename to src/new_name.rs
     fn test_name_ignores_a_block_comment_that_mentions_the_fn() {
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+/* fn ghost() */\n";
         assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_keeps_the_carry_across_blank_lines() {
+        let diff =
+            "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+\n+\n+fn ghost() {}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
+    }
+
+    #[test]
+    fn test_name_ignores_a_multi_line_block_comment_that_mentions_the_fn() {
+        let diff =
+            "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+/*\n+fn ghost() {}\n+*/\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_resumes_after_a_block_comment_closes() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+/* note\n+ more */\n+fn ghost() {}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
     }
 
     #[test]
