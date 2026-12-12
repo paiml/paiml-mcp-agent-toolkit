@@ -584,17 +584,20 @@ fn defines_test_fn(facts: &DiffFacts, name: &str) -> bool {
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
-    // "closes: 2177" at the end of a line: a bare number after a colon is never a reference.
-    let Some(colon_form) = compile(&format!(
-        r"(?i)^\s*(?:[-*+>]\s+)?{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$"
-    )) else {
+    // "closes: 2177" at the end of a line, wherever the sentence starts ("This PR closes: 2177."):
+    // a bare number after a colon is never a reference. A counted noun before the word ("Findings
+    // resolved: 3") makes it a status count, not a closing claim.
+    let Some(colon_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")) else {
         return;
     };
+    let colon_claim = colon_form
+        .find(line)
+        .filter(|m| !follows_counted_noun(&line[..m.start()]));
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
     let Some(issue_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")) else {
         return;
     };
-    if let Some(m) = colon_form.find(line).or_else(|| issue_form.find(line)) {
+    if let Some(m) = colon_claim.or_else(|| issue_form.find(line)) {
         push(
             out,
             ClaimKind::CloseKeyword,
@@ -603,6 +606,24 @@ fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
             line,
         );
     }
+}
+
+/// Nouns that make "<noun> resolved: 3" a count of things, not a closing claim.
+const COUNTED_NOUNS: &[&str] = &[
+    "findings", "tests", "issues", "bugs", "items", "checks", "comments", "failures", "errors",
+    "warnings", "problems", "tickets", "cases", "defects", "prs",
+];
+
+/// True when the last word of `before` is a counted noun.
+fn follows_counted_noun(before: &str) -> bool {
+    before
+        .split_whitespace()
+        .next_back()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_ascii_alphabetic())
+                .to_ascii_lowercase()
+        })
+        .is_some_and(|w| COUNTED_NOUNS.contains(&w.as_str()))
 }
 
 #[cfg(test)]
@@ -817,6 +838,25 @@ rename to src/new_name.rs
             ),
             ("false red: tests fixed", "Tests fixed: 4", DIFF, &[]),
             ("false red: issues closed", "Issues closed: 2", DIFF, &[]),
+            (
+                "close colon mid-line still flagged",
+                "This PR closes: 2177.",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "numbered closes colon still flagged",
+                "1. closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "task-list closes colon still flagged",
+                "- [ ] closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            ("false red: bugs fixed", "Bugs fixed: 5", DIFF, &[]),
             (
                 "bulleted closes colon still flagged",
                 "- closes: 2177",
