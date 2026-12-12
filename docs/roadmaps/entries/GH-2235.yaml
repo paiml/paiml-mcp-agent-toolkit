@@ -2,11 +2,11 @@
   github_issue: 2235
   item_type: task
   title: 'mcp: `pmat_find_similar` returns an empty list on an index loaded from SQLite (reproduce first)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-12T03:20:50.039084468+00:00
   spec: null
   acceptance_criteria: []
   phases: []
