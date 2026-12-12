@@ -69,7 +69,9 @@ fn workspace_fixture(tmp: &Path) -> (PathBuf, PathBuf) {
     tick();
     let mut merged = AgentContextIndex::build_with_max_files(&a, 0).expect("test fixture");
     merged.merge_siblings(&[(b_idx, "b".to_string())]);
-    merged.save(&a.join(".pmat/workspace.idx")).expect("test fixture");
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
     (a, b)
 }
@@ -107,7 +109,9 @@ fn untouched_sources_keep_the_workspace_cache_answer() {
     // fast path.
     let sibling = body_at(&found, "b/src/lib.rs").expect("the merged cache was not served");
     assert!(sibling.contains(OLD_BODY), "got {sibling:?}");
-    assert!(body_at(&found, "src/lib.rs").expect("test fixture").contains("\n    1\n"));
+    assert!(body_at(&found, "src/lib.rs")
+        .expect("test fixture")
+        .contains("\n    1\n"));
 }
 
 #[test]
@@ -228,7 +232,9 @@ fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
         (b.join(".pmat/context.idx"), "b".to_string()),
         (c_idx, "c".to_string()),
     ]);
-    merged.save(&a.join(".pmat/workspace.idx")).expect("test fixture");
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
 
     fs::remove_dir_all(&b).expect("test fixture");
@@ -266,7 +272,9 @@ fn prefix_sibling_edit_is_seen(edited: &str, old: &str, new: &str) {
         (b.join(".pmat/context.idx"), "b".to_string()),
         (bc_idx, "bc".to_string()),
     ]);
-    merged.save(&a.join(".pmat/workspace.idx")).expect("test fixture");
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
 
     // Control: nothing changed, so the merged cache is served, both siblings in it.
@@ -325,7 +333,9 @@ fn edit_between_index_build_and_cache_write(edit_sibling: bool) -> (Vec<(String,
     tick();
     let mut merged = AgentContextIndex::load(&a_idx).expect("test fixture");
     merged.merge_siblings(&[(b_idx.clone(), "b".to_string())]);
-    merged.save(&a.join(".pmat/workspace.idx")).expect("test fixture");
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
     tick();
 
     // The cache file is newer than the edit, so a check against the cache time
@@ -364,7 +374,8 @@ fn source_stamps_are_compared_with_the_cache_time_inclusively() {
     let tmp = tempfile::tempdir().expect("test fixture");
     let (a, b) = workspace_fixture(tmp.path());
     let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).expect("test fixture");
-    let stamp = source_stamp(&fs::metadata(a.join("src/lib.rs")).expect("test fixture")).expect("test fixture");
+    let stamp = source_stamp(&fs::metadata(a.join("src/lib.rs")).expect("test fixture"))
+        .expect("test fixture");
     let sibs: Vec<(PathBuf, String)> = vec![(b.join(".pmat/context.idx"), "b".to_string())];
 
     assert!(
