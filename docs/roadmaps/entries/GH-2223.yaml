@@ -2,11 +2,11 @@
   github_issue: 2223
   item_type: task
   title: 'query: default text output panics on a non-ASCII document snippet (byte slice at 200)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-12T04:55:00.000000000+00:00
   spec: null
   acceptance_criteria: []
   phases: []
