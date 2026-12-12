@@ -683,10 +683,10 @@ rename to src/new_name.rs
                 &[LineCount],
             ),
             (
-                "commit-scoped count not checked",
+                "previous commit count is checked",
                 "Previous commit was +9/-9.",
                 DIFF,
-                &[],
+                &[LineCount],
             ),
             ("dotted domain is not a path", "Adds `github.com/x.rs`.", DIFF, &[]),
             ("parent segment is not a path", "Adds `../x.rs`.", DIFF, &[]),
@@ -711,9 +711,15 @@ rename to src/new_name.rs
             ),
             (
                 "new test true claim",
-                "New test `alpha` covers it.",
+                "New test `adds_thing` covers it.",
                 DIFF,
                 &[],
+            ),
+            (
+                "non-test fn is not a test",
+                "New test `alpha` covers it.",
+                DIFF,
+                &[TestName],
             ),
             (
                 "close colon bare number false",
@@ -758,6 +764,39 @@ rename to src/new_name.rs
                 RENAME_DIFF,
                 &[],
             ),
+            (
+                "false red: findings resolved",
+                "Findings resolved: 3",
+                DIFF,
+                &[],
+            ),
+            ("false red: tests fixed", "Tests fixed: 4", DIFF, &[]),
+            ("false red: issues closed", "Issues closed: 2", DIFF, &[]),
+            (
+                "bulleted closes colon still flagged",
+                "- closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "this commit count is checked",
+                "This commit is +900/-2.",
+                DIFF,
+                &[LineCount],
+            ),
+            (
+                "committed count is checked",
+                "committed +900/-2",
+                DIFF,
+                &[LineCount],
+            ),
+            ("per commit count not checked", "Per commit +9/-9.", DIFF, &[]),
+            (
+                "in commit sha count not checked",
+                "Net +9/-9 in commit abc1234.",
+                DIFF,
+                &[],
+            ),
         ];
         assert_kinds(cases);
     }
@@ -797,10 +836,34 @@ rename to src/new_name.rs
                 &[],
             ),
             (
-                "commit-scoped file count not checked",
+                "commit-scoped file count is checked",
                 "This commit: 3 files changed.",
                 DIFF,
+                &[FileCount],
+            ),
+            (
+                "tilde line does not close a backtick fence",
+                "```\n~~~\nAdds `ghost.rs`.\n```",
+                DIFF,
                 &[],
+            ),
+            (
+                "backtick line does not close a tilde fence",
+                "~~~\n```\nAdds `ghost.rs`.\n~~~",
+                DIFF,
+                &[],
+            ),
+            (
+                "shorter fence does not close a longer one",
+                "````\n```\nAdds `ghost.rs`.\n````",
+                DIFF,
+                &[],
+            ),
+            (
+                "claim after a closed fence is checked",
+                "```\nx\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
             ),
         ];
         assert_kinds(cases);
@@ -887,7 +950,13 @@ rename to src/new_name.rs
     #[test]
     fn commit_clause_is_still_exempt() {
         assert!(claim_vs_diff("9 files changed in commit abc1234.", DIFF).is_empty());
-        assert!(claim_vs_diff("2 files changed. Commit abc1234 was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("2 files changed. Per commit abc1234: +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn test_name_accepts_tokio_test_attribute() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,3 @@\n+#[tokio::test]\n+async fn runs() {\n+}\n";
+        assert!(claim_vs_diff("Adds test `runs`.", diff).is_empty());
     }
 
     #[test]
