@@ -39,7 +39,8 @@ pub(super) fn emit_query_output(
             .or(before_context)
             .unwrap_or(0)
             > 0;
-        if let Some(empty) = empty_result_output(format, ctx_requested) {
+        let index_line = index_summary_line(index);
+        if let Some(empty) = empty_result_output(format, ctx_requested, query, &index_line) {
             println!("{}", empty);
         }
         return Ok(());
@@ -103,6 +104,15 @@ fn print_raw_results(raw_results: &[RawSearchResult], format: &QueryOutputFormat
     }
 }
 
+/// One line describing the index a zero-match run searched.
+fn index_summary_line(index: &AgentContextIndex) -> String {
+    let manifest = index.manifest();
+    format!(
+        "Index: {} functions, built {}",
+        manifest.function_count, manifest.built_at
+    )
+}
+
 /// The one document stdout still owes a zero-match run, or `None` when the
 /// format has nothing machine-readable to say.
 ///
@@ -114,9 +124,16 @@ fn print_raw_results(raw_results: &[RawSearchResult], format: &QueryOutputFormat
 /// shape the same flags produce when they DO match, hence the `-A/-B/-C`
 /// envelope — every other JSON mode (plain, `--count`,
 /// `--files-with-matches`) renders an array.
-fn empty_result_output(format: &QueryOutputFormat, ctx_requested: bool) -> Option<String> {
+fn empty_result_output(
+    format: &QueryOutputFormat,
+    ctx_requested: bool,
+    query: &str,
+    index_line: &str,
+) -> Option<String> {
     if !matches!(format, QueryOutputFormat::Json) {
-        return None;
+        // #2225: a text-mode query with no hits must still say so on stdout, or a
+        // caller cannot tell "no match" from a crash or truncated output.
+        return Some(format!("No matches for: {query}\n{index_line}"));
     }
     if ctx_requested {
         let json = serde_json::json!({ "context_matches": [] });
@@ -550,5 +567,24 @@ mod declared_format_tests {
         } else {
             assert_eq!(rendered, "src/a.rs");
         }
+    }
+
+    /// A text-mode query with no hits wrote nothing to stdout at all (the
+    /// message went to stderr), so a caller could not tell "no match" from a
+    /// crash or truncated output.
+    #[test]
+    fn text_zero_match_is_announced_on_stdout() {
+        let stdout = empty_result_output(
+            &QueryOutputFormat::Text,
+            false,
+            "frobnicate",
+            "Index: 7 functions, built 2026-12-12T00:00:00Z",
+        )
+        .expect("text mode printed nothing on stdout");
+        assert!(
+            stdout.starts_with("No matches for: frobnicate"),
+            "{stdout:?}"
+        );
+        assert!(stdout.contains("Index: 7 functions"), "{stdout:?}");
     }
 }
