@@ -42,6 +42,11 @@ pub(crate) struct Mismatch {
 /// or text without checkable claims returns an empty Vec. A claim checked
 /// against an empty diff is a mismatch unless it states zero.
 pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
+    // A cut diff would turn real changes into false reds, so an oversized diff is never judged.
+    if diff.len() > MAX_INPUT_BYTES {
+        return Vec::new();
+    }
+    let text = cap_text(text);
     let facts = DiffFacts::parse(diff);
     let mut out = Vec::new();
     for line in prose_lines(text) {
@@ -64,6 +69,21 @@ const REPO_EXTENSIONS: &[&str] = &[
     "rs", "toml", "md", "yml", "yaml", "sh", "json", "lock", "txt", "svg", "html", "css", "js",
     "ts", "bats", "cfg", "conf", "ini", "sql", "proto", "wasm", "csv",
 ];
+
+/// Largest text or diff the check reads. Text beyond it is dropped, and a larger diff is not judged.
+const MAX_INPUT_BYTES: usize = 1 << 20;
+
+/// The longest prefix of `text` within the size cap, cut at a char boundary.
+fn cap_text(text: &str) -> &str {
+    if text.len() <= MAX_INPUT_BYTES {
+        return text;
+    }
+    let mut end = MAX_INPUT_BYTES;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
 
 /// Closing keywords, without the colon or issue forms that the check looks for.
 const CLOSE_WORDS: &str = r"(?:closes?|closed|close|fix(?:es|ed)?|resolves?|resolved)";
@@ -263,8 +283,9 @@ fn compile(pattern: &str) -> Option<Regex> {
     Regex::new(pattern).ok()
 }
 
+/// A captured count, with any thousands separators removed: "1,000" is 1000.
 fn group_number(cap: &Captures<'_>, idx: usize) -> Option<usize> {
-    cap.get(idx)?.as_str().parse().ok()
+    cap.get(idx)?.as_str().replace(',', "").parse().ok()
 }
 
 fn push(out: &mut Vec<Mismatch>, kind: ClaimKind, claimed: String, observed: String, line: &str) {
@@ -288,8 +309,31 @@ fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let Some(breaks) = compile(CLAUSE_BREAKS) else {
         return;
     };
-    for clause in breaks.split(line).filter(|c| verbs.is_match(c)) {
-        check_clause_paths(clause, line, facts, out);
+    let Some(item) = compile(r"(?i)^\s*(?:(?:and|or)\s+)?`[^`\s]+`\s*\.?\s*$") else {
+        return;
+    };
+    // A bare backticked path after a comma or semicolon continues the list of a change clause.
+    let mut listing = false;
+    let mut prev_sep = "";
+    let mut start = 0;
+    for brk in breaks
+        .find_iter(line)
+        .map(Some)
+        .chain(std::iter::once(None))
+    {
+        let (end, sep) = match brk {
+            Some(m) => (m.start(), m.as_str()),
+            None => (line.len(), ""),
+        };
+        let clause = &line[start..end];
+        let names_change = verbs.is_match(clause);
+        let list_item = listing && matches!(prev_sep, "," | ";") && item.is_match(clause);
+        if names_change || list_item {
+            check_clause_paths(clause, line, facts, out);
+        }
+        listing = names_change || list_item;
+        prev_sep = sep;
+        start = end + sep.len();
     }
 }
 
@@ -350,22 +394,46 @@ fn has_repo_extension(name: &str) -> bool {
     }
 }
 
-fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    // A line about one commit ("+3/-0 in commit abc") describes that commit, not the PR head.
-    if line.to_ascii_lowercase().contains("commit") {
-        return;
+/// Sentence and clause breaks for counts. Commas stay inside a clause: they are
+/// thousands separators in "1,000 files".
+const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
+
+/// The clauses of `line` that do not talk about a commit. "+3/-0 in commit abc"
+/// describes that commit, not the PR head, so only its own clause is exempt:
+/// "Changes 9 files changed; see commit abc1234." still checks the first clause.
+fn head_clauses(line: &str) -> Vec<&str> {
+    let Some(breaks) = compile(COUNT_CLAUSE_BREAKS) else {
+        return vec![line];
+    };
+    let mut clauses = Vec::new();
+    let mut start = 0;
+    for m in breaks.find_iter(line) {
+        clauses.push(&line[start..m.start()]);
+        start = m.end();
     }
+    clauses.push(&line[start..]);
+    clauses.retain(|c| !c.to_ascii_lowercase().contains("commit"));
+    clauses
+}
+
+fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    for clause in head_clauses(line) {
+        check_clause_line_counts(clause, facts, out);
+    }
+}
+
+fn check_clause_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     check_pair_counts(line, facts, out);
     check_word_count(
         line,
-        r"(?i)\b(\d+)\s+insertions?\b",
+        r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b",
         "insertions",
         facts.added,
         out,
     );
     check_word_count(
         line,
-        r"(?i)\b(\d+)\s+deletions?\b",
+        r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+deletions?\b",
         "deletions",
         facts.removed,
         out,
@@ -375,7 +443,9 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 /// `+N/-M` claims against the diff's added and removed counts.
 fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
-    let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") else {
+    let Some(re) = compile(
+        r"(?:^|[^\w+])\+(\d{1,3}(?:,\d{3})+|\d+)\s*/\s*-(\d{1,3}(?:,\d{3})+|\d+)(?:[^\w]|$)",
+    ) else {
         return;
     };
     for cap in re.captures_iter(line) {
@@ -419,7 +489,13 @@ fn check_word_count(
 }
 
 fn check_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let Some(re) = compile(r"(?i)\b(\d+)\s+files?\s+changed\b") else {
+    for clause in head_clauses(line) {
+        check_clause_file_count(clause, facts, out);
+    }
+}
+
+fn check_clause_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    let Some(re) = compile(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+files?\s+changed\b") else {
         return;
     };
     for cap in re.captures_iter(line) {
@@ -528,6 +604,14 @@ rename to src/new_name.rs
     fn plain_diff_deletion_is_counted() {
         let plain = "--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
         assert!(DiffFacts::parse(plain).files.contains("src/gone.rs"));
+    }
+
+    /// Each case is (label, text, diff, the claim kinds it must report).
+    fn assert_kinds(cases: &[(&str, &str, &str, &[ClaimKind])]) {
+        for &(label, text, diff, expect) in cases {
+            let kinds: Vec<ClaimKind> = claim_vs_diff(text, diff).iter().map(|m| m.kind).collect();
+            assert_eq!(kinds.as_slice(), expect, "{label}");
+        }
     }
 
     #[test]
@@ -674,17 +758,52 @@ rename to src/new_name.rs
                 RENAME_DIFF,
                 &[],
             ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_quoting_and_lists() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
             (
                 "fenced block is quoted, not checked",
                 "```\nAdds `ghost.rs`, +9/-9, 9 files changed, adds test `nope`, closes: 1\n```",
                 DIFF,
                 &[],
             ),
+            (
+                "list continuation of a change clause is checked",
+                "Adds `src/cli/handlers/review_claims.rs`, `src/cli/handlers/ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "list continuation of a true path is silent",
+                "Adds `src/cli/handlers/review_claims.rs`, `src/cli/handlers/mod.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "contrast list item is not carried over",
+                "Adds `src/cli/handlers/review_claims.rs`, but `src/cli/handlers/ghost.rs` stays.",
+                DIFF,
+                &[],
+            ),
+            (
+                "plain list without a change verb is not checked",
+                "Keeps the handler, `src/cli/handlers/ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "commit-scoped file count not checked",
+                "This commit: 3 files changed.",
+                DIFF,
+                &[],
+            ),
         ];
-        for &(label, text, diff, expect) in cases {
-            let kinds: Vec<ClaimKind> = claim_vs_diff(text, diff).iter().map(|m| m.kind).collect();
-            assert_eq!(kinds.as_slice(), expect, "{label}");
-        }
+        assert_kinds(cases);
     }
 
     #[test]
@@ -730,5 +849,64 @@ rename to src/new_name.rs
         assert_eq!(facts.added, 5);
         assert_eq!(facts.removed, 1);
         assert!(facts.added_lines.iter().any(|l| l == "fn adds_thing() {"));
+    }
+
+    #[test]
+    fn thousands_separator_is_one_number() {
+        let found = claim_vs_diff("Adds 1,000 insertions.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "1000 insertions");
+        assert_eq!(found[0].observed, "5 insertions");
+    }
+
+    #[test]
+    fn thousands_separator_in_pair_claim_is_checked() {
+        let found = claim_vs_diff("Net +1,000/-0 lines.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+1000/-0");
+    }
+
+    #[test]
+    fn thousands_separator_in_file_count_is_checked() {
+        let found = claim_vs_diff("1,000 files changed.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "1000 files changed");
+        assert_eq!(found[0].observed, "2 files in diff");
+    }
+
+    #[test]
+    fn commit_in_a_later_clause_does_not_exempt_the_count() {
+        let found = claim_vs_diff("Changes 9 files changed; see commit abc1234.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "9 files changed");
+        let found = claim_vs_diff("Net +9/-9 overall. Details in commit abc1234.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+9/-9");
+    }
+
+    #[test]
+    fn commit_clause_is_still_exempt() {
+        assert!(claim_vs_diff("9 files changed in commit abc1234.", DIFF).is_empty());
+        assert!(claim_vs_diff("2 files changed. Commit abc1234 was +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn oversized_diff_is_silent() {
+        let big = "x".repeat((1 << 20) + 1);
+        assert!(claim_vs_diff("Adds `ghost.rs`.", &big).is_empty());
+    }
+
+    #[test]
+    fn oversized_text_keeps_its_checked_prefix() {
+        let text = format!("Adds `ghost.rs`.\n{}", "x".repeat((1 << 20) + 1));
+        let found = claim_vs_diff(&text, DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "ghost.rs");
+    }
+
+    #[test]
+    fn oversized_text_drops_a_claim_past_the_cap() {
+        let text = format!("{}\nAdds `ghost.rs`.", "x".repeat(1 << 20));
+        assert!(claim_vs_diff(&text, DIFF).is_empty());
     }
 }
