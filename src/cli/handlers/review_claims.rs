@@ -394,11 +394,35 @@ fn has_repo_extension(name: &str) -> bool {
     }
 }
 
-fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    // A line about one commit ("+3/-0 in commit abc") describes that commit, not the PR head.
-    if line.to_ascii_lowercase().contains("commit") {
-        return;
+/// Sentence and clause breaks for counts. Commas stay inside a clause: they are
+/// thousands separators in "1,000 files".
+const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
+
+/// The clauses of `line` that do not talk about a commit. "+3/-0 in commit abc"
+/// describes that commit, not the PR head, so only its own clause is exempt:
+/// "Changes 9 files changed; see commit abc1234." still checks the first clause.
+fn head_clauses(line: &str) -> Vec<&str> {
+    let Some(breaks) = compile(COUNT_CLAUSE_BREAKS) else {
+        return vec![line];
+    };
+    let mut clauses = Vec::new();
+    let mut start = 0;
+    for m in breaks.find_iter(line) {
+        clauses.push(&line[start..m.start()]);
+        start = m.end();
     }
+    clauses.push(&line[start..]);
+    clauses.retain(|c| !c.to_ascii_lowercase().contains("commit"));
+    clauses
+}
+
+fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    for clause in head_clauses(line) {
+        check_clause_line_counts(clause, facts, out);
+    }
+}
+
+fn check_clause_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     check_pair_counts(line, facts, out);
     check_word_count(
         line,
@@ -419,7 +443,9 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 /// `+N/-M` claims against the diff's added and removed counts.
 fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
-    let Some(re) = compile(r"(?:^|[^\w+])\+(\d+)\s*/\s*-(\d+)(?:[^\w]|$)") else {
+    let Some(re) = compile(
+        r"(?:^|[^\w+])\+(\d{1,3}(?:,\d{3})+|\d+)\s*/\s*-(\d{1,3}(?:,\d{3})+|\d+)(?:[^\w]|$)",
+    ) else {
         return;
     };
     for cap in re.captures_iter(line) {
@@ -463,11 +489,13 @@ fn check_word_count(
 }
 
 fn check_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    // A line about one commit describes that commit's files, not the PR head diff.
-    if line.to_ascii_lowercase().contains("commit") {
-        return;
+    for clause in head_clauses(line) {
+        check_clause_file_count(clause, facts, out);
     }
-    let Some(re) = compile(r"(?i)\b(\d+)\s+files?\s+changed\b") else {
+}
+
+fn check_clause_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    let Some(re) = compile(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+files?\s+changed\b") else {
         return;
     };
     for cap in re.captures_iter(line) {
@@ -816,6 +844,37 @@ rename to src/new_name.rs
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].claimed, "1000 insertions");
         assert_eq!(found[0].observed, "5 insertions");
+    }
+
+    #[test]
+    fn thousands_separator_in_pair_claim_is_checked() {
+        let found = claim_vs_diff("Net +1,000/-0 lines.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+1000/-0");
+    }
+
+    #[test]
+    fn thousands_separator_in_file_count_is_checked() {
+        let found = claim_vs_diff("1,000 files changed.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "1000 files changed");
+        assert_eq!(found[0].observed, "2 files in diff");
+    }
+
+    #[test]
+    fn commit_in_a_later_clause_does_not_exempt_the_count() {
+        let found = claim_vs_diff("Changes 9 files changed; see commit abc1234.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "9 files changed");
+        let found = claim_vs_diff("Net +9/-9 overall. Details in commit abc1234.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+9/-9");
+    }
+
+    #[test]
+    fn commit_clause_is_still_exempt() {
+        assert!(claim_vs_diff("9 files changed in commit abc1234.", DIFF).is_empty());
+        assert!(claim_vs_diff("2 files changed. Commit abc1234 was +9/-9.", DIFF).is_empty());
     }
 
     #[test]
