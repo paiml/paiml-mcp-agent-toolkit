@@ -318,8 +318,9 @@ mod limit_after_filters_tests {
         );
     }
 
-    /// #2221: the engine drops only attribute tests; `apply_result_filters` then drops
-    /// examples/benches/fixtures, so the engine must not truncate first.
+    /// #2221: the engine drops attribute tests, `test_` names and test paths, but
+    /// `apply_result_filters` also drops examples/benches/fixtures, so the engine must
+    /// not truncate first.
     #[test]
     fn exclude_tests_fetches_every_ranked_row() {
         assert_eq!(engine_fetch_limit(3, &None, true), usize::MAX);
@@ -336,7 +337,7 @@ mod limit_after_filters_tests {
         assert_eq!(effective_limit(3), 3);
     }
 
-    /// #2221: `--exclude-tests` must reach the engine, which drops test rows
+    /// #2221: `--exclude-tests` must reach the engine so the rows it drops are gone
     /// before `take(limit)`; the post-filter alone runs after truncation.
     #[test]
     fn exclude_tests_is_passed_to_the_engine_options() {
