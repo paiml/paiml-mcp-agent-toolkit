@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.48.1] - 2026-12-12
+
+### Fixed
+
+- **release**: 3.48.1 supersedes 3.48.0, whose tag commit never had a green CI run, so release provenance (R283) could not pass; no code change from 3.48.0 beyond the fixes below (#2311).
+- **package**: the published crate excludes the integration test tree and is 8.4 MiB, under the 9.0 MiB budget (#2305).
+- **query**: --type and --exclude-tests apply before --limit truncates (#2300); a zero-match text query announces itself on stdout (#2302); document snippets cut on a char boundary (#2299); the FTS5 AND query falls back to OR when it returns too few rows (#2301); the no-rebuild guard holds when the index fails to load (#2296); find_similar after a SQLite load finds the near-duplicate (#2290).
+- **review**: a hung git call is killed at --budget-sec and the diff is taken from the merge base (#2297); claim-vs-diff checks are hardened (#2295).
+
 ## [3.48.0] - 2026-12-11
 
 ### Added
