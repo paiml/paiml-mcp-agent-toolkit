@@ -241,6 +241,7 @@ pub(super) fn build_query_options(
     ignore_case: bool,
     exclude: Vec<String>,
     exclude_file: Vec<String>,
+    exclude_tests: bool,
 ) -> QueryOptions {
     let rank_by_enum = rank_by
         .as_ref()
@@ -274,7 +275,78 @@ pub(super) fn build_query_options(
         case_sensitivity,
         exclude_pattern: exclude,
         exclude_file_pattern: exclude_file,
-        exclude_tests: false,
+        exclude_tests,
+    }
+}
+
+/// Rows to ask the engine for. `--type` is not a `QueryOptions` field, so it is
+/// applied after ranking and must see every ranked row before `limit` truncates
+/// (#2221). Without it, the limit reaches the engine unchanged.
+pub(super) fn engine_fetch_limit(limit: usize, definition_type: &Option<String>) -> usize {
+    if definition_type.is_some() {
+        usize::MAX
+    } else {
+        limit
+    }
+}
+
+/// The engine maps `limit = 0` to its default of 10; the CLI truncates to the
+/// same number after the post-ranking filters (#2221).
+pub(super) fn effective_limit(limit: usize) -> usize {
+    if limit == 0 {
+        10
+    } else {
+        limit
+    }
+}
+
+#[cfg(test)]
+mod limit_after_filters_tests {
+    use super::{build_query_options, effective_limit, engine_fetch_limit};
+
+    /// #2221: `--type struct --limit 3` must not cut the ranked list to 3 before
+    /// the type filter runs, or non-struct rows crowd out the structs.
+    #[test]
+    fn type_filter_fetches_every_ranked_row() {
+        assert_eq!(
+            engine_fetch_limit(3, &Some("struct".to_string())),
+            usize::MAX
+        );
+    }
+
+    #[test]
+    fn without_type_filter_the_limit_reaches_the_engine_unchanged() {
+        assert_eq!(engine_fetch_limit(3, &None), 3);
+    }
+
+    #[test]
+    fn zero_limit_truncates_to_the_engine_default() {
+        assert_eq!(effective_limit(0), 10);
+        assert_eq!(effective_limit(3), 3);
+    }
+
+    /// #2221: `--exclude-tests` must reach the engine, which drops test rows
+    /// before `take(limit)`; the post-filter alone runs after truncation.
+    #[test]
+    fn exclude_tests_is_passed_to_the_engine_options() {
+        let opts = build_query_options(
+            3,
+            None,
+            None,
+            None,
+            None,
+            false,
+            &None,
+            None,
+            false,
+            false,
+            false,
+            false,
+            Vec::new(),
+            Vec::new(),
+            true,
+        );
+        assert!(opts.exclude_tests);
     }
 }
 

@@ -160,8 +160,9 @@ pub async fn handle_query(
         Vec::new()
     };
 
+    let fetch_limit = engine_fetch_limit(limit, &definition_type);
     let options = build_query_options(
-        limit,
+        fetch_limit,
         min_grade,
         max_complexity,
         language,
@@ -175,6 +176,7 @@ pub async fn handle_query(
         ignore_case,
         exclude,
         exclude_file,
+        exclude_tests,
     );
     let mut results = if is_search_mode_hybrid {
         // Hybrid mode (issue #562): run both lexical and semantic, RRF-fuse
@@ -192,7 +194,7 @@ pub async fn handle_query(
         let semantic_results = index
             .query(&query, semantic_options)
             .map_err(|e| anyhow::anyhow!("{}", e))?;
-        rrf_fuse(lexical_results, semantic_results, limit)
+        rrf_fuse(lexical_results, semantic_results, fetch_limit)
     } else {
         index
             .query(&query, options)
@@ -201,6 +203,7 @@ pub async fn handle_query(
     profile.phase("query");
 
     apply_result_filters(&mut results, exclude_tests, &definition_type);
+    results.truncate(effective_limit(limit));
     apply_all_enrichments(
         &mut results,
         &project_path,
