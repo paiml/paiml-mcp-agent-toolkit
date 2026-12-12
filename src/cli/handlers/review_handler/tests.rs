@@ -345,3 +345,80 @@ fn review_quoted_docs_path_counts() {
     );
     assert_eq!(evaluate(Ok(diff), None).added_source_lines, 300);
 }
+
+/// The size-cap finding's message, or an empty string when there is none.
+fn size_cap_message(report: &Report) -> String {
+    report
+        .findings
+        .iter()
+        .find(|f| f.class == "size-cap")
+        .map(|f| f.message.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn review_md_prints_file_and_line() {
+    let mut report = evaluate(Ok(added_diff("src/a.rs", 1)), None);
+    report.findings.push(Finding {
+        class: "claim-test-name",
+        file: "src/a.rs".to_string(),
+        line: 6,
+        message: "claims test `foo`".to_string(),
+        blocking: true,
+    });
+    let md = render_md(&report);
+    assert!(md.contains("src/a.rs:6: claims test"), "{md}");
+
+    // A finding that names no file prints no location: no ":0" anywhere.
+    let capped = render_md(&evaluate(Ok(added_diff("src/lib.rs", 201)), None));
+    assert!(capped.contains("- [blocking] size-cap: 201 added"), "{capped}");
+    assert!(!capped.contains(":0"), "{capped}");
+}
+
+#[test]
+fn review_size_cap_names_largest_files() {
+    // b.rs comes first in the diff, so only the sort can put a.rs first.
+    let diff = format!(
+        "{}{}",
+        added_diff("src/b.rs", 60),
+        added_diff("src/a.rs", 150)
+    );
+    let report = evaluate(Ok(diff), None);
+    let message = size_cap_message(&report);
+    let a = message.find("src/a.rs");
+    let b = message.find("src/b.rs");
+    assert!(a.is_some() && b.is_some() && a < b, "{message}");
+
+    let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
+    assert_eq!(
+        json["by_file"],
+        serde_json::json!([
+            {"file": "src/a.rs", "added": 150},
+            {"file": "src/b.rs", "added": 60}
+        ]),
+        "{json}"
+    );
+}
+
+#[test]
+fn review_size_cap_lists_five_largest_counted_files() {
+    // Diff order is not size order. Exempt test lines and the sixth file stay out.
+    let diff = [
+        added_diff("src/e.rs", 5),
+        added_diff("src/f.rs", 3),
+        added_diff("src/d.rs", 5),
+        added_diff("src/c.rs", 10),
+        added_diff("src/b.rs", 60),
+        added_diff("src/a.rs", 150),
+        added_diff("tests/big.rs", 300),
+    ]
+    .concat();
+    let report = evaluate(Ok(diff), None);
+    let message = size_cap_message(&report);
+    assert!(message.contains("largest files: src/a.rs (150), src/b.rs (60), src/c.rs (10), src/d.rs (5), src/e.rs (5)"), "{message}");
+    assert!(!message.contains("src/f.rs") && !message.contains("big.rs"), "{message}");
+
+    let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
+    assert_eq!(json["by_file"].as_array().map(Vec::len), Some(5), "{json}");
+    assert_eq!(json["by_file"][4], serde_json::json!({"file": "src/e.rs", "added": 5}), "{json}");
+}
