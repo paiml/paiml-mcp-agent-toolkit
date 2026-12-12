@@ -242,10 +242,12 @@ fn workspace_cache_does_not_serve_a_body_of_a_sibling_that_vanished() {
     );
 }
 
-/// Sibling names `b` and `bc` share a prefix. A `bc/...` function must be checked
-/// against `bc`'s own root, not against `b`'s, so an edit under `bc` is seen.
-#[test]
-fn workspace_cache_does_not_serve_a_body_of_a_sibling_whose_name_extends_another() {
+/// Sibling names `b` and `bc` share a prefix. Each function must be checked against
+/// its own sibling's root: `b/...` against `b`, `bc/...` against `bc`. One of the two
+/// is edited per call, so a lookup that maps both names to the same root (a prefix
+/// match, whichever order it walks the siblings in) misses the edit in one of the
+/// two tests below, whatever the iteration order is.
+fn prefix_sibling_edit_is_seen(edited: &str, old: &str, new: &str) {
     let tmp = tempfile::tempdir().unwrap();
     let (a, b) = workspace_fixture(tmp.path());
     let bc = tmp.path().join("bc");
@@ -275,15 +277,26 @@ fn workspace_cache_does_not_serve_a_body_of_a_sibling_whose_name_extends_another
         "the merged cache was not served: {found:?}"
     );
 
-    write_project(&bc, "110");
-    restore_old_mtime(&bc.join("src/lib.rs"));
+    let root = if edited == "b" { &b } else { &bc };
+    write_project(root, new);
+    restore_old_mtime(&root.join("src/lib.rs"));
 
     let mut loaded = load_query_index(&a, false, &[], true, 0).unwrap();
     let found = alphas(&mut loaded);
     assert!(
-        !found.iter().any(|(_, s)| s.contains("11\n")),
-        "the workspace cache served a stale body of sibling bc: {found:?}"
+        !found.iter().any(|(_, s)| s.contains(&format!("{old}\n"))),
+        "the workspace cache served a stale body of sibling {edited}: {found:?}"
     );
+}
+
+#[test]
+fn an_edit_under_a_sibling_named_b_is_seen_next_to_one_named_bc() {
+    prefix_sibling_edit_is_seen("b", "7", "70");
+}
+
+#[test]
+fn an_edit_under_a_sibling_named_bc_is_seen_next_to_one_named_b() {
+    prefix_sibling_edit_is_seen("bc", "11", "110");
 }
 
 /// A source stamped in the same clock tick as the cache write cannot be told from
