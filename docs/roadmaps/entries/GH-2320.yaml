@@ -2,11 +2,11 @@
   github_issue: 2320
   item_type: task
   title: "ci: regenerate the unrun-tests ledger on master after #2319 and #2306 (andon, master red)"
-  status: in_progress
+  status: completed
   priority: critical
   assigned_to: null
   created: 2026-12-12T12:55:00.000000000+00:00
-  updated: 2026-12-12T14:30:00.000000000+00:00
+  updated: 2026-12-12T15:20:00.000000000+00:00
   spec: null
   acceptance_criteria: []
   phases: []
