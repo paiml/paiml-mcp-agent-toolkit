@@ -627,13 +627,16 @@ impl Lexer {
                 self.state = Lex::Str;
                 (i + 1, false)
             }
-            ('r', _) if !prev_is_ident(c, i) || prev_is_byte_prefix(c, i) => self.raw_open(c, i),
+            ('r', _) => self.raw_open(c, i),
             _ => (i + 1, true),
         }
     }
 
-    /// An `r` that may open a raw string: `r"`, `r#"`, `r##"` and so on. Anything else is code.
+    /// An `r` that may open a raw string: `r"`, `r#"`, `r##"` and so on, alone or after a `b` or `c` prefix. Anything else is code.
     fn raw_open(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        if prev_is_ident(c, i) && !prev_is_byte_prefix(c, i) {
+            return (i + 1, true);
+        }
         let hashes = c[i + 1..].iter().take_while(|&&h| h == '#').count();
         if c.get(i + 1 + hashes) != Some(&'"') {
             return (i + 1, true);
