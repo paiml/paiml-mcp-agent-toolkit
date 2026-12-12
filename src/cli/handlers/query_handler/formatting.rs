@@ -39,7 +39,14 @@ pub(super) fn emit_query_output(
             .or(before_context)
             .unwrap_or(0)
             > 0;
-        if let Some(empty) = empty_result_output(format, ctx_requested) {
+        if let Some(empty) = zero_match_stdout(
+            index,
+            query,
+            format,
+            files_with_matches,
+            count,
+            ctx_requested,
+        ) {
             println!("{}", empty);
         }
         return Ok(());
@@ -103,8 +110,36 @@ fn print_raw_results(raw_results: &[RawSearchResult], format: &QueryOutputFormat
     }
 }
 
-/// The one document stdout still owes a zero-match run, or `None` when the
-/// format has nothing machine-readable to say.
+/// What a zero-match run owes stdout. `--files-with-matches` and `--count` print
+/// one machine-readable item per line (`| xargs cat`), so in text mode they get no
+/// prose; every other mode announces the miss (#2225).
+fn zero_match_stdout(
+    index: &AgentContextIndex,
+    query: &str,
+    format: &QueryOutputFormat,
+    files_with_matches: bool,
+    count: bool,
+    ctx_requested: bool,
+) -> Option<String> {
+    if (files_with_matches || count) && !matches!(format, QueryOutputFormat::Json) {
+        return None;
+    }
+    empty_result_output(format, ctx_requested, query, &index_summary_line(index))
+}
+
+/// One line describing the index a zero-match run searched.
+fn index_summary_line(index: &AgentContextIndex) -> String {
+    let manifest = index.manifest();
+    format!(
+        "Index: {} functions, built {}",
+        manifest.function_count, manifest.built_at
+    )
+}
+
+/// The document stdout owes a zero-match run: the JSON payload for JSON output,
+/// or, for every other format, `No matches for: <query>` and the index line so a
+/// caller can tell "no match" from a crash (#2225). Callers that print one item
+/// per line must not reach here; see [`zero_match_stdout`].
 ///
 /// `--docs` is on by default and its JSON payload was moved to stderr so that
 /// stdout carries exactly one parseable document. That left the zero-match
@@ -114,9 +149,16 @@ fn print_raw_results(raw_results: &[RawSearchResult], format: &QueryOutputFormat
 /// shape the same flags produce when they DO match, hence the `-A/-B/-C`
 /// envelope — every other JSON mode (plain, `--count`,
 /// `--files-with-matches`) renders an array.
-fn empty_result_output(format: &QueryOutputFormat, ctx_requested: bool) -> Option<String> {
+fn empty_result_output(
+    format: &QueryOutputFormat,
+    ctx_requested: bool,
+    query: &str,
+    index_line: &str,
+) -> Option<String> {
     if !matches!(format, QueryOutputFormat::Json) {
-        return None;
+        // #2225: a text-mode query with no hits must still say so on stdout, or a
+        // caller cannot tell "no match" from a crash or truncated output.
+        return Some(format!("No matches for: {query}\n{index_line}"));
     }
     if ctx_requested {
         let json = serde_json::json!({ "context_matches": [] });
@@ -550,5 +592,77 @@ mod declared_format_tests {
         } else {
             assert_eq!(rendered, "src/a.rs");
         }
+    }
+
+    /// A text-mode query with no hits wrote nothing to stdout at all (the
+    /// message went to stderr), so a caller could not tell "no match" from a
+    /// crash or truncated output.
+    #[test]
+    fn text_zero_match_is_announced_on_stdout() {
+        let stdout = empty_result_output(
+            &QueryOutputFormat::Text,
+            false,
+            "frobnicate",
+            "Index: 7 functions, built 2026-12-12T00:00:00Z",
+        )
+        .expect("text mode printed nothing on stdout");
+        assert!(
+            stdout.starts_with("No matches for: frobnicate"),
+            "{stdout:?}"
+        );
+        assert!(stdout.contains("Index: 7 functions"), "{stdout:?}");
+    }
+}
+
+#[cfg(test)]
+mod zero_match_stdout_tests {
+    use super::*;
+    use crate::cli::handlers::query_handler::indexing::load_query_index;
+
+    fn index() -> (tempfile::TempDir, AgentContextIndex) {
+        let dir = tempfile::tempdir().expect("a temp dir for the test");
+        std::fs::create_dir_all(dir.path().join("src")).expect("create src");
+        std::fs::write(
+            dir.path().join("src/lib.rs"),
+            "pub fn alpha() -> u32 { 1 }\n",
+        )
+        .expect("write the fixture");
+        let index = load_query_index(&dir.path().to_path_buf(), true, &[], true, 0)
+            .expect("build the fixture index");
+        (dir, index)
+    }
+
+    /// #2225: a plain text query with no hits says so on stdout.
+    #[test]
+    fn plain_text_miss_is_announced() {
+        let (_dir, index) = index();
+        let out = zero_match_stdout(&index, "zzz", &QueryOutputFormat::Text, false, false, false)
+            .expect("text mode must announce the miss");
+        assert!(out.starts_with("No matches for: zzz"), "{out:?}");
+        assert!(out.contains("Index: 1 functions"), "{out:?}");
+    }
+
+    /// `pmat query <nohit> --files-with-matches | xargs -r cat` must get nothing.
+    #[test]
+    fn files_with_matches_miss_prints_nothing_in_text_mode() {
+        let (_dir, index) = index();
+        let out = zero_match_stdout(&index, "zzz", &QueryOutputFormat::Text, true, false, false);
+        assert_eq!(out, None);
+    }
+
+    /// `--count` prints counts, not prose, in text mode.
+    #[test]
+    fn count_miss_prints_nothing_in_text_mode() {
+        let (_dir, index) = index();
+        let out = zero_match_stdout(&index, "zzz", &QueryOutputFormat::Text, false, true, false);
+        assert_eq!(out, None);
+    }
+
+    /// JSON keeps its empty document in every mode.
+    #[test]
+    fn json_miss_keeps_the_empty_document() {
+        let (_dir, index) = index();
+        let out = zero_match_stdout(&index, "zzz", &QueryOutputFormat::Json, true, true, false);
+        assert_eq!(out.as_deref(), Some("[]"));
     }
 }
