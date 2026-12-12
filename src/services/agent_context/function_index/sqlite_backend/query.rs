@@ -11,7 +11,6 @@ use rusqlite::{params, Connection};
 /// Execute a BM25 search query using FTS5.
 ///
 /// Returns (function_id (0-based), bm25_score) pairs sorted by relevance.
-#[allow(clippy::cast_possible_truncation)]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn fts5_search(
     conn: &Connection,

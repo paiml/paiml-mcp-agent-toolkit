@@ -2,7 +2,7 @@
   github_issue: 2308
   item_type: task
   title: 'fix: master red on ci/test, unwrap and allow ratchet counts over baseline and the unrun-tests ledger text drifted'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-12T06:40:00.000000000+00:00
@@ -13,4 +13,4 @@
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: Master-red fix under #1645; flipped to completed by the PR that closes it.
+  notes: Four unwrap calls became expect, one unused allow dropped, ledger regenerated; no baseline raised.
