@@ -1,0 +1,16 @@
+- id: GH-2311
+  github_issue: 2311
+  item_type: task
+  title: "release: pmat 3.48.1 version bump (supersedes 3.48.0, which failed R283 provenance)"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: 2026-12-12T08:05:00.000000000+00:00
+  updated: 2026-12-12T08:05:00.000000000+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: Quorum receipt q-rel348 voted B; the bump PR flips this entry to completed.
