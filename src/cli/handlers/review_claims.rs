@@ -256,21 +256,23 @@ impl DiffFacts {
         }
         let depth_before = self.attr_depth;
         let (code, between) = self.scan(text);
-        let carried = self.after_test_attr && !between;
-        // `#[test]` then `#[ignore] fn real() {}`: the item sits on a line whose attribute is
-        // complete. A line inside an attribute that is still open owns no item.
-        let attr_item = self.after_test_attr
-            && between
-            && !is_test_attr(&code)
-            && self.attr_depth == 0
-            && (depth_before > 0 || code.trim_start().starts_with("#["));
-        let names = test_fn_names(&code, carried || attr_item);
+        let owned =
+            self.after_test_attr && (!between || self.completes_attr_item(&code, depth_before));
+        let names = test_fn_names(&code, owned);
         if !names.is_empty() {
             self.after_test_attr = false;
         } else if !(self.after_test_attr && between) {
             self.after_test_attr = is_test_attr(&code);
         }
         self.test_fn_lines.extend(names);
+    }
+
+    /// `#[test]` then `#[ignore] fn real() {}`: the item sits on a line whose attribute is
+    /// complete. A line inside an attribute that is still open owns no item.
+    fn completes_attr_item(&self, code: &str, depth_before: usize) -> bool {
+        !is_test_attr(code)
+            && self.attr_depth == 0
+            && (depth_before > 0 || code.trim_start().starts_with("#["))
     }
 
     /// A context line, a removed line, a hunk or a file ends a test attribute's carry.
@@ -563,40 +565,51 @@ impl Lexer {
 
     /// Consume the token at `i`: where it ends, and whether it is code.
     fn step(&mut self, c: &[char], i: usize) -> (usize, bool) {
-        let at = |k: usize| c.get(k).copied();
         match self.state {
-            Lex::Block(depth) => match (c[i], at(i + 1)) {
-                ('*', Some('/')) => {
-                    self.state = if depth > 1 {
-                        Lex::Block(depth - 1)
-                    } else {
-                        Lex::Code
-                    };
-                    (i + 2, false)
-                }
-                ('/', Some('*')) => {
-                    self.state = Lex::Block(depth + 1);
-                    (i + 2, false)
-                }
-                _ => (i + 1, false),
-            },
-            Lex::Str => match c[i] {
-                '\\' => ((i + 2).min(c.len()), false),
-                '"' => {
-                    self.state = Lex::Code;
-                    (i + 1, false)
-                }
-                _ => (i + 1, false),
-            },
-            Lex::Raw(hashes) => {
-                if c[i] == '"' && (1..=hashes).all(|k| at(i + k) == Some('#')) {
-                    self.state = Lex::Code;
-                    return ((i + 1 + hashes).min(c.len()), false);
-                }
-                (i + 1, false)
-            }
+            Lex::Block(depth) => (self.block_step(c, i, depth), false),
+            Lex::Str => (self.str_step(c, i), false),
+            Lex::Raw(hashes) => (self.raw_step(c, i, hashes), false),
             Lex::Code => self.code_step(c, i),
         }
+    }
+
+    /// One token inside a block comment of `depth`: `*/` closes one level, `/*` opens one.
+    fn block_step(&mut self, c: &[char], i: usize, depth: usize) -> usize {
+        match (c[i], c.get(i + 1).copied()) {
+            ('*', Some('/')) => {
+                self.state = match depth {
+                    1 => Lex::Code,
+                    _ => Lex::Block(depth - 1),
+                };
+                i + 2
+            }
+            ('/', Some('*')) => {
+                self.state = Lex::Block(depth + 1);
+                i + 2
+            }
+            _ => i + 1,
+        }
+    }
+
+    /// One token inside a `"` string: a backslash takes the next character, `"` closes it.
+    fn str_step(&mut self, c: &[char], i: usize) -> usize {
+        match c[i] {
+            '\\' => (i + 2).min(c.len()),
+            '"' => {
+                self.state = Lex::Code;
+                i + 1
+            }
+            _ => i + 1,
+        }
+    }
+
+    /// One token inside a raw string: `"` followed by `hashes` `#` closes it.
+    fn raw_step(&mut self, c: &[char], i: usize, hashes: usize) -> usize {
+        if c[i] == '"' && (1..=hashes).all(|k| c.get(i + k) == Some(&'#')) {
+            self.state = Lex::Code;
+            return (i + 1 + hashes).min(c.len());
+        }
+        i + 1
     }
 
     /// One token of code: a comment or string opener changes the state.
@@ -617,17 +630,19 @@ impl Lexer {
                 (close.map_or(c.len(), |k| k + 1), false)
             }
             ('\'', Some(_)) if at(i + 2) == Some('\'') => (i + 3, false),
-            ('r', _) if !prev_is_ident(c, i) || prev_is_byte_prefix(c, i) => {
-                let hashes = c[i + 1..].iter().take_while(|&&h| h == '#').count();
-                if at(i + 1 + hashes) == Some('"') {
-                    self.state = Lex::Raw(hashes);
-                    (i + 2 + hashes, false)
-                } else {
-                    (i + 1, true)
-                }
-            }
+            ('r', _) if !prev_is_ident(c, i) || prev_is_byte_prefix(c, i) => self.raw_open(c, i),
             _ => (i + 1, true),
         }
+    }
+
+    /// An `r` that may open a raw string: `r"`, `r#"`, `r##"` and so on. Anything else is code.
+    fn raw_open(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        let hashes = c[i + 1..].iter().take_while(|&&h| h == '#').count();
+        if c.get(i + 1 + hashes) != Some(&'"') {
+            return (i + 1, true);
+        }
+        self.state = Lex::Raw(hashes);
+        (i + 2 + hashes, false)
     }
 }
 
