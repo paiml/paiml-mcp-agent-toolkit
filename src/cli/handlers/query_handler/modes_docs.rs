@@ -125,6 +125,30 @@ fn run_document_query(
     Ok(results)
 }
 
+/// Longest snippet shown in the terminal, in bytes, before truncation.
+const SNIPPET_PREVIEW_BYTES: usize = 200;
+
+/// Shorten a snippet to at most `SNIPPET_PREVIEW_BYTES`, ending in `...`.
+///
+/// The cut is moved back to a char boundary, so a multi-byte character that
+/// straddles the limit is dropped whole instead of panicking the slice.
+fn snippet_preview(snippet: &str) -> String {
+    if snippet.len() <= SNIPPET_PREVIEW_BYTES {
+        return snippet.to_string();
+    }
+    let cut = floor_char_boundary(snippet, SNIPPET_PREVIEW_BYTES);
+    format!("{}...", &snippet[..cut])
+}
+
+/// Largest index `<= index` that lies on a char boundary of `s`.
+fn floor_char_boundary(s: &str, index: usize) -> usize {
+    let mut cut = index.min(s.len());
+    while !s.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    cut
+}
+
 /// Print document results to terminal with colors.
 pub(super) fn print_document_results(
     results: &[crate::services::agent_context::DocumentResult],
@@ -181,13 +205,7 @@ pub(super) fn print_document_results(
             r.file_path,
         );
 
-        // Print snippet (first 200 chars)
-        let snippet = if r.snippet.len() > 200 {
-            format!("{}...", &r.snippet[..200])
-        } else {
-            r.snippet.clone()
-        };
-        println!("     {dim}{snippet}{reset}");
+        println!("     {dim}{}{reset}", snippet_preview(&r.snippet));
     }
 
     println!(
@@ -366,5 +384,49 @@ mod modes_docs_upgrade_tests {
         let results_after = run_document_query("Quantum Architecture", 10, &project_path, true)
             .expect("run post-save document query");
         assert_eq!(results_after.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod snippet_truncation_tests {
+    use super::print_document_results;
+    use crate::services::agent_context::DocumentResult;
+
+    fn doc_with_snippet(snippet: String) -> DocumentResult {
+        DocumentResult {
+            file_path: "GUIDE.md".to_string(),
+            doc_type: "markdown".to_string(),
+            chunk_index: 0,
+            page_number: None,
+            section_heading: None,
+            snippet,
+            relevance_score: 1.0,
+            extraction_quality: 1.0,
+        }
+    }
+
+    #[test]
+    fn test_print_document_results_multibyte_snippet_does_not_panic() {
+        // 199 ASCII bytes, then a 3-byte em dash spanning bytes 199..202:
+        // byte 200 falls inside the dash, so a raw `[..200]` slice panics.
+        let snippet = format!("{}\u{2014}{}", "a".repeat(199), "b".repeat(10));
+        print_document_results(&[doc_with_snippet(snippet)], false);
+    }
+
+    #[test]
+    fn test_snippet_preview_cuts_on_char_boundary_and_ends_with_ellipsis() {
+        let snippet = format!("{}\u{2014}{}", "a".repeat(199), "b".repeat(10));
+        assert_eq!(super::snippet_preview(&snippet), format!("{}...", "a".repeat(199)));
+    }
+
+    #[test]
+    fn test_snippet_preview_keeps_short_snippet_unchanged() {
+        assert_eq!(super::snippet_preview("short snippet"), "short snippet");
+    }
+
+    #[test]
+    fn test_snippet_preview_truncates_ascii_at_200_bytes() {
+        let snippet = "c".repeat(250);
+        assert_eq!(super::snippet_preview(&snippet), format!("{}...", "c".repeat(200)));
     }
 }
