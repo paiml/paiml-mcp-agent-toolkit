@@ -452,22 +452,93 @@ pub(super) fn parse_query_prefixes(query: &str) -> (Option<String>, Option<Strin
     (file_filter, fn_filter, remaining)
 }
 
-/// Simple glob matching: supports `*` and `**` patterns
-pub(super) fn glob_matches(pattern: &str, path: &str) -> bool {
-    if pattern.contains('*') {
-        // Convert glob to regex: handle ** before * using placeholder to avoid
-        // the second replace clobbering the .* from the first
-        let regex_str = pattern
-            .replace('.', "\\.")
-            .replace("**/", "\x00GLOBSTAR\x00")
-            .replace("**", "\x00GLOBSTAR2\x00")
-            .replace('*', "[^/]*")
-            .replace("\x00GLOBSTAR\x00", "(.*/)?")
-            .replace("\x00GLOBSTAR2\x00", ".*");
-        Regex::new(&format!("^{regex_str}$")).is_ok_and(|re| re.is_match(path))
-    } else {
-        path.contains(pattern)
+/// Compiled `*` globs, keyed by pattern text, per thread. A query tests every
+/// candidate row against the same few patterns, so each pattern compiles once
+/// per query rather than once per row. Bounded: the oldest entry is evicted,
+/// so a long-lived process never grows the cache with the query stream.
+const GLOB_CACHE_SLOTS: usize = 16;
+
+thread_local! {
+    static GLOB_CACHE: std::cell::RefCell<Vec<(String, Option<Regex>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Number of glob compilations on this thread (test observability only).
+    static GLOB_COMPILES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Regex source for a `*` glob. Literal text is escaped, so `(`, `+`, `[` and
+/// `{` in a path are plain characters. `**/` spans zero or more directories,
+/// `**` any text, and `*` any run of characters within one path segment. The
+/// match starts at a segment boundary and must reach the end of the path:
+/// `handlers/*.rs` matches `src/handlers/a.rs`, while `src/*` does not match
+/// `src/a/b.rs`.
+fn glob_regex_source(pattern: &str) -> String {
+    let mut src = String::from("(?:^|/)");
+    let mut rest = pattern;
+    while !rest.is_empty() {
+        if let Some(tail) = rest.strip_prefix("**/") {
+            src.push_str("(?:.*/)?");
+            rest = tail;
+        } else if let Some(tail) = rest.strip_prefix("**") {
+            src.push_str(".*");
+            rest = tail;
+        } else if let Some(tail) = rest.strip_prefix('*') {
+            src.push_str("[^/]*");
+            rest = tail;
+        } else {
+            // Literal run up to the next `*`; it is non-empty because `rest`
+            // does not start with `*`.
+            let end = rest.find('*').unwrap_or(rest.len());
+            src.push_str(&regex::escape(&rest[..end]));
+            rest = &rest[end..];
+        }
     }
+    src.push('$');
+    src
+}
+
+/// Compile a glob, counting the compilation for the test observer.
+fn compile_glob(pattern: &str) -> Option<Regex> {
+    #[cfg(test)]
+    GLOB_COMPILES.with(|n| n.set(n.get() + 1));
+    Regex::new(&glob_regex_source(pattern)).ok()
+}
+
+/// Run `f` on the compiled form of `pattern`, compiling it only on a cache miss.
+/// `None` inside `f` means the pattern does not compile (it matches nothing).
+fn with_compiled_glob<R>(pattern: &str, f: impl FnOnce(Option<&Regex>) -> R) -> R {
+    GLOB_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let slot = match cache.iter().position(|(p, _)| p == pattern) {
+            Some(slot) => slot,
+            None => {
+                if cache.len() == GLOB_CACHE_SLOTS {
+                    cache.remove(0);
+                }
+                cache.push((pattern.to_string(), compile_glob(pattern)));
+                cache.len() - 1
+            }
+        };
+        f(cache[slot].1.as_ref())
+    })
+}
+
+/// Path glob matching. A pattern with `*` or `**` is a glob (see
+/// [`glob_regex_source`]); a pattern without one is a substring match.
+pub(super) fn glob_matches(pattern: &str, path: &str) -> bool {
+    if !pattern.contains('*') {
+        return path.contains(pattern);
+    }
+    with_compiled_glob(pattern, |re| re.is_some_and(|re| re.is_match(path)))
+}
+
+/// Number of glob compilations so far on the calling thread.
+#[cfg(test)]
+fn glob_compile_count() -> usize {
+    GLOB_COMPILES.with(std::cell::Cell::get)
 }
 
 // --- impl AgentContextIndex: public query API ---
@@ -701,6 +772,20 @@ mod path_filter_glob_regression_tests {
 
     /// 600 functions match the query and outrank the one in `handlers/`, so a
     /// cap of 500 FTS rows, taken before the path filter, drops the match.
+    /// Each query tests every candidate against the same pattern, so the
+    /// pattern must compile once for the whole run, not once per row.
+    #[test]
+    fn a_glob_compiles_once_across_many_rows() {
+        use super::glob_compile_count;
+        let pattern = "compile-once-probe/*.rs";
+        let before = glob_compile_count();
+        for i in 0..1000 {
+            let path = format!("compile-once-probe/f{i}.rs");
+            assert!(glob_matches(pattern, &path), "row {i} must match");
+        }
+        assert_eq!(glob_compile_count() - before, 1);
+    }
+
     #[test]
     fn path_filter_keeps_a_match_that_fts_ranks_below_500_decoys() {
         let dir = tempfile::TempDir::new().expect("a temp dir must be creatable");

@@ -109,8 +109,9 @@ impl AgentContextIndex {
     /// BM25 scoring via FTS5 inverted index (Robertson & Zaragoza, 2009).
     ///
     /// O(1) per-term lookup with built-in IDF weighting, Porter stemming,
-    /// and stop word filtering. Returns up to 500 results for downstream
-    /// quality weighting and filtering.
+    /// and stop word filtering. Returns every hit: the caller filters (path,
+    /// grade, test, complexity) after this step, so a cap taken here would drop
+    /// matches those filters keep (GH-2230).
     fn calculate_relevance_scores_fts5(
         &self,
         db_path: &std::path::Path,
@@ -120,8 +121,8 @@ impl AgentContextIndex {
             fts5_search, open_db_readonly,
         };
         let conn = open_db_readonly(db_path)?;
-        // Return more than final limit so downstream filters (grade, test, quality) have candidates
-        fts5_search(&conn, query, 500)
+        // One row per indexed function bounds the hit count, so this limit never truncates.
+        fts5_search(&conn, query, self.functions.len())
     }
 
     /// Legacy TF-only scoring via O(n) corpus scan.
