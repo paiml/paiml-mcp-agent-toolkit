@@ -71,6 +71,10 @@ mod docs_section_gate_tests;
 mod index_lock_tests;
 
 #[cfg(test)]
+#[path = "workspace_cache_tests.rs"]
+mod workspace_cache_tests;
+
+#[cfg(test)]
 mod tests {
     use super::git_history::{
         classify_commit_type, compute_decay_score, compute_impact_risk, format_timestamp,
