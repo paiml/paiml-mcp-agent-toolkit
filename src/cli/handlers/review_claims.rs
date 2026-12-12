@@ -3,13 +3,16 @@
 //! Pure: no I/O, no git, no network. The caller passes the PR text (title,
 //! body and commit messages) and the unified diff at head. Each checkable
 //! claim in the text that the diff does not bear out becomes one `Mismatch`.
-//! Fenced code blocks are quoted material and are never checked. Where a
-//! line is ambiguous the check stays silent: a false red is worse than a miss.
+//! Fenced code, HTML comments and raw-text elements such as `<pre>` are quoted or hidden
+//! material and are never checked. Where a line is ambiguous the check stays silent: a
+//! false red is worse than a miss.
 
 use std::collections::BTreeSet;
 use std::iter::Peekable;
+use std::ops::Range;
 use std::str::Bytes;
 
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 use regex::{Captures, Regex};
 
 /// Kind of checkable claim that a mismatch refers to.
@@ -21,7 +24,7 @@ pub(crate) enum ClaimKind {
     LineCount,
     /// "N files changed" that differs from the number of files in the diff.
     FileCount,
-    /// "adds test `name`" where no added line defines `fn name`.
+    /// "adds test `name`" where no added `#[test]` defines `fn name`.
     TestName,
     /// "closes: N" or "close issue N": a closing keyword GitHub does not parse.
     CloseKeyword,
@@ -46,10 +49,10 @@ pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
     if diff.len() > MAX_INPUT_BYTES {
         return Vec::new();
     }
-    let text = cap_text(text);
+    let text = normalized(cap_text(text));
     let facts = DiffFacts::parse(diff);
     let mut out = Vec::new();
-    for line in prose_lines(text) {
+    for line in prose_lines(&text) {
         check_file_paths(line, &facts, &mut out);
         check_line_counts(line, &facts, &mut out);
         check_file_count(line, &facts, &mut out);
@@ -88,21 +91,99 @@ fn cap_text(text: &str) -> &str {
 /// Closing keywords, without the colon or issue forms that the check looks for.
 const CLOSE_WORDS: &str = r"(?:closes?|closed|close|fix(?:es|ed)?|resolves?|resolved)";
 
-/// Lines outside fenced code blocks.
+/// A stretch of the text that is quoted or hidden rather than said.
+struct Quoted {
+    range: Range<usize>,
+    /// Closing markers of a raw HTML block; text after one renders again. A fence has none.
+    closers: &'static [&'static str],
+}
+
+impl Quoted {
+    /// What `line` of this block says after a closing marker, if it holds one.
+    fn after_closer<'a>(&self, line: &'a str) -> Option<&'a str> {
+        let lower = line.to_ascii_lowercase();
+        let end = self
+            .closers
+            .iter()
+            .filter_map(|closer| lower.find(closer).map(|at| at + closer.len()))
+            .min()?;
+        Some(&line[end..])
+    }
+}
+
+/// Elements whose HTML block (CommonMark type 1) holds raw text.
+const RAW_TAGS: &[&str] = &["script", "pre", "style", "textarea"];
+
+/// Closing tags of `RAW_TAGS`. Any one of them ends a type 1 block.
+const RAW_END_TAGS: &[&str] = &["</script>", "</pre>", "</style>", "</textarea>"];
+
+/// `text` with every CommonMark line ending (LF, CRLF or a bare CR) written as LF, and no
+/// trailing spaces or tabs, which never change block structure. `str::lines` does not end a
+/// line at a bare CR, and the parser does not close a fence that a tab follows.
+fn normalized(text: &str) -> String {
+    let lf = text.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = lf
+        .split('\n')
+        .map(|line| line.trim_end_matches([' ', '\t']))
+        .collect();
+    lines.join("\n")
+}
+
+/// What is said in `text`, line by line: everything outside fenced code, comments and raw-text
+/// elements. A CommonMark parser finds those, so list items and block quotes end them as they
+/// do on GitHub. `text` must be `normalized`.
 fn prose_lines(text: &str) -> Vec<&str> {
-    let mut in_fence = false;
+    let blocks = quoted_blocks(text);
+    let mut at = 0;
     let mut out = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if !in_fence {
-            out.push(line);
-        }
+    for raw in text.split_inclusive('\n') {
+        out.extend(said(&blocks, raw.strip_suffix('\n').unwrap_or(raw), at));
+        at += raw.len();
     }
     out
+}
+
+/// The quoted blocks of `text`, in text order. None of them holds another.
+fn quoted_blocks(text: &str) -> Vec<Quoted> {
+    Parser::new_ext(text, Options::ENABLE_FOOTNOTES)
+        .into_offset_iter()
+        .filter_map(|(event, range)| {
+            let closers: &'static [&'static str] = match event {
+                Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => &[],
+                Event::Start(Tag::HtmlBlock) => raw_closers(&text[range.clone()])?,
+                _ => return None,
+            };
+            Some(Quoted { range, closers })
+        })
+        .collect()
+}
+
+/// The closing markers of an HTML block that is a comment or holds raw text. Any other HTML
+/// block is checked like prose.
+fn raw_closers(block: &str) -> Option<&'static [&'static str]> {
+    let block = block.trim_start();
+    if block.starts_with("<!--") {
+        return Some(&["-->"]);
+    }
+    let tag = block.strip_prefix('<')?;
+    let end = tag
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(tag.len());
+    let (name, after) = tag.split_at(end);
+    let complete = after.is_empty() || after.starts_with([' ', '\t', '\n', '>']);
+    (complete && RAW_TAGS.contains(&name.to_ascii_lowercase().as_str())).then_some(RAW_END_TAGS)
+}
+
+/// The prose of the line that starts at byte `at`, if it has any.
+fn said<'a>(blocks: &[Quoted], line: &'a str, at: usize) -> Option<&'a str> {
+    // A block inside a list item or quote starts after the marker, and one that has ended may
+    // reach into the next line's indent, so the line's first visible byte is what counts.
+    let content = at + line.len() - line.trim_start_matches([' ', '\t']).len();
+    let next = blocks.partition_point(|block| block.range.end <= content);
+    match blocks.get(next).filter(|b| b.range.start < at + line.len()) {
+        Some(block) => block.after_closer(line),
+        None => Some(line),
+    }
 }
 
 /// Facts read from a unified diff: changed files, added and removed line counts, added lines.
@@ -112,11 +193,24 @@ struct DiffFacts {
     added: usize,
     removed: usize,
     added_lines: Vec<String>,
+    /// Added lines that directly follow an added `#[test]` or `#[tokio::test]` line.
+    test_fn_lines: Vec<String>,
+    /// True when the last diff line was an added test attribute.
+    after_test_attr: bool,
+    /// Comment and string state of the new-side lines of the current hunk.
+    lexer: Lexer,
+    /// Unclosed `[` of an attribute that started on an earlier new-side line.
+    attr_depth: usize,
+    /// False inside a file that is not Rust: its lines are prose or data, never test fns.
+    rust: bool,
 }
 
 impl DiffFacts {
     fn parse(diff: &str) -> Self {
-        let mut facts = Self::default();
+        let mut facts = Self {
+            rust: true,
+            ..Self::default()
+        };
         // Old and new lines the current hunk still owes. While either is nonzero,
         // a `---` or `+++` line is hunk body, not a file header.
         let mut left: (usize, usize) = (0, 0);
@@ -127,13 +221,18 @@ impl DiffFacts {
         for line in diff.lines() {
             if let Some(rest) = line.strip_prefix("diff --git ") {
                 left = (0, 0);
+                facts.reset_file();
                 flush_old(&mut facts, &mut pending_old);
                 facts.add_git_header(rest);
             } else if line.starts_with("@@") {
                 left = hunk_counts(line).unwrap_or((0, 0));
+                facts.reset_hunk();
             } else if left != (0, 0) {
                 facts.add_hunk_line(line, &mut left);
             } else {
+                if line.starts_with("--- ") {
+                    facts.reset_file();
+                }
                 read_file_header(&mut facts, &mut pending_old, line);
             }
         }
@@ -144,6 +243,7 @@ impl DiffFacts {
     /// Record the `b/` path of a `diff --git` header line.
     fn add_git_header(&mut self, rest: &str) {
         if let Some(path) = git_header_b_path(rest) {
+            self.enter_file(&path);
             self.files.insert(path);
         }
     }
@@ -153,18 +253,106 @@ impl DiffFacts {
     fn add_hunk_line(&mut self, line: &str, left: &mut (usize, usize)) {
         let (old, new) = if let Some(added) = line.strip_prefix('+') {
             self.added += 1;
-            self.added_lines.push(added.to_string());
+            self.add_line(added);
             (0, 1)
         } else if line.starts_with('-') {
+            // A removed line is not on the new side, so it leaves the carry alone: git may
+            // put one between an added attribute and the added fn it owns.
             self.removed += 1;
             (1, 0)
         } else if line.starts_with('\\') {
             (0, 0)
         } else {
+            self.add_context_line(line.get(1..).unwrap_or(""));
             (1, 1)
         };
         left.0 = left.0.saturating_sub(old);
         left.1 = left.1.saturating_sub(new);
+    }
+
+    /// Lex one new-side line (added or context). Returns its code with comments and strings
+    /// blanked, and whether it holds only blank, comment or attribute text.
+    fn scan(&mut self, text: &str) -> (String, bool) {
+        let code = self.lexer.scan(text);
+        let trimmed = code.trim();
+        let between = if self.attr_depth > 0 {
+            self.attr_depth = bracket_depth(trimmed, self.attr_depth);
+            true
+        } else if trimmed.starts_with("#[") || trimmed.starts_with("#![") {
+            self.attr_depth = bracket_depth(trimmed, 0);
+            true
+        } else {
+            trimmed.is_empty()
+        };
+        (code, between)
+    }
+
+    /// A context line is on the new side: it lexes like an added line and a test attribute on
+    /// it owns the next added fn (git may slide an insertion past a shared `#[test]`), but
+    /// its own fn is not an added one.
+    fn add_context_line(&mut self, text: &str) {
+        if !self.rust {
+            return;
+        }
+        let (code, between) = self.scan(text);
+        if !between {
+            self.reset_carry();
+        } else if is_test_attr(&code) && test_fn_names(&code, false).is_empty() {
+            self.after_test_attr = true;
+        }
+    }
+
+    /// Record one added line, and whether it directly follows an added test attribute.
+    /// Only code counts: a `fn` inside a comment or a string never defines a test.
+    fn add_line(&mut self, text: &str) {
+        self.added_lines.push(text.to_string());
+        if !self.rust {
+            return;
+        }
+        let depth_before = self.attr_depth;
+        let (code, between) = self.scan(text);
+        let owned =
+            self.after_test_attr && (!between || self.completes_attr_item(&code, depth_before));
+        let names = test_fn_names(&code, owned);
+        if !names.is_empty() {
+            self.after_test_attr = false;
+        } else if !(self.after_test_attr && between) {
+            self.after_test_attr = is_test_attr(&code);
+        }
+        self.test_fn_lines.extend(names);
+    }
+
+    /// `#[test]` then `#[ignore] fn real() {}`: the item sits on a line whose attribute is
+    /// complete. A line inside an attribute that is still open owns no item.
+    fn completes_attr_item(&self, code: &str, depth_before: usize) -> bool {
+        !is_test_attr(code)
+            && self.attr_depth == 0
+            && (depth_before > 0 || code.trim_start().starts_with("#["))
+    }
+
+    /// A context line, a removed line, a hunk or a file ends a test attribute's carry.
+    fn reset_carry(&mut self) {
+        self.after_test_attr = false;
+    }
+
+    /// A hunk starts. The lines between two hunks are not in the diff, so a comment or string
+    /// the last hunk left open is assumed to still be open: the lexer state carries over. A
+    /// comment that closed in the gap makes a real test unseen, which the author can fix.
+    fn reset_hunk(&mut self) {
+        self.reset_carry();
+        self.attr_depth = 0;
+    }
+
+    /// A file starts: nothing of the previous file's lexing applies.
+    fn reset_file(&mut self) {
+        self.reset_hunk();
+        self.lexer = Lexer::default();
+        self.rust = true;
+    }
+
+    /// The file whose hunks follow: only `.rs` files hold test fns.
+    fn enter_file(&mut self, path: &str) {
+        self.rust = path.ends_with(".rs");
     }
 
     /// True when `token` names a changed file, by full path or by a trailing path suffix.
@@ -183,6 +371,7 @@ fn read_file_header(facts: &mut DiffFacts, pending_old: &mut Option<String>, lin
         *pending_old = Some(path);
     } else if let Some(path) = side_path(line, "+++ ", "b/") {
         *pending_old = None;
+        facts.enter_file(&path);
         facts.files.insert(path);
     } else if line.starts_with("+++ /dev/null") {
         flush_old(facts, pending_old);
@@ -394,6 +583,204 @@ fn has_repo_extension(name: &str) -> bool {
     }
 }
 
+/// Where the next character of a Rust source line sits.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+enum Lex {
+    #[default]
+    Code,
+    /// Inside a (nested) block comment of this depth.
+    Block(usize),
+    /// Inside a `"` string that has not closed.
+    Str,
+    /// Inside a raw string closed by `"` and this many `#`.
+    Raw(usize),
+}
+
+/// A lexer that carries comment and string state from one line to the next.
+#[derive(Debug, Default)]
+struct Lexer {
+    state: Lex,
+}
+
+impl Lexer {
+    /// The line with every comment and string body blanked to spaces, so what is left is code.
+    fn scan(&mut self, text: &str) -> String {
+        let c: Vec<char> = text.chars().collect();
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        while i < c.len() {
+            let (next, keep) = self.step(&c, i);
+            for &ch in &c[i..next] {
+                out.push(if keep { ch } else { ' ' });
+            }
+            i = next;
+        }
+        out
+    }
+
+    /// Consume the token at `i`: where it ends, and whether it is code.
+    fn step(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        match self.state {
+            Lex::Block(depth) => (self.block_step(c, i, depth), false),
+            Lex::Str => (self.str_step(c, i), false),
+            Lex::Raw(hashes) => (self.raw_step(c, i, hashes), false),
+            Lex::Code => self.code_step(c, i),
+        }
+    }
+
+    /// One token inside a block comment of `depth`: `*/` closes one level, `/*` opens one.
+    fn block_step(&mut self, c: &[char], i: usize, depth: usize) -> usize {
+        match (c[i], c.get(i + 1).copied()) {
+            ('*', Some('/')) => {
+                self.state = match depth {
+                    1 => Lex::Code,
+                    _ => Lex::Block(depth - 1),
+                };
+                i + 2
+            }
+            ('/', Some('*')) => {
+                self.state = Lex::Block(depth + 1);
+                i + 2
+            }
+            _ => i + 1,
+        }
+    }
+
+    /// One token inside a `"` string: a backslash takes the next character, `"` closes it.
+    fn str_step(&mut self, c: &[char], i: usize) -> usize {
+        match c[i] {
+            '\\' => (i + 2).min(c.len()),
+            '"' => {
+                self.state = Lex::Code;
+                i + 1
+            }
+            _ => i + 1,
+        }
+    }
+
+    /// One token inside a raw string: `"` followed by `hashes` `#` closes it.
+    fn raw_step(&mut self, c: &[char], i: usize, hashes: usize) -> usize {
+        if c[i] == '"' && (1..=hashes).all(|k| c.get(i + k) == Some(&'#')) {
+            self.state = Lex::Code;
+            return (i + 1 + hashes).min(c.len());
+        }
+        i + 1
+    }
+
+    /// One token of code: a comment or string opener changes the state.
+    fn code_step(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        if c[i] == '\'' {
+            return char_literal_end(c, i).map_or((i + 1, true), |end| (end, false));
+        }
+        match (c[i], c.get(i + 1).copied()) {
+            ('/', Some('/')) => (c.len(), false),
+            ('/', Some('*')) => {
+                self.state = Lex::Block(1);
+                (i + 2, false)
+            }
+            ('"', _) => {
+                self.state = Lex::Str;
+                (i + 1, false)
+            }
+            ('r', _) => self.raw_open(c, i),
+            _ => (i + 1, true),
+        }
+    }
+
+    /// An `r` that may open a raw string: `r"`, `r#"`, `r##"` and so on, alone or after a `b` or `c` prefix. Anything else is code.
+    fn raw_open(&mut self, c: &[char], i: usize) -> (usize, bool) {
+        if prev_is_ident(c, i) && !prev_is_byte_prefix(c, i) {
+            return (i + 1, true);
+        }
+        let hashes = c[i + 1..].iter().take_while(|&&h| h == '#').count();
+        if c.get(i + 1 + hashes) != Some(&'"') {
+            return (i + 1, true);
+        }
+        self.state = Lex::Raw(hashes);
+        (i + 2 + hashes, false)
+    }
+}
+
+/// Where a character literal that opens at `i` ends: `'\n'`, `'a'`. A lifetime is not one.
+fn char_literal_end(c: &[char], i: usize) -> Option<usize> {
+    match c.get(i + 1) {
+        Some('\\') => {
+            let close = (i + 3..c.len()).find(|&k| c[k] == '\'');
+            Some(close.map_or(c.len(), |k| k + 1))
+        }
+        Some(_) if c.get(i + 2) == Some(&'\'') => Some(i + 3),
+        _ => None,
+    }
+}
+
+/// True when the character before `i` can continue an identifier.
+fn prev_is_ident(c: &[char], i: usize) -> bool {
+    i > 0 && (c[i - 1].is_alphanumeric() || c[i - 1] == '_')
+}
+
+/// True when the character before `i` is a lone `b` or `c`: the `br"..."` and `cr"..."` prefixes.
+fn prev_is_byte_prefix(c: &[char], i: usize) -> bool {
+    i > 0 && matches!(c[i - 1], 'b' | 'c') && !(i > 1 && prev_is_ident(c, i - 1))
+}
+
+/// The `[` depth after `code`, starting from `depth`.
+fn bracket_depth(code: &str, depth: usize) -> usize {
+    code.chars().fold(depth, |d, ch| match ch {
+        '[' => d + 1,
+        ']' => d.saturating_sub(1),
+        _ => d,
+    })
+}
+
+/// The fns a test attribute names on this code line, as `fn name`. Only the first `fn` after an
+/// attribute is its test: `fn real() {} fn ghost() {}` or a fn nested in the test is not one.
+/// `carried` is true when an attribute on an earlier line owns this line's first `fn`.
+fn test_fn_names(code: &str, carried: bool) -> Vec<String> {
+    let Some(fn_def) = compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)") else {
+        return Vec::new();
+    };
+    let attrs = code
+        .match_indices("#[")
+        .filter(|&(at, _)| starts_test_attr(&code[at..]))
+        .map(|(at, _)| at);
+    carried
+        .then_some(0)
+        .into_iter()
+        .chain(attrs)
+        .filter_map(|from| fn_def.captures(&code[from..]))
+        .map(|caps| format!("fn {}", &caps[1]))
+        .collect()
+}
+
+/// Attributes that make the next fn a test, as the text they start with. `#[rstest::fixture]`
+/// and `#[rstest_reuse::template]` are not here: they mark a fixture or a template.
+const TEST_ATTRS: [&str; 13] = [
+    "#[test]",
+    "#[tokio::test",
+    "#[async_std::test",
+    "#[actix_web::test",
+    "#[actix_rt::test",
+    "#[sqlx::test",
+    "#[test_log::test",
+    "#[wasm_bindgen_test",
+    "#[rstest]",
+    "#[rstest(",
+    "#[rstest::rstest",
+    "#[test_case",
+    "#[quickcheck",
+];
+
+/// True when `text` begins with a test attribute.
+fn starts_test_attr(text: &str) -> bool {
+    TEST_ATTRS.iter().any(|attr| text.starts_with(attr))
+}
+
+/// A test attribute line: `#[test]` (alone or with its fn on the same line), `#[tokio::test]`,
+/// `#[rstest]` or `#[test_case(..)]`, with or without arguments.
+fn is_test_attr(text: &str) -> bool {
+    starts_test_attr(text.trim())
+}
+
 /// Sentence and clause breaks for counts. Commas stay inside a clause: they are
 /// thousands separators in "1,000 files".
 const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
@@ -412,7 +799,11 @@ fn head_clauses(line: &str) -> Vec<&str> {
         start = m.end();
     }
     clauses.push(&line[start..]);
-    clauses.retain(|c| !c.to_ascii_lowercase().contains("commit"));
+    let Some(commit_scope) = compile(r"(?i)\bin\s+commit\s+[0-9a-f]{7,40}\b|\bper[\s-]commit\b")
+    else {
+        return clauses;
+    };
+    clauses.retain(|c| !commit_scope.is_match(c));
     clauses
 }
 
@@ -521,35 +912,45 @@ fn check_test_names(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
         let Some(name) = cap.get(1).map(|m| m.as_str()) else {
             continue;
         };
-        if !defines_fn(facts, name) {
+        if !defines_test_fn(facts, name) {
             push(
                 out,
                 ClaimKind::TestName,
                 name.to_string(),
-                format!("no added line defines `fn {name}`"),
+                format!("no added test defines `fn {name}`"),
                 line,
             );
         }
     }
 }
 
-fn defines_fn(facts: &DiffFacts, name: &str) -> bool {
+/// True when an added test attribute directly precedes an added line that defines `fn name`.
+fn defines_test_fn(facts: &DiffFacts, name: &str) -> bool {
     let Some(def) = compile(&format!(r"\bfn\s+{}\b", regex::escape(name))) else {
         return false;
     };
-    facts.added_lines.iter().any(|l| def.is_match(l))
+    facts.test_fn_lines.iter().any(|l| def.is_match(l))
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
-    // "closes: 2177" at the end of a line: a bare number after a colon is never a reference.
+    // A whole line that is a status count ("Findings resolved: 3") is not a closing claim.
+    // Every other line is checked exactly as before, so no clause or prefix can hide a claim.
+    let Some(count_line) = compile(&format!(
+        r"(?i)^\s*(?:[-*+]\s+)?(?:{COUNTED_NOUNS})\s+(?:closed|fixed|resolved)\s*:\s*\d{{1,2}}\s*[.;,]?\s*$"
+    )) else {
+        return;
+    };
+    // "closes: 2177" at the end of a line, wherever the sentence starts ("This PR closes: 2177."):
+    // a bare number after a colon is never a reference.
     let Some(colon_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")) else {
         return;
     };
+    let colon_claim = colon_form.find(line).filter(|_| !count_line.is_match(line));
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
     let Some(issue_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")) else {
         return;
     };
-    if let Some(m) = colon_form.find(line).or_else(|| issue_form.find(line)) {
+    if let Some(m) = colon_claim.or_else(|| issue_form.find(line)) {
         push(
             out,
             ClaimKind::CloseKeyword,
@@ -559,6 +960,9 @@ fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
         );
     }
 }
+
+/// Nouns that make "<noun> resolved: 3" a count of things, as a regex alternation.
+const COUNTED_NOUNS: &str = "findings|tests|issues|bugs|items|checks|comments|failures|errors|warnings|problems|tickets|cases|defects|prs";
 
 #[cfg(test)]
 mod tests {
@@ -683,10 +1087,10 @@ rename to src/new_name.rs
                 &[LineCount],
             ),
             (
-                "commit-scoped count not checked",
+                "previous commit count is checked",
                 "Previous commit was +9/-9.",
                 DIFF,
-                &[],
+                &[LineCount],
             ),
             ("dotted domain is not a path", "Adds `github.com/x.rs`.", DIFF, &[]),
             ("parent segment is not a path", "Adds `../x.rs`.", DIFF, &[]),
@@ -711,9 +1115,15 @@ rename to src/new_name.rs
             ),
             (
                 "new test true claim",
-                "New test `alpha` covers it.",
+                "New test `adds_thing` covers it.",
                 DIFF,
                 &[],
+            ),
+            (
+                "non-test fn is not a test",
+                "New test `alpha` covers it.",
+                DIFF,
+                &[TestName],
             ),
             (
                 "close colon bare number false",
@@ -758,6 +1168,136 @@ rename to src/new_name.rs
                 RENAME_DIFF,
                 &[],
             ),
+            (
+                "false red: findings resolved",
+                "Findings resolved: 3",
+                DIFF,
+                &[],
+            ),
+            ("false red: tests fixed", "Tests fixed: 4", DIFF, &[]),
+            ("false red: issues closed", "Issues closed: 2", DIFF, &[]),
+            (
+                "close colon mid-line still flagged",
+                "This PR closes: 2177.",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "numbered closes colon still flagged",
+                "1. closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "task-list closes colon still flagged",
+                "- [ ] closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            ("false red: bugs fixed", "Bugs fixed: 5", DIFF, &[]),
+            (
+                "noun ending a sentence does not exempt",
+                "Fixed 3 bugs. Closes: 2177.",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "noun with its own colon does not exempt",
+                "Tests: closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "colon number not at line end is prose",
+                "Fixes: 12 in parser",
+                DIFF,
+                &[],
+            ),
+            (
+                "noun without punctuation, present tense keyword",
+                "Fixed 3 bugs Closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "prs noun, present tense keyword",
+                "Merged 2 PRs closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "issues noun, present tense keyword",
+                "Issues closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "issue-sized past tense with noun still flagged",
+                "Fixed 3 bugs closed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "bugs closed issue number",
+                "Bugs closed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "tests fixed issue number",
+                "Tests fixed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "prs closed issue number",
+                "PRs closed: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "twelve is still a number after a noun and a keyword",
+                "Fixed 3 bugs closed: 12",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "noun then bare keyword clause",
+                "Findings resolved: 3 and closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "count line with bullet and period is exempt",
+                "- Tests fixed: 4.",
+                DIFF,
+                &[],
+            ),
+            (
+                "bulleted closes colon still flagged",
+                "- closes: 2177",
+                DIFF,
+                &[CloseKeyword],
+            ),
+            (
+                "this commit count is checked",
+                "This commit is +900/-2.",
+                DIFF,
+                &[LineCount],
+            ),
+            (
+                "committed count is checked",
+                "committed +900/-2",
+                DIFF,
+                &[LineCount],
+            ),
+            ("per commit count not checked", "Per commit +9/-9.", DIFF, &[]),
+            (
+                "in commit sha count not checked",
+                "Net +9/-9 in commit abc1234.",
+                DIFF,
+                &[],
+            ),
         ];
         assert_kinds(cases);
     }
@@ -797,10 +1337,382 @@ rename to src/new_name.rs
                 &[],
             ),
             (
-                "commit-scoped file count not checked",
+                "commit-scoped file count is checked",
                 "This commit: 3 files changed.",
                 DIFF,
+                &[FileCount],
+            ),
+            (
+                "tilde line does not close a backtick fence",
+                "```\n~~~\nAdds `ghost.rs`.\n```",
+                DIFF,
                 &[],
+            ),
+            (
+                "backtick line does not close a tilde fence",
+                "~~~\n```\nAdds `ghost.rs`.\n~~~",
+                DIFF,
+                &[],
+            ),
+            (
+                "shorter fence does not close a longer one",
+                "````\n```\nAdds `ghost.rs`.\n````",
+                DIFF,
+                &[],
+            ),
+            (
+                "claim after a closed fence is checked",
+                "```\nx\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "trailing spaces and tabs still close a fence",
+                "```\nx\n```  \t\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a CR line ending still closes a fence",
+                "```\r\nx\r\n```\r\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "trailing no-break space does not close a fence",
+                "```\nx\n```\u{a0}\n```\nAdds `ghost2.rs`.\n```",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "text after the closing marker does not close a fence",
+                "```\nx\n``` y\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "no-break space before a fence is not an indent",
+                "\u{a0}```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "inline code with three backticks is prose, not a fence",
+                "```x``` Adds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "indented three backticks is indented code, not a fence",
+                "    ```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "tab indented fence is indented code, not a fence",
+                "\t```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "three space indent still opens a fence",
+                "   ```\nAdds `ghost.rs`.\n   ```",
+                DIFF,
+                &[],
+            ),
+            (
+                "tilde fence may carry a backtick in its info string",
+                "~~~ a`b\nAdds `ghost.rs`.\n~~~",
+                DIFF,
+                &[],
+            ),
+            (
+                "backtick fence with an info string still opens",
+                "```rust\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_line_endings() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
+            (
+                "a bare CR after a closing fence ends its line",
+                "```\nx\n```\rAdds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "a bare CR separates two prose claims",
+                "Adds `ghost.rs`.\rAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "bare CR line endings open and close a fence",
+                "Notes.\r```\rAdds `ghost.rs`.\r```\rAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_html_blocks() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
+            (
+                "no fence opens inside a details block",
+                "<details>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence after the blank line in a details block opens",
+                "<details><summary>Log</summary>\n\n```\nAdds `ghost.rs`.\n```\n\n</details>\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a line of spaces and tabs is blank",
+                "<div>\n \t\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a no-break space line is not blank",
+                "<details>\n\u{a0}\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a closing block tag starts a block",
+                "</details>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "block tag names ignore case",
+                "<DETAILS open>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a self-closed block tag starts a block",
+                "<hr/>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "an inline tag does not start a block",
+                "<b>x</b>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "an autolink does not start a block",
+                "<https://example.com>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a longer tag name with text after it does not start a block",
+                "<divx> x\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "any complete tag alone on its line starts a block",
+                "<divx>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "an indented tag is code, not a block",
+                "    <details>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a blank line does not end a pre block",
+                "<pre>\n\n```\n</pre>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence inside a pre block is quoted",
+                "<pre>\n```\nAdds `ghost.rs`.\n```\n</pre>",
+                DIFF,
+                &[],
+            ),
+            (
+                "text after a closing pre tag is checked",
+                "<pre>\nAdds `ghost.rs`.\n</pre> Adds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a pre block may end on its first line",
+                "<pre>x</PRE>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a blank line does not end a comment",
+                "<!--\n\n```\n-->\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a comment may end on its first line",
+                "<!-- note -->\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence after the closing line of a comment opens",
+                "<!--\nnote\n-->\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "an HTML tag inside a fence does not start a block",
+                "```\n<details>\n```\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+        ];
+        assert_kinds(cases);
+    }
+
+    #[test]
+    fn review_claims_table_containers() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &str, &[ClaimKind])] = &[
+            (
+                "a comment ends with its list item",
+                "- a\n  <!--\n```\n-->\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a details block ends with its list item",
+                "- a\n  <details>\n```\n\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "an unclosed pre block ends with its list item",
+                "- a\n  <pre>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a pre block after a blank line ends with its list item",
+                "- item\n\n  <pre>\n  log\n\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence four columns into a list item is quoted",
+                "1. a\n\n    ```\n    Adds `ghost.rs`.\n    ```",
+                DIFF,
+                &[],
+            ),
+            (
+                "an unclosed fence in a list item runs to the end of it",
+                "- a\n    ```\n  Adds `ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "a tab before a fence in a list item still opens it",
+                "- a\n\t```\n  Adds `ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence opens after a comment the list item closed",
+                "- a\n  <!--\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence opens after a comment with a blank line in a list item",
+                "- a\n\n  <!--\n\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence opens after a details block in a list item",
+                "1. Run it:\n\n   <details>\n```\nAdds `ghost.rs`.\n```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a fence in a list item ends with it",
+                "- ```\n  Adds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence in a block quote ends with it",
+                "> ```\n> Adds `ghost.rs`.\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a fence in a footnote is quoted",
+                "[^1]: x\n\n    ```\n    Adds `ghost.rs`.\n    ```",
+                DIFF,
+                &[],
+            ),
+            (
+                "a declaration ends at its first closing bracket",
+                "<!X\n<div>\n```\nAdds `ghost.rs`.",
+                DIFF,
+                &[],
+            ),
+            (
+                "an example inside a comment is hidden",
+                "<!--\nExample:\n```\nAdds `ghost.rs`, +9/-9\n```\n-->\nReal text.",
+                DIFF,
+                &[],
+            ),
+            (
+                "text after the end of a comment is checked",
+                "<!--\nAdds `ghost.rs`.\n--> Adds `ghost2.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a script block is quoted",
+                "<script>\n```\nAdds `ghost.rs`.\n```\n</script>",
+                DIFF,
+                &[],
+            ),
+            (
+                "text before a closing pre tag is quoted",
+                "<pre>\n```\nAdds `ghost.rs`.</pre>",
+                DIFF,
+                &[],
+            ),
+            (
+                "a longer tag name is not a pre block",
+                "<prelude>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
+            ),
+            (
+                "a pre tag inside another HTML block quotes nothing",
+                "<span>\n<pre>\n\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
             ),
         ];
         assert_kinds(cases);
@@ -887,7 +1799,374 @@ rename to src/new_name.rs
     #[test]
     fn commit_clause_is_still_exempt() {
         assert!(claim_vs_diff("9 files changed in commit abc1234.", DIFF).is_empty());
-        assert!(claim_vs_diff("2 files changed. Commit abc1234 was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("2 files changed. Per commit abc1234: +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn test_name_accepts_tokio_test_attribute() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,3 @@\n+#[tokio::test]\n+async fn runs() {\n+}\n";
+        assert!(claim_vs_diff("Adds test `runs`.", diff).is_empty());
+    }
+
+    #[test]
+    fn test_attr_does_not_carry_over_a_context_line() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,3 @@\n+#[test]\n x\n+fn ghost() {\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_attr_carries_over_a_removed_line() {
+        // the removed line is not on the new side, where the attribute sits right above the fn
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,2 @@\n+#[test]\n-x\n+fn ghost() {\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
+    }
+
+    #[test]
+    fn test_attr_does_not_carry_over_a_hunk_boundary() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1 @@\n+#[test]\n@@ -5,0 +7 @@\n+fn ghost() {\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_accepts_attributes_and_comments_between_attr_and_fn() {
+        for between in [
+            "#[should_panic]",
+            "#[ignore]",
+            "#[cfg(unix)]",
+            "/// docs",
+            "// note",
+        ] {
+            let diff = format!(
+                "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+{between}\n+fn ghost() {{\n+}}\n"
+            );
+            assert!(
+                claim_vs_diff("Adds test `ghost`.", &diff).is_empty(),
+                "{between}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_name_ignores_a_comment_that_mentions_the_fn() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+// fn ghost() is covered elsewhere\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_accepts_rstest_and_one_line_test_fns() {
+        let one = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1 @@\n+#[test] fn ghost() {}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", one).is_empty());
+        let rs = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,3 @@\n+#[rstest]\n+fn ghost() {\n+}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", rs).is_empty());
+    }
+
+    #[test]
+    fn test_name_one_line_test_does_not_carry_to_the_next_fn() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test] fn other() {}\n+fn ghost() {}\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_ignores_a_block_comment_that_mentions_the_fn() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+/* fn ghost() */\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_keeps_the_carry_across_blank_lines() {
+        let diff =
+            "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+\n+\n+fn ghost() {}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
+    }
+
+    #[test]
+    fn test_name_ignores_a_multi_line_block_comment_that_mentions_the_fn() {
+        let diff =
+            "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+/*\n+fn ghost() {}\n+*/\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", diff).len(), 1);
+    }
+
+    #[test]
+    fn test_name_resumes_after_a_block_comment_closes() {
+        let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,4 @@\n+#[test]\n+/* note\n+ more */\n+fn ghost() {}\n";
+        assert!(claim_vs_diff("Adds test `ghost`.", diff).is_empty());
+    }
+
+    /// A one-hunk diff whose body is `lines` (each already prefixed with `+`, ` ` or `-`).
+    fn hunk(lines: &[&str]) -> String {
+        let new = lines.iter().filter(|l| !l.starts_with('-')).count();
+        let old = lines.iter().filter(|l| !l.starts_with('+')).count();
+        format!(
+            "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1,{old} +1,{new} @@\n{}\n",
+            lines.join("\n")
+        )
+    }
+
+    #[test]
+    fn test_name_follows_the_new_side_of_the_diff() {
+        let ghost = "Adds test `ghost`.";
+        let flagged: [&[&str]; 5] = [
+            &[
+                "+#[test]",
+                "+#[cfg(any(",
+                "+x))] fn helper() {}",
+                "+fn ghost() {}",
+            ],
+            // The item sits on a non-test attribute line; `ghost` is a plain fn after it.
+            &["+#[test]", "+#[ignore] fn helper() {}", "+fn ghost() {}"],
+            &["+#[rstest::fixture]", "+pub fn ghost() -> u32 { 1 }"],
+            &["+#[rstest_reuse::template]", "+fn ghost() {}"],
+            &["+#[test]", "+fn real() {}", "+fn ghost() {}"],
+        ];
+        for lines in flagged {
+            assert_eq!(claim_vs_diff(ghost, &hunk(lines)).len(), 1, "{lines:?}");
+        }
+        let accepted: [(&str, &[&str]); 8] = [
+            ("`helper`", &["+#[test]", "+#[ignore] fn helper() {}"]),
+            ("`ghost`", &["+#[sqlx::test]", "+async fn ghost() {}"]),
+            ("`ghost`", &["+#[rstest]", "+fn ghost() {}"]),
+            (
+                "`ghost`",
+                &["+#[cfg(test)] mod t { #[test] fn ghost() {} }"],
+            ),
+            // git slid the insertion past the shared attribute, which is now context
+            (
+                "`ghost`",
+                &[
+                    " #[test]",
+                    "+fn ghost() {}",
+                    "+",
+                    "+#[test]",
+                    " fn old() {}",
+                ],
+            ),
+            ("`ghost`", &["+#[test]", "-fn old() {}", "+fn ghost() {}"]),
+            ("`ghost`", &[" #[test]", " #[ignore]", "+fn ghost() {}"]),
+            (
+                "`ghost`",
+                &["+#[test]", "+#[test_case(1)] fn ghost(x: u8) {}"],
+            ),
+        ];
+        for (name, lines) in accepted {
+            let claim = format!("Adds test {name}.");
+            assert!(claim_vs_diff(&claim, &hunk(lines)).is_empty(), "{lines:?}");
+        }
+        // a context fn is not an added one
+        let context_fn = hunk(&[" #[test]", " fn ghost() {}", "+let x = 1;"]);
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", &context_fn).len(), 1);
+    }
+
+    #[test]
+    fn test_name_ignores_fns_in_files_that_are_not_rust() {
+        let doc = "diff --git a/docs/t.md b/docs/t.md\n--- a/docs/t.md\n+++ b/docs/t.md\n@@ -1 +1,3 @@\n+#[test]\n+fn ghost() {}\n+x\n";
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", doc).len(), 1);
+        let both = format!("{doc}diff --git a/src/t.rs b/src/t.rs\n--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1 +1,2 @@\n+#[test]\n+fn ghost() {{}}\n");
+        assert!(claim_vs_diff("Adds test `ghost`.", &both).is_empty());
+    }
+
+    #[test]
+    fn test_name_counts_only_the_first_fn_after_the_attribute() {
+        for lines in [
+            &["+#[test]", "+fn real() {} fn ghost() {}"][..],
+            &["+#[test]", "+fn real() { fn ghost() {} }"][..],
+            &["+#[test] fn real() {} fn ghost() {}"][..],
+            &[
+                "+#[test]",
+                "+#[ignore]",
+                "+async fn real() { fn ghost() {} }",
+            ][..],
+        ] {
+            assert_eq!(
+                claim_vs_diff("Adds test `ghost`.", &hunk(lines)).len(),
+                1,
+                "{lines:?}"
+            );
+        }
+        for lines in [
+            &["+#[test]", "+fn real() {} fn other() {}"][..],
+            &["+#[test] fn one() {} #[test] fn ghost() {}"][..],
+            &[
+                "+#[tokio::test(flavor = \"multi_thread\")]",
+                "+pub async fn ghost() {}",
+            ][..],
+        ] {
+            let claim = if lines[0].contains("one()") || lines[1].contains("ghost") {
+                "Adds test `ghost`."
+            } else {
+                "Adds test `real`."
+            };
+            assert!(claim_vs_diff(claim, &hunk(lines)).is_empty(), "{lines:?}");
+        }
+    }
+
+    #[test]
+    fn test_name_lexes_c_raw_strings() {
+        let diff = hunk(&[
+            "+let s = cr\"\\\";",
+            "+/*",
+            "+\"#[test]",
+            "+fn ghost() {}",
+            "+*/",
+        ]);
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", &diff).len(), 1);
+        let diff = hunk(&["+let s = cr#\"a\"b\"#;", "+#[test]", "+fn ghost() {}"]);
+        assert!(claim_vs_diff("Adds test `ghost`.", &diff).is_empty());
+    }
+
+    #[test]
+    fn test_name_lexer_state_carries_across_hunks_but_not_files() {
+        let open = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -1,0 +1 @@\n+/*\n";
+        let second_hunk = "@@ -9,0 +10,2 @@\n+#[test]\n+fn ghost() {}\n";
+        let one_file = format!("{open}{second_hunk}");
+        assert_eq!(claim_vs_diff("Adds test `ghost`.", &one_file).len(), 1);
+        let git_files =
+            format!("diff --git a/src/t.rs b/src/t.rs\n{open}diff --git a/src/u.rs b/src/u.rs\n--- a/src/u.rs\n+++ b/src/u.rs\n{second_hunk}");
+        assert!(claim_vs_diff("Adds test `ghost`.", &git_files).is_empty());
+        let plain_files = format!("{open}--- a/src/u.rs\n+++ b/src/u.rs\n{second_hunk}");
+        assert!(claim_vs_diff("Adds test `ghost`.", &plain_files).is_empty());
+    }
+
+    #[test]
+    fn test_name_ignores_a_fn_hidden_by_comment_or_string_state() {
+        // Each form hides `fn ghost` from the compiler; none may count as a test definition.
+        let forms: [(&str, &[&str]); 9] = [
+            (
+                "inline block comment after the attribute",
+                &["+#[test] /* fn ghost() {} */"],
+            ),
+            (
+                "context line inside an open block comment",
+                &["+/*", " x", "+#[test]", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "comment opened mid-line after an attribute",
+                &["+#[test]", "+#[ignore] /*", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "second comment opened on the same line",
+                &["+#[test]", "+/* a */ /*", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "multi-line attribute string",
+                &["+#[test]", "+#[ignore = \"", "+fn ghost() {}", "+\"]"],
+            ),
+            (
+                "nested block comment",
+                &["+#[test]", "+/* a /* b */", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "raw string",
+                &["+#[test]", "+#[doc = r#\"", "+fn ghost() {}", "+\"#]"],
+            ),
+            (
+                "test attribute inside a comment",
+                &["+/*", "+#[test]", "+fn ghost() {}", "+*/"],
+            ),
+            (
+                "multi-line attribute never closed",
+                &["+#[test]", "+#[cfg(any(", "+fn ghost() {}"],
+            ),
+        ];
+        for (what, lines) in forms {
+            assert_eq!(
+                claim_vs_diff("Adds test `ghost`.", &hunk(lines)).len(),
+                1,
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_name_accepts_a_real_fn_after_comment_and_string_state() {
+        let forms: [(&str, &[&str]); 8] = [
+            (
+                "multi-line attribute string",
+                &["+#[test]", "+#[ignore = \"one", "+two\"]", "+fn ghost() {}"],
+            ),
+            (
+                "multi-line attribute",
+                &[
+                    "+#[test]",
+                    "+#[cfg(any(",
+                    "+unix,",
+                    "+))]",
+                    "+fn ghost() {}",
+                ],
+            ),
+            (
+                "block comment closes on a later added line",
+                &["+#[test]", "+/* a", "+ b */", "+fn ghost() {}"],
+            ),
+            (
+                "comment then fn on its own line",
+                &["+#[test]", "+/* a */ /* b */", "+fn ghost() {}"],
+            ),
+            (
+                "slash-star inside a string is no comment",
+                &["+#[test]", "+#[doc = \"/*\"]", "+fn ghost() {}"],
+            ),
+            (
+                "quote in a char literal is no string",
+                &["+#[test]", "+#[doc = \"'\\\"'\"]", "+fn ghost() {}"],
+            ),
+            (
+                "raw string attribute",
+                &["+#[test]", "+#[doc = r#\"a\"b\"#]", "+fn ghost() {}"],
+            ),
+            (
+                "one-line test after a closed comment",
+                &["+/* a */ #[test] fn ghost() {}"],
+            ),
+        ];
+        for (what, lines) in forms {
+            assert!(
+                claim_vs_diff("Adds test `ghost`.", &hunk(lines)).is_empty(),
+                "{what}"
+            );
+        }
+    }
+
+    /// What the lexer leaves of `text`, with runs of blanks collapsed to one space.
+    fn lexed(lx: &mut Lexer, text: &str) -> String {
+        lx.scan(text)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn lexer_blanks_comments_and_strings_and_carries_state() {
+        let mut lx = Lexer::default();
+        let steps: [(&str, &str, Lex); 16] = [
+            ("let a = \"x\"; // fn b", "let a = ;", Lex::Code),
+            ("fn a() /* open", "fn a()", Lex::Block(1)),
+            ("fn b /* deeper", "", Lex::Block(2)),
+            ("*/ */ fn c()", "fn c()", Lex::Code),
+            ("let s = \"open", "let s =", Lex::Str),
+            ("fn d\\\" still\"; fn e", "; fn e", Lex::Code),
+            ("let r = r##\"a\"# b", "let r =", Lex::Raw(2)),
+            ("c\"## fn f", "fn f", Lex::Code),
+            ("let q = '\"'; fn g", "let q = ; fn g", Lex::Code),
+            ("let t = '\\''; fn h", "let t = ; fn h", Lex::Code),
+            ("let n = '\\n'; fn k", "let n = ; fn k", Lex::Code),
+            ("fn i<'a>(x: &'a str)", "fn i<'a>(x: &'a str)", Lex::Code),
+            ("let u = br#\"x\"#; fn j", "let u = b ; fn j", Lex::Code),
+            ("for_r\"x", "for_r", Lex::Str),
+            ("end\"; fn m", "; fn m", Lex::Code),
+            ("fn n() {} // \"", "fn n() {}", Lex::Code),
+        ];
+        for (text, want, state) in steps {
+            assert_eq!(lexed(&mut lx, text), want, "{text}");
+            assert_eq!(lx.state, state, "{text}");
+        }
+    }
+
+    #[test]
+    fn bracket_depth_counts_open_attribute_brackets() {
+        assert_eq!(bracket_depth("#[a(b[0])]", 0), 0);
+        assert_eq!(bracket_depth("#[cfg(any(", 0), 1);
+        assert_eq!(bracket_depth("))]", 1), 0);
+        assert_eq!(bracket_depth("]]", 0), 0);
     }
 
     #[test]
