@@ -696,3 +696,112 @@ mod zero_match_stdout_tests {
         assert_eq!(out.as_deref(), Some("[]"));
     }
 }
+
+/// #2224: the history section must not reach stdout under `--format json`.
+/// A child copy of this test binary prints, so the parent reads real streams.
+#[cfg(test)]
+mod history_stream_tests {
+    use super::*;
+    use crate::cli::handlers::query_handler::enrichments::fetch_git_data;
+    use crate::cli::handlers::query_handler::indexing::load_query_index;
+    use std::path::Path;
+    use std::process::Command;
+
+    const PROJECT_ENV: &str = "PMAT_TEST_HISTORY_PROJECT";
+    const FORMAT_ENV: &str = "PMAT_TEST_HISTORY_FORMAT";
+    const SUBJECT: &str = "zanzibar retry backoff";
+    const SECTION: &str = "Git History (RRF-fused)";
+
+    /// Child half. Does nothing unless the parent named a project.
+    #[test]
+    fn history_stream_child() {
+        let Some(project) = std::env::var_os(PROJECT_ENV) else {
+            return;
+        };
+        let project = std::path::PathBuf::from(project);
+        let format = match std::env::var(FORMAT_ENV).as_deref() {
+            Ok("json") => QueryOutputFormat::Json,
+            _ => QueryOutputFormat::Text,
+        };
+        let index = load_query_index(&project, true, &[], true, 0).expect("build the index");
+        let history =
+            fetch_git_data(true, &project, SUBJECT, 10, &index, true).expect("search history");
+        println!("\nBODY-BEGIN");
+        print_query_output(&[], &format, false, false, &history, &project, &index, None);
+        println!("BODY-END");
+    }
+
+    fn run_git(project: &Path, home: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(project)
+            .env("HOME", home)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", home.join("gitconfig"))
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .output()
+            .expect("spawn git");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}: {stderr}");
+    }
+
+    /// Returns what the child printed between the markers, and its stderr.
+    fn run_child(project: &Path, home: &Path, format: &str) -> (String, String) {
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("crate-qualified path");
+        let out = Command::new(std::env::current_exe().expect("test binary path"))
+            .arg(format!("{module}::history_stream_child"))
+            .args(["--exact", "--nocapture", "--test-threads=1"])
+            .env(PROJECT_ENV, project)
+            .env(FORMAT_ENV, format)
+            .env("HOME", home)
+            .env("XDG_CACHE_HOME", home.join("cache"))
+            .env_remove("PMAT_QUERY_NO_REBUILD")
+            .output()
+            .expect("spawn the child test");
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "child failed: {stdout}\n{stderr}");
+        let body = stdout
+            .split_once("BODY-BEGIN\n")
+            .and_then(|(_, rest)| rest.split_once("BODY-END"))
+            .unwrap_or_else(|| panic!("child printed no body: {stdout}"))
+            .0
+            .to_string();
+        (body, stderr)
+    }
+
+    #[test]
+    fn json_stdout_stays_one_document_with_history() {
+        let project = tempfile::tempdir().expect("project dir");
+        let home = tempfile::tempdir().expect("home dir");
+        let (project, home) = (project.path(), home.path());
+        std::fs::create_dir_all(project.join("src")).expect("create src");
+        run_git(project, home, &["init", "-q"]);
+        for (file, text, subject) in [
+            ("src/lib.rs", "pub fn alpha() {}\n", "add the library"),
+            ("notes.md", "layout\n", "describe the layout"),
+            ("retry.md", "retry\n", SUBJECT),
+        ] {
+            std::fs::write(project.join(file), text).expect("write the fixture");
+            run_git(project, home, &["add", file]);
+            run_git(project, home, &["commit", "-q", "-m", subject]);
+        }
+
+        let (body, stderr) = run_child(project, home, "json");
+        serde_json::from_str::<serde_json::Value>(&body)
+            .unwrap_or_else(|e| panic!("stdout is not one JSON document ({e}): {body}"));
+        assert!(stderr.contains(SECTION), "{stderr}");
+        assert!(stderr.contains(SUBJECT), "{stderr}");
+
+        // Control: text mode keeps the section on stdout, so there is history to print.
+        let (body, _) = run_child(project, home, "text");
+        assert!(body.contains(SECTION), "{body}");
+        assert!(body.contains(SUBJECT), "{body}");
+    }
+}
