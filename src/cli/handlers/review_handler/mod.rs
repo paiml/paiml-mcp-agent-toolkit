@@ -660,15 +660,35 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<V
     })
 }
 
-/// Resolve a SHA to a full commit id. Anything that is not a commit is an error.
+/// Resolve a SHA to a full commit id. Anything that is not a commit is an error,
+/// and the error names the cause: no repository, a commit missing from a shallow
+/// clone, or an object that is not a commit.
 fn resolve_commit(dir: &Path, sha: &str, deadline: Instant) -> Result<String, String> {
     if sha.is_empty() || sha.starts_with('-') {
         return Err(format!("not a commit: {sha:?}"));
     }
     let spec = format!("{sha}^{{commit}}");
-    git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec], deadline)
-        .map(|out| out.trim().to_string())
-        .map_err(|_| format!("unknown commit: {sha}"))
+    match git_stdout(dir, &["rev-parse", "--verify", "--quiet", &spec], deadline) {
+        Ok(out) => Ok(out.trim().to_string()),
+        Err(_) => Err(format!(
+            "cannot resolve {sha}: {}",
+            unresolved_reason(dir, sha, deadline)
+        )),
+    }
+}
+
+/// Why `sha` does not resolve to a commit in `dir`. The probes ask git directly
+/// instead of parsing its stderr, which depends on the locale.
+fn unresolved_reason(dir: &Path, sha: &str, deadline: Instant) -> &'static str {
+    if Instant::now() >= deadline {
+        "git did not finish within the budget"
+    } else if git_stdout(dir, &["rev-parse", "--git-dir"], deadline).is_err() {
+        "not a git repository"
+    } else if git_stdout(dir, &["cat-file", "-e", sha], deadline).is_ok() {
+        "not a commit"
+    } else {
+        "commit not present (shallow clone? run git fetch)"
+    }
 }
 
 /// Diff the two commits in `dir` and evaluate them. The receipt carries the
@@ -697,9 +717,20 @@ pub fn review_in(
             let merge_base = git_stdout(dir, &["merge-base", &b, &h], deadline)
                 .map(|out| out.trim().to_string());
             let diff = merge_base.clone().and_then(|mb| {
+                // Explicit prefixes and no textconv: the parser reads `b/<path>`
+                // headers, whatever `diff.noprefix` or `diff.mnemonicPrefix` say.
                 git_stdout(
                     dir,
-                    &["diff", "--no-ext-diff", "--no-color", &mb, &h],
+                    &[
+                        "diff",
+                        "--no-ext-diff",
+                        "--no-color",
+                        "--no-textconv",
+                        "--src-prefix=a/",
+                        "--dst-prefix=b/",
+                        &mb,
+                        &h,
+                    ],
                     deadline,
                 )
             });
@@ -743,4 +774,103 @@ pub fn run_review(
     };
     println!("{text}");
     report.verdict.exit_code()
+}
+
+#[cfg(test)]
+mod resolve_commit_tests {
+    use super::{resolve_commit, review_in, Verdict};
+    use std::path::Path;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// Stdout of `git -C dir args`, with a fixed identity. Panics on failure.
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .expect("run git");
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn deadline() -> Instant {
+        Instant::now() + Duration::from_secs(600)
+    }
+
+    #[test]
+    fn outside_a_repository_the_reason_says_not_a_git_repository() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let report = review_in(dir.path(), "HEAD~1", "HEAD", None, 600, None);
+        assert_eq!(report.verdict, Verdict::NotMeasured, "{report:?}");
+        let message = report.findings.first().map_or("", |f| f.message.as_str());
+        assert!(message.contains("not a git repository"), "{message}");
+    }
+
+    #[test]
+    fn a_tree_sha_is_reported_as_not_a_commit() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let repo = dir.path();
+        git(repo, &["init", "-q"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        let tree = git(repo, &["rev-parse", "HEAD^{tree}"]);
+        let err = resolve_commit(repo, &tree, deadline()).expect_err("a tree is not a commit");
+        assert!(err.contains("not a commit"), "{err}");
+    }
+
+    #[test]
+    fn a_commit_missing_from_a_shallow_clone_says_so() {
+        let src = tempfile::TempDir::new().expect("tempdir");
+        git(src.path(), &["init", "-q"]);
+        git(src.path(), &["commit", "-q", "--allow-empty", "-m", "base"]);
+        let base = git(src.path(), &["rev-parse", "HEAD"]);
+        git(src.path(), &["commit", "-q", "--allow-empty", "-m", "head"]);
+        let clone_root = tempfile::TempDir::new().expect("tempdir");
+        let clone = clone_root.path().join("shallow");
+        let url = format!("file://{}", src.path().display());
+        let status = Command::new("git")
+            .args(["clone", "-q", "--depth", "1", &url])
+            .arg(&clone)
+            .status()
+            .expect("run git clone");
+        assert!(status.success(), "git clone failed");
+        let report = review_in(&clone, &base, "HEAD", None, 600, None);
+        assert_eq!(report.verdict, Verdict::NotMeasured, "{report:?}");
+        let message = report.findings.first().map_or("", |f| f.message.as_str());
+        assert!(
+            message.contains("commit not present (shallow clone? run git fetch)"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn diff_config_does_not_change_the_paths_the_review_reads() {
+        // `diff.noprefix` and `diff.mnemonicPrefix` must not turn `b/x.rs` into `x.rs`.
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let repo = dir.path();
+        git(repo, &["init", "-q"]);
+        git(repo, &["config", "diff.noprefix", "true"]);
+        git(repo, &["config", "diff.mnemonicPrefix", "true"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        std::fs::create_dir_all(repo.join("b")).expect("mkdir b");
+        std::fs::write(repo.join("b").join("x.rs"), "fn x() {}\n").expect("write x.rs");
+        git(repo, &["add", "b/x.rs"]);
+        git(repo, &["commit", "-q", "-m", "head"]);
+        let report = review_in(repo, "HEAD~1", "HEAD", None, 600, None);
+        assert_eq!(report.verdict, Verdict::Pass, "{report:?}");
+        assert_eq!(report.by_file, vec![("b/x.rs".to_string(), 1)]);
+    }
 }
