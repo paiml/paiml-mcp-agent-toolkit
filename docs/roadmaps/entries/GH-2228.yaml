@@ -13,4 +13,4 @@
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: null
+  notes: 'Defect already fixed on master by #2296; this change adds the regression test.'
