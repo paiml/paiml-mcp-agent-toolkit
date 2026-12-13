@@ -494,10 +494,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - name: falsifiers for the pin check hold
-        run: bash scripts/reusable-pins-selftest.sh
-      - name: every reusable workflow is referenced at exactly one ref
-        run: bash scripts/reusable-pins.sh
+      - name: falsifiers and pin check from HEAD (immune to stale work tree)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          git show HEAD:scripts/reusable-pins.sh > "$tmp/reusable-pins.sh"
+          git show HEAD:scripts/reusable-pins-selftest.sh > "$tmp/reusable-pins-selftest.sh"
+          chmod +x "$tmp/reusable-pins.sh" "$tmp/reusable-pins-selftest.sh"
+          bash "$tmp/reusable-pins-selftest.sh"
+          bash "$tmp/reusable-pins.sh" .
 
   # DP-1 (zero tag-time ceremony / R311a / R283) + DP-5 (visible --latest
   # GitHub Releases, no nightly/build-* publisher / R297 / R298a).
