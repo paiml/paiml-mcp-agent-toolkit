@@ -21,6 +21,10 @@ pub const SIZE_CAP_ADDED_LINES: usize = 200;
 /// Files the size-cap message and the JSON `by_file` array name.
 pub const SIZE_CAP_TOP_FILES: usize = 5;
 
+/// Exempt categories, in the order the report prints them. Docs and data are
+/// listed though nothing exempts them, so a reader sees they count in full.
+pub const EXEMPT_CATEGORIES: [&str; 4] = ["tests", "docs", "data", "lockfiles"];
+
 /// Verdict of one review run. `exit_code` is the process contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -91,6 +95,9 @@ pub struct Report {
     pub verdict: Verdict,
     pub pr: Option<u64>,
     pub added_source_lines: usize,
+    /// Added lines left out of the cap, per exempt category (`tests`, `docs`,
+    /// `data`, `lockfiles`), so a reviewer can see what was not counted.
+    pub exempt: BTreeMap<&'static str, usize>,
     /// The largest counted files, most lines first. Empty when nothing counted.
     pub by_file: Vec<(String, usize)>,
     pub findings: Vec<Finding>,
@@ -104,6 +111,7 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
         verdict: Verdict::NotMeasured,
         pr,
         added_source_lines: 0,
+        exempt: exempt_counts(&[]),
         by_file: Vec::new(),
         findings: vec![Finding {
             class: "not-measured",
@@ -185,7 +193,8 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         Err(reason) => return not_measured(reason, pr),
     };
     let (counted, cap) = check_size_cap(&added, SIZE_CAP_ADDED_LINES);
-    let findings: Vec<Finding> = cap.into_iter().collect();
+    let mut findings: Vec<Finding> = cap.into_iter().collect();
+    findings.extend(test_file_findings(&added));
     let verdict = if findings.iter().any(|f| f.blocking) {
         Verdict::Blocked
     } else {
@@ -195,6 +204,7 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         verdict,
         pr,
         added_source_lines: counted,
+        exempt: exempt_counts(&added),
         by_file: largest_files(&added, SIZE_CAP_TOP_FILES),
         findings,
         receipt: Receipt {
@@ -421,24 +431,83 @@ fn is_gate_path(dirs: &[&str], file: &str, ext: &str) -> bool {
 /// lockfiles. Gate paths are never exempt. Pure over the path text.
 #[must_use]
 pub fn is_exempt_path(path: &str) -> bool {
+    exempt_category(path).is_some()
+}
+
+/// The exempt category of `path`, `tests` or `lockfiles`, or `None` when the
+/// path counts toward the cap. Gate paths are never exempt.
+#[must_use]
+pub fn exempt_category(path: &str) -> Option<&'static str> {
     let parts: Vec<&str> = path.split('/').collect();
-    let Some((file, dirs)) = parts.split_last() else {
-        return false;
-    };
+    let (file, dirs) = parts.split_last()?;
     let ext = file.rsplit_once('.').map_or("", |(_, e)| e);
     if is_gate_path(dirs, file, ext) {
-        return false;
+        return None;
     }
     let in_test_dir = dirs
         .iter()
         .any(|d| matches!(*d, "tests" | "benches" | "fixtures"));
-    let test_file = matches!(*file, "tests.rs" | "test.rs")
-        || file.ends_with("_test.rs")
-        || file.ends_with("_tests.rs")
-        || (file.starts_with("test_") && file.ends_with(".rs"));
+    if in_test_dir || is_test_file_name(file) {
+        return Some("tests");
+    }
     let lockfile = file.ends_with(".lock")
         || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum");
-    in_test_dir || test_file || lockfile
+    lockfile.then_some("lockfiles")
+}
+
+/// Whether a file name alone marks a test file: `tests.rs`, `test.rs`,
+/// `x_test.rs`, `x_tests.rs` or `test_x.rs`.
+fn is_test_file_name(file: &str) -> bool {
+    matches!(file, "tests.rs" | "test.rs")
+        || file.ends_with("_test.rs")
+        || file.ends_with("_tests.rs")
+        || (file.starts_with("test_") && file.ends_with(".rs"))
+}
+
+/// Added lines per exempt category. Every category is present, so docs and data
+/// read zero: nothing exempts them, they count in full.
+fn exempt_counts(added: &[AddedLine]) -> BTreeMap<&'static str, usize> {
+    let mut counts: BTreeMap<&'static str, usize> = EXEMPT_CATEGORIES
+        .into_iter()
+        .map(|category| (category, 0))
+        .collect();
+    for line in added {
+        if let Some(category) = exempt_category(&line.file) {
+            *counts.entry(category).or_default() += 1;
+        }
+    }
+    counts
+}
+
+/// Non-blocking findings: a test-named file under `src/` (`foo_tests.rs`,
+/// `tests.rs`) whose added lines hold no `#[test]`. Its lines are exempt from the
+/// cap, so a reviewer should see that nothing in it runs as a test. One per file.
+fn test_file_findings(added: &[AddedLine]) -> Vec<Finding> {
+    // Per file: the first added line (for the location) and whether a #[test] was added.
+    let mut files: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
+    for line in added {
+        let is_src_test_file = line.file.starts_with("src/")
+            && line.file.rsplit('/').next().is_some_and(is_test_file_name)
+            && exempt_category(&line.file) == Some("tests");
+        if is_src_test_file {
+            let entry = files
+                .entry(line.file.as_str())
+                .or_insert((line.line, false));
+            entry.1 |= line.text.trim_start().starts_with("#[test]");
+        }
+    }
+    files
+        .into_iter()
+        .filter(|(_, (_, has_test))| !has_test)
+        .map(|(file, (line, _))| Finding {
+            class: "test-file-without-tests",
+            file: file.to_string(),
+            line,
+            message: "test-named file adds no #[test]; its lines are exempt from the cap"
+                .to_string(),
+            blocking: false,
+        })
+        .collect()
 }
 
 /// Count the added lines outside exempt paths. Returns the count and, when it
@@ -533,6 +602,14 @@ pub fn render_md(report: &Report) -> String {
         "added non-test source lines: {} (cap {SIZE_CAP_ADDED_LINES})",
         report.added_source_lines
     ));
+    let exempt: Vec<String> = EXEMPT_CATEGORIES
+        .iter()
+        .map(|category| {
+            let n = report.exempt.get(category).copied().unwrap_or(0);
+            format!("{category}: {n}")
+        })
+        .collect();
+    lines.push(format!("exempt: {{{}}}", exempt.join(", ")));
     for finding in &report.findings {
         let severity = if finding.blocking { "blocking" } else { "info" };
         lines.push(format!(
@@ -581,6 +658,7 @@ pub fn render_json(report: &Report) -> String {
         "merge_base": receipt.merge_base,
         "cap": SIZE_CAP_ADDED_LINES,
         "added_source_lines": report.added_source_lines,
+        "exempt": report.exempt,
         "checks_run": receipt.checks_run,
         "checks_skipped": skipped,
         "elapsed_ms": receipt.elapsed_ms,

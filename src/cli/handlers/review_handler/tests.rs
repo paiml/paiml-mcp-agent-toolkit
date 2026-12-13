@@ -432,3 +432,71 @@ fn review_size_cap_lists_five_largest_counted_files() {
         "{json}"
     );
 }
+
+#[test]
+fn review_report_counts_exempt_lines_by_category() {
+    let diff = [
+        added_diff("src/lib.rs", 10),
+        added_diff("tests/big.rs", 300),
+        added_diff("Cargo.lock", 40),
+        added_diff("docs/guide.md", 5),
+        added_diff(".github/workflows/ci.yml", 7),
+    ]
+    .concat();
+    let report = evaluate(Ok(diff), None);
+
+    // Docs and data are counted in full, so their exempt counts stay at zero.
+    let md = render_md(&report);
+    assert!(
+        md.contains("exempt: {tests: 300, docs: 0, data: 0, lockfiles: 40}"),
+        "{md}"
+    );
+    assert!(md.contains("added non-test source lines: 22"), "{md}");
+
+    let json: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap_or_default();
+    assert_eq!(
+        json["exempt"],
+        serde_json::json!({"tests": 300, "docs": 0, "data": 0, "lockfiles": 40}),
+        "{json}"
+    );
+}
+
+#[test]
+fn review_test_named_file_without_tests_is_flagged() {
+    let header = "diff --git a/src/parser_tests.rs b/src/parser_tests.rs\n--- /dev/null\n+++ b/src/parser_tests.rs\n";
+
+    // A test-named file under src/ with no #[test] on its added lines: flagged, not blocking.
+    let no_test_fn = format!("{header}@@ -0,0 +1,2 @@\n+fn helper() {{}}\n+fn other() {{}}\n");
+    let report = evaluate(Ok(no_test_fn), None);
+    assert_eq!(report.verdict.exit_code(), 0, "{report:?}");
+    let flagged: Vec<&Finding> = report
+        .findings
+        .iter()
+        .filter(|f| f.class == "test-file-without-tests")
+        .collect();
+    assert_eq!(flagged.len(), 1, "{report:?}");
+    assert_eq!(flagged[0].file, "src/parser_tests.rs");
+    assert!(!flagged[0].blocking, "{report:?}");
+
+    // The same file with a #[test] on an added line is not flagged.
+    let with_test = format!("{header}@@ -0,0 +1,2 @@\n+#[test]\n+fn parses() {{}}\n");
+    let report = evaluate(Ok(with_test), None);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|f| f.class == "test-file-without-tests"),
+        "{report:?}"
+    );
+
+    // Files outside src/ are exempt by their directory, not their name: not flagged.
+    let outside = added_diff("tests/x.rs", 3);
+    let report = evaluate(Ok(outside), None);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|f| f.class == "test-file-without-tests"),
+        "{report:?}"
+    );
+}
