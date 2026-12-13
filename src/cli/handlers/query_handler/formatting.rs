@@ -770,7 +770,7 @@ mod history_stream_tests {
         let body = stdout
             .split_once("BODY-BEGIN\n")
             .and_then(|(_, rest)| rest.split_once("BODY-END"))
-            .unwrap_or_else(|| panic!("child printed no body: {stdout}"))
+            .expect("the child printed both body markers")
             .0
             .to_string();
         (body, stderr)
@@ -794,8 +794,11 @@ mod history_stream_tests {
         }
 
         let (body, stderr) = run_child(project, home, "json");
-        serde_json::from_str::<serde_json::Value>(&body)
-            .unwrap_or_else(|e| panic!("stdout is not one JSON document ({e}): {body}"));
+        let parsed = serde_json::from_str::<serde_json::Value>(&body);
+        assert!(
+            parsed.is_ok(),
+            "stdout is not one JSON document ({parsed:?}): {body}"
+        );
         assert!(stderr.contains(SECTION), "{stderr}");
         assert!(stderr.contains(SUBJECT), "{stderr}");
 
