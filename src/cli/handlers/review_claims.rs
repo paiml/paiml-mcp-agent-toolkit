@@ -158,9 +158,20 @@ fn quoted_blocks(text: &str) -> Vec<Quoted> {
         .collect()
 }
 
-/// The closing markers of an HTML block that is a comment or holds raw text. Any other HTML
-/// block is checked like prose.
+/// The closing markers of an HTML block that is a comment or holds raw text, once one of them
+/// is there. An unclosed one, like any other HTML block, is checked like prose: a stray `<!--`
+/// must not silence every later line.
 fn raw_closers(block: &str) -> Option<&'static [&'static str]> {
+    let closers = opened_closers(block)?;
+    let lower = block.to_ascii_lowercase();
+    closers
+        .iter()
+        .any(|closer| lower.contains(closer))
+        .then_some(closers)
+}
+
+/// The closing markers that the opening of this HTML block calls for.
+fn opened_closers(block: &str) -> Option<&'static [&'static str]> {
     let block = block.trim_start();
     if block.starts_with("<!--") {
         return Some(&["-->"]);
@@ -799,7 +810,8 @@ fn head_clauses(line: &str) -> Vec<&str> {
         start = m.end();
     }
     clauses.push(&line[start..]);
-    let Some(commit_scope) = compile(r"(?i)\bin\s+commit\s+[0-9a-f]{7,40}\b|\bper[\s-]commit\b")
+    // The sha may be written as code: "in commit `abc1234`".
+    let Some(commit_scope) = compile(r"(?i)\bin\s+commit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b")
     else {
         return clauses;
     };
@@ -1298,6 +1310,12 @@ rename to src/new_name.rs
                 DIFF,
                 &[],
             ),
+            (
+                "in commit sha written as code is not checked",
+                "Net +9/-9 in commit `abc1234`.",
+                DIFF,
+                &[],
+            ),
         ];
         assert_kinds(cases);
     }
@@ -1585,6 +1603,18 @@ rename to src/new_name.rs
                 "```\n<details>\n```\n```\nAdds `ghost.rs`.\n```",
                 DIFF,
                 &[],
+            ),
+            (
+                "an unclosed comment hides nothing",
+                "<!-- unclosed\nAdds `ghost.rs`.\n\nAdds `ghost2.rs`.",
+                DIFF,
+                &[FilePath, FilePath],
+            ),
+            (
+                "an unclosed pre block hides nothing",
+                "<pre>\nAdds `ghost.rs`.",
+                DIFF,
+                &[FilePath],
             ),
         ];
         assert_kinds(cases);
