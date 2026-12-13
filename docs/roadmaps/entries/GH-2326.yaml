@@ -1,0 +1,16 @@
+- id: GH-2326
+  github_issue: 2326
+  item_type: task
+  title: 'query: keep --git-history text off stdout under --format json (slice of #2224)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-13T06:57:28.289447401+00:00
+  updated: 2026-12-13T06:57:28.289447401+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
