@@ -81,6 +81,19 @@ printf 'jobs:\n  a:\n    uses: o/r/.github/workflows/x.yml@%s\n  b:\n    uses: o
 commit "$d"
 expect "two workflows" 0 "exactly one ref" "$d"
 
+# 7. refs containing '/' (e.g. release/v1 vs release/v2): blocked, not truncated
+d=$(mkrepo slash-drift)
+printf 'jobs:\n  a:\n    uses: o/r/.github/workflows/x.yml@release/v1\n' > "$d/.github/workflows/a.yml"
+printf 'jobs:\n  b:\n    uses: o/r/.github/workflows/x.yml@release/v2\n' > "$d/.github/workflows/b.yml"
+commit "$d"
+expect "slash-ref drift" 1 "different refs" "$d"
+
+# 8. quoted uses: in a .yaml workflow file: discovered and passes
+d=$(mkrepo quoted-yaml)
+printf 'jobs:\n  a:\n    uses: "o/r/.github/workflows/x.yaml@%s"\n' "$SHA_A" > "$d/.github/workflows/a.yaml"
+commit "$d"
+expect "quoted yaml" 0 "exactly one ref" "$d"
+
 if [ "$fails" -ne 0 ]; then
   echo "$fails reusable-pins falsifier(s) failed"
   exit 1

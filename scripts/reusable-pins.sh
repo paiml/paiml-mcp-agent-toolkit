@@ -31,8 +31,8 @@ diagnose() {
 }
 
 grc=0
-git -C "$repo" grep -hoE -e '^[[:space:]]*uses:[[:space:]]*[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+' \
-  HEAD -- ':(glob).github/workflows/*.yml' > "$raw" || grc=$?
+git -C "$repo" grep -hoE -e "^[[:space:]]*uses:[[:space:]]*['\"]?[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@[A-Za-z0-9_./-]+" \
+  HEAD -- ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' > "$raw" || grc=$?
 
 # git grep: 0 = matched, 1 = no match, anything else = it failed.
 if [ "$grc" -gt 1 ]; then
@@ -41,7 +41,7 @@ if [ "$grc" -gt 1 ]; then
   exit 2
 fi
 
-sed -E 's/^[[:space:]]*uses:[[:space:]]*//' "$raw" | sort -u > "$refs_file"
+sed -E "s/^[[:space:]]*uses:[[:space:]]*['\"]?//" "$raw" | sort -u > "$refs_file"
 total=$(wc -l < "$refs_file")
 
 # Under-discovery is a finding, not a pass. If the pattern stops matching (a
@@ -57,14 +57,14 @@ sed 's/^/  /' "$refs_file"
 
 rc=0
 while read -r path; do
-  n=$(grep -c "^${path}@" "$refs_file" || true)
+  n=$(awk -F@ -v p="$path" '$1 == p { c++ } END { print c + 0 }' "$refs_file")
   if [ "$n" -gt 1 ]; then
     echo "::error::${path} is referenced at ${n} different refs by this repo's workflows:"
-    grep "^${path}@" "$refs_file" | sed 's/^/    /'
+    awk -F@ -v p="$path" '$1 == p { print "    " $0 }' "$refs_file"
     echo "    Pin every consumer to the same ref, in one commit. A stale ref freezes that consumer's GATES, not just its behaviour."
     rc=1
   fi
-done < <(sed -E 's/@[A-Za-z0-9_.-]+$//' "$refs_file" | sort -u)
+done < <(sed -E 's|@[A-Za-z0-9_./-]+$||' "$refs_file" | sort -u)
 
 if [ "$rc" -ne 0 ]; then
   exit 1
