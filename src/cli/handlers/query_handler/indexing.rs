@@ -1249,3 +1249,86 @@ mod tests {
         );
     }
 }
+
+/// #2228: each caller of `load_or_build_index` must pass the env guard through.
+/// The env is set on a child copy of this test binary, never on this process.
+#[cfg(test)]
+mod no_rebuild_call_site_tests {
+    use super::*;
+    use std::process::Command;
+
+    const ARM_ENV: &str = "PMAT_TEST_NO_REBUILD_ARM";
+    const RAN: &str = "ARM-RAN";
+
+    /// Child half. Does nothing unless a parent test named an arm.
+    #[test]
+    fn no_rebuild_child() {
+        let Ok(arm) = std::env::var(ARM_ENV) else {
+            return;
+        };
+        let tmp = tempfile::TempDir::new().expect("project dir");
+        let other = tempfile::TempDir::new().expect("included dir");
+        let project = tmp.path().to_path_buf();
+        let pmat_dir = project.join(".pmat");
+        std::fs::create_dir_all(project.join("src")).expect("create src");
+        std::fs::create_dir_all(&pmat_dir).expect("create .pmat");
+        std::fs::write(project.join("src/a.rs"), "fn alpha() { let a = 1; }\n")
+            .expect("write the source");
+        let corrupt = b"this is not a sqlite database".to_vec();
+        std::fs::write(pmat_dir.join("context.db"), &corrupt).expect("write the db");
+        let include = match arm.as_str() {
+            "merged" => vec![other.path().to_path_buf()],
+            _ => Vec::new(),
+        };
+
+        let msg = load_query_index(&project, false, &include, true, 0)
+            .err()
+            .expect("the load over a corrupt index must be refused")
+            .to_string();
+
+        assert!(msg.contains("context.idx"), "message: {msg}");
+        assert!(msg.contains("PMAT_QUERY_NO_REBUILD"), "message: {msg}");
+        assert_eq!(
+            std::fs::read(pmat_dir.join("context.db")).expect("read the db"),
+            corrupt,
+            "the refused query must not rewrite the database"
+        );
+        assert!(
+            !pmat_dir.join("context.idx").exists(),
+            "the refused query must not write an index"
+        );
+        println!("\n{RAN}");
+    }
+
+    fn run_arm(arm: &str) {
+        let home = tempfile::TempDir::new().expect("home dir");
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("crate-qualified path");
+        let out = Command::new(std::env::current_exe().expect("test binary path"))
+            .arg(format!("{module}::no_rebuild_child"))
+            .args(["--exact", "--nocapture", "--test-threads=1"])
+            .env(ARM_ENV, arm)
+            .env("PMAT_QUERY_NO_REBUILD", "1")
+            .env("HOME", home.path())
+            .env("XDG_CACHE_HOME", home.path().join("cache"))
+            .output()
+            .expect("spawn the child test");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{arm}: {stdout}\n{stderr}");
+        assert!(stdout.contains(RAN), "{arm} arm never ran: {stdout}");
+    }
+
+    /// The call in `load_query_index` (no `--include-project`).
+    #[test]
+    fn local_load_honours_the_env_guard() {
+        run_arm("local");
+    }
+
+    /// The call in `load_and_merge_index` (with `--include-project`).
+    #[test]
+    fn merged_load_honours_the_env_guard() {
+        run_arm("merged");
+    }
+}
