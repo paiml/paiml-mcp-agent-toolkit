@@ -3,147 +3,196 @@
 **Status:** Proposed
 **Date:** 2026-12-14
 **Tracking issue:** #1017 (files that no build target reaches)
+**Amends:** no (see "Relation to ADR-001")
 
 ## Context
 
 The repository is one Cargo package, `pmat` (version 3.48.1, `Cargo.toml:2-4`).
 Its `[workspace]` table has `resolver = "2"` and no `members` key (`Cargo.toml:1103-1104`).
-Issue #1017 reports tracked `.rs` files that no compilation target reaches, and
-the analyzers that grade them. This ADR decides the order of work. It changes no code.
+Issue #1017 reports tracked `.rs` files that no compilation target reaches. This ADR
+decides the order of work. It changes no code and runs no compiler.
 
-Every number below was produced by the command shown, against `origin/master` at
-`9666e826148a`. Commands run from the repository root; no compiler was run.
+Tags: `[cmd]` = run against `origin/master` (`9666e826148a`), command shown; `[read]` =
+counted or read by hand, not re-run here; `[quoted]` = from a source, not re-measured.
 
 ### Measured size
 
-| Measure | Value | Command |
-|---|---|---|
-| Tracked `Cargo.toml` files | 5 (root plus 4 nested; none is a workspace member) | `git ls-files '*Cargo.toml' \| wc -l` |
-| Workspace members | 0 | `grep -c '^members' Cargo.toml` → `0` |
-| Tracked `.rs` files | 4,559 | `git ls-files '*.rs' \| wc -l` |
-| Tracked `.rs` files by top-level directory | src 4,160; tests 257; examples 117; benches 9; fuzz 7; fixtures 3; at root 6 | `git ls-files '*.rs' \| cut -d/ -f1 \| sort \| uniq -c` |
-| `.rs` files directly in `src/` | 18 | `git ls-files 'src/*.rs' \| grep -c '^src/[^/]*\.rs$'` |
-| `.rs` files in 38 `src/` subdirectories | 4,142 | `git ls-files 'src/*.rs' \| cut -d/ -f2- \| grep '/' \| cut -d/ -f1 \| sort -u \| wc -l` → 38 directories |
-| Largest `src/` directories | services 1,461; cli 1,199; tdg 221; tests 202; models 89; ast 88 | `git ls-files '*.rs' \| cut -d/ -f1-2 \| sort \| uniq -c` |
-| Inside `src/cli/` | handlers 889 of 1,199 | `git ls-files 'src/cli/*.rs' \| cut -d/ -f3 \| sort \| uniq -c` |
-| Lines of `.rs` under `src/` | 340,596 | `git ls-files 'src/*.rs' \| xargs wc -l` |
-| Crate root | `src/lib.rs`, 695 lines, 41 `pub mod` declarations | `wc -l src/lib.rs`; `grep -c '^pub mod' src/lib.rs` → `41` |
-| Crate root test-only modules | 8 `#[cfg(test)]` modules, declared in `lib.rs` | read `src/lib.rs:564-695` |
-| Binary crates | 2 (`src/bin/pmat.rs`, `src/bin/pmat-agent.rs`; the second needs `mcp-integration`) | `grep -c '^\[\[bin\]\]' Cargo.toml` → `2`; read `Cargo.toml:52-55` |
-| Declared targets | 14 `[[test]]`, 29 `[[example]]`, 9 `[[bench]]`; `autotests = false` | `grep -c` on each `[[...]]` header in `Cargo.toml` |
-| Feature flags | 71 keys in `[features]` (`Cargo.toml:452-680`) | `head -n 680 Cargo.toml \| tail -n +452 \| grep -cE '^[a-z0-9_-]+ *= *\['` → `71` |
-| Default features | 5: `core-languages`, `viz`, `http-client`, `standard-deps`, `mcp-http` | read `Cargo.toml:475` |
-| Dependencies | 107 entries in `[dependencies]`; 12 in `[dev-dependencies]` | `head -n 406 Cargo.toml \| tail -n +57 \| grep -cE '^[A-Za-z0-9_-]+ *='` → `107`; same pattern over lines 410-423 → `12` |
+| Measure | Value | Tag | Command or source |
+|---|---|---|---|
+| Tracked `Cargo.toml` | 5: the root, plus `examples/rust-mutation-testing/`, `fixtures/rust/`, `fuzz/`, `test_coverage/`; none is a workspace member | cmd | `git ls-files '*Cargo.toml'` |
+| Tracked `.rs` files | 4,559 | cmd | `git ls-files '*.rs' \| wc -l` |
+| By top-level entry | src 4,160; tests 257; examples 117; benches 9; fuzz 7; fixtures 3; at the root 3 files (`build.rs`, `build_support.rs`, `test_exclude.rs`) and 3 single-file directories (`benchmarks/`, `comprehensive_language_test/`, `test_coverage/`) | cmd | `git ls-files '*.rs' \| cut -d/ -f1 \| sort \| uniq -c` |
+| `.rs` directly in `src/`; `src/` subdirectories | 18; 38 | cmd | `git ls-files 'src/*.rs' \| awk -F/ 'NF==2' \| wc -l`; `... \| awk -F/ 'NF>2{print $2}' \| sort -u \| wc -l` |
+| `src/services`, `src/cli`, `src/cli/handlers` | 1,461; 1,199; 889 | cmd | `git ls-files 'src/services/*.rs' \| wc -l`, and the same for `src/cli/*.rs` and `src/cli/handlers/*.rs` |
+| Lines under `src/` | 340,596 | cmd | `git ls-files 'src/*.rs' \| xargs wc -l \| tail -n1` |
+| Layer 0 files (table below) | 188, with `cli_exit.rs` not counted | cmd | `git ls-files 'src/models/*.rs' 'src/utils/*.rs' 'src/contracts/*.rs' 'src/protocol/*.rs' 'src/state/*.rs' \| wc -l` |
+| Layer 1 files | 630, with `explain.rs` not counted | cmd | same pattern over the 13 layer-1 directories |
+| `src/lib.rs` | 695 lines; 41 `pub mod` declarations; 8 `#[cfg(test)]` modules at `lib.rs:564-695` | cmd for lines; read for the rest | `wc -l src/lib.rs`; the declarations were read |
+| Binaries, targets, features, dependencies | 2 bins (`Cargo.toml:52-55`); 14 `[[test]]`, 29 `[[example]]`, 9 `[[bench]]`; 71 features; 5 defaults (`Cargo.toml:475`); 107 + 12 dependencies | read / not re-run | the counts were read by reviewers; not re-run here |
 
-Two facts from the crate root shape the split. First, 39 of the 41 `pub mod`
-lines carry a `standard-deps` `cfg`; `cli_exit` (`lib.rs:132`) and `self_update`
-(`lib.rs:139`) do not. Second, the library re-exports a small public surface
-(`lib.rs:535-541`), and the rest of the surface is reached through the 41 module paths.
+### Reachability: not measured
 
-### Reachability: not measured here
-
-This ADR does not measure reachability. No compile was run, and the analyzer
-itself shells out to `cargo metadata`. The issue thread reports a count of
-unreached files from a later build; that figure is quoted from the thread, not
-re-measured. One case can be checked by reading: `src/tdg/mod.rs:37-38` comments
-out `pub mod export;`, so that declaration does not reach `src/tdg/export.rs`.
-Whether another declaration reaches it is what the sweep in step 1 must answer.
+No compile was run. The unreached-file count in the issue thread is [quoted]. One case
+is read: `src/tdg/mod.rs:37-38` comments out `pub mod export;` ("Temporarily disable export
+to fix circular dependency") [read]. Whether another declaration reaches
+`src/tdg/export.rs` is what the Wave 1 sweep must answer.
 
 ## Decision
 
-**Step 1: reachability sweep, before any split.** Collect the compiler's dep-info
-(`--emit=dep-info`) for every target (library, binaries, tests, benches, examples),
-under the default feature set and under all features, and take the union. A
-tracked `.rs` file in neither set is unreached. Step 1 reports unreached files and
-changes nothing. A file may be pruned or quarantined only if it is unreached under
-both feature sets and has zero `#[test]` functions.
+### Step 1: reachability sweep, report only, before any split
 
-**Step 2: split into layered crates, after step 1 has shrunk the tree.** The layers
-below come from the module tree and the sizes above. The edges between modules
-were not measured, so the layer membership is a hypothesis for the edge inventory
-in Wave 3 to test.
+Terms:
+- **Cell**: one build configuration. The cells are the feature sets (default,
+  `--no-default-features`, `--all-features`), the two modes (`cargo build`, and
+  `cargo test --no-run`, which adds `cfg(test)`), and each OS in the CI test matrix.
+- **Live set**: the union, over every cell and every target (lib, both bins, every
+  declared test, bench and example), of the source paths in `--emit=dep-info` output.
+  The `build.rs` run is a cell too.
+- **Unreached**: a tracked `.rs` file in no cell's live set.
+- **Candidate set**: tracked `.rs` files under `src/` of the root package, minus:
+  (i) every directory with its own `Cargo.toml` (`fuzz/`, `fixtures/rust/`,
+  `examples/rust-mutation-testing/`, `test_coverage/`); (ii) `fixtures/`, read as data;
+  (iii) every `build.rs` (the root one and the three under `src/services/`) and every
+  file one reaches by `include!` or `#[path]` (`build_support.rs`, via `build.rs:11`
+  and `src/lib.rs:643-646`); (iv) `tests/`, `benches/`, `examples/`, `src/bin/`.
+  A file under `tests/` that no `[[test]]` declares is reported as `UNDECLARED`, never
+  pruned: `autotests = false` means it compiles nowhere.
+- **Stop rule**: if any cell fails to build, the sweep prints `INCOMPLETE <cell>`,
+  reports no unreached file, and deletes nothing. This includes `--all-features`.
+  A failed build is never read as "unreached".
+- **Platform**: a file gated to one OS is live in that OS's cell. A file is unreached
+  only if it is absent from every CI OS cell. A sweep run on one host prints
+  `UNREACHED-ON-HOST`, which cannot be pruned.
 
-| Layer | Provisional crate | Modules (from `lib.rs`) and directories | `.rs` files |
+### Prune rule (Wave 2)
+
+A candidate may be pruned only if it is unreached in every cell and has zero test items
+of any form: every attribute whose last path segment is `test` (`#[test]`,
+`#[tokio::test]`, as at `lib.rs:575`), every `rstest` or `test_case` attribute, and
+every macro invocation that expands to test items. A literal `#[test]` count is not
+enough. The attribute count is [not measured]; Wave 2's test-name check is the
+authoritative guard.
+
+### Live-set guard
+
+Before the first change, save the sorted live set `L0`. After each wave, recompute it
+as `L1`. `comm -23 L0 L1` must print nothing unless the PR's rename map lists the path.
+The guard is red when a live file is moved or deleted. Wave 1 proves it can fail: it
+plants a live file (a declared module), moves it, and requires the guard to print that path.
+
+### Step 2: split into layered crates, after step 1 has shrunk the tree
+
+The layers come from the module tree and the sizes above. The edges between modules
+were not measured, so the layer membership is a hypothesis for the Wave 3 edge check.
+
+| Layer | Provisional crate | Modules and directories | `.rs` files |
 |---|---|---|---|
-| 0 | `pmat-core` | `models`, `utils`, `contracts`, `protocol`, `state`, `cli_exit` | 188 (`cli_exit` not counted) |
-| 1 | `pmat-analysis` | `ast`, `tdg`, `entropy`, `graph`, `quality`, `unified_quality`, `qdd`, `red_team`, `docs_enforcement`, `roadmap`, `maintenance`, `wasm`, `agents_md`, `explain` | 630 (`explain` not counted) |
-| 2 | `pmat-services` | `services` (its largest subdirectories: `mutation` 109, `agent_context` 99, `rust_project_score` 63, `dap` 53, `repo_score` 45, `cache` 45) | 1,461 |
-| 3 | `pmat` facade and binaries; `pmat-interfaces` if needed | `cli` (with `handlers` 889), `mcp_pmcp`, `mcp_server`, `mcp`, `mcp_integration`, `handlers`, `demo`, `viz`, `scaffold`, `prompts`, `agent`, `agents`, `modules`, `workflow`, `resources`, `stateless_server`, `unified_protocol`, `test_performance`, `self_update`, `parity` | the rest |
+| 0 | `pmat-core` | `models`, `utils`, `contracts`, `protocol`, `state`, `cli_exit` | 188 (+ `cli_exit`) |
+| 1 | `pmat-analysis` | `ast`, `tdg`, `entropy`, `graph`, `quality`, `unified_quality`, `qdd`, `red_team`, `docs_enforcement`, `roadmap`, `maintenance`, `wasm`, `agents_md`, `explain` | 630 (+ `explain`) |
+| 2 | `pmat-services` | `services` (largest: `mutation` 109, `agent_context` 99, `rust_project_score` 63, `dap` 53, `repo_score` 45, `cache` 45) | 1,461 [cmd] |
+| 3 | `pmat` facade and binaries | `cli` (with `handlers` 889), `mcp*`, `handlers`, `demo`, `viz`, `scaffold`, `prompts`, `agent`, `agents`, `modules`, `workflow`, `resources`, `stateless_server`, `unified_protocol`, `test_performance`, `self_update`, `parity` | the rest |
 
-Dependency direction: a crate in layer N may depend only on crates in layers
-below N. No lower layer may name a type from the facade or from an interface
-module. Cargo rejects dependency cycles between crates, so once the split lands
-this rule is enforced by the compiler. Inside today's single crate, Rust allows
-cycles, so the edge inventory may find some. A module in a cycle moves down only
-after its upward edge is removed.
+Dependency direction: layer N depends only on layers below N. Cargo rejects crate cycles,
+so after the split an upward edge is a compile error. Inside today's crate, a module in a
+cycle moves down only after its upward edge is removed.
 
-Layer 2 is too large for one crate at 1,461 files. Its split by subdirectory
-follows the edge inventory, and is not part of the first three waves.
+### Layer 0 upward edges: what the search found, not a proof
 
-## Consequences and risks
+Method: `pmat query "use crate::cli" --path src/contracts --language rust --limit 40 --timeout 0`
+(the default 60-second index deadline fails here; one run took about 5.5 minutes). `pmat query`
+is ranked semantic search, not a match list, so an absent result proves nothing. It cannot
+see inline qualified paths (`crate::cli::X` with no `use`), `super::`/`self::` chains,
+re-exports, or macro-generated paths. The two edges below were confirmed by reading the files.
 
-- **Published name and public API.** The package `pmat` stays the public crate and
-  owns the two binaries. The facade re-exports every path in the current surface
-  (the 41 modules and `lib.rs:535-541`), so `use pmat::...` keeps resolving. Moving an
-  item without a re-export is a breaking change.
-- **Publishing.** Cargo requires a dependency to be published before the crate that
-  uses it. Each new layer crate either becomes a published crate (new names, a
-  release order by layer) or is folded back into `pmat`. This decision must be made
-  before Wave 3 lands.
-- **Package size.** The manifest's `exclude` comment records a 9.4 MiB package
-  against a 10 MiB crates.io limit (`Cargo.toml:21-27`). That figure is quoted, not
-  re-measured. A split moves bytes between packages; it does not remove them. Each
-  crate needs its own `exclude` list.
-- **Feature flags.** The 71 feature names stay on `pmat`, and each one forwards to
-  the crate that owns the code. Cargo unifies features across a dependency graph,
-  so a feature combination may compile differently after the split. The check is that
-  the set of feature names on `pmat` is unchanged and that the default and
-  `--no-default-features` builds both pass.
-- **Incremental build and test time: not measured.** Today, an edit to any of the
-  4,160 `src/` files rebuilds one crate of 340,596 lines. After the split, an edit
-  confined to layer 3 rebuilds layer 3 and the binaries, not layers 0 to 2. No
-  percentage is claimed. Each split PR records build and test times before and after,
-  with the command, on the same runner.
-- **Test time and test identity.** `autotests = false`, so every test binary is one
-  of the 14 declared `[[test]]` targets. Moving a test changes which binary runs it.
-  Each wave compares the list of test names before and after.
-- **`#[path]` and `cfg(test)` modules.** `lib.rs:643-646` includes `build_support.rs`
-  by path, and eight test-only modules are declared in `lib.rs`. Moving them changes
-  paths and must not change the test-name list.
+- `src/contracts/cli_impl.rs:9`: `use crate::cli::{commands::AnalyzeCommands, Commands};` (points to layer 3)
+- `src/contracts/cli_mapping.rs:5`: `use crate::cli::commands::AnalyzeCommands;` (points to layer 3)
+
+Not searched: `models`, `utils`, `protocol`, `state`, and every `crate::` path in
+`contracts` other than `crate::cli`. "No other edge" is not established.
+
+- **Blocker B1 (stops Wave 3):** break `contracts` to `cli` first. Move the two files
+  to the facade, or replace `AnalyzeCommands` with a type that lives in layer 0.
+- **Blocker B2 (not inventoried):** `src/tdg/mod.rs:37-38` disables `export` for a
+  "circular dependency". That cycle sits inside layer 1, so this ADR's table does not
+  describe it. It blocks the layer-1 split, not Wave 3, unless the cycle includes layer 0.
 
 ## Waves
 
-Each wave is one or more PRs. Each PR keeps the tests green and carries the
-falsifying check named here.
+Each wave is one or more PRs. Each PR states the falsifier's command and the output
+that makes it fail.
 
-**Wave 1: the sweep, report only.** Add a command that collects dep-info per
-target and lists unreached tracked `.rs` files. It removes nothing and moves nothing.
-- Falsifier (a): a planted, undeclared file under `src/` appears in the report.
-- Falsifier (b): `src/tdg/export.rs` appears under the default features, unless a
-  declaration elsewhere reaches it. If it does not appear, the sweep is wrong and
-  the PR must say which declaration reaches it.
-- Falsifier (c): no file named in the dep-info of any executed test target appears
-  in the report.
+**Wave 1: the sweep, report only.** Adds `scripts/reach-sweep.sh`. It prints
+`UNREACHED <path>`, `UNDECLARED <path>`, `INCOMPLETE <cell>`, and, with `--explain`,
+`REACHED <path> via <target> <module path>`. It removes and moves nothing.
+- (a) Plant `src/zz_planted_unused.rs` with no declaration. Red if the output lacks
+  `UNREACHED src/zz_planted_unused.rs`.
+- (b) `src/tdg/export.rs`. The expected line is `UNREACHED src/tdg/export.rs` in the
+  default cell, because `tdg/mod.rs:37-38` is the only declaration read and it is
+  commented out. This is a prediction. Red if the sweep prints
+  `REACHED src/tdg/export.rs` without a chain; the record must not call it measured
+  until the sweep prints it.
+- (c) No path in the dep-info of any executed test target may appear in `UNREACHED`.
+  Red if one does.
+- Live-set guard: the planted-move check above must go red.
+- Not wired to CI or `pmat verify` in this wave; the Wave 1 PR says so, or wires it.
 
-**Wave 2: prune or quarantine.** Delete the files Wave 1 reports as unreached under both
-feature sets with zero `#[test]` functions. Move the other unreached files to a
-quarantine list in the repository, one line per file with its reason.
-- Falsifier: `cargo test -- --list` before and after names the same tests, and the same
-  target binaries build. A missing test name means the wave removed live code.
+**Wave 2: prune or quarantine.** Deletes only files that pass the prune rule. Other
+unreached files go to `quarantine.txt`, one line per path with its reason.
+- (a) **Test-name comparison across the workspace.** For each cell and each target
+  (`--lib`, `--bin pmat`, `--test NAME`, and so on), run
+  `cargo test <target> -- --list --format terse` and write sorted `cell target name`
+  lines. Compare before and after with `diff`. Red on any `-` line not covered by the
+  rename map. A test moved to another file is the only permitted change, and it shows as
+  `-` and `+` lines with the same name and target.
+- (b) The live-set guard (above).
+- (c) `cargo test --no-run` in every cell builds. Red on any failure.
+- Not wired to CI or `pmat verify` at the time of this ADR.
 
-**Wave 3: extract layer 0.** Move `models`, `utils`, `contracts`, `protocol`, and `state`
-into `pmat-core`, with `pmat` re-exporting them. This wave starts with the edge
-inventory for those modules, and it does not start until the publishing decision is made.
-- Falsifier (a): `pmat-core` has no dependency on `pmat`, and the edge inventory shows
-  no edge from layer 0 to a higher layer. One such edge stops the wave.
-- Falsifier (b): a compile-only test file names every re-exported path under `pmat::`
-  and compiles.
-- Falsifier (c): `cargo test -- --list` for `pmat` is unchanged.
+**Wave 3: extract layer 0.** Moves `models`, `utils`, `contracts`, `protocol`, and `state`
+into `pmat-core`; `pmat` re-exports them. Blocked by B1, and by the publishing decision
+in "Consequences".
+- (a) `cargo tree -p pmat-core --edges normal --prefix none` must not list `pmat`, and
+  `cargo check -p pmat-core` must pass. Red on either. This is the compile proof of
+  "no upward edge". The crate does not exist yet, so the check cannot run; Wave 3 stays
+  blocked.
+- (b) A compile-only test, `tests/reexport_paths.rs`, registered as a `[[test]]` (since
+  `autotests = false`), names every re-exported path (the 41 modules and `lib.rs:535-541`)
+  under `pmat::`. Red if any path fails to compile.
+- (c) The Wave 2 test-name comparison, with `pmat` as the target.
+
+### Relation to ADR-001
+
+ADR-001 (Accepted, 2025-12-09) places the Popper scorer at
+`server/src/services/popper_score/` (`ADR-001:108`). That directory is absent from the
+tree (`git ls-files server` prints nothing), so ADR-001's Implementation section is
+stale. Its requirement R4 ("Must support Cargo workspaces (code in members, docs at
+root)", `ADR-001:22`) assumes workspace members that do not exist today. This ADR does
+not amend ADR-001: it neither cites nor changes R4 or the scorer's design. The Wave 3 PR
+must state whether R4 holds after the split. The stale path is a separate fix.
+
+## Consequences and risks
+
+- **Public API.** `pmat` keeps both binaries and re-exports the 41 modules and
+  `lib.rs:535-541`. Moving an item without a re-export breaks `use pmat::...`.
+- **Publishing.** Cargo requires dependencies to be published first. Each layer crate is
+  either published (new names, a release order by layer) or folded back into `pmat`.
+  This decision precedes Wave 3.
+- **Package size.** The manifest comment records a 9.4 MiB package against a 10 MiB limit
+  (`Cargo.toml:21-27`) [quoted]. A split moves bytes between packages and does not remove
+  them. Each crate needs its own `exclude` list.
+- **Feature flags.** The 71 feature names stay on `pmat` and forward to the crate that owns
+  the code. Cargo unifies features across the graph, so a combination can compile
+  differently after a split. The check: the feature-name set on `pmat` is unchanged, and
+  the default and `--no-default-features` builds pass.
+- **Build time and test identity.** Build and test time: [not measured]; each split PR
+  records before and after on one runner. `autotests = false` (`Cargo.toml:30`) means a
+  moved test may change binaries; the Wave 2 test-name comparison is the check.
+- **`#[path]` and cfg(test) modules.** `lib.rs:643-646` includes `build_support.rs` by
+  path; eight cfg(test) modules sit in `lib.rs`. Moving them must not change the test-name list.
 
 ## Not measured
 
-- Reachability of any file. No compile was run.
-- Module-to-module dependency edges, and so whether layer 0 has upward edges.
-- Results of any feature combination after a split.
-- Build and test times, before or after.
-- The package size of the current tree (the 9.4 MiB figure is quoted from the manifest).
+- Reachability of any file (no compile was run); upward edges other than the two above;
+  edges in layers 1 to 3; module cycles other than `tdg/mod.rs:37`.
+- Test-attribute counts; feature-combination results after a split; build and test times;
+  the current package size. Figures tagged `[read]` or `[quoted]` are not re-run here.
