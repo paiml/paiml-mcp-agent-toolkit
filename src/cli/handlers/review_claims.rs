@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::iter::Peekable;
 use std::ops::Range;
 use std::str::Bytes;
+use std::sync::LazyLock;
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 use regex::{Captures, Regex};
@@ -204,8 +205,8 @@ struct DiffFacts {
     added: usize,
     removed: usize,
     added_lines: Vec<String>,
-    /// Added lines that directly follow an added `#[test]` or `#[tokio::test]` line.
-    test_fn_lines: Vec<String>,
+    /// Function names defined directly after an added `#[test]` or similar attribute.
+    test_fn_names: BTreeSet<String>,
     /// True when the last diff line was an added test attribute.
     after_test_attr: bool,
     /// Comment and string state of the new-side lines of the current hunk.
@@ -330,7 +331,7 @@ impl DiffFacts {
         } else if !(self.after_test_attr && between) {
             self.after_test_attr = is_test_attr(&code);
         }
-        self.test_fn_lines.extend(names);
+        self.test_fn_names.extend(names);
     }
 
     /// `#[test]` then `#[ignore] fn real() {}`: the item sits on a line whose attribute is
@@ -479,8 +480,9 @@ fn header_path(path: &str) -> String {
     path.split('\t').next().unwrap_or(path).to_string()
 }
 
-fn compile(pattern: &str) -> Option<Regex> {
-    Regex::new(pattern).ok()
+/// Compile a static pattern once; panics at first use (caught by `review_claims_patterns_all_compile`).
+fn static_regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("static review_claims regex must compile")
 }
 
 /// A captured count, with any thousands separators removed: "1,000" is 1000.
@@ -502,21 +504,18 @@ fn push(out: &mut Vec<Mismatch>, kind: ClaimKind, claimed: String, observed: Str
 /// the handler" does not claim `x.rs` changed.
 const CLAUSE_BREAKS: &str = r"(?i)[,;:]|\s+(?:but|while|unlike|whereas)\s+";
 
+static CHANGE_VERBS_RE: LazyLock<Regex> = LazyLock::new(|| static_regex(CHANGE_VERBS));
+static CLAUSE_BREAKS_RE: LazyLock<Regex> = LazyLock::new(|| static_regex(CLAUSE_BREAKS));
+static LIST_ITEM_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"(?i)^\s*(?:(?:and|or)\s+)?`[^`\s]+`\s*\.?\s*$"));
+static BACKTICK_TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| static_regex(r"`([^`\s]+)`"));
+
 fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let Some(verbs) = compile(CHANGE_VERBS) else {
-        return;
-    };
-    let Some(breaks) = compile(CLAUSE_BREAKS) else {
-        return;
-    };
-    let Some(item) = compile(r"(?i)^\s*(?:(?:and|or)\s+)?`[^`\s]+`\s*\.?\s*$") else {
-        return;
-    };
     // A bare backticked path after a comma or semicolon continues the list of a change clause.
     let mut listing = false;
     let mut prev_sep = "";
     let mut start = 0;
-    for brk in breaks
+    for brk in CLAUSE_BREAKS_RE
         .find_iter(line)
         .map(Some)
         .chain(std::iter::once(None))
@@ -526,8 +525,8 @@ fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
             None => (line.len(), ""),
         };
         let clause = &line[start..end];
-        let names_change = verbs.is_match(clause);
-        let list_item = listing && matches!(prev_sep, "," | ";") && item.is_match(clause);
+        let names_change = CHANGE_VERBS_RE.is_match(clause);
+        let list_item = listing && matches!(prev_sep, "," | ";") && LIST_ITEM_RE.is_match(clause);
         if names_change || list_item {
             check_clause_paths(clause, line, facts, out);
         }
@@ -539,10 +538,7 @@ fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 
 /// Backticked repo paths in one clause that names a change. `line` is quoted in the mismatch.
 fn check_clause_paths(clause: &str, line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let Some(re) = compile(r"`([^`\s]+)`") else {
-        return;
-    };
-    for cap in re.captures_iter(clause) {
+    for cap in BACKTICK_TOKEN_RE.captures_iter(clause) {
         let Some(token) = cap.get(1).map(|m| m.as_str()) else {
             continue;
         };
@@ -743,13 +739,13 @@ fn bracket_depth(code: &str, depth: usize) -> usize {
     })
 }
 
-/// The fns a test attribute names on this code line, as `fn name`. Only the first `fn` after an
+static FN_DEF_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)"));
+
+/// The fn names a test attribute names on this code line. Only the first `fn` after an
 /// attribute is its test: `fn real() {} fn ghost() {}` or a fn nested in the test is not one.
 /// `carried` is true when an attribute on an earlier line owns this line's first `fn`.
 fn test_fn_names(code: &str, carried: bool) -> Vec<String> {
-    let Some(fn_def) = compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)") else {
-        return Vec::new();
-    };
     let attrs = code
         .match_indices("#[")
         .filter(|&(at, _)| starts_test_attr(&code[at..]))
@@ -758,8 +754,8 @@ fn test_fn_names(code: &str, carried: bool) -> Vec<String> {
         .then_some(0)
         .into_iter()
         .chain(attrs)
-        .filter_map(|from| fn_def.captures(&code[from..]))
-        .map(|caps| format!("fn {}", &caps[1]))
+        .filter_map(|from| FN_DEF_RE.captures(&code[from..]))
+        .map(|caps| caps[1].to_string())
         .collect()
 }
 
@@ -796,26 +792,49 @@ fn is_test_attr(text: &str) -> bool {
 /// thousands separators in "1,000 files".
 const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
 
+static COUNT_CLAUSE_BREAKS_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(COUNT_CLAUSE_BREAKS));
+static COMMIT_SCOPE_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"(?i)\bin\s+commit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b"));
+static INSERTIONS_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b"));
+static DELETIONS_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+deletions?\b"));
+static PAIR_COUNTS_RE: LazyLock<Regex> = LazyLock::new(|| {
+    static_regex(
+        r"(?:^|[^\w+])\+(\d{1,3}(?:,\d{3})+|\d+)\s*/\s*-(\d{1,3}(?:,\d{3})+|\d+)(?:[^\w]|$)",
+    )
+});
+static FILES_CHANGED_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+files?\s+changed\b"));
+static TEST_NAME_CLAIM_RE: LazyLock<Regex> = LazyLock::new(|| {
+    static_regex(
+        r"(?i)\b(?:adds?|added|new|introduces?|introduced)\s+(?:an?\s+|the\s+)?(?:unit\s+)?tests?\s+(?:named\s+|called\s+)?`([A-Za-z_][A-Za-z0-9_]*)`",
+    )
+});
+static COUNT_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    static_regex(&format!(
+        r"(?i)^\s*(?:[-*+]\s+)?(?:{COUNTED_NOUNS})\s+(?:closed|fixed|resolved)\s*:\s*\d{{1,2}}\s*[.;,]?\s*$"
+    ))
+});
+static COLON_CLOSE_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")));
+static ISSUE_CLOSE_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")));
+
 /// The clauses of `line` that do not talk about a commit. "+3/-0 in commit abc"
 /// describes that commit, not the PR head, so only its own clause is exempt:
 /// "Changes 9 files changed; see commit abc1234." still checks the first clause.
 fn head_clauses(line: &str) -> Vec<&str> {
-    let Some(breaks) = compile(COUNT_CLAUSE_BREAKS) else {
-        return vec![line];
-    };
     let mut clauses = Vec::new();
     let mut start = 0;
-    for m in breaks.find_iter(line) {
+    for m in COUNT_CLAUSE_BREAKS_RE.find_iter(line) {
         clauses.push(&line[start..m.start()]);
         start = m.end();
     }
     clauses.push(&line[start..]);
     // The sha may be written as code: "in commit `abc1234`".
-    let Some(commit_scope) = compile(r"(?i)\bin\s+commit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b")
-    else {
-        return clauses;
-    };
-    clauses.retain(|c| !commit_scope.is_match(c));
+    clauses.retain(|c| !COMMIT_SCOPE_RE.is_match(c));
     clauses
 }
 
@@ -827,31 +846,14 @@ fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 
 fn check_clause_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     check_pair_counts(line, facts, out);
-    check_word_count(
-        line,
-        r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b",
-        "insertions",
-        facts.added,
-        out,
-    );
-    check_word_count(
-        line,
-        r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+deletions?\b",
-        "deletions",
-        facts.removed,
-        out,
-    );
+    check_word_count(line, &INSERTIONS_RE, "insertions", facts.added, out);
+    check_word_count(line, &DELETIONS_RE, "deletions", facts.removed, out);
 }
 
 /// `+N/-M` claims against the diff's added and removed counts.
 fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     let observed_pair = format!("+{}/-{} in diff", facts.added, facts.removed);
-    let Some(re) = compile(
-        r"(?:^|[^\w+])\+(\d{1,3}(?:,\d{3})+|\d+)\s*/\s*-(\d{1,3}(?:,\d{3})+|\d+)(?:[^\w]|$)",
-    ) else {
-        return;
-    };
-    for cap in re.captures_iter(line) {
+    for cap in PAIR_COUNTS_RE.captures_iter(line) {
         let (Some(n), Some(m)) = (group_number(&cap, 1), group_number(&cap, 2)) else {
             continue;
         };
@@ -868,16 +870,7 @@ fn check_pair_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 }
 
 /// "N insertions" or "M deletions" against the diff's count of that kind.
-fn check_word_count(
-    line: &str,
-    pattern: &str,
-    noun: &str,
-    observed: usize,
-    out: &mut Vec<Mismatch>,
-) {
-    let Some(re) = compile(pattern) else {
-        return;
-    };
+fn check_word_count(line: &str, re: &Regex, noun: &str, observed: usize, out: &mut Vec<Mismatch>) {
     for cap in re.captures_iter(line) {
         if let Some(n) = group_number(&cap, 1).filter(|n| *n != observed) {
             push(
@@ -898,10 +891,7 @@ fn check_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 }
 
 fn check_clause_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let Some(re) = compile(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+files?\s+changed\b") else {
-        return;
-    };
-    for cap in re.captures_iter(line) {
+    for cap in FILES_CHANGED_RE.captures_iter(line) {
         if let Some(n) = group_number(&cap, 1).filter(|n| *n != facts.files.len()) {
             push(
                 out,
@@ -915,12 +905,7 @@ fn check_clause_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch
 }
 
 fn check_test_names(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    let Some(claim) = compile(
-        r"(?i)\b(?:adds?|added|new|introduces?|introduced)\s+(?:an?\s+|the\s+)?(?:unit\s+)?tests?\s+(?:named\s+|called\s+)?`([A-Za-z_][A-Za-z0-9_]*)`",
-    ) else {
-        return;
-    };
-    for cap in claim.captures_iter(line) {
+    for cap in TEST_NAME_CLAIM_RE.captures_iter(line) {
         let Some(name) = cap.get(1).map(|m| m.as_str()) else {
             continue;
         };
@@ -938,31 +923,19 @@ fn check_test_names(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
 
 /// True when an added test attribute directly precedes an added line that defines `fn name`.
 fn defines_test_fn(facts: &DiffFacts, name: &str) -> bool {
-    let Some(def) = compile(&format!(r"\bfn\s+{}\b", regex::escape(name))) else {
-        return false;
-    };
-    facts.test_fn_lines.iter().any(|l| def.is_match(l))
+    facts.test_fn_names.contains(name)
 }
 
 fn check_close_keywords(line: &str, out: &mut Vec<Mismatch>) {
     // A whole line that is a status count ("Findings resolved: 3") is not a closing claim.
     // Every other line is checked exactly as before, so no clause or prefix can hide a claim.
-    let Some(count_line) = compile(&format!(
-        r"(?i)^\s*(?:[-*+]\s+)?(?:{COUNTED_NOUNS})\s+(?:closed|fixed|resolved)\s*:\s*\d{{1,2}}\s*[.;,]?\s*$"
-    )) else {
-        return;
-    };
     // "closes: 2177" at the end of a line, wherever the sentence starts ("This PR closes: 2177."):
     // a bare number after a colon is never a reference.
-    let Some(colon_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")) else {
-        return;
-    };
-    let colon_claim = colon_form.find(line).filter(|_| !count_line.is_match(line));
+    let colon_claim = COLON_CLOSE_RE
+        .find(line)
+        .filter(|_| !COUNT_LINE_RE.is_match(line));
     // "close issue 2177": the word "issue" is never part of GitHub's closing syntax.
-    let Some(issue_form) = compile(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")) else {
-        return;
-    };
-    if let Some(m) = colon_claim.or_else(|| issue_form.find(line)) {
+    if let Some(m) = colon_claim.or_else(|| ISSUE_CLOSE_RE.find(line)) {
         push(
             out,
             ClaimKind::CloseKeyword,
@@ -2217,5 +2190,77 @@ rename to src/new_name.rs
     fn oversized_text_drops_a_claim_past_the_cap() {
         let text = format!("{}\nAdds `ghost.rs`.", "x".repeat(1 << 20));
         assert!(claim_vs_diff(&text, DIFF).is_empty());
+    }
+
+    #[test]
+    fn review_claims_patterns_all_compile() {
+        let patterns: [&LazyLock<Regex>; 15] = [
+            &CHANGE_VERBS_RE,
+            &CLAUSE_BREAKS_RE,
+            &LIST_ITEM_RE,
+            &BACKTICK_TOKEN_RE,
+            &FN_DEF_RE,
+            &COUNT_CLAUSE_BREAKS_RE,
+            &COMMIT_SCOPE_RE,
+            &INSERTIONS_RE,
+            &DELETIONS_RE,
+            &PAIR_COUNTS_RE,
+            &FILES_CHANGED_RE,
+            &TEST_NAME_CLAIM_RE,
+            &COUNT_LINE_RE,
+            &COLON_CLOSE_RE,
+            &ISSUE_CLOSE_RE,
+        ];
+        for re in patterns {
+            assert!(!re.as_str().is_empty());
+        }
+    }
+
+    #[test]
+    fn review_claims_large_input_under_200ms() {
+        const BODY_LINES: [&str; 5] = [
+            "Updates `src/a.rs`, `src/b.rs`.\n",
+            "Changes +4992/-0 overall, 4992 insertions, 0 deletions.\n",
+            "2 files changed in total.\n",
+            "Adds test `adds_thing` for coverage.\n",
+            "Refactors parser; closes #2218.\n",
+        ];
+        let mut body = String::with_capacity(2000 * 64);
+        for i in 0..1999 {
+            body.push_str(BODY_LINES[i % BODY_LINES.len()]);
+        }
+        body.push_str("Adds `src/ghost.rs`.\n");
+
+        let mut diff = String::with_capacity(5010 * 32);
+        diff.push_str("diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -0,0 +1,2495 @@\n");
+        diff.push_str("+#[test]\n+fn adds_thing() {}\n");
+        for i in 0..2493 {
+            diff.push_str(&format!("+fn helper_{i}() {{}}\n"));
+        }
+        diff.push_str("diff --git a/src/b.rs b/src/b.rs\n--- a/src/b.rs\n+++ b/src/b.rs\n@@ -0,0 +1,2497 @@\n");
+        for i in 0..2497 {
+            diff.push_str(&format!("+fn other_{i}() {{}}\n"));
+        }
+
+        assert_eq!(body.lines().count(), 2000);
+        assert_eq!(diff.lines().count(), 5000);
+        assert!(diff.len() < MAX_INPUT_BYTES);
+        assert!(body.len() < MAX_INPUT_BYTES);
+
+        let start = std::time::Instant::now();
+        let mismatches = claim_vs_diff(&body, &diff);
+        let elapsed = start.elapsed();
+        eprintln!(
+            "review_claims_large_input_under_200ms: {:.2} ms ({} mismatches)",
+            elapsed.as_secs_f64() * 1000.0,
+            mismatches.len()
+        );
+        assert_eq!(mismatches.len(), 1);
+        assert_eq!(mismatches[0].claimed, "src/ghost.rs");
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "took {:.2} ms (limit 200 ms)",
+            elapsed.as_secs_f64() * 1000.0
+        );
     }
 }
