@@ -1,0 +1,19 @@
+- id: GH-2330
+  github_issue: 2330
+  item_type: task
+  title: 'master red: gate.sh names a CI step that #2329 renamed'
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: 2026-12-13T21:40:00Z
+  updated: 2026-12-14T10:50:00Z
+  spec: null
+  acceptance_criteria:
+  - scripts/gate.sh reusable-pin-drift row names the renamed ci.yml step
+  - make_gate_tests passes
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null

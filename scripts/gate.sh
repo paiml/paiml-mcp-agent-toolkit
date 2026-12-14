@@ -79,7 +79,7 @@ ci-only | ci / gate | provenance | sovereign-ci.yml provenance | credential: SLS
 ci-only | ci / gate | roadmap-fragment-parity | sovereign-ci.yml security "roadmap-fragment-parity" | trigger: pull_request only, diffed against the PR's base sha; a no-op while docs/roadmaps/entries/ does not exist | -
 
 # ── gate — ci.yml top-level job; the org ruleset requires it. Its needs are ci (above) plus:
-step    | gate | reusable-pin-drift | .github/workflows/ci.yml#reusable-pin-drift#every reusable workflow is referenced at exactly one ref | - | -
+step    | gate | reusable-pin-drift | .github/workflows/ci.yml#reusable-pin-drift#falsifiers and pin check from HEAD (immune to stale work tree) | - | -
 step    | gate | build-pmat | .github/workflows/ci.yml#build-pmat#build pmat from this tree | - | -
 step    | gate | roadmap-validate-control | .github/workflows/ci.yml#roadmap-validate#control — a duplicated id must be refused (exit 1) | - | -
 step    | gate | roadmap-validate | .github/workflows/ci.yml#roadmap-validate#pmat work validate (0 = valid, 1 = invalid or unreadable) | - | -
