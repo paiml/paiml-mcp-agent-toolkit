@@ -2218,15 +2218,16 @@ rename to src/new_name.rs
 
     #[test]
     fn review_claims_large_input_under_200ms() {
+        const BODY_LINES: [&str; 5] = [
+            "Updates `src/a.rs`, `src/b.rs`.\n",
+            "Changes +4992/-0 overall, 4992 insertions, 0 deletions.\n",
+            "2 files changed in total.\n",
+            "Adds test `adds_thing` for coverage.\n",
+            "Refactors parser; closes #2218.\n",
+        ];
         let mut body = String::with_capacity(2000 * 64);
         for i in 0..1999 {
-            match i % 5 {
-                0 => body.push_str("Updates `src/a.rs`, `src/b.rs`.\n"),
-                1 => body.push_str("Changes +4992/-0 overall, 4992 insertions, 0 deletions.\n"),
-                2 => body.push_str("2 files changed in total.\n"),
-                3 => body.push_str("Adds test `adds_thing` for coverage.\n"),
-                _ => body.push_str("Refactors parser; closes #2218.\n"),
-            }
+            body.push_str(BODY_LINES[i % BODY_LINES.len()]);
         }
         body.push_str("Adds `src/ghost.rs`.\n");
 
