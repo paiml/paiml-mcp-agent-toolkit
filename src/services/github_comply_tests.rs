@@ -143,6 +143,82 @@ fn policy_load_reads_the_file_and_absent_means_defaults() {
     assert!(Policy::load(dir.path(), "a/b").is_err());
 }
 
+// ---- GH-2265: the R1 cap is the repo's flow-owner.toml [ticket_cap] ----------
+
+fn repo_with_flow_owner(text: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("fixture");
+    std::fs::create_dir_all(dir.path().join("arbiter/policy")).expect("fixture");
+    std::fs::write(dir.path().join("arbiter/policy/flow-owner.toml"), text).expect("fixture");
+    dir
+}
+
+#[test]
+fn ticket_cap_999_in_flow_owner_admits_work_add_at_117_open() {
+    let dir = repo_with_flow_owner("[ticket_cap]\ndefault = 999\n");
+    let p = Policy::load(dir.path(), "a/b").expect("fixture");
+    assert_eq!(p.max_open_issues, 999);
+    let s = snap(n_issues(117), vec![]);
+    let admitted = guard_new_ticket(&p, &s, "brand new unrelated zzz", None, Some(1));
+    assert!(admitted.is_ok(), "{admitted:?}");
+}
+
+#[test]
+fn ticket_cap_50_in_flow_owner_refuses_work_add_at_60_open() {
+    let dir = repo_with_flow_owner("[ticket_cap]\ndefault = 50\n");
+    let p = Policy::load(dir.path(), "a/b").expect("fixture");
+    assert_eq!(p.max_open_issues, 50);
+    let s = snap(n_issues(60), vec![]);
+    let refused = guard_new_ticket(&p, &s, "brand new unrelated zzz", None, Some(1));
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
+fn ticket_cap_per_repo_line_beats_the_default() {
+    let dir = repo_with_flow_owner("[ticket_cap]\ndefault = 999\n\"a/b\" = 50\n");
+    let cap = |repo: &str| {
+        Policy::load(dir.path(), repo)
+            .expect("fixture")
+            .max_open_issues
+    };
+    assert_eq!(cap("a/b"), 50);
+    assert_eq!(cap("a/c"), 999);
+}
+
+#[test]
+fn ticket_cap_built_in_100_only_when_file_or_key_is_absent() {
+    let no_key = repo_with_flow_owner("pass_mark = 70\n");
+    assert_eq!(
+        Policy::load(no_key.path(), "a/b")
+            .expect("fixture")
+            .max_open_issues,
+        100
+    );
+    let no_file = tempfile::tempdir().expect("fixture");
+    assert_eq!(
+        Policy::load(no_file.path(), "a/b")
+            .expect("fixture")
+            .max_open_issues,
+        100
+    );
+}
+
+#[test]
+fn github_comply_toml_still_overrides_the_flow_owner_cap() {
+    let dir = repo_with_flow_owner("[ticket_cap]\ndefault = 999\n");
+    std::fs::create_dir_all(dir.path().join(".pmat")).expect("fixture");
+    std::fs::write(
+        dir.path().join(POLICY_PATH),
+        "[defaults]\nmax_open_issues = 80\n",
+    )
+    .expect("fixture");
+    assert_eq!(
+        Policy::load(dir.path(), "a/b")
+            .expect("fixture")
+            .max_open_issues,
+        80
+    );
+}
+
 // ---- FALSIFY-GHC-001: R1 ------------------------------------------------
 
 #[test]
