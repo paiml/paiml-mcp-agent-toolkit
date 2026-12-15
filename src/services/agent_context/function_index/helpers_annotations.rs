@@ -7,28 +7,40 @@ pub(super) fn populate_cached_annotations(
     file_index: &HashMap<String, Vec<usize>>,
     project_root: &std::path::Path,
 ) {
-    eprintln!("Computing annotations for {} functions...", functions.len());
+    annotation_status(format_args!(
+        "Computing annotations for {} functions...",
+        functions.len()
+    ));
 
     // 1. Git churn: get commit counts per file
     let file_commits = get_file_commit_counts(project_root, file_index.keys());
     let max_commits = file_commits.values().copied().max().unwrap_or(1) as f32;
-    eprintln!(
+    annotation_status(format_args!(
         "  Git churn: {} files with commits (max={})",
         file_commits.len(),
         max_commits as u32
-    );
+    ));
 
     // 2. Detect duplicate/similar functions (by normalized source hash)
     let clone_groups = detect_code_clones(functions);
-    eprintln!("  Clones: {} functions with duplicates", clone_groups.len());
+    annotation_status(format_args!(
+        "  Clones: {} functions with duplicates",
+        clone_groups.len()
+    ));
 
     // 3. Compute pattern diversity per file
     let file_diversity = compute_file_pattern_diversity(functions, file_index);
-    eprintln!("  Diversity: {} files analyzed", file_diversity.len());
+    annotation_status(format_args!(
+        "  Diversity: {} files analyzed",
+        file_diversity.len()
+    ));
 
     // 4. Detect fault patterns in source code
     let fault_patterns = detect_fault_patterns(functions);
-    eprintln!("  Faults: {} functions with patterns", fault_patterns.len());
+    annotation_status(format_args!(
+        "  Faults: {} functions with patterns",
+        fault_patterns.len()
+    ));
 
     // Apply annotations to functions
     let mut churn_applied = 0;
@@ -63,10 +75,18 @@ pub(super) fn populate_cached_annotations(
         }
     }
 
-    eprintln!(
+    annotation_status(format_args!(
         "  Applied: churn={}, clones={}, diversity={}, faults={}",
         churn_applied, clone_applied, diversity_applied, fault_applied
-    );
+    ));
+}
+
+/// One annotation status line on stderr. `--quiet` silences status lines
+/// (GH-2229); this is the only place the annotation pass checks it.
+fn annotation_status(line: std::fmt::Arguments<'_>) {
+    if !crate::cli::progress::quiet_mode_enabled() {
+        eprintln!("{line}");
+    }
 }
 
 /// Match a git log file path against the known file set, handling path migrations.

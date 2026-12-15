@@ -229,3 +229,127 @@ fn raw_files_and_counts_honour_format_json() {
         "{counts}"
     );
 }
+
+/// GH-2229: `--quiet` must silence the index status lines. A cold query builds
+/// the index; "Index built" and "Index saved to" were printed regardless of quiet.
+#[test]
+fn quiet_cold_query_prints_no_index_status_lines() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--format",
+        "json",
+        "--quiet",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --format json --quiet (cold index)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_no_cold_status_lines(&stderr, "--format json --quiet (cold index)");
+}
+
+/// Every status line a cold index build prints: the index-level lines from
+/// `query_handler/indexing.rs`, the SQLite save line, and the annotation pass.
+/// None may appear under `--quiet`. Matched case-insensitively, so "Index saved"
+/// also catches "SQLite index saved".
+const COLD_STATUS_MARKERS: &[&str] = &[
+    "Index built",
+    "Index saved",
+    "SQLite index saved",
+    "Computing annotations",
+    "Git churn",
+    "Applied:",
+];
+
+fn assert_no_cold_status_lines(stderr: &str, context: &str) {
+    let lower = stderr.to_ascii_lowercase();
+    for marker in COLD_STATUS_MARKERS {
+        assert!(
+            !lower.contains(&marker.to_ascii_lowercase()),
+            "{context}: --quiet must silence status line {marker:?}, stderr was:\n{stderr}"
+        );
+    }
+}
+
+/// GH-2229: a warm index with `--format json --quiet` writes nothing to stderr.
+/// The first run builds the index; the second reuses it and must be silent.
+#[test]
+fn quiet_warm_json_query_has_empty_stderr() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+    let args = [
+        "query",
+        "needle",
+        "--format",
+        "json",
+        "--quiet",
+        "--project-path",
+        path,
+    ];
+
+    let cold = run(&args);
+    assert_ok(&cold, "query --format json --quiet (cold index)");
+
+    let warm = run(&args);
+    assert_ok(&warm, "query --format json --quiet (warm index)");
+    let stderr = String::from_utf8_lossy(&warm.stderr);
+    assert!(
+        stderr.is_empty(),
+        "warm --format json --quiet must write nothing to stderr, stderr was:\n{stderr}"
+    );
+}
+
+/// GH-2229: `--quiet` is a global flag, and must silence the index status lines
+/// in text mode too. The `--format json` case above passes on the json path
+/// alone; this one (text output, cold index) fails unless `--quiet` reaches the
+/// query handler and is not implied only by the json format.
+#[test]
+fn quiet_text_cold_query_prints_no_index_status_lines() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--format",
+        "text",
+        "--quiet",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --format text --quiet (cold index)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_no_cold_status_lines(&stderr, "--format text --quiet (cold index)");
+}
+
+/// GH-2229 control: without `--quiet`, a text-mode cold query still reports the
+/// index it built and saved, so the quiet test above proves suppression.
+#[test]
+fn text_cold_query_prints_index_status_lines_without_quiet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--format",
+        "text",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --format text (cold index)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Index built")
+            && stderr.contains("Index saved to")
+            && stderr.contains("SQLite index saved"),
+        "without --quiet the index status lines must print, stderr was:\n{stderr}"
+    );
+}
