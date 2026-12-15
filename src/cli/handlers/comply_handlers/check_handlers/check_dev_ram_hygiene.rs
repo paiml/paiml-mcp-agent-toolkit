@@ -33,7 +33,6 @@ const MAX_SAFE_DEV_CODEGEN_UNITS: i64 = 128;
 const DWARF_REMEDIATION: &str = "Add to root Cargo.toml:\n\
     [profile.dev]\n\
     debug = \"line-tables-only\" # or 0\n\
-    incremental = false\n\
     [profile.dev.package.\"*\"]\n\
     debug = 0";
 
@@ -519,7 +518,7 @@ pub(crate) fn check_dev_ram_codegen_hygiene(project_path: &Path) -> ComplianceCh
         fail_check(
             CB2131_NAME,
             format!(
-                "{}\n\nRemediation: remove `codegen-units = 1` / `>= 128`, set `incremental = false`, \
+                "{}\n\nRemediation: remove `codegen-units = 1` / `>= 128`, \
                  and scope `opt-level = 3` only to hot crates via `[profile.dev.package.<hot>]` \
                  (or document a `{CB2131_ALLOW_MARKER} <reason>` carve-out in that `[profile.*]` section).",
                 violations.join("; ")
