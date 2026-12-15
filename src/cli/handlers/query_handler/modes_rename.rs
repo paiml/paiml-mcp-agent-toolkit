@@ -1,5 +1,6 @@
 // ── Suggest-rename mode ─────────────────────────────────────────────────────
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn handle_suggest_rename_mode(
     index: &AgentContextIndex,
     project_path: &std::path::Path,
@@ -8,6 +9,8 @@ pub(super) fn handle_suggest_rename_mode(
     limit: usize,
     quiet: bool,
     apply: bool,
+    fail_on_empty: bool,
+    query: &str,
 ) -> anyhow::Result<()> {
     let path_filter = path_pattern.as_deref();
     let mut suggestions = suggest_renames(index, path_filter);
@@ -42,7 +45,8 @@ pub(super) fn handle_suggest_rename_mode(
         execute_renames(&suggestions, project_path)?;
     }
 
-    Ok(())
+    // A hit is a printed rename suggestion (`--fail-on-empty`, #2225).
+    super::fail_on_empty_verdict(fail_on_empty, !suggestions.is_empty(), query)
 }
 
 fn print_suggest_rename_text(suggestions: &[RenameSuggestion]) {

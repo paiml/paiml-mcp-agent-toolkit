@@ -17,6 +17,8 @@ pub(super) async fn handle_coverage_gaps_mode(
     files_with_matches: bool,
     count_mode: bool,
     siblings: &[(PathBuf, String)],
+    fail_on_empty: bool,
+    query: &str,
 ) -> anyhow::Result<()> {
     let mut profile = QueryProfile::new();
 
@@ -96,9 +98,11 @@ pub(super) async fn handle_coverage_gaps_mode(
     });
     testable.truncate(limit);
 
+    // A hit is a testable gap: `--fail-on-empty` (#2225) exits 1 without one.
+    let has_hits = !testable.is_empty();
     if testable.is_empty() && excluded.is_empty() {
         eprintln!("No coverage gaps found (100% coverage or no data).");
-        return Ok(());
+        return super::fail_on_empty_verdict(fail_on_empty, has_hits, query);
     }
 
     profile.phase("sort_partition");
@@ -108,13 +112,15 @@ pub(super) async fn handle_coverage_gaps_mode(
         let r = output_coverage_gaps_by_file(&testable, files_with_matches);
         profile.phase("output");
         profile.emit(quiet);
-        return r;
+        r?;
+        return super::fail_on_empty_verdict(fail_on_empty, has_hits, query);
     }
 
     let r = output_coverage_gaps(format, testable, excluded, include_excluded);
     profile.phase("output");
     profile.emit(quiet);
-    r
+    r?;
+    super::fail_on_empty_verdict(fail_on_empty, has_hits, query)
 }
 
 /// Format and print coverage gap results in text mode (testable gaps only)
