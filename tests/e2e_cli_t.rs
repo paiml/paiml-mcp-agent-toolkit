@@ -254,3 +254,54 @@ fn quiet_cold_query_prints_no_index_status_lines() {
         "--quiet must silence index status lines, stderr was:\n{stderr}"
     );
 }
+
+/// GH-2229: `--quiet` is a global flag, and must silence the index status lines
+/// in text mode too. The `--format json` case above passes on the json path
+/// alone; this one (text output, cold index) fails unless `--quiet` reaches the
+/// query handler and is not implied only by the json format.
+#[test]
+fn quiet_text_cold_query_prints_no_index_status_lines() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--format",
+        "text",
+        "--quiet",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --format text --quiet (cold index)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("Index built") && !stderr.contains("Index saved to"),
+        "--quiet with --format text must silence index status lines, stderr was:\n{stderr}"
+    );
+}
+
+/// GH-2229 control: without `--quiet`, a text-mode cold query still reports the
+/// index it built and saved, so the quiet test above proves suppression.
+#[test]
+fn text_cold_query_prints_index_status_lines_without_quiet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--format",
+        "text",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --format text (cold index)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Index built") && stderr.contains("Index saved to"),
+        "without --quiet the index status lines must print, stderr was:\n{stderr}"
+    );
+}

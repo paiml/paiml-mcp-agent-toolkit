@@ -16,7 +16,7 @@
   - --files-with-matches combined with --count is rejected (either order); each alone still parses
   - query --raw -l and --raw -c with --format json emit one JSON document, no ANSI text (tests/e2e_cli_t.rs)
   - --quiet silences the "Index built" and "Index saved to" lines on a cold query (tests/e2e_cli_t.rs)
-  - remaining pairs (--raw -l/-c with --format json, quiet status lines, --files-with-matches with --count) are tracked in the issue
+  - remaining pairs (--raw -l/-c with --format json, --files-with-matches with --count) are tracked in the issue
   phases: []
   subtasks: []
   estimated_effort: null

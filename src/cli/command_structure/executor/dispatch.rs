@@ -238,6 +238,8 @@ impl CommandExecutor {
                     extract_candidates,
                     max_module_lines,
                     max_files,
+                    // GH-2229: the global `-q/--quiet`, published by `apply_ux_settings`.
+                    crate::cli::progress::quiet_mode_enabled(),
                 )
                 .await
             }

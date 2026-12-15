@@ -74,6 +74,7 @@ pub async fn handle_query(
     extract_candidates: bool,
     max_module_lines: usize,
     max_files: usize,
+    quiet_flag: bool,
 ) -> anyhow::Result<()> {
     debug_assert!(!query.is_empty() || coverage_gaps || extract_candidates,
         "query string required unless --coverage-gaps or --extract-candidates");
@@ -85,7 +86,8 @@ pub async fn handle_query(
             .map_err(anyhow::Error::msg)?;
     }
 
-    let quiet = matches!(format, QueryOutputFormat::Json);
+    // GH-2229: `--quiet` (global) and the json format both silence status lines.
+    let quiet = quiet_flag || matches!(format, QueryOutputFormat::Json);
     let mut profile = QueryProfile::new();
 
     // -- Issue #562: --search-mode {semantic,lexical,hybrid} --
@@ -590,6 +592,7 @@ mod fail_on_empty_special_mode_tests {
                 extract_candidates,
                 100, // max_module_lines
                 0,   // max_files
+                false, // quiet_flag
             ))
     }
 

@@ -405,6 +405,9 @@ impl CommandDispatcher {
             extract_candidates,
             max_module_lines,
             max_files,
+            // GH-2229: the global `-q/--quiet` is published by `apply_ux_settings`
+            // before dispatch; read it back here so it reaches the query handler.
+            crate::cli::progress::quiet_mode_enabled(),
         )
         .await
     }
