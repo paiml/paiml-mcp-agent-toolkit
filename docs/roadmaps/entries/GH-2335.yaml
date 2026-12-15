@@ -1,0 +1,20 @@
+- id: GH-2335
+  github_issue: 2335
+  item_type: task
+  title: 'show-metrics: sort metric names returned by MetricTrendStore metrics'
+  release: 'v3.48.2 — Master Rescue'
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-15T00:00:00Z
+  updated: 2026-12-15T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - metrics() returns metric names sorted regardless of filesystem read_dir order
+  - a test records metrics in reverse sorted order and asserts the sorted result
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null
