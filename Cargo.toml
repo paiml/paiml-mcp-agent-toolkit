@@ -1070,7 +1070,6 @@ overflow-checks = false
 # `CARGO_PROFILE_{DEV,TEST}_DEBUG=0` and `CARGO_INCREMENTAL=0`.
 [profile.dev]
 debug = 0
-incremental = false
 
 [profile.dev.package."*"]
 debug = 0
@@ -1080,7 +1079,6 @@ opt-level = 0
 debug = 0
 lto = false
 # With `incremental = false`, Cargo defaults `codegen-units` to 16 (not 256).
-incremental = false
 
 [profile.test.package."*"]
 opt-level = 0
