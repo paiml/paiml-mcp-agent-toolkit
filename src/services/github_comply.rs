@@ -19,7 +19,8 @@
 //! does not refuse; blocking needs body similarity (v2).
 //!
 //! Policy lives in `.pmat/github-comply.toml` (defaults below, per-repo
-//! overrides under `[repo."owner/name"]`). An unknown key is an error: a typo
+//! overrides under `[repo."owner/name"]`). The R1 cap starts from the repo's
+//! `arbiter/policy/flow-owner.toml` `[ticket_cap]` when that sets one. An unknown key is an error: a typo
 //! that silently selected the default would be a gate that cannot fail.
 //!
 //! A read that failed is *not measured* and is never a pass — the live source
@@ -32,6 +33,17 @@ use std::path::Path;
 
 /// Where the policy is read from, relative to the project root.
 pub const POLICY_PATH: &str = ".pmat/github-comply.toml";
+
+/// The repo's flow policy. Its `[ticket_cap]` table is the R1 cap (GH-2265).
+pub const FLOW_OWNER_PATH: &str = "arbiter/policy/flow-owner.toml";
+
+/// `[ticket_cap]` of `flow-owner.toml`: `default`, or a per-repo cap keyed `owner/name`.
+/// The other keys of that file belong to other readers and are ignored here.
+#[derive(Debug, Default, Deserialize)]
+struct FlowOwnerFile {
+    #[serde(default)]
+    ticket_cap: std::collections::BTreeMap<String, usize>,
+}
 
 /// The six rules of GHC-001.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -148,8 +160,12 @@ struct PolicyFile {
 impl Policy {
     /// Parse `text`, layering `[defaults]` then `[repo."<repo>"]` over the built-ins.
     pub fn from_toml(text: &str, repo: &str) -> Result<Policy> {
+        Policy::layer(Policy::default(), text, repo)
+    }
+
+    /// Layer `text` over `base`: `[defaults]`, then `[repo."<repo>"]`.
+    fn layer(mut p: Policy, text: &str, repo: &str) -> Result<Policy> {
         let file: PolicyFile = toml::from_str(text).context("invalid github-comply policy")?;
-        let mut p = Policy::default();
         p.apply(&file.defaults);
         if let Some(t) = file.repo.get(repo) {
             p.apply(t);
@@ -158,14 +174,21 @@ impl Policy {
         Ok(p)
     }
 
-    /// Read `<root>/.pmat/github-comply.toml`; an absent file is the defaults.
+    /// Read `<root>/.pmat/github-comply.toml`; an absent file is the defaults. The R1 cap
+    /// starts from `<root>/arbiter/policy/flow-owner.toml` `[ticket_cap]` (GH-2265): the
+    /// built-in cap is used only when that file or key is absent. The github-comply file
+    /// still wins over it.
     pub fn load(root: &Path, repo: &str) -> Result<Policy> {
+        let mut base = Policy::default();
+        if let Some(cap) = flow_owner_cap(root, repo)? {
+            base.max_open_issues = cap;
+        }
         let path = root.join(POLICY_PATH);
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                Policy::from_toml(&text, repo).with_context(|| format!("{}", path.display()))
+                Policy::layer(base, &text, repo).with_context(|| format!("{}", path.display()))
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Policy::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(base),
             Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
         }
     }
@@ -199,6 +222,23 @@ impl Policy {
         }
         Ok(())
     }
+}
+
+/// The R1 cap `flow-owner.toml` sets for `repo`: its own line, else `default`, else `None`.
+fn flow_owner_cap(root: &Path, repo: &str) -> Result<Option<usize>> {
+    let path = root.join(FLOW_OWNER_PATH);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    let file: FlowOwnerFile = toml::from_str(&text)
+        .with_context(|| format!("invalid flow-owner policy {}", path.display()))?;
+    Ok(file
+        .ticket_cap
+        .get(repo)
+        .or_else(|| file.ticket_cap.get("default"))
+        .copied())
 }
 
 /// The CI verdict on a PR's head commit.
