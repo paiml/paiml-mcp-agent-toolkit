@@ -294,11 +294,11 @@ pub enum Commands {
         exclude_file: Vec<String>,
 
         /// Show only file paths with matches (like rg -l / grep -l)
-        #[arg(long)]
+        #[arg(long, conflicts_with = "count")]
         files_with_matches: bool,
 
         /// Count matches per file (like rg -c / grep -c)
-        #[arg(long)]
+        #[arg(long, conflicts_with = "files_with_matches")]
         count: bool,
 
         /// Exit 1 when nothing matches, like grep's exit status (document hits count only where documents are searched: the default mode and --docs-only, not --literal or --regex)
@@ -2085,6 +2085,37 @@ mod enum_valued_option_tests {
         );
         assert!(parses(&["pmat", "query", "dispatch", "--case-sensitive"]));
         assert!(parses(&["pmat", "query", "dispatch", "-i"]));
+    }
+
+    /// `--files-with-matches` and `--count` used to both parse, and the output
+    /// code checks `--files-with-matches` first, so `--count` was silently
+    /// dropped. Two output modes that contradict each other must be a usage
+    /// error, not a silent pick.
+    ///
+    /// `on_big_stack` because building the subcommand tree overflows the 2MB
+    /// test stack.
+    #[test]
+    fn query_files_with_matches_conflicts_with_count() {
+        use clap::Subcommand;
+
+        fn parses(args: &[&str]) -> bool {
+            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
+            crate::cli::commands::on_big_stack(move || {
+                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
+                cmd.try_get_matches_from(args).is_ok()
+            })
+        }
+
+        assert!(
+            !parses(&["pmat", "query", "dispatch", "--files-with-matches", "--count"]),
+            "--files-with-matches with --count must be rejected, not one silently dropped"
+        );
+        assert!(
+            !parses(&["pmat", "query", "dispatch", "--count", "--files-with-matches"]),
+            "--count with --files-with-matches must be rejected in either order"
+        );
+        assert!(parses(&["pmat", "query", "dispatch", "--files-with-matches"]));
+        assert!(parses(&["pmat", "query", "dispatch", "--count"]));
     }
 
     /// `--uncovered-only` filters only the rows that `--coverage` enriched, so on
