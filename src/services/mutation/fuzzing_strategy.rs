@@ -122,6 +122,8 @@ impl FuzzMutationStrategy {
                         // Try to execute mutated code with input
                         // For Phase 1, we simulate execution
                         // Real implementation would compile and run
+                        #[cfg(not(panic = "unwind"))]
+                        compile_error!("fuzzing_strategy catch_unwind requires panic = unwind");
                         let exec_result = panic::catch_unwind(|| {
                             execute_mutant_with_input(&mutant_source, &input_clone)
                         });
