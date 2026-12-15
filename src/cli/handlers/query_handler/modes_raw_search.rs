@@ -118,14 +118,32 @@ fn print_raw_search_output(
     quiet: bool,
 ) -> anyhow::Result<()> {
     match output {
+        // GH-2229: `--raw -l` / `--raw -c` printed coloured text whatever
+        // `--format` said. JSON goes through the same renderers the index
+        // path uses, so both paths emit one document with the same shape.
         RawSearchOutput::Files(files) => {
-            for f in files {
-                println!("{CYAN}{f}{RESET}");
+            if matches!(format, QueryOutputFormat::Json) {
+                println!(
+                    "{}",
+                    super::formatting::render_files_with_matches(files, format)?
+                );
+            } else {
+                for f in files {
+                    println!("{CYAN}{f}{RESET}");
+                }
             }
         }
         RawSearchOutput::Counts(counts) => {
-            for c in counts {
-                println!("{CYAN}{}{RESET}:{YELLOW}{}{RESET}", c.file_path, c.count);
+            if matches!(format, QueryOutputFormat::Json) {
+                let by_file: std::collections::BTreeMap<String, usize> = counts
+                    .iter()
+                    .map(|c| (c.file_path.clone(), c.count))
+                    .collect();
+                println!("{}", super::formatting::render_counts(&by_file, format)?);
+            } else {
+                for c in counts {
+                    println!("{CYAN}{}{RESET}:{YELLOW}{}{RESET}", c.file_path, c.count);
+                }
             }
         }
         RawSearchOutput::Lines(lines) => {
