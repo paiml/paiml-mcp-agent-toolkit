@@ -107,6 +107,9 @@ permissions:
   contents: read
   issues: write
 
+env:
+  CARGO_INCREMENTAL: 0
+
 jobs:
   # LAB rule: red for 7 days and the lane stops until its owner brings it back.
   # An open `lab-mutation` ticket older than 604800 s means seven nights went by
