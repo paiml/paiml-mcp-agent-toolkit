@@ -11,6 +11,8 @@ pub(super) async fn handle_extract_candidates_mode(
     limit: usize,
     quiet: bool,
     max_module_lines: usize,
+    fail_on_empty: bool,
+    query: &str,
 ) -> anyhow::Result<()> {
     use crate::services::agent_context::query::extract_candidates::{
         build_extraction_groups, classify_all_results, group_by_call_cluster, group_by_prefix,
@@ -62,6 +64,8 @@ pub(super) async fn handle_extract_candidates_mode(
         &groups
     };
 
+    // A hit is a printed extraction group (`--fail-on-empty`, #2225).
+    let has_hits = !display_groups.is_empty();
     match format {
         QueryOutputFormat::Json => {
             let json = serde_json::to_string_pretty(display_groups)
@@ -78,7 +82,7 @@ pub(super) async fn handle_extract_candidates_mode(
 
     profile.phase("output");
     profile.emit(quiet);
-    Ok(())
+    super::fail_on_empty_verdict(fail_on_empty, has_hits, query)
 }
 
 fn print_extract_candidates_text(
