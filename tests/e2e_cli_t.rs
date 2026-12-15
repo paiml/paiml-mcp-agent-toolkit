@@ -174,3 +174,58 @@ fn the_binary_under_test_exists() {
         bin.display()
     );
 }
+
+/// GH-2229: `query --raw -l` and `query --raw -c` printed coloured text whatever
+/// `--format` said. Both must emit one JSON document when asked for JSON.
+#[test]
+fn raw_files_and_counts_honour_format_json() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    std::fs::write(dir.path().join("b.rs"), "fn other() {}\n").expect("write b.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--raw",
+        "--files-with-matches",
+        "--format",
+        "json",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --raw -l --format json");
+    let stdout = stdout_of(&out);
+    let files: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
+        panic!("--raw -l --format json must emit one JSON document: {e}\ngot:\n{stdout}")
+    });
+    assert_eq!(files.as_array().map(Vec::len), Some(1), "{files}");
+    assert!(
+        files[0].as_str().is_some_and(|f| f.ends_with("a.rs")),
+        "{files}"
+    );
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--raw",
+        "--count",
+        "--format",
+        "json",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --raw -c --format json");
+    let stdout = stdout_of(&out);
+    let counts: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_else(|e| {
+        panic!("--raw -c --format json must emit one JSON document: {e}\ngot:\n{stdout}")
+    });
+    assert_eq!(counts.as_array().map(Vec::len), Some(1), "{counts}");
+    assert_eq!(counts[0]["count"], 1, "{counts}");
+    assert!(
+        counts[0]["file"]
+            .as_str()
+            .is_some_and(|f| f.ends_with("a.rs")),
+        "{counts}"
+    );
+}

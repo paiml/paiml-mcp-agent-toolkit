@@ -254,7 +254,7 @@ fn handle_files_with_matches(
 }
 
 /// `--files-with-matches` in the declared format.
-fn render_files_with_matches(
+pub(super) fn render_files_with_matches(
     files: &[String],
     format: &QueryOutputFormat,
 ) -> anyhow::Result<String> {
@@ -299,7 +299,7 @@ fn handle_count_mode(
 
 /// `--count` in the declared format. `--format json` used to emit
 /// `\e[36m<path>\e[0m:\e[33m1\e[0m`, which is not JSON by any reading.
-fn render_counts(
+pub(super) fn render_counts(
     file_counts: &std::collections::BTreeMap<String, usize>,
     format: &QueryOutputFormat,
 ) -> anyhow::Result<String> {

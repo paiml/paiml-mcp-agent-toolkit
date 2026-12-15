@@ -118,18 +118,43 @@ fn print_raw_search_output(
     quiet: bool,
 ) -> anyhow::Result<()> {
     match output {
-        RawSearchOutput::Files(files) => {
-            for f in files {
-                println!("{CYAN}{f}{RESET}");
-            }
+        RawSearchOutput::Files(files) => print_raw_files(files, format)?,
+        RawSearchOutput::Counts(counts) => print_raw_counts(counts, format)?,
+        RawSearchOutput::Lines(lines) => print_raw_lines(lines, format, quiet)?,
+    }
+    Ok(())
+}
+
+// GH-2229: `--raw -l` / `--raw -c` printed coloured text whatever `--format`
+// said. JSON goes through the same renderers the index path uses, so both
+// paths emit one document with the same shape.
+fn print_raw_files(files: &[String], format: &QueryOutputFormat) -> anyhow::Result<()> {
+    if matches!(format, QueryOutputFormat::Json) {
+        println!(
+            "{}",
+            super::formatting::render_files_with_matches(files, format)?
+        );
+    } else {
+        for f in files {
+            println!("{CYAN}{f}{RESET}");
         }
-        RawSearchOutput::Counts(counts) => {
-            for c in counts {
-                println!("{CYAN}{}{RESET}:{YELLOW}{}{RESET}", c.file_path, c.count);
-            }
-        }
-        RawSearchOutput::Lines(lines) => {
-            print_raw_lines(lines, format, quiet)?;
+    }
+    Ok(())
+}
+
+fn print_raw_counts(
+    counts: &[crate::services::agent_context::FileMatchCount],
+    format: &QueryOutputFormat,
+) -> anyhow::Result<()> {
+    if matches!(format, QueryOutputFormat::Json) {
+        let by_file: std::collections::BTreeMap<String, usize> = counts
+            .iter()
+            .map(|c| (c.file_path.clone(), c.count))
+            .collect();
+        println!("{}", super::formatting::render_counts(&by_file, format)?);
+    } else {
+        for c in counts {
+            println!("{CYAN}{}{RESET}:{YELLOW}{}{RESET}", c.file_path, c.count);
         }
     }
     Ok(())
