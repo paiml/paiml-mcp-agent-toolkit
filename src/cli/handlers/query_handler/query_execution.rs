@@ -139,7 +139,7 @@ pub async fn handle_query(
         coverage_gaps, extract_candidates, suggest_rename, ptx_flow, ptx_diagnostics,
         &mut index, &project_path, &include_project, &format, &coverage_file,
         &language, &path_pattern, exclude_tests, limit, quiet, include_excluded,
-        files_with_matches, count, max_module_lines, apply
+        files_with_matches, count, max_module_lines, apply, fail_on_empty, &query
     ).await {
         return res;
     }
@@ -459,6 +459,8 @@ async fn dispatch_special_modes(
     count: bool,
     max_module_lines: usize,
     apply: bool,
+    fail_on_empty: bool,
+    query: &str,
 ) -> Option<anyhow::Result<()>> {
     if coverage_gaps {
         let siblings = collect_siblings(project_path, include_project);
@@ -466,6 +468,7 @@ async fn dispatch_special_modes(
             handle_coverage_gaps_mode(
                 index, project_path, format, coverage_file, language, path_pattern, exclude_tests,
                 limit, quiet, include_excluded, files_with_matches, count, &siblings,
+                fail_on_empty, query,
             )
             .await,
         );
@@ -474,14 +477,14 @@ async fn dispatch_special_modes(
         return Some(
             handle_extract_candidates_mode(
                 index, project_path, format, language, path_pattern, exclude_tests, limit, quiet,
-                max_module_lines,
+                max_module_lines, fail_on_empty, query,
             )
             .await,
         );
     }
     if suggest_rename {
         return Some(handle_suggest_rename_mode(
-            index, project_path, format, path_pattern, limit, quiet, apply,
+            index, project_path, format, path_pattern, limit, quiet, apply, fail_on_empty, query,
         ));
     }
     if let Some(output) = handle_ptx_modes(ptx_flow, ptx_diagnostics, index, format) {
@@ -507,6 +510,155 @@ fn should_emit_docs_section(
     count: bool,
 ) -> bool {
     docs && !is_regex_or_literal && !files_with_matches && !count
+}
+
+#[cfg(test)]
+mod fail_on_empty_special_mode_tests {
+    use super::*;
+
+    /// Runs the real `handle_query` entry point with one special mode on.
+    fn run(
+        project: &std::path::Path,
+        coverage_gaps: bool,
+        extract_candidates: bool,
+        fail_on_empty: bool,
+        coverage_file: Option<PathBuf>,
+    ) -> anyhow::Result<()> {
+        run_with(project, coverage_gaps, extract_candidates, false, fail_on_empty, coverage_file)
+    }
+
+    fn run_with(
+        project: &std::path::Path,
+        coverage_gaps: bool,
+        extract_candidates: bool,
+        suggest_rename: bool,
+        fail_on_empty: bool,
+        coverage_file: Option<PathBuf>,
+    ) -> anyhow::Result<()> {
+        // handle_query requires a query string unless coverage-gaps or extract-candidates.
+        let query = if suggest_rename { "part" } else { "" };
+        tokio::runtime::Runtime::new()
+            .expect("a tokio runtime for the test")
+            .block_on(handle_query(
+                query.to_string(),     // query
+                50,                    // limit
+                None,                  // min_grade
+                None,                  // max_complexity
+                None,                  // language
+                None,                  // path_pattern
+                project.to_path_buf(), // project_path
+                QueryOutputFormat::Text,
+                false,         // include_source
+                true,          // rebuild_index
+                false,         // exclude_tests
+                None,          // rank_by
+                None,          // min_pagerank
+                Vec::new(),    // include_project
+                false,         // churn
+                false,         // duplicates
+                false,         // entropy
+                false,         // faults
+                false,         // coverage
+                false,         // uncovered_only
+                None,          // coverage_diff
+                coverage_file, // coverage_file
+                coverage_gaps,
+                false,        // include_excluded
+                None,         // definition_type
+                false,        // code
+                false,        // git_history
+                false,        // regex
+                false,        // literal
+                None,         // search_mode
+                false,        // raw
+                false,        // case_sensitive
+                false,        // ignore_case
+                Vec::new(),   // exclude
+                Vec::new(),   // exclude_file
+                false,        // files_with_matches
+                false,        // count
+                fail_on_empty,
+                None,  // after_context
+                None,  // before_context
+                None,  // context_lines
+                false, // ptx_flow
+                false, // ptx_diagnostics
+                suggest_rename,
+                false, // apply
+                false, // docs
+                false, // docs_only
+                extract_candidates,
+                100, // max_module_lines
+                0,   // max_files
+            ))
+    }
+
+    fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("a temp dir for the test");
+        for (rel, body) in files {
+            let path = dir.path().join(rel);
+            std::fs::create_dir_all(path.parent().expect("a parent dir")).expect("create dir");
+            std::fs::write(&path, body).expect("write fixture file");
+        }
+        dir
+    }
+
+    const NO_FUNCTIONS: &[(&str, &str)] = &[("src/lib.rs", "// nothing to find here\n")];
+
+    const PARSERS: &str = "pub fn parse_header(s: &str) -> usize { s.len() }\n\
+        pub fn parse_body(s: &str) -> usize { s.len() + 1 }\n\
+        pub fn parse_footer(s: &str) -> usize { s.len() + 2 }\n\
+        pub fn parse_trailer(s: &str) -> usize { s.len() + 3 }\n";
+
+    /// #2225: `--coverage-gaps --fail-on-empty` exits 1 when nothing has a gap.
+    #[test]
+    fn coverage_gaps_with_no_results_fails_under_fail_on_empty() {
+        let dir = project(NO_FUNCTIONS);
+        let err = run(dir.path(), true, false, true, None)
+            .expect_err("zero coverage gaps with --fail-on-empty must be an error");
+        assert!(err.to_string().contains("no matches for"), "got {err}");
+        run(dir.path(), true, false, false, None).expect("without the flag, zero gaps exit 0");
+    }
+
+    /// #2225: `--coverage-gaps --fail-on-empty` exits 0 when a gap is listed.
+    #[test]
+    fn coverage_gaps_with_results_passes_under_fail_on_empty() {
+        let dir = project(&[
+            ("src/lib.rs", "pub fn gap_fn() -> u32 { 1 }\n"),
+            ("lcov.info", "SF:src/lib.rs\nDA:1,0\nLF:1\nLH:0\nend_of_record\n"),
+        ]);
+        run(dir.path(), true, false, true, Some(dir.path().join("lcov.info")))
+            .expect("a function with an uncovered line must pass --fail-on-empty");
+    }
+
+    /// #2225: `--suggest-rename --fail-on-empty` exits 1 when no suggestion exists.
+    #[test]
+    fn suggest_rename_with_no_results_fails_under_fail_on_empty() {
+        let dir = project(NO_FUNCTIONS);
+        let err = run_with(dir.path(), false, false, true, true, None)
+            .expect_err("zero rename suggestions with --fail-on-empty must be an error");
+        assert!(err.to_string().contains("no matches for"), "got {err}");
+        run_with(dir.path(), false, false, true, false, None)
+            .expect("without the flag, zero suggestions exit 0");
+    }
+
+    /// #2225: `--extract-candidates --fail-on-empty` exits 1 when no group exists.
+    #[test]
+    fn extract_candidates_with_no_results_fails_under_fail_on_empty() {
+        let dir = project(NO_FUNCTIONS);
+        let err = run(dir.path(), false, true, true, None)
+            .expect_err("zero extraction groups with --fail-on-empty must be an error");
+        assert!(err.to_string().contains("no matches for"), "got {err}");
+        run(dir.path(), false, true, false, None).expect("without the flag, zero groups exit 0");
+    }
+
+    /// #2225: `--extract-candidates --fail-on-empty` exits 0 when a group exists.
+    #[test]
+    fn extract_candidates_with_results_passes_under_fail_on_empty() {
+        let dir = project(&[("src/lib.rs", PARSERS)]);
+        run(dir.path(), false, true, true, None)
+            .expect("a prefix group of four functions must pass --fail-on-empty");
+    }
 }
 
 #[cfg(test)]
