@@ -227,7 +227,7 @@ pub enum Commands {
         coverage: bool,
 
         /// Filter to only uncovered/partially-covered functions (requires --coverage)
-        #[arg(long)]
+        #[arg(long, requires = "coverage")]
         uncovered_only: bool,
 
         /// Coverage baseline JSON file for delta comparison (shows coverage changes)
@@ -2085,6 +2085,36 @@ mod enum_valued_option_tests {
         );
         assert!(parses(&["pmat", "query", "dispatch", "--case-sensitive"]));
         assert!(parses(&["pmat", "query", "dispatch", "-i"]));
+    }
+
+    /// `--uncovered-only` filters only the rows that `--coverage` enriched, so on
+    /// its own it was silently ignored. It must be a usage error instead.
+    ///
+    /// `on_big_stack` because building the subcommand tree overflows the 2MB
+    /// test stack.
+    #[test]
+    fn query_uncovered_only_requires_coverage() {
+        use clap::Subcommand;
+
+        fn parses(args: &[&str]) -> bool {
+            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
+            crate::cli::commands::on_big_stack(move || {
+                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
+                cmd.try_get_matches_from(args).is_ok()
+            })
+        }
+
+        assert!(
+            !parses(&["pmat", "query", "dispatch", "--uncovered-only"]),
+            "--uncovered-only without --coverage must be rejected, not ignored"
+        );
+        assert!(parses(&[
+            "pmat",
+            "query",
+            "dispatch",
+            "--coverage",
+            "--uncovered-only"
+        ]));
     }
 
     /// The error names the alternatives rather than just failing.
