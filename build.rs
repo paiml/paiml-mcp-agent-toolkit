@@ -179,7 +179,7 @@ fn setup_asset_directories() {
     let _ = fs::create_dir_all(demo_dir);
 }
 
-const fn get_asset_definitions() -> [(&'static str, &'static str); 4] {
+const fn get_asset_definitions() -> [(&'static str, &'static str); 2] {
     [
         (
             "https://unpkg.com/gridjs@6.0.6/dist/gridjs.umd.js",
@@ -189,11 +189,6 @@ const fn get_asset_definitions() -> [(&'static str, &'static str); 4] {
             "https://unpkg.com/gridjs@6.0.6/dist/theme/mermaid.min.css",
             "gridjs-mermaid.min.css",
         ),
-        (
-            "https://unpkg.com/mermaid@latest/dist/mermaid.min.js",
-            "mermaid.min.js",
-        ),
-        ("https://unpkg.com/d3@latest/dist/d3.min.js", "d3.min.js"),
     ]
 }
 
