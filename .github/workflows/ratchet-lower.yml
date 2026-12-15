@@ -31,6 +31,9 @@ concurrency:
   group: ratchet-lower
   cancel-in-progress: false
 
+env:
+  CARGO_INCREMENTAL: 0
+
 jobs:
   lower:
     name: lower ratchet baselines

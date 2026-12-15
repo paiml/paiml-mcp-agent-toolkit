@@ -10,6 +10,9 @@ on:
 concurrency:
   group: bench-${{ github.ref }}
   cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: 0
+
 jobs:
   # `@main`, matching ci.yml. This was pinned to a6c9ab522 for five months under
   # the annotation `# main`, which it had not been since 2026-03-26. A stale pin
