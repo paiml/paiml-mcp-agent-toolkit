@@ -229,3 +229,28 @@ fn raw_files_and_counts_honour_format_json() {
         "{counts}"
     );
 }
+
+/// GH-2229: `--quiet` must silence the index status lines. A cold query builds
+/// the index; "Index built" and "Index saved to" were printed regardless of quiet.
+#[test]
+fn quiet_cold_query_prints_no_index_status_lines() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("a.rs"), "fn needle() {}\n").expect("write a.rs");
+    let path = dir.path().to_str().expect("utf-8 tempdir path");
+
+    let out = run(&[
+        "query",
+        "needle",
+        "--format",
+        "json",
+        "--quiet",
+        "--project-path",
+        path,
+    ]);
+    assert_ok(&out, "query --format json --quiet (cold index)");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("Index built") && !stderr.contains("Index saved"),
+        "--quiet must silence index status lines, stderr was:\n{stderr}"
+    );
+}

@@ -75,6 +75,14 @@ fn save_lock(index_path: &Path) -> Result<Option<std::fs::File>, ()> {
     }
 }
 
+/// Success status line on stderr, silenced by `--quiet` (GH-2229). Failures are
+/// not status: their callers print them regardless of `quiet`.
+fn print_status(quiet: bool, line: &str) {
+    if !quiet {
+        eprintln!("{line}");
+    }
+}
+
 /// Writer lock for a rebuild: a busy lock fails fast instead of rebuilding in
 /// parallel with the live writer.
 fn lock_for_rebuild(index_path: &Path) -> anyhow::Result<Option<std::fs::File>> {
@@ -94,13 +102,14 @@ fn build_and_save_index_locked(
     project_path: &PathBuf,
     index_path: &PathBuf,
     max_files: usize,
+    quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
     let _lock = lock_for_rebuild(index_path)?;
     let index = AgentContextIndex::build_with_max_files(project_path, max_files)
         .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
     let _ = crate::utils::pmat_cache_dir::ensure_parent_dir(index_path);
     match index.save_via_staging(index_path) {
-        Ok(()) => eprintln!("Index saved to {:?}", index_path),
+        Ok(()) => print_status(quiet, &format!("Index saved to {index_path:?}")),
         Err(e) => eprintln!(
             "Warning: Failed to save index ({}), using in-memory index",
             e
@@ -580,7 +589,7 @@ fn build_or_reuse_under_lock(
         eprintln!("Building index for {:?}...", project_path);
         eprintln!("  This may take 1-3 minutes for large repos (progress below).");
     }
-    build_and_save_index(project_path, index_path, max_files)
+    build_and_save_index(project_path, index_path, max_files, quiet)
 }
 
 fn load_or_build_index(
@@ -604,7 +613,7 @@ fn load_or_build_index(
             index_path,
         )?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
-        return build_and_save_index_locked(project_path, index_path, max_files);
+        return build_and_save_index_locked(project_path, index_path, max_files, quiet);
     }
 
     if (!index_path.exists() && !db_path.exists()) || rebuild_index {
@@ -629,6 +638,7 @@ fn load_or_build_index(
             index_path,
             max_files,
             no_rebuild,
+            quiet,
             &e.to_string(),
         ),
     }
@@ -642,13 +652,14 @@ fn rebuild_after_load_failure(
     index_path: &PathBuf,
     max_files: usize,
     no_rebuild: bool,
+    quiet: bool,
     load_error: &str,
 ) -> anyhow::Result<AgentContextIndex> {
     refuse_rebuild_if_disabled(no_rebuild, "index unreadable", index_path)?;
     eprintln!("Failed to load index ({load_error}), rebuilding...");
     eprintln!("  This may take 1-3 minutes for large repos.");
     eprintln!("  Hint: to rebuild now, run `pmat query <query> --rebuild-index --limit 1` with no timeout.");
-    build_and_save_index_locked(project_path, index_path, max_files)
+    build_and_save_index_locked(project_path, index_path, max_files, quiet)
 }
 
 fn load_and_merge_index(
@@ -757,14 +768,18 @@ fn build_and_save_index(
     project_path: &PathBuf,
     index_path: &PathBuf,
     max_files: usize,
+    quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
     let start = std::time::Instant::now();
     let index = AgentContextIndex::build_with_max_files(project_path, max_files)
         .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
-    eprintln!(
-        "  Index built: {} functions in {:.1}s",
-        index.all_functions().len(),
-        start.elapsed().as_secs_f32()
+    print_status(
+        quiet,
+        &format!(
+            "  Index built: {} functions in {:.1}s",
+            index.all_functions().len(),
+            start.elapsed().as_secs_f32()
+        ),
     );
 
     // Create .pmat, with the rule that keeps it out of the analysed project's
@@ -783,7 +798,7 @@ fn build_and_save_index(
     // Save index -- non-fatal on failure (index is still usable in memory).
     // Callers hold the writer lock; the staged swap keeps the old index until the new one is in place.
     match index.save_via_staging(index_path) {
-        Ok(()) => eprintln!("Index saved to {:?}", index_path),
+        Ok(()) => print_status(quiet, &format!("Index saved to {index_path:?}")),
         Err(e) => eprintln!(
             "Warning: Failed to save index ({}), using in-memory index",
             e
@@ -916,6 +931,7 @@ mod tests {
             &index_path,
             100,
             true,
+            false,
             "Failed to read manifest",
         )
         .err()
