@@ -2,15 +2,20 @@
   github_issue: 2234
   item_type: task
   title: 'mcp: `total` is the number returned, not the number matched; add `matched` and `truncated`'
-  status: planned
+  release: 'v3.48.4 — Query Speed'
+  status: inprogress
   priority: medium
   assigned_to: null
-  created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  created: 2026-12-10T17:40:51Z
+  updated: 2026-12-15T00:00:00Z
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - query results report matched (rows before limit), returned (rows in the response) and truncated (matched > returned)
+  - a red-first case with 30 matches and limit 10 proves matched is 30 and truncated is true
+  - total remains as an alias of returned for one release; files_only keeps the distinct file count
   phases: []
   subtasks: []
   estimated_effort: null
-  labels: []
+  labels:
+  - kind:fix
   notes: null
