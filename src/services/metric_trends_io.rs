@@ -138,6 +138,8 @@ impl MetricTrendStore {
                 metrics.push(name.to_string_lossy().to_string());
             }
         }
+        // read_dir order is filesystem-defined; sort so callers see a stable order.
+        metrics.sort();
         Ok(metrics)
     }
 }
