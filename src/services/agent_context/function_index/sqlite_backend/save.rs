@@ -92,7 +92,7 @@ pub(crate) fn save_to_sqlite(
     //   every later reader of the new file, which is the worse failure.
     remove_sqlite_sidecars(db_path);
 
-    eprintln!(
+    crate::status_eprintln!(
         "  SQLite index saved: {} functions, {} call edges, {}",
         functions.len(),
         calls.values().map(|v| v.len()).sum::<usize>(),

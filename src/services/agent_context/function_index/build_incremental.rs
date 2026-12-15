@@ -176,7 +176,7 @@ impl IncrementalWalkState {
         } else {
             String::new()
         };
-        eprintln!(
+        crate::status_eprintln!(
             "Incremental update: {} mtime-skipped, {} checksum-reused, {} re-parsed{stat_note}",
             self.files_mtime_skipped, self.files_reused, self.files_reparsed
         );
