@@ -1,0 +1,20 @@
+- id: GH-2331
+  github_issue: 2331
+  item_type: task
+  title: 'review_claims: a claim about a named commit is checked against the whole diff when the line lacks ''in'' before ''commit'''
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: 2026-12-15T00:00:00Z
+  updated: 2026-12-15T00:00:00Z
+  spec: null
+  acceptance_criteria:
+  - a count clause that names a commit by sha is exempt without 'in' before 'commit'
+  - a hex-letter word after 'commit' (defaced, effaced) is prose, not a sha
+  - the exemption covers only the clause that names the commit
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:fix
+  notes: null
