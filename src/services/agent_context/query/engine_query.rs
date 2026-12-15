@@ -11,9 +11,19 @@ impl AgentContextIndex {
     ///
     /// # Returns
     /// Ranked list of matching functions
-    #[allow(clippy::cast_possible_truncation)]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn query(&self, query: &str, options: QueryOptions) -> Result<Vec<QueryResult>, String> {
+        self.query_counted(query, options).map(|(results, _)| results)
+    }
+
+    /// Like [`Self::query`], but also returns `matched`: how many rows pass every
+    /// filter before `limit` truncates them.
+    #[allow(clippy::cast_possible_truncation)]
+    pub fn query_counted(
+        &self,
+        query: &str,
+        options: QueryOptions,
+    ) -> Result<(Vec<QueryResult>, usize), String> {
         if let Some(lang) = &options.language {
             super::raw_search::validate_language_filter(lang)?;
         }
@@ -100,6 +110,7 @@ impl AgentContextIndex {
         let mut ranked = self.rank_scores(scores, &options);
         self.sort_ranked(&mut ranked, &options);
 
+        let matched = ranked.len();
         let ro_conn = self.open_readonly_conn();
         let results: Vec<QueryResult> = ranked
             .into_iter()
@@ -116,7 +127,7 @@ impl AgentContextIndex {
             })
             .collect();
 
-        Ok(results)
+        Ok((results, matched))
     }
 
     fn rank_scores(
@@ -255,7 +266,7 @@ impl AgentContextIndex {
     }
 
     /// Browse all functions sorted by PageRank (for enrichment-only queries).
-    fn browse_all(&self, limit: usize, options: &QueryOptions) -> Vec<QueryResult> {
+    fn browse_all(&self, limit: usize, options: &QueryOptions) -> (Vec<QueryResult>, usize) {
         let mut indexed: Vec<(usize, f32)> = self
             .graph_metrics
             .iter()
@@ -267,8 +278,9 @@ impl AgentContextIndex {
             self.retain_non_attribute_tests(&mut indexed);
         }
         indexed.sort_by(|a, b| self.rank_order(a, b));
+        let matched = indexed.len();
         let ro_conn = self.open_readonly_conn();
-        indexed
+        let results: Vec<QueryResult> = indexed
             .into_iter()
             .take(limit)
             .filter_map(|(idx, pr)| {
@@ -283,7 +295,8 @@ impl AgentContextIndex {
                     )
                 })
             })
-            .collect()
+            .collect();
+        (results, matched)
     }
 
     /// Get function by file and name
