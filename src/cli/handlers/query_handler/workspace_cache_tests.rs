@@ -391,3 +391,54 @@ fn source_stamps_are_compared_with_the_cache_time_inclusively() {
         "before the cache time"
     );
 }
+
+/// Issue #2293. Project `a` tracks its own `b/src/lib.rs`, and sibling `b` (at
+/// `../b`) has `src/lib.rs`, which the merged cache names `b/src/lib.rs` too. The
+/// two keys collide, so the sibling function used to skip the sibling check. The
+/// sibling is edited after its index was built, and the cache is written after
+/// the edit, so only the sibling check can flag it.
+fn local_key_collides_with_sibling_path(edit_sibling: bool) -> bool {
+    let tmp = tempfile::tempdir().expect("test fixture");
+    let a = tmp.path().join("a");
+    let b = tmp.path().join("b");
+    write_project(&a.join("b"), "1");
+    write_project(&b, "7");
+    fs::create_dir_all(a.join(".pmat")).expect("test fixture");
+    fs::write(a.join(".pmat/workspace.toml"), "siblings = [\"../b\"]\n").expect("test fixture");
+    set_mtime_ago(&a.join("b/src/lib.rs"), 400);
+    set_mtime_ago(&b.join("src/lib.rs"), 400);
+    tick();
+    let b_idx = save_index(&b);
+    let a_idx = save_index(&a);
+    tick();
+    if edit_sibling {
+        write_project(&b, "70");
+    }
+    tick();
+    let mut merged = AgentContextIndex::load(&a_idx).expect("test fixture");
+    merged.merge_siblings(&[(b_idx.clone(), "b".to_string())]);
+    merged
+        .save(&a.join(".pmat/workspace.idx"))
+        .expect("test fixture");
+    tick();
+
+    let cached = AgentContextIndex::load(&a.join(".pmat/workspace.idx")).expect("test fixture");
+    let sibs: Vec<(PathBuf, String)> = vec![(b_idx, "b".to_string())];
+    cached_sources_changed(&cached, &a, &sibs, SystemTime::now())
+}
+
+#[test]
+fn sibling_edit_is_flagged_when_a_local_key_shares_its_prefixed_path() {
+    assert!(
+        local_key_collides_with_sibling_path(true),
+        "the freshness check passed an edited sibling source whose path equals a local key"
+    );
+}
+
+#[test]
+fn unedited_sibling_is_not_flagged_when_a_local_key_shares_its_prefixed_path() {
+    assert!(
+        !local_key_collides_with_sibling_path(false),
+        "an unedited sibling was flagged as changed"
+    );
+}
