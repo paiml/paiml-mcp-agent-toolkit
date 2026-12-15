@@ -1806,6 +1806,21 @@ rename to src/new_name.rs
     }
 
     #[test]
+    fn named_commit_without_in_is_still_exempt() {
+        // "Commit <sha>" with no "in" before it names one commit, not the PR head.
+        assert!(claim_vs_diff("Commit abc1234 was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("Commit `abc1234` was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("commit abc1234 changed 9 files changed.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn named_commit_exempts_only_its_own_clause() {
+        let found = claim_vs_diff("Commit abc1234 was +9/-9. Net +1/-0 overall.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+1/-0");
+    }
+
+    #[test]
     fn test_name_accepts_tokio_test_attribute() {
         let diff = "--- a/src/t.rs\n+++ b/src/t.rs\n@@ -0,0 +1,3 @@\n+#[tokio::test]\n+async fn runs() {\n+}\n";
         assert!(claim_vs_diff("Adds test `runs`.", diff).is_empty());
