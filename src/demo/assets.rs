@@ -44,24 +44,6 @@ static ASSETS: LazyLock<HashMap<&'static str, EmbeddedAsset>> = LazyLock::new(||
                 encoding: AssetEncoding::Gzip,
             },
         );
-
-        m.insert(
-            "/vendor/mermaid.min.js",
-            EmbeddedAsset {
-                content: include_bytes!("../../assets/vendor/mermaid.min.js.gz"),
-                content_type: "application/javascript",
-                encoding: AssetEncoding::Gzip,
-            },
-        );
-
-        m.insert(
-            "/vendor/d3.min.js",
-            EmbeddedAsset {
-                content: include_bytes!("../../assets/vendor/d3.min.js.gz"),
-                content_type: "application/javascript",
-                encoding: AssetEncoding::Gzip,
-            },
-        );
     }
 
     // Demo-specific assets - only include if files exist (skip during cargo publish)
@@ -148,5 +130,28 @@ mod tests {
     fn test_assets_basic() {
         // Basic test
         assert_eq!(1 + 1, 2);
+    }
+
+    /// Every `/vendor/` key served from `ASSETS` must be loaded by a template,
+    /// so no embedded vendor file is downloaded and shipped without a reader.
+    #[cfg(all(feature = "demo", not(docsrs), not(cargo_publish)))]
+    #[test]
+    fn every_vendor_asset_is_referenced_by_a_template() {
+        let templates = [
+            include_str!("templates/css.rs"),
+            include_str!("templates/html_body.rs"),
+            include_str!("templates/html_scripts.rs"),
+            include_str!("templates/html_styles.rs"),
+        ];
+        let unused: Vec<&str> = super::ASSETS
+            .keys()
+            .copied()
+            .filter(|key| key.starts_with("/vendor/"))
+            .filter(|key| !templates.iter().any(|t| t.contains(key)))
+            .collect();
+        assert!(
+            unused.is_empty(),
+            "vendor assets embedded but not referenced by any template: {unused:?}"
+        );
     }
 }
