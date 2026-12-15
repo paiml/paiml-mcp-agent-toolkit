@@ -779,6 +779,10 @@ required-features = ["mcp-http"]
 name = "init_workspace_t"
 path = "tests/init_workspace_t.rs"
 
+[[test]]
+name = "release_profile_unwind"
+path = "tests/release_profile_unwind.rs"
+
 # #1350: `pmat --version` must identify the binary. Declared as its own
 # target because `autotests = false` — a test file nobody declares is a test
 # nobody runs, which is the shape this suite exists to refuse.
@@ -1055,7 +1059,7 @@ too_many_arguments = "allow"
 opt-level = 3
 lto = "thin"           # Changed: fat→thin (10x faster linking, minimal size difference)
 codegen-units = 16     # Changed: 1→16 (parallel codegen for faster builds)
-panic = "abort"
+panic = "unwind"       # Required: fuzzing_strategy uses std::panic::catch_unwind
 strip = "symbols"
 overflow-checks = false
 # debug = true         # Removed: debug symbols in release bloat binary + slow linking
