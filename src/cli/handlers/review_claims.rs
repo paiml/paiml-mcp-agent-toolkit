@@ -788,14 +788,16 @@ fn is_test_attr(text: &str) -> bool {
     starts_test_attr(text.trim())
 }
 
-/// Sentence and clause breaks for counts. Commas stay inside a clause: they are
-/// thousands separators in "1,000 files".
-const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
+/// Sentence and clause breaks for counts. A comma breaks a clause only when a
+/// space follows it: in "1,000 files" the comma is a thousands separator.
+const COUNT_CLAUSE_BREAKS: &str = r"(?i);|,\s+|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
 
 static COUNT_CLAUSE_BREAKS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(COUNT_CLAUSE_BREAKS));
+/// A commit named by sha (group 1), or a "per commit" scope. The sha must hold a
+/// digit (see `names_commit`): "commit defaced" names no commit.
 static COMMIT_SCOPE_RE: LazyLock<Regex> =
-    LazyLock::new(|| static_regex(r"(?i)\bin\s+commit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b"));
+    LazyLock::new(|| static_regex(r"(?i)\bcommit\s+`?([0-9a-f]{7,40})\b|\bper[\s-]commit\b"));
 static INSERTIONS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b"));
 static DELETIONS_RE: LazyLock<Regex> =
@@ -822,9 +824,21 @@ static COLON_CLOSE_RE: LazyLock<Regex> =
 static ISSUE_CLOSE_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")));
 
+/// True when `clause` names a commit: "commit <sha>" with a sha that holds a digit,
+/// or "per commit". Hex-letter words such as "defaced" are prose, not shas.
+fn names_commit(clause: &str) -> bool {
+    COMMIT_SCOPE_RE
+        .captures_iter(clause)
+        .any(|cap| match cap.get(1) {
+            Some(sha) => sha.as_str().bytes().any(|b| b.is_ascii_digit()),
+            None => true,
+        })
+}
+
 /// The clauses of `line` that do not talk about a commit. "+3/-0 in commit abc"
 /// describes that commit, not the PR head, so only its own clause is exempt:
-/// "Changes 9 files changed; see commit abc1234." still checks the first clause.
+/// "Changes 9 files changed; see commit abc1234." still checks the first clause,
+/// and "Reverts commit abc1234, +99/-99 overall." still checks the second.
 fn head_clauses(line: &str) -> Vec<&str> {
     let mut clauses = Vec::new();
     let mut start = 0;
@@ -833,8 +847,8 @@ fn head_clauses(line: &str) -> Vec<&str> {
         start = m.end();
     }
     clauses.push(&line[start..]);
-    // The sha may be written as code: "in commit `abc1234`".
-    clauses.retain(|c| !COMMIT_SCOPE_RE.is_match(c));
+    // The sha may be written as code: "commit `abc1234`".
+    clauses.retain(|c| !names_commit(c));
     clauses
 }
 
@@ -1803,6 +1817,36 @@ rename to src/new_name.rs
     fn commit_clause_is_still_exempt() {
         assert!(claim_vs_diff("9 files changed in commit abc1234.", DIFF).is_empty());
         assert!(claim_vs_diff("2 files changed. Per commit abc1234: +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn named_commit_without_in_is_still_exempt() {
+        // "Commit <sha>" with no "in" before it names one commit, not the PR head.
+        assert!(claim_vs_diff("Commit abc1234 was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("Commit `abc1234` was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("commit abc1234 changed 9 files changed.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn hex_words_after_commit_are_not_shas() {
+        // "defaced" and "effaced" are made of a-f letters only, so they are prose.
+        let found = claim_vs_diff("This commit defaced 99 files changed.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "99 files changed");
+        let found = claim_vs_diff("commit effaced +99/-99.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+99/-99");
+    }
+
+    #[test]
+    fn named_commit_exempts_only_its_own_clause() {
+        let found = claim_vs_diff("Commit abc1234 was +9/-9. Net +1/-0 overall.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+1/-0");
+        // the comma ends the clause that names the commit: the PR-wide pair is checked
+        let found = claim_vs_diff("Reverts commit abc1234, +99/-99 overall.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+99/-99");
     }
 
     #[test]
