@@ -8,7 +8,8 @@
 ## Context
 
 The repository is one Cargo package, `pmat`, with no workspace members
-(`Cargo.toml:1103-1104` [read]). This ADR decides the order of work on #1017.
+(`Cargo.toml:1093-1094` and `Cargo.toml:1107-1108` [read]). This ADR decides
+the order of work on #1017.
 It changes no code.
 
 Tags: `[cmd]` = run on commit `48f6568` (the PR head before this fix, whose only
@@ -28,7 +29,7 @@ The repo has a reachability gate. Wave 1 builds on it.
   `NEWLY UNREACHABLE` line (`ci.yml:204-227`) [read].
 - **Ledger on this head:** exit 0, "ledger is current" [cmd:
   `pmat analyze reachability --path . --check-ledger`].
-- **Result on this head:** 4,077 of 4,559 tracked `.rs` files reachable; 407
+- **Result on this head:** 4,078 of 4,560 tracked `.rs` files reachable; 407
   orphans; 75 quarantined behind `pmat_broken_tests`; 35 `mod` declarations
   unresolved, so every count is a floor [cmd:
   `pmat analyze reachability --path . --format json`].
