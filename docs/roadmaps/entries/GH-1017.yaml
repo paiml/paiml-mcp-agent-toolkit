@@ -1,0 +1,22 @@
+- id: GH-1017
+  github_issue: 1017
+  item_type: task
+  title: 'pmat cannot see unreachable code: ~475 tracked .rs files, >320k lines, ~8,900 tests that have never compiled'
+  release: 'v3.50.0 — Deferred Work'
+  status: planned
+  priority: low
+  assigned_to: null
+  created: 2026-08-16T13:12:34Z
+  updated: 2026-12-15T13:37:59Z
+  spec: null
+  acceptance_criteria:
+  - 'pmat analyze reachability exists and exits non-zero on the 8 repos above'
+  - 'running it on pmat itself reports 0 (regression guard for src/transport/)'
+  - 'baseline entries carry reachable, and unreachable files are excluded from grades'
+  - 'the pre-commit hook fails on a newly-added unreachable file'
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - kind:docs
+  notes: null
