@@ -278,11 +278,11 @@ pub enum Commands {
         raw: bool,
 
         /// Case-sensitive search (default: smart-case)
-        #[arg(long)]
+        #[arg(long, conflicts_with = "ignore_case")]
         case_sensitive: bool,
 
         /// Case-insensitive search (like rg -i)
-        #[arg(short = 'i', long)]
+        #[arg(short = 'i', long, conflicts_with = "case_sensitive")]
         ignore_case: bool,
 
         /// Exclude results matching content patterns (like grep -v, repeatable)
@@ -2055,6 +2055,36 @@ mod enum_valued_option_tests {
             "--formula bogus must be rejected, not relabelled onto Tarantula"
         );
         assert!(localize("ochiai"));
+    }
+
+    /// `--case-sensitive` and `-i` used to both parse, and `build_query_options`
+    /// let `--case-sensitive` win without a word. Two flags that contradict each
+    /// other must be a usage error, not a silent pick.
+    ///
+    /// `on_big_stack` because building the subcommand tree overflows the 2MB
+    /// test stack.
+    #[test]
+    fn query_case_flags_conflict_instead_of_one_silently_winning() {
+        use clap::Subcommand;
+
+        fn parses(args: &[&str]) -> bool {
+            let args: Vec<String> = args.iter().map(|s| (*s).to_string()).collect();
+            crate::cli::commands::on_big_stack(move || {
+                let cmd = super::Commands::augment_subcommands(clap::Command::new("pmat"));
+                cmd.try_get_matches_from(args).is_ok()
+            })
+        }
+
+        assert!(
+            !parses(&["pmat", "query", "dispatch", "--case-sensitive", "-i"]),
+            "--case-sensitive with -i must be rejected, not one silently ignored"
+        );
+        assert!(
+            !parses(&["pmat", "query", "dispatch", "-i", "--case-sensitive"]),
+            "-i with --case-sensitive must be rejected in either order"
+        );
+        assert!(parses(&["pmat", "query", "dispatch", "--case-sensitive"]));
+        assert!(parses(&["pmat", "query", "dispatch", "-i"]));
     }
 
     /// The error names the alternatives rather than just failing.
