@@ -795,7 +795,7 @@ const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\
 static COUNT_CLAUSE_BREAKS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(COUNT_CLAUSE_BREAKS));
 static COMMIT_SCOPE_RE: LazyLock<Regex> =
-    LazyLock::new(|| static_regex(r"(?i)\bin\s+commit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b"));
+    LazyLock::new(|| static_regex(r"(?i)\bcommit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b"));
 static INSERTIONS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b"));
 static DELETIONS_RE: LazyLock<Regex> =
