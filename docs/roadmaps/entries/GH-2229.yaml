@@ -13,6 +13,7 @@
   - Cli::try_parse_from rejects --case-sensitive combined with -i (either order)
   - --case-sensitive and -i alone still parse
   - --uncovered-only without --coverage is rejected; --coverage --uncovered-only still parses
+  - --files-with-matches combined with --count is rejected (either order); each alone still parses
   - remaining pairs (--raw -l/-c with --format json, quiet status lines, --files-with-matches with --count) are tracked in the issue
   phases: []
   subtasks: []
