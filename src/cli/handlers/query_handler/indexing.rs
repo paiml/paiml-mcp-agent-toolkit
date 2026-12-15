@@ -549,6 +549,11 @@ fn no_rebuild_requested() -> bool {
     std::env::var("PMAT_QUERY_NO_REBUILD").is_ok_and(|v| v == "1")
 }
 
+/// The no-rebuild guard applies unless `--rebuild-index` asks for the rebuild explicitly (#2074).
+fn rebuild_guard_applies(no_rebuild: bool, rebuild_index: bool) -> bool {
+    no_rebuild && !rebuild_index
+}
+
 fn build_or_reuse_under_lock(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -565,9 +570,8 @@ fn build_or_reuse_under_lock(
         }
     }
     if !has_index {
-        // An explicit `--rebuild-index` is the rebuild the guard's own error points to.
         refuse_rebuild_if_disabled(
-            no_rebuild_requested() && !rebuild_index,
+            rebuild_guard_applies(no_rebuild_requested(), rebuild_index),
             "index missing",
             index_path,
         )?;
@@ -594,7 +598,11 @@ fn load_or_build_index(
     let manifest_exists = index_path.join("manifest.json").exists();
     let blob_exists = index_path.join("functions.lz4").exists();
     if !db_path.exists() && manifest_exists && !blob_exists {
-        refuse_rebuild_if_disabled(no_rebuild && !rebuild_index, "partial index", index_path)?;
+        refuse_rebuild_if_disabled(
+            rebuild_guard_applies(no_rebuild, rebuild_index),
+            "partial index",
+            index_path,
+        )?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
         return build_and_save_index_locked(project_path, index_path, max_files);
     }
