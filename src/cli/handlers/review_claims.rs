@@ -788,14 +788,22 @@ fn is_test_attr(text: &str) -> bool {
     starts_test_attr(text.trim())
 }
 
-/// Sentence and clause breaks for counts. Commas stay inside a clause: they are
-/// thousands separators in "1,000 files".
+/// Sentence and clause breaks for counts.
 const COUNT_CLAUSE_BREAKS: &str = r"(?i);|\.\s+|\s+(?:but|while|unlike|whereas)\s+";
 
 static COUNT_CLAUSE_BREAKS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(COUNT_CLAUSE_BREAKS));
-static COMMIT_SCOPE_RE: LazyLock<Regex> =
+/// A comma breaks a clause only when a space follows it: in "1,000 files" the comma
+/// is a thousands separator. Only clauses without an "in commit" phrase are split.
+static COUNT_ITEM_BREAK_RE: LazyLock<Regex> = LazyLock::new(|| static_regex(r",\s+"));
+/// "in commit <sha>" or "per commit": the clause is exempt, as on master. The sha
+/// may be any 7-40 hex-letter word here.
+static IN_COMMIT_SCOPE_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\bin\s+commit\s+`?[0-9a-f]{7,40}\b|\bper[\s-]commit\b"));
+/// A commit named by sha (group 1): "Commit <sha> was ...". The sha must hold a
+/// digit (see `names_commit`): "commit defaced" names no commit.
+static COMMIT_SCOPE_RE: LazyLock<Regex> =
+    LazyLock::new(|| static_regex(r"(?i)\bcommit\s+`?([0-9a-f]{7,40})\b"));
 static INSERTIONS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b"));
 static DELETIONS_RE: LazyLock<Regex> =
@@ -822,9 +830,21 @@ static COLON_CLOSE_RE: LazyLock<Regex> =
 static ISSUE_CLOSE_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")));
 
+/// True when `clause` names a commit by a sha that holds a digit: "commit <sha>".
+/// Hex-letter words such as "defaced" are prose, not shas.
+fn names_commit(clause: &str) -> bool {
+    COMMIT_SCOPE_RE.captures_iter(clause).any(|cap| {
+        cap.get(1)
+            .is_some_and(|sha| sha.as_str().bytes().any(|b| b.is_ascii_digit()))
+    })
+}
+
 /// The clauses of `line` that do not talk about a commit. "+3/-0 in commit abc"
 /// describes that commit, not the PR head, so only its own clause is exempt:
-/// "Changes 9 files changed; see commit abc1234." still checks the first clause.
+/// "Changes 9 files changed; see commit abc1234." still checks the first clause,
+/// and "Reverts commit abc1234, +99/-99 overall." still checks the second.
+/// A clause holding "in commit <sha>" or "per commit" is exempt whole, so a comma
+/// inside it ("In commit abc1234, +9/-9.") keeps its counts with that commit.
 fn head_clauses(line: &str) -> Vec<&str> {
     let mut clauses = Vec::new();
     let mut start = 0;
@@ -833,9 +853,19 @@ fn head_clauses(line: &str) -> Vec<&str> {
         start = m.end();
     }
     clauses.push(&line[start..]);
-    // The sha may be written as code: "in commit `abc1234`".
-    clauses.retain(|c| !COMMIT_SCOPE_RE.is_match(c));
-    clauses
+    let mut items = Vec::new();
+    for clause in clauses {
+        if IN_COMMIT_SCOPE_RE.is_match(clause) {
+            continue;
+        }
+        // The sha may be written as code: "commit `abc1234`".
+        items.extend(
+            COUNT_ITEM_BREAK_RE
+                .split(clause)
+                .filter(|item| !names_commit(item)),
+        );
+    }
+    items
 }
 
 fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
@@ -1803,6 +1833,68 @@ rename to src/new_name.rs
     fn commit_clause_is_still_exempt() {
         assert!(claim_vs_diff("9 files changed in commit abc1234.", DIFF).is_empty());
         assert!(claim_vs_diff("2 files changed. Per commit abc1234: +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn named_commit_without_in_is_still_exempt() {
+        // "Commit <sha>" with no "in" before it names one commit, not the PR head.
+        assert!(claim_vs_diff("Commit abc1234 was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("Commit `abc1234` was +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("commit abc1234 changed 9 files changed.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn hex_words_after_commit_are_not_shas() {
+        // "defaced" and "effaced" are made of a-f letters only, so they are prose.
+        let found = claim_vs_diff("This commit defaced 99 files changed.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "99 files changed");
+        let found = claim_vs_diff("commit effaced +99/-99.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+99/-99");
+    }
+
+    #[test]
+    fn named_commit_exempts_only_its_own_clause() {
+        let found = claim_vs_diff("Commit abc1234 was +9/-9. Net +1/-0 overall.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+1/-0");
+        // the comma ends the clause that names the commit: the PR-wide pair is checked
+        let found = claim_vs_diff("Reverts commit abc1234, +99/-99 overall.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+99/-99");
+    }
+
+    #[test]
+    fn comma_after_in_commit_phrase_stays_exempt() {
+        // A count after a comma that follows "in commit <sha>" or "per commit" describes that commit.
+        assert!(claim_vs_diff("In commit abc1234, +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff("Per commit, +9/-9.", DIFF).is_empty());
+        assert!(claim_vs_diff(
+            "In commit abc1234: 3 files changed, 10 insertions(+), 2 deletions(-).",
+            DIFF
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn count_before_comma_and_in_commit_phrase_stays_exempt() {
+        // The whole clause holding "in commit <sha>" is exempt, as on master: a comma inside it does not split it.
+        assert!(claim_vs_diff("+7/-7, in commit abc1234 +9/-9.", DIFF).is_empty());
+    }
+
+    #[test]
+    fn comma_after_other_commit_phrase_still_checks_the_pr() {
+        // "Reverts commit <sha>" is not the in-commit form: the counts after the comma describe the PR.
+        let found = claim_vs_diff("Reverts commit abc1234, +99/-99 overall.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+99/-99");
+        let found = claim_vs_diff("commit effaced +99/-99.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "+99/-99");
+        let found = claim_vs_diff("This commit defaced 99 files changed.", DIFF);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].claimed, "99 files changed");
     }
 
     #[test]
