@@ -549,6 +549,11 @@ fn no_rebuild_requested() -> bool {
     std::env::var("PMAT_QUERY_NO_REBUILD").is_ok_and(|v| v == "1")
 }
 
+/// The no-rebuild guard applies unless `--rebuild-index` asks for the rebuild explicitly (#2074).
+fn rebuild_guard_applies(no_rebuild: bool, rebuild_index: bool) -> bool {
+    no_rebuild && !rebuild_index
+}
+
 fn build_or_reuse_under_lock(
     project_path: &PathBuf,
     index_path: &PathBuf,
@@ -565,7 +570,11 @@ fn build_or_reuse_under_lock(
         }
     }
     if !has_index {
-        refuse_rebuild_if_disabled(no_rebuild_requested(), "index missing", index_path)?;
+        refuse_rebuild_if_disabled(
+            rebuild_guard_applies(no_rebuild_requested(), rebuild_index),
+            "index missing",
+            index_path,
+        )?;
     }
     if !quiet {
         eprintln!("Building index for {:?}...", project_path);
@@ -589,7 +598,11 @@ fn load_or_build_index(
     let manifest_exists = index_path.join("manifest.json").exists();
     let blob_exists = index_path.join("functions.lz4").exists();
     if !db_path.exists() && manifest_exists && !blob_exists {
-        refuse_rebuild_if_disabled(no_rebuild, "partial index", index_path)?;
+        refuse_rebuild_if_disabled(
+            rebuild_guard_applies(no_rebuild, rebuild_index),
+            "partial index",
+            index_path,
+        )?;
         eprintln!("Detected partial index (manifest without data), rebuilding...");
         return build_and_save_index_locked(project_path, index_path, max_files);
     }
@@ -1339,5 +1352,66 @@ mod no_rebuild_call_site_tests {
     #[test]
     fn merged_load_honours_the_env_guard() {
         run_arm("merged");
+    }
+
+    const EXPLICIT_ENV: &str = "PMAT_TEST_EXPLICIT_REBUILD_SHAPE";
+
+    /// Child half: the guard is armed and `--rebuild-index` is passed, over a
+    /// missing or a partial index. The shape comes from the parent.
+    #[test]
+    fn explicit_rebuild_child() {
+        let Ok(shape) = std::env::var(EXPLICIT_ENV) else {
+            return;
+        };
+        let tmp = tempfile::TempDir::new().expect("project dir");
+        let project = tmp.path().to_path_buf();
+        let pmat_dir = project.join(".pmat");
+        std::fs::create_dir_all(project.join("src")).expect("create src");
+        std::fs::create_dir_all(&pmat_dir).expect("create .pmat");
+        std::fs::write(project.join("src/a.rs"), "fn alpha() { let a = 1; }\n")
+            .expect("write the source");
+        if shape == "partial" {
+            let idx = pmat_dir.join("context.idx");
+            std::fs::create_dir_all(&idx).expect("create the partial index");
+            std::fs::write(idx.join("manifest.json"), "{}").expect("write the manifest");
+        }
+
+        let index = load_query_index(&project, true, &[], true, 0)
+            .expect("an explicit --rebuild-index must not be refused by PMAT_QUERY_NO_REBUILD");
+
+        assert_eq!(
+            index.manifest().file_count,
+            1,
+            "the explicit rebuild must index src/a.rs"
+        );
+        println!("\n{RAN}");
+    }
+
+    fn run_explicit(shape: &str) {
+        let home = tempfile::TempDir::new().expect("home dir");
+        let (_, module) = module_path!()
+            .split_once("::")
+            .expect("crate-qualified path");
+        let out = Command::new(std::env::current_exe().expect("test binary path"))
+            .arg(format!("{module}::explicit_rebuild_child"))
+            .args(["--exact", "--nocapture", "--test-threads=1"])
+            .env(EXPLICIT_ENV, shape)
+            .env("PMAT_QUERY_NO_REBUILD", "1")
+            .env("HOME", home.path())
+            .env("XDG_CACHE_HOME", home.path().join("cache"))
+            .output()
+            .expect("spawn the child test");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{shape}: {stdout}\n{stderr}");
+        assert!(stdout.contains(RAN), "{shape} arm never ran: {stdout}");
+    }
+
+    /// #2074: `--rebuild-index` is the explicit request the guard's own error
+    /// message points to, so the guard must not refuse it.
+    #[test]
+    fn explicit_rebuild_is_not_refused_by_the_guard() {
+        run_explicit("missing");
+        run_explicit("partial");
     }
 }
