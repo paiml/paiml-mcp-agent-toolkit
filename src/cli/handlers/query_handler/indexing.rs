@@ -272,11 +272,20 @@ pub(super) fn cached_sources_changed(
     let roots = sibling_roots(siblings, cache_mtime);
     let mut seen = std::collections::HashSet::new();
     cached.all_functions().iter().any(|func| {
-        // Local files were checked above.
-        if local.contains_key(&func.file_path) || !seen.insert(func.file_path.as_str()) {
+        let path = func.file_path.as_str();
+        if !seen.insert(path) {
             return false;
         }
-        sibling_source_changed(&roots, &func.file_path)
+        // A path whose first component names a discovered sibling is that
+        // sibling's source, even when a local manifest key has the same text
+        // (#2293). Other local keys were checked above.
+        let names_sibling = path
+            .split_once('/')
+            .is_some_and(|(name, _)| roots.contains_key(name));
+        if !names_sibling && local.contains_key(path) {
+            return false;
+        }
+        sibling_source_changed(&roots, path)
     })
 }
 
