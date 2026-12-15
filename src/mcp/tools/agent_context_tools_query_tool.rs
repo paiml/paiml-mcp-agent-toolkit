@@ -82,6 +82,7 @@ fn deduplicated_files(results: &[crate::services::agent_context::QueryResult]) -
 
 fn build_query_response(
     results: &[crate::services::agent_context::QueryResult],
+    matched: usize,
     format: QueryOutputFormat,
     query_time_ms: u64,
     manifest: &crate::services::agent_context::IndexManifest,
@@ -91,7 +92,7 @@ fn build_query_response(
         "file_count": manifest.file_count,
         "avg_tdg_score": manifest.avg_tdg_score
     });
-    match format {
+    let mut response = match format {
         QueryOutputFormat::FilesOnly => {
             let files = deduplicated_files(results);
             let total = files.len();
@@ -120,7 +121,15 @@ fn build_query_response(
                 "index_stats": stats
             })
         }
-    }
+    };
+    // `matched` counts rows before `limit`; `returned` counts the function rows
+    // this response carries. `total` stays an alias of `returned` (FilesOnly: the
+    // distinct file count) for one release.
+    let returned = results.len();
+    response["matched"] = json!(matched);
+    response["returned"] = json!(returned);
+    response["truncated"] = json!(matched > returned);
+    response
 }
 
 impl QueryCodeTool {
@@ -134,7 +143,7 @@ impl QueryCodeTool {
     pub fn schema() -> Value {
         json!({
             "name": "pmat_query_code",
-            "description": "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs.",
+            "description": "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs. Response counts: 'matched' is the number of matches before 'limit' is applied, 'returned' is the number of function results in this response, 'truncated' is true when matched > returned. 'total' is an alias of 'returned' kept for one release; with format 'files_only' 'total' is the distinct file count.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -274,14 +283,49 @@ impl McpTool for QueryCodeTool {
             ..Default::default()
         };
 
-        let results = index.query(query, options)?;
+        let (results, matched) = index.query_counted(query, options)?;
 
         let query_time_ms = start.elapsed().as_millis() as u64;
         Ok(build_query_response(
             &results,
+            matched,
             format,
             query_time_ms,
             index.manifest(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod response_count_tests {
+    use super::*;
+
+    fn manifest() -> crate::services::agent_context::IndexManifest {
+        crate::services::agent_context::IndexManifest {
+            version: "test".to_string(),
+            built_at: "2025-01-01T00:00:00Z".to_string(),
+            project_root: "/test".to_string(),
+            function_count: 0,
+            file_count: 0,
+            languages: Vec::new(),
+            avg_tdg_score: 0.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: std::collections::HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+            built_at_commit: None,
+        }
+    }
+
+    #[test]
+    fn response_reports_matched_returned_and_truncated() {
+        let m = manifest();
+        let cut = build_query_response(&[], 30, QueryOutputFormat::Compact, 0, &m);
+        assert_eq!(cut["matched"], 30);
+        assert_eq!(cut["returned"], 0);
+        assert_eq!(cut["truncated"], true);
+        assert_eq!(cut["total"], 0);
+        let whole = build_query_response(&[], 0, QueryOutputFormat::Detailed, 0, &m);
+        assert_eq!(whole["truncated"], false);
     }
 }

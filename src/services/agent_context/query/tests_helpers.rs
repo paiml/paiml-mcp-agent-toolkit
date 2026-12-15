@@ -38,7 +38,7 @@ fn create_test_entry(name: &str, complexity: u32, tdg_score: f32) -> FunctionEnt
 }
 
 fn build_test_index() -> AgentContextIndex {
-    let functions = vec![
+    index_from_functions(vec![
         FunctionEntry {
             file_path: "src/handler.rs".to_string(),
             function_name: "handle_error".to_string(),
@@ -190,8 +190,11 @@ fn build_test_index() -> AgentContextIndex {
             pattern_diversity: 0.0,
             fault_annotations: Vec::new(), linked_definition: None,
         },
-    ];
+    ])
+}
 
+/// Assemble an index from `functions`: name/file indices, corpus, call graph and metrics.
+fn index_from_functions(functions: Vec<FunctionEntry>) -> AgentContextIndex {
     let indices = crate::services::agent_context::function_index::build_indices(&functions);
     let corpus_lower: Vec<String> = indices.corpus.iter().map(|c| c.to_lowercase()).collect();
     let name_frequency = crate::services::agent_context::function_index::compute_name_frequency(

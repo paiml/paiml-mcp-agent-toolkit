@@ -1,6 +1,36 @@
 // Query engine tests: scoped queries, filters, ranking, get_function, find_similar.
 // Lines 369–696 + 748–784 of the original tests.rs.
 
+// #2234: `matched` counts every row that passes the filters, before `limit`.
+#[test]
+fn query_counted_reports_matches_before_the_limit() {
+    let functions: Vec<FunctionEntry> = (0..30)
+        .map(|i| create_test_entry(&format!("match_fn_{i:02}"), 1, 90.0))
+        .collect();
+    let index = index_from_functions(functions);
+
+    let literal = QueryOptions {
+        limit: 10,
+        search_mode: super::types::SearchMode::Literal,
+        ..Default::default()
+    };
+    let (results, matched) = index.query_counted("fn match_fn_", literal).unwrap();
+    assert_eq!(matched, 30);
+    assert_eq!(results.len(), 10);
+
+    let (results, matched) = index
+        .query_counted(
+            "",
+            QueryOptions {
+                limit: 10,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(matched, 30);
+    assert_eq!(results.len(), 10);
+}
+
 #[test]
 fn test_query_empty_query_browses_all() {
     let index = build_test_index();
