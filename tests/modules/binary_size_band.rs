@@ -53,13 +53,17 @@
 
 use std::path::PathBuf;
 
-/// Measured on the 3.32.0 release build, the version that moved `mcp-http` into
-/// the default feature set.
+/// Measured by the `binary size band` CI job on master (run 49874797276): 67.04 MiB.
+/// Raised from 55000000 (3.32.0) because `[profile.release]` moved to
+/// `panic = "unwind"` in c1a62e7 (#2349). Local release builds confirm the
+/// profile change accounts for the growth: `panic = "abort"` at 40200ec gives
+/// 60515744 bytes, `panic = "unwind"` at c1a62e7 gives 70062400 bytes, and
+/// c1a62e7 with only `panic = "abort"` overridden gives 60515744 bytes again.
 ///
 /// Not a target and not a wish: re-derive it with the command in
 /// `the_shipped_binary_size_stays_in_band`'s failure message rather than
 /// adjusting it to whatever today happens to be.
-const EXPECTED_BYTES: u64 = 55000000;
+const EXPECTED_BYTES: u64 = 70293120;
 
 /// Drift worth printing but not worth failing. ±5% of `EXPECTED_BYTES` is about
 /// ±2.75 MB — comfortably more than a dependency bump, comfortably less than a
