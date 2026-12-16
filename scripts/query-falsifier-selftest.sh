@@ -5,6 +5,7 @@
 # stub runs, not here.
 # shellcheck disable=SC2016
 set -uo pipefail
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HARNESS="$ROOT/scripts/query-falsifier.sh"
@@ -47,17 +48,20 @@ done
 if [ -z "$proj" ]; then echo "pmat 0.0.0-fake"; exit 0; fi
 common="$(git -C "$proj" rev-parse --path-format=absolute --git-common-dir)"
 '
-# All-good body. DB_MODE: small (default), none, big. LOAD_OFF drops the load line.
-GOOD='case "${DB_MODE:-small}" in
+# DB writing, then the load line, the dirty-edit lines and the exit status.
+# DB_MODE: small (default), none, big. LOAD_OFF drops the load line.
+GOOD_DB='case "${DB_MODE:-small}" in
   none) mkdir -p "$common/.pmat" ;; # bashrs disable-line=SEC010
   big) mkdir -p "$common/.pmat"; truncate -s 101M "$common/.pmat/context.db" ;; # bashrs disable-line=SEC010
   *) mkdir -p "$common/.pmat"; printf "%01024d" 0 > "$common/.pmat/context.db" ;; # bashrs disable-line=SEC010
-esac
-if [ -z "${LOAD_OFF:-}" ]; then echo "  load_index: ${LOAD_MS:-12} ms" >&2; fi
+esac'
+GOOD_TAIL='if [ -z "${LOAD_OFF:-}" ]; then echo "  load_index: ${LOAD_MS:-12} ms" >&2; fi
 git -C "$proj" diff --name-only | while IFS= read -r f; do
   if grep -qF -- "$q" "$proj/$f"; then echo "$f: $q"; fi
 done
 exit 0'
+GOOD="$GOOD_DB
+$GOOD_TAIL"
 
 FAILS=0
 mkstub() { # $1 name, $2 prefix, $3 body
@@ -105,10 +109,34 @@ mkstub nodb 'DB_MODE=none; ' "$GOOD"
 mkstub bigdb 'DB_MODE=big; ' "$GOOD"
 mkstub alphamiss '' 'if [ "$q" = falsifier_marker_alpha ]; then exit 0; fi
 '"$GOOD"
+# Only the beta edit is missing: the beta assertion alone must FAIL.
+mkstub betamiss '' 'if [ "$q" = falsifier_marker_beta ]; then exit 0; fi
+'"$GOOD"
+# Marker printed with the wrong path, for both edits.
+mkstub wrongpath '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "nowhere.txt: $q"; exit 0; fi
+'"$GOOD"
+# Right output for both edits, but exit status 1.
+mkstub rcnonzero '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "a.rs: $q"; echo "b.rs: $q"; exit 1; fi
+'"$GOOD"
+# Reviewer stub: a no-match echo of the query plus the tracked file list.
+mkstub samereturn '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "No matches for $q"; git -C "$proj" ls-files -- "*.rs"; exit 0; fi
+'"$GOOD"
+# Only the first 5 timed runs print a load line: fewer than 20 samples.
+mkstub fewsamples '' 'n=$(( $(cat "'"$T"'/fs.cnt" 2>/dev/null || echo 0) + 1 )); echo "$n" > "'"$T"'/fs.cnt"; if [ "$n" -gt 6 ]; then LOAD_OFF=1; fi
+'"$GOOD"
+# Writes no context.db at all.
+mkstub nowrite '' "$GOOD_TAIL"
+# Replaces the planted lock with its own content on every call.
+mkstub replacelock '' 'printf "replaced\n" > "$common/.pmat/index.lock"
+'"$GOOD"
 mkstub pmatdir '' 'mkdir -p "$proj/.pmat"
 '"$GOOD"
 mkstub danglepmat '' 'ln -sfn /nonexistent "$proj/.pmat"
 '"$GOOD"
+# --version hangs; the harness must not wait for it forever.
+mkdir -p "$T/stubs/verhang"
+printf '#!/usr/bin/env bash\nif [ "${1:-}" = --version ]; then sleep 30; fi\nexec bash "%s" "$@"\n' "$T/stubs/good/pmat" > "$T/stubs/verhang/pmat"
+chmod +x "$T/stubs/verhang/pmat"
 
 run_arm good 30 good
 run_arm exit1 30 bad lock_hang query_p95 load_index_p95
@@ -119,6 +147,12 @@ run_arm noload 30 bad load_index_p95
 run_arm nodb 30 bad index_db_size
 run_arm bigdb 30 bad index_db_size
 run_arm alphamiss 30 bad dirty_edit_alpha
+run_arm betamiss 30 bad dirty_edit_beta
+run_arm wrongpath 30 bad dirty_edit_alpha dirty_edit_beta
+run_arm rcnonzero 30 bad dirty_edit_alpha dirty_edit_beta
+run_arm samereturn 30 bad dirty_edit_alpha dirty_edit_beta
+run_arm fewsamples 30 bad load_index_p95
+run_arm verhang 3 bad preflight
 run_arm pmatdir 30 bad no_worktree_pmat
 run_arm danglepmat 30 bad no_worktree_pmat
 
@@ -136,6 +170,48 @@ if [ -n "$pfx" ]; then
   fi
 else
   echo "FAIL prelock: clone failed" >&2; FAILS=$((FAILS + 1))
+fi
+
+# A context.db left by an earlier run must not count: this run wrote none.
+odb="$(clone_for olddb)" || odb=""
+if [ -n "$odb" ]; then
+  mkdir -p "$odb/.git/.pmat"
+  printf 'old\n' > "$odb/.git/.pmat/context.db"
+  touch -d 2020-01-01 "$odb/.git/.pmat/context.db"
+  out="$(PMAT_BIN="$T/stubs/nowrite/pmat" FALSIFIER_REPO="$odb" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL index_db_size'; then
+    echo "ok   olddb: stale context.db from an earlier run FAILS index_db_size"
+  else
+    echo "FAIL olddb: stale context.db counted as this run's index" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
+  fi
+else
+  echo "FAIL olddb: clone failed" >&2; FAILS=$((FAILS + 1))
+fi
+
+# The harness removes the lock only while it still holds its own value.
+rlk="$(clone_for replacelock_lock)" || rlk=""
+if [ -n "$rlk" ]; then
+  PMAT_BIN="$T/stubs/replacelock/pmat" FALSIFIER_REPO="$rlk" TMPDIR="$T" bash "$HARNESS" >/dev/null 2>&1 || true
+  if [ "$(cat -- "$rlk/.git/.pmat/index.lock" 2>/dev/null)" = replaced ]; then
+    echo "ok   lock_owner: replacement lock survives cleanup"
+  else
+    echo "FAIL lock_owner: harness removed a lock it no longer owned" >&2; FAILS=$((FAILS + 1))
+  fi
+else
+  echo "FAIL lock_owner: clone failed" >&2; FAILS=$((FAILS + 1))
+fi
+
+# The harness removes its own planted lock on a normal run.
+gl="$(clone_for good_lock)" || gl=""
+if [ -n "$gl" ]; then
+  PMAT_BIN="$T/stubs/good/pmat" FALSIFIER_REPO="$gl" TMPDIR="$T" bash "$HARNESS" >/dev/null 2>&1 || true
+  if [ ! -e "$gl/.git/.pmat/index.lock" ]; then
+    echo "ok   good_lock: own planted lock removed on a normal run"
+  else
+    echo "FAIL good_lock: planted lock left behind after a normal run" >&2; FAILS=$((FAILS + 1))
+  fi
+else
+  echo "FAIL good_lock: clone failed" >&2; FAILS=$((FAILS + 1))
 fi
 
 # A missing binary is a FAIL, not a pass.

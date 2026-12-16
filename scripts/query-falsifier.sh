@@ -17,17 +17,20 @@ WT=""
 LOCK=""
 MADE_LOCK=0
 MADE_PMAT_DIR=""
+DEAD_PID=""
+MARK=""
 
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; FAILS=$((FAILS + 1)); }
 die() { fail "$1" "$2"; exit 1; }
 
-# Removes only what this run created: the planted lock, the .pmat dir it made,
-# the worktree it added, and its own mktemp directory.
+# Removes only what this run created: the planted lock (only while it still
+# holds the value this run wrote), the .pmat dir it made, the worktree it
+# added, and its own mktemp directory.
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM HUP
-  if [ "$MADE_LOCK" = 1 ]; then rm -f -- "$LOCK"; fi
+  if [ "$MADE_LOCK" = 1 ] && [ "$(cat -- "$LOCK" 2>/dev/null)" = "$DEAD_PID" ]; then rm -f -- "$LOCK"; fi
   if [ -n "$MADE_PMAT_DIR" ]; then rmdir -- "$MADE_PMAT_DIR" 2>/dev/null; fi
   if [ -n "$WT" ] && [ -d "$WT" ]; then
     git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1
@@ -52,13 +55,22 @@ query() { # $1 query text, $2 output file
   timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT_ABS" query -p "$WT" -- "$1" > "$2" 2>&1
 }
 
+# True when one output line carries both the file path and the marker.
+hit_line() { # $1 output file, $2 marker, $3 path
+  grep -F -- "$3" "$1" | grep -F -- "$2" >/dev/null
+}
+
 PMAT_ABS="$(command -v -- "$PMAT_BIN" 2>/dev/null || true)"
 if [ -z "$PMAT_ABS" ] || [ ! -x "$PMAT_ABS" ]; then
   die preflight "PMAT_BIN '$PMAT_BIN' is not an executable (not measured)"
 fi
-echo "INFO $("$PMAT_ABS" --version 2>&1 | head -n 1)"
+VER="$(timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT_ABS" --version 2>&1)"; vrc=$?
+[ "$vrc" -eq 0 ] || die preflight "'$PMAT_BIN --version' rc=$vrc (not measured)"
+echo "INFO $(printf '%s\n' "$VER" | head -n 1)"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/query-falsifier.XXXXXX")" || die setup "mktemp failed"
+MARK="$TMP/started"
+: > "$MARK"
 WT="$TMP/wt"
 git -C "$REPO" worktree add --detach --quiet "$WT" HEAD >/dev/null 2>&1 \
   || die setup "git worktree add failed for the repo under test (not measured)"
@@ -121,27 +133,28 @@ else
   fi
 fi
 
-# 3. Both dirty edits are found by the index.
+# 3. Both dirty edits are found by the index: one result line carries the
+# file path and the marker, and the exit status is 0.
 query falsifier_marker_alpha "$TMP/alpha.out"; rc=$?
-if [ "$rc" -eq 0 ] && grep -qF "falsifier_marker_alpha" "$TMP/alpha.out" && grep -qF -- "${RS[0]}" "$TMP/alpha.out"; then
+if [ "$rc" -eq 0 ] && hit_line "$TMP/alpha.out" falsifier_marker_alpha "${RS[0]}"; then
   pass dirty_edit_alpha
 else
-  fail dirty_edit_alpha "marker alpha in ${RS[0]} not found (rc=$rc)"
+  fail dirty_edit_alpha "marker alpha in ${RS[0]} not found on one line (rc=$rc)"
 fi
 query falsifier_marker_beta "$TMP/beta.out"; rc=$?
-if [ "$rc" -eq 0 ] && grep -qF "falsifier_marker_beta" "$TMP/beta.out" && grep -qF -- "${RS[1]}" "$TMP/beta.out"; then
+if [ "$rc" -eq 0 ] && hit_line "$TMP/beta.out" falsifier_marker_beta "${RS[1]}"; then
   pass dirty_edit_beta
 else
-  fail dirty_edit_beta "marker beta in ${RS[1]} not found (rc=$rc)"
+  fail dirty_edit_beta "marker beta in ${RS[1]} not found on one line (rc=$rc)"
 fi
 
-# 4. Index DB size: context.db as written by this run, in the worktree's .pmat
-# (where pmat writes it) or else in the common .pmat dir.
+# 4. Index DB size: context.db written by this run (newer than the start mark)
+# in the worktree's .pmat (where pmat writes it) or else in the common .pmat dir.
 DB=""
-if [ -f "$WT/.pmat/context.db" ]; then DB="$WT/.pmat/context.db"
-elif [ -f "$PMAT_DIR/context.db" ]; then DB="$PMAT_DIR/context.db"; fi
+if [ -f "$WT/.pmat/context.db" ] && [ "$WT/.pmat/context.db" -nt "$MARK" ]; then DB="$WT/.pmat/context.db"
+elif [ -f "$PMAT_DIR/context.db" ] && [ "$PMAT_DIR/context.db" -nt "$MARK" ]; then DB="$PMAT_DIR/context.db"; fi
 if [ -z "$DB" ]; then
-  fail index_db_size "no context.db written under $WT/.pmat or $PMAT_DIR (not measured)"
+  fail index_db_size "no context.db written by this run under $WT/.pmat or $PMAT_DIR (not measured)"
 else
   db_bytes="$(stat -c %s "$DB")"
   if [ "$db_bytes" -lt "$MAX_DB_BYTES" ]; then pass "index_db_size (${db_bytes}B)"; else fail index_db_size "${db_bytes}B >= 100MB"; fi
