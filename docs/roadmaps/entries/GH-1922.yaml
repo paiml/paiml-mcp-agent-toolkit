@@ -2,11 +2,11 @@
   github_issue: 1922
   item_type: task
   title: 'release: pmat 3.47.0'
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-11-24T00:00:00Z
-  updated: 2026-12-11T20:08:00.153647503+00:00
+  updated: 2026-12-16T20:40:33.674411192+00:00
   spec: null
   acceptance_criteria:
   - tracked by its GitHub issue until its PR merges

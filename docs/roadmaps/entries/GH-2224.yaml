@@ -2,11 +2,11 @@
   github_issue: 2224
   item_type: task
   title: 'query: `--format json` splits one answer across stdout and stderr, and `--git-history` breaks the document'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-16T20:40:33.674411192+00:00
   spec: null
   acceptance_criteria: []
   phases: []

@@ -1,12 +1,12 @@
 - id: GH-2175
   github_issue: 2175
   item_type: task
-  title: 'docs(review): failed-review signal table and signal set'
+  title: 'docs(review): failed-review survey table and versioned signal set (slice of #2174)'
   status: inprogress
   priority: medium
   assigned_to: null
   created: 2026-12-09T17:04:54+00:00
-  updated: 2026-12-16T08:30:00+00:00
+  updated: 2026-12-16T20:40:33.674411192+00:00
   spec: null
   acceptance_criteria:
   - '[ ] `docs/review-signals/top10.md` holds the reachable count and the top-10 signal table, with the command that rebuilds it.'
@@ -16,3 +16,4 @@
   estimated_effort: null
   labels: []
   notes: null
+  release: v3.48.3 — Review Engine

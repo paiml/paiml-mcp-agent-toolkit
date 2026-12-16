@@ -2,12 +2,11 @@
   github_issue: 2293
   item_type: task
   title: 'query: workspace cache skips the sibling freshness check when a sibling path equals a tracked local path'
-  release: 'v3.48.4 — Query Speed'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-12T03:20:50.039084468+00:00
-  updated: 2026-12-15T00:00:00Z
+  updated: 2026-12-16T20:40:33.674411192+00:00
   spec: null
   acceptance_criteria:
   - a sibling source edited after its index was built is flagged even when a local manifest key has the same path
@@ -18,3 +17,4 @@
   labels:
   - kind:fix
   notes: null
+  release: v3.48.4 — Query Speed
