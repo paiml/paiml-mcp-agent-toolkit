@@ -174,6 +174,11 @@ pub enum Commands {
         #[arg(long)]
         path: Option<String>,
 
+        /// Keep only results from this file path (repeatable; a leading `./` is ignored).
+        /// Applied before `--limit`. Not valid with --raw, --regex, --literal or the special modes.
+        #[arg(long = "files", value_name = "PATH")]
+        files: Vec<String>,
+
         /// Project path to search
         #[arg(short = 'p', long, default_value = ".")]
         project_path: PathBuf,

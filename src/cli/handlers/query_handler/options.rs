@@ -426,6 +426,19 @@ pub(super) fn apply_result_filters(
     }
 }
 
+/// `--files` (#2226): keep only rows whose indexed path equals one of `files`.
+/// A leading `./` is dropped from each argument. An empty list keeps every row.
+pub(super) fn apply_files_filter(results: &mut Vec<QueryResult>, files: &[String]) {
+    if files.is_empty() {
+        return;
+    }
+    let wanted: Vec<&str> = files
+        .iter()
+        .map(|f| f.strip_prefix("./").unwrap_or(f.as_str()))
+        .collect();
+    results.retain(|r| wanted.contains(&r.file_path.as_str()));
+}
+
 /// Apply filters for coverage-gaps mode (language, path, exclude-tests)
 pub(super) fn apply_result_filters_coverage(
     results: &mut Vec<QueryResult>,

@@ -30,6 +30,7 @@ pub async fn handle_query(
     max_complexity: Option<u32>,
     language: Option<String>,
     path_pattern: Option<String>,
+    files: Vec<String>,
     project_path: PathBuf,
     format: QueryOutputFormat,
     include_source: bool,
@@ -81,14 +82,19 @@ pub async fn handle_query(
 
     // #2107: reject an unknown --language before any mode dispatches (coverage-gaps
     // and extract-candidates never reach the search wiring).
-    if let Some(lang) = &language {
-        crate::services::agent_context::query::raw_search::validate_language_filter(lang)
-            .map_err(anyhow::Error::msg)?;
-    }
+    validate_language_arg(&language)?;
 
     // GH-2229: `--quiet` (global) and the json format both silence status lines.
-    let quiet = quiet_flag || matches!(format, QueryOutputFormat::Json);
+    let quiet = quiet_output(quiet_flag, &format);
     let mut profile = QueryProfile::new();
+
+    // #2226: refused before `resolve_search_mode` rewrites `literal` (see helper).
+    check_files_flag(
+        &files,
+        search_mode.as_deref(),
+        raw || docs_only || coverage_gaps || extract_candidates || suggest_rename
+            || ptx_flow || ptx_diagnostics || regex || literal,
+    )?;
 
     // -- Issue #562: --search-mode {semantic,lexical,hybrid} --
     // `lexical` and `hybrid` desugar onto the existing engine paths so the
@@ -147,22 +153,9 @@ pub async fn handle_query(
     }
 
     // -- Execute semantic query + enrich + output --
-    let effective_include_source = include_source || code || is_regex_or_literal;
-    let merge_language = if is_regex_or_literal {
-        language.clone()
-    } else {
-        None
-    };
-    let merge_exclude_file = if is_regex_or_literal {
-        exclude_file.clone()
-    } else {
-        Vec::new()
-    };
-    let merge_exclude = if is_regex_or_literal {
-        exclude.clone()
-    } else {
-        Vec::new()
-    };
+    let effective_include_source = source_wanted(include_source, code, is_regex_or_literal);
+    let (merge_language, merge_exclude_file, merge_exclude) =
+        merge_scope(is_regex_or_literal, &language, &exclude_file, &exclude);
 
     let mut results = ranked_results(
         &index,
@@ -176,6 +169,7 @@ pub async fn handle_query(
             max_complexity,
             language,
             path_pattern,
+            files,
             include_source: effective_include_source,
             rank_by: &rank_by,
             min_pagerank,
@@ -275,6 +269,66 @@ pub async fn handle_query(
     fail_on_empty_verdict(fail_on_empty, has_hits, &query)
 }
 
+/// #2226: refuse `--files` with a mode it does not apply to. `mode_flag_set` is
+/// whether any mode flag the user typed conflicts with it. Checked against the
+/// user's own flags and `--search-mode`, before `resolve_search_mode` rewrites
+/// `literal` for `lexical`/`hybrid` (which would name `--literal`).
+fn check_files_flag(
+    files: &[String],
+    search_mode: Option<&str>,
+    mode_flag_set: bool,
+) -> anyhow::Result<()> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    if let Some(mode) = search_mode.filter(|m| *m != "semantic") {
+        anyhow::bail!(
+            "--files is not supported with --search-mode {mode} yet; use --search-mode semantic or drop --files"
+        );
+    }
+    if mode_flag_set {
+        anyhow::bail!(
+            "--files applies to semantic query results only; drop --files or the mode flag it conflicts with"
+        );
+    }
+    Ok(())
+}
+
+/// #2107: reject an unknown `--language` before any mode dispatches (coverage-gaps
+/// and extract-candidates never reach the search wiring).
+fn validate_language_arg(language: &Option<String>) -> anyhow::Result<()> {
+    if let Some(lang) = language {
+        crate::services::agent_context::query::raw_search::validate_language_filter(lang)
+            .map_err(anyhow::Error::msg)?;
+    }
+    Ok(())
+}
+
+/// GH-2229: `--quiet` (global) and the json format both silence status lines.
+fn quiet_output(quiet_flag: bool, format: &QueryOutputFormat) -> bool {
+    quiet_flag || matches!(format, QueryOutputFormat::Json)
+}
+
+/// Source code is shown when asked for, or always for regex/literal runs.
+fn source_wanted(include_source: bool, code: bool, is_regex_or_literal: bool) -> bool {
+    include_source || code || is_regex_or_literal
+}
+
+/// Merge scope for raw-search results: language and exclude filters apply only
+/// to regex/literal runs. Returns `(language, exclude_file, exclude)`.
+fn merge_scope(
+    is_regex_or_literal: bool,
+    language: &Option<String>,
+    exclude_file: &[String],
+    exclude: &[String],
+) -> (Option<String>, Vec<String>, Vec<String>) {
+    if is_regex_or_literal {
+        (language.clone(), exclude_file.to_vec(), exclude.to_vec())
+    } else {
+        (None, Vec::new(), Vec::new())
+    }
+}
+
 /// Exit verdict for `--fail-on-empty` (grep-style): an error, so exit 1, when
 /// the query produced no hit in any section, documents included.
 pub(super) fn fail_on_empty_verdict(
@@ -299,6 +353,7 @@ pub(super) struct RankedQuery<'a> {
     pub max_complexity: Option<u32>,
     pub language: Option<String>,
     pub path_pattern: Option<String>,
+    pub files: Vec<String>,
     pub include_source: bool,
     pub rank_by: &'a Option<String>,
     pub min_pagerank: Option<f32>,
@@ -317,7 +372,13 @@ pub(super) fn ranked_results(
     query: &str,
     q: RankedQuery<'_>,
 ) -> anyhow::Result<Vec<crate::services::agent_context::QueryResult>> {
-    let fetch_limit = engine_fetch_limit(q.limit, q.definition_type, q.exclude_tests);
+    // #2226: with `--files` the engine must not truncate to `limit` before the
+    // file filter runs, so fetch every row and let `limit` truncate last.
+    let fetch_limit = if q.files.is_empty() {
+        engine_fetch_limit(q.limit, q.definition_type, q.exclude_tests)
+    } else {
+        usize::MAX
+    };
     let options = build_query_options(
         fetch_limit,
         q.min_grade,
@@ -343,6 +404,7 @@ pub(super) fn ranked_results(
             .map_err(|e| anyhow::anyhow!("{}", e))?
     };
     apply_result_filters(&mut results, q.exclude_tests, q.definition_type);
+    apply_files_filter(&mut results, &q.files);
     results.truncate(effective_limit(q.limit));
     Ok(results)
 }
@@ -548,6 +610,7 @@ mod fail_on_empty_special_mode_tests {
                 None,                  // max_complexity
                 None,                  // language
                 None,                  // path_pattern
+                Vec::new(),            // files
                 project.to_path_buf(), // project_path
                 QueryOutputFormat::Text,
                 false,         // include_source
@@ -739,6 +802,7 @@ mod ranked_query_tests {
                 max_complexity: None,
                 language: None,
                 path_pattern: None,
+                files: Vec::new(),
                 include_source: false,
                 rank_by: &None,
                 min_pagerank: None,

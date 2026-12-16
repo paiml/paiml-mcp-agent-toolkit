@@ -795,6 +795,11 @@ path = "tests/falsification_version_identifies_the_binary.rs"
 name = "query_deadline_falsification"
 path = "tests/query_deadline_falsification.rs"
 
+# #2226: `pmat query --files <path>` restricts results to the named files.
+[[test]]
+name = "query_files_flag"
+path = "tests/query_files_flag.rs"
+
 # Examples for deterministic MCP agents course
 [[example]]
 name = "scaffold_agent_basics"
