@@ -23,13 +23,14 @@ scripts/review-replay.sh [N] [OWNER/REPO]
 - It needs `gh` (authenticated for reads), `jq` and `pmat` on `PATH`.
 - GitHub is read-only here: one GraphQL query. Nothing is written to GitHub.
 
-Each PR runs through `pmat review --format json --claims-file`. The claims text
-is the PR title, body and commit messages. The diff is the merge commit's diff
-between base and head, read from the local clone.
+Each PR runs through `pmat review --format json --claims-file`, with the PR's
+base and head commits (GitHub's `baseRefOid` and `headRefOid`) as `--base` and
+`--head`. `pmat` computes the diff from the merge base to head, read from the
+local clone. The claims text is the PR title, body and commit messages.
 
-The log path is printed on every run. It holds the `gh` and `pmat` stderr and
-the per-PR JSON is kept beside it. The scratch directory is not removed, so the
-evidence stays for audit.
+Every run that reaches a result or a failed read names the log path. The log
+holds the `gh` and `pmat` stderr, and the per-PR JSON is kept beside it. The
+scratch directory is not removed, so the evidence stays for audit.
 
 ## What the status means
 
@@ -85,5 +86,5 @@ it was run.
 - #2368 and #2366: clean.
 
 That is 3 measured, 1 flagged, a 33.3% rate on n=3. It is not an estimate of
-the fleet's false-alarm rate. The 50-PR run that #2195 asks for has not been
+the false-alarm rate across the repository. The 50-PR run that #2195 asks for has not been
 done, and the rate should not be quoted until it has.
