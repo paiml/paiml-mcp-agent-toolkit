@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// One mebibyte: the largest file the index walk reads.
 const ONE_MIB: usize = 1_048_576;
@@ -40,8 +40,11 @@ fn project(root: &Path) -> PathBuf {
     src
 }
 
+#[path = "support/pmat_cmd.rs"]
+mod pmat_cmd;
+
 fn pmat_query(root: &Path, query: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_pmat"))
+    pmat_cmd::pmat()
         .current_dir(root)
         .args(["query", query])
         .env("NO_COLOR", "1")
@@ -150,7 +153,7 @@ fn append_nul(path: &Path) {
 /// what each test asserts. Exit status is not asserted: a read-only `.pmat`
 /// makes the binary exit 1 after printing its answer, on the base revision too.
 fn query_json(root: &Path, name: &str) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_pmat"))
+    let out = pmat_cmd::pmat()
         .current_dir(root)
         .args(["query", name, "--limit", "1", "--format", "json"])
         .env("NO_COLOR", "1")

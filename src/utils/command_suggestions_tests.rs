@@ -21,17 +21,17 @@ mod tests {
         // Test agent analyze mistake
         let result = suggester.suggest_command(&["agent".to_string(), "analyze".to_string()]);
         assert!(result.is_some());
-        assert!(result.unwrap().contains("pmat analyze"));
+        assert!(result.expect("suggestion").contains("pmat analyze"));
 
         // Test analize typo
         let result = suggester.suggest_command(&["analize".to_string()]);
         assert!(result.is_some());
-        assert!(result.unwrap().contains("analyze"));
+        assert!(result.expect("suggestion").contains("analyze"));
 
         // Test missing analyze prefix
         let result = suggester.suggest_command(&["complexity".to_string()]);
         assert!(result.is_some());
-        assert!(result.unwrap().contains("analyze complexity"));
+        assert!(result.expect("suggestion").contains("analyze complexity"));
     }
 
     #[test]
@@ -41,7 +41,7 @@ mod tests {
         // Test SATD typos in analyze context
         let result = suggester.suggest_command(&["analyze".to_string(), "std".to_string()]);
         assert!(result.is_some());
-        assert!(result.unwrap().contains("satd"));
+        assert!(result.expect("suggestion").contains("satd"));
     }
 
     #[test]

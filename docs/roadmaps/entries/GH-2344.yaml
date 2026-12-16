@@ -1,12 +1,12 @@
 - id: GH-2344
   github_issue: 2344
   item_type: task
-  title: 'demo build downloads two vendor scripts no template uses'
-  status: inprogress
+  title: demo build downloads two vendor scripts no template uses
+  status: completed
   priority: low
   assigned_to: null
   created: 2026-12-15T01:53:25Z
-  updated: 2026-12-15T01:53:25Z
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria:
   - build.rs no longer downloads mermaid or d3

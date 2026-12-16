@@ -43,7 +43,7 @@
 pub const LIVE_MCP_TOOLS: &[(&str, &str)] = &[
     (
         "pmat_query_code",
-        "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs.",
+        "USE THIS FIRST for code search before grep/rg/find. Semantic BM25 + AST + TDG quality-annotated search across functions, call graphs, and docs. Response counts: 'matched' is the number of matches before 'limit' is applied, 'returned' is the number of function results in this response, 'truncated' is true when matched > returned. 'total' is an alias of 'returned' kept for one release; with format 'files_only' 'total' is the distinct file count.",
     ),
     (
         "pmat_get_function",

@@ -2,12 +2,11 @@
   github_issue: 2265
   item_type: bug
   title: 'work add: R1 ticket cap reads a built-in 100, not the repo flow-owner.toml ticket_cap (999)'
-  release: 'v3.48.2 — Master Rescue'
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
-  updated: 2026-12-15T00:00:00+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria:
   - work add reads the R1 cap from the repo's arbiter/policy/flow-owner.toml ticket_cap; the built-in 100 only when the file or key is absent
@@ -18,3 +17,4 @@
   labels:
   - kind:fix
   notes: null
+  release: v3.48.2 — Master Rescue

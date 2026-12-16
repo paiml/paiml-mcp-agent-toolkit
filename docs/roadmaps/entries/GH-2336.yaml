@@ -2,11 +2,11 @@
   github_issue: 2336
   item_type: task
   title: 'master red: the chrono advisory reason still names 0.4.45 after the lockfile moved to 0.4.46'
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-14T10:50:00Z
-  updated: 2026-12-14T10:50:00Z
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria:
   - deny.toml and .cargo/audit.toml RUSTSEC-2026-0543 rows name chrono 0.4.46 with identical text and unchanged review-by date

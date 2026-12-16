@@ -1,0 +1,17 @@
+- id: GH-2380
+  github_issue: 2380
+  item_type: task
+  title: 'master red: stale query tool description and unrun-tests ledger, source ratchet counts over baseline'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.48.2 — Master Rescue

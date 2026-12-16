@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: 2026-12-07T09:43:37Z
-  updated: 2026-12-07T09:43:37Z
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: backlog
+  release: v3.49.0 — Comply Gates
