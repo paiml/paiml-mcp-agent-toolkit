@@ -55,7 +55,7 @@ pub fn format_text_with_code_capped(
             let cut = cap_source(source, max_lines);
             highlight_source(cut.kept, &r.file_path, &mut output, r.start_line, highlight);
             if cut.truncated {
-                let marker = source_cap_marker(&r.file_path, r.start_line, max_lines, cut.total_lines);
+                let marker = source_cap_marker(&r.file_path, source, r.start_line, max_lines, cut.total_lines);
                 output.push_str(&format!("{DIM}{marker}{RESET}\n"));
             }
         } else {

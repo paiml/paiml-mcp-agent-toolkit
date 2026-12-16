@@ -22,15 +22,32 @@ pub(crate) fn cap_source(source: &str, max_lines: usize) -> CappedSource<'_> {
     CappedSource { kept: &source[..end], total_lines, truncated: true }
 }
 
-/// The text line that stands in for the dropped lines; `start_line` is the line of
-/// the source's first row, so the range names the file lines that were not printed.
-fn source_cap_marker(file_path: &str, start_line: usize, max_lines: usize, total_lines: usize) -> String {
-    let first = start_line + max_lines;
-    let last = start_line + total_lines - 1;
-    format!(
-        "... {} more lines ({file_path}:{first}-{last}); use pmat query --max-lines-per-result 0 for the full body",
-        total_lines - max_lines
-    )
+/// The text line that stands in for the dropped lines.
+///
+/// The file range is printed only when `source` begins with code, so that
+/// `start_line` is the line of its first row. A source that begins with doc
+/// comments, attributes or decorators does not say which file line its first row
+/// is, so the marker gives the count alone rather than a wrong range.
+fn source_cap_marker(file_path: &str, source: &str, start_line: usize, max_lines: usize, total_lines: usize) -> String {
+    let omitted = total_lines - max_lines;
+    let first_row_is_code = source.lines().next().is_some_and(|line| {
+        let t = line.trim_start();
+        !(t.is_empty()
+            || t.starts_with("///")
+            || t.starts_with("//!")
+            || t.starts_with("/*")
+            || t.starts_with("#[")
+            || t.starts_with("#!")
+            || t.starts_with('@'))
+    });
+    let tail = "use pmat query --max-lines-per-result 0 for the full body";
+    if first_row_is_code {
+        let first = start_line + max_lines;
+        let last = start_line + total_lines - 1;
+        format!("... {omitted} more lines ({file_path}:{first}-{last}); {tail}")
+    } else {
+        format!("... {omitted} more lines; {tail}")
+    }
 }
 
 /// Write a result's `source` (capped) plus `source_truncated` and `source_total_lines`.
@@ -239,6 +256,71 @@ mod source_cap_tests {
         for key in ["relevance_score", "pagerank", "pattern_diversity"] {
             assert_eq!(json_line(&capped, key), json_line(&reference, key), "{key} text changed");
         }
+    }
+
+    /// A source that starts with 5 doc lines (the `pub fn` is its 6th row) cut at 60
+    /// omits 29 rows. Which file line the first row is cannot be read from `source`,
+    /// so the marker gives the count alone; the old range was `66-94` (wrong).
+    #[test]
+    fn marker_gives_no_range_when_source_starts_with_doc_lines() {
+        let mut body = String::new();
+        for i in 1..=5 {
+            body.push_str(&format!("/// doc {i}\n"));
+        }
+        body.push_str("pub fn long_fn() {\n");
+        for i in 7..=88 {
+            body.push_str(&format!("    let v{i} = {i};\n"));
+        }
+        body.push_str("}\n");
+        assert_eq!(body.lines().count(), 89);
+        let mut r = result_with_source(Some(body));
+        r.start_line = 6;
+        r.end_line = 89;
+        let out = format_text_with_code_capped(&[r], None, 60);
+        assert!(
+            out.contains("... 29 more lines; use pmat query --max-lines-per-result 0 for the full body"),
+            "got:\n{out}"
+        );
+        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+    }
+
+    /// Doc lines and an attribute before the `fn` are part of `source` too: no range.
+    #[test]
+    fn marker_gives_no_range_when_source_starts_with_an_attribute() {
+        let mut body = String::from("/// a\n/// b\n#[inline]\npub fn long_fn() {\n");
+        for i in 5..=65 {
+            body.push_str(&format!("    let v{i} = {i};\n"));
+        }
+        body.push_str("}\n");
+        assert_eq!(body.lines().count(), 66);
+        let mut r = result_with_source(Some(body));
+        r.start_line = 4;
+        r.end_line = 66;
+        let out = format_text_with_code_capped(&[r], None, 60);
+        assert!(
+            out.contains("... 6 more lines; use pmat query --max-lines-per-result 0 for the full body"),
+            "got:\n{out}"
+        );
+        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+    }
+
+    /// A source that starts at the `fn` line keeps the range: row 1 is `start_line`.
+    #[test]
+    fn marker_range_is_kept_when_source_starts_with_code() {
+        let mut body = String::from("pub fn long_fn() {\n");
+        for i in 2..=88 {
+            body.push_str(&format!("    let v{i} = {i};\n"));
+        }
+        body.push_str("}\n");
+        assert_eq!(body.lines().count(), 89);
+        let mut r = result_with_source(Some(body));
+        r.start_line = 6;
+        r.end_line = 94;
+        let out = format_text_with_code_capped(&[r], None, 60);
+        assert!(
+            out.contains("... 29 more lines (src/test.rs:66-94); use pmat query --max-lines-per-result 0"),
+            "got:\n{out}"
+        );
     }
 
     #[test]
