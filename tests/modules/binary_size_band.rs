@@ -54,11 +54,15 @@
 use std::path::PathBuf;
 
 /// Measured by the `binary size band` CI job on master (run 49874797276): 67.04 MiB.
-/// Raised from 55000000 (3.32.0) because `[profile.release]` moved to
-/// `panic = "unwind"` in c1a62e7 (#2349). Local release builds confirm the
-/// profile change accounts for the growth: `panic = "abort"` at 40200ec gives
-/// 60515744 bytes, `panic = "unwind"` at c1a62e7 gives 70062400 bytes, and
-/// c1a62e7 with only `panic = "abort"` overridden gives 60515744 bytes again.
+/// Raised from 55000000 (3.32.0). c1a62e7 (#2349) moved `[profile.release]` to
+/// `panic = "unwind"` and pushed the binary past the old hard band. The profile
+/// change accounts for the 9546656-byte (9.10 MiB) growth over parent 40200ec,
+/// which is about 62% of the raise from 55000000. The rest of the raise was
+/// already present at 40200ec (57.71 MiB). Local measurements, compared by size
+/// only (not hashes): `panic = "abort"` at 40200ec gives 60515744 bytes,
+/// `panic = "unwind"` at c1a62e7 gives 70062400 bytes, and c1a62e7 rebuilt with
+/// only `panic = "abort"` overridden gives 60515744 bytes, the same size as the
+/// parent.
 ///
 /// Not a target and not a wish: re-derive it with the command in
 /// `the_shipped_binary_size_stays_in_band`'s failure message rather than
@@ -66,11 +70,11 @@ use std::path::PathBuf;
 const EXPECTED_BYTES: u64 = 70293120;
 
 /// Drift worth printing but not worth failing. ±5% of `EXPECTED_BYTES` is about
-/// ±2.75 MB — comfortably more than a dependency bump, comfortably less than a
+/// ±3.51 MB — comfortably more than a dependency bump, comfortably less than a
 /// feature appearing or vanishing.
 const QUIET_PCT: u64 = 5;
 
-/// Drift too large to be incidental, in EITHER direction. ±20% is ±11 MB: a
+/// Drift too large to be incidental, in EITHER direction. ±20% is about ±14.06 MB: a
 /// binary that moves that far has gained or lost something structural, and the
 /// person who did it should be the one to decide whether it was intended.
 const FAIL_PCT: u64 = 20;
