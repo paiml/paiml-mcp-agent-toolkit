@@ -1,0 +1,19 @@
+class	static_detectable	definition
+claim_vs_diff	partly	The PR body, title or commit message states a checkable fact (counts, a head SHA, a path, a named identifier) and the diff does not match it.
+test_untested	partly	A production branch, function, flag, case arm or exit code added or changed in the PR is referenced by no test in the same PR.
+test_vacuous_weak	partly	An added test cannot fail: no assertion, a tautology, a lone is_ok(), or a result discarded with let _ =.
+gate_ci_wiring	yes	A new script or test file is referenced by no workflow, Makefile target or test list, or its only reference excludes pull requests.
+input_edge	partly	Changed parsing code has no case for an input shape it can receive (empty value, NaN, overflow, non-ASCII, symlink, trailing slash).
+doc_stale	partly	A comment, docstring, README or help text states a count, name or behaviour that the diff changes or that adjacent code contradicts.
+error_handling	partly	A failure is swallowed or mis-coded (|| true or 2>/dev/null on the check itself, unwrap_or on a required value, exit 0 on an error path).
+shell_safety	yes	Shell hazards that shellcheck or a fixed pattern list detect in added lines (unquoted expansion, set -u on an unset variable, pipefail with head, interpolated trap).
+concurrency_race	partly	Shared state is written with no lock or atomic rename, or a workflow with write permission has no concurrency group.
+lint_compile	yes	The change does not compile or fails fmt or clippy at head.
+logic_semantic	no	A defect in program logic (wrong value, order, state or scope) that no other class matches.
+unclassified	no	Genuine findings that matched no rule.
+guard_evasion	no	A guard accepts an input it must refuse, or refuses one it must accept.
+spec_review	no	A contradiction between a specification and code, or between two specification sections.
+security	no	Injection, path traversal, credential leak or an unauthenticated path.
+data_schema	no	Invalid or inconsistent structured data (TOML, YAML, JSON, schema mismatch between files).
+scope_size	no	A change exceeds a size ceiling or bundles unrelated files.
+non_finding	n/a	Not a finding: sub-bullets, repro labels, headings, or resolved statements. Excluded from ranking and from the denominator.
