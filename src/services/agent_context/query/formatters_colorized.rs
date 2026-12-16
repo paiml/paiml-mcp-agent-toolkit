@@ -6,6 +6,15 @@
 /// `highlight`: `Some((pattern, is_regex))` for grep-like match highlighting, `None` for syntect.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn format_text_with_code(results: &[QueryResult], highlight: Option<(&str, bool)>) -> String {
+    format_text_with_code_capped(results, highlight, 0)
+}
+
+/// `format_text_with_code` with each result's source cut to `max_lines` (`0` = no cap).
+pub fn format_text_with_code_capped(
+    results: &[QueryResult],
+    highlight: Option<(&str, bool)>,
+    max_lines: usize,
+) -> String {
     let mut output = String::new();
 
     for r in results.iter() {
@@ -43,7 +52,12 @@ pub fn format_text_with_code(results: &[QueryResult], highlight: Option<(&str, b
 
         // Source code
         if let Some(source) = &r.source {
-            highlight_source(source, &r.file_path, &mut output, r.start_line, highlight);
+            let cut = cap_source(source, max_lines);
+            highlight_source(cut.kept, &r.file_path, &mut output, r.start_line, highlight);
+            if cut.truncated {
+                let marker = source_cap_marker(&r.file_path, r.start_line, max_lines, cut.total_lines);
+                output.push_str(&format!("{DIM}{marker}{RESET}\n"));
+            }
         } else {
             output.push_str(&format!(
                 "{DIM}// (source hidden; omit --summary to show){RESET}\n"

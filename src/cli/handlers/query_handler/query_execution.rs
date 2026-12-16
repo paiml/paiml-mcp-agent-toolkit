@@ -74,6 +74,7 @@ pub async fn handle_query(
     extract_candidates: bool,
     max_module_lines: usize,
     max_files: usize,
+    max_lines_per_result: usize,
     quiet_flag: bool,
 ) -> anyhow::Result<()> {
     debug_assert!(!query.is_empty() || coverage_gaps || extract_candidates,
@@ -254,6 +255,7 @@ pub async fn handle_query(
         &merge_ctx,
         &project_path,
         &index,
+        max_lines_per_result,
     )?;
     profile.phase("output");
 
@@ -592,6 +594,7 @@ mod fail_on_empty_special_mode_tests {
                 extract_candidates,
                 100, // max_module_lines
                 0,   // max_files
+                crate::services::agent_context::DEFAULT_MAX_LINES_PER_RESULT, // max_lines_per_result
                 false, // quiet_flag
             ))
     }

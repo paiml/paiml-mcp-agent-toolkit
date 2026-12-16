@@ -4,8 +4,8 @@ use super::modes::{print_raw_match_context, run_raw_counts_for_merge, run_raw_fi
 use super::options::*;
 use crate::cli::QueryOutputFormat;
 use crate::services::agent_context::{
-    format_coverage_summary, format_json, format_markdown, format_text, format_text_with_code,
-    AgentContextIndex, QueryResult, RawSearchResult,
+    format_coverage_summary, format_json_capped, format_markdown, format_text,
+    format_text_with_code_capped, AgentContextIndex, QueryResult, RawSearchResult,
 };
 use crate::services::git_history::{CommitInfo, GitSearchResult};
 
@@ -28,6 +28,7 @@ pub(super) fn emit_query_output(
     merge_ctx: &MergeContext,
     project_path: &std::path::Path,
     index: &AgentContextIndex,
+    max_lines: usize,
 ) -> anyhow::Result<()> {
     if results.is_empty()
         && raw_results.is_empty()
@@ -80,6 +81,7 @@ pub(super) fn emit_query_output(
         project_path,
         index,
         highlight,
+        max_lines,
     );
     print_raw_results(raw_results, format);
     Ok(())
@@ -468,16 +470,19 @@ fn print_query_output(
     project_path: &std::path::Path,
     index: &AgentContextIndex,
     highlight: Option<(&str, bool)>,
+    max_lines: usize,
 ) {
     let output = match format {
         QueryOutputFormat::Text => {
             if code {
-                format_text_with_code(results, highlight)
+                format_text_with_code_capped(results, highlight, max_lines)
             } else {
                 format_text(results)
             }
         }
-        QueryOutputFormat::Json => format_json(results).unwrap_or_else(|e| format!("Error: {}", e)),
+        QueryOutputFormat::Json => {
+            format_json_capped(results, max_lines).unwrap_or_else(|e| format!("Error: {}", e))
+        }
         QueryOutputFormat::Markdown => format_markdown(results),
     };
     println!("{}", output);
@@ -727,7 +732,17 @@ mod history_stream_tests {
         let history =
             fetch_git_data(true, &project, SUBJECT, 10, &index, true).expect("search history");
         println!("\nBODY-BEGIN");
-        print_query_output(&[], &format, false, false, &history, &project, &index, None);
+        print_query_output(
+            &[],
+            &format,
+            false,
+            false,
+            &history,
+            &project,
+            &index,
+            None,
+            60,
+        );
         println!("BODY-END");
     }
 
