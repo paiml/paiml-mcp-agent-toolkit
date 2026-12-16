@@ -399,22 +399,29 @@ fn is_gate_path(dirs: &[&str], file: &str, ext: &str) -> bool {
         ".ci",
         "workflows",
     ];
-    const CI_FILES: [&str; 9] = [
+    const CI_FILES: [&str; 11] = [
         ".gitlab-ci.yml",
+        ".gitlab-ci.yaml",
         "azure-pipelines.yml",
         ".travis.yml",
         ".drone.yml",
         "bitbucket-pipelines.yml",
         "appveyor.yml",
+        "appveyor.yaml",
         "cloudbuild.yaml",
         "jenkinsfile",
         "dockerfile",
     ];
+    let lower_file = file.to_ascii_lowercase();
     dirs.iter()
         .any(|d| CI_DIRS.iter().any(|c| d.eq_ignore_ascii_case(c)))
         || CI_FILES.iter().any(|f| file.eq_ignore_ascii_case(f))
-        || matches!(ext.to_ascii_lowercase().as_str(), "toml" | "sh" | "bash")
-        || file.to_ascii_lowercase().contains("makefile")
+        || matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "toml" | "sh" | "bash" | "mk"
+        )
+        || lower_file.contains("makefile")
+        || lower_file.starts_with("dockerfile.")
 }
 
 /// Paths exempt from the size cap: test files and test directories, and
