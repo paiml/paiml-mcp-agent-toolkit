@@ -13,6 +13,13 @@
 #                   exit 3 and no percentage printed.
 #   case 3 read     the GitHub read fails. Expect exit 1, not_measured.
 #   case 4 usage    N=0 and N=abc. Expect exit 1.
+#   case 5 shapes   pmat output that is not one report (null, {}, two documents,
+#                   truncated, verdict not_measured, findings not an array), on
+#                   exit 0 and 1. Expect not_measured.
+#   case 6 partial  a reply with PR nodes and an errors key, #102 with commits
+#                   null, gh exit 0 and 1. Expect exit 0, #102 not_measured,
+#                   measured=2 flagged=1 clean=1, rate 50.0%.
+#   case 7 no nodes a reply without usable nodes. Expect exit 1.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -39,8 +46,9 @@ c4="$(git -C "${repo}" -c user.name=fixture -c user.email=fixture@example.invali
 cat >"${work}/bin/gh" <<EOF
 #!/usr/bin/env bash
 if [ "\$1" != api ] || [ "\$2" != graphql ]; then echo "stub gh: only read calls allowed: \$*" >&2; exit 9; fi
-if [ -e "${work}/gh-fail" ]; then echo "stub gh: HTTP 502" >&2; exit 1; fi
+if [ "\$(cat "${work}/gh-mode")" = fail ]; then echo "stub gh: HTTP 502" >&2; exit 1; fi
 cat "${work}/graphql.json"
+exit "\$(cat "${work}/gh-rc")"
 EOF
 
 # Stub pmat: answers `pmat review ... --pr N` from pmat-N.json and pmat-N.rc.
@@ -54,6 +62,10 @@ cat "${work}/pmat-\${pr}.json"
 exit "\$(cat "${work}/pmat-\${pr}.rc")"
 EOF
 chmod +x "${work}/bin/gh" "${work}/bin/pmat"
+# gh stub mode: "ok" or "fail" (HTTP 502). Each case that changes it resets it.
+printf '%s' ok >"${work}/gh-mode"
+# Exit status of the gh stub on a reply it did print; 1 mimics gh on a GraphQL error.
+printf '%s' 0 >"${work}/gh-rc"
 
 # GraphQL reply: five merged PRs, listed out of order. #100 is the oldest.
 write_graphql() {
@@ -117,15 +129,72 @@ case "${out}" in *not_measured*) pass "zero: reports not_measured" ;; *) fail "z
 
 # Case 3: the GitHub read fails.
 write_graphql
-touch "${work}/gh-fail"
+printf '%s' fail >"${work}/gh-mode"
 run_replay 3
 if [ "${rc}" -eq 1 ]; then pass "read-fail: exit 1"; else fail "read-fail: exit ${rc}, want 1"; fi
 case "${out}${err}" in *not_measured*) pass "read-fail: reports not_measured" ;; *) fail "read-fail: no not_measured" ;; esac
+printf '%s' ok >"${work}/gh-mode"
 
 # Case 4: bad N.
 for bad in 0 abc; do
   run_replay "${bad}"
   if [ "${rc}" -eq 1 ]; then pass "usage: N=${bad} exit 1"; else fail "usage: N=${bad} exit ${rc}, want 1"; fi
+done
+
+# Case 5: pmat output that is not exactly one valid report is not_measured, even
+# on exit 0. PR #104 is the newest merged PR, so N=1 replays only it.
+shape_case() { # label pmat-exit body
+  write_graphql
+  printf '%s\n' "$3" >"${work}/pmat-104.json"
+  printf '%s' "$2" >"${work}/pmat-104.rc"
+  run_replay 1
+  case "${out}" in
+    *"PR #104 not_measured"*) pass "shape $1: not_measured" ;;
+    *) fail "shape $1: want PR #104 not_measured, got: ${out} (exit ${rc})" ;;
+  esac
+}
+shape_case null-exit0 0 'null'
+shape_case empty-object-exit0 0 '{}'
+shape_case empty-object-exit1 1 '{}'
+shape_case two-documents-exit0 0 '{"findings":[]} {"findings":['
+shape_case truncated-exit0 0 '{"findings":['
+shape_case not-measured-verdict-exit0 0 '{"verdict":"not_measured","findings":[]}'
+shape_case findings-not-array-exit0 0 '{"verdict":"pass","findings":{}}'
+
+# Case 6: a reply with PR nodes and an errors key, where #102 has commits null.
+# The run goes on: #102 is not_measured, #101 and #100 are measured. Run with
+# gh exiting 0 and with gh exiting 1 (real gh does that on a GraphQL error).
+partial_case() { # gh exit
+  printf '%s' "$1" >"${work}/gh-rc"
+  cat >"${work}/graphql.json" <<EOF
+{"errors":[{"message":"fixture: partial reply"}],"data":{"repository":{"pullRequests":{"nodes":[
+{"number":102,"title":"fixture null commits","body":"","mergedAt":"2026-12-12T10:00:00Z","baseRefOid":"${c0}","headRefOid":"${c2}","commits":null},
+{"number":101,"title":"fixture clean","body":"","mergedAt":"2026-12-10T10:00:00Z","baseRefOid":"${c0}","headRefOid":"${c1}","commits":{"nodes":[{"commit":{"message":"fixture 101"}}]}},
+{"number":100,"title":"fixture flagged","body":"+9/-9","mergedAt":"2026-12-01T10:00:00Z","baseRefOid":"${c0}","headRefOid":"${c2}","commits":{"nodes":[{"commit":{"message":"fixture 100"}}]}}
+]}}}}
+EOF
+  : >"${work}/pmat-calls.log"
+  set_pmat 100 "${FLAGGED}" 1
+  set_pmat 101 "${CLEAN}" 0
+  set_pmat 102 "${CLEAN}" 0
+  run_replay 3
+  if [ "${rc}" -eq 0 ]; then pass "partial gh-exit $1: exit 0"; else fail "partial gh-exit $1: exit ${rc}, want 0 (${err})"; fi
+  for want in "PR #102 not_measured" "totals: considered=3 measured=2 flagged=1 clean=1 not_measured=1" "50.0%"; do
+    case "${out}" in *"${want}"*) pass "partial gh-exit $1: prints ${want}" ;; *) fail "partial gh-exit $1: missing ${want} in: ${out}" ;; esac
+  done
+  if grep -qx 102 "${work}/pmat-calls.log"; then fail "partial gh-exit $1: pmat ran on #102 with no commit list"; else pass "partial gh-exit $1: #102 not sent to pmat"; fi
+}
+partial_case 0
+partial_case 1
+printf '%s' 0 >"${work}/gh-rc"
+
+# Case 7: a reply with no usable PR nodes keeps exit 1.
+for nodes_body in \
+  '{"errors":[{"message":"fixture: no repository"}],"data":{"repository":null}}' \
+  '{"errors":[{"message":"fixture: no nodes"}],"data":{"repository":{"pullRequests":{"nodes":null}}}}'; do
+  printf '%s\n' "${nodes_body}" >"${work}/graphql.json"
+  run_replay 3
+  if [ "${rc}" -eq 1 ]; then pass "no usable nodes: exit 1"; else fail "no usable nodes: exit ${rc}, want 1 (${err})"; fi
 done
 
 if [ "${failures}" -ne 0 ]; then

@@ -38,7 +38,7 @@ scratch directory is not removed, so the evidence stays for audit.
 |---|---|---|
 | `flagged` | `pmat review` reported a blocking `claim-*` finding: the PR text says something the diff does not bear out | numerator and denominator |
 | `clean` | no claim finding; a size-cap block alone counts as clean | denominator only |
-| `not_measured` | `pmat` exited other than 0 or 1, reported a not-measured finding, skipped the claim check, or the base or head commit is not in the clone | excluded |
+| `not_measured` | `pmat` exited other than 0 or 1, its output is not exactly one JSON report (an object with a `findings` array and a `verdict` of `pass` or `blocked`), it reported a not-measured finding, skipped the claim check, or the base or head commit is not in the clone; or the GitHub reply has no commit list for the PR | excluded |
 
 The rate is `flagged / measured`. Size-cap blocks are not claim findings, so a
 large PR does not raise the rate.
@@ -72,7 +72,9 @@ It runs offline. `gh` and `pmat` are stubs, and the fixture commits are made
 with `git commit-tree`, so no hooks run and no network is used. The cases are a
 mixed set (clean, flagged, not measured, size-cap only, and an older PR that N
 must exclude), zero measured (exit 3, no percentage printed), a failed GitHub
-read (exit 1), and bad N (exit 1).
+read (exit 1), bad N (exit 1), malformed or non-report `pmat` output (not
+measured), a reply with an `errors` key where one PR has no commit list (that PR
+not measured, the others measured), and a reply with no usable PR nodes (exit 1).
 
 ## Status of the measurement
 

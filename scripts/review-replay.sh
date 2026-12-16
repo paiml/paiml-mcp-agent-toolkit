@@ -12,8 +12,10 @@
 # claims text. Its findings decide the status of the PR:
 #   flagged      a blocking claim-* finding (the check says the text is false)
 #   clean        no claim finding; a size-cap block alone counts as clean
-#   not_measured pmat exit other than 0/1, a not-measured finding, a
-#                claim-check-skipped finding, a failed commit lookup
+#   not_measured pmat exit other than 0/1, output that is not exactly one
+#                pmat report (object, findings array, verdict pass or blocked),
+#                a not-measured finding, a claim-check-skipped finding, a
+#                failed commit lookup, a PR with no commit list in the reply
 # The rate is flagged / measured. Not-measured PRs are left out of it.
 #
 # Exit: 0 rate printed; 1 usage error or failed GitHub read; 3 zero PRs measured
@@ -44,15 +46,32 @@ work="$(mktemp -d "${TMPDIR:?set TMPDIR}/review-replay.XXXXXX")"
 log="${work}/replay.log"
 : >"${log}"
 
+# pmat's JSON report is exactly one document: an object, findings an array, and
+# a verdict of pass or blocked. Anything else (null, {}, two documents, a
+# truncated document, verdict not_measured) is not a measurement.
+pmat_report_ok() {
+  jq -e -s '
+    length == 1 and (.[0] | type == "object")
+    and ((.[0].findings | type) == "array")
+    and ((.[0].verdict == "pass") or (.[0].verdict == "blocked"))
+  ' "$1" >/dev/null 2>>"${log}"
+}
+
 owner="${REPO%%/*}"
 name="${REPO#*/}"
 # shellcheck disable=SC2016 # GraphQL variables are passed with -f, not expanded here
 query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:MERGED,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title body mergedAt baseRefOid headRefOid commits(first:100){nodes{commit{message}}}}}}}'
 
-if ! reply="$("${GH}" api graphql -f owner="${owner}" -f name="${name}" -f query="${query}" 2>>"${log}")" ||
-  ! jq -e '.data.repository.pullRequests.nodes' >/dev/null 2>&1 <<<"${reply}"; then
+gh_rc=0
+reply="$("${GH}" api graphql -f owner="${owner}" -f name="${name}" -f query="${query}" 2>>"${log}")" || gh_rc=$?
+# A reply with usable PR nodes is measured even when it carries an errors key
+# (gh exits non-zero on a GraphQL error). A reply without nodes is a failed read.
+if ! jq -e '.data.repository.pullRequests.nodes | type == "array"' >/dev/null 2>&1 <<<"${reply}"; then
   echo "not_measured: the GitHub read failed; no PR was replayed (log: ${log})" >&2
   exit 1
+fi
+if [ "${gh_rc}" -ne 0 ]; then
+  echo "warning: gh exited ${gh_rc} but the reply has PR nodes; its errors are in the log (${log})" >&2
 fi
 
 # Most recent N by mergedAt. GraphQL cannot order by mergedAt, so sort here.
@@ -71,6 +90,11 @@ for pr in "${prs[@]}"; do
   num="$(jq -r '.number' <<<"${pr}")"
   base="$(jq -r '.baseRefOid' <<<"${pr}")"
   head="$(jq -r '.headRefOid' <<<"${pr}")"
+  if ! jq -e '.commits.nodes | type == "array"' >/dev/null 2>&1 <<<"${pr}"; then
+    echo "PR #${num} not_measured (pmat exit -): the GitHub reply has no commit list"
+    unmeasured=$((unmeasured + 1))
+    continue
+  fi
   claims="${work}/claims-${num}.txt"
   jq -r '.title, "", (.body // ""), "", (.commits.nodes[].commit.message)' <<<"${pr}" >"${claims}"
 
@@ -94,7 +118,7 @@ for pr in "${prs[@]}"; do
   set -e
 
   status=""
-  if [ "${prc}" -eq 0 ] || [ "${prc}" -eq 1 ]; then
+  if { [ "${prc}" -eq 0 ] || [ "${prc}" -eq 1 ]; } && pmat_report_ok "${out}"; then
     status="$(jq -r '
       if ([.findings[]? | select(.class == "not-measured" or .class == "claim-check-skipped")] | length) > 0 then "not_measured"
       elif ([.findings[]? | select(.blocking == true and (.class | startswith("claim-")))] | length) > 0 then "flagged"
