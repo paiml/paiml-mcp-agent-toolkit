@@ -28,6 +28,7 @@ use modes::{
     handle_extract_candidates_mode, handle_ptx_modes, handle_raw_search_mode,
     handle_suggest_rename_mode,
 };
+use options::apply_files_filter;
 use options::{
     apply_post_enrichment_sort, apply_result_filters, build_query_options, effective_limit,
     engine_fetch_limit, MergeContext, QueryProfile,
