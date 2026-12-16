@@ -223,11 +223,12 @@ impl AgentContextIndex {
         for (file_path, indices) in &files_to_read {
             // Prefer the project_root-anchored path (correct regardless of
             // cwd); fall back to cwd-relative for workspace-prefixed paths.
-            let content = match std::fs::read_to_string(self.project_root.join(file_path))
-                .or_else(|_| std::fs::read_to_string(file_path))
-            {
-                Ok(c) => c,
-                Err(_) => continue,
+            // Same size and binary filter as the walk: a file that is now too
+            // large or binary contributes no source to its old entries.
+            let Some(content) = read_indexable_text(&self.project_root.join(file_path))
+                .or_else(|| read_indexable_text(std::path::Path::new(file_path)))
+            else {
+                continue;
             };
             let lines: Vec<&str> = content.lines().collect();
             for &idx in indices {

@@ -243,6 +243,11 @@ fn process_one_incremental_file(
     let Some(language) = detect_language(path) else {
         return;
     };
+    // Before the mtime fast path: a file the full build would skip is never
+    // reused, re-hashed or indexed, and one that grew or gained a NUL drops out.
+    if !is_indexable_file(path) {
+        return;
+    }
     let relative_path = path
         .strip_prefix(project_root)
         .unwrap_or(path)

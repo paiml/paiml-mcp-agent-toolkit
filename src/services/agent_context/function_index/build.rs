@@ -151,9 +151,20 @@ const BINARY_SNIFF_BYTES: usize = 8192;
 
 /// True when the index walk should read `path`: it is not over
 /// [`MAX_INDEXED_FILE_BYTES`] and has no NUL in its first [`BINARY_SNIFF_BYTES`].
-fn is_indexable_file(path: &Path) -> bool {
+///
+/// The one filter every source read into the function index goes through, full
+/// build and incremental update alike (see [`read_indexable_text`]).
+pub(super) fn is_indexable_file(path: &Path) -> bool {
     let within_size = fs::metadata(path).is_ok_and(|m| m.len() <= MAX_INDEXED_FILE_BYTES);
     within_size && !has_nul_in_prefix(path)
+}
+
+/// The text of `path` when [`is_indexable_file`] admits it, else `None`.
+pub(super) fn read_indexable_text(path: &Path) -> Option<String> {
+    if !is_indexable_file(path) {
+        return None;
+    }
+    fs::read_to_string(path).ok()
 }
 
 /// Whether the first [`BINARY_SNIFF_BYTES`] of `path` contain a NUL byte.
