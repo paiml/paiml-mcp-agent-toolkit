@@ -253,6 +253,22 @@ impl Drop for QueryDeadlineGuard {
     }
 }
 
+/// #2382: the contract modes return before the `--files` filter runs, so the
+/// combination is refused by name instead of silently ignoring the filter.
+pub(crate) fn refuse_files_with_contract_modes(
+    files: &[String],
+    contracts: bool,
+    contract_gaps: bool,
+    asset_contracts: bool,
+) -> anyhow::Result<()> {
+    if !files.is_empty() && (contracts || contract_gaps || asset_contracts) {
+        anyhow::bail!(
+            "--files does not apply to --contracts, --contract-gaps or --asset-contracts; drop --files or the contract flag"
+        );
+    }
+    Ok(())
+}
+
 impl CommandDispatcher {
     /// Route `Commands::Query` to the appropriate query handler.
     pub(super) async fn route_query_command(command: Commands) -> anyhow::Result<()> {
@@ -325,6 +341,7 @@ impl CommandDispatcher {
         let _deadline_guard =
             QueryDeadlineGuard::arm_with_limits(timeout, max_rss_mb, project_path.clone());
 
+        refuse_files_with_contract_modes(&files, contracts, contract_gaps, asset_contracts)?;
         // Delegate to pv query for contract searches
         if contracts {
             return crate::cli::command_dispatcher::contract_query_handlers::handle_pv_query_delegation(&query, limit, &format);
