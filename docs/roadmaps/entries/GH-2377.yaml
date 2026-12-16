@@ -1,0 +1,17 @@
+- id: GH-2377
+  github_issue: 2377
+  item_type: task
+  title: 'serve: add GET /healthz and graceful shutdown to the HTTP transport (pmcp 2.26)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.49.0 — Comply Gates

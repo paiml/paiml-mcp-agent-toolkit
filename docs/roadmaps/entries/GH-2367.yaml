@@ -1,0 +1,17 @@
+- id: GH-2367
+  github_issue: 2367
+  item_type: task
+  title: 'feat(comply/review): add first-class Swift and Kotlin source language support for mobile repos'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.49.0 — Comply Gates

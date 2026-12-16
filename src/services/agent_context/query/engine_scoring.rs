@@ -144,7 +144,6 @@ impl AgentContextIndex {
     /// Legacy TF-only scoring via O(n) corpus scan.
     ///
     /// Used as fallback when no SQLite FTS5 index is available.
-    #[allow(clippy::cast_possible_truncation)]
     fn calculate_relevance_scores_tf(&self, query: &str) -> Result<Vec<(usize, f32)>, String> {
         if self.corpus.is_empty() {
             return Ok(Vec::new());

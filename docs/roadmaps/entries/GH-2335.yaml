@@ -2,12 +2,11 @@
   github_issue: 2335
   item_type: task
   title: 'show-metrics: sort metric names returned by MetricTrendStore metrics'
-  release: 'v3.48.2 — Master Rescue'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-15T00:00:00Z
-  updated: 2026-12-15T00:00:00Z
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria:
   - metrics() returns metric names sorted regardless of filesystem read_dir order
@@ -18,3 +17,4 @@
   labels:
   - kind:fix
   notes: null
+  release: v3.48.2 — Master Rescue
