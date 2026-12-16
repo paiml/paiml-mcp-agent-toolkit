@@ -41,18 +41,36 @@ pub fn insert_capped_source(object: &mut serde_json::Value, source: &str, max_li
     object["source_total_lines"] = serde_json::Value::from(cut.total_lines);
 }
 
+/// A result as `format_json` prints it, with its capped `source` and, only when the
+/// result has source, `source_truncated` and `source_total_lines`.
+///
+/// Serialized as the struct, never through `serde_json::Value`: a `Value` widens
+/// every f32 to f64 (`0.6666666` prints as `0.6666666269302368`), which changed the
+/// text of every `pmat query --format json` result.
+#[derive(serde::Serialize)]
+struct CappedResultJson {
+    #[serde(flatten)]
+    result: QueryResult,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_truncated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_total_lines: Option<usize>,
+}
+
 /// `format_json` with the source cap applied (`0` = no cap).
 pub fn format_json_capped(results: &[QueryResult], max_lines: usize) -> Result<String, String> {
-    let mut values = Vec::with_capacity(results.len());
+    let mut rows = Vec::with_capacity(results.len());
     for r in results {
-        let mut value =
-            serde_json::to_value(r).map_err(|e| format!("JSON serialization failed: {e}"))?;
+        let mut row = CappedResultJson { result: r.clone(), source_truncated: None, source_total_lines: None };
         if let Some(source) = &r.source {
-            insert_capped_source(&mut value, source, max_lines);
+            let cut = cap_source(source, max_lines);
+            row.result.source = Some(cut.kept.to_string());
+            row.source_truncated = Some(cut.truncated);
+            row.source_total_lines = Some(cut.total_lines);
         }
-        values.push(value);
+        rows.push(row);
     }
-    serde_json::to_string_pretty(&values).map_err(|e| format!("JSON serialization failed: {e}"))
+    serde_json::to_string_pretty(&rows).map_err(|e| format!("JSON serialization failed: {e}"))
 }
 
 #[cfg(test)]
@@ -178,6 +196,49 @@ mod source_cap_tests {
             serde_json::from_str(&format_json_capped(&[r], 0).expect("json")).expect("parse");
         assert_eq!(v[0]["source_truncated"], false);
         assert_eq!(v[0]["source"].as_str().expect("source").lines().count(), 200);
+    }
+
+    /// The printed line for one JSON key, e.g. `"relevance_score": 0.6666666,`.
+    fn json_line(json: &str, key: &str) -> String {
+        let prefix = format!("\"{key}\":");
+        json.lines()
+            .find(|l| l.trim_start().starts_with(&prefix))
+            .unwrap_or_else(|| panic!("no line for {key} in:\n{json}"))
+            .to_string()
+    }
+
+    /// f32 fields must print the same digits as master's `format_json`, which
+    /// serializes the struct directly. A `to_value` round trip widens them to f64.
+    #[test]
+    fn f32_fields_print_the_same_text_as_the_struct() {
+        let mut r = result_with_source(Some(body(200)));
+        r.relevance_score = 0.6666666;
+        r.pagerank = 0.18441688;
+        r.pattern_diversity = 0.33333334;
+        let reference = format_json(std::slice::from_ref(&r)).expect("reference json");
+        for cap in [0, 40] {
+            let capped = format_json_capped(std::slice::from_ref(&r), cap).expect("capped json");
+            for key in ["relevance_score", "pagerank", "pattern_diversity"] {
+                assert_eq!(
+                    json_line(&capped, key),
+                    json_line(&reference, key),
+                    "cap {cap}: {key} text changed"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn f32_fields_match_the_struct_for_a_result_without_source() {
+        let mut r = result_with_source(None);
+        r.relevance_score = 0.6666666;
+        r.pagerank = 0.18441688;
+        r.pattern_diversity = 0.33333334;
+        let reference = format_json(std::slice::from_ref(&r)).expect("reference json");
+        let capped = format_json_capped(std::slice::from_ref(&r), 40).expect("capped json");
+        for key in ["relevance_score", "pagerank", "pattern_diversity"] {
+            assert_eq!(json_line(&capped, key), json_line(&reference, key), "{key} text changed");
+        }
     }
 
     #[test]
