@@ -24,22 +24,21 @@ pub(crate) fn cap_source(source: &str, max_lines: usize) -> CappedSource<'_> {
 
 /// The text line that stands in for the dropped lines.
 ///
-/// The file range is printed only when `source` begins with code, so that
-/// `start_line` is the line of its first row. A source that begins with doc
-/// comments, attributes or decorators does not say which file line its first row
-/// is, so the marker gives the count alone rather than a wrong range.
+/// The file range is printed only when `source` is positively known to begin with
+/// code, so that `start_line` is the line of its first row. A source whose first row
+/// may be a comment (`//`, `--`, `/*`, `*`, `#`, `;`, `%`, `!`, doc comments),
+/// an attribute, a decorator, a quote or any other non-code text does not say which
+/// file line its first row is. The marker then gives the count alone rather than a
+/// wrong range.
 fn source_cap_marker(file_path: &str, source: &str, start_line: usize, max_lines: usize, total_lines: usize) -> String {
     let omitted = total_lines - max_lines;
-    let first_row_is_code = source.lines().next().is_some_and(|line| {
-        let t = line.trim_start();
-        !(t.is_empty()
-            || t.starts_with("///")
-            || t.starts_with("//!")
-            || t.starts_with("/*")
-            || t.starts_with("#[")
-            || t.starts_with("#!")
-            || t.starts_with('@'))
-    });
+    // Positive test: the first non-blank character is a letter or `_`. Every
+    // comment, attribute, decorator and punctuation start fails it.
+    let first_row_is_code = source
+        .lines()
+        .next()
+        .and_then(|line| line.trim_start().chars().next())
+        .is_some_and(|c| c.is_alphabetic() || c == '_');
     let tail = "use pmat query --max-lines-per-result 0 for the full body";
     if first_row_is_code {
         let first = start_line + max_lines;
@@ -299,6 +298,47 @@ mod source_cap_tests {
         let out = format_text_with_code_capped(&[r], None, 60);
         assert!(
             out.contains("... 6 more lines; use pmat query --max-lines-per-result 0 for the full body"),
+            "got:\n{out}"
+        );
+        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+    }
+
+    /// A plain `//` comment is not a doc comment, but it is still not code: the
+    /// first row (file line 1) is not `start_line` (2), so the marker gives no range.
+    #[test]
+    fn marker_gives_no_range_when_source_starts_with_a_double_slash_comment() {
+        let mut body = String::from("// Foo does a thing.\nint foo(void) {\n");
+        for i in 3..=69 {
+            body.push_str(&format!("    let v{i} = {i};\n"));
+        }
+        body.push_str("}\n");
+        assert_eq!(body.lines().count(), 70);
+        let mut r = result_with_source(Some(body));
+        r.start_line = 2;
+        r.end_line = 71;
+        let out = format_text_with_code_capped(&[r], None, 60);
+        assert!(
+            out.contains("... 10 more lines; use pmat query --max-lines-per-result 0 for the full body"),
+            "got:\n{out}"
+        );
+        assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
+    }
+
+    /// A plain `--` comment (Lua, Haskell, SQL) is not code either: no range.
+    #[test]
+    fn marker_gives_no_range_when_source_starts_with_a_double_dash_comment() {
+        let mut body = String::from("-- Foo does a thing.\nlocal function foo()\n");
+        for i in 3..=69 {
+            body.push_str(&format!("    local v{i} = {i}\n"));
+        }
+        body.push_str("end\n");
+        assert_eq!(body.lines().count(), 70);
+        let mut r = result_with_source(Some(body));
+        r.start_line = 2;
+        r.end_line = 71;
+        let out = format_text_with_code_capped(&[r], None, 60);
+        assert!(
+            out.contains("... 10 more lines; use pmat query --max-lines-per-result 0 for the full body"),
             "got:\n{out}"
         );
         assert!(!out.contains("more lines (src/test.rs"), "got:\n{out}");
