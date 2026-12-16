@@ -112,47 +112,6 @@ impl AgentContextIndex {
         self.calculate_relevance_scores_tf(query)
     }
 
-    /// True when the rows SQLite holds, read in rowid order, are this list one
-    /// function at a time: rowid `position + 1` with the same file and name.
-    /// Any read failure counts as a mismatch.
-    fn persisted_rows_match(&self, db_path: &std::path::Path) -> bool {
-        use crate::services::agent_context::function_index::sqlite_backend::open_db_readonly;
-
-        let Ok(conn) = open_db_readonly(db_path) else {
-            return false;
-        };
-        let Ok(mut stmt) = conn
-            .prepare("SELECT rowid, file_path, function_name FROM functions ORDER BY rowid")
-        else {
-            return false;
-        };
-        let Ok(rows) = stmt.query_map([], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        }) else {
-            return false;
-        };
-        let mut expected = self.functions.iter().enumerate();
-        for row in rows {
-            let Ok((rowid, file_path, function_name)) = row else {
-                return false;
-            };
-            let Some((idx, func)) = expected.next() else {
-                return false;
-            };
-            if usize::try_from(rowid).ok() != Some(idx + 1)
-                || func.file_path != file_path
-                || func.function_name != function_name
-            {
-                return false;
-            }
-        }
-        expected.next().is_none()
-    }
-
     /// TF scoring over documents built from the in-memory list, for a list whose
     /// persisted rows do not match it. Positions come from this list only.
     fn calculate_relevance_scores_rebuilt(&self, query: &str) -> Result<Vec<(usize, f32)>, String> {

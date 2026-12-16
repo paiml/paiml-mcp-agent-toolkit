@@ -530,23 +530,57 @@ impl AgentContextIndex {
 impl AgentContextIndex {
     /// True when the persisted function rows no longer match the in-memory list.
     ///
-    /// Search reads the persisted rows by position, so after a file is dropped
-    /// the old rows point past the shorter list until the next save. A failed
-    /// read counts as mismatched, so the save repairs what it can.
+    /// The save trigger asks the same question search asks
+    /// (`persisted_rows_match`), so a save happens whenever search would refuse
+    /// the stored rows. A count alone misses a rename.
     pub(crate) fn persisted_rows_differ(&self) -> bool {
         let Some(db_path) = self.db_path.as_ref() else {
             return false;
         };
-        let rows = crate::services::agent_context::function_index::sqlite_backend::open_db_readonly(
-            db_path,
-        )
-        .and_then(|conn| {
-            conn.query_row("SELECT COUNT(*) FROM functions", [], |row| {
-                row.get::<_, i64>(0)
-            })
-            .map_err(|e| e.to_string())
-        });
-        rows.map_or(true, |n| usize::try_from(n) != Ok(self.functions.len()))
+        !self.persisted_rows_match(db_path)
+    }
+
+    /// True when the rows SQLite holds, read in rowid order, are this list one
+    /// function at a time: rowid `position + 1` with the same file and name.
+    /// Any read failure counts as a mismatch. Search reads the persisted rows by
+    /// position, so after a drop or a rename the old rows name other functions
+    /// until the next save.
+    pub(crate) fn persisted_rows_match(&self, db_path: &std::path::Path) -> bool {
+        use crate::services::agent_context::function_index::sqlite_backend::open_db_readonly;
+
+        let Ok(conn) = open_db_readonly(db_path) else {
+            return false;
+        };
+        let Ok(mut stmt) = conn
+            .prepare("SELECT rowid, file_path, function_name FROM functions ORDER BY rowid")
+        else {
+            return false;
+        };
+        let Ok(rows) = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        }) else {
+            return false;
+        };
+        let mut expected = self.functions.iter().enumerate();
+        for row in rows {
+            let Ok((rowid, file_path, function_name)) = row else {
+                return false;
+            };
+            let Some((idx, func)) = expected.next() else {
+                return false;
+            };
+            if usize::try_from(rowid).ok() != Some(idx + 1)
+                || func.file_path != file_path
+                || func.function_name != function_name
+            {
+                return false;
+            }
+        }
+        expected.next().is_none()
     }
 }
 

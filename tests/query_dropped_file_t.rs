@@ -286,6 +286,85 @@ fn drop_with_a_read_only_index_directory_finds_the_right_functions() {
     }
 }
 
+/// The names of the functions the persisted database holds, read-only.
+fn persisted_names(db: &Path) -> Vec<String> {
+    use rusqlite::{Connection, OpenFlags};
+    let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .expect("open context.db read-only");
+    let mut stmt = conn
+        .prepare("SELECT function_name FROM functions")
+        .expect("prepare");
+    stmt.query_map([], |row| row.get::<_, String>(0))
+        .expect("query")
+        .map(|r| r.expect("row"))
+        .collect()
+}
+
+/// The identity and bytes of the database file. A save replaces the file, so a
+/// rewrite changes the inode or the mtime even when the bytes come out the same.
+#[cfg(unix)]
+fn db_snapshot(db: &Path) -> (u64, i64, i64, Vec<u8>) {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::metadata(db).expect("stat context.db");
+    (
+        meta.ino(),
+        meta.mtime(),
+        meta.mtime_nsec(),
+        fs::read(db).expect("read context.db"),
+    )
+}
+
+/// One rename in one file, below the save threshold, over 100 functions. Search
+/// must still answer for an untouched file through FTS (the doc says
+/// `connections`, the query says `connecting`), the persisted database must hold
+/// the new name, and a second query must not rewrite the database.
+#[cfg(unix)]
+#[test]
+fn rename_below_threshold_is_saved_and_fts_still_answers() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let src = hundred_files(dir.path());
+    write_bytes(
+        &src.join("f099.rs"),
+        b"/// Handles connections gracefully.\npub fn qx099zz() -> u32 { 99 }\n",
+    );
+    build_index(dir.path());
+
+    std::thread::sleep(MTIME_TICK);
+    write_bytes(&src.join("f005.rs"), b"pub fn qx005yy() -> u32 { 1005 }\n");
+
+    let db = dir.path().join(".pmat").join("context.db");
+    assert_top_hit(dir.path(), "qx005yy", "src/f005.rs");
+
+    let untouched = query_json(dir.path(), "connecting");
+    assert!(
+        untouched.contains("\"src/f099.rs\""),
+        "FTS must find the untouched src/f099.rs for `connecting`: {untouched}"
+    );
+
+    assert!(
+        db.exists(),
+        "precondition: the persisted database is {}",
+        db.display()
+    );
+    let names = persisted_names(&db);
+    assert!(
+        names.iter().any(|n| n == "qx005yy"),
+        "the persisted database lacks the renamed function: {names:?}"
+    );
+    assert!(
+        !names.iter().any(|n| n == "qx005zz"),
+        "the persisted database still holds the old name: {names:?}"
+    );
+
+    let before = db_snapshot(&db);
+    query_ok(dir.path(), "qx005yy");
+    assert_eq!(
+        db_snapshot(&db),
+        before,
+        "a second query rewrote context.db"
+    );
+}
+
 /// One drop and nothing else, over 40+ functions: the 5% threshold does not
 /// decide the save here.
 #[test]
