@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.48.2] - 2026-12-16
+
+### Added
+
+- **query**: cap source lines printed per result via `--max-lines-per-result` and MCP `max_lines_per_result` (#2375); add `--files` path filter to semantic query (#2373); skip binary and oversize files in the index walk (#2369).
+- **review**: replay harness for the claim-check false-alarm rate (#2374).
+
+### Fixed
+
+- **review**: classify `*.mk`, `Dockerfile.*`, `appveyor.yaml`, and `.gitlab-ci.yaml` as non-exempt gate paths (#2376, #2266); exempt named commit clauses by SHA (#2347).
+- **scratch**: tag Linux scratch files with `<boot_id>-<pid_ns>` so local `/proc` checks never delete live scratch files owned by another host or container (#2384).
+- **query**: check sibling freshness when a local key shares its path (#2358); silence index status lines under `--quiet` (#2366); honor `--format json` for raw modes (#2364).
+- **metrics / work**: sort metric names returned by `MetricTrendStore::metrics` (#2352); read repo `flow-owner.toml` `ticket_cap` for R1 (#2359).
+- **master CI**: sync `LIVE_MCP_TOOLS` `pmat_query_code` description, switch `tests/query_dropped_file_t.rs` spawns to `pmat_cmd::pmat()`, update unrun-tests ledger, restore source ratchets, and sync roadmap coherence (`CB-2115`) (#2384).
+
 ## [3.48.1] - 2026-12-12
 
 ### Fixed

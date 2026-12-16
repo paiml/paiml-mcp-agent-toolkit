@@ -2,11 +2,11 @@
   github_issue: 2331
   item_type: task
   title: 'review_claims: a claim about a named commit is checked against the whole diff when the line lacks ''in'' before ''commit'''
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-15T00:00:00Z
-  updated: 2026-12-15T00:00:00Z
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria:
   - a count clause that names a commit by sha is exempt without 'in' before 'commit'

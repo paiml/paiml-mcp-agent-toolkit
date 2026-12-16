@@ -1,0 +1,17 @@
+- id: GH-2339
+  github_issue: 2339
+  item_type: task
+  title: 'review: report coverage and mutation signals on changed lines'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.48.3 — Review Engine
