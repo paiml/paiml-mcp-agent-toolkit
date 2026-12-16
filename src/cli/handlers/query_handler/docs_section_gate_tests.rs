@@ -97,7 +97,7 @@ fn docs_index_write_does_not_poison_context_db_mtime() {
         .expect("context.db mtime");
     assert_eq!(mtime_before, pinned_mtime, "mtime pin took effect");
 
-    super::emit_docs_section("alpha", 5, &project, &QueryOutputFormat::Text, true)
+    super::emit_docs_section("alpha", 5, &project, &QueryOutputFormat::Text, true, &[])
         .expect("emit_docs_section should succeed");
 
     assert!(
