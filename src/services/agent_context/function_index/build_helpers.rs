@@ -23,7 +23,7 @@ fn load_source_from_file(file_path: &str, start_line: usize, end_line: usize) ->
     if end_line == 0 || start_line == 0 {
         return None;
     }
-    let content = std::fs::read_to_string(file_path).ok()?;
+    let content = read_indexable_text(std::path::Path::new(file_path))?;
     let lines: Vec<&str> = content.lines().collect();
     let start = start_line.saturating_sub(1);
     let end = end_line.min(lines.len());

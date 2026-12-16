@@ -170,6 +170,20 @@ impl IncrementalWalkState {
             && self.file_count == existing.manifest.file_checksums.len()
     }
 
+    /// Changes the save must persist: re-parsed and stat-refreshed files, plus
+    /// every file the persisted index holds that this walk no longer reads
+    /// (grown past the limit, gained a NUL, or deleted). Dropped files are
+    /// detected here and nowhere else.
+    fn changed_files(&self, existing: &AgentContextIndex) -> usize {
+        let dropped = existing
+            .manifest
+            .file_checksums
+            .keys()
+            .filter(|path| !self.file_checksums.contains_key(*path))
+            .count();
+        self.files_reparsed + self.files_stat_refreshed + dropped
+    }
+
     fn log_summary(&self) {
         let stat_note = if self.files_stat_refreshed > 0 {
             format!(" ({} stat-refreshed)", self.files_stat_refreshed)
@@ -243,6 +257,11 @@ fn process_one_incremental_file(
     let Some(language) = detect_language(path) else {
         return;
     };
+    // Before the mtime fast path: a file the full build would skip is never
+    // reused, re-hashed or indexed, and one that grew or gained a NUL drops out.
+    if !is_indexable_file(path) {
+        return;
+    }
     let relative_path = path
         .strip_prefix(project_root)
         .unwrap_or(path)
@@ -367,12 +386,13 @@ impl AgentContextIndex {
             return Ok(unchanged);
         }
 
+        let changes = state.changed_files(existing);
         let functions = materialize_incremental_functions(existing, state.entries);
         Ok(finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
-            state.files_reparsed + state.files_stat_refreshed,
+            changes,
             state.languages_seen,
             state.file_checksums,
             state.coverage_off_files,
@@ -403,12 +423,13 @@ impl AgentContextIndex {
         if state.is_unchanged(existing) {
             return Ok(None);
         }
+        let changes = state.changed_files(existing);
         let functions = materialize_incremental_functions(existing, state.entries);
         let mut updated = finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
-            state.files_reparsed + state.files_stat_refreshed,
+            changes,
             state.languages_seen,
             state.file_checksums,
             state.coverage_off_files,
@@ -490,18 +511,76 @@ impl AgentContextIndex {
             existing.manifest.built_at = chrono::Utc::now().to_rfc3339();
             return existing;
         }
+        let changes = state.changed_files(&existing);
         let functions = materialize_incremental_functions(&existing, state.entries);
         finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
-            state.files_reparsed + state.files_stat_refreshed,
+            changes,
             state.languages_seen,
             state.file_checksums,
             state.coverage_off_files,
             existing.db_path.clone(),
             run_counter,
         )
+    }
+}
+
+impl AgentContextIndex {
+    /// True when the persisted function rows no longer match the in-memory list.
+    ///
+    /// The save trigger asks the same question search asks
+    /// (`persisted_rows_match`), so a save happens whenever search would refuse
+    /// the stored rows. A count alone misses a rename.
+    pub(crate) fn persisted_rows_differ(&self) -> bool {
+        let Some(db_path) = self.db_path.as_ref() else {
+            return false;
+        };
+        !self.persisted_rows_match(db_path)
+    }
+
+    /// True when the rows SQLite holds, read in rowid order, are this list one
+    /// function at a time: rowid `position + 1` with the same file and name.
+    /// Any read failure counts as a mismatch. Search reads the persisted rows by
+    /// position, so after a drop or a rename the old rows name other functions
+    /// until the next save.
+    pub(crate) fn persisted_rows_match(&self, db_path: &std::path::Path) -> bool {
+        use crate::services::agent_context::function_index::sqlite_backend::open_db_readonly;
+
+        let Ok(conn) = open_db_readonly(db_path) else {
+            return false;
+        };
+        let Ok(mut stmt) = conn
+            .prepare("SELECT rowid, file_path, function_name FROM functions ORDER BY rowid")
+        else {
+            return false;
+        };
+        let Ok(rows) = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        }) else {
+            return false;
+        };
+        let mut expected = self.functions.iter().enumerate();
+        for row in rows {
+            let Ok((rowid, file_path, function_name)) = row else {
+                return false;
+            };
+            let Some((idx, func)) = expected.next() else {
+                return false;
+            };
+            if usize::try_from(rowid).ok() != Some(idx + 1)
+                || func.file_path != file_path
+                || func.function_name != function_name
+            {
+                return false;
+            }
+        }
+        expected.next().is_none()
     }
 }
 

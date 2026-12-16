@@ -28,3 +28,5 @@ mod sqlite_falsification_tests;
 mod sqlite_falsification_tests_part2;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_index_file_filter;

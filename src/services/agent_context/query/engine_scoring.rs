@@ -93,8 +93,14 @@ impl AgentContextIndex {
         &self,
         query: &str,
     ) -> Result<Vec<(usize, f32)>, String> {
-        // Try FTS5 BM25 search first (fast path)
         if let Some(ref db_path) = self.db_path {
+            // FTS5 rowids are positions in the list the database was written from.
+            // When the in-memory list is not that list (an unsaved drop, an unsaved
+            // rebuild), those positions name other functions, so score this list.
+            if !self.persisted_rows_match(db_path) {
+                return self.calculate_relevance_scores_rebuilt(query);
+            }
+            // Try FTS5 BM25 search first (fast path)
             if let Ok(results) = self.calculate_relevance_scores_fts5(db_path, query) {
                 if !results.is_empty() {
                     return Ok(results);
@@ -104,6 +110,16 @@ impl AgentContextIndex {
         }
 
         self.calculate_relevance_scores_tf(query)
+    }
+
+    /// TF scoring over documents built from the in-memory list, for a list whose
+    /// persisted rows do not match it. Positions come from this list only.
+    fn calculate_relevance_scores_rebuilt(&self, query: &str) -> Result<Vec<(usize, f32)>, String> {
+        use crate::services::agent_context::function_index::helpers::build_corpus_entry;
+
+        let docs: Vec<String> = self.functions.iter().map(build_corpus_entry).collect();
+        let docs_lower: Vec<String> = docs.iter().map(|d| d.to_lowercase()).collect();
+        Ok(tf_relevance_scores(&docs, &docs_lower, query))
     }
 
     /// BM25 scoring via FTS5 inverted index (Robertson & Zaragoza, 2009).

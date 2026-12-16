@@ -142,6 +142,41 @@ fn push_chunk_functions(
     }
 }
 
+/// Largest file the index walk reads. Bigger files are generated or vendored
+/// blobs; skipping them keeps one of them from dominating the build.
+const MAX_INDEXED_FILE_BYTES: u64 = 1024 * 1024;
+
+/// How many leading bytes are inspected for a NUL to recognise binary content.
+const BINARY_SNIFF_BYTES: usize = 8192;
+
+/// True when the index walk should read `path`: it is not over
+/// [`MAX_INDEXED_FILE_BYTES`] and has no NUL in its first [`BINARY_SNIFF_BYTES`].
+///
+/// The one filter every source read into the function index goes through, full
+/// build and incremental update alike (see [`read_indexable_text`]).
+pub(super) fn is_indexable_file(path: &Path) -> bool {
+    let within_size = fs::metadata(path).is_ok_and(|m| m.len() <= MAX_INDEXED_FILE_BYTES);
+    within_size && !has_nul_in_prefix(path)
+}
+
+/// The text of `path` when [`is_indexable_file`] admits it, else `None`.
+pub(super) fn read_indexable_text(path: &Path) -> Option<String> {
+    if !is_indexable_file(path) {
+        return None;
+    }
+    fs::read_to_string(path).ok()
+}
+
+/// Whether the first [`BINARY_SNIFF_BYTES`] of `path` contain a NUL byte.
+/// An unreadable file reports `false`; the read in `index_one_file` skips it.
+fn has_nul_in_prefix(path: &Path) -> bool {
+    use std::io::Read;
+    let mut buf = [0u8; BINARY_SNIFF_BYTES];
+    fs::File::open(path)
+        .and_then(|mut f| f.read(&mut buf))
+        .is_ok_and(|n| buf[..n].contains(&0))
+}
+
 /// Read, checksum and chunk one directory-walk entry into `state`.
 ///
 /// Extracted from the body of the sorted walk in [`AgentContextIndex::build`];
@@ -149,7 +184,7 @@ fn push_chunk_functions(
 /// loop, so the walk's side effects (which files count, which are skipped and
 /// why) are unchanged.
 fn index_one_file(state: &mut BuildState, path: &Path, project_root: &Path) {
-    if !path.is_file() {
+    if !path.is_file() || !is_indexable_file(path) {
         return;
     }
 
@@ -508,5 +543,66 @@ mod skipped_file_reporting_tests {
         let lines = format_skipped_summary(&skipped);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains("Go"), "{lines:?}");
+    }
+}
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod index_file_filter_tests {
+    use super::*;
+
+    /// Index `dir` with the production walk and return the relative paths the
+    /// walk recorded a checksum for, that is the files it chose to index.
+    fn indexed_paths(dir: &Path) -> Vec<String> {
+        let state = walk_and_index_files(dir, 0).expect("walk the fixture tree");
+        let mut paths: Vec<String> = state.file_checksums.keys().cloned().collect();
+        paths.sort();
+        paths
+    }
+
+    fn write_fixture(dir: &Path, name: &str, bytes: &[u8]) {
+        fs::write(dir.join(name), bytes).expect("write fixture file");
+    }
+
+    #[test]
+    fn small_text_file_is_indexed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_fixture(
+            dir.path(),
+            "small.rs",
+            b"pub fn kept_small() -> u32 { 1 }\n",
+        );
+        assert_eq!(indexed_paths(dir.path()), vec!["small.rs".to_string()]);
+    }
+
+    #[test]
+    fn file_with_nul_byte_in_first_bytes_is_skipped() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_fixture(
+            dir.path(),
+            "small.rs",
+            b"pub fn kept_small() -> u32 { 1 }\n",
+        );
+        write_fixture(
+            dir.path(),
+            "binary.rs",
+            b"// \0\0\0 blob\npub fn hidden() {}\n",
+        );
+        assert_eq!(indexed_paths(dir.path()), vec!["small.rs".to_string()]);
+    }
+
+    #[test]
+    fn file_over_one_mib_is_skipped() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut big = String::from("pub fn big_file_fn() {}\n");
+        big.push_str(&"// padding padding padding padding padding padding\n".repeat(25_000));
+        assert!(big.len() > 1024 * 1024, "fixture must exceed 1 MiB");
+        write_fixture(dir.path(), "big.rs", big.as_bytes());
+        write_fixture(
+            dir.path(),
+            "small.rs",
+            b"pub fn kept_small() -> u32 { 1 }\n",
+        );
+        assert_eq!(indexed_paths(dir.path()), vec!["small.rs".to_string()]);
     }
 }
