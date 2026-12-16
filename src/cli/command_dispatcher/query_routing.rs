@@ -315,6 +315,7 @@ impl CommandDispatcher {
             timeout,
             max_files,
             max_rss_mb,
+            max_lines_per_result,
         } = command
         else {
             unreachable!("route_query_command called with non-Query variant");
@@ -405,6 +406,7 @@ impl CommandDispatcher {
             extract_candidates,
             max_module_lines,
             max_files,
+            max_lines_per_result,
             // GH-2229: the global `-q/--quiet` is published by `apply_ux_settings`
             // before dispatch; read it back here so it reaches the query handler.
             crate::cli::progress::quiet_mode_enabled(),

@@ -81,11 +81,13 @@ pub use query::raw_search::{
     is_within_indexed_function, raw_search, FileMatchCount, RawSearchOptions, RawSearchOutput,
     RawSearchResult,
 };
+pub(crate) use query::DEFAULT_MAX_LINES_PER_RESULT;
 pub use query::{
     build_churn_map, build_coverage_map, compute_impact_score, enrich_results_with_churn,
     enrich_results_with_coverage, enrich_results_with_duplicates, enrich_results_with_entropy,
     enrich_results_with_faults, enrich_with_churn, enrich_with_coverage, enrich_with_coverage_diff,
-    format_coverage_summary, format_json, format_markdown, format_text, format_text_with_code,
+    format_coverage_summary, format_json, format_json_capped, format_markdown, format_text,
+    format_text_with_code, format_text_with_code_capped, insert_capped_source,
     load_workspace_coverage, normalize_definition_type, suggest_renames, CaseSensitivity,
     QueryOptions, QueryResult, RankBy, RenameSignal, RenameSuggestion, SearchMode,
     DEFINITION_TYPE_VALUES,

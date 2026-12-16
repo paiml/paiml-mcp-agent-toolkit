@@ -402,6 +402,11 @@ pub enum Commands {
             default_value_t = 4096
         )]
         max_rss_mb: u64,
+
+        /// Maximum source lines printed per result (default: 60; 0 = no cap). A longer
+        /// body prints its first N lines and a marker naming the omitted range.
+        #[arg(long, value_name = "N", default_value_t = 60)]
+        max_lines_per_result: usize,
     },
 
     // ── Analysis & Demo commands ───────────────────────────────────
