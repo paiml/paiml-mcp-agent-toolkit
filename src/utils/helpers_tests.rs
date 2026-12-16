@@ -5,7 +5,7 @@ use tempfile::TempDir;
 
 #[test]
 fn test_ensure_directory_exists() {
-    let temp_dir = TempDir::new().unwrap();
+    let temp_dir = TempDir::new().expect("tempdir");
     let new_dir = temp_dir.path().join("test_dir");
     
     let result = ensure_directory_exists(&new_dir);
@@ -97,7 +97,7 @@ async fn test_timeout_future() {
         Duration::from_secs(1)
     ).await;
     assert!(result.is_ok());
-    assert_eq!(result.unwrap(), "success");
+    assert_eq!(result.expect("helper result"), "success");
     
     // Test timeout
     let result = timeout_future(

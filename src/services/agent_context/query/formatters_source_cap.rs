@@ -203,7 +203,7 @@ mod source_cap_tests {
         let prefix = format!("\"{key}\":");
         json.lines()
             .find(|l| l.trim_start().starts_with(&prefix))
-            .unwrap_or_else(|| panic!("no line for {key} in:\n{json}"))
+            .expect("expected line for key in json")
             .to_string()
     }
 

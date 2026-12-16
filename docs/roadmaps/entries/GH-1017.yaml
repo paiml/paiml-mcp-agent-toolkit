@@ -3,7 +3,7 @@
   item_type: task
   title: 'pmat cannot see unreachable code: ~475 tracked .rs files, >320k lines, ~8,900 tests that have never compiled'
   release: 'v3.50.0 — Deferred Work'
-  status: planned
+  status: cancelled
   priority: low
   assigned_to: null
   created: 2026-08-16T13:12:34Z

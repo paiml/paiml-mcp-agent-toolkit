@@ -6,11 +6,12 @@
   priority: high
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
-  updated: 2026-12-11T00:00:00+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
   spec: null
   acceptance_criteria: []
   phases: []
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: Master-red fix. Flip GH-2257 to completed to match the closed issue; close #2260 and flip this entry to completed in a follow-up.
+  notes: Master-red fix. Flip GH-2257 to completed to match the closed issue; close
+  release: v3.48.2 — Master Rescue

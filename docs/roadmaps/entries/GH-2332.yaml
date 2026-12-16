@@ -1,0 +1,17 @@
+- id: GH-2332
+  github_issue: 2332
+  item_type: task
+  title: Default branch coverage job failed on a repository-creation property test
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-16T20:26:34.685766659+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.48.2 — Master Rescue
