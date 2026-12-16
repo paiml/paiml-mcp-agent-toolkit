@@ -123,3 +123,183 @@ fn deleted_file_is_dropped_on_query() {
     fs::remove_file(src.join("b.rs")).expect("delete b.rs");
     assert_b_dropped(dir.path());
 }
+
+/// Filesystem mtimes are whole seconds on some hosts; the walk skips a file
+/// whose mtime did not move, so a change made within the same second is missed.
+const MTIME_TICK: std::time::Duration = std::time::Duration::from_millis(1100);
+
+/// `src/fNNN.rs` for NNN in 0..100, each holding one function `qxNNNzz`.
+fn hundred_files(root: &Path) -> PathBuf {
+    let src = root.join("src");
+    fs::create_dir_all(&src).expect("create src");
+    for i in 0..100 {
+        let text = format!("pub fn qx{i:03}zz() -> u32 {{ {i} }}\n");
+        write_bytes(&src.join(format!("f{i:03}.rs")), text.as_bytes());
+    }
+    src
+}
+
+/// A NUL byte appended to `path`: the walk stops reading the file.
+fn append_nul(path: &Path) {
+    let mut bytes = fs::read(path).expect("read fixture");
+    bytes.extend_from_slice(b"// \0\n");
+    write_bytes(path, &bytes);
+}
+
+/// `pmat query <name> --limit 1 --format json`; returns stdout. The answer is
+/// what each test asserts. Exit status is not asserted: a read-only `.pmat`
+/// makes the binary exit 1 after printing its answer, on the base revision too.
+fn query_json(root: &Path, name: &str) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_pmat"))
+        .current_dir(root)
+        .args(["query", name, "--limit", "1", "--format", "json"])
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("run pmat query");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("panicked"),
+        "pmat query {name} panicked: {stderr}"
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The top hit for `name` is `file`, and it is the function `name`.
+fn assert_top_hit(root: &Path, name: &str, file: &str) {
+    let out = query_json(root, name);
+    assert!(
+        out.contains(&format!("\"{file}\"")) && out.contains(&format!("\"{name}\"")),
+        "pmat query {name}: expected {file} holding {name}, got: {out}"
+    );
+}
+
+/// The file `file` is not a hit for `name`: the file was dropped from the index.
+fn assert_not_hit(root: &Path, name: &str, file: &str) {
+    let out = query_json(root, name);
+    assert!(
+        !out.contains(&format!("\"{file}\"")),
+        "pmat query {name}: dropped file {file} returned: {out}"
+    );
+}
+
+fn build_index(root: &Path) {
+    query_ok(root, "qx000zz");
+    assert!(
+        root.join(".pmat").join("context.idx").exists(),
+        "the first query must persist an index"
+    );
+}
+
+/// A drop and an add in one run, with the same function count before and after
+/// (f005 loses its function, zz.rs gains one). The count check alone never
+/// saves this, so the stored rows still hold f005 at its old position.
+#[test]
+fn equal_count_drop_and_add_finds_the_right_functions() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let src = hundred_files(dir.path());
+    build_index(dir.path());
+
+    std::thread::sleep(MTIME_TICK);
+    append_nul(&src.join("f005.rs"));
+    write_bytes(&src.join("zz.rs"), b"pub fn qxnewzz() -> u32 { 7 }\n");
+
+    for _run in 0..2 {
+        assert_top_hit(dir.path(), "qx050zz", "src/f050.rs");
+        assert_top_hit(dir.path(), "qx099zz", "src/f099.rs");
+        assert_top_hit(dir.path(), "qxnewzz", "src/zz.rs");
+        assert_not_hit(dir.path(), "qx005zz", "src/f005.rs");
+    }
+}
+
+/// The same drop, but another process holds the writer lock, so the save is
+/// skipped. Search must not read the stale rows by position.
+#[test]
+fn drop_while_the_index_lock_is_held_finds_the_right_functions() {
+    use fs2::FileExt;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let src = hundred_files(dir.path());
+    build_index(dir.path());
+
+    std::thread::sleep(MTIME_TICK);
+    append_nul(&src.join("f005.rs"));
+
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join(".pmat").join("index.lock"))
+        .expect("open index.lock");
+    lock.try_lock_exclusive().expect("hold the writer lock");
+
+    for _run in 0..2 {
+        assert_top_hit(dir.path(), "qx050zz", "src/f050.rs");
+        assert_top_hit(dir.path(), "qx099zz", "src/f099.rs");
+        assert_not_hit(dir.path(), "qx005zz", "src/f005.rs");
+    }
+    drop(lock);
+}
+
+/// Puts the original mode back on the `.pmat` directory when dropped, so the
+/// temp directory can be removed.
+#[cfg(unix)]
+struct RestoreMode(PathBuf, u32);
+
+#[cfg(unix)]
+impl Drop for RestoreMode {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(self.1));
+    }
+}
+
+/// The same drop, with `.pmat` read-only, so the save fails.
+#[cfg(unix)]
+#[test]
+fn drop_with_a_read_only_index_directory_finds_the_right_functions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let src = hundred_files(dir.path());
+    build_index(dir.path());
+
+    std::thread::sleep(MTIME_TICK);
+    append_nul(&src.join("f005.rs"));
+
+    let pmat_dir = dir.path().join(".pmat");
+    let original = fs::metadata(&pmat_dir)
+        .expect("stat .pmat")
+        .permissions()
+        .mode();
+    let _restore = RestoreMode(pmat_dir.clone(), original);
+    fs::set_permissions(&pmat_dir, fs::Permissions::from_mode(original & !0o222))
+        .expect("make .pmat read-only");
+
+    assert!(
+        fs::write(pmat_dir.join("probe"), b"x").is_err(),
+        "precondition: a write into a read-only .pmat must fail (running as root?)"
+    );
+
+    for _run in 0..2 {
+        assert_top_hit(dir.path(), "qx050zz", "src/f050.rs");
+        assert_top_hit(dir.path(), "qx099zz", "src/f099.rs");
+        assert_not_hit(dir.path(), "qx005zz", "src/f005.rs");
+    }
+}
+
+/// One drop and nothing else, over 40+ functions: the 5% threshold does not
+/// decide the save here.
+#[test]
+fn single_drop_over_many_functions_finds_the_right_functions() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let src = hundred_files(dir.path());
+    build_index(dir.path());
+
+    std::thread::sleep(MTIME_TICK);
+    append_nul(&src.join("f005.rs"));
+
+    for _run in 0..2 {
+        assert_top_hit(dir.path(), "qx050zz", "src/f050.rs");
+        assert_top_hit(dir.path(), "qx099zz", "src/f099.rs");
+        assert_not_hit(dir.path(), "qx005zz", "src/f005.rs");
+    }
+}

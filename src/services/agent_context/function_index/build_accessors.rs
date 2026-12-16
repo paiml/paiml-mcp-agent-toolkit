@@ -227,12 +227,6 @@ impl AgentContextIndex {
             // file the filter refuses must never be replaced by another file
             // with the same relative path under the current directory.
             // The same size and binary filter as the walk applies to both.
-            // Prefer the project_root-anchored path (correct regardless of
-            // cwd). The cwd-relative path is a fallback for workspace-prefixed
-            // paths only, and only when the project file is absent: a project
-            // file the filter refuses must never be replaced by another file
-            // with the same relative path under the current directory.
-            // The same size and binary filter as the walk applies to both.
             let project_file = self.project_root.join(file_path);
             let source_path = if project_file.exists() {
                 project_file
