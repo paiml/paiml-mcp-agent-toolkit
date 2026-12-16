@@ -2,13 +2,17 @@
   github_issue: 2205
   item_type: task
   title: 'pmat query: in-memory dirty overlay and index file filters'
-  status: planned
+  status: inprogress
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-10T17:40:51.742473657+00:00
+  updated: 2026-12-16T10:30:00.000000000+00:00
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - '[x] The index walk skips a file over 1 MiB and a file with a NUL byte in its first bytes; fixtures prove a small text file is kept and both other cases are skipped.'
+  - '[ ] Linked worktrees keep dirty edits in memory and write no .pmat index for them.'
+  - '[ ] The index walk honours .gitignore outside a git checkout.'
+  - '[ ] No workspace.db copy is written when siblings are merged.'
   phases: []
   subtasks: []
   estimated_effort: null
