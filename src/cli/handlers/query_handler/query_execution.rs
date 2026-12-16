@@ -550,7 +550,17 @@ async fn dispatch_special_modes(
     }
     if suggest_rename {
         return Some(handle_suggest_rename_mode(
-            index, project_path, format, path_pattern, limit, quiet, apply, fail_on_empty, query,
+            index,
+            project_path,
+            format,
+            SuggestRenameOptions {
+                path_pattern,
+                limit,
+                quiet,
+                apply,
+                fail_on_empty,
+                query,
+            },
         ));
     }
     if let Some(output) = handle_ptx_modes(ptx_flow, ptx_diagnostics, index, format) {

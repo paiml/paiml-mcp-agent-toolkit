@@ -1,17 +1,30 @@
 // ── Suggest-rename mode ─────────────────────────────────────────────────────
 
-#[allow(clippy::too_many_arguments)]
+/// The flags `handle_suggest_rename_mode` reads, bundled so the handler keeps a
+/// short signature.
+pub(super) struct SuggestRenameOptions<'a> {
+    pub path_pattern: &'a Option<String>,
+    pub limit: usize,
+    pub quiet: bool,
+    pub apply: bool,
+    pub fail_on_empty: bool,
+    pub query: &'a str,
+}
+
 pub(super) fn handle_suggest_rename_mode(
     index: &AgentContextIndex,
     project_path: &std::path::Path,
     format: &QueryOutputFormat,
-    path_pattern: &Option<String>,
-    limit: usize,
-    quiet: bool,
-    apply: bool,
-    fail_on_empty: bool,
-    query: &str,
+    options: SuggestRenameOptions<'_>,
 ) -> anyhow::Result<()> {
+    let SuggestRenameOptions {
+        path_pattern,
+        limit,
+        quiet,
+        apply,
+        fail_on_empty,
+        query,
+    } = options;
     let path_filter = path_pattern.as_deref();
     let mut suggestions = suggest_renames(index, path_filter);
 

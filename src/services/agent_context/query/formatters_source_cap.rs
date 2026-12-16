@@ -199,18 +199,18 @@ mod source_cap_tests {
     }
 
     /// The printed line for one JSON key, e.g. `"relevance_score": 0.6666666,`.
-    fn json_line(json: &str, key: &str) -> String {
+    fn json_line(json: &str, key: &str) -> Result<String, String> {
         let prefix = format!("\"{key}\":");
         json.lines()
             .find(|l| l.trim_start().starts_with(&prefix))
-            .unwrap_or_else(|| panic!("no line for {key} in:\n{json}"))
-            .to_string()
+            .map(str::to_string)
+            .ok_or_else(|| format!("no line for {key} in:\n{json}"))
     }
 
     /// f32 fields must print the same digits as master's `format_json`, which
     /// serializes the struct directly. A `to_value` round trip widens them to f64.
     #[test]
-    fn f32_fields_print_the_same_text_as_the_struct() {
+    fn f32_fields_print_the_same_text_as_the_struct() -> Result<(), String> {
         let mut r = result_with_source(Some(body(200)));
         r.relevance_score = 0.6666666;
         r.pagerank = 0.18441688;
@@ -220,16 +220,17 @@ mod source_cap_tests {
             let capped = format_json_capped(std::slice::from_ref(&r), cap).expect("capped json");
             for key in ["relevance_score", "pagerank", "pattern_diversity"] {
                 assert_eq!(
-                    json_line(&capped, key),
-                    json_line(&reference, key),
+                    json_line(&capped, key)?,
+                    json_line(&reference, key)?,
                     "cap {cap}: {key} text changed"
                 );
             }
         }
+        Ok(())
     }
 
     #[test]
-    fn f32_fields_match_the_struct_for_a_result_without_source() {
+    fn f32_fields_match_the_struct_for_a_result_without_source() -> Result<(), String> {
         let mut r = result_with_source(None);
         r.relevance_score = 0.6666666;
         r.pagerank = 0.18441688;
@@ -237,8 +238,9 @@ mod source_cap_tests {
         let reference = format_json(std::slice::from_ref(&r)).expect("reference json");
         let capped = format_json_capped(std::slice::from_ref(&r), 40).expect("capped json");
         for key in ["relevance_score", "pagerank", "pattern_diversity"] {
-            assert_eq!(json_line(&capped, key), json_line(&reference, key), "{key} text changed");
+            assert_eq!(json_line(&capped, key)?, json_line(&reference, key)?, "{key} text changed");
         }
+        Ok(())
     }
 
     #[test]

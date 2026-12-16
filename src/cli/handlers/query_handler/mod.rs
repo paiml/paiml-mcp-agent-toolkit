@@ -26,7 +26,7 @@ use indexing::{
 use modes::{
     emit_docs_section, handle_coverage_gaps_mode, handle_docs_search,
     handle_extract_candidates_mode, handle_ptx_modes, handle_raw_search_mode,
-    handle_suggest_rename_mode,
+    handle_suggest_rename_mode, SuggestRenameOptions,
 };
 use options::apply_files_filter;
 use options::{

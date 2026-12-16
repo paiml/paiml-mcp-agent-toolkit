@@ -572,12 +572,13 @@ mod tests {
     }
 
     #[test]
-    fn test_metrics_returns_sorted_names_regardless_of_read_dir_order() {
+    fn test_metrics_returns_sorted_names_regardless_of_read_dir_order(
+    ) -> Result<(), Box<dyn std::error::Error>> {
         // read_dir order is filesystem-defined; metrics() must sort the names
         // so show-metrics output does not depend on the filesystem.
-        let temp_dir = tempfile::TempDir::new().unwrap();
+        let temp_dir = tempfile::TempDir::new()?;
         let trends = temp_dir.path().join("trends");
-        let mut store = MetricTrendStore::from_path(&trends).unwrap();
+        let mut store = MetricTrendStore::from_path(&trends)?;
         let now = chrono::Utc::now().timestamp();
 
         // Create observation files in reverse sorted order.
@@ -597,11 +598,12 @@ mod tests {
         ];
         expected.sort();
         for name in expected.iter().rev() {
-            store.record(name, 1.0, now).unwrap();
+            store.record(name, 1.0, now)?;
         }
 
-        let metrics = store.metrics().unwrap();
+        let metrics = store.metrics()?;
         assert_eq!(metrics, expected);
+        Ok(())
     }
 
     #[test]
