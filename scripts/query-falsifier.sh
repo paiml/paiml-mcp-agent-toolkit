@@ -18,7 +18,6 @@ LOCK=""
 MADE_LOCK=0
 MADE_PMAT_DIR=""
 DEAD_PID=""
-MARK=""
 
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2"; FAILS=$((FAILS + 1)); }
@@ -55,22 +54,40 @@ query() { # $1 query text, $2 output file
   timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT_ABS" query -p "$WT" -- "$1" > "$2" 2>&1
 }
 
-# True when one output line carries both the file path and the marker.
-hit_line() { # $1 output file, $2 marker, $3 path
-  grep -F -- "$3" "$1" | grep -F -- "$2" >/dev/null
+# Dirty-edit query: JSON on stdout only; stderr goes to its own file.
+query_json() { # $1 query text, $2 stdout file, $3 stderr file
+  timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT_ABS" query -p "$WT" --format json -- "$1" > "$2" 2> "$3"
+}
+
+# True when the JSON result array holds one object whose file_path is the
+# edited file and whose function_name is the marker.
+json_hit() { # $1 JSON file, $2 marker, $3 path
+  jq -e --arg p "$3" --arg m "$2" \
+    'type=="array" and any(.[]; type=="object" and .file_path==$p and .function_name==$m)' \
+    "$1" >/dev/null 2>&1
+}
+
+# Fingerprint of a candidate context.db: "absent", or inode, size, mtime with
+# nanoseconds and a sha256 of the content.
+db_fp() { # $1 candidate path
+  if [ -f "$1" ]; then
+    printf '%s %s %s %s\n' "$(stat -c %i -- "$1")" "$(stat -c %s -- "$1")" \
+      "$(stat -c %.9Y -- "$1")" "$(sha256sum -- "$1" | cut -d' ' -f1)"
+  else
+    echo absent
+  fi
 }
 
 PMAT_ABS="$(command -v -- "$PMAT_BIN" 2>/dev/null || true)"
 if [ -z "$PMAT_ABS" ] || [ ! -x "$PMAT_ABS" ]; then
   die preflight "PMAT_BIN '$PMAT_BIN' is not an executable (not measured)"
 fi
+command -v jq >/dev/null 2>&1 || die preflight "jq is not installed (not measured)"
 VER="$(timeout -k 5 "$PMAT_TIMEOUT_S" "$PMAT_ABS" --version 2>&1)"; vrc=$?
 [ "$vrc" -eq 0 ] || die preflight "'$PMAT_BIN --version' rc=$vrc (not measured)"
 echo "INFO $(printf '%s\n' "$VER" | head -n 1)"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/query-falsifier.XXXXXX")" || die setup "mktemp failed"
-MARK="$TMP/started"
-: > "$MARK"
 WT="$TMP/wt"
 git -C "$REPO" worktree add --detach --quiet "$WT" HEAD >/dev/null 2>&1 \
   || die setup "git worktree add failed for the repo under test (not measured)"
@@ -94,6 +111,12 @@ mapfile -t RS < <(git -C "$WT" ls-files -- '*.rs')
 [ "${#RS[@]}" -ge 2 ] || die setup "fewer than 2 tracked .rs files (not measured)"
 printf '\npub fn falsifier_marker_alpha() {}\n' >> "$WT/${RS[0]}"
 printf '\npub fn falsifier_marker_beta() {}\n' >> "$WT/${RS[1]}"
+
+# Context.db fingerprints, taken after the worktree exists and before any query.
+WT_DB="$WT/.pmat/context.db"
+CM_DB="$PMAT_DIR/context.db"
+FP_WT="$(db_fp "$WT_DB")"
+FP_CM="$(db_fp "$CM_DB")"
 
 # 1. No lock hang: pmat finishes on the planted stale lock.
 query falsifier_marker_alpha "$TMP/lock.out"; rc=$?
@@ -135,24 +158,25 @@ fi
 
 # 3. Both dirty edits are found by the index: one result line carries the
 # file path and the marker, and the exit status is 0.
-query falsifier_marker_alpha "$TMP/alpha.out"; rc=$?
-if [ "$rc" -eq 0 ] && hit_line "$TMP/alpha.out" falsifier_marker_alpha "${RS[0]}"; then
+query_json falsifier_marker_alpha "$TMP/alpha.json" "$TMP/alpha.err"; rc=$?
+if [ "$rc" -eq 0 ] && json_hit "$TMP/alpha.json" falsifier_marker_alpha "${RS[0]}"; then
   pass dirty_edit_alpha
 else
-  fail dirty_edit_alpha "marker alpha in ${RS[0]} not found on one line (rc=$rc)"
+  fail dirty_edit_alpha "no JSON result object for ${RS[0]} with marker alpha (rc=$rc)"
 fi
-query falsifier_marker_beta "$TMP/beta.out"; rc=$?
-if [ "$rc" -eq 0 ] && hit_line "$TMP/beta.out" falsifier_marker_beta "${RS[1]}"; then
+query_json falsifier_marker_beta "$TMP/beta.json" "$TMP/beta.err"; rc=$?
+if [ "$rc" -eq 0 ] && json_hit "$TMP/beta.json" falsifier_marker_beta "${RS[1]}"; then
   pass dirty_edit_beta
 else
-  fail dirty_edit_beta "marker beta in ${RS[1]} not found on one line (rc=$rc)"
+  fail dirty_edit_beta "no JSON result object for ${RS[1]} with marker beta (rc=$rc)"
 fi
 
-# 4. Index DB size: context.db written by this run (newer than the start mark)
-# in the worktree's .pmat (where pmat writes it) or else in the common .pmat dir.
+# 4. Index DB size: a context.db counts only if this run created it or changed
+# it (fingerprint taken before the first query). Worktree .pmat first (where
+# pmat writes it), then the common .pmat dir.
 DB=""
-if [ -f "$WT/.pmat/context.db" ] && [ "$WT/.pmat/context.db" -nt "$MARK" ]; then DB="$WT/.pmat/context.db"
-elif [ -f "$PMAT_DIR/context.db" ] && [ "$PMAT_DIR/context.db" -nt "$MARK" ]; then DB="$PMAT_DIR/context.db"; fi
+if [ -f "$WT_DB" ] && [ "$(db_fp "$WT_DB")" != "$FP_WT" ]; then DB="$WT_DB"
+elif [ -f "$CM_DB" ] && [ "$(db_fp "$CM_DB")" != "$FP_CM" ]; then DB="$CM_DB"; fi
 if [ -z "$DB" ]; then
   fail index_db_size "no context.db written by this run under $WT/.pmat or $PMAT_DIR (not measured)"
 else

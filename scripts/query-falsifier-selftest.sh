@@ -36,16 +36,19 @@ clone_for() { # $1 arm name; prints the clone path
 # Fake pmat: parses `query -p <dir> -- <text>`, then runs its body.
 # $common is the git common dir, where the harness plants its lock and DB.
 PRE='#!/usr/bin/env bash
-proj=""; q=""
+proj=""; q=""; fmt=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -p) proj="$2"; shift 2 ;;
+    --format) fmt="$2"; shift 2 ;;
     --) shift; q="${1:-}"; break ;;
     *) shift ;;
   esac
 done
 # --version and other calls without -p do no work, so they must not touch git.
 if [ -z "$proj" ]; then echo "pmat 0.0.0-fake"; exit 0; fi
+# Log every text-format call (the JSON dirty-edit calls are not timed runs).
+[ "$fmt" = json ] || echo "$q" >> "$FALSIFIER_REPO.calls"
 common="$(git -C "$proj" rev-parse --path-format=absolute --git-common-dir)"
 '
 # DB writing, then the load line, the dirty-edit lines and the exit status.
@@ -56,6 +59,13 @@ GOOD_DB='case "${DB_MODE:-small}" in
   *) mkdir -p "$common/.pmat"; printf "%01024d" 0 > "$common/.pmat/context.db" ;; # bashrs disable-line=SEC010
 esac'
 GOOD_TAIL='if [ -z "${LOAD_OFF:-}" ]; then echo "  load_index: ${LOAD_MS:-12} ms" >&2; fi
+if [ "$fmt" = json ]; then
+  sep=""; printf "["
+  while IFS= read -r f; do
+    if grep -qF -- "$q" "$proj/$f"; then printf "%s{\"file_path\":\"%s\",\"function_name\":\"%s\"}" "$sep" "$f" "$q"; sep=","; fi
+  done < <(git -C "$proj" diff --name-only)
+  printf "]\n"; exit 0
+fi
 git -C "$proj" diff --name-only | while IFS= read -r f; do
   if grep -qF -- "$q" "$proj/$f"; then echo "$f: $q"; fi
 done
@@ -112,14 +122,17 @@ mkstub alphamiss '' 'if [ "$q" = falsifier_marker_alpha ]; then exit 0; fi
 # Only the beta edit is missing: the beta assertion alone must FAIL.
 mkstub betamiss '' 'if [ "$q" = falsifier_marker_beta ]; then exit 0; fi
 '"$GOOD"
-# Marker printed with the wrong path, for both edits.
-mkstub wrongpath '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "nowhere.txt: $q"; exit 0; fi
+# Marker reported under the wrong path, for both edits.
+mkstub wrongpath '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then printf "[{\"file_path\":\"nowhere.txt\",\"function_name\":\"%s\"}]\n" "$q"; exit 0; fi
 '"$GOOD"
-# Right output for both edits, but exit status 1.
-mkstub rcnonzero '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "a.rs: $q"; echo "b.rs: $q"; exit 1; fi
+# Right JSON for both edits, but exit status 1.
+mkstub rcnonzero '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then printf "[{\"file_path\":\"a.rs\",\"function_name\":\"%s\"},{\"file_path\":\"b.rs\",\"function_name\":\"%s\"}]\n" "$q" "$q"; exit 1; fi
 '"$GOOD"
-# Reviewer stub: a no-match echo of the query plus the tracked file list.
-mkstub samereturn '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "No matches for $q"; git -C "$proj" ls-files -- "*.rs"; exit 0; fi
+# Path and marker only as separate objects: no single object carries both.
+mkstub samereturn '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then printf "[{\"file_path\":\"a.rs\",\"function_name\":\"pub_fn_a\"},{\"file_path\":\"b.rs\",\"function_name\":\"pub_fn_b\"},{\"file_path\":\"\",\"function_name\":\"%s\"}]\n" "$q"; exit 0; fi
+'"$GOOD"
+# The one-line no-match echo from the first reviewer: path and marker share a line, not an object.
+mkstub echoline '' 'if [ "$q" = falsifier_marker_alpha ] || [ "$q" = falsifier_marker_beta ]; then echo "No matches for $q (searched: a.rs b.rs)"; exit 0; fi
 '"$GOOD"
 # Only the first 5 timed runs print a load line: fewer than 20 samples.
 mkstub fewsamples '' 'n=$(( $(cat "'"$T"'/fs.cnt" 2>/dev/null || echo 0) + 1 )); echo "$n" > "'"$T"'/fs.cnt"; if [ "$n" -gt 6 ]; then LOAD_OFF=1; fi
@@ -155,6 +168,16 @@ run_arm fewsamples 30 bad load_index_p95
 run_arm verhang 3 bad preflight
 run_arm pmatdir 30 bad no_worktree_pmat
 run_arm danglepmat 30 bad no_worktree_pmat
+run_arm echoline 30 bad dirty_edit_alpha dirty_edit_beta
+
+# Exactly 20 timed runs: the good stub logs each text-format call, and the
+# first call is the lock probe, so the timed runs are the lines after it.
+ncalls="$(tail -n +2 "$T/fx-good.calls" 2>/dev/null | wc -l)"
+if [ "$ncalls" -eq 20 ]; then
+  echo "ok   samples: exactly 20 timed runs"
+else
+  echo "FAIL samples: $ncalls timed runs, expected 20" >&2; FAILS=$((FAILS + 1))
+fi
 
 # A pre-existing lock must be refused and left in place.
 pfx="$(clone_for prelock)" || pfx=""
@@ -186,6 +209,41 @@ if [ -n "$odb" ]; then
   fi
 else
   echo "FAIL olddb: clone failed" >&2; FAILS=$((FAILS + 1))
+fi
+
+# A context.db from an earlier run that carries a future mtime must not count.
+fdb="$(clone_for futuredb)" || fdb=""
+if [ -n "$fdb" ]; then
+  mkdir -p "$fdb/.git/.pmat"
+  printf 'future\n' > "$fdb/.git/.pmat/context.db"
+  touch -d 2099-01-01 "$fdb/.git/.pmat/context.db"
+  out="$(PMAT_BIN="$T/stubs/nowrite/pmat" FALSIFIER_REPO="$fdb" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL index_db_size'; then
+    echo "ok   futuredb: pre-existing context.db with a future mtime FAILS index_db_size"
+  else
+    echo "FAIL futuredb: future-dated context.db counted as this run's index" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
+  fi
+else
+  echo "FAIL futuredb: clone failed" >&2; FAILS=$((FAILS + 1))
+fi
+
+# A context.db tracked in the repo is present before the run and must not count.
+FIXT="$T/fixture-tracked"
+git clone -q "$FIX0" "$FIXT" >/dev/null 2>&1
+mkdir -p "$FIXT/.pmat"
+printf 'tracked\n' > "$FIXT/.pmat/context.db"
+git -C "$FIXT" add -- .pmat/context.db
+git -C "$FIXT" -c user.name=selftest -c user.email=selftest@invalid commit -qm track-db
+tdb="$(git clone -q "$FIXT" "$T/fx-trackdb" >/dev/null 2>&1 && echo "$T/fx-trackdb")" || tdb=""
+if [ -n "$tdb" ]; then
+  out="$(PMAT_BIN="$T/stubs/nowrite/pmat" FALSIFIER_REPO="$tdb" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL index_db_size'; then
+    echo "ok   trackdb: tracked .pmat/context.db FAILS index_db_size"
+  else
+    echo "FAIL trackdb: tracked context.db counted as this run's index" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
+  fi
+else
+  echo "FAIL trackdb: clone failed" >&2; FAILS=$((FAILS + 1))
 fi
 
 # The harness removes the lock only while it still holds its own value.
