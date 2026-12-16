@@ -152,6 +152,7 @@ impl CommandExecutor {
                 timeout,
                 max_files,
                 max_rss_mb,
+                max_lines_per_result,
             } => {
                 let _deadline_guard =
                     crate::cli::command_dispatcher::query_routing::QueryDeadlineGuard::arm_with_limits(
@@ -238,6 +239,7 @@ impl CommandExecutor {
                     extract_candidates,
                     max_module_lines,
                     max_files,
+                    max_lines_per_result,
                     // GH-2229: the global `-q/--quiet`, published by `apply_ux_settings`.
                     crate::cli::progress::quiet_mode_enabled(),
                 )

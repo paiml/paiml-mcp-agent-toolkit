@@ -19,7 +19,7 @@ fn parse_output_format(params: &Value) -> Result<QueryOutputFormat, ToolError> {
     }
 }
 
-fn format_detailed_result(r: &crate::services::agent_context::QueryResult) -> Value {
+fn format_detailed_result(r: &crate::services::agent_context::QueryResult, max_lines: usize) -> Value {
     let mut result = json!({
         "id": format!("{}::{}", r.file_path, r.function_name),
         "name": r.function_name,
@@ -43,7 +43,7 @@ fn format_detailed_result(r: &crate::services::agent_context::QueryResult) -> Va
         result["doc_comment"] = json!(doc);
     }
     if let Some(source) = &r.source {
-        result["source"] = json!(source);
+        crate::services::agent_context::insert_capped_source(&mut result, source, max_lines);
     }
     if !r.calls.is_empty() {
         result["calls"] = json!(r.calls);
@@ -54,7 +54,7 @@ fn format_detailed_result(r: &crate::services::agent_context::QueryResult) -> Va
     result
 }
 
-fn format_compact_result(r: &crate::services::agent_context::QueryResult) -> Value {
+fn format_compact_result(r: &crate::services::agent_context::QueryResult, max_lines: usize) -> Value {
     let mut result = json!({
         "id": format!("{}::{}", r.file_path, r.function_name),
         "file_path": r.file_path,
@@ -64,7 +64,7 @@ fn format_compact_result(r: &crate::services::agent_context::QueryResult) -> Val
         "complexity": r.complexity
     });
     if let Some(source) = &r.source {
-        result["source"] = json!(source);
+        crate::services::agent_context::insert_capped_source(&mut result, source, max_lines);
     }
     result
 }
@@ -86,6 +86,7 @@ fn build_query_response(
     format: QueryOutputFormat,
     query_time_ms: u64,
     manifest: &crate::services::agent_context::IndexManifest,
+    max_lines: usize,
 ) -> Value {
     let stats = json!({
         "function_count": manifest.function_count,
@@ -104,7 +105,8 @@ fn build_query_response(
             })
         }
         QueryOutputFormat::Compact => {
-            let results_json: Vec<Value> = results.iter().map(format_compact_result).collect();
+            let results_json: Vec<Value> =
+                results.iter().map(|r| format_compact_result(r, max_lines)).collect();
             json!({
                 "results": results_json,
                 "total": results.len(),
@@ -113,7 +115,8 @@ fn build_query_response(
             })
         }
         QueryOutputFormat::Detailed => {
-            let results_json: Vec<Value> = results.iter().map(format_detailed_result).collect();
+            let results_json: Vec<Value> =
+                results.iter().map(|r| format_detailed_result(r, max_lines)).collect();
             json!({
                 "results": results_json,
                 "total": results.len(),
@@ -191,7 +194,7 @@ impl QueryCodeTool {
                         "type": "string",
                         "enum": ["compact", "detailed", "files_only"],
                         "default": "detailed",
-                        "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
+                        "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source, capped by max_lines_per_result), or 'files_only' (deduplicated matching file paths)."
                     },
                     "exclude_tests": {
                         "type": "boolean",
@@ -207,6 +210,12 @@ impl QueryCodeTool {
                         "type": "boolean",
                         "description": "Force rebuild the index before querying (default: false)",
                         "default": false
+                    },
+                    "max_lines_per_result": {
+                        "type": "integer",
+                        "description": "Maximum source lines returned per result (default: 60; 0 = no cap). A longer body returns its first N lines with source_truncated true and source_total_lines set.",
+                        "minimum": 0,
+                        "default": 60
                     }
                 },
                 "required": ["query"]
@@ -264,6 +273,8 @@ impl McpTool for QueryCodeTool {
         let exclude_tests = boolean(&params, "exclude_tests")?.unwrap_or(false);
         let include_source = boolean(&params, "include_source")?.unwrap_or(false);
         let rebuild_index = boolean(&params, "rebuild_index")?.unwrap_or(false);
+        let max_lines = bounded_integer(&params, "max_lines_per_result", 0, 100_000)?
+            .map_or(crate::services::agent_context::DEFAULT_MAX_LINES_PER_RESULT, |n| n as usize);
 
         let index = self
             .resolve_index(project_path.as_deref(), rebuild_index)
@@ -292,6 +303,7 @@ impl McpTool for QueryCodeTool {
             format,
             query_time_ms,
             index.manifest(),
+            max_lines,
         ))
     }
 }
@@ -320,12 +332,12 @@ mod response_count_tests {
     #[test]
     fn response_reports_matched_returned_and_truncated() {
         let m = manifest();
-        let cut = build_query_response(&[], 30, QueryOutputFormat::Compact, 0, &m);
+        let cut = build_query_response(&[], 30, QueryOutputFormat::Compact, 0, &m, 60);
         assert_eq!(cut["matched"], 30);
         assert_eq!(cut["returned"], 0);
         assert_eq!(cut["truncated"], true);
         assert_eq!(cut["total"], 0);
-        let whole = build_query_response(&[], 0, QueryOutputFormat::Detailed, 0, &m);
+        let whole = build_query_response(&[], 0, QueryOutputFormat::Detailed, 0, &m, 60);
         assert_eq!(whole["truncated"], false);
     }
 }

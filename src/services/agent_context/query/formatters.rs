@@ -55,5 +55,9 @@ include!("formatters_markdown.rs");
 // build_text_metrics, format_text_details, and the public format_text() function.
 include!("formatters_colorized.rs");
 
+// Per-result source cap (`--max-lines-per-result`, #2227): cap_source, the capped
+// text and JSON printers, and their tests.
+include!("formatters_source_cap.rs");
+
 // Unit tests for all formatter functions.
 include!("formatters_tests.rs");
