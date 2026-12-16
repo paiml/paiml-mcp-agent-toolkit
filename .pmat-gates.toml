@@ -141,7 +141,8 @@ exclude = [
 # 2026-12-13, LOWERED 1663 -> 1662 (GH-2326, PR #2328). Measured with
 # scripts/cb200-ratchet-gate.sh on the branch head: 1662 definitions below
 # grade A, one under the 1663 baseline; banked with zero slack.
-baseline = 1662
+# 2026-12-16, LOWERED 1662 -> 1661 (GH-2205, PR #2369). CI measured 1661 on the branch head; banked with zero slack.
+baseline = 1661
 
 [entropy]
 # Entropy analysis configuration (#227)
