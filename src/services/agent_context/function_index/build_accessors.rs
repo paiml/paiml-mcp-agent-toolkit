@@ -222,12 +222,24 @@ impl AgentContextIndex {
         }
         for (file_path, indices) in &files_to_read {
             // Prefer the project_root-anchored path (correct regardless of
-            // cwd); fall back to cwd-relative for workspace-prefixed paths.
-            // Same size and binary filter as the walk: a file that is now too
-            // large or binary contributes no source to its old entries.
-            let Some(content) = read_indexable_text(&self.project_root.join(file_path))
-                .or_else(|| read_indexable_text(std::path::Path::new(file_path)))
-            else {
+            // cwd). The cwd-relative path is a fallback for workspace-prefixed
+            // paths only, and only when the project file is absent: a project
+            // file the filter refuses must never be replaced by another file
+            // with the same relative path under the current directory.
+            // The same size and binary filter as the walk applies to both.
+            // Prefer the project_root-anchored path (correct regardless of
+            // cwd). The cwd-relative path is a fallback for workspace-prefixed
+            // paths only, and only when the project file is absent: a project
+            // file the filter refuses must never be replaced by another file
+            // with the same relative path under the current directory.
+            // The same size and binary filter as the walk applies to both.
+            let project_file = self.project_root.join(file_path);
+            let source_path = if project_file.exists() {
+                project_file
+            } else {
+                std::path::PathBuf::from(file_path)
+            };
+            let Some(content) = read_indexable_text(&source_path) else {
                 continue;
             };
             let lines: Vec<&str> = content.lines().collect();

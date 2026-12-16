@@ -495,7 +495,9 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
     } else {
         0.0
     };
-    if changes > 50 || pct > 0.05 {
+    // A dropped file leaves rows that search still reads by position, so a
+    // save is owed whatever the size of the change.
+    if changes > 50 || pct > 0.05 || index.persisted_rows_differ() {
         // A live writer owns the save: skip rather than write over its rebuild.
         let Ok(_lock) = save_lock(index_path) else {
             if !quiet {

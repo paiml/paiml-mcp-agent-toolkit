@@ -779,6 +779,12 @@ required-features = ["mcp-http"]
 name = "init_workspace_t"
 path = "tests/init_workspace_t.rs"
 
+# #2205: a file the index walk stops reading must not break `pmat query` on the
+# next run. Spawns the built binary, as the CLI user does.
+[[test]]
+name = "query_dropped_file_t"
+path = "tests/query_dropped_file_t.rs"
+
 [[test]]
 name = "release_profile_unwind"
 path = "tests/release_profile_unwind.rs"

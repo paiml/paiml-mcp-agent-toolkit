@@ -170,6 +170,20 @@ impl IncrementalWalkState {
             && self.file_count == existing.manifest.file_checksums.len()
     }
 
+    /// Changes the save must persist: re-parsed and stat-refreshed files, plus
+    /// every file the persisted index holds that this walk no longer reads
+    /// (grown past the limit, gained a NUL, or deleted). Dropped files are
+    /// detected here and nowhere else.
+    fn changed_files(&self, existing: &AgentContextIndex) -> usize {
+        let dropped = existing
+            .manifest
+            .file_checksums
+            .keys()
+            .filter(|path| !self.file_checksums.contains_key(*path))
+            .count();
+        self.files_reparsed + self.files_stat_refreshed + dropped
+    }
+
     fn log_summary(&self) {
         let stat_note = if self.files_stat_refreshed > 0 {
             format!(" ({} stat-refreshed)", self.files_stat_refreshed)
@@ -372,12 +386,13 @@ impl AgentContextIndex {
             return Ok(unchanged);
         }
 
+        let changes = state.changed_files(existing);
         let functions = materialize_incremental_functions(existing, state.entries);
         Ok(finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
-            state.files_reparsed + state.files_stat_refreshed,
+            changes,
             state.languages_seen,
             state.file_checksums,
             state.coverage_off_files,
@@ -408,12 +423,13 @@ impl AgentContextIndex {
         if state.is_unchanged(existing) {
             return Ok(None);
         }
+        let changes = state.changed_files(existing);
         let functions = materialize_incremental_functions(existing, state.entries);
         let mut updated = finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
-            state.files_reparsed + state.files_stat_refreshed,
+            changes,
             state.languages_seen,
             state.file_checksums,
             state.coverage_off_files,
@@ -495,18 +511,42 @@ impl AgentContextIndex {
             existing.manifest.built_at = chrono::Utc::now().to_rfc3339();
             return existing;
         }
+        let changes = state.changed_files(&existing);
         let functions = materialize_incremental_functions(&existing, state.entries);
         finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
-            state.files_reparsed + state.files_stat_refreshed,
+            changes,
             state.languages_seen,
             state.file_checksums,
             state.coverage_off_files,
             existing.db_path.clone(),
             run_counter,
         )
+    }
+}
+
+impl AgentContextIndex {
+    /// True when the persisted function rows no longer match the in-memory list.
+    ///
+    /// Search reads the persisted rows by position, so after a file is dropped
+    /// the old rows point past the shorter list until the next save. A failed
+    /// read counts as mismatched, so the save repairs what it can.
+    pub(crate) fn persisted_rows_differ(&self) -> bool {
+        let Some(db_path) = self.db_path.as_ref() else {
+            return false;
+        };
+        let rows = crate::services::agent_context::function_index::sqlite_backend::open_db_readonly(
+            db_path,
+        )
+        .and_then(|conn| {
+            conn.query_row("SELECT COUNT(*) FROM functions", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .map_err(|e| e.to_string())
+        });
+        rows.map_or(true, |n| usize::try_from(n) != Ok(self.functions.len()))
     }
 }
 

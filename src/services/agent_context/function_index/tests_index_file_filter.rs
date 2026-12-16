@@ -149,3 +149,41 @@ fn size_and_nul_boundaries_hold_on_incremental_update() {
     assert!(!has_function(&incremental, "over_fn"));
     assert!(!has_function(&incremental, "nul8191_fn"));
 }
+
+/// A project file the filter refuses must not be replaced by a same-named file
+/// under the process current directory. `src/lib.rs` exists in the crate root
+/// that `cargo test` runs from, so the fallback would read its first line.
+#[test]
+fn refused_project_file_takes_no_source_from_current_directory() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::create_dir_all(dir.path().join("src")).expect("create src");
+    write_bytes(
+        dir.path(),
+        "src/lib.rs",
+        b"pub fn refused_fn() -> u32 { 1 }\n",
+    );
+    let mut idx = AgentContextIndex::build(dir.path()).expect("full build");
+    assert!(has_function(&idx, "refused_fn"));
+
+    write_bytes(
+        dir.path(),
+        "src/lib.rs",
+        &sized_text("pub fn refused_fn() -> u32 { 1 }", ONE_MIB + 1),
+    );
+    for f in &mut idx.functions {
+        f.source.clear();
+    }
+    idx.db_path = None;
+
+    idx.load_all_source();
+    let refused = idx
+        .functions
+        .iter()
+        .find(|f| f.function_name == "refused_fn")
+        .expect("entry is still held");
+    assert!(
+        refused.source.is_empty(),
+        "refused file took source from the current directory: {:?}",
+        refused.source
+    );
+}
