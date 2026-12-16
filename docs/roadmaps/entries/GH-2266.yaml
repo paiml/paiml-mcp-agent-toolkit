@@ -13,5 +13,5 @@
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: Part of
+  notes: 'Part of #2216. Follow-up to #2263 (adversarial survivor g25 and five CI file names).'
   release: v3.48.3 — Review Engine

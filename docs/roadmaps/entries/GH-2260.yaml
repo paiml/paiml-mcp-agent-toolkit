@@ -13,5 +13,5 @@
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: Master-red fix. Flip GH-2257 to completed to match the closed issue; close
+  notes: 'Master-red fix. Flip GH-2257 to completed to match the closed issue; close #2260 and flip this entry to completed in a follow-up.'
   release: v3.48.2 — Master Rescue
