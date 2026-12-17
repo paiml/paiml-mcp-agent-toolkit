@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **serve**: require pmcp 2.27, which tightens HTTP authentication: `GET` and `DELETE` need the token, and a session belongs to the caller that opened it (#2421).
+
 ## [3.48.3] - 2026-12-17
 
 ### Added
