@@ -54,9 +54,11 @@ pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
     let facts = DiffFacts::parse(diff);
     let mut out = Vec::new();
     for line in prose_lines(&text) {
+        // The clauses are split once and shared by both count checks: splitting is regex work.
+        let clauses = head_clauses(line);
         check_file_paths(line, &facts, &mut out);
-        check_line_counts(line, &facts, &mut out);
-        check_file_count(line, &facts, &mut out);
+        check_line_counts(&clauses, &facts, &mut out);
+        check_file_count(&clauses, &facts, &mut out);
         check_test_names(line, &facts, &mut out);
         check_close_keywords(line, &mut out);
     }
@@ -511,6 +513,11 @@ static LIST_ITEM_RE: LazyLock<Regex> =
 static BACKTICK_TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| static_regex(r"`([^`\s]+)`"));
 
 fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    // Every path claim and every list item is a backticked token, so a line without a backtick
+    // holds none and the clause scan below cannot report anything.
+    if !line.contains('`') {
+        return;
+    }
     // A bare backticked path after a comma or semicolon continues the list of a change clause.
     let mut listing = false;
     let mut prev_sep = "";
@@ -933,13 +940,17 @@ fn head_clauses(line: &str) -> Vec<&str> {
     items
 }
 
-fn check_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    for clause in head_clauses(line) {
+fn check_line_counts(clauses: &[&str], facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    for &clause in clauses {
         check_clause_line_counts(clause, facts, out);
     }
 }
 
 fn check_clause_line_counts(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    // Each count pattern needs a digit (`\d` matches every Unicode Nd digit, all `is_numeric`).
+    if !has_digit(line) {
+        return;
+    }
     check_pair_counts(line, facts, out);
     check_word_count(line, &INSERTIONS_RE, "insertions", facts.added, out);
     check_word_count(line, &DELETIONS_RE, "deletions", facts.removed, out);
@@ -979,13 +990,21 @@ fn check_word_count(line: &str, re: &Regex, noun: &str, observed: usize, out: &m
     }
 }
 
-fn check_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    for clause in head_clauses(line) {
+fn check_file_count(clauses: &[&str], facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    for &clause in clauses {
         check_clause_file_count(clause, facts, out);
     }
 }
 
+/// True when `text` holds a character that `\d` can match. `is_numeric` covers all of `\d`.
+fn has_digit(text: &str) -> bool {
+    text.chars().any(char::is_numeric)
+}
+
 fn check_clause_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
+    if !has_digit(line) {
+        return;
+    }
     for cap in FILES_CHANGED_RE.captures_iter(line) {
         if let Some(n) = group_number(&cap, 1).filter(|n| *n != facts.files.len()) {
             push(
