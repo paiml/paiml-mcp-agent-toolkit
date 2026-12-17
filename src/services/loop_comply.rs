@@ -136,15 +136,42 @@ impl LoopReport {
 
     #[must_use]
     pub fn render_text(&self) -> String {
+        self.render_text_with(crate::cli::colors::colors_enabled())
+    }
+
+    /// Render with an explicit colour switch. With colour off the output is
+    /// byte-identical to the plain text layout (no glyphs).
+    fn render_text_with(&self, colour: bool) -> String {
+        use crate::cli::colors;
+        let label = |styled: fn(&str) -> String, text: &str| {
+            if colour {
+                styled(text)
+            } else {
+                text.to_string()
+            }
+        };
         let mut out = format!("loop comply: {}\n", self.dir);
         for v in &self.violations {
-            out.push_str(&format!("  FAIL {}: {}\n", v.rule, v.message));
+            out.push_str(&format!(
+                "  {} {}: {}\n",
+                label(colors::fail, "FAIL"),
+                v.rule,
+                v.message
+            ));
         }
         for nm in &self.not_measured {
-            out.push_str(&format!("  NOT_MEASURED {}: {}\n", nm.rule, nm.message));
+            out.push_str(&format!(
+                "  {} {}: {}\n",
+                label(colors::skip, "NOT_MEASURED"),
+                nm.rule,
+                nm.message
+            ));
         }
         if self.ok() {
-            out.push_str("  PASS: all selected loop rules satisfied\n");
+            out.push_str(&format!(
+                "  {}: all selected loop rules satisfied\n",
+                label(colors::pass, "PASS")
+            ));
         }
         out
     }
@@ -892,5 +919,30 @@ test_command = ["true"]
         )
         .expect("write");
         assert_lc_fails(d10.path(), LoopRule::Lc10, 0);
+    }
+
+    #[test]
+    fn render_text_with_colour_off_matches_plain_layout() {
+        let fail = LoopReport {
+            dir: "d".to_string(),
+            violations: vec![LoopFinding {
+                rule: "LC01".to_string(),
+                message: "m".to_string(),
+            }],
+            not_measured: vec![],
+        };
+        assert_eq!(
+            fail.render_text_with(false),
+            "loop comply: d\n  FAIL LC01: m\n"
+        );
+        let pass = LoopReport {
+            dir: "d".to_string(),
+            violations: vec![],
+            not_measured: vec![],
+        };
+        assert_eq!(
+            pass.render_text_with(false),
+            "loop comply: d\n  PASS: all selected loop rules satisfied\n"
+        );
     }
 }
