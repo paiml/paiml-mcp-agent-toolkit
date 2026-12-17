@@ -40,74 +40,68 @@ pub enum Language {
     Go,
     Java,
     Kotlin,
+    Swift,
     CSharp,
     Cpp,
     Lean,
     Unknown,
 }
 
+const LANGUAGE_TABLE: &[(Language, &str, &[&str])] = &[
+    (Language::Rust, "Rust", &["rs"]),
+    (Language::Ruchy, "Ruchy", &["ruchy", "rh"]),
+    (Language::Python, "Python", &["py", "pyw"]),
+    (Language::JavaScript, "JavaScript", &["js", "mjs", "cjs"]),
+    (Language::TypeScript, "TypeScript", &["ts", "tsx"]),
+    (Language::Go, "Go", &["go"]),
+    (Language::Java, "Java", &["java"]),
+    (Language::Kotlin, "Kotlin", &["kt", "kts"]),
+    (Language::Swift, "Swift", &["swift"]),
+    (Language::CSharp, "C#", &["cs"]),
+    (
+        Language::Cpp,
+        "C++",
+        &["cpp", "cc", "cxx", "c++", "c", "cu", "cuh"],
+    ),
+    (Language::Lean, "Lean", &["lean"]),
+];
+
 impl Language {
     /// Detect language from file extension
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn from_extension(path: &Path) -> Self {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .map_or(Language::Unknown, |ext| match ext.to_lowercase().as_str() {
-                "rs" => Language::Rust,
-                "ruchy" | "rh" => Language::Ruchy,
-                "py" => Language::Python,
-                "js" | "mjs" => Language::JavaScript,
-                "ts" | "tsx" => Language::TypeScript,
-                "go" => Language::Go,
-                "java" => Language::Java,
-                "kt" | "kts" => Language::Kotlin,
-                "cs" => Language::CSharp,
-                "cpp" | "cc" | "cxx" | "c++" | "cu" | "cuh" => Language::Cpp,
-                "c" => Language::Cpp,
-                "lean" => Language::Lean,
-                _ => Language::Unknown,
-            })
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            return Language::Unknown;
+        };
+        let lower = ext.to_lowercase();
+        LANGUAGE_TABLE
+            .iter()
+            .find(|(_, _, exts)| exts.contains(&lower.as_str()))
+            .map_or(Language::Unknown, |(lang, _, _)| *lang)
     }
 
     /// Get the language name as a string
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn name(&self) -> &'static str {
-        match self {
-            Language::Rust => "Rust",
-            Language::Ruchy => "Ruchy",
-            Language::Python => "Python",
-            Language::JavaScript => "JavaScript",
-            Language::TypeScript => "TypeScript",
-            Language::Go => "Go",
-            Language::Java => "Java",
-            Language::Kotlin => "Kotlin",
-            Language::CSharp => "C#",
-            Language::Cpp => "C++",
-            Language::Lean => "Lean",
-            Language::Unknown => "Unknown",
-        }
+        LANGUAGE_TABLE
+            .iter()
+            .find(|(lang, _, _)| lang == self)
+            .map_or("Unknown", |(_, name, _)| *name)
     }
 
     /// Get file extensions for this language
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn extensions(&self) -> &'static [&'static str] {
-        match self {
-            Language::Rust => &["rs"],
-            Language::Ruchy => &["ruchy", "rh"],
-            Language::Python => &["py", "pyw"],
-            Language::JavaScript => &["js", "mjs", "cjs"],
-            Language::TypeScript => &["ts", "tsx"],
-            Language::Go => &["go"],
-            Language::Java => &["java"],
-            Language::Kotlin => &["kt", "kts"],
-            Language::CSharp => &["cs"],
-            Language::Cpp => &["cpp", "cc", "cxx", "c++", "c"],
-            Language::Lean => &["lean"],
-            Language::Unknown => &[],
+        if *self == Language::Cpp {
+            return &["cpp", "cc", "cxx", "c++", "c"];
         }
+        LANGUAGE_TABLE
+            .iter()
+            .find(|(lang, _, _)| lang == self)
+            .map_or(&[], |(_, _, exts)| *exts)
     }
 }
 
@@ -156,6 +150,10 @@ mod tests {
             Language::Kotlin
         );
         assert_eq!(
+            Language::from_extension(&PathBuf::from("test.swift")),
+            Language::Swift
+        );
+        assert_eq!(
             Language::from_extension(&PathBuf::from("test.cs")),
             Language::CSharp
         );
@@ -176,6 +174,7 @@ mod tests {
         assert_eq!(Language::Python.name(), "Python");
         assert_eq!(Language::Java.name(), "Java");
         assert_eq!(Language::Kotlin.name(), "Kotlin");
+        assert_eq!(Language::Swift.name(), "Swift");
         assert_eq!(Language::CSharp.name(), "C#");
     }
 
@@ -188,6 +187,7 @@ mod tests {
         assert!(Language::Java.extensions().contains(&"java"));
         assert!(Language::Kotlin.extensions().contains(&"kt"));
         assert!(Language::Kotlin.extensions().contains(&"kts"));
+        assert!(Language::Swift.extensions().contains(&"swift"));
         assert!(Language::CSharp.extensions().contains(&"cs"));
     }
 }
