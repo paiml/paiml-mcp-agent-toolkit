@@ -22,7 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **query**: honour `.gitignore` outside `.git` checkouts via `.require_git(false)` (#2205, #2419); fall back to raw file scan for interactive `--literal`/`--regex` when no index exists (#2074, #2419).
+- **query**: fall back to a raw file scan for interactive `--literal`/`--regex` when no index directory exists (#2074, #2419).
+
+### Security
+
+- **serve**: require pmcp 2.27, which tightens HTTP authentication: `GET` and `DELETE` need the token, and a session belongs to the caller that opened it (#2421).
+
+### Known issues
+
+- **query**: the full-build walker honours `.gitignore` outside `.git` checkouts (`.require_git(false)`, #2205); the incremental walker does not, so ignored files can return on the next incremental update.
+- **query**: the raw-scan fallback (#2074) does not apply when an empty `.pmat/context.idx/` directory exists, because that still counts as an index. The fallback also drops `--path-pattern` and the grade and complexity filters, and switches `--search-mode hybrid`/`lexical` and `--docs-only --literal` to a raw code scan.
 
 ## [3.48.3] - 2026-12-17
 
