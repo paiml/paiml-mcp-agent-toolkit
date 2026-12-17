@@ -660,3 +660,75 @@ mod open_db_readonly_preservation_tests {
         assert_eq!(recovered.functions.len(), index.functions.len());
     }
 }
+
+#[cfg(test)]
+mod manifest_staleness_tests {
+    use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    /// Pin a file's modified time to a fixed offset from the Unix epoch, so the
+    /// order of the manifest and database writes never depends on wall-clock speed.
+    fn set_mtime(path: &Path, secs: u64) {
+        let file = fs::File::options()
+            .write(true)
+            .open(path)
+            .expect("open artifact to set its mtime");
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(secs))
+            .expect("set artifact mtime");
+    }
+
+    /// Lay out `<root>/context.idx/manifest.json` beside `<root>/context.db`
+    /// and return the index directory. Both files live under the temp dir.
+    fn write_pair(root: &Path, manifest_body: &str, db_body: &str) -> PathBuf {
+        let index_path = root.join("context.idx");
+        fs::create_dir_all(&index_path).expect("create index dir");
+        fs::write(index_path.join("manifest.json"), manifest_body).expect("write manifest");
+        fs::write(index_path.with_extension("db"), db_body).expect("write db");
+        index_path
+    }
+
+    #[test]
+    fn test_manifest_newer_than_db_is_accepted() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let index_path = write_pair(dir.path(), "not a manifest", "not a database");
+        set_mtime(&index_path.with_extension("db"), 1_000);
+        set_mtime(&index_path.join("manifest.json"), 2_000);
+
+        assert!(
+            check_manifest_not_older_than_db(&index_path).is_ok(),
+            "a manifest written after its database is the normal save order and must load"
+        );
+    }
+
+    #[test]
+    fn test_db_newer_than_unparseable_manifest_is_refused_as_stale() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let index_path = write_pair(dir.path(), "not a manifest", "not a database");
+        set_mtime(&index_path.join("manifest.json"), 1_000);
+        set_mtime(&index_path.with_extension("db"), 2_000);
+
+        let err = check_manifest_not_older_than_db(&index_path)
+            .expect_err("a newer db whose manifest cannot describe it must be refused");
+        assert!(
+            err.contains("the index is stale"),
+            "refusal must name the stale pair, got: {err}"
+        );
+    }
+
+    #[test]
+    fn test_missing_db_is_not_this_checks_problem() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let index_path = dir.path().join("context.idx");
+        fs::create_dir_all(&index_path).expect("create index dir");
+        fs::write(index_path.join("manifest.json"), "not a manifest").expect("write manifest");
+
+        assert!(
+            !index_path.with_extension("db").exists(),
+            "fixture must have no database"
+        );
+        assert!(
+            check_manifest_not_older_than_db(&index_path).is_ok(),
+            "a missing artifact is reported elsewhere, so this check must pass"
+        );
+    }
+}
