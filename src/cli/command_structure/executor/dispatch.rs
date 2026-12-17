@@ -100,7 +100,8 @@ impl CommandExecutor {
                 max_complexity,
                 language,
                 path,
-                files,
+                mut files,
+                changed_since,
                 project_path,
                 format,
                 include_source,
@@ -161,6 +162,11 @@ impl CommandExecutor {
                         max_rss_mb,
                         project_path.clone(),
                     );
+                crate::cli::command_dispatcher::query_routing::extend_changed_since(
+                    &mut files,
+                    &project_path,
+                    changed_since.as_deref(),
+                )?;
                 crate::cli::command_dispatcher::query_routing::refuse_files_with_contract_modes(
                     &files,
                     contracts,

@@ -186,6 +186,11 @@ impl QueryCodeTool {
                         "type": "string",
                         "description": "File path pattern filter (e.g., 'src/handlers', 'tests/')"
                     },
+                    "paths": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Exact repo-relative file paths to restrict results to (applied before limit)."
+                    },
                     "project_path": {
                         "type": "string",
                         "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
@@ -237,6 +242,48 @@ impl QueryCodeTool {
     }
 }
 
+fn parse_paths(params: &Value) -> Result<Vec<String>, ToolError> {
+    let Some(val) = params.get("paths") else {
+        return Ok(Vec::new());
+    };
+    if val.is_null() {
+        return Ok(Vec::new());
+    }
+    let arr = val
+        .as_array()
+        .ok_or_else(|| ToolError::invalid("Parameter 'paths' must be an array of strings"))?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let s = item
+            .as_str()
+            .ok_or_else(|| ToolError::invalid("Every entry in 'paths' must be a string"))?;
+        out.push(s.trim_start_matches("./").to_string());
+    }
+    Ok(out)
+}
+
+fn execute_with_paths(
+    index: &AgentContextIndex,
+    query: &str,
+    mut options: QueryOptions,
+    paths: &[String],
+) -> Result<(Vec<crate::services::agent_context::QueryResult>, usize), ToolError> {
+    let final_limit = options.limit;
+    if !paths.is_empty() {
+        options.limit = usize::MAX;
+    }
+    let (mut results, mut matched) = index.query_counted(query, options)?;
+    if !paths.is_empty() {
+        results.retain(|r| {
+            let norm = r.file_path.trim_start_matches("./");
+            paths.iter().any(|p| p == norm)
+        });
+        matched = results.len();
+        results.truncate(final_limit);
+    }
+    Ok((results, matched))
+}
+
 #[async_trait]
 impl McpTool for QueryCodeTool {
     fn name(&self) -> &str {
@@ -268,6 +315,7 @@ impl McpTool for QueryCodeTool {
                 .map_err(ToolError::invalid)?;
         }
         let path_pattern = string(&params, "path_pattern")?.map(std::string::ToString::to_string);
+        let paths = parse_paths(&params)?;
         let project_path = parse_project_path(&params, self.manager.project_root())?;
         let format = parse_output_format(&params)?;
         let exclude_tests = boolean(&params, "exclude_tests")?.unwrap_or(false);
@@ -294,7 +342,7 @@ impl McpTool for QueryCodeTool {
             ..Default::default()
         };
 
-        let (results, matched) = index.query_counted(query, options)?;
+        let (results, matched) = execute_with_paths(&index, query, options, &paths)?;
 
         let query_time_ms = start.elapsed().as_millis() as u64;
         Ok(build_query_response(

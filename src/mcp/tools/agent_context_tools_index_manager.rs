@@ -128,8 +128,9 @@ fn incremental_update_loaded(
     if existing.manifest().file_checksums.is_empty() {
         return Ok(existing);
     }
-    match AgentContextIndex::build_incremental(project_path, &existing) {
-        Ok(mut updated) => {
+    match AgentContextIndex::build_incremental_if_changed(project_path, &existing) {
+        Ok(None) | Err(_) => Ok(existing),
+        Ok(Some(mut updated)) => {
             // Backfill deferred (empty) source for reused entries before save()
             // rewrites the DB, or every reused row would persist with source=''.
             updated.load_all_source();
@@ -143,7 +144,39 @@ fn incremental_update_loaded(
             }
             Ok(updated)
         }
-        Err(_) => Ok(existing),
+    }
+}
+
+/// Deadline for blocking index load/build operations on the MCP server (#2236).
+/// Configurable via `PMAT_MCP_INDEX_TIMEOUT_SECS` (defaults to 60s).
+fn index_build_deadline() -> std::time::Duration {
+    let secs = std::env::var("PMAT_MCP_INDEX_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or(60);
+    std::time::Duration::from_secs(secs)
+}
+
+/// Offload blocking index work to Tokio's blocking pool with a bounded deadline (#2236).
+async fn run_blocking_with_deadline<T, F>(
+    label: &'static str,
+    deadline: std::time::Duration,
+    work: F,
+) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let started = std::time::Instant::now();
+    let handle = tokio::task::spawn_blocking(work);
+    match tokio::time::timeout(deadline, handle).await {
+        Ok(Ok(res)) => res,
+        Ok(Err(join_err)) => Err(format!("index {label} task panicked: {join_err}")),
+        Err(_) => Err(format!(
+            "index is still building ({label}, elapsed {}s); retry shortly",
+            started.elapsed().as_secs()
+        )),
     }
 }
 
@@ -246,7 +279,15 @@ impl IndexManager {
         if !Arc::ptr_eq(&current, &seen) {
             return current;
         }
-        let Some(fresh) = reload_if_changed(&self.project_path, &current) else {
+        let project_path = self.project_path.clone();
+        let current_for_bg = Arc::clone(&current);
+        let fresh = run_blocking_with_deadline("revalidate", index_build_deadline(), move || {
+            Ok(reload_if_changed(&project_path, &current_for_bg))
+        })
+        .await
+        .ok()
+        .flatten();
+        let Some(fresh) = fresh else {
             return current;
         };
         let mut guard = self.index.write().await;
@@ -276,7 +317,11 @@ impl IndexManager {
             }
         }
 
-        let index = load_or_build_index_scoped(&self.project_path, true, true, None)?;
+        let project_path = self.project_path.clone();
+        let index = run_blocking_with_deadline("load", index_build_deadline(), move || {
+            load_or_build_index_scoped(&project_path, true, true, None)
+        })
+        .await?;
         {
             let mut guard = self.index.write().await;
             *guard = Some(Arc::clone(&index));
@@ -295,8 +340,13 @@ impl IndexManager {
         let lock = self.key_lock(&key).await;
         let _build_guard = lock.lock().await;
 
+        let project_path = self.project_path.clone();
         let index_path = self.project_path.join(".pmat/context.idx");
-        let index = match rebuild_under_writer_lock(&self.project_path, &index_path)? {
+        let rebuilt = run_blocking_with_deadline("rebuild", index_build_deadline(), move || {
+            rebuild_under_writer_lock(&project_path, &index_path)
+        })
+        .await?;
+        let index = match rebuilt {
             Some(rebuilt) => Arc::new(rebuilt),
             None => {
                 let last_good = self.index.read().await.as_ref().map(Arc::clone);
@@ -354,7 +404,11 @@ impl IndexManager {
         }
 
         let last_good = self.cached_workspace(&key).await;
-        let index = load_or_build_index_scoped(&key, false, false, last_good)?;
+        let key_for_bg = key.clone();
+        let index = run_blocking_with_deadline("load_workspace", index_build_deadline(), move || {
+            load_or_build_index_scoped(&key_for_bg, false, false, last_good)
+        })
+        .await?;
         // Capture the index-file mtime AFTER loading: for a pre-indexed workspace
         // `load_with_incremental_update` re-saves `.pmat/context.idx`, so a marker
         // read before the load is already stale and every later lookup would miss.
@@ -392,7 +446,14 @@ impl IndexManager {
             self.touch_workspace(key).await;
             return Ok(Some(cached));
         }
-        match AgentContextIndex::build_incremental_if_changed(key, &cached)? {
+        let key_for_bg = key.clone();
+        let cached_for_bg = Arc::clone(&cached);
+        let changed =
+            run_blocking_with_deadline("revalidate_workspace", index_build_deadline(), move || {
+                AgentContextIndex::build_incremental_if_changed(&key_for_bg, &cached_for_bg)
+            })
+            .await?;
+        match changed {
             None => {
                 self.touch_workspace(key).await;
                 Ok(Some(cached))
@@ -444,22 +505,41 @@ impl IndexManager {
 
         let index_path = key.join(".pmat/context.idx");
         let index = if index_path.exists() {
-            match rebuild_under_writer_lock(&key, &index_path)? {
-                Some(rebuilt) => Arc::new(rebuilt),
-                None => {
-                    return self
-                        .cached_workspace(&key)
-                        .await
-                        .ok_or_else(|| INDEX_BUSY_MSG.to_string());
-                }
-            }
+            self.rebuild_indexed_workspace(&key, &index_path).await?
         } else {
-            Arc::new(AgentContextIndex::build(&key)?)
+            let key_for_bg = key.clone();
+            let built =
+                run_blocking_with_deadline("build_workspace", index_build_deadline(), move || {
+                    AgentContextIndex::build(&key_for_bg)
+                })
+                .await?;
+            Arc::new(built)
         };
         let post_save_mtime = index_disk_mtime(&key);
         self.insert_workspace_index(key, Arc::clone(&index), post_save_mtime)
             .await;
         Ok(index)
+    }
+
+    async fn rebuild_indexed_workspace(
+        &self,
+        key: &PathBuf,
+        index_path: &std::path::Path,
+    ) -> Result<Arc<AgentContextIndex>, String> {
+        let key_for_bg = key.clone();
+        let path_for_bg = index_path.to_path_buf();
+        let rebuilt =
+            run_blocking_with_deadline("rebuild_workspace", index_build_deadline(), move || {
+                rebuild_under_writer_lock(&key_for_bg, &path_for_bg)
+            })
+            .await?;
+        match rebuilt {
+            Some(idx) => Ok(Arc::new(idx)),
+            None => self
+                .cached_workspace(key)
+                .await
+                .ok_or_else(|| INDEX_BUSY_MSG.to_string()),
+        }
     }
 
     #[cfg(test)]
@@ -514,5 +594,25 @@ mod default_root_revalidate_tests {
         let first = manager.get_index().await.expect("the first build must succeed");
         let second = manager.get_index().await.expect("the second query must succeed");
         assert!(Arc::ptr_eq(&first, &second), "an unchanged tree must serve the cached Arc");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn blocking_work_does_not_stall_async_runtime_and_enforces_deadline() {
+        let slow = run_blocking_with_deadline(
+            "test_slow",
+            std::time::Duration::from_millis(30),
+            || {
+                std::thread::sleep(std::time::Duration::from_millis(180));
+                Ok(42usize)
+            },
+        );
+        let fast = async {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            7usize
+        };
+        let (slow_res, fast_val) = tokio::join!(slow, fast);
+        assert_eq!(fast_val, 7);
+        let err = slow_res.expect_err("slow build must hit deadline");
+        assert!(err.contains("still building"), "unexpected err: {err}");
     }
 }
