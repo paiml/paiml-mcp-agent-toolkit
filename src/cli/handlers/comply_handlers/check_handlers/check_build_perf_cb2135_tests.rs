@@ -149,6 +149,8 @@ fn cb2135_marker_inside_a_multiline_literal_string_is_not_a_comment() {
     assert!(res.message.contains("`wgpu`"), "{}", res.message);
 }
 
+/// Guard against over-rejection by the new string tracking: a comment after the
+/// closing `"""` is still a comment. Expected to pass before and after the change.
 #[test]
 fn cb2135_comment_after_a_multiline_string_close_exempts_the_named_dep() {
     let dir = TempDir::new().expect("tempdir");
@@ -175,6 +177,9 @@ fn cb2135_escaped_quotes_do_not_close_a_basic_multiline_string() {
     assert!(res.message.contains("`wgpu`"), "{}", res.message);
 }
 
+/// Guard against over-rejection by the new string tracking: a single-line
+/// `"""..."""` string must not leave string state open for the next line.
+/// Expected to pass before and after the change.
 #[test]
 fn cb2135_single_line_string_leaves_no_state_behind() {
     let dir = TempDir::new().expect("tempdir");
