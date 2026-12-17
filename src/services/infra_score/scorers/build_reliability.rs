@@ -683,6 +683,38 @@ mod tests {
         assert_eq!(extract_uses_value("run: cargo test"), None);
     }
 
+    #[test]
+    fn test_is_unpinned_action_default_branch_refs() {
+        assert!(is_unpinned_action("actions/checkout@main"));
+        assert!(is_unpinned_action("actions/checkout@master"));
+        assert!(is_unpinned_action("actions/checkout@HEAD"));
+    }
+
+    #[test]
+    fn test_is_unpinned_action_tag_and_sha_pass() {
+        assert!(!is_unpinned_action("actions/checkout@v4"));
+        assert!(!is_unpinned_action(
+            "actions/checkout@3df4ab11eba7bda6032a0b82a6bb43b11571feac"
+        ));
+    }
+
+    #[test]
+    fn test_is_unpinned_action_without_ref_is_not_unpinned() {
+        assert!(!is_unpinned_action("./local-action"));
+        assert!(!is_unpinned_action("docker://alpine"));
+    }
+
+    #[test]
+    fn test_is_unpinned_action_matches_whole_ref_only() {
+        assert!(!is_unpinned_action("actions/checkout@mainline"));
+        assert!(!is_unpinned_action("actions/checkout@master-old"));
+    }
+
+    #[test]
+    fn test_is_unpinned_action_uses_last_at_sign() {
+        assert!(is_unpinned_action("owner/repo@x@main"));
+    }
+
     #[tokio::test]
     async fn test_perfect_build_reliability() {
         let content = r#"name: CI
