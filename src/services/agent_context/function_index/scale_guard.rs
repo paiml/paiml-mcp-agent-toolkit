@@ -196,6 +196,30 @@ mod tests {
     }
 
     #[test]
+    fn verify_index_scale_passes_when_no_index_exists() {
+        // An absent index is not a stale one: the caller's "not found" error wins.
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("context.idx");
+        assert_eq!(verify_index_scale(&index_path), Ok(()));
+    }
+
+    #[test]
+    fn verify_index_scale_reads_the_manifest_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let index_path = dir.path().join("context.idx");
+        std::fs::create_dir_all(&index_path).unwrap();
+        let current = format!(r#"{{"tdg_scale": "{TDG_SCALE}"}}"#);
+        std::fs::write(index_path.join("manifest.json"), current).unwrap();
+        assert_eq!(verify_index_scale(&index_path), Ok(()));
+
+        // A manifest with no marker key deserialises to "" and must be refused.
+        std::fs::write(index_path.join("manifest.json"), "{}").unwrap();
+        let err =
+            verify_index_scale(&index_path).expect_err("an unmarked manifest must be refused");
+        assert!(err.contains(UNMARKED), "got: {err}");
+    }
+
+    #[test]
     fn discard_removes_both_artifacts() {
         let dir = tempfile::tempdir().unwrap();
         let index_path = dir.path().join("context.idx");
