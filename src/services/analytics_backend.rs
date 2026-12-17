@@ -85,10 +85,11 @@ impl BackendSelector {
     /// That is deliberate rather than merely unfinished, because the GPU backend
     /// has nothing to offer yet. [`gpu::GpuDevice::compute_sum`] sums on the CPU —
     /// the compute shaders do not exist — and [`gpu::GpuDevice::get_or_init`]
-    /// panics when no adapter is found, after running a 240 MB PCIe calibration
-    /// transfer. Reporting `true` would therefore route a caller into a path that
-    /// is slower than the scalar one and can abort the process, to reach the same
-    /// arithmetic. `false` steers callers to a backend that works.
+    /// returns an error when no adapter is found (it does not panic); a successful
+    /// init also runs a 240 MB PCIe calibration transfer. Reporting `true` would
+    /// therefore route a caller into a path that is slower than the scalar one and
+    /// fails on machines without an adapter, to reach the same arithmetic. `false`
+    /// steers callers to a backend that works.
     ///
     /// [`BackendSelector::auto_select`] agrees with this and never returns
     /// [`Backend::Gpu`]. When real GPU kernels land, both need changing together.

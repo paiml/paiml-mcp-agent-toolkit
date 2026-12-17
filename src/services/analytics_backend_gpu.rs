@@ -1,4 +1,5 @@
-/// Global GPU device instance (initialized on first use, never panics on missing GPU)
+/// Global GPU device instance (initialized on first use; a missing GPU adapter is
+/// returned as an error and cached, not panicked on; other wgpu init failures are not caught here)
 static GPU_DEVICE: OnceLock<std::result::Result<GpuDevice, String>> = OnceLock::new();
 
 /// GPU compute device for analytics operations
