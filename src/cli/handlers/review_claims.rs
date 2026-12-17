@@ -2361,7 +2361,8 @@ rename to src/new_name.rs
             mismatches = claim_vs_diff(&body, &diff);
             let wall = start.elapsed();
             let sample = match (cpu_start, thread_cpu_nanos()) {
-                (Some(before), Some(after)) if after >= before => {
+                // A zero difference means the clock is not counting (schedstat reads "0 0 0").
+                (Some(before), Some(after)) if after > before => {
                     std::time::Duration::from_nanos(after - before)
                 }
                 _ => {
