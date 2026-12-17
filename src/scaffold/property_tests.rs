@@ -79,10 +79,10 @@ proptest! {
         let result2 = engine.init_git(&project_dir);
 
         // Both should succeed (git init is idempotent)
-        prop_assert!(result1.is_ok());
-        prop_assert!(result2.is_ok());
+        prop_assert!(result1.is_ok(), "first init_git in {}: {:?}", project_dir.display(), result1);
+        prop_assert!(result2.is_ok(), "second init_git in {}: {:?}", project_dir.display(), result2);
 
         // .git directory exists
-        prop_assert!(project_dir.join(".git").exists());
+        prop_assert!(project_dir.join(".git").exists(), "no .git in {}", project_dir.display());
     }
 }
