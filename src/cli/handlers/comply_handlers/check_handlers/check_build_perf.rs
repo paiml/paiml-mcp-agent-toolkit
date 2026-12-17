@@ -157,22 +157,109 @@ pub(crate) fn check_virtual_workspace_default_members(project_path: &Path) -> Co
     )
 }
 
-/// Byte offset of the first `#` on `line` that is outside a basic or literal string.
-fn toml_comment_start(line: &str) -> Option<usize> {
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for (i, c) in line.char_indices() {
-        match quote {
-            Some('"') if escaped => escaped = false,
-            Some('"') if c == '\\' => escaped = true,
-            Some(q) if c == q => quote = None,
-            Some(_) => {}
-            None if c == '#' => return Some(i),
-            None if c == '"' || c == '\'' => quote = Some(c),
-            None => {}
+/// Lexer state carried from one line of a manifest to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TomlState {
+    Normal,
+    BasicMulti,
+    LiteralMulti,
+}
+
+/// What the normal state found on a line: a comment start, or a multi-line string opener.
+enum Event {
+    Comment(usize),
+    Open(TomlState, usize),
+}
+
+/// Scans a line that starts outside any multi-line string. `skip_single_line` steps over
+/// single-line strings, so a `#` inside one is not a comment.
+fn scan_normal(bytes: &[u8]) -> Option<Event> {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"\"\"\"") {
+            return Some(Event::Open(TomlState::BasicMulti, i + 3));
+        }
+        if bytes[i..].starts_with(b"'''") {
+            return Some(Event::Open(TomlState::LiteralMulti, i + 3));
+        }
+        match bytes[i] {
+            b'#' => return Some(Event::Comment(i)),
+            b'"' => i = skip_single_line(bytes, i, b'"', true),
+            b'\'' => i = skip_single_line(bytes, i, b'\'', false),
+            _ => i += 1,
         }
     }
     None
+}
+
+/// Index just past the single-line string that opens at `open`, or the line length if
+/// it does not close on this line.
+fn skip_single_line(bytes: &[u8], open: usize, quote: u8, escapes: bool) -> usize {
+    let mut i = open + 1;
+    while i < bytes.len() {
+        if escapes && bytes[i] == b'\\' {
+            i += 2;
+        } else if bytes[i] == quote {
+            return i + 1;
+        } else {
+            i += 1;
+        }
+    }
+    bytes.len()
+}
+
+/// Index just past the `"""` that closes a basic multi-line string. A backslash escapes
+/// the byte after it, so `\"""` does not close.
+fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 2;
+        } else if bytes[i..].starts_with(b"\"\"\"") {
+            return Some(i + 3);
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// Index just past the `'''` that closes a literal multi-line string. No escapes.
+fn scan_literal_multi(bytes: &[u8]) -> Option<usize> {
+    bytes.windows(3).position(|w| w == b"'''").map(|at| at + 3)
+}
+
+/// Scans one line that starts in `state`. Returns the byte offset of the first real
+/// `#` comment on the line (if any) and the state at the end of the line.
+fn scan_line(line: &str, mut state: TomlState) -> (Option<usize>, TomlState) {
+    let bytes = line.as_bytes();
+    let mut base = 0;
+    loop {
+        let rest = &bytes[base..];
+        match state {
+            TomlState::Normal => match scan_normal(rest) {
+                None => return (None, TomlState::Normal),
+                Some(Event::Comment(at)) => return (Some(base + at), TomlState::Normal),
+                Some(Event::Open(next, after)) => {
+                    state = next;
+                    base += after;
+                }
+            },
+            TomlState::BasicMulti | TomlState::LiteralMulti => {
+                let close = match state {
+                    TomlState::LiteralMulti => scan_literal_multi(rest),
+                    _ => scan_basic_multi(rest),
+                };
+                match close {
+                    None => return (None, state),
+                    Some(after) => {
+                        state = TomlState::Normal;
+                        base += after;
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The names a marker payload exempts. The payload is `name[, name...]`, optionally
@@ -199,10 +286,14 @@ fn leading_names(payload: &str) -> Vec<&str> {
 }
 
 /// True when a real TOML comment in `raw` starts with the `# cb-2135-allow:` marker
-/// and its leading name list names `name`. Markers inside string values are ignored.
+/// and its leading name list names `name`. Markers inside string values, including
+/// multi-line strings that span lines, are ignored.
 fn marker_names(raw: &str, name: &str) -> bool {
+    let mut state = TomlState::Normal;
     raw.lines().any(|line| {
-        toml_comment_start(line)
+        let (comment, next) = scan_line(line, state);
+        state = next;
+        comment
             .and_then(|at| line[at..].strip_prefix(CB2135_ALLOW_MARKER))
             .is_some_and(|payload| leading_names(payload).contains(&name))
     })
@@ -723,6 +814,70 @@ mod tests {
         let res = check_unconditional_heavy_deps(dir.path());
         assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
         assert!(res.message.contains("`wgpu`"), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_marker_inside_a_multiline_basic_string_is_not_a_comment() {
+        let dir = TempDir::new().expect("tempdir");
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"\n# cb-2135-allow: wgpu\n\"\"\"\n[dependencies]\nwgpu = \"24\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_marker_inside_a_multiline_literal_string_is_not_a_comment() {
+        let dir = TempDir::new().expect("tempdir");
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = '''\n# cb-2135-allow: wgpu\n'''\n[dependencies]\nwgpu = \"24\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_comment_after_a_multiline_string_close_exempts_the_named_dep() {
+        let dir = TempDir::new().expect("tempdir");
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"\nsome text\n\"\"\" # cb-2135-allow: wgpu\n[dependencies]\nwgpu = \"24\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_escaped_quotes_do_not_close_a_basic_multiline_string() {
+        let dir = TempDir::new().expect("tempdir");
+        // `\"""` is an escaped quote, so the string is still open on the marker line.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"\nx \\\"\"\" y\n# cb-2135-allow: wgpu\n\"\"\"\n[dependencies]\nwgpu = \"24\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_single_line_string_leaves_no_state_behind() {
+        let dir = TempDir::new().expect("tempdir");
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"one line\"\"\"\n# cb-2135-allow: wgpu\n[dependencies]\nwgpu = \"24\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
     }
 
     #[test]
