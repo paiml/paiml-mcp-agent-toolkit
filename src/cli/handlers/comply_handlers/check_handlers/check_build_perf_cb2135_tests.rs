@@ -355,3 +355,63 @@ fn cb2135_spaced_dotted_header_scopes_its_marker() {
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
 }
+
+/// A quoted name after `dependencies` is the same key as the bare name, so the marker
+/// under `[dependencies."wgpu"]` scopes to `wgpu`.
+#[test]
+fn cb2135_quoted_name_in_dependencies_header_scopes_its_marker() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.\"wgpu\"]\n# cb-2135-allow: wgpu -- reviewed\nversion = \"24\"\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// A trailing comment on a table header is a real comment, so the marker on the header
+/// line of `[dependencies.wgpu]` exempts `wgpu`.
+#[test]
+fn cb2135_marker_on_a_dependency_header_line_scopes_that_dependency() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.wgpu] # cb-2135-allow: wgpu -- reviewed\nversion = \"24\"\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// `[target.'cfg(unix)'.dependencies.wgpu]` is a target-specific table, not the top-level
+/// `[dependencies]` table. A marker under it exempts nothing, so the top-level `wgpu` is
+/// still reported.
+#[test]
+fn cb2135_marker_under_a_target_dependency_header_exempts_nothing() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = \"24\"\n[target.'cfg(unix)'.dependencies.wgpu]\n# cb-2135-allow: wgpu -- reviewed\nversion = \"24\"\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    assert!(res.message.contains("`wgpu`"), "{}", res.message);
+}
+
+/// `[[bin]]` is valid TOML, but its header is not a `dependencies` scope that the key
+/// parser accepts. A marker under it exempts nothing, and the `[dependencies]` `wgpu` is
+/// still reported.
+#[test]
+fn cb2135_unscoped_array_header_exempts_nothing() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = \"24\"\n[[bin]]\nname = \"tool\"\n# cb-2135-allow: wgpu -- reviewed\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    assert!(res.message.contains("`wgpu`"), "{}", res.message);
+}
