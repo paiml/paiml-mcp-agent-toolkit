@@ -1,9 +1,9 @@
-#![cfg_attr(coverage_nightly, coverage(off))]
-//! MCP `proof_status` tool handler (GH #2109).
+//! MCP `proof_status` tool handler (GH #2109, #2457).
 //!
 //! Delegates to `pv proof-status --format json` without re-implementing the
-//! verification ladder. When `pv` is unavailable or returns non-zero, returns
-//! an explicit `not_measured` payload (never fabricating a ladder level).
+//! verification ladder. When `pv` is unavailable, times out, returns non-zero,
+//! or omits a contract's `proof_level`, returns an explicit `not_measured`
+//! payload (never fabricating a ladder level).
 
 use crate::mcp_pmcp::tool_schemas::build_tool_info;
 use async_trait::async_trait;
@@ -11,10 +11,13 @@ use pmcp::types::ToolInfo;
 use pmcp::{Error, RequestHandlerExtra, Result, ToolHandler};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::io::Read;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
 
 const PROOF_STATUS_DESC: &str = "Report contract verification ladder level (L1-L5) and proof status via `pv proof-status --format json`. Returns explicit `not_measured` when `pv` is unavailable; never fabricates a level.";
+const PV_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Deserialize)]
 struct ProofStatusArgs {
@@ -53,6 +56,33 @@ fn not_measured_payload(reason: &str, contract: Option<&str>) -> Value {
     })
 }
 
+fn extract_contract_payload(contracts: &[Value], target: &str) -> Value {
+    let wanted = target.trim_end_matches(".yaml");
+    let found = contracts.iter().find(|c| {
+        c.get("stem")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s == wanted)
+    });
+    let Some(entry) = found else {
+        return not_measured_payload(
+            &format!("contract `{wanted}` not found in `pv proof-status` output"),
+            Some(wanted),
+        );
+    };
+    let Some(level) = entry.get("proof_level").filter(|v| !v.is_null()) else {
+        return not_measured_payload(
+            &format!("contract `{wanted}` has no `proof_level` in `pv proof-status` output"),
+            Some(wanted),
+        );
+    };
+    json!({
+        "status": "measured",
+        "contract": wanted,
+        "level": level,
+        "entry": entry,
+    })
+}
+
 fn parse_pv_proof_status(raw_json: &str, contract: Option<&str>) -> Value {
     let Ok(parsed) = serde_json::from_str::<Value>(raw_json) else {
         return not_measured_payload(
@@ -67,24 +97,7 @@ fn parse_pv_proof_status(raw_json: &str, contract: Option<&str>) -> Value {
         );
     };
     if let Some(target) = contract {
-        let wanted = target.trim_end_matches(".yaml");
-        let found = contracts.iter().find(|c| {
-            c.get("stem")
-                .and_then(Value::as_str)
-                .is_some_and(|s| s == wanted)
-        });
-        return match found {
-            Some(entry) => json!({
-                "status": "measured",
-                "contract": wanted,
-                "level": entry.get("proof_level").cloned().unwrap_or(Value::Null),
-                "entry": entry,
-            }),
-            None => not_measured_payload(
-                &format!("contract `{wanted}` not found in `pv proof-status` output"),
-                Some(wanted),
-            ),
-        };
+        return extract_contract_payload(contracts, target);
     }
     json!({
         "status": "measured",
@@ -93,7 +106,40 @@ fn parse_pv_proof_status(raw_json: &str, contract: Option<&str>) -> Value {
     })
 }
 
-fn invoke_pv_proof_status(pv_bin: &str, root: &Path, contract: Option<&str>) -> Value {
+fn kill_and_reap(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn wait_child_with_timeout(
+    child: &mut Child,
+    timeout: Duration,
+) -> std::result::Result<ExitStatus, ()> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().map_err(|_| ())? {
+            return Ok(status);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    kill_and_reap(child);
+    Err(())
+}
+
+fn read_pipe<R: Read>(pipe: Option<R>) -> String {
+    let mut buf = String::new();
+    if let Some(mut reader) = pipe {
+        let _ = reader.read_to_string(&mut buf);
+    }
+    buf
+}
+
+fn invoke_pv_proof_status_with_timeout(
+    pv_bin: &str,
+    root: &Path,
+    contract: Option<&str>,
+    timeout: Duration,
+) -> Value {
     let contracts_dir = root.join("contracts");
     if !contracts_dir.is_dir() {
         return not_measured_payload("contracts/ directory not found", contract);
@@ -104,31 +150,43 @@ fn invoke_pv_proof_status(pv_bin: &str, root: &Path, contract: Option<&str>) -> 
     if binding.is_file() {
         cmd.arg("--binding").arg(&binding);
     }
-    cmd.arg(&contracts_dir);
-    let output = match cmd.output() {
-        Ok(out) => out,
+    cmd.arg(&contracts_dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
         Err(e) => return not_measured_payload(&format!("`{pv_bin}` unavailable: {e}"), contract),
     };
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    let Ok(status) = wait_child_with_timeout(&mut child, timeout) else {
+        return not_measured_payload(
+            &format!(
+                "`{pv_bin} proof-status` timed out after {}ms",
+                timeout.as_millis()
+            ),
+            contract,
+        );
+    };
+    if !status.success() {
+        let stderr = read_pipe(child.stderr.take());
         return not_measured_payload(
             &format!("`{pv_bin} proof-status` exited non-zero: {}", stderr.trim()),
             contract,
         );
     }
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = read_pipe(child.stdout.take());
     parse_pv_proof_status(&stdout, contract)
 }
 
 #[async_trait]
 impl ToolHandler for ProofStatusTool {
+    #[cfg_attr(coverage_nightly, coverage(off))]
     async fn handle(&self, args: Value, _extra: RequestHandlerExtra) -> Result<Value> {
         let params: ProofStatusArgs = serde_json::from_value(args)
             .map_err(|e| Error::validation(format!("Invalid arguments: {e}")))?;
         let root = crate::mcp_pmcp::tool_schemas::resolve_existing_root(&params.project_path)?;
         let contract = params.contract.clone();
         let payload = tokio::task::spawn_blocking(move || {
-            invoke_pv_proof_status("pv", &root, contract.as_deref())
+            invoke_pv_proof_status_with_timeout("pv", &root, contract.as_deref(), PV_TIMEOUT)
         })
         .await
         .map_err(|e| Error::internal(format!("proof_status worker failed: {e}")))?;
@@ -159,23 +217,80 @@ impl ToolHandler for ProofStatusTool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::TempDir;
-
-    #[test]
-    fn parse_pv_json_extracts_exact_level_for_contract() {
-        let raw = r#"{"schema_version":"1.0.0","contracts":[{"stem":"pmat-core","proof_level":"L3","obligations":5}]}"#;
-        let out = parse_pv_proof_status(raw, Some("pmat-core.yaml"));
-        assert_eq!(out["status"], "measured");
-        assert_eq!(out["level"], "L3");
-    }
 
     #[test]
     fn absent_pv_returns_explicit_not_measured_never_a_level() {
-        let dir = TempDir::new().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("contracts")).expect("mkdir contracts");
-        let out =
-            invoke_pv_proof_status("nonexistent-pv-binary-xyz", dir.path(), Some("pmat-core"));
-        assert_eq!(out["status"], "not_measured");
-        assert!(out["level"].is_null());
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(tmp.path().join("contracts")).expect("contracts dir");
+        let payload = invoke_pv_proof_status_with_timeout(
+            "definitely-nonexistent-pv-binary-xyz",
+            tmp.path(),
+            Some("pmat-core"),
+            PV_TIMEOUT,
+        );
+        assert_eq!(payload["status"], "not_measured");
+        assert!(payload["level"].is_null());
+    }
+
+    #[test]
+    fn parse_pv_json_extracts_exact_level_for_contract() {
+        let sample = r#"{"contracts":[{"stem":"pmat-core","proof_level":"L3","equations":5}]}"#;
+        let payload = parse_pv_proof_status(sample, Some("pmat-core.yaml"));
+        assert_eq!(payload["status"], "measured");
+        assert_eq!(payload["level"], "L3");
+        assert_eq!(payload["contract"], "pmat-core");
+    }
+
+    #[test]
+    fn parse_pv_json_handles_all_error_and_summary_branches() {
+        let invalid = parse_pv_proof_status("not json", None);
+        assert_eq!(invalid["status"], "not_measured");
+
+        let missing_array = parse_pv_proof_status(r#"{"ok":true}"#, None);
+        assert_eq!(missing_array["status"], "not_measured");
+
+        let missing_contract = parse_pv_proof_status(
+            r#"{"contracts":[{"stem":"other","proof_level":"L2"}]}"#,
+            Some("pmat-core"),
+        );
+        assert_eq!(missing_contract["status"], "not_measured");
+
+        let null_level =
+            parse_pv_proof_status(r#"{"contracts":[{"stem":"pmat-core"}]}"#, Some("pmat-core"));
+        assert_eq!(null_level["status"], "not_measured");
+        assert!(null_level["level"].is_null());
+
+        let summary = parse_pv_proof_status(
+            r#"{"contracts":[{"stem":"a","proof_level":"L1"},{"stem":"b","proof_level":"L4"}]}"#,
+            None,
+        );
+        assert_eq!(summary["status"], "measured");
+        assert_eq!(summary["contract_count"], 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hung_pv_process_times_out_and_returns_not_measured() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(tmp.path().join("contracts")).expect("contracts dir");
+        let fake_pv = tmp.path().join("fake-pv.sh");
+        std::fs::write(&fake_pv, "#!/bin/sh\nsleep 5\n").expect("write fake pv");
+        std::fs::set_permissions(&fake_pv, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod fake pv");
+        let payload = invoke_pv_proof_status_with_timeout(
+            fake_pv.to_str().expect("utf8 path"),
+            tmp.path(),
+            Some("pmat-core"),
+            Duration::from_millis(50),
+        );
+        assert_eq!(payload["status"], "not_measured");
+        assert!(payload["level"].is_null());
+        assert!(
+            payload["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("timed out")),
+            "expected timeout reason, got: {payload}"
+        );
     }
 }
