@@ -121,7 +121,7 @@ pub mod stats {
 #[cfg(feature = "analytics-gpu")]
 pub mod gpu {
     use anyhow::{bail, Context, Result};
-    use std::sync::Once;
+    use std::sync::OnceLock;
     use wgpu::util::DeviceExt;
 
     include!("analytics_backend_gpu.rs");

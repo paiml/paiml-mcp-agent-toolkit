@@ -1,6 +1,5 @@
-/// Global GPU device instance (initialized on first use)
-static mut GPU_DEVICE: Option<GpuDevice> = None;
-static INIT: Once = Once::new();
+/// Global GPU device instance (initialized on first use, never panics on missing GPU)
+static GPU_DEVICE: OnceLock<std::result::Result<GpuDevice, String>> = OnceLock::new();
 
 /// GPU compute device for analytics operations
 ///
@@ -16,19 +15,11 @@ pub struct GpuDevice {
 
 impl GpuDevice {
     /// Get or initialize the global GPU device
-    #[allow(static_mut_refs)]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_or_init() -> Result<&'static GpuDevice> {
-        // SAFETY: INIT.call_once ensures single initialization; GPU_DEVICE is only written once
-        unsafe {
-            INIT.call_once(|| match Self::new() {
-                Ok(device) => GPU_DEVICE = Some(device),
-                Err(e) => panic!("Failed to initialize GPU: {}", e),
-            });
-
-            GPU_DEVICE
-                .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("GPU device not initialized"))
+        match GPU_DEVICE.get_or_init(|| Self::new().map_err(|e| e.to_string())) {
+            Ok(device) => Ok(device),
+            Err(msg) => Err(anyhow::anyhow!("Failed to initialize GPU: {msg}")),
         }
     }
 
