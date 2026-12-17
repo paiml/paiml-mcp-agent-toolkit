@@ -1,6 +1,6 @@
 {
   "name": "pmat",
-  "version": "3.48.1",
+  "version": "3.48.4",
   "description": "Project Analysis and Intelligence Modeling Toolkit",
   "main": "pmat",
   "bin": {
@@ -13,7 +13,7 @@
         "MCP_VERSION": "1"
       }
     },
-    "tool_count": 20,
+    "tool_count": 21,
     "tools": [
       {
         "name": "pmat_query_code",
@@ -173,6 +173,23 @@
               "type": "boolean",
               "description": "Rebuild the index before returning stats (default: false)",
               "default": false
+            }
+          }
+        }
+      },
+      {
+        "name": "proof_status",
+        "description": "Report contract verification ladder level (L1-L5) and proof status via `pv proof-status --format json`. Returns explicit `not_measured` when `pv` is unavailable; never fabricates a level.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project_path": {
+              "type": "string",
+              "description": "Path to repository containing contracts/ (default: '.')"
+            },
+            "contract": {
+              "type": "string",
+              "description": "Optional contract stem (e.g. 'pmat-core') to inspect"
             }
           }
         }

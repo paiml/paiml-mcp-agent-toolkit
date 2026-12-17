@@ -41,6 +41,7 @@ include!("chunker_go_lua.rs");
 
 // --- PTX assembly chunking (regex-based, no tree-sitter needed) ---
 include!("chunker_ptx.rs");
+include!("chunker_lean.rs");
 
 // --- Text chunking with trueno-rag ---
 include!("chunker_text.rs");

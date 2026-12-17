@@ -400,6 +400,11 @@ impl SimpleUnifiedServer {
                 "pmat_index_stats",
                 PmatIndexStatsHandler::new(index_manager.clone()),
             )
+            // === Proof & Verification Tools (1) — GH #2109 ===
+            .tool(
+                "proof_status",
+                crate::mcp_pmcp::proof_status_handler::ProofStatusTool::new(),
+            )
             // === Core Analysis Tools (6) ===
             .tool("analyze_complexity", AnalyzeComplexityTool)
             .tool("analyze_satd", AnalyzeSatdTool)
@@ -793,6 +798,11 @@ mod active_tests {
             (
                 "pmat_index_stats",
                 PmatIndexStatsHandler::new(index_manager).metadata(),
+                true,
+            ),
+            (
+                "proof_status",
+                crate::mcp_pmcp::proof_status_handler::ProofStatusTool::new().metadata(),
                 true,
             ),
         ];
