@@ -1,0 +1,17 @@
+- id: GH-2433
+  github_issue: 2433
+  item_type: task
+  title: 'feat(contracts): Pillar D — pv 0.77 SHACL validation, ontology/shapes corpus & domain aprender-contracts-macros'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-17T15:10:20.108607896+00:00
+  updated: 2026-12-17T15:10:20.108607896+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.51.0 — Platform Velocity
