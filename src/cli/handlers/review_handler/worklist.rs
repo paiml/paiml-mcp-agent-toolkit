@@ -159,10 +159,7 @@ fn load_indexed_functions(db_path: &Path) -> Result<Vec<IndexedFunction>, String
     let conn = rusqlite::Connection::open_with_flags(db_path, flags)
         .map_err(|e| format!("sqlite open failed: {e}"))?;
     let mut stmt = conn
-        .prepare(
-            "SELECT file_path, function_name, start_line, end_line, COALESCE(is_test, 0) \
-             FROM functions",
-        )
+        .prepare("SELECT file_path, function_name, start_line, end_line FROM functions")
         .map_err(|e| format!("sqlite prepare failed: {e}"))?;
     let rows = stmt
         .query_map([], |row| {
@@ -170,13 +167,13 @@ fn load_indexed_functions(db_path: &Path) -> Result<Vec<IndexedFunction>, String
             let function: String = row.get(1)?;
             let start_line: i64 = row.get(2)?;
             let end_line: i64 = row.get(3)?;
-            let is_test: i64 = row.get(4)?;
+            let is_test = infer_is_test(&file, &function);
             Ok(IndexedFunction {
                 file,
                 function,
                 start_line: usize::try_from(start_line).unwrap_or(0),
                 end_line: usize::try_from(end_line).unwrap_or(0),
-                is_test: is_test != 0,
+                is_test,
             })
         })
         .map_err(|e| format!("sqlite query failed: {e}"))?;
@@ -185,6 +182,10 @@ fn load_indexed_functions(db_path: &Path) -> Result<Vec<IndexedFunction>, String
         out.push(row.map_err(|e| format!("sqlite row failed: {e}"))?);
     }
     Ok(out)
+}
+
+fn infer_is_test(file: &str, function: &str) -> bool {
+    super::is_exempt_path(file) || function.starts_with("test_")
 }
 
 /// Render worklist as a Markdown table.
@@ -309,5 +310,51 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .contains("index missing"));
+    }
+
+    #[test]
+    fn worklist_reads_real_functions_schema_from_sqlite() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let pmat_dir = dir.path().join(".pmat");
+        std::fs::create_dir_all(&pmat_dir).expect("mkdir .pmat");
+        let db_path = pmat_dir.join("context.db");
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite");
+        conn.execute_batch(
+            "CREATE TABLE functions (
+                id INTEGER PRIMARY KEY,
+                file_path TEXT NOT NULL,
+                function_name TEXT NOT NULL,
+                signature TEXT NOT NULL,
+                definition_type TEXT NOT NULL DEFAULT 'Function',
+                doc_comment TEXT,
+                source TEXT NOT NULL,
+                start_line INTEGER NOT NULL,
+                end_line INTEGER NOT NULL,
+                language TEXT NOT NULL,
+                checksum TEXT NOT NULL
+            );
+            INSERT INTO functions (file_path, function_name, signature, source, start_line, end_line, language, checksum)
+            VALUES ('src/lib.rs', 'parse_input', 'fn parse_input()', 'fn parse_input() {}', 10, 25, 'rust', 'abc');
+            INSERT INTO functions (file_path, function_name, signature, source, start_line, end_line, language, checksum)
+            VALUES ('tests/it.rs', 'test_parse', 'fn test_parse()', 'fn test_parse() {}', 1, 15, 'rust', 'def');",
+        )
+        .expect("seed functions table");
+        drop(conn);
+
+        let wl = build_worklist_from_repo(
+            dir.path(),
+            &[
+                line("src/lib.rs", 12),
+                line("src/lib.rs", 14),
+                line("tests/it.rs", 5),
+            ],
+        );
+        assert_eq!(wl.index_status, None);
+        assert_eq!(wl.changed_functions.len(), 2);
+        assert_eq!(wl.changed_functions[0].function, "parse_input");
+        assert!(!wl.changed_functions[0].is_test);
+        assert_eq!(wl.changed_functions[0].added_lines, 2);
+        assert_eq!(wl.changed_functions[1].function, "test_parse");
+        assert!(wl.changed_functions[1].is_test);
     }
 }
