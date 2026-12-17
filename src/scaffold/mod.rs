@@ -82,9 +82,19 @@ impl ScaffoldEngine {
     /// - Cyclomatic: 2 (success/error)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn init_git(&self, project_dir: &Path) -> Result<()> {
-        let output = Command::new("git")
-            .args(["init"])
-            .current_dir(project_dir)
+        let mut cmd = Command::new("git");
+        cmd.args(["init"]).current_dir(project_dir);
+        for var in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        ] {
+            cmd.env_remove(var);
+        }
+        let output = cmd
             .output()
             .map_err(|e| ScaffoldError::GitError(format!("Failed to run git: {}", e)))?;
 

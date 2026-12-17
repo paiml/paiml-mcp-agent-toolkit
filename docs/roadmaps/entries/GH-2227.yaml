@@ -2,11 +2,11 @@
   github_issue: 2227
   item_type: task
   title: 'query: cap the source lines printed per result'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T08:58:04.046565447+00:00
   spec: null
   acceptance_criteria: []
   phases: []

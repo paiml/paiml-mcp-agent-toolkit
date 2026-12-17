@@ -78,15 +78,24 @@ not measured, the others measured), and a reply with no usable PR nodes (exit 1)
 
 ## Status of the measurement
 
-Only a smoke run has been done: N=3, on the three most recent merged PRs when
-it was run.
+### 50-PR replay (2026-12-17, `pmat 3.48.2`, commit `47cceac1241`)
 
-- #2370: flagged. The one finding is `claim-file-path` on the backticked token
-  `index.lock`. The PR text says that a pre-existing `index.lock` is refused and
-  left in place. It does not say the file changed. The reading here is that this
-  is probably a false alarm, but it has not been confirmed by a reviewer.
+Command run:
+
+```bash
+TMPDIR=/mnt/nvme-raid0/tmp bash scripts/review-replay.sh 50 paiml/paiml-mcp-agent-toolkit
+```
+
+Result across the 50 most recent merged PRs (`#2324`..`#2403`):
+
+- `considered=50`, `measured=50`, `flagged=14`, `clean=36`, `not_measured=0`
+- Flagged PRs (14): `#2379`, `#2378`, `#2376`, `#2370`, `#2365`, `#2361`, `#2359`, `#2358`, `#2357`, `#2356`, `#2347`, `#2341`, `#2318`, `#2328`
+- Upper-bound flag rate: **28.0%** (`14 / 50`, `n=50`).
+
+As noted in "What the rate means, and does not", 28.0% is an upper bound on false alarms until each of the 14 flagged findings is audited against its diff.
+
+### Prior smoke run (N=3)
+
+- #2370: flagged (`claim-file-path` on `index.lock`).
 - #2368 and #2366: clean.
-
-That is 3 measured, 1 flagged, a 33.3% rate on n=3. It is not an estimate of
-the false-alarm rate across the repository. The 50-PR run that #2195 asks for has not been
-done, and the rate should not be quoted until it has.
+- 3 measured, 1 flagged (33.3%, n=3).

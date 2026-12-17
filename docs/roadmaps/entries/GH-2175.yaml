@@ -2,11 +2,11 @@
   github_issue: 2175
   item_type: task
   title: 'docs(review): failed-review survey table and versioned signal set (slice of #2174)'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-09T17:04:54+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T08:58:04.046565447+00:00
   spec: null
   acceptance_criteria:
   - '[ ] `docs/review-signals/top10.md` holds the reachable count and the top-10 signal table, with the command that rebuilds it.'
