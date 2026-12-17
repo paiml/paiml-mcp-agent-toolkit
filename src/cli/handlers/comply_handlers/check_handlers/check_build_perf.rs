@@ -157,11 +157,193 @@ pub(crate) fn check_virtual_workspace_default_members(project_path: &Path) -> Co
     )
 }
 
-fn line_allows_dep(raw: &str, dep_name: &str) -> bool {
+/// Lexer state carried from one line of a manifest to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TomlState {
+    Normal,
+    BasicMulti,
+    LiteralMulti,
+}
+
+/// What the normal state found on a line: a comment start, or a multi-line string opener.
+enum Event {
+    Comment(usize),
+    Open(TomlState, usize),
+}
+
+/// Scans a line that starts outside any multi-line string. `skip_single_line` steps over
+/// single-line strings, so a `#` inside one is not a comment.
+fn scan_normal(bytes: &[u8], depth: &mut usize) -> Option<Event> {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"\"\"\"") {
+            return Some(Event::Open(TomlState::BasicMulti, i + 3));
+        }
+        if bytes[i..].starts_with(b"'''") {
+            return Some(Event::Open(TomlState::LiteralMulti, i + 3));
+        }
+        match bytes[i] {
+            b'#' => return Some(Event::Comment(i)),
+            b'"' => i = skip_single_line(bytes, i, b'"', true),
+            b'\'' => i = skip_single_line(bytes, i, b'\'', false),
+            b'[' => {
+                *depth += 1;
+                i += 1;
+            }
+            b']' => {
+                *depth = depth.saturating_sub(1);
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Index just past the single-line string that opens at `open`, or the line length if
+/// it does not close on this line.
+fn skip_single_line(bytes: &[u8], open: usize, quote: u8, escapes: bool) -> usize {
+    let mut i = open + 1;
+    while i < bytes.len() {
+        if escapes && bytes[i] == b'\\' {
+            i += 2;
+        } else if bytes[i] == quote {
+            return i + 1;
+        } else {
+            i += 1;
+        }
+    }
+    bytes.len()
+}
+
+/// Index just past the run of `quote` bytes at `at`, capped at five. The last three
+/// quotes of a run close the string and up to two before them are content.
+fn quote_run_end(bytes: &[u8], at: usize, quote: u8) -> usize {
+    at + bytes[at..]
+        .iter()
+        .take(5)
+        .take_while(|&&b| b == quote)
+        .count()
+}
+
+/// Index just past the `"""` that closes a basic multi-line string. A backslash escapes
+/// the byte after it, so `\"""` does not close.
+fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 2;
+        } else if bytes[i..].starts_with(b"\"\"\"") {
+            return Some(quote_run_end(bytes, i, b'"'));
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// Index just past the `'''` that closes a literal multi-line string. No escapes.
+fn scan_literal_multi(bytes: &[u8]) -> Option<usize> {
+    bytes
+        .windows(3)
+        .position(|w| w == b"'''")
+        .map(|at| quote_run_end(bytes, at, b'\''))
+}
+
+/// Scans one line that starts in `state`. Returns the byte offset of the first real
+/// `#` comment on the line (if any) and the state at the end of the line.
+fn scan_line(line: &str, mut state: TomlState, depth: &mut usize) -> (Option<usize>, TomlState) {
+    let bytes = line.as_bytes();
+    let mut base = 0;
+    loop {
+        let rest = &bytes[base..];
+        match state {
+            TomlState::Normal => match scan_normal(rest, depth) {
+                None => return (None, TomlState::Normal),
+                Some(Event::Comment(at)) => return (Some(base + at), TomlState::Normal),
+                Some(Event::Open(next, after)) => {
+                    state = next;
+                    base += after;
+                }
+            },
+            TomlState::BasicMulti | TomlState::LiteralMulti => {
+                let close = match state {
+                    TomlState::LiteralMulti => scan_literal_multi(rest),
+                    _ => scan_basic_multi(rest),
+                };
+                match close {
+                    None => return (None, state),
+                    Some(after) => {
+                        state = TomlState::Normal;
+                        base += after;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The names a marker payload exempts. The payload is `name[, name...]`, optionally
+/// followed by ` -- ` and a free-text reason; names are read only from before the
+/// separator. Every comma-separated item must be exactly one name token, otherwise
+/// the marker is malformed and exempts nothing.
+fn leading_names(payload: &str) -> Vec<&str> {
+    let names_part = payload
+        .split_once(" -- ")
+        .map_or(payload, |(names, _)| names);
+    let mut names = Vec::new();
+    for item in names_part.split(',') {
+        let item = item.trim();
+        let is_name = !item.is_empty()
+            && item
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !is_name {
+            return Vec::new();
+        }
+        names.push(item);
+    }
+    names
+}
+
+/// True when the table header `[key]` is `scope` or `scope.name`, parsed as a TOML key.
+fn header_in_scope(header: &str, scope: &str, name: &str) -> bool {
+    let key = header.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
+    let path = key.and_then(|k| toml_edit::Key::parse(k.trim()).ok());
+    match path.as_deref() {
+        Some([only]) => only.get() == scope,
+        Some([first, second]) => first.get() == scope && second.get() == name,
+        _ => false,
+    }
+}
+
+/// True when a real TOML comment in `raw`, under the table header `scope` (or its
+/// `scope.<name>` sub-table), starts with the `# cb-2135-allow:` marker and its leading
+/// name list names `name`. Markers inside string values, including multi-line strings
+/// that span lines, are ignored. A marker under any other table exempts nothing.
+fn marker_names(raw: &str, scope: &str, name: &str) -> bool {
+    let mut state = TomlState::Normal;
+    let mut depth = 0;
+    let mut in_scope = false;
     raw.lines().any(|line| {
-        line.contains(CB2135_ALLOW_MARKER)
-            && (line.contains(dep_name) || line.trim_start().starts_with(CB2135_ALLOW_MARKER))
+        // A header starts outside any string and outside any array; a line inside a
+        // multi-line array (such as `["a"],`) is a value, not a table header.
+        let top_level = matches!(state, TomlState::Normal) && depth == 0;
+        let (comment, next) = scan_line(line, state, &mut depth);
+        state = next;
+        if top_level && line.trim_start().starts_with('[') {
+            let header = line[..comment.unwrap_or(line.len())].trim();
+            in_scope = header_in_scope(header, scope, name);
+        }
+        in_scope
+            && comment
+                .and_then(|at| line[at..].strip_prefix(CB2135_ALLOW_MARKER))
+                .is_some_and(|payload| leading_names(payload).contains(&name))
     })
+}
+
+fn line_allows_dep(raw: &str, dep_name: &str) -> bool {
+    marker_names(raw, "dependencies", dep_name)
 }
 
 fn is_optional_dep(spec: &toml::Value) -> bool {
@@ -180,7 +362,7 @@ fn dep_enables_heavy_feature(spec: &toml::Value) -> Option<&'static str> {
     None
 }
 
-fn default_feature_pulls_heavy(val: &toml::Value) -> Vec<String> {
+fn default_feature_pulls_heavy(val: &toml::Value, raw: &str) -> Vec<String> {
     let Some(defaults) = val
         .get("features")
         .and_then(|f| f.get("default"))
@@ -191,7 +373,7 @@ fn default_feature_pulls_heavy(val: &toml::Value) -> Vec<String> {
     defaults
         .iter()
         .filter_map(toml::Value::as_str)
-        .filter(|f| HEAVY_DEFAULT_FEATURES.contains(f))
+        .filter(|f| HEAVY_DEFAULT_FEATURES.contains(f) && !marker_names(raw, "features", f))
         .map(|f| format!("default feature `{f}`"))
         .collect()
 }
@@ -217,13 +399,11 @@ fn scan_manifest_heavy_deps(path: &Path, raw: &str, val: &toml::Value) -> Vec<St
             }
         }
     }
-    if !raw.contains(CB2135_ALLOW_MARKER) {
-        findings.extend(
-            default_feature_pulls_heavy(val)
-                .into_iter()
-                .map(|hit| format!("{rel}: {hit}")),
-        );
-    }
+    findings.extend(
+        default_feature_pulls_heavy(val, raw)
+            .into_iter()
+            .map(|hit| format!("{rel}: {hit}")),
+    );
     findings
 }
 
@@ -562,7 +742,7 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = { version = \"24\", optional = true }\n# cb-2135-allow: intentional GPU server\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = { version = \"24\", optional = true }\n# cb-2135-allow: tonic -- intentional GPU server\ntonic = \"0.12\"\n",
         );
         let pass = check_unconditional_heavy_deps(dir.path());
         assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
@@ -632,3 +812,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "check_build_perf_cb2135_tests.rs"]
+mod cb2135_tests;
