@@ -2,7 +2,7 @@
   github_issue: 2332
   item_type: task
   title: Default branch coverage job failed on a repository-creation property test
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-16T20:26:34.685766659+00:00
