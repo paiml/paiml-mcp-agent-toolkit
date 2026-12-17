@@ -1460,3 +1460,8 @@ mod no_rebuild_call_site_tests {
         run_explicit("partial");
     }
 }
+
+/// Unit tests for the guard helpers; kept in their own file.
+#[cfg(test)]
+#[path = "indexing_guard_tests.rs"]
+mod guard_unit_tests;
