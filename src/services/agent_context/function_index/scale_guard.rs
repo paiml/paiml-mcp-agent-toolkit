@@ -198,22 +198,24 @@ mod tests {
     #[test]
     fn verify_index_scale_passes_when_no_index_exists() {
         // An absent index is not a stale one: the caller's "not found" error wins.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("tempdir for the absent-index test");
         let index_path = dir.path().join("context.idx");
         assert_eq!(verify_index_scale(&index_path), Ok(()));
     }
 
     #[test]
     fn verify_index_scale_reads_the_manifest_marker() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("tempdir for the manifest-marker test");
         let index_path = dir.path().join("context.idx");
-        std::fs::create_dir_all(&index_path).unwrap();
+        std::fs::create_dir_all(&index_path).expect("create the index directory");
         let current = format!(r#"{{"tdg_scale": "{TDG_SCALE}"}}"#);
-        std::fs::write(index_path.join("manifest.json"), current).unwrap();
+        std::fs::write(index_path.join("manifest.json"), current)
+            .expect("write the current-scale manifest");
         assert_eq!(verify_index_scale(&index_path), Ok(()));
 
         // A manifest with no marker key deserialises to "" and must be refused.
-        std::fs::write(index_path.join("manifest.json"), "{}").unwrap();
+        std::fs::write(index_path.join("manifest.json"), "{}")
+            .expect("write the unmarked manifest");
         let err =
             verify_index_scale(&index_path).expect_err("an unmarked manifest must be refused");
         assert!(err.contains(UNMARKED), "got: {err}");
