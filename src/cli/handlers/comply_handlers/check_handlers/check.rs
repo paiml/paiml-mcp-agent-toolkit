@@ -623,6 +623,19 @@ const GROUP_IDS_DEV_RAM_HYGIENE: &[RuleDecl] = &[
     ("cb-2132", "CI-vs-Dev Profile Parity"),
     ("cb-2133", "Test Fixture Memory Hygiene"),
 ];
+const GROUP_IDS_BUILD_PERF: &[RuleDecl] = &[
+    ("cb-2134", "Virtual Workspace Missing default-members"),
+    (
+        "cb-2135",
+        "Unconditional Heavy Dep / Test-Lib in Default Build",
+    ),
+    (
+        "cb-2136",
+        "Duplicate Proc-Macro / Build-Dependency Major Versions",
+    ),
+    ("cb-2137", "Production Crate Monolith & Dev -O3"),
+    ("cb-2138", "Redundant Multi-Crate build.rs Contract Scans"),
+];
 // 200 distinct ids across 26 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
@@ -854,6 +867,11 @@ fn compliance_check_groups<'a>(
             "dev-ram-hygiene",
             GROUP_IDS_DEV_RAM_HYGIENE,
             Box::new(move || build_dev_ram_hygiene_checks(project_path, comply_config)),
+        ),
+        (
+            "build-perf",
+            GROUP_IDS_BUILD_PERF,
+            Box::new(move || build_build_perf_checks(project_path, comply_config)),
         ),
     ];
     groups
@@ -2041,6 +2059,42 @@ include!("check_builders_spec_reviews.rs");
 include!("check_spec_review_tests.rs");
 include!("check_builders_dev_ram_hygiene.rs");
 include!("check_select_groups_tests.rs");
+
+/// CB-2134..CB-2138: default-build compile-time & resource defect checks (GH #2172).
+fn build_build_perf_checks(
+    project_path: &Path,
+    comply_config: &crate::models::comply_config::ComplyConfig,
+) -> Vec<ComplianceCheck> {
+    use super::check_build_perf as bp;
+
+    vec![
+        filter_check_by_config(
+            bp::check_virtual_workspace_default_members(project_path),
+            "cb-2134",
+            comply_config,
+        ),
+        filter_check_by_config(
+            bp::check_unconditional_heavy_deps(project_path),
+            "cb-2135",
+            comply_config,
+        ),
+        filter_check_by_config(
+            bp::check_duplicate_proc_macro_versions(project_path),
+            "cb-2136",
+            comply_config,
+        ),
+        filter_check_by_config(
+            bp::check_crate_monolith_and_dev_o3(project_path),
+            "cb-2137",
+            comply_config,
+        ),
+        filter_check_by_config(
+            bp::check_redundant_build_rs_contract_scans(project_path),
+            "cb-2138",
+            comply_config,
+        ),
+    ]
+}
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
