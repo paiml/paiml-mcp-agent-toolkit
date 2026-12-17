@@ -253,6 +253,55 @@ impl Drop for QueryDeadlineGuard {
     }
 }
 
+/// #2226: extend `files` when `--changed-since <rev>` is given.
+pub(crate) fn extend_changed_since(
+    files: &mut Vec<String>,
+    project_path: &std::path::Path,
+    changed_since: Option<&str>,
+) -> anyhow::Result<()> {
+    if let Some(rev) = changed_since {
+        files.extend(resolve_changed_since_files(project_path, rev)?);
+    }
+    Ok(())
+}
+
+/// #2226: resolve `--changed-since <rev>` via `git diff --name-only <rev>...HEAD`.
+pub(crate) fn resolve_changed_since_files(
+    project_path: &std::path::Path,
+    rev: &str,
+) -> anyhow::Result<Vec<String>> {
+    if rev.is_empty() || rev.starts_with('-') {
+        anyhow::bail!("--changed-since requires a valid git revision, got {rev:?}");
+    }
+    let mut cmd = std::process::Command::new("git");
+    for var in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+    ] {
+        cmd.env_remove(var);
+    }
+    let range = format!("{rev}...HEAD");
+    let out = cmd
+        .arg("-C")
+        .arg(project_path)
+        .args(["diff", "--name-only", &range])
+        .output()
+        .map_err(|e| anyhow::anyhow!("failed to run git diff for --changed-since {rev}: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        anyhow::bail!("--changed-since {rev} failed: {}", stderr.trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
 /// #2382: the contract modes return before the `--files` filter runs, so the
 /// combination is refused by name instead of silently ignoring the filter.
 pub(crate) fn refuse_files_with_contract_modes(
@@ -279,7 +328,7 @@ impl CommandDispatcher {
             max_complexity,
             language,
             path,
-            files,
+            mut files,
             project_path,
             format,
             include_source,
@@ -333,6 +382,7 @@ impl CommandDispatcher {
             max_files,
             max_rss_mb,
             max_lines_per_result,
+            changed_since,
         } = command
         else {
             unreachable!("route_query_command called with non-Query variant");
@@ -341,6 +391,7 @@ impl CommandDispatcher {
         let _deadline_guard =
             QueryDeadlineGuard::arm_with_limits(timeout, max_rss_mb, project_path.clone());
 
+        extend_changed_since(&mut files, &project_path, changed_since.as_deref())?;
         refuse_files_with_contract_modes(&files, contracts, contract_gaps, asset_contracts)?;
         // Delegate to pv query for contract searches
         if contracts {
@@ -633,5 +684,47 @@ mod query_deadline_tests {
             start.elapsed() < Duration::from_secs(1),
             "watchdog must fire promptly after deadline"
         );
+    }
+
+    #[test]
+    fn resolve_changed_since_returns_modified_files_and_rejects_bad_rev() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let run = |args: &[&str]| {
+            let mut cmd = std::process::Command::new("git");
+            for v in [
+                "GIT_DIR",
+                "GIT_WORK_TREE",
+                "GIT_INDEX_FILE",
+                "GIT_COMMON_DIR",
+            ] {
+                cmd.env_remove(v);
+            }
+            let st = cmd
+                .arg("-C")
+                .arg(dir.path())
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .status()
+                .expect("git");
+            assert!(st.success(), "git {args:?} failed");
+        };
+        run(&["init", "-q"]);
+        std::fs::write(dir.path().join("a.rs"), "fn a() {}\n").expect("write a");
+        run(&["add", "a.rs"]);
+        run(&["commit", "-q", "-m", "c1"]);
+        std::fs::write(dir.path().join("b.rs"), "fn b() {}\n").expect("write b");
+        run(&["add", "b.rs"]);
+        run(&["commit", "-q", "-m", "c2"]);
+
+        let changed = super::resolve_changed_since_files(dir.path(), "HEAD~1").expect("changed");
+        assert_eq!(changed, vec!["b.rs".to_string()]);
+        assert!(super::resolve_changed_since_files(dir.path(), "nonexistent_rev_xyz").is_err());
     }
 }

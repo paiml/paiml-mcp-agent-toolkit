@@ -179,6 +179,11 @@ pub enum Commands {
         #[arg(long = "files", value_name = "PATH")]
         files: Vec<String>,
 
+        /// Restrict results to files changed since git revision `<REV>` (`git diff --name-only <REV>...HEAD`).
+        /// Applied before `--limit` (combined with `--files` when both are given).
+        #[arg(long = "changed-since", value_name = "REV")]
+        changed_since: Option<String>,
+
         /// Project path to search
         #[arg(short = 'p', long, default_value = ".")]
         project_path: PathBuf,
