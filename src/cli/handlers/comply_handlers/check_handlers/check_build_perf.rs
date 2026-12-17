@@ -157,19 +157,53 @@ pub(crate) fn check_virtual_workspace_default_members(project_path: &Path) -> Co
     )
 }
 
-/// True when a `# cb-2135-allow:` marker in `raw` names `name` as a whole token
-/// in its payload. A marker exempts only the names it lists, never the whole file.
+/// Byte offset of the first `#` on `line` that is outside a basic or literal string.
+fn toml_comment_start(line: &str) -> Option<usize> {
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in line.char_indices() {
+        match quote {
+            Some('"') if escaped => escaped = false,
+            Some('"') if c == '\\' => escaped = true,
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '#' => return Some(i),
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None => {}
+        }
+    }
+    None
+}
+
+/// The leading comma-separated list of names in a marker payload. The list ends
+/// at the first token that is not a name or is not followed by a comma; whatever
+/// follows it is a reason and exempts nothing.
+fn leading_names(payload: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    let mut rest = payload.trim_start();
+    loop {
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .unwrap_or(rest.len());
+        if end == 0 {
+            break;
+        }
+        names.push(&rest[..end]);
+        match rest[end..].trim_start().strip_prefix(',') {
+            Some(next) => rest = next.trim_start(),
+            None => break,
+        }
+    }
+    names
+}
+
+/// True when a real TOML comment in `raw` starts with the `# cb-2135-allow:` marker
+/// and its leading name list names `name`. Markers inside string values are ignored.
 fn marker_names(raw: &str, name: &str) -> bool {
     raw.lines().any(|line| {
-        line.find(CB2135_ALLOW_MARKER).is_some_and(|at| {
-            line[at + CB2135_ALLOW_MARKER.len()..]
-                .split(|c: char| c.is_whitespace() || c == ',')
-                .any(|tok| {
-                    tok.trim_matches(|c: char| {
-                        matches!(c, '"' | '\'' | '`' | ';' | ':' | '.' | '(' | ')')
-                    }) == name
-                })
-        })
+        toml_comment_start(line)
+            .and_then(|at| line[at..].strip_prefix(CB2135_ALLOW_MARKER))
+            .is_some_and(|payload| leading_names(payload).contains(&name))
     })
 }
 
@@ -630,10 +664,47 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu tonic intentional\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu, tonic intentional\ntonic = \"0.12\"\n",
         );
         let pass = check_unconditional_heavy_deps(dir.path());
         assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
+    }
+
+    #[test]
+    fn cb2135_words_after_the_name_list_exempt_nothing() {
+        let dir = TempDir::new().expect("tempdir");
+        // `wgpu` appears only in the reason text after the leading name list.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\n# cb-2135-allow: tonic; wgpu is only used in tests\nwgpu = \"24\"\ntonic = \"0.12\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+        assert!(!res.message.contains("`tonic`"), "{}", res.message);
+
+        // A comma-separated leading list exempts every name in it.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\n# cb-2135-allow: tonic, wgpu\nwgpu = \"24\"\ntonic = \"0.12\"\n",
+        );
+        let pass = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
+    }
+
+    #[test]
+    fn cb2135_marker_inside_a_toml_string_is_not_a_comment() {
+        let dir = TempDir::new().expect("tempdir");
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"# cb-2135-allow: wgpu\"\n[dependencies]\nwgpu = \"24\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
     }
 
     #[test]
