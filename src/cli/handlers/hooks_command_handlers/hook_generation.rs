@@ -266,10 +266,10 @@ _pmat_filter_excluded() {
 if git rev-parse --git-dir > /dev/null 2>&1; then
     HAS_SOURCE_FILES=$(git ls-files -- \
         '*.rs' '*.py' '*.ts' '*.tsx' '*.js' '*.jsx' \
-        '*.go' '*.c' '*.cpp' '*.lua' '*.php' '*.swift' 2>/dev/null \
+        '*.go' '*.c' '*.cpp' '*.lua' '*.php' '*.swift' '*.kt' '*.kts' 2>/dev/null \
         | _pmat_filter_excluded | head -n 1)
 else
-    HAS_SOURCE_FILES=$(find . -maxdepth 4 -type f \( -name '*.rs' -o -name '*.py' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.go' -o -name '*.c' -o -name '*.cpp' -o -name '*.lua' -o -name '*.php' -o -name '*.swift' \) -not -path './.git/*' -not -path '*/target/*' -not -path '*/node_modules/*' -not -path '*/.claude/worktrees/*' -not -path '*/.cursor/worktrees/*' -print -quit 2>/dev/null)
+    HAS_SOURCE_FILES=$(find . -maxdepth 4 -type f \( -name '*.rs' -o -name '*.py' -o -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' -o -name '*.go' -o -name '*.c' -o -name '*.cpp' -o -name '*.lua' -o -name '*.php' -o -name '*.swift' -o -name '*.kt' -o -name '*.kts' \) -not -path './.git/*' -not -path '*/target/*' -not -path '*/node_modules/*' -not -path '*/.claude/worktrees/*' -not -path '*/.cursor/worktrees/*' -print -quit 2>/dev/null)
 fi
 
 if [ -z "$HAS_SOURCE_FILES" ]; then
@@ -287,7 +287,7 @@ fi
         hook.push_str(Self::generate_format_check());
         hook.push_str(r#"
 # 1. Complexity analysis (only staged source files, not entire project)
-# Supports: Rust, Python, TypeScript, JavaScript, Go, C, C++, Lua, PHP, Swift
+# Supports: Rust, Python, TypeScript, JavaScript, Go, C, C++, Lua, PHP, Swift, Kotlin
 #
 # No `head -N` on this list. A cap on the staged-file list is a cap on the
 # VERDICT, not on the output: the loop below prints "  Complexity check... OK"
@@ -322,7 +322,7 @@ fi
 # therefore chosen PER FILE inside the loop, not once for the run. Widening the
 # scope to another language means teaching hook_debt_scope.rs to measure it,
 # not passing the flag and hoping.
-STAGED_SRC=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' '*.py' '*.ts' '*.tsx' '*.js' '*.jsx' '*.go' '*.c' '*.cpp' '*.lua' '*.php' '*.swift' 2>/dev/null)
+STAGED_SRC=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' '*.py' '*.ts' '*.tsx' '*.js' '*.jsx' '*.go' '*.c' '*.cpp' '*.lua' '*.php' '*.swift' '*.kt' '*.kts' 2>/dev/null)
 if [ -n "$STAGED_SRC" ]; then
     echo -n "  Complexity check... "
     COMPLEXITY_FAILED=0
