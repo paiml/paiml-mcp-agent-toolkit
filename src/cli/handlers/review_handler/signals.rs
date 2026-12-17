@@ -36,6 +36,7 @@ pub fn evaluate_diff_signals(added: &[AddedLine]) -> Vec<Signal> {
     check_smell_satd(added, &mut out);
     check_smell_dead_code(added, &mut out);
     check_smell_duplication(added, &mut out);
+    check_smell_force_unwrap(added, &mut out);
     out
 }
 
@@ -182,12 +183,68 @@ fn is_comment_line(trimmed: &str) -> bool {
 }
 
 fn line_branch_counts(trimmed: &str) -> (usize, usize) {
-    let branches = ["if ", "else if ", "match ", "for ", "while ", "loop "]
-        .iter()
-        .filter(|kw| trimmed.contains(*kw))
-        .count();
-    let bools = trimmed.matches("&&").count() + trimmed.matches("||").count();
+    let branches = [
+        "if ", "else if ", "match ", "for ", "while ", "loop ", "guard ", "when ", "switch ",
+        "catch ",
+    ]
+    .iter()
+    .filter(|kw| trimmed.contains(*kw))
+    .count();
+    let bools = trimmed.matches("&&").count()
+        + trimmed.matches("||").count()
+        + trimmed.matches("??").count()
+        + trimmed.matches("?:").count();
     (branches, bools)
+}
+
+/// #2367: detect force-unwrap operators in Swift (`try!`, `as!`, postfix `!`) and Kotlin (`!!`).
+fn check_smell_force_unwrap(added: &[AddedLine], out: &mut Vec<Signal>) {
+    let mut by_file: BTreeMap<&str, usize> = BTreeMap::new();
+    for line in added.iter().filter(|l| !is_exempt_path(&l.file)) {
+        if has_mobile_force_unwrap(&line.file, &line.text) {
+            *by_file.entry(line.file.as_str()).or_default() += 1;
+        }
+    }
+    for (file, count) in by_file {
+        out.push(Signal {
+            id: "smell-force-unwrap",
+            value: count.to_string(),
+            threshold: "0".to_string(),
+            state: "LAB",
+            file: file.to_string(),
+            message: format!("{file}: {count} force-unwrap expression(s) in added lines"),
+        });
+    }
+}
+
+fn has_mobile_force_unwrap(file: &str, text: &str) -> bool {
+    let code = strip_line_comment(text);
+    if file.ends_with(".kt") || file.ends_with(".kts") {
+        return code.contains("!!");
+    }
+    if file.ends_with(".swift") {
+        return has_swift_force_unwrap(code);
+    }
+    false
+}
+
+fn strip_line_comment(text: &str) -> &str {
+    text.split("//").next().unwrap_or("")
+}
+
+fn is_swift_bang_at(bytes: &[u8], i: usize) -> bool {
+    let prev = bytes[i - 1];
+    let next = bytes.get(i + 1).copied();
+    bytes[i] == b'!'
+        && next != Some(b'=')
+        && (prev.is_ascii_alphanumeric() || matches!(prev, b')' | b']' | b'_'))
+}
+
+fn has_swift_force_unwrap(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    code.contains("try!")
+        || code.contains("as!")
+        || (1..bytes.len()).any(|i| is_swift_bang_at(bytes, i))
 }
 
 /// #2338: detect new self-admitted technical debt markers in added non-test lines.
@@ -413,5 +470,36 @@ mod tests {
         assert!(expired
             .iter()
             .all(|s| s.state == "not_measured" && s.value == "over_budget"));
+    }
+
+    #[test]
+    fn swift_and_kotlin_force_unwrap_trigger_lab_signal() {
+        let lines = vec![
+            add("Sources/App/Session.swift", 12, "let val = dict[key]!"),
+            add("Sources/App/Session.swift", 14, "let data = try! decode()"),
+            add("app/src/Main.kt", 8, "val name = user!!.name"),
+        ];
+        let signals = evaluate_diff_signals(&lines);
+        assert!(
+            signals
+                .iter()
+                .any(|s| s.id == "smell-force-unwrap" && s.state == "LAB"),
+            "{signals:?}"
+        );
+    }
+
+    #[test]
+    fn swift_and_kotlin_not_equal_and_comments_do_not_trigger_force_unwrap() {
+        let lines = vec![
+            add("Sources/App/Session.swift", 5, "// value! in comment"),
+            add("Sources/App/Session.swift", 6, "if a != b { return }"),
+            add("app/src/Main.kt", 7, "if (a != b) return"),
+            add("app/src/Main.kt", 8, "// user!!.name"),
+        ];
+        let signals = evaluate_diff_signals(&lines);
+        assert!(
+            !signals.iter().any(|s| s.id == "smell-force-unwrap"),
+            "{signals:?}"
+        );
     }
 }

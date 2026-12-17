@@ -12,6 +12,7 @@ mod dynamic;
 mod javascript;
 mod python;
 mod rust;
+mod swift_kotlin;
 mod types;
 
 // Re-export all public items that were previously public from the single file
@@ -23,6 +24,7 @@ pub use dynamic::{LuaAnalyzer, ScalaAnalyzer, SqlAnalyzer};
 pub use javascript::JavaScriptAnalyzer;
 pub use python::PythonAnalyzer;
 pub use rust::RustAnalyzer;
+pub use swift_kotlin::{KotlinAnalyzer, SwiftAnalyzer};
 pub use types::{FunctionInfo, Language, LanguageAnalyzer};
 
 use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
@@ -190,16 +192,16 @@ pub fn create_analyzer(language: Language) -> Box<dyn LanguageAnalyzer> {
         Language::Bash => Box::new(JavaScriptAnalyzer),
         // Java method syntax: public Type name(params) { } - similar to C
         Language::Java => Box::new(CAnalyzer),
-        // Kotlin fun syntax: fun name(params): Type { } - similar to C
-        Language::Kotlin => Box::new(CAnalyzer),
+        // Kotlin fun syntax: dedicated unconditional analyzer (#2367)
+        Language::Kotlin => Box::new(KotlinAnalyzer),
         // Ruby def syntax: def name(params) - similar to Python. No module
         // unit: Python's indentation-delimited `def` masking is not Ruby's
         // `def`/`end`, so it must not be applied here.
         Language::Ruby => Box::new(PythonAnalyzer::without_module_unit()),
         // PHP function syntax: function name($params) { } - similar to JavaScript
         Language::PHP => Box::new(JavaScriptAnalyzer),
-        // Swift func syntax: func name(params) -> Type { } - similar to C
-        Language::Swift => Box::new(CAnalyzer),
+        // Swift func/init/deinit syntax: dedicated unconditional analyzer (#2367)
+        Language::Swift => Box::new(SwiftAnalyzer),
         // C# method syntax: public Type Name(params) { } - similar to C
         Language::CSharp => Box::new(CAnalyzer),
         // Lua function syntax: function name(params) ... end

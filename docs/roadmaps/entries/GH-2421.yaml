@@ -6,12 +6,12 @@
   priority: medium
   assigned_to: null
   created: 2026-12-17T14:04:09.000000000+00:00
-  updated: 2026-12-17T16:31:40.000000000+00:00
+  updated: 2026-12-17T16:24:03.032530481+00:00
   spec: null
   acceptance_criteria: []
   phases: []
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: 'security release of pmcp'
+  notes: security release of pmcp
   release: v3.48.4 — Query Speed
