@@ -280,7 +280,7 @@ fn review_false_claim_blocks() {
 fn review_unreadable_claims_file_exits_2() {
     let missing = std::path::Path::new("/nonexistent/pmat-review-claims.txt");
     assert_eq!(
-        run_review("HEAD", "HEAD", None, "md", 300, Some(missing)),
+        run_review("HEAD", "HEAD", None, "md", 300, Some(missing), false),
         2
     );
 }
