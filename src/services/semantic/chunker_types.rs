@@ -9,6 +9,7 @@ pub enum Language {
     Go,
     Lua,
     Ptx,
+    Lean,
 }
 
 impl Language {
@@ -24,6 +25,7 @@ impl Language {
             Language::Go => "go",
             Language::Lua => "lua",
             Language::Ptx => "ptx",
+            Language::Lean => "lean",
         }
     }
 }
@@ -120,6 +122,7 @@ pub fn chunk_code(source: &str, language: Language) -> Result<Vec<CodeChunk>, St
         #[cfg(feature = "tree-sitter")]
         Language::Lua => chunk_lua_file(source),
         Language::Ptx => chunk_ptx_file(source),
+        Language::Lean => chunk_lean_file(source),
         #[allow(unreachable_patterns)]
         _ => Err(format!(
             "language {:?} not enabled; enable the corresponding feature",

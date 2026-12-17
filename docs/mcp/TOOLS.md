@@ -3,7 +3,7 @@
 **Protocol Version**: MCP v2024-11-05
 **Transport**: stdio (JSON-RPC 2.0)
 **Server**: `MCP_VERSION=1 pmat` (equivalently `pmat --mode mcp`) — `src/mcp_pmcp/simple_unified_server.rs`
-**Total Tools**: 20
+**Total Tools**: 21
 **Last Updated**: 2026-08-28
 
 > Exact, authoritative input schemas for every tool are published by the server
@@ -31,7 +31,7 @@
 2. [Forensic Analyzers (3)](#forensic-analyzers-3)
 3. [Quality Tools (4)](#quality-tools-4)
 4. [Git & Context Tools (3)](#git--context-tools-3)
-5. [Agent-Context Tools (4)](#agent-context-tools-4)
+5. [Agent-Context Tools (5)](#agent-context-tools-5)
 6. [Unregistered: the refactor.* tools](#unregistered-the-refactor-tools)
 7. [Error Handling](#error-handling)
 8. [Tool Discovery](#tool-discovery)
@@ -155,7 +155,7 @@ does not create files. Args: `paths`, `level` (`brief` / `normal` / `detailed`).
 
 ---
 
-## Agent-Context Tools (4)
+## Agent-Context Tools (5)
 
 Added in **KAIZEN-0165**. Backed by the SQLite + FTS5 code index, these are the
 primary code-intelligence surface for autonomous agents. Their schemas and
@@ -178,6 +178,9 @@ duplicates, or other implementations of the same pattern.
 
 ### 20. `pmat_index_stats`
 Reports code-index statistics: function counts, quality distribution, index health.
+
+### 21. `proof_status`
+Reports contract verification ladder level (L1-L5) and proof status via `pv proof-status --format json`. Returns explicit `not_measured` when `pv` is unavailable; never fabricates a level.
 
 ---
 
@@ -246,10 +249,10 @@ or, in one shot from a shell:
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | pmat --mode mcp
 ```
 
-The response lists all 20 tools with their names, descriptions, and input schemas
+The response lists all 21 tools with their names, descriptions, and input schemas
 (every tool advertises non-empty metadata — pinned by tests since v3.18.2).
 
-The packaged `mcp.json` at the repository root advertises the same 20 tools with the
+The packaged `mcp.json` at the repository root advertises the same 21 tools with the
 same descriptions. It is **generated**, never hand-edited: regenerate it with
 `cargo test --lib regenerate_mcp_json -- --ignored` (or `pmat mcp manifest --write`)
 after changing `LIVE_MCP_TOOLS`.

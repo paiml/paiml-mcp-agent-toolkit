@@ -58,6 +58,10 @@ pub const LIVE_MCP_TOOLS: &[(&str, &str)] = &[
         "Get statistics about the code index including function counts, quality distribution, and index health.",
     ),
     (
+        "proof_status",
+        "Report contract verification ladder level (L1-L5) and proof status via `pv proof-status --format json`. Returns explicit `not_measured` when `pv` is unavailable; never fabricates a level.",
+    ),
+    (
         "analyze_complexity",
         "Analyze cyclomatic and cognitive complexity for source files.",
     ),
@@ -170,6 +174,7 @@ pub fn live_tool_infos() -> Vec<Option<pmcp::types::ToolInfo>> {
         PmatGetFunctionHandler::new(index_manager.clone()).metadata(),
         PmatFindSimilarHandler::new(index_manager.clone()).metadata(),
         PmatIndexStatsHandler::new(index_manager).metadata(),
+        crate::mcp_pmcp::proof_status_handler::ProofStatusTool::new().metadata(),
         AnalyzeComplexityTool.metadata(),
         AnalyzeSatdTool.metadata(),
         AnalyzeDeadCodeTool.metadata(),
@@ -307,8 +312,8 @@ mod tests {
         );
         assert_eq!(
             declared.len(),
-            20,
-            "the live server advertises 20 tools: 16 after the 4 refactor.* tools were unregistered in EV-0 (#999) for synthesizing violations from a path substring, plus the 3 forensic analyzers #1029 found CLI-only by omission, plus the one-release `quality_proxy` alias of `quality_check_content` (CRUX-10, #1151) — drop it back to 19 when the alias is retired"
+            21,
+            "the live server advertises 21 tools: 16 after the 4 refactor.* tools were unregistered in EV-0 (#999), plus 3 forensic analyzers (#1029), plus quality_proxy alias (#1151), plus proof_status (#2109)"
         );
     }
 
