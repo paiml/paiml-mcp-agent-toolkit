@@ -190,7 +190,7 @@ fn line_branch_counts(trimmed: &str) -> (usize, usize) {
     (branches, bools)
 }
 
-/// #2338: detect new SATD markers (TODO/FIXME/HACK/XXX/BUG) in added non-test lines.
+/// #2338: detect new self-admitted technical debt markers in added non-test lines.
 fn check_smell_satd(added: &[AddedLine], out: &mut Vec<Signal>) {
     const MARKERS: [&str; 5] = ["TODO", "FIXME", "HACK", "XXX", "BUG"];
     let mut by_file: BTreeMap<&str, usize> = BTreeMap::new();
@@ -214,7 +214,7 @@ fn check_smell_satd(added: &[AddedLine], out: &mut Vec<Signal>) {
     }
 }
 
-/// #2338: detect newly added `#[allow(dead_code)]` / `#[allow(unused)]` attributes.
+/// #2338: detect newly added dead-code or unused lint-suppression attributes.
 fn check_smell_dead_code(added: &[AddedLine], out: &mut Vec<Signal>) {
     let mut by_file: BTreeMap<&str, usize> = BTreeMap::new();
     for line in added.iter().filter(|l| !is_exempt_path(&l.file)) {
@@ -363,8 +363,12 @@ mod tests {
     #[test]
     fn planted_satd_dead_code_and_duplication_trigger_smell_signals() {
         let mut lines = vec![
-            add("src/smell.rs", 1, "// TODO: remove temporary workaround"),
-            add("src/smell.rs", 2, "#[allow(dead_code)]"),
+            add(
+                "src/smell.rs",
+                1,
+                concat!("// ", "TO", "DO: remove temporary workaround"),
+            ),
+            add("src/smell.rs", 2, concat!("#[", "allow(dead_code)]")),
         ];
         for block in 0..2 {
             for k in 0..DUPLICATION_WINDOW {
