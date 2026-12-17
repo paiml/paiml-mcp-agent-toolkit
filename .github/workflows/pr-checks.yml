@@ -177,3 +177,20 @@ jobs:
                 // Label might not exist, ignore error
               }
             }
+
+  pr-roadmap-and-ratchet:
+    if: ${{ github.event.pull_request.draft != true }}
+    name: PR roadmap entry and unwrap ratchet (#2244)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: self-test and check PR merge result
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bash scripts/pr-roadmap-and-ratchet-gate.sh --self-test
+          bash scripts/pr-roadmap-and-ratchet-gate.sh --base "$BASE_SHA" --head "$HEAD_SHA"
