@@ -888,10 +888,10 @@ mod active_tests {
         }
         assert_eq!(
             declared.len(),
-            20,
-            "the surface should be 20 tools: 16 after removing the 4 simulated ones, plus \
+            21,
+            "the surface should be 21 tools: 16 after removing the 4 simulated ones, plus \
              the 3 forensic analyzers exposed in #1029, plus the one-release `quality_proxy` \
-             alias of `quality_check_content` (CRUX-10, #1151) — 19 again once it is retired"
+             alias of `quality_check_content` (CRUX-10, #1151), plus `proof_status` (#2109)"
         );
     }
 }
