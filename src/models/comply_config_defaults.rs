@@ -498,6 +498,14 @@ fn default_checks() -> HashMap<String, CheckConfig> {
         &["cb-2134", "cb-2135", "cb-2136", "cb-2137", "cb-2138"],
     );
 
+    // CB-2139..CB-2145: GitHub milestone, triage linkage & agent rule-file hygiene (GH #2350).
+    insert_warning_checks(
+        &mut checks,
+        &[
+            "cb-2139", "cb-2140", "cb-2141", "cb-2142", "cb-2143", "cb-2144", "cb-2145",
+        ],
+    );
+
     checks
 }
 

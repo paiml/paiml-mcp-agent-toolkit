@@ -636,6 +636,15 @@ const GROUP_IDS_BUILD_PERF: &[RuleDecl] = &[
     ("cb-2137", "Production Crate Monolith & Dev -O3"),
     ("cb-2138", "Redundant Multi-Crate build.rs Contract Scans"),
 ];
+const GROUP_IDS_GITHUB_TRIAGE: &[RuleDecl] = &[
+    ("cb-2139", "Milestone Naming Convention"),
+    ("cb-2140", "Non-Empty Milestone Description"),
+    ("cb-2141", "Zero Overdue or Empty Open Milestones"),
+    ("cb-2142", "Granular Binary-Cut Milestone Sizing"),
+    ("cb-2143", "100% Open Issue & Open PR Milestone Linkage"),
+    ("cb-2144", "Canonical Triage Labels, Parent & Backlog Caps"),
+    ("cb-2145", "Agent Rule-File Parity & No-Bash-Hooks Policy"),
+];
 // 200 distinct ids across 26 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
@@ -872,6 +881,11 @@ fn compliance_check_groups<'a>(
             "build-perf",
             GROUP_IDS_BUILD_PERF,
             Box::new(move || build_build_perf_checks(project_path, comply_config)),
+        ),
+        (
+            "github-triage",
+            GROUP_IDS_GITHUB_TRIAGE,
+            Box::new(move || build_github_triage_checks(project_path, comply_config)),
         ),
     ];
     groups
@@ -2094,6 +2108,21 @@ fn build_build_perf_checks(
             comply_config,
         ),
     ]
+}
+
+/// CB-2139..CB-2145: GitHub milestone, triage linkage & agent rule-file hygiene (GH #2350).
+fn build_github_triage_checks(
+    project_path: &Path,
+    comply_config: &crate::models::comply_config::ComplyConfig,
+) -> Vec<ComplianceCheck> {
+    const IDS: [&str; 7] = [
+        "cb-2139", "cb-2140", "cb-2141", "cb-2142", "cb-2143", "cb-2144", "cb-2145",
+    ];
+    super::check_github_triage::run_all_github_triage_checks(project_path)
+        .into_iter()
+        .zip(IDS)
+        .map(|(check, id)| filter_check_by_config(check, id, comply_config))
+        .collect()
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
