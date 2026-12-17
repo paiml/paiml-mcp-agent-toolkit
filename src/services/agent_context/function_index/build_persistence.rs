@@ -732,3 +732,57 @@ mod manifest_staleness_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod manifest_write_tests {
+    use super::*;
+
+    /// Build a real index over a one-file crate under `root`, so its manifest is
+    /// a genuine one rather than a hand-written fixture.
+    fn built_index(root: &Path) -> AgentContextIndex {
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+        fs::write(src_dir.join("lib.rs"), "pub fn epsilon() -> i32 { 5 }\n")
+            .expect("write lib.rs");
+        AgentContextIndex::build(root).expect("build index")
+    }
+
+    #[test]
+    fn test_manifest_write_leaves_a_parsable_manifest_and_no_temp_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let index = built_index(dir.path());
+        let index_path = dir.path().join("context.idx");
+        fs::create_dir_all(&index_path).expect("create index dir");
+
+        write_manifest_atomically(&index_path, index.manifest()).expect("atomic manifest write");
+
+        assert!(
+            !index_path.join("manifest.json.tmp").exists(),
+            "the temp file must be renamed over the manifest, not left beside it"
+        );
+        let written = fs::read_to_string(index_path.join("manifest.json")).expect("read manifest");
+        let parsed: IndexManifest =
+            serde_json::from_str(&written).expect("the written manifest must parse");
+        assert_eq!(parsed.function_count, index.manifest().function_count);
+    }
+
+    #[test]
+    fn test_failed_manifest_replace_removes_its_temp_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let index = built_index(dir.path());
+        let index_path = dir.path().join("context.idx");
+        fs::create_dir_all(index_path.join("manifest.json").join("occupied"))
+            .expect("occupy the manifest path with a non-empty directory");
+
+        let err = write_manifest_atomically(&index_path, index.manifest())
+            .expect_err("renaming a file over a non-empty directory must fail");
+        assert!(
+            err.starts_with("Failed to replace manifest"),
+            "the refusal must name the replace step, got: {err}"
+        );
+        assert!(
+            !index_path.join("manifest.json.tmp").exists(),
+            "a failed replace must remove its temp file"
+        );
+    }
+}
