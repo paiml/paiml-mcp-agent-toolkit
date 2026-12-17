@@ -129,9 +129,16 @@ fn build_query_response(
     // this response carries. `total` stays an alias of `returned` (FilesOnly: the
     // distinct file count) for one release.
     let returned = results.len();
+    let freshness = manifest.freshness();
     response["matched"] = json!(matched);
     response["returned"] = json!(returned);
     response["truncated"] = json!(matched > returned);
+    response["index"] = json!({
+        "built_at": freshness.built_at,
+        "head_sha": freshness.head_sha,
+        "current_head": freshness.current_head,
+        "stale": freshness.stale,
+    });
     response
 }
 

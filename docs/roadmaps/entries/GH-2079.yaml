@@ -2,11 +2,11 @@
   github_issue: 2079
   item_type: task
   title: 'ci: add the release label to release-side jobs (canary clean-room fence)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-03T23:01:46.946555086+00:00
-  updated: 2026-12-17T10:15:53.033229624+00:00
+  updated: 2026-12-17T12:42:11.758642441+00:00
   spec: null
   acceptance_criteria: []
   phases: []
