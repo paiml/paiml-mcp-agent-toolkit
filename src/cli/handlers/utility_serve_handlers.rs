@@ -158,14 +158,16 @@ fn resolve_token(
 /// not supply one on a loopback bind: it is generated rather than demanded. A
 /// user who supplies a WEAK token is still refused — see `resolve_token`.
 ///
-/// The token is settled BEFORE [`crate::mcp_pmcp::http_server::serve`], so in a
+/// The token is settled BEFORE [`crate::mcp_pmcp::http_server::serve_until`], so in a
 /// build without `--features mcp-http` the reachable error depends on the
 /// environment. `serve --help` states that; the tests in
 /// `src/cli/commands/commands_enum/definition.rs` measure the real diagnostic
 /// and hold the help to it.
 async fn serve_streamable_http(host: &str, port: u16) -> Result<()> {
     use crate::cli::handlers::mcp_onboarding::write_connection_banner;
-    use crate::mcp_pmcp::http_server::{serve, BearerToken};
+    use crate::mcp_pmcp::http_server::{
+        serve_until, shutdown_signal, BearerToken, Shutdown, DRAIN_LIMIT,
+    };
 
     let addr: std::net::SocketAddr = format!("{host}:{port}")
         .parse()
@@ -176,7 +178,7 @@ async fn serve_streamable_http(host: &str, port: u16) -> Result<()> {
     // supplied one — generation supplies a secret, it never waives the check.
     let auth = BearerToken::new(token.clone())?;
 
-    let (bound, handle) = serve(addr, auth).await?;
+    let (bound, handle) = serve_until(addr, auth, shutdown_signal(), DRAIN_LIMIT).await?;
     let _ = write_connection_banner(
         std::io::stderr(),
         &bound,
@@ -187,9 +189,18 @@ async fn serve_streamable_http(host: &str, port: u16) -> Result<()> {
     // Note for Antigravity: its egress proxy blocks loopback, so bind an
     // address reachable from the sandbox and register the URL with the bearer
     // injected via `network.allowlist[].transform` — never mounted in-sandbox.
-    handle
+    let shutdown = handle
         .await
-        .map_err(|e| anyhow::anyhow!("the MCP HTTP server task ended abnormally: {e}"))
+        .map_err(|e| anyhow::anyhow!("the MCP HTTP server task ended abnormally: {e}"))?;
+    if shutdown == Shutdown::DrainLimitReached {
+        // Returning would let the runtime wait for the stuck work.
+        eprintln!(
+            "pmat MCP: requests still running after {}s; exiting",
+            DRAIN_LIMIT.as_secs()
+        );
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

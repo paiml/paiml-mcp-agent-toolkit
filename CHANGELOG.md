@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **serve**: `pmat serve --transport http` answers `GET /healthz` without a token, and on Ctrl-C or SIGTERM finishes running requests (up to 10 s) before it exits.
+
+### Changed
+
+- **serve**: HTTP requests are handled concurrently, so a slow tool call no longer delays the others. Requires pmcp 2.26.
+
 ## [3.48.2] - 2026-12-16
 
 ### Added

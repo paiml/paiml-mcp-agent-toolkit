@@ -1931,7 +1931,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -4580,9 +4580,9 @@ dependencies = [
 
 [[package]]
 name = "pmcp"
-version = "2.24.1"
+version = "2.26.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "714c7c807477ba824efae186fbb52e6e8975ef74c9008fdb9ae0ac7622204260"
+checksum = "750956f480d86a46a2d0630cc2bf635e2de743924f32b8318260dd9e0a105496"
 dependencies = [
  "anyhow",
  "async-trait",
