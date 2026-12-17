@@ -191,6 +191,11 @@ fn process_assets(assets: &[&str]) {
         let gz_path = vendor_dir.join(format!("{filename}.gz"));
         let hash_path = vendor_dir.join(format!("{filename}.hash"));
 
+        // Prefer committed pre-compressed vendor assets (offline-safe, zero network calls).
+        if gz_path.exists() && !path.exists() {
+            continue;
+        }
+
         if should_skip_asset(&path, &gz_path, &hash_path) {
             println!("cargo:warning=Skipping unchanged asset: {filename} (O(1) hash check)");
             continue;

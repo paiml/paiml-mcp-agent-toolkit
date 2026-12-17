@@ -1,5 +1,7 @@
 # Vendor assets (minified libraries)
-assets/vendor/
+assets/vendor/*
+!assets/vendor/gridjs.min.js.gz
+!assets/vendor/gridjs-mermaid.min.css.gz
 server/assets/vendor/
 *.min.js
 *.min.css

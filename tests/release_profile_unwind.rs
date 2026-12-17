@@ -97,3 +97,25 @@ fn build_rs_makes_no_network_calls() {
         );
     }
 }
+
+#[test]
+fn vendored_demo_assets_are_real_gzip_files() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/vendor");
+    for (name, min_bytes) in [
+        ("gridjs.min.js.gz", 10_000usize),
+        ("gridjs-mermaid.min.css.gz", 1_000usize),
+    ] {
+        let bytes = fs::read(root.join(name))
+            .unwrap_or_else(|e| panic!("vendored asset {name} must exist: {e}"));
+        assert!(
+            bytes.len() >= min_bytes,
+            "vendored asset {name} is too small ({} bytes < {min_bytes})",
+            bytes.len()
+        );
+        assert_eq!(
+            &bytes[..2],
+            &[0x1f, 0x8b],
+            "vendored asset {name} must be a valid gzip stream"
+        );
+    }
+}
