@@ -1,0 +1,17 @@
+- id: GH-2426
+  github_issue: 2426
+  item_type: task
+  title: 'bug(wasm): 3 of 4 fragmented WASM analyzers return hardcoded zeros or unimplemented stubs'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-17T15:10:20.108607896+00:00
+  updated: 2026-12-17T15:10:20.108607896+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.51.0 — Platform Velocity
