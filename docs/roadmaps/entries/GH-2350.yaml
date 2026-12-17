@@ -2,11 +2,11 @@
   github_issue: 2350
   item_type: task
   title: 'feat(comply): enforce GitHub milestone, triage linkage, and agent rule-file hygiene (CB-2139..CB-2145)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-16T20:26:34.685766659+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T18:12:05.200378185+00:00
   spec: null
   acceptance_criteria: []
   phases: []

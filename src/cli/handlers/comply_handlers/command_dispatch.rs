@@ -163,5 +163,19 @@ pub async fn handle_comply_command(command: ComplyCommands) -> Result<()> {
             )
             .await
         }
+
+        ComplyCommands::Loop {
+            dir,
+            format,
+            rules,
+            list,
+        } => handle_loop_comply(&dir, format, &rules, list),
+
+        ComplyCommands::Harness {
+            dir,
+            format,
+            rules,
+            list,
+        } => handle_harness_comply(&dir, format, &rules, list),
     }
 }
