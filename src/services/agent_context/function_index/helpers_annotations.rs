@@ -301,33 +301,58 @@ pub(super) fn detect_fault_patterns(functions: &[FunctionEntry]) -> HashMap<usiz
     result
 }
 
-/// Strip Lean 4 line (`--`) and nested block (`/- ... -/`) comments.
+/// Skip a Lean double-quoted string literal starting at `chars[start] == '"'`.
+fn skip_lean_string_literal(chars: &[char], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < chars.len() {
+        if chars[i] == '\\' && i + 1 < chars.len() {
+            i += 2;
+            continue;
+        }
+        if chars[i] == '"' {
+            return i + 1;
+        }
+        i += 1;
+    }
+    i
+}
+
+fn chars_pair(chars: &[char], i: usize, a: char, b: char) -> bool {
+    chars.get(i) == Some(&a) && chars.get(i + 1) == Some(&b)
+}
+
+fn skip_lean_line_comment(chars: &[char], mut i: usize) -> usize {
+    while i < chars.len() && chars[i] != '\n' {
+        i += 1;
+    }
+    i
+}
+
+/// Strip Lean 4 line (`--`), nested block (`/- ... -/`) comments, and string literals
+/// while preserving Unicode identifiers (#2109, #2457).
 fn strip_lean_comments(source: &str) -> String {
-    let bytes = source.as_bytes();
+    let chars: Vec<char> = source.chars().collect();
     let mut out = String::with_capacity(source.len());
     let mut i = 0;
     let mut depth: usize = 0;
-    while i < bytes.len() {
-        if depth == 0 && i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
+    while i < chars.len() {
+        if depth == 0 && chars[i] == '"' {
+            out.push(' ');
+            i = skip_lean_string_literal(&chars, i);
+        } else if depth == 0 && chars_pair(&chars, i, '-', '-') {
+            i = skip_lean_line_comment(&chars, i);
+        } else if chars_pair(&chars, i, '/', '-') {
             depth += 1;
             i += 2;
-            continue;
-        }
-        if depth > 0 && i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' {
+        } else if depth > 0 && chars_pair(&chars, i, '-', '/') {
             depth -= 1;
             i += 2;
-            continue;
+        } else {
+            if depth == 0 {
+                out.push(chars[i]);
+            }
+            i += 1;
         }
-        if depth == 0 {
-            out.push(bytes[i] as char);
-        }
-        i += 1;
     }
     out
 }
@@ -1057,7 +1082,17 @@ mod annotations_tests {
         assert!(!source_has_lean_sorry(
             "theorem t : True := by\n  -- sorry in line comment\n  /- sorry in block comment -/\n  trivial\n",
         ));
-        assert!(!source_has_lean_sorry("theorem not_sorry_word : True := trivial"));
+        assert!(!source_has_lean_sorry(
+            "theorem not_sorry_word : True := trivial"
+        ));
+        assert!(!source_has_lean_sorry("def msg : String := \"sorry\""));
+        assert!(source_has_lean_sorry(
+            "def msg : String := \"-- not a comment\" ; theorem t : True := by sorry"
+        ));
+        assert!(source_has_lean_sorry(
+            "def msg : String := \"/- not a block\" ; theorem t : True := by sorry"
+        ));
+        assert!(!source_has_lean_sorry("def αsorry : Nat := 1"));
     }
 }
 // #[requires(project_path.exists())]

@@ -82,30 +82,78 @@ fn find_lean_decl_end(lines: &[&str], start: usize) -> usize {
     end
 }
 
+fn advance_lean_block_depth(line: &str, mut depth: usize) -> usize {
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if depth == 0 && chars[i] == '"' {
+            i = skip_lean_line_string(&chars, i);
+            continue;
+        }
+        if depth == 0 && i + 1 < chars.len() && chars[i] == '-' && chars[i + 1] == '-' {
+            break;
+        }
+        if i + 1 < chars.len() && chars[i] == '/' && chars[i + 1] == '-' {
+            depth += 1;
+            i += 2;
+            continue;
+        }
+        if depth > 0 && i + 1 < chars.len() && chars[i] == '-' && chars[i + 1] == '/' {
+            depth -= 1;
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    depth
+}
+
+fn skip_lean_line_string(chars: &[char], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < chars.len() {
+        if chars[i] == '\\' && i + 1 < chars.len() {
+            i += 2;
+            continue;
+        }
+        if chars[i] == '"' {
+            return i + 1;
+        }
+        i += 1;
+    }
+    i
+}
+
 fn chunk_lean_file(source: &str) -> Result<Vec<CodeChunk>, String> {
     let lines: Vec<&str> = source.lines().collect();
     let mut chunks = Vec::new();
+    let mut block_depth: usize = 0;
     let mut i = 0;
     while i < lines.len() {
         let trimmed = lines[i].trim();
-        if let Some(name) = extract_lean_decl_name(trimmed) {
-            let end_line = find_lean_decl_end(&lines, i);
-            let content = lines[i..=end_line].join("\n");
-            let checksum = format!("{:x}", md5_hash(content.as_bytes()));
-            chunks.push(CodeChunk {
-                file_path: String::new(),
-                chunk_type: ChunkType::Function,
-                chunk_name: name,
-                language: "lean".to_string(),
-                start_line: i + 1,
-                end_line: end_line + 1,
-                content,
-                content_checksum: checksum,
-            });
-            i = end_line + 1;
-        } else {
-            i += 1;
+        if block_depth == 0 {
+            if let Some(name) = extract_lean_decl_name(trimmed) {
+                let end_line = find_lean_decl_end(&lines, i);
+                for line in &lines[i..=end_line] {
+                    block_depth = advance_lean_block_depth(line, block_depth);
+                }
+                let content = lines[i..=end_line].join("\n");
+                let checksum = format!("{:x}", md5_hash(content.as_bytes()));
+                chunks.push(CodeChunk {
+                    file_path: String::new(),
+                    chunk_type: ChunkType::Function,
+                    chunk_name: name,
+                    language: "lean".to_string(),
+                    start_line: i + 1,
+                    end_line: end_line + 1,
+                    content,
+                    content_checksum: checksum,
+                });
+                i = end_line + 1;
+                continue;
+            }
         }
+        block_depth = advance_lean_block_depth(lines[i], block_depth);
+        i += 1;
     }
     Ok(chunks)
 }
@@ -133,5 +181,20 @@ lemma unfinished : True := by
         let names: Vec<&str> = chunks.iter().map(|c| c.chunk_name.as_str()).collect();
         assert_eq!(names, vec!["add_zero_eq", "helper", "unfinished"]);
         assert!(chunks.iter().all(|c| c.language == "lean"));
+    }
+
+    #[test]
+    fn test_chunk_lean_file_skips_theorem_inside_block_comment() {
+        let src = "\
+/-
+theorem commented_out : True := by
+  sorry
+-/
+theorem live_one : True := by
+  trivial
+";
+        let chunks = chunk_lean_file(src).expect("chunk_lean_file should succeed");
+        let names: Vec<&str> = chunks.iter().map(|c| c.chunk_name.as_str()).collect();
+        assert_eq!(names, vec!["live_one"]);
     }
 }

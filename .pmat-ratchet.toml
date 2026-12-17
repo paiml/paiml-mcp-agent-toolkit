@@ -245,7 +245,7 @@ the other moves this number up, and up is red.
 """
 
 [metric.panic_macro_calls_src]
-baseline = 782
+baseline = 781
 unit = "count"
 band = 20
 includes_test_files = true
@@ -284,7 +284,7 @@ after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 492
+baseline = 491
 unit = "count"
 band = 20
 includes_test_files = true
