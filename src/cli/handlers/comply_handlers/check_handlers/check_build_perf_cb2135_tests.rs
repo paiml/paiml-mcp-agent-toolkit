@@ -168,7 +168,7 @@ fn cb2135_marker_inside_a_toml_string_is_not_a_comment() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"# cb-2135-allow: wgpu\"\n[dependencies]\nwgpu = \"24\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.wgpu]\nversion = \"24\"\ndescription = \"# cb-2135-allow: wgpu -- intentional\"\n",
         );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
@@ -181,7 +181,7 @@ fn cb2135_marker_inside_a_multiline_basic_string_is_not_a_comment() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"\n# cb-2135-allow: wgpu\n\"\"\"\n[dependencies]\nwgpu = \"24\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.wgpu]\nversion = \"24\"\ndescription = \"\"\"\n# cb-2135-allow: wgpu\n\"\"\"\n",
         );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
@@ -194,7 +194,7 @@ fn cb2135_marker_inside_a_multiline_literal_string_is_not_a_comment() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = '''\n# cb-2135-allow: wgpu\n'''\n[dependencies]\nwgpu = \"24\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.wgpu]\nversion = \"24\"\ndescription = '''\n# cb-2135-allow: wgpu\n'''\n",
         );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
@@ -222,7 +222,7 @@ fn cb2135_escaped_quotes_do_not_close_a_basic_multiline_string() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"\nx \\\"\"\" y\n# cb-2135-allow: wgpu\n\"\"\"\n[dependencies]\nwgpu = \"24\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.wgpu]\nversion = \"24\"\ndescription = \"\"\"\nx \\\"\"\" y\n# cb-2135-allow: wgpu\n\"\"\"\n",
         );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
