@@ -1167,6 +1167,33 @@ mod tests {
         assert_eq!(index.all_functions().len(), 1);
     }
 
+    #[test]
+    fn lock_for_rebuild_refuses_a_busy_index_with_a_retry_hint() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let index_path = tmp.path().join(".pmat/context.idx");
+        let _holder = super::super::index_lock::try_writer_lock(&index_path)
+            .expect("test step")
+            .expect("test step");
+
+        let err = lock_for_rebuild(&index_path).expect_err("a busy index must be refused");
+        let text = err.to_string();
+        assert!(text.contains("retry shortly"), "got: {text}");
+        assert!(
+            text.contains(&index_path.display().to_string()),
+            "the refusal must name the busy index: {text}"
+        );
+    }
+
+    #[test]
+    fn lock_for_rebuild_hands_back_the_guard_on_a_free_index() {
+        let tmp = tempfile::TempDir::new().expect("test step");
+        let index_path = tmp.path().join(".pmat/context.idx");
+        wait_for_writer_release(&index_path);
+
+        let guard = lock_for_rebuild(&index_path).expect("a free index must lock");
+        assert!(guard.is_some(), "a free index must yield a writer guard");
+    }
+
     /// Poll the writer lock until it is free, for at most 5 s, in 10 ms steps.
     ///
     /// A lock file descriptor can outlive its guard for a moment: a parallel test
