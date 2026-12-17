@@ -13,7 +13,8 @@ fn write_file(root: &Path, rel: &str, content: &str) {
 }
 
 /// Guard against over-exemption: a marker naming one dependency must not exempt a
-/// different one. Expected to pass before and after the change.
+/// different one. Fails on the base commit, which exempts every dependency under a bare
+/// marker line; passes with the name-matching rule.
 #[test]
 fn cb2135_allow_marker_exempts_only_the_dep_it_names() {
     let dir = TempDir::new().expect("tempdir");
@@ -240,6 +241,74 @@ fn cb2135_single_line_string_leaves_no_state_behind() {
             "Cargo.toml",
             "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"one line\"\"\"\n[dependencies]\n# cb-2135-allow: wgpu\nwgpu = \"24\"\n",
         );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// A continuation line of a multi-line array is not a table header, so the marker
+/// under `[dependencies]` still exempts `wgpu`.
+#[test]
+fn cb2135_array_continuation_line_is_not_a_table_header() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[dependencies]\n# cb-2135-allow: wgpu\nx = [\n  [\"a\"],\n]\nwgpu = \"24\"\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// The marker follows the array, so the continuation line `["a"],` must not end the
+/// `[dependencies]` scope before the marker is read.
+#[test]
+fn cb2135_array_continuation_line_does_not_end_the_dependencies_scope() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[dependencies]\nx = [\n  [\"a\"],\n]\n# cb-2135-allow: wgpu\nwgpu = \"24\"\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// A quoted table header names the same table as its bare form.
+#[test]
+fn cb2135_quoted_dependencies_header_scopes_its_marker() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[\"dependencies\"]\n# cb-2135-allow: wgpu\nwgpu = \"24\"\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// `""""` after `"""a"""` is a closing run: the last three quotes close the string and
+/// the first one is content, so the comment after it is still a comment.
+#[test]
+fn cb2135_basic_multiline_closing_run_of_four_quotes_keeps_the_comment() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[dependencies.wgpu]\ndescription = \"\"\"a\"\"\"\" # cb-2135-allow: wgpu\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
+}
+
+/// The literal form of the closing-run case: `''''` after `'''a'''` keeps the comment.
+#[test]
+fn cb2135_literal_multiline_closing_run_of_four_quotes_keeps_the_comment() {
+    let dir = TempDir::new().expect("tempdir");
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[dependencies.wgpu]\ndescription = '''a'''' # cb-2135-allow: wgpu\n",
+    );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
 }

@@ -173,7 +173,7 @@ enum Event {
 
 /// Scans a line that starts outside any multi-line string. `skip_single_line` steps over
 /// single-line strings, so a `#` inside one is not a comment.
-fn scan_normal(bytes: &[u8]) -> Option<Event> {
+fn scan_normal(bytes: &[u8], depth: &mut usize) -> Option<Event> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i..].starts_with(b"\"\"\"") {
@@ -186,6 +186,14 @@ fn scan_normal(bytes: &[u8]) -> Option<Event> {
             b'#' => return Some(Event::Comment(i)),
             b'"' => i = skip_single_line(bytes, i, b'"', true),
             b'\'' => i = skip_single_line(bytes, i, b'\'', false),
+            b'[' => {
+                *depth += 1;
+                i += 1;
+            }
+            b']' => {
+                *depth = depth.saturating_sub(1);
+                i += 1;
+            }
             _ => i += 1,
         }
     }
@@ -208,6 +216,16 @@ fn skip_single_line(bytes: &[u8], open: usize, quote: u8, escapes: bool) -> usiz
     bytes.len()
 }
 
+/// Index just past the run of `quote` bytes at `at`, capped at five. The last three
+/// quotes of a run close the string and up to two before them are content.
+fn quote_run_end(bytes: &[u8], at: usize, quote: u8) -> usize {
+    at + bytes[at..]
+        .iter()
+        .take(5)
+        .take_while(|&&b| b == quote)
+        .count()
+}
+
 /// Index just past the `"""` that closes a basic multi-line string. A backslash escapes
 /// the byte after it, so `\"""` does not close.
 fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
@@ -216,7 +234,7 @@ fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
         if bytes[i] == b'\\' {
             i += 2;
         } else if bytes[i..].starts_with(b"\"\"\"") {
-            return Some(i + 3);
+            return Some(quote_run_end(bytes, i, b'"'));
         } else {
             i += 1;
         }
@@ -226,18 +244,21 @@ fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
 
 /// Index just past the `'''` that closes a literal multi-line string. No escapes.
 fn scan_literal_multi(bytes: &[u8]) -> Option<usize> {
-    bytes.windows(3).position(|w| w == b"'''").map(|at| at + 3)
+    bytes
+        .windows(3)
+        .position(|w| w == b"'''")
+        .map(|at| quote_run_end(bytes, at, b'\''))
 }
 
 /// Scans one line that starts in `state`. Returns the byte offset of the first real
 /// `#` comment on the line (if any) and the state at the end of the line.
-fn scan_line(line: &str, mut state: TomlState) -> (Option<usize>, TomlState) {
+fn scan_line(line: &str, mut state: TomlState, depth: &mut usize) -> (Option<usize>, TomlState) {
     let bytes = line.as_bytes();
     let mut base = 0;
     loop {
         let rest = &bytes[base..];
         match state {
-            TomlState::Normal => match scan_normal(rest) {
+            TomlState::Normal => match scan_normal(rest, depth) {
                 None => return (None, TomlState::Normal),
                 Some(Event::Comment(at)) => return (Some(base + at), TomlState::Normal),
                 Some(Event::Open(next, after)) => {
@@ -291,19 +312,23 @@ fn leading_names(payload: &str) -> Vec<&str> {
 /// that span lines, are ignored. A marker under any other table exempts nothing.
 fn marker_names(raw: &str, scope: &str, name: &str) -> bool {
     let mut state = TomlState::Normal;
+    let mut depth = 0;
     let mut in_scope = false;
     raw.lines().any(|line| {
-        let starts_outside_string = matches!(state, TomlState::Normal);
-        let (comment, next) = scan_line(line, state);
+        // A header starts outside any string and outside any array; a line inside a
+        // multi-line array (such as `["a"],`) is a value, not a table header.
+        let top_level = matches!(state, TomlState::Normal) && depth == 0;
+        let (comment, next) = scan_line(line, state, &mut depth);
         state = next;
         let header = line.trim_start();
-        if starts_outside_string && header.starts_with('[') {
+        if top_level && header.starts_with('[') {
+            // Quoted table names (`["dependencies"]`) name the same table as bare ones.
             let inner = header
                 .trim_start_matches('[')
                 .split(']')
                 .next()
                 .unwrap_or("");
-            let inner = inner.trim();
+            let inner = inner.trim().replace(['"', '\''], "");
             in_scope = inner == scope
                 || inner.strip_prefix(scope).and_then(|r| r.strip_prefix('.')) == Some(name);
         }
