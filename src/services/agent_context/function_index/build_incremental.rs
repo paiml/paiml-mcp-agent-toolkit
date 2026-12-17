@@ -382,7 +382,9 @@ impl AgentContextIndex {
             let mut unchanged = existing.clone();
             unchanged.manifest.last_incremental_changes = 0;
             unchanged.manifest.run_counter = run_counter;
-            unchanged.manifest.built_at = chrono::Utc::now().to_rfc3339();
+            // The walk proved the content unchanged, not that the index was
+            // rebuilt: `built_at` keeps the build time, HEAD is what moved.
+            unchanged.manifest.built_at_commit = git_head_commit(&project_root);
             return Ok(unchanged);
         }
 
@@ -508,7 +510,7 @@ impl AgentContextIndex {
         if state.is_unchanged(&existing) {
             existing.manifest.last_incremental_changes = 0;
             existing.manifest.run_counter = run_counter;
-            existing.manifest.built_at = chrono::Utc::now().to_rfc3339();
+            existing.manifest.built_at_commit = git_head_commit(&project_root);
             return existing;
         }
         let changes = state.changed_files(&existing);
@@ -664,5 +666,84 @@ mod if_changed_source_tests {
             alpha.source
         );
         assert!(updated.functions.iter().all(|f| !f.source.is_empty()));
+    }
+}
+
+#[cfg(test)]
+mod unchanged_freshness_tests {
+    use super::*;
+
+    const GIT_DISCOVERY_VARS: &[&str] = &[
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+    ];
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let mut cmd = std::process::Command::new("git");
+        for var in GIT_DISCOVERY_VARS {
+            cmd.env_remove(var);
+        }
+        let out = cmd.arg("-C").arg(dir).args(args).output().expect("run git");
+        assert!(out.status.success(), "git {args:?} failed");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// Indexes a one-file repo at HEAD1, edits the file and re-indexes it, then
+    /// moves HEAD to HEAD2 with an empty commit: the tree content is unchanged.
+    fn index_then_move_head(dir: &Path) -> AgentContextIndex {
+        let src_dir = dir.join("src");
+        std::fs::create_dir_all(&src_dir).expect("create src dir");
+        std::fs::write(src_dir.join("lib.rs"), "pub fn stable_fn() -> u32 { 7 }\n")
+            .expect("write lib.rs");
+        git(dir, &["init", "-q"]);
+        git(dir, &["config", "user.name", "t"]);
+        git(dir, &["config", "user.email", "t@example.invalid"]);
+        git(dir, &["config", "commit.gpgsign", "false"]);
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", "one"]);
+        let idx0 = AgentContextIndex::build(dir).expect("build initial index");
+        std::fs::write(src_dir.join("lib.rs"), "pub fn stable_fn() -> u32 { 8 }\n")
+            .expect("edit lib.rs");
+        let idx1 = AgentContextIndex::build_incremental(dir, &idx0).expect("query after edit");
+        git(dir, &["commit", "-q", "--allow-empty", "-m", "two"]);
+        idx1
+    }
+
+    fn assert_index_reported_current(before: &AgentContextIndex, after: &AgentContextIndex, head: &str) {
+        let fresh = after.manifest.freshness();
+        assert!(!fresh.stale, "index matches the tree but reports stale: {fresh:?}");
+        assert_eq!(fresh.current_head.as_deref(), Some(head));
+        assert_eq!(fresh.head_sha.as_deref(), Some(head));
+        assert_eq!(
+            after.manifest.built_at, before.manifest.built_at,
+            "built_at must keep the time the index was built"
+        );
+    }
+
+    #[test]
+    fn unchanged_walk_reports_moved_head_as_current() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let idx1 = index_then_move_head(dir.path());
+        let head2 = git(dir.path(), &["rev-parse", "HEAD"]);
+        let idx2 =
+            AgentContextIndex::build_incremental(dir.path(), &idx1).expect("query after HEAD moved");
+        assert_index_reported_current(&idx1, &idx2, &head2);
+    }
+
+    #[test]
+    fn owned_unchanged_walk_reports_moved_head_as_current() {
+        let dir = tempfile::tempdir().expect("create tempdir");
+        let idx1 = index_then_move_head(dir.path());
+        let head2 = git(dir.path(), &["rev-parse", "HEAD"]);
+        let idx2 = AgentContextIndex::build_incremental_owned_with_max_files(
+            dir.path(),
+            idx1.clone(),
+            0,
+        )
+        .expect("owned query after HEAD moved");
+        assert_index_reported_current(&idx1, &idx2, &head2);
     }
 }
