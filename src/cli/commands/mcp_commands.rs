@@ -39,8 +39,8 @@ pub enum McpCommands {
     /// to already know in order to find. This prints all of them, says when to
     /// use which, and states the four properties of the HTTP endpoint that are
     /// not guessable and that cost this project real time: MCP is served at the
-    /// ROOT path (`/mcp` is 404), there is NO `/health` to use as a readiness
-    /// probe, `PMAT_MCP_HTTP_TOKEN` has a 16-character minimum, and every RPC
+    /// ROOT path (`/mcp` is 404), the readiness probe is `GET /healthz`,
+    /// `PMAT_MCP_HTTP_TOKEN` has a 16-character minimum, and every RPC
     /// call needs `Accept: application/json, text/event-stream` or the server
     /// answers 406.
     #[command(visible_aliases = &["info", "setup"])]

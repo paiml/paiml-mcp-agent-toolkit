@@ -189,9 +189,9 @@ curl -s -w '\n-> HTTP %{http_code}\n' -X POST http://127.0.0.1:8765/ \
 # -> HTTP 406
 ```
 
-**4. There is no `/health` endpoint.** `GET /health` is a `404`, so a `curl -f
-.../health` readiness loop never turns green and never says why. Probe with a real
-`tools/list` call instead:
+**4. The readiness probe is `/healthz`.** `GET /health` is a `404`, so a `curl -f
+.../health` readiness loop never turns green and never says why. To check that MCP
+itself answers, probe with a real `tools/list` call:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8765/ \

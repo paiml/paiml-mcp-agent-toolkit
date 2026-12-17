@@ -161,6 +161,12 @@ impl CommandExecutor {
                         max_rss_mb,
                         project_path.clone(),
                     );
+                crate::cli::command_dispatcher::query_routing::refuse_files_with_contract_modes(
+                    &files,
+                    contracts,
+                    contract_gaps,
+                    asset_contracts,
+                )?;
                 if contracts {
                     return crate::cli::command_dispatcher::contract_query_handlers::handle_pv_query_delegation(
                         &query, limit, &format,

@@ -100,6 +100,80 @@ fn path_matching_nothing_returns_no_rows() {
     assert!(got.is_empty(), "expected no rows, got {got:?}");
 }
 
+/// Asserts that `out` refused the run and that stderr names `--files`.
+fn assert_refused_naming_files(out: &Output, label: &str) {
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(!out.status.success(), "{label} must refuse --files");
+    assert!(
+        stderr.contains("--files"),
+        "{label}: stderr must name --files: {stderr}"
+    );
+}
+
+/// The contract modes return before the file filter could run, so `--files`
+/// must be refused with them rather than silently ignored.
+#[test]
+fn files_flag_refuses_contract_modes_by_name() {
+    let tmp = project();
+    for mode in ["--contracts", "--contract-gaps", "--asset-contracts"] {
+        let out = query(&tmp, &["--files", "a.rs", mode]);
+        assert_refused_naming_files(&out, mode);
+    }
+}
+
+/// `--git-history` results are not restricted to the named files, so the
+/// combination is refused by name.
+#[test]
+fn files_flag_refuses_git_history_by_name() {
+    let tmp = project();
+    let out = query(&tmp, &["--files", "a.rs", "--git-history"]);
+    assert_refused_naming_files(&out, "--git-history");
+}
+
+/// A project whose README matches `foo` alongside the two code files.
+fn project_with_doc() -> TempDir {
+    let tmp = project();
+    fs::write(
+        tmp.path().join("README.md"),
+        "# Notes\n\nfoo is described in this document.\n",
+    )
+    .expect("write README.md");
+    tmp
+}
+
+/// The default-on document section must honour `--files`: a document outside
+/// the named set is not printed, and it does not count as a hit.
+#[test]
+fn files_flag_excludes_document_hits_outside_the_named_set() {
+    let tmp = project_with_doc();
+    let out = query(&tmp, &["--files", "a.rs"]);
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success(), "stderr: {stderr}");
+    assert!(
+        !stderr.contains("README.md"),
+        "document outside --files must not be printed: {stderr}"
+    );
+}
+
+/// A `--files` value matching no code and no document fails under
+/// `--fail-on-empty`, even though a document matches the query.
+#[test]
+fn files_flag_fail_on_empty_ignores_document_hits_outside_the_named_set() {
+    let tmp = project_with_doc();
+    let precondition = query(&tmp, &["--fail-on-empty"]);
+    assert!(
+        precondition.status.success(),
+        "precondition: foo matches without --files"
+    );
+    let out = query(&tmp, &["--files", "nothing_here.rs", "--fail-on-empty"]);
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        !out.status.success(),
+        "--fail-on-empty must fail when only an unnamed document matches; stderr: {stderr}"
+    );
+    assert!(stderr.contains("no matches for"), "stderr: {stderr}");
+}
+
 /// `--files` is not wired into the hybrid or lexical paths yet. Those modes
 /// must refuse it, and the error must name `--files` and the mode.
 #[test]

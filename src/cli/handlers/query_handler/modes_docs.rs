@@ -24,15 +24,41 @@ pub(super) fn handle_docs_search(
     super::fail_on_empty_verdict(fail_on_empty, !doc_results.is_empty(), query)
 }
 
+/// Row cap that means "every document row" for SQLite's `LIMIT`.
+const ALL_DOCUMENT_ROWS: usize = i64::MAX as usize;
+
+/// `--files` (#2382): keep only document rows whose path equals one of `files`.
+/// A leading `./` is dropped from each argument, as for code rows. An empty
+/// list keeps every row.
+fn retain_documents_in_files(
+    results: &mut Vec<crate::services::agent_context::DocumentResult>,
+    files: &[String],
+) {
+    if files.is_empty() {
+        return;
+    }
+    let wanted: Vec<&str> = files
+        .iter()
+        .map(|f| f.strip_prefix("./").unwrap_or(f.as_str()))
+        .collect();
+    results.retain(|r| wanted.contains(&r.file_path.as_str()));
+}
+
 /// Emit a document results section appended after code results (for `--docs`).
+/// With `files` set, rows outside the named set are dropped before the hit
+/// count, and `limit` applies after that filter.
 pub(super) fn emit_docs_section(
     query: &str,
     limit: usize,
     project_path: &PathBuf,
     format: &QueryOutputFormat,
     quiet: bool,
+    files: &[String],
 ) -> anyhow::Result<usize> {
-    let doc_results = run_document_query(query, limit, project_path, quiet)?;
+    let fetch_limit = if files.is_empty() { limit } else { ALL_DOCUMENT_ROWS };
+    let mut doc_results = run_document_query(query, fetch_limit, project_path, quiet)?;
+    retain_documents_in_files(&mut doc_results, files);
+    doc_results.truncate(limit);
     let hits = doc_results.len();
 
     if doc_results.is_empty() {

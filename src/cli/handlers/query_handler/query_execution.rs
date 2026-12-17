@@ -90,12 +90,15 @@ pub async fn handle_query(
     let mut profile = QueryProfile::new();
 
     // #2226: refused before `resolve_search_mode` rewrites `literal` (see helper).
+    // #2382: `--git-history` results are not restricted to the named files, so
+    // the combination is refused rather than counted as a hit.
     check_files_flag(
         &files,
         search_mode.as_deref(),
         raw || docs_only || coverage_gaps || extract_candidates || suggest_rename
-            || ptx_flow || ptx_diagnostics || regex || literal,
+            || ptx_flow || ptx_diagnostics || regex || literal || git_history,
     )?;
+    let doc_files = files.clone();
 
     // -- Issue #562: --search-mode {semantic,lexical,hybrid} --
     // `lexical` and `hybrid` desugar onto the existing engine paths so the
@@ -263,7 +266,7 @@ pub async fn handle_query(
     // prose to a loop expecting filenames. Suppressed here, at the one place
     // the section is emitted, rather than taught to each printer.
     if should_emit_docs_section(docs, is_regex_or_literal, files_with_matches, count) {
-        has_hits |= emit_docs_section(&query, limit, &project_path, &format, quiet)? > 0;
+        has_hits |= emit_docs_section(&query, limit, &project_path, &format, quiet, &doc_files)? > 0;
         profile.phase("docs");
     }
 

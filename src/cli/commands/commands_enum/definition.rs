@@ -548,7 +548,7 @@ pub enum Commands {
     /// `pmat mcp connect` prints all of pmat's MCP surfaces — `pmat --mode mcp`,
     /// `MCP_VERSION=1 pmat`, and `pmat serve --transport http` — when to use
     /// which, and the properties of the HTTP endpoint that are not guessable
-    /// (ROOT path, no `/health`, 16-character token minimum, mandatory `Accept`
+    /// (ROOT path, `GET /healthz` probe, 16-character token minimum, mandatory `Accept`
     /// header). `pmat mcp token` mints a conforming bearer token.
     #[command(subcommand)]
     Mcp(McpCommands),
