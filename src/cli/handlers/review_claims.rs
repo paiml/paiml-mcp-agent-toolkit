@@ -2315,6 +2315,30 @@ rename to src/new_name.rs
         text.split_whitespace().next()?.parse().ok()
     }
 
+    /// One timed run as `(duration, on_cpu)`. CPU time is used only when both
+    /// readings exist and the clock advanced; a zero difference means the clock
+    /// is not counting (schedstat reads "0 0 0"), so wall time is used instead.
+    fn clock_sample(
+        cpu_start: Option<u64>,
+        cpu_end: Option<u64>,
+        wall: std::time::Duration,
+    ) -> (std::time::Duration, bool) {
+        match (cpu_start, cpu_end) {
+            (Some(before), Some(after)) if after > before => {
+                (std::time::Duration::from_nanos(after - before), true)
+            }
+            _ => (wall, false),
+        }
+    }
+
+    fn clock_label(cpu_only: bool) -> &'static str {
+        if cpu_only {
+            "thread CPU time"
+        } else {
+            "wall clock"
+        }
+    }
+
     #[test]
     fn review_claims_large_input_under_200ms() {
         const BODY_LINES: [&str; 5] = [
@@ -2360,26 +2384,14 @@ rename to src/new_name.rs
             let cpu_start = thread_cpu_nanos();
             mismatches = claim_vs_diff(&body, &diff);
             let wall = start.elapsed();
-            let sample = match (cpu_start, thread_cpu_nanos()) {
-                // A zero difference means the clock is not counting (schedstat reads "0 0 0").
-                (Some(before), Some(after)) if after > before => {
-                    std::time::Duration::from_nanos(after - before)
-                }
-                _ => {
-                    cpu_only = false;
-                    wall
-                }
-            };
+            let (sample, on_cpu) = clock_sample(cpu_start, thread_cpu_nanos(), wall);
+            cpu_only &= on_cpu;
             best = best.min(sample);
             if best < limit {
                 break;
             }
         }
-        let clock = if cpu_only {
-            "thread CPU time"
-        } else {
-            "wall clock"
-        };
+        let clock = clock_label(cpu_only);
         let elapsed = best;
         eprintln!(
             "review_claims_large_input_under_200ms: {:.2} ms best on the {clock} ({} mismatches)",
