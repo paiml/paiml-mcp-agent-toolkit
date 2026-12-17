@@ -1,0 +1,51 @@
+issue	verdict	ref	evidence_or_reason	owner_lane	next_step
+1017	EPIC	-	Top-level deferred architecture epic (sub: 7/8, ADR-002 #2357)	lane:other	Keep in v3.50.0; track #1090 and crate split
+1090	EPIC	#1017	Deep MCP & defect hardening epic (sub: 16/20, owns Trains A-D and #2095)	lane:mcp	Keep in v3.50.0; close after child trains finish
+1641	EPIC	#1090	TRAIN A comply and goal-mode gates (open children: #2065,#2066,#2151,#2172,#2350,#2367)	lane:comply	Deliver child comply gates in v3.49.0
+1642	EPIC	#1090	TRAIN B hooks, work, tdg, and review engine (open child: #2174)	lane:review	Close after #2174 finishes
+1644	EPIC	#1090	TRAIN C measurement, CI and release hygiene (open child: #2061)	lane:ci	Track CI hygiene and #2061 in v3.49.0
+1645	EPIC	#1090	TRAIN D master-red gates and GHC-001 flow (CI/flow summary epic)	lane:ci	Keep in v3.48.3; track #2243,#2332 and release flow
+2061	LAB	#1644	Single tracking ticket for nightly mutation lane	lane:ci	Keep open in v3.49.0 as nightly mutation lab ticket
+2065	REAL	#1641	Implement pmat loop comply for loop.toml contract validation	lane:comply	Implement in v3.49.0
+2066	REAL	#1641	Implement pmat harness comply for harness.toml contract validation	lane:comply	Implement in v3.49.0
+2074	REAL	#2212	Single-flight index rebuild, orphan cleanup, and phase timings (slices #2397..#2403 landed)	lane:query	Finish remaining single-flight and timing slices in v3.48.4
+2076	LAB	#1645	Single tracking ticket for hourly CB-2115 roadmap-sync sweep	lane:ci	Keep open in v3.49.0 as hourly sweep lab ticket
+2079	REAL	#1645	Add release label to release-side CI jobs for clean-room fence	lane:release	Add release labels in workflow files for v3.49.0
+2095	REAL	#1090	MASTER pmat-cop supply queue (active; #2349 landed)	lane:other	Track deferred supply queue in v3.50.0
+2109	EPIC	-	Top-level CRUX CertiRocq Lean proof indexing and MCP status epic	lane:query	Keep deferred in v3.50.0
+2139	REAL	#1645	Re-enable nightly bench schedule once bench gate is green	lane:ci	Verify bench gate and re-enable schedule in v3.49.0
+2151	REAL	#1641	Implement CB-2120..CB-2123 dev/test build and runtime memory checks	lane:comply	Implement checks in v3.49.0
+2154	FIXED	v3.48.2 (47cceac12)	Binary Release 49917337526 ships .tar.gz.sha256 for all 6 triples; fleet-install v3.48.2 verified ok	lane:release	Close as completed citing v3.48.2
+2157	REAL	#2212	>=50% faster pmat query RAG performance and agent-first MCP discovery	lane:query	Profile and land query/MCP speedups in v3.48.4
+2172	REAL	#1641	Implement CB-2134..CB-2138 default-build compile-time and resource checks	lane:comply	Implement checks in v3.49.0
+2174	EPIC	#1642	pmat review machine review step on PR diffs (open children in v3.48.3)	lane:review	Complete remaining review slices in v3.48.3
+2175	REAL	#2174	Failed-review survey table and versioned signal set (slice of #2174)	lane:review	Deliver survey table and versioned signal set in v3.48.3
+2195	REAL	#2174	50-PR replay harness for pmat review false-alarm rate	lane:review	Implement replay harness in v3.48.3
+2200	REAL	#2174	Falsifier harness for pmat query index load time	lane:query	Implement load-time falsifier harness in v3.48.4
+2205	REAL	#2212	In-memory dirty overlay and index file filters (reparented from closed #2196)	lane:query	Finish remaining dirty-overlay slices in v3.48.4
+2212	EPIC	-	Top-level epic for review+query defects misleading low-cost reviewer models	lane:review	Track remaining review+query defect tickets in v3.48.3
+2213	REAL	#2174	Wire claim-vs-diff into pmat review --claims-file (#2256 landed; awaits #2259)	lane:review	Close once #2259 lands in v3.48.3
+2216	REAL	#2174	Review size-cap exemption hardening (#2263,#2376,#2378 landed; awaits #2272)	lane:review	Close once #2272 data allowlist lands in v3.48.3
+2217	REAL	#2174	Emit changed functions worklist for reviewer (#2253,#2279 landed; awaits #2262)	lane:review	Complete changed-functions worklist in v3.48.3
+2225	FIXED	#2302,#2306,#2356	Zero-match stdout message (81de7f12f) and --fail-on-empty (a707471c2, daf4278f8) merged	lane:query	Close as completed
+2226	REAL	#2212	Restrict query results to file list or changed-since rev (#2373,#2383 landed CLI --files; MCP & --changed-since remain)	lane:query	Add --changed-since and MCP files filter in v3.48.4
+2227	FIXED	#2375,#2379	Source line cap per result (d7c173647) and truncation marker fix (8827babcf) merged	lane:query	Close as completed
+2229	FIXED	#2360,#2362,#2363,#2364,#2366	All ignored flag combinations rejected or honoured across 5 merged PRs	lane:query	Close as completed
+2231	REAL	#2174	Report index age and built_at_commit in query output (slice A #2292 landed)	lane:query	Emit index age and commit metadata in v3.48.4
+2234	FIXED	#2355 (b40c4f3ef)	MCP pmat_query_code reports matched, returned and truncated via query_counted	lane:mcp	Close as completed
+2236	REAL	#2212	Move MCP index build/load off async runtime lock with deadline	lane:mcp	Implement spawn_blocking and deadline in v3.48.4
+2243	REAL	#1645	Roadmap entries sync for CB-2115 (held by open PR #2385; needs owner decision on stale PR)	lane:ci	Reconcile/close stale PR #2385 and verify CB-2115
+2244	REAL	#2174	Catch roadmap orphans and unwrap-ratchet regressions at PR time	lane:ci	Verify PR-time gate coverage in v3.48.3
+2259	REAL	#2212	Fix claim-vs-diff for list items, unicode minus, and verb-less test claims	lane:review	Implement parser fixes and tests in v3.48.3
+2260	FIXED	#2261 (b50aa8065)	Orphaned GH-2257 roadmap entry marked completed in PR #2261	lane:ci	Close as completed
+2262	REAL	#2212	Persist built_at_commit in SQLite index (#2217 part 2)	lane:query	Persist built_at_commit in SQLite metadata table in v3.48.4
+2266	FIXED	#2376,#2378	Gate-order CI dir segments (8986ac4c2) and 5 CI file names (50f20b71c) merged	lane:review	Close as completed
+2272	REAL	#2216	Data allowlist for review size-cap exemption	lane:review	Implement data allowlist and tests in v3.48.3
+2332	REAL	#1645	Intermittent failure in scaffold prop_git_init_idempotent (#2402 added diagnostics)	lane:ci	Root-cause and fix flaky property test in v3.48.3
+2337	REAL	#2174	Report complexity and TDG signals on changed code in pmat review	lane:review	Implement complexity/TDG diff signals in v3.48.3
+2338	REAL	#2174	Report smell signals on changed code in pmat review	lane:review	Implement smell diff signals in v3.48.3
+2339	REAL	#2174	Report coverage and mutation signals on changed lines in pmat review	lane:review	Implement coverage/mutation diff signals in v3.48.3
+2350	REAL	#1641	Enforce GitHub milestone, triage linkage, and agent rule-file hygiene (CB-2139..CB-2145)	lane:comply	Implement CB-2139..CB-2145 in v3.49.0
+2367	REAL	#1641	Add first-class Swift and Kotlin source language support for comply/review	lane:comply	Implement Swift/Kotlin support in v3.49.0
+2381	FIXED	#2386 (ffc53f4bd)	Re-baselined binary size band for panic = unwind in PR #2386	lane:ci	Close as completed
+2382	FIXED	#2383 (eeb922eca)	Honoured --files for documents and refused in contract/git modes in PR #2383	lane:query	Close as completed

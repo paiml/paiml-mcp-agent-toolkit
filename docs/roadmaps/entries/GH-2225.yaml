@@ -2,12 +2,11 @@
   github_issue: 2225
   item_type: task
   title: 'query: no results prints nothing on stdout and exits 0'
-  release: 'v3.48.4 — Query Speed'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-15T00:00:00Z
+  updated: 2026-12-17T08:58:04.046565447+00:00
   spec: null
   acceptance_criteria:
   - --fail-on-empty fails with exit 1 when --coverage-gaps, --extract-candidates or --suggest-rename returns no results
@@ -19,3 +18,4 @@
   labels:
   - kind:fix
   notes: null
+  release: v3.48.4 — Query Speed

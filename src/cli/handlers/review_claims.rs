@@ -808,16 +808,81 @@ static INSERTIONS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+insertions?\b"));
 static DELETIONS_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+deletions?\b"));
+/// Closing keywords for the `issue N` form: excludes bare `fix` so prose like
+/// "Fix issue 17 where the parser panics." is not treated as a broken closing keyword.
+const ISSUE_CLOSE_WORDS: &str = r"(?:closes?|closed|close|fixes|fixed|resolves?|resolved)";
+
+/// Common prose words that follow "adds test ..." without naming a Rust test fn.
+const TEST_NAME_STOPWORDS: &[&str] = &[
+    "for",
+    "to",
+    "that",
+    "in",
+    "on",
+    "of",
+    "with",
+    "from",
+    "coverage",
+    "suite",
+    "cases",
+    "case",
+    "file",
+    "files",
+    "helper",
+    "helpers",
+    "fixture",
+    "fixtures",
+    "data",
+    "harness",
+    "matrix",
+    "mode",
+    "runner",
+    "output",
+    "support",
+    "utility",
+    "utilities",
+    "infrastructure",
+    "scaffolding",
+    "only",
+    "code",
+    "checks",
+    "check",
+    "assertions",
+    "runs",
+    "run",
+    "targets",
+    "target",
+    "timeout",
+    "timeouts",
+    "isolation",
+    "flakiness",
+    "regression",
+    "regressions",
+    "script",
+    "scripts",
+    "plan",
+    "results",
+    "result",
+    "report",
+    "reports",
+    "logging",
+    "logs",
+    "env",
+    "setup",
+    "teardown",
+    "cleanup",
+];
+
 static PAIR_COUNTS_RE: LazyLock<Regex> = LazyLock::new(|| {
     static_regex(
-        r"(?:^|[^\w+])\+(\d{1,3}(?:,\d{3})+|\d+)\s*/\s*-(\d{1,3}(?:,\d{3})+|\d+)(?:[^\w]|$)",
+        r"(?:^|[^\w+])\+(\d{1,3}(?:,\d{3})+|\d+)\s*/\s*[-−]\s*(\d{1,3}(?:,\d{3})+|\d+)(?:[^\w]|$)",
     )
 });
 static FILES_CHANGED_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(r"(?i)\b(\d{1,3}(?:,\d{3})+|\d+)\s+files?\s+changed\b"));
 static TEST_NAME_CLAIM_RE: LazyLock<Regex> = LazyLock::new(|| {
     static_regex(
-        r"(?i)\b(?:adds?|added|new|introduces?|introduced)\s+(?:an?\s+|the\s+)?(?:unit\s+)?tests?\s+(?:named\s+|called\s+)?`([A-Za-z_][A-Za-z0-9_]*)`",
+        r"(?i)\b(?:adds?|added|new|introduces?|introduced)\s+(?:an?\s+|the\s+)?(?:unit\s+)?tests?\s+(?:named\s+|called\s+)?(?:`([A-Za-z_][A-Za-z0-9_]*)`|([A-Za-z_][A-Za-z0-9_]*)\b)",
     )
 });
 static COUNT_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -828,7 +893,7 @@ static COUNT_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
 static COLON_CLOSE_RE: LazyLock<Regex> =
     LazyLock::new(|| static_regex(&format!(r"(?i)\b{CLOSE_WORDS}\s*:\s*\d+\s*[.;,]?\s*$")));
 static ISSUE_CLOSE_RE: LazyLock<Regex> =
-    LazyLock::new(|| static_regex(&format!(r"(?i)\b{CLOSE_WORDS}\s+issues?\s+#?\d+\b")));
+    LazyLock::new(|| static_regex(&format!(r"(?i)\b{ISSUE_CLOSE_WORDS}\s+issues?\s+#?\d+\b")));
 
 /// True when `clause` names a commit by a sha that holds a digit: "commit <sha>".
 /// Hex-letter words such as "defaced" are prose, not shas.
@@ -934,20 +999,29 @@ fn check_clause_file_count(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch
     }
 }
 
+fn is_test_name_stopword(name: &str) -> bool {
+    TEST_NAME_STOPWORDS
+        .iter()
+        .any(|w| w.eq_ignore_ascii_case(name))
+}
+
 fn check_test_names(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
     for cap in TEST_NAME_CLAIM_RE.captures_iter(line) {
-        let Some(name) = cap.get(1).map(|m| m.as_str()) else {
-            continue;
+        let (name, backticked) = match (cap.get(1), cap.get(2)) {
+            (Some(m), _) => (m.as_str(), true),
+            (None, Some(m)) => (m.as_str(), false),
+            (None, None) => continue,
         };
-        if !defines_test_fn(facts, name) {
-            push(
-                out,
-                ClaimKind::TestName,
-                name.to_string(),
-                format!("no added test defines `fn {name}`"),
-                line,
-            );
+        if (!backticked && is_test_name_stopword(name)) || defines_test_fn(facts, name) {
+            continue;
         }
+        push(
+            out,
+            ClaimKind::TestName,
+            name.to_string(),
+            format!("no added test defines `fn {name}`"),
+            line,
+        );
     }
 }
 
@@ -2405,5 +2479,74 @@ rename to src/new_name.rs
             "took {:.2} ms on the {clock} (limit 200 ms)",
             elapsed.as_secs_f64() * 1000.0
         );
+    }
+
+    #[test]
+    fn review_claims_2259_regressions() {
+        use ClaimKind::*;
+        let cases: &[(&str, &str, &[ClaimKind])] = &[
+            (
+                "comma-prefixed insertion count",
+                "Adds 2 files,7 insertions.",
+                &[LineCount],
+            ),
+            (
+                "comma-prefixed files changed count",
+                "Touches x,3 files changed.",
+                &[FileCount],
+            ),
+            (
+                "fix verb does not false-positive on file mention",
+                "Fixes the crash seen in `src/main.rs` while parsing.",
+                &[],
+            ),
+            (
+                "commit handler prose with line counts is still checked",
+                "Refactors the commit handler: +50/-3 total.",
+                &[LineCount],
+            ),
+            (
+                "commit hook prose with line counts is still checked",
+                "Adds commit hook +50/-3.",
+                &[LineCount],
+            ),
+            (
+                "prose fix issue N is not a closing keyword",
+                "Fix issue 17 where the parser panics.",
+                &[],
+            ),
+            (
+                "closes issue N is still flagged as broken closing keyword",
+                "Closes issue 17.",
+                &[CloseKeyword],
+            ),
+            (
+                "clause-split list items check second path",
+                "Adds `src/cli/handlers/review_claims.rs`, `src/ghost.rs`.",
+                &[FilePath],
+            ),
+            (
+                "unicode minus with optional space is parsed",
+                "Changes +9/\u{2212} 9 overall.",
+                &[LineCount],
+            ),
+            (
+                "unbackticked test name is checked",
+                "Adds test nope",
+                &[TestName],
+            ),
+            (
+                "prose test phrase does not false-positive",
+                "Adds test coverage for the parser.",
+                &[],
+            ),
+        ];
+        for (name, body, expected) in cases {
+            let got: Vec<ClaimKind> = claim_vs_diff(body, DIFF)
+                .into_iter()
+                .map(|m| m.kind)
+                .collect();
+            assert_eq!(got, *expected, "case: {name} (body: {body})");
+        }
     }
 }

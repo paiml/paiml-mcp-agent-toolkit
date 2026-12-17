@@ -2,12 +2,11 @@
   github_issue: 2234
   item_type: task
   title: 'mcp: `total` is the number returned, not the number matched; add `matched` and `truncated`'
-  release: 'v3.48.4 — Query Speed'
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51Z
-  updated: 2026-12-15T00:00:00Z
+  updated: 2026-12-17T08:58:04.046565447+00:00
   spec: null
   acceptance_criteria:
   - query results report matched (rows before limit), returned (rows in the response) and truncated (matched > returned)
@@ -19,3 +18,4 @@
   labels:
   - kind:fix
   notes: null
+  release: v3.48.4 — Query Speed

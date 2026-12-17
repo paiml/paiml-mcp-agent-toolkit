@@ -424,8 +424,19 @@ fn is_gate_path(dirs: &[&str], file: &str, ext: &str) -> bool {
         || lower_file.starts_with("dockerfile.")
 }
 
-/// Paths exempt from the size cap: test files and test directories, and
-/// lockfiles. Gate paths are never exempt. Pure over the path text.
+/// Explicit data allowlist (#2272): `.tsv`/`.csv` outside gate paths, and `.md` under `docs/`.
+fn is_allowlisted_data(dirs: &[&str], ext: &str) -> bool {
+    let lower_ext = ext.to_ascii_lowercase();
+    if matches!(lower_ext.as_str(), "tsv" | "csv") {
+        return true;
+    }
+    lower_ext == "md" && dirs.iter().any(|d| d.eq_ignore_ascii_case("docs"))
+}
+
+/// Paths exempt from the size cap: test files and test directories,
+/// lockfiles, and explicitly allowlisted data files (`.tsv` and `.csv`
+/// anywhere outside gate paths, and `.md` under a `docs` directory). Gate
+/// paths are never exempt. Pure over the path text.
 #[must_use]
 pub fn is_exempt_path(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
@@ -445,7 +456,7 @@ pub fn is_exempt_path(path: &str) -> bool {
         || (file.starts_with("test_") && file.ends_with(".rs"));
     let lockfile = file.ends_with(".lock")
         || matches!(*file, "package-lock.json" | "pnpm-lock.yaml" | "go.sum");
-    in_test_dir || test_file || lockfile
+    in_test_dir || test_file || lockfile || is_allowlisted_data(dirs, ext)
 }
 
 /// Count the added lines outside exempt paths. Returns the count and, when it
