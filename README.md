@@ -162,6 +162,10 @@ done
 # /health 404
 ```
 
+The health endpoint is `GET /healthz`. It needs no token and answers `ok` while the process
+is serving. On Ctrl-C or `SIGTERM` the server lets running requests finish, for up to 10
+seconds, and exits.
+
 **2. `PMAT_MCP_HTTP_TOKEN` is mandatory and must be at least 16 characters.** Below that
 the server refuses to start rather than falling back to serving unauthenticated — the
 underlying pmcp transport answers every request when no auth provider is wired, so "no

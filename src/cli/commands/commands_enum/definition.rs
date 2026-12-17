@@ -1012,8 +1012,9 @@ pub enum Commands {
     ///
     /// (1) MCP is served at the ROOT path. `POST /` is 200; `/mcp` is 404.
     ///
-    /// (2) There is NO health endpoint. `/health` is 404, so it cannot be a
-    /// readiness probe — poll the root with a real RPC instead.
+    /// (2) The health endpoint is `GET /healthz`, not `/health` (404). It needs
+    /// no token and says only that the process is serving. On Ctrl-C or SIGTERM
+    /// the server finishes running requests, for up to 10 seconds, then exits.
     ///
     /// (3) Auth is mandatory and `PMAT_MCP_HTTP_TOKEN` must be at least 16
     /// characters. A shorter token is REFUSED and the server does not start;
@@ -1076,7 +1077,7 @@ pub enum Commands {
                           `pmat serve --transport http` needs no arguments: it generates a bearer \
                           token, prints it, and prints the exact `claude mcp add` line. Auth is \
                           mandatory there (at least 16 characters; unauthenticated requests get \
-                          401), MCP is served at the ROOT path (`/mcp` and `/health` are 404), and \
+                          401), MCP is served at the ROOT path (`/mcp` is 404), health is `GET /healthz`, and \
                           a hand-rolled client must send \
                           `Accept: application/json, text/event-stream` or get 406.\n\n\
                           The other `--transport` values — `web-socket`, `http-sse`, `both`, `all` — \
