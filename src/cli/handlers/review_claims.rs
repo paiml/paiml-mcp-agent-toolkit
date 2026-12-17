@@ -2308,6 +2308,13 @@ rename to src/new_name.rs
         }
     }
 
+    /// Nanoseconds this thread has spent on a CPU, from its first `schedstat` field.
+    /// `None` when the file is absent or unparsable, e.g. off Linux.
+    fn thread_cpu_nanos() -> Option<u64> {
+        let text = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+        text.split_whitespace().next()?.parse().ok()
+    }
+
     #[test]
     fn review_claims_large_input_under_200ms() {
         const BODY_LINES: [&str; 5] = [
@@ -2341,20 +2348,40 @@ rename to src/new_name.rs
 
         // Best of five: scheduler noise from parallel tests can inflate a
         // single run, so the minimum is measured and stops early under the limit.
+        // The test binary runs many tests in parallel, so wall time also counts
+        // time this thread was descheduled. Where `/proc/thread-self/schedstat`
+        // reads, the thread's on-CPU time is measured instead; otherwise wall time.
         let limit = std::time::Duration::from_millis(200);
         let mut best = std::time::Duration::MAX;
+        let mut cpu_only = true;
         let mut mismatches = Vec::new();
         for _ in 0..5 {
             let start = std::time::Instant::now();
+            let cpu_start = thread_cpu_nanos();
             mismatches = claim_vs_diff(&body, &diff);
-            best = best.min(start.elapsed());
+            let wall = start.elapsed();
+            let sample = match (cpu_start, thread_cpu_nanos()) {
+                (Some(before), Some(after)) if after >= before => {
+                    std::time::Duration::from_nanos(after - before)
+                }
+                _ => {
+                    cpu_only = false;
+                    wall
+                }
+            };
+            best = best.min(sample);
             if best < limit {
                 break;
             }
         }
+        let clock = if cpu_only {
+            "thread CPU time"
+        } else {
+            "wall clock"
+        };
         let elapsed = best;
         eprintln!(
-            "review_claims_large_input_under_200ms: {:.2} ms best ({} mismatches)",
+            "review_claims_large_input_under_200ms: {:.2} ms best on the {clock} ({} mismatches)",
             elapsed.as_secs_f64() * 1000.0,
             mismatches.len()
         );
@@ -2362,7 +2389,7 @@ rename to src/new_name.rs
         assert_eq!(mismatches[0].claimed, "src/ghost.rs");
         assert!(
             elapsed < limit,
-            "took {:.2} ms (limit 200 ms)",
+            "took {:.2} ms on the {clock} (limit 200 ms)",
             elapsed.as_secs_f64() * 1000.0
         );
     }
