@@ -218,7 +218,9 @@ impl AgentContextIndex {
 
     /// Check if function passes filter options
     fn passes_filters(&self, idx: usize, options: &QueryOptions) -> bool {
-        let func = &self.functions[idx];
+        let Some(func) = self.functions.get(idx) else {
+            return false;
+        };
 
         // Exclude test files and test functions before applying `limit`
         if options.exclude_tests && is_test_function(func) {
