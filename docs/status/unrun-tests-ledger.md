@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-25092 of 28217 lib tests are executed; 3125 are compiled by no leg.
+25097 of 28222 lib tests are executed; 3125 are compiled by no leg.
 
 ## `<unsatisfiable>` — 2092 test(s)
 
