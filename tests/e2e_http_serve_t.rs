@@ -281,9 +281,38 @@ async fn bound_address_is_reported_and_is_not_the_requested_placeholder() {
     server.assert_alive_then_shut_down();
 }
 
+/// SIGTERM, which is what a container runtime sends, ends the shipped binary
+/// cleanly, and `/healthz` answers without a token until then.
+#[cfg(unix)]
+#[tokio::test]
+async fn healthz_answers_and_sigterm_exits_cleanly() {
+    let mut server = ServerUnderTest::start();
+    let health = reqwest::get(format!("{}/healthz", server.base_url))
+        .await
+        .expect("request /healthz");
+    assert_eq!(health.status().as_u16(), 200);
+    assert_eq!(health.text().await.expect("body"), "ok");
+
+    let signalled = Command::new("kill")
+        .args(["-TERM", &server.child.id().to_string()])
+        .status()
+        .expect("run kill");
+    assert!(signalled.success());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        if let Some(status) = server.child.try_wait().expect("poll the server process") {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "the server ignored SIGTERM");
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    assert_eq!(status.code(), Some(0), "stderr:\n{}", server.stderr_text());
+}
+
 /// It fails closed. Without a token, pmcp would serve every request, so a
 /// "working" endpoint with no token publishes the entire tool surface to anyone
 /// who can reach the port. Starting must be impossible, not merely discouraged.
+/// A non-loopback bind is the case that refuses: on loopback a token is generated.
 #[tokio::test]
 async fn refuses_to_start_without_a_token() {
     let out = Command::new(env!("CARGO_BIN_EXE_pmat"))
@@ -292,7 +321,7 @@ async fn refuses_to_start_without_a_token() {
             "--transport",
             "http",
             "--host",
-            "127.0.0.1",
+            "0.0.0.0",
             "--port",
             "0",
         ])

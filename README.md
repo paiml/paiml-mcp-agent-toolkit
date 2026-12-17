@@ -162,6 +162,10 @@ done
 # /health 404
 ```
 
+The health endpoint is `GET /healthz`. It needs no token and answers `ok` while the process
+is serving. On Ctrl-C or `SIGTERM` the server lets running requests finish, for up to 10
+seconds, and exits.
+
 **2. `PMAT_MCP_HTTP_TOKEN` is mandatory and must be at least 16 characters.** Below that
 the server refuses to start rather than falling back to serving unauthenticated — the
 underlying pmcp transport answers every request when no auth provider is wired, so "no
@@ -185,9 +189,9 @@ curl -s -w '\n-> HTTP %{http_code}\n' -X POST http://127.0.0.1:8765/ \
 # -> HTTP 406
 ```
 
-**4. There is no `/health` endpoint.** `GET /health` is a `404`, so a `curl -f
-.../health` readiness loop never turns green and never says why. Probe with a real
-`tools/list` call instead:
+**4. The readiness probe is `/healthz`.** `GET /health` is a `404`, so a `curl -f
+.../health` readiness loop never turns green and never says why. To check that MCP
+itself answers, probe with a real `tools/list` call:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8765/ \

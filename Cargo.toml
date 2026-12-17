@@ -141,7 +141,7 @@ minijinja = { version = "2.16", default-features = false, optional = true }
 
 # MCP SDK - now core dependency for MCP server functionality
 # Sprint 46 Phase 4: Switched from "full" to explicit features (saves 150-250 KB)
-pmcp = { version = "2.17", features = ["websocket", "http", "sse", "validation"] }
+pmcp = { version = "2.26", features = ["websocket", "http", "sse", "validation"] }
 # Streamable-HTTP MCP transport (EV-6, #999). It is the only thing that needs
 # pmcp's `streamable-http`, which adds axum 0.8, axum-core, matchit and
 # tower-http 0.7. It moved INTO `default` for 3.32.0 — see the `mcp-http`
@@ -454,7 +454,8 @@ gates = [
 # cannot use stdio (the Google Antigravity Agent registers `{"type":"mcp_server",
 # "url": ...}` and supports streamable HTTP only — no SSE, and loopback is
 # blocked by its egress proxy).
-mcp-http = ["pmcp/streamable-http"]
+# `axum` serves pmcp's router beside `/healthz`; `signal` drives graceful shutdown.
+mcp-http = ["pmcp/streamable-http", "axum", "tokio/signal"]
 # Phase 2 Build Performance (Issue #89): Minimal defaults for fast builds
 # Default: Rust + TypeScript/JavaScript (most common use case)
 # - Opt-in for other languages: --features extended-languages or all-languages

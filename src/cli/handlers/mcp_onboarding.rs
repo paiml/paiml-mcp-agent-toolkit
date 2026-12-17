@@ -12,7 +12,7 @@
 //! 3. the streamable transport rejects a request without
 //!    `Accept: application/json, text/event-stream` (406), and `curl -f` turns
 //!    that into an empty string with no message;
-//! 4. there is no `/health` endpoint to probe for readiness.
+//! 4. the readiness probe is `GET /healthz`, without a token; `/health` is 404.
 //!
 //! The transport-parity gate had all four wrong simultaneously and reported
 //! GREEN. Everything this module prints is asserted against the running server
@@ -174,7 +174,7 @@ pub fn write_connection_banner<W: std::io::Write>(
     )?;
     writeln!(
         out,
-        "  endpoint: the ROOT path — `/mcp` and `/health` are 404, there is no health endpoint"
+        "  endpoint: the ROOT path — `/mcp` is 404; readiness probe: GET /healthz, no token"
     )?;
     writeln!(
         out,
@@ -295,8 +295,8 @@ pub fn mcp_guide() -> String {
          \n\
          \x20  Four things about this endpoint that are not guessable:\n\
          \x20    * MCP is served at the ROOT path. `/mcp` is 404.\n\
-         \x20    * There is NO /health endpoint. `/health` is 404, so it cannot\n\
-         \x20      be used as a readiness probe — poll the root with a real RPC.\n\
+         \x20    * The readiness probe is GET /healthz: 200, no token needed.\n\
+         \x20      `/health` is 404.\n\
          \x20    * Auth is mandatory. {env} must be at least {min}\n\
          \x20      characters or the server refuses to start. 401 without it.\n\
          \x20    * Every RPC call needs `Accept: {REQUIRED_ACCEPT}`.\n\
@@ -529,8 +529,8 @@ mod tests {
             "must print the token the user needs, got: {s}"
         );
         assert!(
-            s.contains("ROOT path") && s.contains("404"),
-            "must state where the endpoint is and that /mcp and /health are not, got: {s}"
+            s.contains("ROOT path") && s.contains("404") && s.contains("GET /healthz"),
+            "must state where the endpoint and the readiness probe are, got: {s}"
         );
         assert!(
             s.contains(REQUIRED_ACCEPT),
@@ -615,7 +615,7 @@ mod tests {
         for trap in [
             "ROOT path",
             "`/mcp` is 404",
-            "NO /health",
+            "GET /healthz",
             REQUIRED_ACCEPT,
             "406",
         ] {

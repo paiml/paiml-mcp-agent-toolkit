@@ -154,8 +154,24 @@ impl AuthProvider for BearerToken {
     }
 }
 
-/// Start the streamable-HTTP MCP endpoint. Returns the bound address and the
-/// server task.
+/// Liveness path. Needs no token: a probe cannot hold the secret, and the
+/// answer says only that the process is serving.
+pub const HEALTH_PATH: &str = "/healthz";
+
+/// How long shutdown waits for requests in flight before giving up on them.
+pub const DRAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How a [`serve_until`] server ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shutdown {
+    /// Every request finished.
+    Drained,
+    /// Requests were still running when the drain limit passed.
+    DrainLimitReached,
+}
+
+/// Start the streamable-HTTP MCP endpoint and run it until the task is aborted.
+/// Returns the bound address and the server task.
 ///
 /// Stateless by construction (`session_id_generator: None`): MCP revision
 /// 2026-07-28 removes the initialize/initialized handshake and
@@ -167,24 +183,143 @@ pub async fn serve(
     addr: SocketAddr,
     auth: BearerToken,
 ) -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
-    use pmcp::server::streamable_http_server::{StreamableHttpServer, StreamableHttpServerConfig};
-
-    let provider: Arc<dyn AuthProvider> = Arc::new(auth);
-    let server =
-        crate::mcp_pmcp::simple_unified_server::SimpleUnifiedServer::build_server(Some(provider))
-            .map_err(|e| anyhow::anyhow!("building the MCP tool surface failed: {e}"))?;
-
-    let config = StreamableHttpServerConfig {
-        session_id_generator: None, // stateless
-        enable_json_response: true,
-        ..Default::default()
-    };
-    let http =
-        StreamableHttpServer::with_config(addr, Arc::new(tokio::sync::Mutex::new(server)), config);
-    http.start()
-        .await
-        .map_err(|e| anyhow::anyhow!("starting the streamable-HTTP MCP server failed: {e}"))
+    let endpoint = Endpoint::bind(addr, auth).await?;
+    let bound = endpoint.bound;
+    let task = tokio::spawn(async move {
+        endpoint.run(std::future::pending(), DRAIN_LIMIT).await;
+    });
+    Ok((bound, task))
 }
+
+/// [`serve`], but stop when `shutdown` resolves: refuse new connections, end
+/// open streams, and give running requests `drain_limit` to finish.
+#[cfg(feature = "mcp-http")]
+pub async fn serve_until(
+    addr: SocketAddr,
+    auth: BearerToken,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+    drain_limit: std::time::Duration,
+) -> Result<(SocketAddr, tokio::task::JoinHandle<Shutdown>)> {
+    let endpoint = Endpoint::bind(addr, auth).await?;
+    let bound = endpoint.bound;
+    Ok((bound, tokio::spawn(endpoint.run(shutdown, drain_limit))))
+}
+
+/// A bound listener and the router it will serve.
+#[cfg(feature = "mcp-http")]
+struct Endpoint {
+    bound: SocketAddr,
+    listener: tokio::net::TcpListener,
+    server: Arc<pmcp::Server>,
+    app: axum::Router,
+}
+
+#[cfg(feature = "mcp-http")]
+impl Endpoint {
+    async fn bind(addr: SocketAddr, auth: BearerToken) -> Result<Self> {
+        use pmcp::server::axum_router::{concurrent_router_with_config, RouterConfig};
+        use pmcp::server::streamable_http_server::StreamableHttpServerConfig;
+
+        let provider: Arc<dyn AuthProvider> = Arc::new(auth);
+        let server = crate::mcp_pmcp::simple_unified_server::SimpleUnifiedServer::build_server(
+            Some(provider),
+        )
+        .map_err(|e| anyhow::anyhow!("building the MCP tool surface failed: {e}"))?;
+        let server = Arc::new(server);
+
+        let config = RouterConfig {
+            server_config: StreamableHttpServerConfig {
+                session_id_generator: None, // stateless
+                enable_json_response: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        // Added after pmcp's layers, so the Host check does not apply to it: a
+        // container probe addresses the pod by IP.
+        let app = concurrent_router_with_config(server.clone(), config)
+            .route(HEALTH_PATH, axum::routing::get(|| async { "ok" }));
+
+        let listener = tokio::net::TcpListener::bind(addr)
+            .await
+            .map_err(|e| anyhow::anyhow!("binding {addr} failed: {e}"))?;
+        Ok(Self {
+            bound: listener.local_addr()?,
+            listener,
+            server,
+            app,
+        })
+    }
+
+    async fn run(
+        self,
+        shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+        drain_limit: std::time::Duration,
+    ) -> Shutdown {
+        use std::future::IntoFuture;
+
+        let server = self.server;
+        let (draining_tx, draining) = tokio::sync::oneshot::channel();
+        let serving = axum::serve(self.listener, self.app)
+            .with_graceful_shutdown(async move {
+                shutdown.await;
+                // An open stream would otherwise hold the drain until its
+                // client leaves.
+                server.close_session_streams();
+                server.close_subscription_streams();
+                let _ = draining_tx.send(());
+            })
+            .into_future();
+
+        tokio::select! {
+            result = serving => {
+                if let Err(e) = result {
+                    tracing::error!("the MCP HTTP server failed: {e}");
+                }
+                Shutdown::Drained
+            }
+            () = async {
+                let _ = draining.await;
+                tokio::time::sleep(drain_limit).await;
+            } => Shutdown::DrainLimitReached,
+        }
+    }
+}
+
+/// Resolves on Ctrl-C, or on SIGTERM where the platform has it.
+#[cfg(feature = "mcp-http")]
+pub async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            tracing::error!("cannot listen for Ctrl-C: {e}");
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sigterm) => {
+                sigterm.recv().await;
+            }
+            Err(e) => {
+                tracing::error!("cannot listen for SIGTERM: {e}");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = ctrl_c => {}
+        () = terminate => {}
+    }
+}
+
+/// The build without the feature: say so rather than pretend.
+#[cfg(not(feature = "mcp-http"))]
+const NOT_COMPILED_IN: &str = "this pmat was built without the `mcp-http` feature, so the \
+     streamable-HTTP MCP transport is not compiled in. Rebuild with `--features mcp-http`.";
 
 /// The build without the feature: say so rather than pretend.
 #[cfg(not(feature = "mcp-http"))]
@@ -192,10 +327,24 @@ pub async fn serve(
     _addr: SocketAddr,
     _auth: BearerToken,
 ) -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
-    bail!(
-        "this pmat was built without the `mcp-http` feature, so the streamable-HTTP MCP \
-         transport is not compiled in. Rebuild with `--features mcp-http`."
-    )
+    bail!(NOT_COMPILED_IN)
+}
+
+/// The build without the feature: say so rather than pretend.
+#[cfg(not(feature = "mcp-http"))]
+pub async fn serve_until(
+    _addr: SocketAddr,
+    _auth: BearerToken,
+    _shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+    _drain_limit: std::time::Duration,
+) -> Result<(SocketAddr, tokio::task::JoinHandle<Shutdown>)> {
+    bail!(NOT_COMPILED_IN)
+}
+
+/// Never resolves: this build has no server to stop.
+#[cfg(not(feature = "mcp-http"))]
+pub async fn shutdown_signal() {
+    std::future::pending().await
 }
 
 #[cfg(test)]
@@ -349,5 +498,86 @@ mod http_e2e_tests {
             good.status()
         );
         handle.abort();
+    }
+
+    #[tokio::test]
+    async fn healthz_needs_no_token_and_ignores_the_host_header() {
+        let (addr, handle) = start().await;
+        let response = reqwest::Client::new()
+            .get(format!("http://{addr}{HEALTH_PATH}"))
+            .header("Host", "10.0.0.7:8765")
+            .send()
+            .await
+            .expect("request");
+        assert_eq!(response.status().as_u16(), 200);
+        assert_eq!(response.text().await.expect("body"), "ok");
+        handle.abort();
+    }
+
+    async fn start_stoppable(
+        drain_limit: std::time::Duration,
+    ) -> (
+        std::net::SocketAddr,
+        tokio::sync::oneshot::Sender<()>,
+        tokio::task::JoinHandle<Shutdown>,
+    ) {
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let auth = BearerToken::new("0123456789abcdef0123").expect("token");
+        let (addr, task) = serve_until(
+            "127.0.0.1:0".parse().expect("addr"),
+            auth,
+            async move {
+                let _ = stopped.await;
+            },
+            drain_limit,
+        )
+        .await
+        .expect("server starts");
+        (addr, stop, task)
+    }
+
+    #[tokio::test]
+    async fn shutdown_drains_and_then_refuses_connections() {
+        let (addr, stop, task) = start_stoppable(std::time::Duration::from_secs(30)).await;
+        assert!(reqwest::get(format!("http://{addr}{HEALTH_PATH}"))
+            .await
+            .expect("request")
+            .status()
+            .is_success());
+        stop.send(()).expect("server is running");
+        assert_eq!(task.await.expect("server task"), Shutdown::Drained);
+        assert!(
+            tokio::net::TcpStream::connect(addr).await.is_err(),
+            "a stopped server must not accept connections"
+        );
+    }
+
+    /// A request that never finishes (its body never arrives) must not hold
+    /// shutdown past the limit.
+    #[tokio::test]
+    async fn shutdown_gives_up_on_a_stuck_request_at_the_limit() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let (addr, stop, task) = start_stoppable(std::time::Duration::from_millis(300)).await;
+        let mut stuck = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        stuck
+            .write_all(
+                b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n\
+                  Accept: application/json, text/event-stream\r\n\
+                  Authorization: Bearer 0123456789abcdef0123\r\n\
+                  Expect: 100-continue\r\nContent-Length: 100\r\n\r\n",
+            )
+            .await
+            .expect("send headers");
+        // `100 Continue` arrives once the server is waiting for the body.
+        let mut interim = [0u8; 12];
+        stuck.read_exact(&mut interim).await.expect("interim reply");
+        assert_eq!(&interim, b"HTTP/1.1 100");
+
+        stop.send(()).expect("server is running");
+        assert_eq!(
+            task.await.expect("server task"),
+            Shutdown::DrainLimitReached
+        );
     }
 }
