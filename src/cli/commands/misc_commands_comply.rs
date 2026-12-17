@@ -499,6 +499,44 @@ pub enum ComplyCommands {
         #[arg(long, value_name = "ORG", conflicts_with_all = ["repo", "pr", "snapshot", "backfill", "format"])]
         org: Option<String>,
     },
+
+    /// Validate a recurring agent loop directory against its `loop.toml` contract (LC01..LC10, GH #2065)
+    Loop {
+        /// Loop directory containing `loop.toml`
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+
+        /// Output format (text or json)
+        #[arg(short = 'f', long = "format", value_enum, default_value = "text")]
+        format: GithubComplyFormat,
+
+        /// Run only these rules, e.g. `LC01,LC03` (unknown id is an error)
+        #[arg(long, value_name = "RULES", value_delimiter = ',')]
+        rules: Vec<String>,
+
+        /// List all LC01..LC10 rules without evaluating
+        #[arg(long)]
+        list: bool,
+    },
+
+    /// Validate an agent harness directory against its `harness.toml` contract (HC01..HC12, GH #2066)
+    Harness {
+        /// Harness directory containing `harness.toml`
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+
+        /// Output format (text or json)
+        #[arg(short = 'f', long = "format", value_enum, default_value = "text")]
+        format: GithubComplyFormat,
+
+        /// Run only these rules, e.g. `HC01,HC03` (unknown id is an error)
+        #[arg(long, value_name = "RULES", value_delimiter = ',')]
+        rules: Vec<String>,
+
+        /// List all HC01..HC12 rules without evaluating
+        #[arg(long)]
+        list: bool,
+    },
 }
 
 /// GHC-001 output formats: text and JSON only, so `--format markdown` is an

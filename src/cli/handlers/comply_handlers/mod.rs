@@ -29,6 +29,8 @@ include!("numeric_claims_handler.rs");
 
 // GHC-001: `pmat comply github` — the GitHub-facing rules R1-R6
 include!("github_handler.rs");
+// GH #2065 & #2066: `pmat comply loop` (LC01..LC10) and `pmat comply harness` (HC01..HC12)
+include!("loop_harness_handler.rs");
 
 // Command dispatch (needs access to both check_handlers and migrate_handlers items)
 include!("command_dispatch.rs");
