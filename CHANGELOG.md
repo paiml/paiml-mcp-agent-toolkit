@@ -7,9 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Security
+## [3.48.4] - 2026-12-17
 
-- **serve**: require pmcp 2.27, which tightens HTTP authentication: `GET` and `DELETE` need the token, and a session belongs to the caller that opened it (#2421).
+### Added
+
+- **query**: persist `built_at_commit` in SQLite index metadata (#2262, #2415); report index age, `<sha7>`, and stale `HEAD` status in CLI stderr/zero-match summary and additive MCP `index` response object (#2231, #2415).
+- **query / mcp**: add `--changed-since <rev>` to `pmat query` and optional `paths: [string]` filter to MCP `pmat_query_code` applied before `limit` (#2226, #2418).
+- **query**: emit `QueryProfile` phase timings whenever `PMAT_QUERY_PROFILE` is set (#2074, #2419).
+
+### Changed
+
+- **mcp**: offload blocking `IndexManager` load/build/revalidate calls to `tokio::task::spawn_blocking` with `PMAT_MCP_INDEX_TIMEOUT_SECS` (default 60s) deadline, and skip `load_all_source`/`save` on zero-change `incremental_update_loaded` (#2236, #2418).
+- **query**: merge sibling indexes in memory without persisting `.pmat/workspace.db` (#2205, #2419).
+
+### Fixed
+
+- **query**: honour `.gitignore` outside `.git` checkouts via `.require_git(false)` (#2205, #2419); fall back to raw file scan for interactive `--literal`/`--regex` when no index exists (#2074, #2419).
 
 ## [3.48.3] - 2026-12-17
 
