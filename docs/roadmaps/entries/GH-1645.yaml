@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: 2026-11-09T12:40:20.197348363+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T10:15:53.033229624+00:00
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: v3.48.2 — Master Rescue
+  release: v3.48.3 — Review Engine
