@@ -363,6 +363,9 @@ pub(crate) fn load_metadata(conn: &Connection) -> Result<IndexManifest, String> 
         file_checksums,
         last_incremental_changes: 0,
         run_counter,
-        built_at_commit: None,
+        built_at_commit: rows
+            .get("built_at_commit")
+            .filter(|v| !v.is_empty())
+            .cloned(),
     })
 }

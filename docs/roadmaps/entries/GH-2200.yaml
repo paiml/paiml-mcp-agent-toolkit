@@ -2,11 +2,11 @@
   github_issue: 2200
   item_type: task
   title: 'pmat query: falsifier harness for index load time'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T12:42:11.758642441+00:00
   spec: null
   acceptance_criteria: []
   phases: []

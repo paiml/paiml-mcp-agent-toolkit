@@ -2,11 +2,11 @@
   github_issue: 2157
   item_type: task
   title: 'perf(query,mcp): >=50% faster pmat query RAG performance and agent-first MCP discovery'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-07T21:47:53.548910457+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T12:42:11.758642441+00:00
   spec: null
   acceptance_criteria: []
   phases: []

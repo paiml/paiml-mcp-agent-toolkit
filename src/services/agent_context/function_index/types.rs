@@ -236,6 +236,77 @@ pub struct IndexManifest {
     pub built_at_commit: Option<String>,
 }
 
+/// Snapshot of index age and HEAD commit staleness (#2231).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexFreshness {
+    pub built_at: String,
+    pub age: String,
+    pub head_sha: Option<String>,
+    pub current_head: Option<String>,
+    pub stale: bool,
+}
+
+impl IndexManifest {
+    /// Compute freshness metadata against the current git HEAD of `project_root`.
+    #[must_use]
+    pub fn freshness(&self) -> IndexFreshness {
+        let current_head = git_head_commit(std::path::Path::new(&self.project_root));
+        let stale = matches!(
+            (&self.built_at_commit, &current_head),
+            (Some(built), Some(cur)) if built != cur
+        );
+        IndexFreshness {
+            built_at: self.built_at.clone(),
+            age: format_built_at_age(&self.built_at),
+            head_sha: self.built_at_commit.clone(),
+            current_head,
+            stale,
+        }
+    }
+
+    /// Human-readable freshness suffix: `built <age> at <sha7>` (+ stale HEAD note).
+    #[must_use]
+    pub fn freshness_suffix(&self) -> String {
+        let f = self.freshness();
+        let mut s = format!("built {}", f.age);
+        if let Some(ref sha) = f.head_sha {
+            s.push_str(" at ");
+            s.push_str(short_sha(sha));
+        }
+        if f.stale {
+            if let Some(ref cur) = f.current_head {
+                s.push_str(" (HEAD is now ");
+                s.push_str(short_sha(cur));
+                s.push(')');
+            }
+        }
+        s
+    }
+}
+
+fn short_sha(sha: &str) -> &str {
+    sha.get(..7).unwrap_or(sha)
+}
+
+fn format_built_at_age(built_at: &str) -> String {
+    let Ok(ts) = chrono::DateTime::parse_from_rfc3339(built_at) else {
+        return built_at.to_string();
+    };
+    let secs = chrono::Utc::now()
+        .signed_duration_since(ts.with_timezone(&chrono::Utc))
+        .num_seconds()
+        .max(0);
+    if secs < 60 {
+        "just now".to_string()
+    } else if secs < 3600 {
+        format!("{}m ago", secs / 60)
+    } else if secs < 86_400 {
+        format!("{}h ago", secs / 3600)
+    } else {
+        format!("{}d ago", secs / 86_400)
+    }
+}
+
 /// `git rev-parse HEAD` in `project_root`, or `None` unless `project_root`
 /// is itself the git toplevel (or when git cannot run). A project nested in
 /// an enclosing checkout reports `None`, never the outer repo's HEAD.
@@ -525,4 +596,90 @@ pub struct AgentContextIndex {
     pub(crate) db_path: Option<PathBuf>,
     /// Files with module-level `coverage(off)` annotation (cached from index build)
     pub(crate) coverage_off_files: HashSet<String>,
+}
+
+#[cfg(test)]
+mod freshness_and_sqlite_commit_tests {
+    use super::*;
+    use crate::services::agent_context::function_index::sqlite_backend;
+
+    fn sample_manifest(root: &std::path::Path, commit: Option<&str>) -> IndexManifest {
+        IndexManifest {
+            version: "2.0".to_string(),
+            built_at: chrono::Utc::now().to_rfc3339(),
+            project_root: root.display().to_string(),
+            function_count: 1,
+            file_count: 1,
+            languages: vec!["Rust".to_string()],
+            avg_tdg_score: 1.0,
+            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+            file_checksums: HashMap::new(),
+            last_incremental_changes: 0,
+            run_counter: 0,
+            built_at_commit: commit.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn sqlite_metadata_roundtrips_built_at_commit() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let db = dir.path().join("ctx.db");
+        let conn = rusqlite::Connection::open(&db).expect("open db");
+        sqlite_backend::create_schema(&conn).expect("schema");
+
+        let m_some = sample_manifest(dir.path(), Some("abcdef1234567890"));
+        sqlite_backend::insert_metadata(&conn, &m_some).expect("insert some");
+        let loaded = sqlite_backend::load_metadata(&conn).expect("load some");
+        assert_eq!(loaded.built_at_commit.as_deref(), Some("abcdef1234567890"));
+
+        // Fresh DB with None should read back None
+        let db2 = dir.path().join("ctx_none.db");
+        let conn2 = rusqlite::Connection::open(&db2).expect("open db2");
+        sqlite_backend::create_schema(&conn2).expect("schema2");
+        let m_none = sample_manifest(dir.path(), None);
+        sqlite_backend::insert_metadata(&conn2, &m_none).expect("insert none");
+        let loaded2 = sqlite_backend::load_metadata(&conn2).expect("load none");
+        assert_eq!(loaded2.built_at_commit, None);
+    }
+
+    #[test]
+    fn freshness_detects_stale_head_and_formats_suffix() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let run_git = |args: &[&str]| {
+            let mut cmd = std::process::Command::new("git");
+            for v in GIT_DISCOVERY_ENV {
+                cmd.env_remove(v);
+            }
+            let st = cmd
+                .arg("-C")
+                .arg(dir.path())
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                ])
+                .args(args)
+                .status()
+                .expect("git");
+            assert!(st.success(), "git {args:?} failed");
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["commit", "-q", "--allow-empty", "-m", "c1"]);
+        let sha1 = git_head_commit(dir.path()).expect("sha1");
+        let m = sample_manifest(dir.path(), Some(&sha1));
+        assert!(!m.freshness().stale);
+        assert!(m.freshness_suffix().contains(&sha1[..7]));
+
+        run_git(&["commit", "-q", "--allow-empty", "-m", "c2"]);
+        let sha2 = git_head_commit(dir.path()).expect("sha2");
+        let f = m.freshness();
+        assert!(f.stale);
+        assert_eq!(f.current_head.as_deref(), Some(sha2.as_str()));
+        let suffix = m.freshness_suffix();
+        assert!(suffix.contains(&sha1[..7]), "{suffix}");
+        assert!(suffix.contains(&sha2[..7]), "{suffix}");
+    }
 }

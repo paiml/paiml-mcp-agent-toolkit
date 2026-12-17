@@ -133,8 +133,9 @@ fn zero_match_stdout(
 fn index_summary_line(index: &AgentContextIndex) -> String {
     let manifest = index.manifest();
     format!(
-        "Index: {} functions, built {}",
-        manifest.function_count, manifest.built_at
+        "Index: {} functions, {}",
+        manifest.function_count,
+        manifest.freshness_suffix()
     )
 }
 
