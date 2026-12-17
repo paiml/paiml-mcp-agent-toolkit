@@ -8,6 +8,9 @@
 #[cfg(test)]
 mod tests;
 
+pub mod signals;
+pub mod worklist;
+
 use super::review_claims::{claim_vs_diff, ClaimKind};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -95,6 +98,10 @@ pub struct Report {
     pub by_file: Vec<(String, usize)>,
     pub findings: Vec<Finding>,
     pub receipt: Receipt,
+    /// Diff-scoped LAB / not_measured signals (#2337, #2338, #2339).
+    pub signals: Vec<signals::Signal>,
+    /// Optional changed-function worklist when `--worklist` is requested (#2217).
+    pub worklist: Option<worklist::Worklist>,
 }
 
 /// A report for a run that could not measure. Exit 2, never a pass.
@@ -119,6 +126,8 @@ pub fn not_measured(reason: String, pr: Option<u64>) -> Report {
                 .collect(),
             ..Receipt::default()
         },
+        signals: Vec::new(),
+        worklist: None,
     }
 }
 
@@ -185,6 +194,7 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
         Err(reason) => return not_measured(reason, pr),
     };
     let (counted, cap) = check_size_cap(&added, SIZE_CAP_ADDED_LINES);
+    let diff_signals = signals::evaluate_diff_signals(&added);
     let findings: Vec<Finding> = cap.into_iter().collect();
     let verdict = if findings.iter().any(|f| f.blocking) {
         Verdict::Blocked
@@ -201,6 +211,8 @@ pub fn evaluate(diff: Result<String, String>, pr: Option<u64>) -> Report {
             checks_run: CHECKS.to_vec(),
             ..Receipt::default()
         },
+        signals: diff_signals,
+        worklist: None,
     }
 }
 
@@ -559,7 +571,23 @@ pub fn render_md(report: &Report) -> String {
             with_location(finding)
         ));
     }
+    append_extras_md(report, &mut lines);
     lines.join("\n")
+}
+
+fn append_extras_md(report: &Report, lines: &mut Vec<String>) {
+    if !report.signals.is_empty() {
+        lines.push("\n## Signals (LAB)".to_string());
+        for sig in &report.signals {
+            lines.push(format!(
+                "- [{}] {}: {} (threshold: {}) — {}",
+                sig.state, sig.id, sig.value, sig.threshold, sig.message
+            ));
+        }
+    }
+    if let Some(wl) = &report.worklist {
+        lines.push(worklist::render_worklist_md(wl));
+    }
 }
 
 /// Machine-readable report: the verdict, exit code, count and findings.
@@ -589,7 +617,7 @@ pub fn render_json(report: &Report) -> String {
         .iter()
         .map(|(check, reason)| serde_json::json!({ "check": check, "reason": reason }))
         .collect();
-    serde_json::json!({
+    let mut obj = serde_json::json!({
         "schema_version": SCHEMA_VERSION,
         "verdict": report.verdict.label(),
         "exit_code": report.verdict.exit_code(),
@@ -604,8 +632,21 @@ pub fn render_json(report: &Report) -> String {
         "elapsed_ms": receipt.elapsed_ms,
         "findings": findings,
         "by_file": by_file,
-    })
-    .to_string()
+        "signals": signals::signals_json(&report.signals),
+    });
+    merge_worklist_json(&report.worklist, &mut obj);
+    obj.to_string()
+}
+
+fn merge_worklist_json(wl: &Option<worklist::Worklist>, obj: &mut serde_json::Value) {
+    let (Some(wl), Some(map)) = (wl, obj.as_object_mut()) else {
+        return;
+    };
+    if let Some(wl_map) = worklist::worklist_json(wl).as_object() {
+        for (k, v) in wl_map {
+            map.insert(k.clone(), v.clone());
+        }
+    }
 }
 
 /// How often `run_until` checks whether a child has exited.
@@ -759,7 +800,9 @@ pub fn review_in(
         }
         (Err(e), _) | (_, Err(e)) => Err(e),
     };
+    let added_for_extras = diff.as_ref().ok().and_then(|d| parse_added_lines(d).ok());
     let mut report = evaluate_with_claims(diff, claims, pr);
+    attach_test_strength_signals(&mut report, dir, added_for_extras.as_deref(), deadline);
     if started.elapsed().as_secs() > budget_sec {
         report = not_measured(format!("review overran the {budget_sec}s budget"), pr);
     }
@@ -768,6 +811,53 @@ pub fn review_in(
     report.receipt.merge_base = receipt.merge_base;
     report.receipt.elapsed_ms = started.elapsed().as_millis();
     report
+}
+
+fn attach_test_strength_signals(
+    report: &mut Report,
+    dir: &Path,
+    added: Option<&[AddedLine]>,
+    deadline: Instant,
+) {
+    if report.verdict == Verdict::NotMeasured {
+        return;
+    }
+    if let Some(added) = added {
+        report
+            .signals
+            .extend(signals::evaluate_test_strength_signals(
+                dir, added, deadline,
+            ));
+    }
+}
+
+fn attach_worklist(report: &mut Report, budget_sec: u64) {
+    if report.verdict == Verdict::NotMeasured {
+        return;
+    }
+    let (Some(mb), Some(h)) = (&report.receipt.merge_base, &report.receipt.head) else {
+        return;
+    };
+    let deadline = Instant::now() + Duration::from_secs(budget_sec.min(u64::from(u32::MAX)));
+    let Ok(diff_text) = git_stdout(
+        Path::new("."),
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-color",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            mb,
+            h,
+        ],
+        deadline,
+    ) else {
+        return;
+    };
+    if let Ok(added) = parse_added_lines(&diff_text) {
+        report.worklist = Some(worklist::build_worklist_from_repo(Path::new("."), &added));
+    }
 }
 
 /// Entry point for `pmat review`: review the repository in the current
@@ -780,11 +870,15 @@ pub fn run_review(
     format: &str,
     budget_sec: u64,
     claims_file: Option<&Path>,
+    include_worklist: bool,
 ) -> i32 {
-    let report = match claims_file.map(std::fs::read_to_string).transpose() {
+    let mut report = match claims_file.map(std::fs::read_to_string).transpose() {
         Err(e) => not_measured(format!("cannot read --claims-file: {e}"), pr),
         Ok(text) => review_in(Path::new("."), base, head, pr, budget_sec, text.as_deref()),
     };
+    if include_worklist {
+        attach_worklist(&mut report, budget_sec);
+    }
     let text = if format == "json" {
         render_json(&report)
     } else {

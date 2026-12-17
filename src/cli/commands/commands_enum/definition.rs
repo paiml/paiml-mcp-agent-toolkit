@@ -1802,6 +1802,9 @@ pub enum Commands {
         /// Text file with the PR title, body and commit messages; checked against the diff
         #[arg(long)]
         claims_file: Option<PathBuf>,
+        /// Emit a changed-functions worklist joined from the read-only query index (#2217)
+        #[arg(long)]
+        worklist: bool,
     },
 
     /// Analyze and suggest semantic file splits using Louvain community detection
