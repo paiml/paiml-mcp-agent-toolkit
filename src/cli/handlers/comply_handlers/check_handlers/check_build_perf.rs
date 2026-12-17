@@ -157,11 +157,24 @@ pub(crate) fn check_virtual_workspace_default_members(project_path: &Path) -> Co
     )
 }
 
-fn line_allows_dep(raw: &str, dep_name: &str) -> bool {
+/// True when a `# cb-2135-allow:` marker in `raw` names `name` as a whole token
+/// in its payload. A marker exempts only the names it lists, never the whole file.
+fn marker_names(raw: &str, name: &str) -> bool {
     raw.lines().any(|line| {
-        line.contains(CB2135_ALLOW_MARKER)
-            && (line.contains(dep_name) || line.trim_start().starts_with(CB2135_ALLOW_MARKER))
+        line.find(CB2135_ALLOW_MARKER).is_some_and(|at| {
+            line[at + CB2135_ALLOW_MARKER.len()..]
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .any(|tok| {
+                    tok.trim_matches(|c: char| {
+                        matches!(c, '"' | '\'' | '`' | ';' | ':' | '.' | '(' | ')')
+                    }) == name
+                })
+        })
     })
+}
+
+fn line_allows_dep(raw: &str, dep_name: &str) -> bool {
+    marker_names(raw, dep_name)
 }
 
 fn is_optional_dep(spec: &toml::Value) -> bool {
@@ -180,7 +193,7 @@ fn dep_enables_heavy_feature(spec: &toml::Value) -> Option<&'static str> {
     None
 }
 
-fn default_feature_pulls_heavy(val: &toml::Value) -> Vec<String> {
+fn default_feature_pulls_heavy(val: &toml::Value, raw: &str) -> Vec<String> {
     let Some(defaults) = val
         .get("features")
         .and_then(|f| f.get("default"))
@@ -191,7 +204,7 @@ fn default_feature_pulls_heavy(val: &toml::Value) -> Vec<String> {
     defaults
         .iter()
         .filter_map(toml::Value::as_str)
-        .filter(|f| HEAVY_DEFAULT_FEATURES.contains(f))
+        .filter(|f| HEAVY_DEFAULT_FEATURES.contains(f) && !marker_names(raw, f))
         .map(|f| format!("default feature `{f}`"))
         .collect()
 }
@@ -217,13 +230,11 @@ fn scan_manifest_heavy_deps(path: &Path, raw: &str, val: &toml::Value) -> Vec<St
             }
         }
     }
-    if !raw.contains(CB2135_ALLOW_MARKER) {
-        findings.extend(
-            default_feature_pulls_heavy(val)
-                .into_iter()
-                .map(|hit| format!("{rel}: {hit}")),
-        );
-    }
+    findings.extend(
+        default_feature_pulls_heavy(val, raw)
+            .into_iter()
+            .map(|hit| format!("{rel}: {hit}")),
+    );
     findings
 }
 
@@ -562,7 +573,64 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = { version = \"24\", optional = true }\n# cb-2135-allow: intentional GPU server\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = { version = \"24\", optional = true }\n# cb-2135-allow: tonic intentional GPU server\ntonic = \"0.12\"\n",
+        );
+        let pass = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
+    }
+
+    #[test]
+    fn cb2135_allow_marker_exempts_only_the_dep_it_names() {
+        let dir = TempDir::new().expect("tempdir");
+        // The marker names tonic; wgpu in the same manifest must still Fail.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = \"24\"\n# cb-2135-allow: tonic intentional\ntonic = \"0.12\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+        assert!(!res.message.contains("`tonic`"), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_same_line_marker_exempts_only_the_named_dep() {
+        let dir = TempDir::new().expect("tempdir");
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = \"24\"\ntonic = \"0.12\" # cb-2135-allow: tonic\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+        assert!(!res.message.contains("`tonic`"), "{}", res.message);
+    }
+
+    #[test]
+    fn cb2135_default_feature_check_is_exempted_only_by_a_marker_naming_it() {
+        let dir = TempDir::new().expect("tempdir");
+        // A marker elsewhere in the file that names a different dep must not
+        // switch off the default-feature check.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: tonic intentional\ntonic = \"0.12\"\n",
+        );
+        let fail = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(fail.status, CheckStatus::Fail, "{}", fail.message);
+        assert!(
+            fail.message.contains("default feature `gpu`"),
+            "{}",
+            fail.message
+        );
+
+        // A marker that names the feature exempts it.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu tonic intentional\ntonic = \"0.12\"\n",
         );
         let pass = check_unconditional_heavy_deps(dir.path());
         assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
