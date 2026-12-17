@@ -2,11 +2,11 @@
   github_issue: 2457
   item_type: task
   title: 'Lean chunker, SORRY tag and proof_status: six review findings from #2455'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-17T21:31:47.100257495+00:00
-  updated: 2026-12-17T21:31:47.100257495+00:00
+  updated: 2026-12-17T22:07:55.108635774+00:00
   spec: null
   acceptance_criteria: []
   phases: []
