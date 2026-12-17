@@ -737,31 +737,17 @@ fn newest_index_mtime(idx_path: &std::path::Path) -> Option<std::time::SystemTim
     }
 }
 
-/// Merge siblings into index and save the combined result as workspace cache.
+/// Merge siblings into index in memory without persisting `.pmat/workspace.db` (#2205).
 fn merge_and_cache_workspace(
     index: &mut AgentContextIndex,
     siblings: &[(PathBuf, String)],
-    workspace_idx: &std::path::Path,
+    _workspace_idx: &std::path::Path,
     quiet: bool,
 ) {
     if !quiet {
-        eprintln!("Merging {} sibling project(s):", siblings.len());
+        eprintln!("Merging {} sibling project(s) in memory:", siblings.len());
     }
     index.merge_siblings(siblings);
-
-    // Cache the merged index for next time
-    match index.save(workspace_idx) {
-        Ok(()) => {
-            if !quiet {
-                eprintln!("Workspace index cached.");
-            }
-        }
-        Err(e) => {
-            if !quiet {
-                eprintln!("Failed to cache workspace index: {}", e);
-            }
-        }
-    }
 }
 
 /// Build index and save to disk.
