@@ -219,4 +219,31 @@ mod tests {
         let wrapped = inner.context("while analysing the project");
         assert_eq!(code_for(&wrapped), ExitCode::AnalysisError);
     }
+
+    /// The numeric codes are what CI branches on. `From<ExitCode> for i32` is
+    /// the only place they leave the enum, so each one is pinned there.
+    #[test]
+    fn each_code_converts_to_its_documented_number() {
+        let pairs = [
+            (ExitCode::Success, 0),
+            (ExitCode::GeneralError, 1),
+            (ExitCode::MisuseError, 2),
+            (ExitCode::QualityGateFailure, 3),
+            (ExitCode::ConfigurationError, 4),
+            (ExitCode::AnalysisError, 5),
+            (ExitCode::PermissionDenied, 126),
+        ];
+        for (code, number) in pairs {
+            assert_eq!(i32::from(code), number, "{code:?}");
+        }
+    }
+
+    /// A quality gate failure declares exit 3 and keeps the message it was given.
+    #[test]
+    fn quality_gate_failure_declares_exit_three() {
+        let e = quality_gate_failure(anyhow::anyhow!("2 blocking violations"));
+        assert_eq!(code_for(&e), ExitCode::QualityGateFailure);
+        assert_eq!(i32::from(code_for(&e)), 3);
+        assert_eq!(e.to_string(), "2 blocking violations");
+    }
 }
