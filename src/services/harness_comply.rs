@@ -129,15 +129,29 @@ impl HarnessReport {
 
     #[must_use]
     pub fn render_text(&self) -> String {
+        use crate::cli::colors;
         let mut out = format!("harness comply: {}\n", self.dir);
         for v in &self.violations {
-            out.push_str(&format!("  FAIL {}: {}\n", v.rule, v.message));
+            out.push_str(&format!(
+                "  {} {}: {}\n",
+                colors::fail("FAIL"),
+                v.rule,
+                v.message
+            ));
         }
         for nm in &self.not_measured {
-            out.push_str(&format!("  NOT_MEASURED {}: {}\n", nm.rule, nm.message));
+            out.push_str(&format!(
+                "  {} {}: {}\n",
+                colors::skip("NOT_MEASURED"),
+                nm.rule,
+                nm.message
+            ));
         }
         if self.ok() {
-            out.push_str("  PASS: all selected harness rules satisfied\n");
+            out.push_str(&format!(
+                "  {}: all selected harness rules satisfied\n",
+                colors::pass("PASS")
+            ));
         }
         out
     }
