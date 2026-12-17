@@ -107,8 +107,18 @@ pub async fn handle_query(
     let (regex, literal, is_search_mode_hybrid, _is_search_mode_lexical) =
         resolve_search_mode(search_mode.as_deref(), regex, literal);
 
-    // -- Raw search mode: skip index entirely --
-    if raw {
+    // -- Raw search mode (or --literal/--regex text fallback when no index exists, #2074) --
+    // Keep `--format json` on the indexed path so machine callers (e.g. issue-closure-gate)
+    // always receive function-level JSON fields (`file_path`, `start_line`, `function_name`).
+    let fallback_raw = !raw
+        && (literal || regex)
+        && !rebuild_index
+        && !matches!(format, QueryOutputFormat::Json)
+        && !project_has_index(&project_path);
+    if fallback_raw && !quiet {
+        eprintln!("No index found; falling back to raw file scan for --literal/--regex");
+    }
+    if raw || fallback_raw {
         return handle_raw_search_mode(
             &query,
             limit,
@@ -572,6 +582,11 @@ async fn dispatch_special_modes(
 /// emitted two paths followed by 1.6KB of numbered markdown snippets. THE one
 /// place that decision is made — a new supplementary section consults this
 /// rather than re-deriving it.
+fn project_has_index(project_path: &std::path::Path) -> bool {
+    let pmat_dir = project_path.join(".pmat");
+    pmat_dir.join("context.db").is_file() || pmat_dir.join("context.idx").exists()
+}
+
 fn should_emit_docs_section(
     docs: bool,
     is_regex_or_literal: bool,
@@ -868,5 +883,34 @@ mod ranked_query_tests {
         let (_dir, index) = fixture();
         let results = run(&index, 3, false, &Some("fn".to_string()), false);
         assert_eq!(results.len(), 3, "got {:?}", names(&results));
+    }
+
+    #[test]
+    fn gitignore_is_honoured_outside_git_checkout() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+        std::fs::write(dir.path().join(".gitignore"), "src/ignored.rs\n").expect("write gitignore");
+        std::fs::write(dir.path().join("src/kept.rs"), "pub fn kept_fn() {}\n").expect("write kept");
+        std::fs::write(dir.path().join("src/ignored.rs"), "pub fn ignored_fn() {}\n")
+            .expect("write ignored");
+
+        let index =
+            crate::services::agent_context::AgentContextIndex::build(dir.path()).expect("build");
+        let names: Vec<&str> = index
+            .all_functions()
+            .iter()
+            .map(|f| f.function_name.as_str())
+            .collect();
+        assert!(names.contains(&"kept_fn"), "got {names:?}");
+        assert!(!names.contains(&"ignored_fn"), "ignored file leaked: {names:?}");
+    }
+
+    #[test]
+    fn project_has_index_detects_absence_and_presence() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        assert!(!super::project_has_index(dir.path()));
+        std::fs::create_dir_all(dir.path().join(".pmat")).expect("mkdir .pmat");
+        std::fs::write(dir.path().join(".pmat/context.db"), b"stub").expect("write db");
+        assert!(super::project_has_index(dir.path()));
     }
 }

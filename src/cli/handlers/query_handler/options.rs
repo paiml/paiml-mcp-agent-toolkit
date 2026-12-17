@@ -76,7 +76,8 @@ impl QueryProfile {
             }
             prev = *cumulative;
         }
-        if !violations.is_empty() {
+        let force_profile = std::env::var_os("PMAT_QUERY_PROFILE").is_some();
+        if !violations.is_empty() || force_profile {
             eprintln!(
                 "{DIM}query profile: {:.0}ms total{RESET}",
                 total.as_secs_f64() * 1000.0

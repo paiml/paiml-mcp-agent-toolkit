@@ -273,8 +273,10 @@ fn walk_and_index_files(project_root: &Path, max_files: usize) -> Result<BuildSt
     let _compile_commands = load_compile_commands(project_root);
 
     // Sorted walk defines the order functions are persisted in (deterministic ties).
+    // `.require_git(false)` ensures `.gitignore` is honoured even outside a `.git` checkout (#2205).
     for entry in WalkBuilder::new(project_root)
         .hidden(true)
+        .require_git(false)
         .git_ignore(true)
         .git_global(true)
         .filter_entry(|e| !is_ignored_dir(e.path()))
