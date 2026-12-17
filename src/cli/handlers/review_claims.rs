@@ -56,7 +56,11 @@ pub(crate) fn claim_vs_diff(text: &str, diff: &str) -> Vec<Mismatch> {
     for line in prose_lines(&text) {
         // The clauses are split once and shared by both count checks: splitting is regex work.
         let clauses = head_clauses(line);
-        check_file_paths(line, &facts, &mut out);
+        // Every path claim and every list item is a backticked token, so a line without a backtick
+        // holds none and the clause scan cannot report anything.
+        if line.contains('`') {
+            check_file_paths(line, &facts, &mut out);
+        }
         check_line_counts(&clauses, &facts, &mut out);
         check_file_count(&clauses, &facts, &mut out);
         check_test_names(line, &facts, &mut out);
@@ -513,11 +517,6 @@ static LIST_ITEM_RE: LazyLock<Regex> =
 static BACKTICK_TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| static_regex(r"`([^`\s]+)`"));
 
 fn check_file_paths(line: &str, facts: &DiffFacts, out: &mut Vec<Mismatch>) {
-    // Every path claim and every list item is a backticked token, so a line without a backtick
-    // holds none and the clause scan below cannot report anything.
-    if !line.contains('`') {
-        return;
-    }
     // A bare backticked path after a comma or semicolon continues the list of a change clause.
     let mut listing = false;
     let mut prev_sep = "";
