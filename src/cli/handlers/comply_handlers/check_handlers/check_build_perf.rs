@@ -175,24 +175,25 @@ fn toml_comment_start(line: &str) -> Option<usize> {
     None
 }
 
-/// The leading comma-separated list of names in a marker payload. The list ends
-/// at the first token that is not a name or is not followed by a comma; whatever
-/// follows it is a reason and exempts nothing.
+/// The names a marker payload exempts. The payload is `name[, name...]`, optionally
+/// followed by ` -- ` and a free-text reason; names are read only from before the
+/// separator. Every comma-separated item must be exactly one name token, otherwise
+/// the marker is malformed and exempts nothing.
 fn leading_names(payload: &str) -> Vec<&str> {
+    let names_part = payload
+        .split_once(" -- ")
+        .map_or(payload, |(names, _)| names);
     let mut names = Vec::new();
-    let mut rest = payload.trim_start();
-    loop {
-        let end = rest
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-            .unwrap_or(rest.len());
-        if end == 0 {
-            break;
+    for item in names_part.split(',') {
+        let item = item.trim();
+        let is_name = !item.is_empty()
+            && item
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !is_name {
+            return Vec::new();
         }
-        names.push(&rest[..end]);
-        match rest[end..].trim_start().strip_prefix(',') {
-            Some(next) => rest = next.trim_start(),
-            None => break,
-        }
+        names.push(item);
     }
     names
 }
@@ -607,7 +608,7 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = { version = \"24\", optional = true }\n# cb-2135-allow: tonic intentional GPU server\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = { version = \"24\", optional = true }\n# cb-2135-allow: tonic -- intentional GPU server\ntonic = \"0.12\"\n",
         );
         let pass = check_unconditional_heavy_deps(dir.path());
         assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
@@ -620,7 +621,7 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = \"24\"\n# cb-2135-allow: tonic intentional\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nwgpu = \"24\"\n# cb-2135-allow: tonic -- intentional\ntonic = \"0.12\"\n",
         );
         let res = check_unconditional_heavy_deps(dir.path());
         assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
@@ -650,7 +651,7 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: tonic intentional\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: tonic -- intentional\ntonic = \"0.12\"\n",
         );
         let fail = check_unconditional_heavy_deps(dir.path());
         assert_eq!(fail.status, CheckStatus::Fail, "{}", fail.message);
@@ -664,7 +665,7 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu, tonic intentional\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu, tonic -- intentional\ntonic = \"0.12\"\n",
         );
         let pass = check_unconditional_heavy_deps(dir.path());
         assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
@@ -677,7 +678,7 @@ mod tests {
         write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\n# cb-2135-allow: tonic; wgpu is only used in tests\nwgpu = \"24\"\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\n# cb-2135-allow: tonic -- wgpu is only used in tests\nwgpu = \"24\"\ntonic = \"0.12\"\n",
         );
         let res = check_unconditional_heavy_deps(dir.path());
         assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
@@ -692,6 +693,23 @@ mod tests {
         );
         let pass = check_unconditional_heavy_deps(dir.path());
         assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
+    }
+
+    #[test]
+    fn cb2135_reason_without_separator_makes_the_marker_malformed() {
+        let dir = TempDir::new().expect("tempdir");
+        // Without ` -- `, every comma-separated item must be one name. `wgpu is
+        // only used in tests` is not one name, so the marker exempts nothing and
+        // wgpu must still be reported.
+        write_file(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\n# cb-2135-allow: tonic, wgpu is only used in tests\nwgpu = \"24\"\ntonic = \"0.12\"\n",
+        );
+        let res = check_unconditional_heavy_deps(dir.path());
+        assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+        assert!(res.message.contains("`wgpu`"), "{}", res.message);
+        assert!(res.message.contains("`tonic`"), "{}", res.message);
     }
 
     #[test]
