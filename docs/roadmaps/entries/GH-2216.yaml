@@ -2,7 +2,7 @@
   github_issue: 2216
   item_type: task
   title: 'review: size-cap exemption passes CI workflow and config changes unseen, and trusts file names for "test"'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00

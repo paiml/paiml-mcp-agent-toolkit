@@ -92,12 +92,12 @@ fn review_exempt_paths_table() {
         ("src/review/tests.rs", true),
         ("Cargo.lock", true),
         ("web/package-lock.json", true),
-        ("docs/table.tsv", false),
-        ("data/rows.csv", false),
+        ("docs/table.tsv", true),
+        ("data/rows.csv", true),
         ("config/app.json", false),
         ("config/app.yaml", false),
         ("config/app.yml", false),
-        ("docs/guide.md", false),
+        ("docs/guide.md", true),
         ("docs/.github/workflows/ci.yml", false),
         ("data/.buildkite/pipeline.yml", false),
         ("tests/azure-pipelines.yml", false),
@@ -141,6 +141,18 @@ fn review_exempt_paths_table() {
         ("tests/Jenkinsfile", false),
         ("tests/Dockerfile", false),
         ("scripts/tests/run.sh", false),
+        // #2272: explicit data allowlist (.tsv/.csv outside gate paths, .md under docs/)
+        ("data/metrics.tsv", true),
+        ("reports/results.csv", true),
+        ("sub/docs/design/spec.md", true),
+        ("README.md", false),
+        ("config/settings.yml", false),
+        ("config/settings.yaml", false),
+        ("schemas/mcp.json", false),
+        (".github/data.tsv", false),
+        ("ci/results.csv", false),
+        (".github/docs/notes.md", false),
+        ("workflows/docs/plan.md", false),
     ];
     for (path, exempt) in cases {
         assert_eq!(is_exempt_path(path), exempt, "{path}");
@@ -280,7 +292,7 @@ fn review_false_claim_blocks() {
 fn review_unreadable_claims_file_exits_2() {
     let missing = std::path::Path::new("/nonexistent/pmat-review-claims.txt");
     assert_eq!(
-        run_review("HEAD", "HEAD", None, "md", 300, Some(missing)),
+        run_review("HEAD", "HEAD", None, "md", 300, Some(missing), false),
         2
     );
 }
@@ -345,12 +357,18 @@ fn review_size_cap_counts_the_branch_change_not_base_drift() {
 
 #[test]
 fn review_quoted_docs_path_counts() {
-    // "docs/café.md" is quoted by git; with no data exemption it must count in full.
+    // #2272: "docs/café.md" is quoted by git and sits under docs/, so it is exempt;
+    // "src/café.md" sits outside docs/, so it still counts in full.
     let body: String = (0..300).map(|i| format!("+row {i}\n")).collect();
-    let diff = format!(
+    let docs_diff = format!(
         "diff --git \"a/docs/caf\\303\\251.md\" \"b/docs/caf\\303\\251.md\"\n--- \"a/docs/caf\\303\\251.md\"\n+++ \"b/docs/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
     );
-    assert_eq!(evaluate(Ok(diff), None).added_source_lines, 300);
+    assert_eq!(evaluate(Ok(docs_diff), None).added_source_lines, 0);
+
+    let src_diff = format!(
+        "diff --git \"a/src/caf\\303\\251.md\" \"b/src/caf\\303\\251.md\"\n--- \"a/src/caf\\303\\251.md\"\n+++ \"b/src/caf\\303\\251.md\"\n@@ -0,0 +1,300 @@\n{body}"
+    );
+    assert_eq!(evaluate(Ok(src_diff), None).added_source_lines, 300);
 }
 
 /// The size-cap finding's message, or an empty string when there is none.

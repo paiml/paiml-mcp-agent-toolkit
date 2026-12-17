@@ -2,7 +2,7 @@
   github_issue: 2213
   item_type: task
   title: 'review: wire the claim-versus-diff check into `pmat review` behind `--claims-file`'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-10T17:40:51.742473657+00:00

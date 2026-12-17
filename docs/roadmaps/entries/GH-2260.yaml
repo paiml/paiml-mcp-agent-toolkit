@@ -2,11 +2,11 @@
   github_issue: 2260
   item_type: task
   title: 'fix: roadmap entry GH-2257 orphaned after its issue closed (master red CB-2115)'
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T08:58:04.046565447+00:00
   spec: null
   acceptance_criteria: []
   phases: []

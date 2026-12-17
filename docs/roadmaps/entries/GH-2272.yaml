@@ -2,7 +2,7 @@
   github_issue: 2272
   item_type: task
   title: 'review: data allowlist for the size-cap exemption'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-11T00:00:00+00:00

@@ -2,11 +2,11 @@
   github_issue: 2174
   item_type: task
   title: 'feat(review): pmat review, a machine review step on a PR diff'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-09T15:46:19+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-17T10:15:53.033229624+00:00
   spec: null
   acceptance_criteria: []
   phases: []

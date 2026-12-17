@@ -7,13 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.48.3] - 2026-12-17
+
 ### Added
 
-- **serve**: `pmat serve --transport http` answers `GET /healthz` without a token, and on Ctrl-C or SIGTERM finishes running requests (up to 10 s) before it exits.
+- **serve**: `pmat serve --transport http` answers `GET /healthz` without a token, and on Ctrl-C or SIGTERM finishes running requests (up to 10 s) before it exits (#2396).
+- **review**: add `--worklist` changed-functions worklist joined read-only from `.pmat/context.db` (#2217, #2406) and diff-scoped complexity, smell, and budget-bounded test-strength `LAB` signals (#2337, #2338, #2339, #2406).
+- **ci**: add PR-time roadmap entry and `unwrap_calls_src_total` merge-result gate (`scripts/pr-roadmap-and-ratchet-gate.sh`, #2244, #2405).
 
 ### Changed
 
-- **serve**: HTTP requests are handled concurrently, so a slow tool call no longer delays the others. Requires pmcp 2.26.
+- **serve**: HTTP requests are handled concurrently, so a slow tool call no longer delays the others. Requires pmcp 2.26 (#2396).
+- **review**: record measured 50-PR replay harness results (`50/50` measured, `14` flagged, `36` clean) in `docs/review-replay.md` (#2195, #2404).
+
+### Fixed
+
+- **review**: add explicit data allowlist (`.tsv`/`.csv` outside gate paths, `.md` under `docs/`) for size-cap exemptions (#2272, #2216, #2404); harden claim-vs-diff for Unicode minus (`U+2212`), unbackticked test claims, and prose `"fix issue N"` (#2259, #2213, #2404).
+- **scaffold**: clear inherited `GIT_*` env vars in `ScaffoldEngine::init_git` so parallel tests cannot break `git init` idempotency (#2332, #2404).
+- **ci**: re-baseline binary size band for `panic = unwind` (#2386, #2381); honour `--files` for documents and refuse in contract/git modes (#2383, #2382).
 
 ## [3.48.2] - 2026-12-16
 
