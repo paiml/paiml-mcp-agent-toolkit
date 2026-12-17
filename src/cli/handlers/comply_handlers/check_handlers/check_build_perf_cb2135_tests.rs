@@ -12,6 +12,8 @@ fn write_file(root: &Path, rel: &str, content: &str) {
     fs::write(p, content).expect("write fixture file");
 }
 
+/// Guard against over-exemption: a marker naming one dependency must not exempt a
+/// different one. Expected to pass before and after the change.
 #[test]
 fn cb2135_allow_marker_exempts_only_the_dep_it_names() {
     let dir = TempDir::new().expect("tempdir");
@@ -27,6 +29,8 @@ fn cb2135_allow_marker_exempts_only_the_dep_it_names() {
     assert!(!res.message.contains("`tonic`"), "{}", res.message);
 }
 
+/// Guard against over-exemption: a same-line marker exempts only the dependency on
+/// its own line, not the others. Expected to pass before and after the change.
 #[test]
 fn cb2135_same_line_marker_exempts_only_the_named_dep() {
     let dir = TempDir::new().expect("tempdir");
@@ -63,10 +67,58 @@ fn cb2135_default_feature_check_is_exempted_only_by_a_marker_naming_it() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu, tonic -- intentional\ntonic = \"0.12\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"] # cb-2135-allow: gpu -- intentional\n[dependencies]\n# cb-2135-allow: tonic -- intentional\ntonic = \"0.12\"\n",
         );
     let pass = check_unconditional_heavy_deps(dir.path());
     assert_eq!(pass.status, CheckStatus::Pass, "{}", pass.message);
+}
+
+#[test]
+fn cb2135_dependency_marker_does_not_exempt_a_default_feature_of_the_same_name() {
+    let dir = TempDir::new().expect("tempdir");
+    // The marker sits in [dependencies] and names `gpu`, so it exempts only the
+    // dependency key. The default feature `gpu` is still reported.
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"]\n[dependencies]\n# cb-2135-allow: gpu -- default feature reviewed\ngpu = { version = \"1.0\", features = [\"otlp\"] }\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    assert!(
+        res.message.contains("default feature `gpu`"),
+        "{}",
+        res.message
+    );
+    assert!(
+        !res.message.contains("`gpu` enables heavy feature"),
+        "{}",
+        res.message
+    );
+}
+
+#[test]
+fn cb2135_features_marker_does_not_exempt_a_dependency_of_the_same_name() {
+    let dir = TempDir::new().expect("tempdir");
+    // The marker sits in [features] and names `gpu`, so it exempts only the default
+    // feature. The dependency key `gpu` still enables `otlp` and is reported.
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[features]\ndefault = [\"gpu\"] # cb-2135-allow: gpu -- default feature reviewed\n[dependencies]\ngpu = { version = \"1.0\", features = [\"otlp\"] }\n",
+    );
+    let res = check_unconditional_heavy_deps(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    assert!(
+        res.message.contains("`gpu` enables heavy feature `otlp`"),
+        "{}",
+        res.message
+    );
+    assert!(
+        !res.message.contains("default feature `gpu`"),
+        "{}",
+        res.message
+    );
 }
 
 #[test]
@@ -157,7 +209,7 @@ fn cb2135_comment_after_a_multiline_string_close_exempts_the_named_dep() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"\nsome text\n\"\"\" # cb-2135-allow: wgpu\n[dependencies]\nwgpu = \"24\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies.wgpu]\nversion = \"\"\"\n24\n\"\"\" # cb-2135-allow: wgpu\n",
         );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
@@ -186,7 +238,7 @@ fn cb2135_single_line_string_leaves_no_state_behind() {
     write_file(
             dir.path(),
             "Cargo.toml",
-            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"one line\"\"\"\n# cb-2135-allow: wgpu\n[dependencies]\nwgpu = \"24\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\ndescription = \"\"\"one line\"\"\"\n[dependencies]\n# cb-2135-allow: wgpu\nwgpu = \"24\"\n",
         );
     let res = check_unconditional_heavy_deps(dir.path());
     assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);

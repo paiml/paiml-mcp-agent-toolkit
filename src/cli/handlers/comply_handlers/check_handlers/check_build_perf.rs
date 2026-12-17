@@ -285,22 +285,37 @@ fn leading_names(payload: &str) -> Vec<&str> {
     names
 }
 
-/// True when a real TOML comment in `raw` starts with the `# cb-2135-allow:` marker
-/// and its leading name list names `name`. Markers inside string values, including
-/// multi-line strings that span lines, are ignored.
-fn marker_names(raw: &str, name: &str) -> bool {
+/// True when a real TOML comment in `raw`, under the table header `scope` (or its
+/// `scope.<name>` sub-table), starts with the `# cb-2135-allow:` marker and its leading
+/// name list names `name`. Markers inside string values, including multi-line strings
+/// that span lines, are ignored. A marker under any other table exempts nothing.
+fn marker_names(raw: &str, scope: &str, name: &str) -> bool {
     let mut state = TomlState::Normal;
+    let mut in_scope = false;
     raw.lines().any(|line| {
+        let starts_outside_string = matches!(state, TomlState::Normal);
         let (comment, next) = scan_line(line, state);
         state = next;
-        comment
-            .and_then(|at| line[at..].strip_prefix(CB2135_ALLOW_MARKER))
-            .is_some_and(|payload| leading_names(payload).contains(&name))
+        let header = line.trim_start();
+        if starts_outside_string && header.starts_with('[') {
+            let inner = header
+                .trim_start_matches('[')
+                .split(']')
+                .next()
+                .unwrap_or("");
+            let inner = inner.trim();
+            in_scope = inner == scope
+                || inner.strip_prefix(scope).and_then(|r| r.strip_prefix('.')) == Some(name);
+        }
+        in_scope
+            && comment
+                .and_then(|at| line[at..].strip_prefix(CB2135_ALLOW_MARKER))
+                .is_some_and(|payload| leading_names(payload).contains(&name))
     })
 }
 
 fn line_allows_dep(raw: &str, dep_name: &str) -> bool {
-    marker_names(raw, dep_name)
+    marker_names(raw, "dependencies", dep_name)
 }
 
 fn is_optional_dep(spec: &toml::Value) -> bool {
@@ -330,7 +345,7 @@ fn default_feature_pulls_heavy(val: &toml::Value, raw: &str) -> Vec<String> {
     defaults
         .iter()
         .filter_map(toml::Value::as_str)
-        .filter(|f| HEAVY_DEFAULT_FEATURES.contains(f) && !marker_names(raw, f))
+        .filter(|f| HEAVY_DEFAULT_FEATURES.contains(f) && !marker_names(raw, "features", f))
         .map(|f| format!("default feature `{f}`"))
         .collect()
 }
