@@ -41,7 +41,7 @@ pub mod debug_handlers;
 pub mod parity_handlers; // GH-1947: pmat parity record/replay/gate
                          // Sprint 74: Time-travel debugging CLI handlers
 
-#[cfg(feature = "deep-wasm")]
+#[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
 pub mod deep_wasm_handlers;
 pub mod defect_prediction_handler;
 #[cfg(feature = "demo")]

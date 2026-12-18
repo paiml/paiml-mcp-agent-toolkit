@@ -13,6 +13,8 @@ pub mod assemblyscript_property_tests;
 pub mod binary;
 #[cfg(test)]
 pub mod binary_property_tests;
+#[cfg(feature = "wasm-ast")]
+pub mod budgets;
 pub mod complexity;
 #[cfg(test)]
 pub mod complexity_property_tests;
