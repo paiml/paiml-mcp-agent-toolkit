@@ -1,0 +1,17 @@
+- id: GH-2518
+  github_issue: 2518
+  item_type: task
+  title: 'refactor(graph): replace hand-rolled parallel_louvain*.rs with trueno_graph::louvain (PR 7-8)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T17:58:25.936584738+00:00
+  updated: 2026-12-18T17:58:25.936584738+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.55.0 — Aprender Integration

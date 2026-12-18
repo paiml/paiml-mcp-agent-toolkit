@@ -1,0 +1,17 @@
+- id: GH-2514
+  github_issue: 2514
+  item_type: task
+  title: 'chore(deps): baseline receipt, opt-in feature matrix & lockstep aprender 0.80.0 + rusqlite 0.41 (PR 0-1)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T17:58:25.936584738+00:00
+  updated: 2026-12-18T17:58:25.936584738+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.55.0 — Aprender Integration
