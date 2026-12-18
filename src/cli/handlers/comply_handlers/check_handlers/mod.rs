@@ -28,6 +28,7 @@ pub(crate) mod check_mono_spec;
 pub(crate) mod check_provable_contracts;
 pub(crate) mod check_review_audit;
 pub(crate) mod check_sovereign;
+pub(crate) mod check_tarantula_faults;
 pub(crate) mod check_tdg_grade;
 pub(crate) mod check_wasm_baked;
 pub(crate) mod check_work_ladder;
