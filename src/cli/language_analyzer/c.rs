@@ -148,3 +148,41 @@ impl CAnalyzer {
         find_brace_balanced_end(lines, start, false)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identifier_accepts_letter_or_underscore_start() {
+        let c = CAnalyzer;
+        assert!(c.is_valid_identifier("main"));
+        assert!(c.is_valid_identifier("_init"));
+        assert!(c.is_valid_identifier("x1"));
+        assert!(c.is_valid_identifier("Foo_Bar"));
+    }
+
+    #[test]
+    fn identifier_rejects_empty_and_leading_digit() {
+        let c = CAnalyzer;
+        assert!(!c.is_valid_identifier(""));
+        assert!(!c.is_valid_identifier("1abc"));
+        assert!(!c.is_valid_identifier("9"));
+    }
+
+    #[test]
+    fn identifier_rejects_leading_punctuation() {
+        let c = CAnalyzer;
+        assert!(!c.is_valid_identifier("-x"));
+        assert!(!c.is_valid_identifier("*ptr"));
+    }
+
+    #[test]
+    fn identifier_rejects_inner_punctuation_and_spaces() {
+        let c = CAnalyzer;
+        assert!(!c.is_valid_identifier("foo-bar"));
+        assert!(!c.is_valid_identifier("foo bar"));
+        assert!(!c.is_valid_identifier("a.b"));
+        assert!(!c.is_valid_identifier("ptr->x"));
+    }
+}
