@@ -1,0 +1,17 @@
+- id: GH-2527
+  github_issue: 2527
+  item_type: task
+  title: 'feat(comply): add narrowed foreign-repo-safe LAB checks CB-2160 & CB-2162 + stretch PR 13-18 (PR 12-18)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T18:38:01.402606202+00:00
+  updated: 2026-12-18T18:38:01.402606202+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.56.0 — Sovereign Performance

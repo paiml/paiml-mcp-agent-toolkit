@@ -1,0 +1,17 @@
+- id: GH-2523
+  github_issue: 2523
+  item_type: task
+  title: 'perf(test): re-enable nextest in CI with test-groups/doc lane & merge 7 E2E binaries (PR 3-4)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T18:38:01.402606202+00:00
+  updated: 2026-12-18T18:38:01.402606202+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.56.0 — Sovereign Performance
