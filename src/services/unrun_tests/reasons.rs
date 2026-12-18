@@ -115,6 +115,14 @@ pub const REASONS: &[(&str, &str)] = &[
          covering it.",
     ),
     (
+        "not(wasm-ast)",
+        "needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze \
+         wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON \
+         and the one test for that refusal runs in none of them. Recorded rather \
+         than deleted: the branch is still compiled when `wasm-ast` is off, as in \
+         a `--no-default-features` build that does not enable it.",
+    ),
+    (
         "mcp-integration,mutation-testing",
         "a COMBINATION no leg supplies, and the reason a per-feature ledger \
          would have missed these: `full` enables `mutation-testing`, the \
@@ -138,14 +146,6 @@ pub const REASONS: &[(&str, &str)] = &[
     (
         "not(python-ast)",
         "needs `python-ast` OFF; in `core-languages`, so ON in every leg.",
-    ),
-    (
-        "not(wasm-ast)",
-        "needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze \
-         wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON \
-         and the one test for that refusal runs in none of them. Recorded rather \
-         than deleted: the branch is still compiled when `wasm-ast` is off, as in \
-         a `--no-default-features` build that does not enable it.",
     ),
     (
         "not(viz)",
