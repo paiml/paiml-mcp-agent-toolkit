@@ -366,3 +366,46 @@ mod tests {
         assert!(!is_code_item_declaration("use crate::foo;"));
     }
 }
+
+#[cfg(test)]
+mod boundary_pins {
+    use super::*;
+
+    #[test]
+    fn format_display_path_at_exact_max_len_is_unchanged() {
+        let path = std::path::Path::new("src/main.rs");
+        assert_eq!(format_display_path(path, 11), "src/main.rs");
+    }
+
+    #[test]
+    fn format_display_path_truncates_to_the_tail_with_ellipsis() {
+        let path = std::path::Path::new("very/long/path/to/some/deeply/nested/file.rs");
+        assert_eq!(format_display_path(path, 20), "...ly/nested/file.rs");
+    }
+
+    #[test]
+    fn normalize_output_format_is_case_insensitive() {
+        assert_eq!(normalize_output_format("YAML"), "yaml");
+        assert_eq!(normalize_output_format("Md"), "markdown");
+        assert_eq!(normalize_output_format("HTML"), "html");
+        assert_eq!(normalize_output_format("Csv"), "csv");
+    }
+
+    #[test]
+    fn format_duration_pins_minute_and_zero_edges() {
+        assert_eq!(format_duration(std::time::Duration::from_secs(60)), "1m 0s");
+        assert_eq!(format_duration(std::time::Duration::from_millis(0)), "0ms");
+        assert_eq!(format_duration(std::time::Duration::from_millis(999)), "999ms");
+    }
+
+    #[test]
+    fn calculate_percentage_clamps_numerator_above_denominator() {
+        assert!((calculate_percentage(150, 100) - 100.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn get_top_n_on_empty_slice_with_zero_limit_is_empty() {
+        let items: Vec<i32> = vec![];
+        assert!(get_top_n(&items, 0).is_empty());
+    }
+}
