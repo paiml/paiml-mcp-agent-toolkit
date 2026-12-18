@@ -3,6 +3,11 @@
 //! `comply loop` and `comply harness` read these files, so the tiny corpus
 //! must hold them. The empty corpus must not, which keeps the two corpora
 //! distinct.
+//!
+//! This is a deliberate exception to `small_corpora_stay_poor_so_the_contrast_survives`
+//! in `flag_efficacy.rs`, which does not list these five files: the tiny corpus
+//! carries them, and the guard is left unchanged. The empty corpus must still
+//! lack them, as the test below asserts.
 
 use super::{build_corpus, CorpusSize};
 

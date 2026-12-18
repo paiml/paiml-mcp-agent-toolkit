@@ -1437,7 +1437,7 @@ pub fn copy_prefix(src: &[u8], dst: &mut [u8]) {
     write_module(root, "ffi", ffi, modules);
 }
 
-fn write_tail_fixtures(root: &Path, modules: &mut Vec<String>) {
+fn write_tail_fixtures(root: &Path, modules: &mut [String]) {
     // Sources in languages this build has no TDG analyser for, so
     // `ungraded_files[]` — the disclosure that some of the tree was not part of
     // the score — has entries to carry. With an all-Rust corpus it was empty
