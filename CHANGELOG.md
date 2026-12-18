@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.51.0] - 2026-12-18
+
+### Added
+
+- **docs / contracts**: grade `README.md` and all 8 `docs/**/README.md` files with `pv-readme` SHACL (`contracts/readme-root.yaml`, `contracts/census.json`, `tests/readme-shape-falsifier.sh`) (#2433, #2480).
+- **build / test**: add opt-in local fast-linker/sccache helper `scripts/setup-fast-linker.sh`, watch only `HEAD` in `build.rs` on local dev builds (keeping `["HEAD", "index"]` on `CI=true`/`PROFILE=release`), and add `[test-groups.heavy-comply]` (`max-threads = 2`) in `.config/nextest.toml` (#2430, #2431, #2486).
+- **wasm**: promote `wasm-ast` (`wasmparser`) into `default` features, consolidate streaming WASM extraction and LEB128-aware `WasmStackAnalyzer`, return honest `DifferentialResult::NotMeasured`, wire `WasmQualityGates::evaluate()` (`max_stack_depth`, `UnreachableCode`, `UnboundedLoop`, `StackOverflow`), and reject unimplemented `deep-wasm` CLI flags explicitly (#2426, #2427, #2487).
+- **renacer**: enforce `CB-302` JSON trace budgets (`max_spans`, `max_duration_ms`, non-empty `syscalls`) from `renacer.toml` and parameterize `PMAT_BIN` in `scripts/capture_golden_traces.sh` (#2435, #2488).
+
+### Changed
+
+- **deps**: remove `lazy_static` (migrated to `std::sync::LazyLock`), `sys-info` (migrated to `sysinfo`), and `xxhash-rust` (migrated to `blake3`), and unify `walkdir` `3.1 -> 2` (#2434, #2489).
+- **contracts**: resolve all 49 `PV-ONT-028` `module_path` errors in `contracts/binding.yaml` (`Gate 21: bindings` 0 errors under `pv 0.77.0`) (#2433, #2490).
+
 ## [3.50.0] - 2026-12-17
 
 ### Added
