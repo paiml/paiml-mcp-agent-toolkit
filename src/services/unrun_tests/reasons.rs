@@ -116,11 +116,11 @@ pub const REASONS: &[(&str, &str)] = &[
     ),
     (
         "not(wasm-ast)",
-        "the WASM-AST-ABSENT branch. `wasm-ast` entered `default` in 3.51.0 \
-         (#2426), so every CI leg now compiles it in and nothing exercises the \
-         `#[cfg(not(feature = \"wasm-ast\"))]` fallback branch. That path still \
-         ships for `--no-default-features` builds; recorded rather than deleted \
-         so the gap stays visible.",
+        "needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze \
+         wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON \
+         and the one test for that refusal runs in none of them. Recorded rather \
+         than deleted: the branch is still compiled when `wasm-ast` is off, as in \
+         a `--no-default-features` build that does not enable it.",
     ),
     (
         "mcp-integration,mutation-testing",
