@@ -32,12 +32,12 @@ impl DifferentialTester {
         cases
     }
 
-    /// Run differential testing between runtimes
+    /// Run differential testing between runtimes (#2426: honest NotMeasured when no runtimes execute)
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn differential_test(&self, _module: &[u8]) -> DifferentialResult {
-        // This would compare execution across wasmtime, wasmer, etc.
-        // Simplified for now
-        DifferentialResult::Consistent
+        DifferentialResult::NotMeasured {
+            reason: "no external WASM runtimes (wasmtime/wasmer) configured for differential execution".to_string(),
+        }
     }
 }

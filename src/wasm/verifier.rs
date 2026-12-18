@@ -78,6 +78,9 @@ pub struct TestCase {
 #[derive(Debug, Clone, PartialEq)]
 pub enum DifferentialResult {
     Consistent,
+    NotMeasured {
+        reason: String,
+    },
     Divergence {
         test_case: TestCase,
         runtime1_result: Vec<i32>,

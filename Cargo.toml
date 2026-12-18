@@ -474,7 +474,7 @@ mcp-http = ["pmcp/streamable-http", "axum", "tokio/signal"]
 # the hyper/tower stack). That is the right trade for a transport the package
 # advertises on its front page: a feature nobody can reach without knowing a
 # flag name is close to a feature that does not ship.
-default = ["core-languages", "viz", "http-client", "standard-deps", "mcp-http"]
+default = ["core-languages", "viz", "http-client", "standard-deps", "mcp-http", "wasm-ast"]
 
 # Standard deps bundle — feature-gated for dep count reduction but enabled by default
 standard-deps = [

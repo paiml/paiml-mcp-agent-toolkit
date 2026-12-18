@@ -66,14 +66,7 @@ impl DeepWasmService {
         let wasm_analysis = if let Some(ref wasm_path) = request.wasm_path {
             self.wasm_inspector.inspect_file(wasm_path)?
         } else {
-            WasmModuleAnalysis {
-                module_size_bytes: 0,
-                function_count: 0,
-                exported_functions: 0,
-                max_complexity: 0,
-                has_dwarf: false,
-                has_source_map: false,
-            }
+            WasmModuleAnalysis::default()
         };
 
         // Enhanced bytecode analysis (Issue #65)

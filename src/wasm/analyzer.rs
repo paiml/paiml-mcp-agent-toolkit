@@ -45,6 +45,7 @@ impl WasmAnalyzer {
         let mut validator = Validator::new();
         let mut profiler = self.instruction_profiler.clone();
         let mut patterns = self.pattern_detector.clone();
+        let mut module_info = ModuleInfo::default();
 
         // Stream through the WASM binary
         for payload in Parser::new(0).parse_all(binary) {
@@ -55,6 +56,9 @@ impl WasmAnalyzer {
                 .payload(&payload)
                 .context("WASM validation failed")?;
 
+            // Extract real module counts, code size, and per-function complexity (#2426)
+            module_info.observe_payload(&payload);
+
             // Profile instructions
             profiler.observe(&payload);
 
@@ -63,7 +67,7 @@ impl WasmAnalyzer {
         }
 
         Ok(Analysis {
-            module_info: ModuleInfo::from_validator(validator),
+            module_info,
             instruction_mix: profiler.finalize(),
             vulnerability_patterns: patterns.finalize(),
             security_report: self.security_auditor.audit(binary)?,
@@ -97,13 +101,13 @@ impl From<Analysis> for AnalysisResult {
             instruction_count: analysis.instruction_mix.total_instructions,
             binary_size: analysis.module_info.code_size,
             memory_pages: analysis.module_info.num_memories as u32,
-            max_complexity: 10, // Default estimate
+            max_complexity: analysis.module_info.max_complexity,
         }
     }
 }
 
-/// Module metadata extracted during validation
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Module metadata extracted during streaming validation (#2426)
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleInfo {
     pub num_functions: usize,
     pub num_imports: usize,
@@ -113,21 +117,60 @@ pub struct ModuleInfo {
     pub num_globals: usize,
     pub has_start_function: bool,
     pub code_size: usize,
+    #[serde(default)]
+    pub max_complexity: u32,
+}
+
+fn body_cyclomatic_complexity(body: &wasmparser::FunctionBody<'_>) -> u32 {
+    let mut complexity: u32 = 1;
+    let Ok(reader) = body.get_operators_reader() else {
+        return complexity;
+    };
+    for op in reader.into_iter().flatten() {
+        if matches!(
+            op,
+            wasmparser::Operator::If { .. }
+                | wasmparser::Operator::Loop { .. }
+                | wasmparser::Operator::BrIf { .. }
+                | wasmparser::Operator::BrTable { .. }
+                | wasmparser::Operator::Select
+                | wasmparser::Operator::TypedSelect { .. }
+        ) {
+            complexity = complexity.saturating_add(1);
+        }
+    }
+    complexity
 }
 
 impl ModuleInfo {
     fn from_validator(_validator: Validator) -> Self {
-        // Extract module info from validator state
-        // This is simplified - real implementation would extract actual counts
-        Self {
-            num_functions: 0,
-            num_imports: 0,
-            num_exports: 0,
-            num_tables: 0,
-            num_memories: 1,
-            num_globals: 0,
-            has_start_function: false,
-            code_size: 0,
+        Self::default()
+    }
+
+    fn observe_counts(&mut self, payload: &Payload<'_>) {
+        if let Payload::FunctionSection(r) = payload {
+            self.num_functions += r.count() as usize;
+        } else if let Payload::ImportSection(r) = payload {
+            self.num_imports += r.count() as usize;
+        } else if let Payload::ExportSection(r) = payload {
+            self.num_exports += r.count() as usize;
+        } else if let Payload::TableSection(r) = payload {
+            self.num_tables += r.count() as usize;
+        }
+    }
+
+    fn observe_payload(&mut self, payload: &Payload<'_>) {
+        self.observe_counts(payload);
+        match payload {
+            Payload::MemorySection(r) => self.num_memories += r.count() as usize,
+            Payload::GlobalSection(r) => self.num_globals += r.count() as usize,
+            Payload::StartSection { .. } => self.has_start_function = true,
+            Payload::CodeSectionEntry(body) => {
+                let range = body.range();
+                self.code_size += range.end.saturating_sub(range.start) as usize;
+                self.max_complexity = self.max_complexity.max(body_cyclomatic_complexity(body));
+            }
+            _ => {}
         }
     }
 }

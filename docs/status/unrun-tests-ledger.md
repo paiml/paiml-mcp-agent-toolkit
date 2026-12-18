@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-25159 of 28284 lib tests are executed; 3125 are compiled by no leg.
+25159 of 28285 lib tests are executed; 3126 are compiled by no leg.
 
 ## `<unsatisfiable>` — 2092 test(s)
 
@@ -3224,6 +3224,12 @@ crate::viz::tests::stub_tests::test_terminal_theme_clone
 crate::viz::tests::stub_tests::test_terminal_theme_copy
 crate::viz::tests::stub_tests::test_terminal_theme_debug
 crate::viz::tests::stub_tests::test_terminal_theme_default
+
+## `not(wasm-ast)` — 1 test(s)
+
+NO REASON RECORDED — this ledger is stale
+
+crate::cli::commands::feature_gate_disclosure_tests::analyze_wasm_really_refuses_without_the_feature
 
 ## `org-intelligence` — 5 test(s)
 
