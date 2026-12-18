@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.50.0] - 2026-12-17
+
+### Added
+
+- **lean / mcp**: add unconditional Lean 4 file chunker (`theorem`, `lemma`, `def`, `axiom`, `inductive`, `structure`, `abbrev`), comment-aware `SORRY` fault annotation in function index, and MCP `proof_status` tool delegating to `pv proof-status --format json` with explicit `not_measured` fallback when `pv` is absent (#2109, #2455).
+
+### Fixed
+
+- **query / gpu / quality-proxy**: guard `engine_scoring` index lookup with `.get(idx)` instead of panicking on OOB, switch `analytics_backend_gpu` initialization to non-panicking `OnceLock<Result<GpuDevice, String>>`, and run `quality_proxy_analysis` `cargo clippy` with `--offline` (#2095, #1090, #2452).
+
 ## [3.49.0] - 2026-12-17
 
 ### Added

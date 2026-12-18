@@ -288,6 +288,9 @@ pub(super) fn detect_fault_patterns(functions: &[FunctionEntry]) -> HashMap<usiz
         // Phase 8.4: Inline PTX defect patterns (barrier/shared memory safety)
         detect_inline_ptx_defects(src, &mut faults);
 
+        // GH #2109: Comment-aware Lean `sorry` detection
+        detect_lean_sorry(func, &mut faults);
+
         if !faults.is_empty() {
             faults.sort();
             faults.dedup();
@@ -296,6 +299,76 @@ pub(super) fn detect_fault_patterns(functions: &[FunctionEntry]) -> HashMap<usiz
     }
 
     result
+}
+
+/// Skip a Lean double-quoted string literal starting at `chars[start] == '"'`.
+fn skip_lean_string_literal(chars: &[char], start: usize) -> usize {
+    let mut i = start + 1;
+    while i < chars.len() {
+        if chars[i] == '\\' && i + 1 < chars.len() {
+            i += 2;
+            continue;
+        }
+        if chars[i] == '"' {
+            return i + 1;
+        }
+        i += 1;
+    }
+    i
+}
+
+fn chars_pair(chars: &[char], i: usize, a: char, b: char) -> bool {
+    chars.get(i) == Some(&a) && chars.get(i + 1) == Some(&b)
+}
+
+fn skip_lean_line_comment(chars: &[char], mut i: usize) -> usize {
+    while i < chars.len() && chars[i] != '\n' {
+        i += 1;
+    }
+    i
+}
+
+/// Strip Lean 4 line (`--`), nested block (`/- ... -/`) comments, and string literals
+/// while preserving Unicode identifiers (#2109, #2457).
+fn strip_lean_comments(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    let mut depth: usize = 0;
+    while i < chars.len() {
+        if depth == 0 && chars[i] == '"' {
+            out.push(' ');
+            i = skip_lean_string_literal(&chars, i);
+        } else if depth == 0 && chars_pair(&chars, i, '-', '-') {
+            i = skip_lean_line_comment(&chars, i);
+        } else if chars_pair(&chars, i, '/', '-') {
+            depth += 1;
+            i += 2;
+        } else if depth > 0 && chars_pair(&chars, i, '-', '/') {
+            depth -= 1;
+            i += 2;
+        } else {
+            if depth == 0 {
+                out.push(chars[i]);
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+/// GH #2109: Check whether Lean source contains a non-comment `sorry` token.
+fn source_has_lean_sorry(source: &str) -> bool {
+    strip_lean_comments(source)
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|tok| tok == "sorry")
+}
+
+/// GH #2109: Tag Lean declarations containing non-comment `sorry` with `"SORRY"`.
+fn detect_lean_sorry(func: &FunctionEntry, faults: &mut Vec<String>) {
+    if func.language == "lean" && source_has_lean_sorry(&func.source) {
+        faults.push("SORRY".to_string());
+    }
 }
 
 /// Extract PTX instruction mnemonics from inline asm() blocks as searchable tags.
@@ -999,6 +1072,27 @@ mod annotations_tests {
         let result = compute_name_frequency(&idx, 4);
         assert!((result["new"] - 0.75).abs() < 1e-6);
         assert!((result["rare_name"] - 0.25).abs() < 1e-6);
+    }
+
+    // ── detect_lean_sorry ───────────────────────────────────────────────────
+
+    #[test]
+    fn test_detect_lean_sorry_flags_real_sorry_and_ignores_comments() {
+        assert!(source_has_lean_sorry("theorem t : True := by\n  sorry\n"));
+        assert!(!source_has_lean_sorry(
+            "theorem t : True := by\n  -- sorry in line comment\n  /- sorry in block comment -/\n  trivial\n",
+        ));
+        assert!(!source_has_lean_sorry(
+            "theorem not_sorry_word : True := trivial"
+        ));
+        assert!(!source_has_lean_sorry("def msg : String := \"sorry\""));
+        assert!(source_has_lean_sorry(
+            "def msg : String := \"-- not a comment\" ; theorem t : True := by sorry"
+        ));
+        assert!(source_has_lean_sorry(
+            "def msg : String := \"/- not a block\" ; theorem t : True := by sorry"
+        ));
+        assert!(!source_has_lean_sorry("def αsorry : Nat := 1"));
     }
 }
 // #[requires(project_path.exists())]
