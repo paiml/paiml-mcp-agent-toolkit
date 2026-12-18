@@ -944,5 +944,17 @@ test_command = ["true"]
             pass.render_text_with(false),
             "loop comply: d\n  PASS: all selected loop rules satisfied\n"
         );
+        let not_measured = LoopReport {
+            dir: "d".to_string(),
+            violations: vec![],
+            not_measured: vec![LoopFinding {
+                rule: "LC02".to_string(),
+                message: "m".to_string(),
+            }],
+        };
+        assert_eq!(
+            not_measured.render_text_with(false),
+            "loop comply: d\n  NOT_MEASURED LC02: m\n"
+        );
     }
 }

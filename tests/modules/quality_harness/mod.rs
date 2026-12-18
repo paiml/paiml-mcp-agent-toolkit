@@ -18,6 +18,7 @@
 
 pub(crate) mod differential_corpus;
 pub(crate) mod flag_efficacy;
+pub(crate) mod tiny_corpus_contract;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -433,7 +434,8 @@ harness = false
 ///
 /// Without them both commands stop at their first check and emit one fixed
 /// `LC01` / `HC01` "cannot read ... .toml" violation, identically for the
-/// empty corpus and this one, so both were `WHOLLY INERT` in the sweep. Each
+/// empty corpus and this one, so neither command could tell the corpora
+/// apart. Each
 /// contract below parses and carries planted findings: a stale heartbeat and
 /// an unguarded `rm` for the loop, an over-budget instruction file for the
 /// harness, and absent ledger, changelog and settings files for their
@@ -521,17 +523,16 @@ fn assert_planted_contract_findings(root: &Path) {
             .iter()
             .filter_map(|f| f["rule"].as_str())
             .collect();
+        // Compare sorted multisets, so a repeated rule must be reported as
+        // many times as it was planted (two LC08 findings, not LC08 + another).
+        let mut reported = rules.clone();
+        reported.sort_unstable();
+        let mut wanted: Vec<&str> = planted.to_vec();
+        wanted.sort_unstable();
         assert_eq!(
-            rules.len(),
-            planted.len(),
+            reported, wanted,
             "comply {sub}: planted findings {planted:?} but the checks reported {rules:?}"
         );
-        for p in planted {
-            assert!(
-                rules.contains(p),
-                "comply {sub}: planted {p} not reported; got {rules:?}"
-            );
-        }
     }
 }
 

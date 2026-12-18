@@ -974,5 +974,17 @@ mode = "strict"
             pass.render_text_with(false),
             "harness comply: d\n  PASS: all selected harness rules satisfied\n"
         );
+        let not_measured = HarnessReport {
+            dir: "d".to_string(),
+            violations: vec![],
+            not_measured: vec![HarnessFinding {
+                rule: "HC07".to_string(),
+                message: "m".to_string(),
+            }],
+        };
+        assert_eq!(
+            not_measured.render_text_with(false),
+            "harness comply: d\n  NOT_MEASURED HC07: m\n"
+        );
     }
 }
