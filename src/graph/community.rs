@@ -57,8 +57,10 @@ impl LouvainDetector {
         // Convert to aprender graph (undirected for Louvain)
         let aprender_graph = to_aprender_graph_undirected(graph);
 
-        // Run aprender Louvain
-        let communities_vec = aprender_graph.louvain();
+        // Run aprender Louvain and canonicalize community IDs by minimum node ID
+        // so assignments are deterministic across runs regardless of HashMap order.
+        let mut communities_vec = aprender_graph.louvain();
+        communities_vec.sort_by_key(|nodes| nodes.iter().copied().min().unwrap_or(usize::MAX));
 
         // Convert from Vec<Vec<NodeId>> to Vec<usize>
         // communities_vec[i] = list of node IDs in community i
@@ -269,5 +271,55 @@ mod tests {
         let debug_str = format!("{:?}", detector);
         assert!(debug_str.contains("LouvainDetector"));
         assert!(debug_str.contains("resolution"));
+    }
+
+    #[test]
+    fn test_louvain_parity_with_trueno_graph() {
+        // Two 3-node cliques joined by a single weak bridge edge.
+        let mut graph = UndirectedGraph::default();
+        let nodes: Vec<_> = (0..6).map(|_| graph.add_node(make_node_data())).collect();
+        let edges = [
+            (0usize, 1usize, 1.0f64),
+            (1, 2, 1.0),
+            (0, 2, 1.0),
+            (3, 4, 1.0),
+            (4, 5, 1.0),
+            (3, 5, 1.0),
+            (2, 3, 0.1),
+        ];
+        let mut csr = trueno_graph::CsrGraph::new();
+        for &(u, v, w) in &edges {
+            graph.add_edge(nodes[u], nodes[v], w);
+            csr.add_edge(
+                trueno_graph::NodeId(u as u32),
+                trueno_graph::NodeId(v as u32),
+                w as f32,
+            )
+            .expect("valid edge");
+            csr.add_edge(
+                trueno_graph::NodeId(v as u32),
+                trueno_graph::NodeId(u as u32),
+                w as f32,
+            )
+            .expect("valid reverse edge");
+        }
+
+        let mut detector = LouvainDetector::new();
+        let run1 = detector.detect_communities(&graph);
+        let run2 = detector.detect_communities(&graph);
+        assert_eq!(run1, run2, "Louvain must be deterministic across runs");
+        let pmat_mod = detector.calculate_modularity(&graph, &run1);
+
+        let trueno_res = trueno_graph::louvain(&csr).expect("trueno_graph::louvain succeeds");
+        assert!(
+            trueno_res.num_communities >= 2,
+            "expected >= 2 communities, got {}",
+            trueno_res.num_communities
+        );
+        assert!(
+            pmat_mod > 0.25 && trueno_res.modularity > 0.25,
+            "expected positive modularity (>0.25): pmat={pmat_mod}, trueno={}",
+            trueno_res.modularity
+        );
     }
 }
