@@ -1,4 +1,4 @@
-//! `path_pattern` glob-filter regression tests.
+//! `passes_filters` regression tests: `path_pattern` glob filtering and a stale index.
 //!
 //! In its own file, not at the end of `engine_scoring.rs`: that file is
 //! `include!`d into `engine.rs` ahead of `engine_search.rs`, so a test module
@@ -118,6 +118,14 @@ fn test_single_star_does_not_cross_a_path_separator() {
         kept(&PATHS, "src/tdg/*"),
         vec!["src/tdg/mod.rs".to_string()]
     );
+}
+
+#[test]
+fn passes_filters_stale_index_does_not_panic() {
+    // An index past `functions.len()` (stale after a rebuild) is filtered
+    // out, not indexed.
+    let index = index_of(&[]);
+    assert!(!index.passes_filters(3, &QueryOptions::default()));
 }
 
 #[test]
