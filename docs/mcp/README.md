@@ -1,3 +1,10 @@
+---
+schema_version: "1.0"
+kind: spec
+entrypoints: [docs/mcp/TOOLS.md]
+contract_count: 176
+---
+
 # PMAT MCP Documentation
 
 **Model Context Protocol** (MCP) integration for PMAT — the PAIML MCP Agent Toolkit.
@@ -55,7 +62,7 @@ agent-context** (the exact set validated end-to-end over stdio JSON-RPC, includi
 
 ### 1. Start the Server (stdio)
 
-```bash
+```console
 pmat agent mcp-server
 ```
 
@@ -149,3 +156,18 @@ launches it is `pmat agent mcp-server` (see `src/cli/mod.rs`).
 **Maintained by**: PAIML
 **Protocol Version**: MCP v2024-11-05
 **Last Updated**: 2026-06-13 (v3.19.2)
+
+## Verify
+
+This README is a checked document. `pv-readme` turns it into one `readme:Readme` node and validates it against the SHACL shape in [`contracts/readme-root.yaml`](../../contracts/readme-root.yaml). Every command in a `bash` fence must be one a merge-path CI job runs; fences labelled `console` or `text` are illustration. Run locally from the repository root:
+
+```text
+pv-readme --check --readme docs/mcp/README.md --contracts contracts
+sh tests/readme-shape-falsifier.sh
+```
+
+The second command grades `README.md` and every `docs/**/README.md`, then plants defects in copies and requires each to be refused.
+
+## Contracts
+
+pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
