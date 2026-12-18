@@ -18,6 +18,7 @@
 
 pub(crate) mod differential_corpus;
 pub(crate) mod flag_efficacy;
+pub(crate) mod tiny_corpus_contract;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -415,7 +416,123 @@ harness = false
         write_precommit_hook(root);
         write_critical_risk_file(root);
     }
+    // Tiny carries the same contracts as Large, so `comply loop` and
+    // `comply harness` both get past their input checks in both corpora and
+    // report the findings planted in each, instead of the single
+    // "cannot read .toml" violation that only the empty corpus should show.
+    if size != CorpusSize::Empty {
+        write_contract_fixtures(root);
+    }
+    if size == CorpusSize::Large {
+        assert_planted_contract_findings(root);
+    }
     dir
+}
+
+/// The `loop.toml` and `harness.toml` contracts that `comply loop` and
+/// `comply harness` read.
+///
+/// Without them both commands stop at their first check and emit one fixed
+/// `LC01` / `HC01` "cannot read ... .toml" violation, identically for the
+/// empty corpus and this one, so neither command could tell the corpora
+/// apart. Each contract below parses and carries planted findings: a stale
+/// heartbeat and an unguarded `rm` for the loop, an over-budget instruction
+/// file for the harness, and absent ledger, changelog and settings files for
+/// their not-measured disclosures.
+fn write_contract_fixtures(root: &Path) {
+    std::fs::write(
+        root.join("loop.toml"),
+        "\
+name = \"corpus-loop\"
+owner = \"fixture\"
+cadence_secs = 600
+command_timeout_secs = 120
+retro_interval_secs = 86400
+prompt_file = \"prompt.md\"
+worker_model = \"claude-sonnet-5-5\"
+allowed_write_kinds = [\"label\"]
+per_round_write_cap = 3
+never_list = [\"force-push\"]
+ledger_path = \"ledger.jsonl\"
+stop_file = \"stops.jsonl\"
+heartbeat_file = \"heartbeat.log\"
+heartbeat_tag = \"[corpus-loop]\"
+changelog_path = \"changelog.log\"
+test_command = [\"true\"]
+",
+    )
+    .expect("write loop.toml");
+    // Epoch 1 is far older than 1.5x cadence, so LC02 fires on this stale beat.
+    std::fs::write(root.join("heartbeat.log"), "1 [corpus-loop] stale\n")
+        .expect("write heartbeat.log");
+    std::fs::create_dir_all(root.join("scripts")).expect("mkdir scripts");
+    std::fs::write(
+        root.join("scripts/bad.sh"),
+        "#!/usr/bin/env bash\nrm -rf $DIR\ncat x || true\n",
+    )
+    .expect("write scripts/bad.sh");
+
+    std::fs::write(
+        root.join("harness.toml"),
+        "\
+name = \"corpus-harness\"
+total_byte_budget = 10
+settings_file = \"settings.json\"
+agents_dir = \"agents\"
+skills_dir = \"skills\"
+memory_dir = \"memory\"
+memory_index = \"memory/MEMORY.md\"
+
+[[instructions]]
+path = \"CLAUDE.md\"
+max_bytes = 10
+",
+    )
+    .expect("write harness.toml");
+    // 66 bytes against a 10-byte budget: HC02 fires for the file and the chain.
+    std::fs::write(
+        root.join("CLAUDE.md"),
+        "# Corpus instructions\n\nFar more text here than the budget allows.\n",
+    )
+    .expect("write CLAUDE.md");
+}
+
+/// Prove that the loop and harness checks fire on the contracts planted in
+/// the large corpus, so their counts can only come from the checks responding
+/// to the corpus and not from the contract files merely being present.
+fn assert_planted_contract_findings(root: &Path) {
+    // Loop: stale heartbeat (LC02), then the unguarded `rm -rf` and the
+    // swallowed `cat x || true` in scripts/bad.sh (two LC08 findings).
+    // Harness: the instruction file and chain over budget (two HC02 findings),
+    // then the declared settings.json that is absent (HC05).
+    let expected: [(&str, &[&str]); 2] = [
+        ("loop", &["LC02", "LC08", "LC08"]),
+        ("harness", &["HC02", "HC02", "HC05"]),
+    ];
+    for (sub, planted) in expected {
+        let o = run(&["comply", sub, "--format", "json"], root, DEFAULT_TIMEOUT);
+        assert!(!o.timed_out, "comply {sub} timed out on the large corpus");
+        let json = serde_json::Deserializer::from_str(&o.stdout)
+            .into_iter::<serde_json::Value>()
+            .find_map(Result::ok)
+            .unwrap_or_else(|| panic!("comply {sub} printed no JSON: {}", o.stdout));
+        let rules: Vec<&str> = json["violations"]
+            .as_array()
+            .unwrap_or_else(|| panic!("comply {sub} JSON has no violations array"))
+            .iter()
+            .filter_map(|f| f["rule"].as_str())
+            .collect();
+        // Compare sorted multisets, so a repeated rule must be reported as
+        // many times as it was planted (two LC08 findings, not LC08 + another).
+        let mut reported = rules.clone();
+        reported.sort_unstable();
+        let mut wanted: Vec<&str> = planted.to_vec();
+        wanted.sort_unstable();
+        assert_eq!(
+            reported, wanted,
+            "comply {sub}: planted findings {planted:?} but the checks reported {rules:?}"
+        );
+    }
 }
 
 /// Graduate the *repository* alongside the code.
@@ -829,7 +946,26 @@ fn write_precommit_hook(root: &Path) {
 /// *ordering*, not merely for being non-constant.
 fn write_large_corpus(root: &Path) {
     let mut modules = Vec::new();
+    write_complexity_modules(root, &mut modules);
+    write_satd_modules(root, &mut modules);
+    write_fault_modules(root, &mut modules);
+    write_duplication_modules(root, &mut modules);
+    write_dead_code_modules(root, &mut modules);
+    write_superlinear_modules(root, &mut modules);
+    write_gating_module(root, &mut modules);
+    write_awful_module(root, &mut modules);
+    write_chain_modules(root, &mut modules);
+    write_long_and_huge_modules(root, &mut modules);
+    write_searching_module(root, &mut modules);
+    write_fail_on_module(root, &mut modules);
+    write_dead_heavy_module(root, &mut modules);
+    write_unproven_modules(root, &mut modules);
+    write_unwrap_heavy_module(root, &mut modules);
+    write_nesting_and_unsafe_modules(root, &mut modules);
+    write_tail_fixtures(root, &mut modules);
+}
 
+fn write_complexity_modules(root: &Path, modules: &mut Vec<String>) {
     // Complexity: nested branching that scales with the file index.
     for i in 0..40 {
         let name = format!("complex_{i:02}");
@@ -843,9 +979,11 @@ fn write_large_corpus(root: &Path) {
             ));
         }
         body.push_str("    acc\n}\n");
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_satd_modules(root: &Path, modules: &mut Vec<String>) {
     // Self-admitted technical debt, in every marker dialect.
     //
     // Half of each file's debt is deliberately *not* a canonical marker.
@@ -859,9 +997,11 @@ fn write_large_corpus(root: &Path) {
             "// TODO: replace the placeholder below with a real implementation\n// FIXME: this ignores the error path entirely\n// HACK: works only because callers pre-validate\n// XXX: revisit before release\n// this is a temporary workaround we should optimize later\n// technical debt lives here and nobody has paid it down\n// code smell in this module, kept only to avoid a rewrite\n\n/// Returns a hardcoded answer.\npub fn lookup_{i:02}(_key: &str) -> u32 {{\n    // For now, we know the answer is always this.\n    {}\n}}\n",
             i * 7
         );
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_fault_modules(root: &Path, modules: &mut Vec<String>) {
     // Fault patterns: unwrap / expect / panic / unreachable.
     //
     // `faults_00` carries *three* `unwrap()` calls where the rest carry one.
@@ -881,17 +1021,21 @@ fn write_large_corpus(root: &Path) {
         let body = format!(
             "/// Parses without handling failure.\npub fn parse_{i:02}(raw: &str) -> i64 {{\n    let first = raw.split(',').next().unwrap();\n{extra}    let value: i64 = first.trim().parse().expect(\"caller guarantees a number\");\n    if value < 0 {{\n        panic!(\"negative value: {{value}}\");\n    }}\n    if value > 1_000_000 {{\n        unreachable!(\"validated upstream\");\n    }}\n    value\n}}\n"
         );
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_duplication_modules(root: &Path, modules: &mut Vec<String>) {
     // Duplication: ten identical pairs, for clone detection.
     for i in 0..10 {
         let shared = "/// Normalises a record.\npub fn normalise(record: &str) -> String {\n    let trimmed = record.trim();\n    let lowered = trimmed.to_lowercase();\n    let collapsed = lowered.split_whitespace().collect::<Vec<_>>().join(\" \");\n    let stripped = collapsed.replace(['\\'', '\"'], \"\");\n    if stripped.is_empty() {\n        return String::from(\"<blank>\");\n    }\n    format!(\"{}:{}\", stripped.len(), stripped)\n}\n"
             .to_string();
-        write_module(root, &format!("dup_a_{i:02}"), &shared, &mut modules);
-        write_module(root, &format!("dup_b_{i:02}"), &shared, &mut modules);
+        write_module(root, &format!("dup_a_{i:02}"), &shared, modules);
+        write_module(root, &format!("dup_b_{i:02}"), &shared, modules);
     }
+}
 
+fn write_dead_code_modules(root: &Path, modules: &mut Vec<String>) {
     // Dead code: private items nothing references.
     //
     // Each dead function is deliberately longer than `analyze dead-code`'s
@@ -955,9 +1099,11 @@ fn write_large_corpus(root: &Path) {
         body.push_str(&format!(
             "/// The only reachable item here.\npub fn entry_{i:02}() -> &'static str {{\n{trailing}}}\n"
         ));
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_superlinear_modules(root: &Path, modules: &mut Vec<String>) {
     // Superlinear complexity, for algorithmic-complexity detectors.
     //
     // The `complex_*` family above has *sequential* loops inside separate
@@ -976,9 +1122,11 @@ fn write_large_corpus(root: &Path) {
         let body = format!(
             "/// Quadratic scan.\npub fn pairwise_{i:02}(items: &[i64]) -> i64 {{\n    let mut acc = 0i64;\n    for a in items {{\n        for b in items {{\n            acc += a * b;\n        }}\n    }}\n    acc\n}}\n\n/// Cubic scan.\npub fn triple_{i:02}(items: &[i64]) -> i64 {{\n    let mut acc = 0i64;\n    for a in items {{\n        for b in items {{\n            for c in items {{\n                acc += a + b + c;\n            }}\n        }}\n    }}\n    acc\n}}\n"
         );
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_gating_module(root: &Path, modules: &mut Vec<String>) {
     // A dimension that GATES, so `pmat score`'s gated_by[] is exercised.
     //
     // `score`'s pv_lint returns 0.0 for a project with no `contracts/` that
@@ -993,9 +1141,11 @@ fn write_large_corpus(root: &Path) {
         root,
         "matmul",
         "/// Trips `score`'s ML-kernel probe so one dimension gates.\npub fn matmul(a: &[f32], b: &[f32]) -> f32 {\n    a.len() as f32 + b.len() as f32\n}\n",
-        &mut modules,
+        modules,
     );
+}
 
+fn write_awful_module(root: &Path, modules: &mut Vec<String>) {
     // One genuinely awful file, so the grade-distribution tail is populated.
     //
     // Without it the worst file in the corpus grades C+, `f_grade_count` is
@@ -1011,8 +1161,10 @@ fn write_large_corpus(root: &Path) {
         ));
     }
     awful.push_str("    acc\n}\n");
-    write_module(root, "awful", &awful, &mut modules);
+    write_module(root, "awful", &awful, modules);
+}
 
+fn write_chain_modules(root: &Path, modules: &mut Vec<String>) {
     // A real dependency chain, for anything that walks edges.
     //
     // Every other family here is mutually independent, so the corpus graph was
@@ -1031,9 +1183,11 @@ fn write_large_corpus(root: &Path) {
         } else {
             format!("/// Last hop of the dependency chain.\npub fn step_{i:02}(n: i64) -> i64 {{\n    n\n}}\n")
         };
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_long_and_huge_modules(root: &Path, modules: &mut Vec<String>) {
     // A long function, for length-based checks.
     let mut long = String::from(
         "/// Deliberately long.\npub fn long_body() -> i64 {\n    let mut acc = 0i64;\n",
@@ -1042,7 +1196,7 @@ fn write_large_corpus(root: &Path) {
         long.push_str(&format!("    acc += {i};\n"));
     }
     long.push_str("    acc\n}\n");
-    write_module(root, "long_body", &long, &mut modules);
+    write_module(root, "long_body", &long, modules);
 
     // A file over 1000 lines, because that is the only axis `score`'s
     // `sub_scores.file_health` has: it is `(1 - files_over_1000 / total_rs) *
@@ -1060,8 +1214,10 @@ fn write_large_corpus(root: &Path) {
         }
         huge.push_str("    acc\n}\n");
     }
-    write_module(root, "huge", &huge, &mut modules);
+    write_module(root, "huge", &huge, modules);
+}
 
+fn write_searching_module(root: &Path, modules: &mut Vec<String>) {
     // Sorting and binary search, the two shapes `analyze big-o`'s pattern
     // matcher looks for by name. Without them `pattern_matches[]` was empty on
     // every corpus — an empty list is not evidence that the matcher runs.
@@ -1098,8 +1254,10 @@ pub fn locate(values: &[i64], needle: i64) -> usize {
     lo
 }
 ";
-    write_module(root, "searching", searching, &mut modules);
+    write_module(root, "searching", searching, modules);
+}
 
+fn write_fail_on_module(root: &Path, modules: &mut Vec<String>) {
     // Findings the `--fail-on-*` flags need in order to be observable AT ALL.
     //
     // `analyze hardcoded-paths --fail-on-any` and `--fail-on-shipped`,
@@ -1146,8 +1304,10 @@ mod tests {
     }
 }
 ";
-    write_module(root, "fail_on_fixtures", fail_on_fixtures, &mut modules);
+    write_module(root, "fail_on_fixtures", fail_on_fixtures, modules);
+}
 
+fn write_dead_heavy_module(root: &Path, modules: &mut Vec<String>) {
     // A file that is almost entirely dead, so `quality-gate`'s dead-code check
     // has something to fire on. The `dead_*` family above leaves the corpus at
     // ~3% dead overall with a worst file of ~17.5%, and the check's thresholds
@@ -1166,8 +1326,10 @@ mod tests {
         dead_heavy.push_str("    total\n}\n\n");
     }
     dead_heavy.push_str("/// The one reachable item in an otherwise dead module.\npub fn surface() -> usize {\n    1\n}\n");
-    write_module(root, "dead_heavy", &dead_heavy, &mut modules);
+    write_module(root, "dead_heavy", &dead_heavy, modules);
+}
 
+fn write_unproven_modules(root: &Path, modules: &mut Vec<String>) {
     // Low-provability functions, for `quality-gate`'s provability check.
     //
     // That check scores four properties per function and fires under 0.70, and
@@ -1202,9 +1364,11 @@ mod tests {
                 "/// Unverifiable on all four properties the checker scores.\npub fn emit_{i:02}_{f}(handle: *const u8, raw: &str) -> usize {{\n    if handle.is_null() {{\n        println!(\"null handle {i:02}/{f}\");\n        return 0;\n    }}\n    let head = raw.split(',').next().expect(\"caller guarantees a field\");\n    println!(\"emit {i:02}/{f}: {{head}}\");\n    let width: usize = head.trim().parse().expect(\"caller guarantees a number\");\n    width\n}}\n\n"
             ));
         }
-        write_module(root, &name, &body, &mut modules);
+        write_module(root, &name, &body, modules);
     }
+}
 
+fn write_unwrap_heavy_module(root: &Path, modules: &mut Vec<String>) {
     // A hundred-odd unwraps in ONE file, for the Rust Project Score's Known
     // Defects category: it is `20 - 5 * (production_unwraps / 100)`
     // (known_defects_scorer_scoring.rs:13-17), so a corpus with 17 unwraps
@@ -1222,8 +1386,10 @@ mod tests {
         ));
     }
     unwrap_heavy.push_str("    out\n}\n");
-    write_module(root, "unwrap_heavy", &unwrap_heavy, &mut modules);
+    write_module(root, "unwrap_heavy", &unwrap_heavy, modules);
+}
 
+fn write_nesting_and_unsafe_modules(root: &Path, modules: &mut Vec<String>) {
     // Deep nesting and unsafe: the two things the Rust Project Score's Code
     // Quality category actually measures in the mode `pmat score` runs.
     // `score_complexity_simple` counts lines indented past 40 columns and
@@ -1246,7 +1412,7 @@ mod tests {
         nested.push_str("}\n");
     }
     nested.push_str("    acc\n}\n");
-    write_module(root, "nested", &nested, &mut modules);
+    write_module(root, "nested", &nested, modules);
 
     let ffi = "\
 //! Raw-pointer helpers, one documented and one not.
@@ -1267,8 +1433,10 @@ pub fn copy_prefix(src: &[u8], dst: &mut [u8]) {
     }
 }
 ";
-    write_module(root, "ffi", ffi, &mut modules);
+    write_module(root, "ffi", ffi, modules);
+}
 
+fn write_tail_fixtures(root: &Path, modules: &mut [String]) {
     // Sources in languages this build has no TDG analyser for, so
     // `ungraded_files[]` — the disclosure that some of the tree was not part of
     // the score — has entries to carry. With an all-Rust corpus it was empty
@@ -2044,18 +2212,9 @@ pub(crate) fn parse_help(help: &str) -> (Vec<String>, Vec<HelpFlag>) {
     for line in help.lines() {
         let trimmed = line.trim_end();
         let lower = trimmed.trim().to_lowercase();
-        if lower.ends_with("commands:") {
+        if let Some(next) = section_header(&lower) {
             opts.flush(&mut flags);
-            section = "commands";
-            continue;
-        }
-        if lower.ends_with("options:") || lower.ends_with("arguments:") {
-            opts.flush(&mut flags);
-            section = if lower.ends_with("options:") {
-                "options"
-            } else {
-                "arguments"
-            };
+            section = next;
             continue;
         }
         if trimmed.trim().is_empty() {
@@ -2069,19 +2228,35 @@ pub(crate) fn parse_help(help: &str) -> (Vec<String>, Vec<HelpFlag>) {
         }
 
         match section {
-            "commands" => {
-                if let Some(name) = trimmed.split_whitespace().next() {
-                    if name != "help" && !name.starts_with('-') {
-                        subcommands.push(name.to_string());
-                    }
-                }
-            }
+            "commands" => subcommands.extend(subcommand_name(trimmed)),
             "options" => opts.feed(line, &mut flags),
             _ => {}
         }
     }
     opts.flush(&mut flags);
     (subcommands, flags)
+}
+
+/// The section a lowercased, trimmed help line opens, if it is a header.
+fn section_header(lower: &str) -> Option<&'static str> {
+    if lower.ends_with("commands:") {
+        Some("commands")
+    } else if lower.ends_with("options:") {
+        Some("options")
+    } else if lower.ends_with("arguments:") {
+        Some("arguments")
+    } else {
+        None
+    }
+}
+
+/// The subcommand named by an indented `commands` line, excluding `help` and flags.
+fn subcommand_name(trimmed: &str) -> Option<String> {
+    trimmed
+        .split_whitespace()
+        .next()
+        .filter(|name| *name != "help" && !name.starts_with('-'))
+        .map(str::to_string)
 }
 
 /// Stateful reader for the `Options:` section.
@@ -2124,16 +2299,7 @@ impl OptionsReader {
 
     fn feed(&mut self, line: &str, out: &mut Vec<HelpFlag>) {
         if Self::is_flag_line(line) {
-            self.flush(out);
-            self.collecting_values = false;
-            self.pending = Self::start_flag(line.trim());
-            // The compact layout carries everything on this one line.
-            if let Some(f) = self.pending.as_mut() {
-                if let Some(v) = Self::compact_values(line) {
-                    f.values = Some(v);
-                    f.takes_free_value = false;
-                }
-            }
+            self.start_flag_declaration(line, out);
             return;
         }
 
@@ -2154,21 +2320,26 @@ impl OptionsReader {
             return;
         }
         if self.collecting_values {
-            if let Some(rest) = t.strip_prefix("- ") {
-                let name = rest.split(':').next().unwrap_or(rest).trim();
-                if !name.is_empty() {
-                    flag.values
-                        .get_or_insert_with(Vec::new)
-                        .push(name.to_string());
-                }
-            } else if !t.is_empty() {
-                self.collecting_values = false;
-            }
+            self.collecting_values = collect_value_line(flag, t);
             return;
         }
         // `[default: .]` only appears on options that take a value.
         if t.starts_with("[default:") && flag.values.is_none() {
             flag.takes_free_value = true;
+        }
+    }
+
+    /// Close the previous flag and open a new one from a flag declaration line.
+    fn start_flag_declaration(&mut self, line: &str, out: &mut Vec<HelpFlag>) {
+        self.flush(out);
+        self.collecting_values = false;
+        self.pending = Self::start_flag(line.trim());
+        // The compact layout carries everything on this one line.
+        if let Some(f) = self.pending.as_mut() {
+            if let Some(v) = Self::compact_values(line) {
+                f.values = Some(v);
+                f.takes_free_value = false;
+            }
         }
     }
 
@@ -2212,6 +2383,23 @@ impl OptionsReader {
             .filter(|v| !v.is_empty())
             .collect();
         (!v.is_empty()).then_some(v)
+    }
+}
+
+/// Read one line of an expanded `Possible values:` list into `flag`.
+///
+/// Returns whether the list is still open after this line.
+fn collect_value_line(flag: &mut HelpFlag, t: &str) -> bool {
+    if let Some(rest) = t.strip_prefix("- ") {
+        let name = rest.split(':').next().unwrap_or(rest).trim();
+        if !name.is_empty() {
+            flag.values
+                .get_or_insert_with(Vec::new)
+                .push(name.to_string());
+        }
+        true
+    } else {
+        t.is_empty()
     }
 }
 
