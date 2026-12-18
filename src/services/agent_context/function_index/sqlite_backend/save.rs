@@ -132,7 +132,7 @@ fn remove_sqlite_sidecars(db_path: &Path) {
 pub(crate) fn humanize_bytes(bytes: u64) -> String {
     if bytes < 1024 {
         format!("{bytes} B")
-    } else if bytes < 1024 * 1024 {
+    } else if (bytes as f64 / 1024.0) < 1023.95 {
         format!("{:.1} KB", bytes as f64 / 1024.0)
     } else {
         format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
@@ -156,8 +156,10 @@ mod humanize_bytes_tests {
     }
 
     #[test]
-    fn just_below_one_mib_stays_in_kb_and_rounds_up_to_1024_kb() {
-        assert_eq!(humanize_bytes(1024 * 1024 - 1), "1024.0 KB");
+    fn kb_figure_that_would_round_to_1024_moves_to_mb() {
+        assert_eq!(humanize_bytes(1048524), "1023.9 KB");
+        assert_eq!(humanize_bytes(1048525), "1.0 MB");
+        assert_eq!(humanize_bytes(1024 * 1024 - 1), "1.0 MB");
     }
 
     #[test]
