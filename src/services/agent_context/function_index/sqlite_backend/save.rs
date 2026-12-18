@@ -138,3 +138,31 @@ pub(crate) fn humanize_bytes(bytes: u64) -> String {
         format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
     }
 }
+
+#[cfg(test)]
+mod humanize_bytes_tests {
+    use super::humanize_bytes;
+
+    #[test]
+    fn zero_and_sub_kib_values_are_shown_in_bytes() {
+        assert_eq!(humanize_bytes(0), "0 B");
+        assert_eq!(humanize_bytes(1023), "1023 B");
+    }
+
+    #[test]
+    fn kib_range_starts_at_1024_with_one_decimal() {
+        assert_eq!(humanize_bytes(1024), "1.0 KB");
+        assert_eq!(humanize_bytes(1536), "1.5 KB");
+    }
+
+    #[test]
+    fn just_below_one_mib_stays_in_kb_and_rounds_up_to_1024_kb() {
+        assert_eq!(humanize_bytes(1024 * 1024 - 1), "1024.0 KB");
+    }
+
+    #[test]
+    fn mib_range_starts_at_one_mib_with_one_decimal() {
+        assert_eq!(humanize_bytes(1024 * 1024), "1.0 MB");
+        assert_eq!(humanize_bytes(3 * 1024 * 1024 + 512 * 1024), "3.5 MB");
+    }
+}
