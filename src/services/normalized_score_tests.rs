@@ -282,6 +282,30 @@ mod tests {
         assert_eq!(copied.normalized(), 70.0);
     }
 
+    #[test]
+    fn test_meets_threshold_clamps_threshold_above_100() {
+        // threshold 150.0 clamps to 100.0; a full score (100/100) still meets it
+        let full = SimpleScore::new(100.0, 100.0, "full");
+        assert!(full.meets_threshold(150.0));
+        // 99/100 does not meet the clamped threshold of 100.0
+        let near = SimpleScore::new(99.0, 100.0, "near");
+        assert!(!near.meets_threshold(150.0));
+    }
+
+    #[test]
+    #[should_panic(expected = "max must be positive")]
+    fn test_simple_score_new_panics_on_zero_max() {
+        // Documented under `# Panics`: max == 0 is rejected
+        let _ = SimpleScore::new(50.0, 0.0, "zero");
+    }
+
+    #[test]
+    #[should_panic(expected = "max must be positive")]
+    fn test_simple_score_new_panics_on_negative_max() {
+        // Documented under `# Panics`: max < 0 is rejected
+        let _ = SimpleScore::new(50.0, -1.0, "negative");
+    }
+
     // =============================================================================
     // Property-based tests for score normalization
     // =============================================================================
