@@ -2,11 +2,11 @@
   github_issue: 2428
   item_type: task
   title: 'bug(wasm): missing binary section/bloat budgets, SIMD/threads proposal checks, and panic/Zero-JS import analysis'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-17T15:10:20.108607896+00:00
-  updated: 2026-12-17T15:10:20.108607896+00:00
+  updated: 2026-12-18T14:33:43.989833724+00:00
   spec: null
   acceptance_criteria: []
   phases: []
