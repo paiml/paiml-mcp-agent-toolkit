@@ -1,0 +1,17 @@
+- id: GH-2511
+  github_issue: 2511
+  item_type: task
+  title: 'feat(comply): add CB-2157 (1:1 executed tempdir red/green + empty-input falsifier meta-check)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T17:52:45.269728240+00:00
+  updated: 2026-12-18T17:52:45.269728240+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.54.0 — Tarantula Faults
