@@ -139,8 +139,8 @@ impl LoopReport {
         self.render_text_with(crate::cli::colors::colors_enabled())
     }
 
-    /// Render with an explicit colour switch. With colour off the output is
-    /// byte-identical to the plain text layout (no glyphs).
+    /// Render with an explicit colour switch. With colour off no colour codes
+    /// are emitted and the output is byte-identical to the plain text layout.
     fn render_text_with(&self, colour: bool) -> String {
         use crate::cli::colors;
         let label = |styled: fn(&str) -> String, text: &str| {

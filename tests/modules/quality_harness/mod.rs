@@ -436,9 +436,12 @@ harness = false
 /// `LC01` / `HC01` "cannot read ... .toml" violation, identically for the
 /// empty corpus and this one, so neither command could tell the corpora
 /// apart. Each contract below parses and carries planted findings: a stale
-/// heartbeat and an unguarded `rm` for the loop, an over-budget instruction
-/// file for the harness, and absent ledger, changelog and settings files for
-/// their not-measured disclosures.
+/// heartbeat (LC02), an unguarded `rm` and a swallowed read failure (LC08) for
+/// the loop, and an over-budget instruction file (HC02) for the harness. This
+/// function writes no ledger or changelog, so the loop's ledger rules (LC03 to
+/// LC06, LC09) and LC10 report NOT_MEASURED. It writes no settings file either,
+/// and the missing `settings.json` is an HC05 violation, not a not-measured
+/// disclosure.
 fn write_contract_fixtures(root: &Path) {
     std::fs::write(
         root.join("loop.toml"),
