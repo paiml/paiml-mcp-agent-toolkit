@@ -337,12 +337,18 @@ impl DeterminismScanState {
         Ok(())
     }
 
+    fn scan_custom(&mut self, reader: wasmparser::CustomSectionReader<'_>) {
+        if reader.name() == "name" {
+            self.name_section_present = true;
+        }
+    }
+
     fn scan_payload(&mut self, payload: Payload<'_>) -> Result<()> {
         match payload {
             Payload::ImportSection(reader) => self.scan_imports(reader),
             Payload::MemorySection(reader) => self.scan_memories(reader),
-            Payload::CustomSection(reader) if reader.name() == "name" => {
-                self.name_section_present = true;
+            Payload::CustomSection(reader) => {
+                self.scan_custom(reader);
                 Ok(())
             }
             Payload::CodeSectionEntry(body) => self.scan_body(body),
