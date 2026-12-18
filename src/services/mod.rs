@@ -56,6 +56,7 @@ pub mod asset_validator; // R-10: Non-code asset layout validation service
 pub mod ast; // Toyota Way: Unified AST module (consolidates 25+ AST files)
 pub mod closing_keywords; // PMAT-900001: find and neutralise GitHub closing keywords (one predicate, Rust + shell)
 pub mod commit_classifier; // Sovereign Stack: ML-based commit classification
+pub mod comply_mine; // GH #2507: OIP + 8-Haiku historical fault mining (`pmat comply mine`)
 pub mod contract_index; // R-9: O(1) contract binding lookup from binding-index.json
 #[cfg(feature = "dap")]
 pub mod dap; // Sprint 71: Debug Adapter Protocol server (optional - 13 transitive deps)
