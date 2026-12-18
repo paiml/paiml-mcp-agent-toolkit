@@ -53,3 +53,36 @@ pub struct PatternSummary {
     pub variation_score: f64,
     pub example_code: String,
 }
+
+#[cfg(test)]
+mod loc_reduction_pins {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn violation(estimated_loc_reduction: Option<usize>) -> ActionableViolation {
+        ActionableViolation {
+            severity: Severity::Low,
+            pattern: None,
+            message: String::new(),
+            fix_suggestion: String::new(),
+            estimated_loc_reduction,
+            affected_files: Vec::<PathBuf>::new(),
+            priority_score: 0.0,
+        }
+    }
+
+    #[test]
+    fn render_loc_reduction_reports_a_measured_count_in_lines() {
+        assert_eq!(violation(Some(12)).render_loc_reduction(), "12 lines");
+    }
+
+    #[test]
+    fn render_loc_reduction_reports_a_measured_zero_as_zero_not_as_unestimated() {
+        assert_eq!(violation(Some(0)).render_loc_reduction(), "0 lines");
+    }
+
+    #[test]
+    fn render_loc_reduction_says_not_estimated_when_no_measure_exists() {
+        assert_eq!(violation(None).render_loc_reduction(), "not estimated");
+    }
+}
