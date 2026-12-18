@@ -310,3 +310,28 @@ mod unrecorded_memory_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod efficiency_rating_tests {
+    use super::calculate_pool_efficiency_rating;
+
+    #[test]
+    fn test_rating_boundary_values_fall_in_lower_band() {
+        assert_eq!(calculate_pool_efficiency_rating(0.8), "Good");
+        assert_eq!(calculate_pool_efficiency_rating(0.6), "Fair");
+        assert_eq!(calculate_pool_efficiency_rating(0.4), "Poor");
+    }
+
+    #[test]
+    fn test_rating_just_above_threshold_moves_up_one_band() {
+        assert_eq!(calculate_pool_efficiency_rating(0.81), "Excellent");
+        assert_eq!(calculate_pool_efficiency_rating(0.61), "Good");
+        assert_eq!(calculate_pool_efficiency_rating(0.41), "Fair");
+    }
+
+    #[test]
+    fn test_rating_extremes_zero_and_one() {
+        assert_eq!(calculate_pool_efficiency_rating(0.0), "Poor");
+        assert_eq!(calculate_pool_efficiency_rating(1.0), "Excellent");
+    }
+}
