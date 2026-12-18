@@ -1,0 +1,17 @@
+- id: GH-2515
+  github_issue: 2515
+  item_type: task
+  title: 'chore(deps): replace duplicate batuta-common 0.1 with aprender-common 0.80 (PR 2)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T17:58:25.936584738+00:00
+  updated: 2026-12-18T17:58:25.936584738+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.55.0 — Aprender Integration

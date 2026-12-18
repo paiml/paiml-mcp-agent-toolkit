@@ -1,0 +1,17 @@
+- id: GH-2509
+  github_issue: 2509
+  item_type: task
+  title: 'feat(comply): add CB-2152 (workspace lint floor) & CB-2153 (parser unchecked-arithmetic deny)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T17:52:45.269728240+00:00
+  updated: 2026-12-18T17:52:45.269728240+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.54.0 — Tarantula Faults

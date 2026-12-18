@@ -1,0 +1,17 @@
+- id: GH-2513
+  github_issue: 2513
+  item_type: task
+  title: 'EPIC: v3.55.0 — Aprender Integration (0.80.0 Lockstep, serde-saphyr 3.x, Fail-Closed Contracts & Louvain)'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T17:58:25.936584738+00:00
+  updated: 2026-12-18T17:58:25.936584738+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.55.0 — Aprender Integration
