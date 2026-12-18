@@ -987,4 +987,29 @@ mode = "strict"
             "harness comply: d\n  NOT_MEASURED HC07: m\n"
         );
     }
+
+    #[test]
+    fn frontmatter_field_returns_the_trimmed_value() {
+        let content = "---\nname:   s  \ndescription: ok\n---\nbody\n";
+        assert_eq!(extract_frontmatter_field(content, "name"), Some("s"));
+        assert_eq!(
+            extract_frontmatter_field(content, "description"),
+            Some("ok")
+        );
+    }
+
+    #[test]
+    fn frontmatter_field_empty_or_absent_is_none() {
+        let empty = "---\nname:\ndescription: ok\n---\n";
+        assert_eq!(extract_frontmatter_field(empty, "name"), None);
+        assert_eq!(extract_frontmatter_field(empty, "model"), None);
+        let longer_key = "---\nnames: x\n---\n";
+        assert_eq!(extract_frontmatter_field(longer_key, "name"), None);
+    }
+
+    #[test]
+    fn frontmatter_field_needs_both_fences() {
+        assert_eq!(extract_frontmatter_field("name: s\n---\n", "name"), None);
+        assert_eq!(extract_frontmatter_field("---\nname: s\n", "name"), None);
+    }
 }
