@@ -279,8 +279,10 @@ impl HardwareProfile {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn from_system() -> Self {
-        let logical_cores = num_cpus::get();
-        let physical_cores = num_cpus::get_physical();
+        let logical_cores = num_cpus::get().max(1);
+        // On cgroup/cpuset-capped containers, num_cpus::get() reflects the
+        // container quota while get_physical() reads host /proc/cpuinfo.
+        let physical_cores = num_cpus::get_physical().min(logical_cores).max(1);
 
         Self {
             class: HardwareClass::from_system(),
