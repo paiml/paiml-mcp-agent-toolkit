@@ -3227,7 +3227,7 @@ crate::viz::tests::stub_tests::test_terminal_theme_default
 
 ## `not(wasm-ast)` — 1 test(s)
 
-NO REASON RECORDED — this ledger is stale
+needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON. The bundle legs that build without it only `cargo check`. Recorded rather than deleted: a `--no-default-features` build that does not enable `wasm-ast` reaches the branch.
 
 crate::cli::commands::feature_gate_disclosure_tests::analyze_wasm_really_refuses_without_the_feature
 
