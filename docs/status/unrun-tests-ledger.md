@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-25170 of 28296 lib tests are executed; 3126 are compiled by no leg.
+25177 of 28303 lib tests are executed; 3126 are compiled by no leg.
 
 ## `<unsatisfiable>` — 2092 test(s)
 
@@ -3227,7 +3227,7 @@ crate::viz::tests::stub_tests::test_terminal_theme_default
 
 ## `not(wasm-ast)` — 1 test(s)
 
-the WASM-AST-ABSENT branch. `wasm-ast` entered `default` in 3.51.0 (#2426), so every CI leg now compiles it in and nothing exercises the `#[cfg(not(feature = "wasm-ast"))]` fallback branch. That path still ships for `--no-default-features` builds; recorded rather than deleted so the gap stays visible.
+needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON and the one test for that refusal runs in none of them. Recorded rather than deleted: the branch is still compiled when `wasm-ast` is off, as in a `--no-default-features` build that does not enable it.
 
 crate::cli::commands::feature_gate_disclosure_tests::analyze_wasm_really_refuses_without_the_feature
 

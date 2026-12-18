@@ -254,3 +254,38 @@ fn line_sets_lean_env(line: &str, key: &str) -> bool {
     line.match_indices(key)
         .any(|(idx, _)| is_lean_env_at(line, idx, key.len()))
 }
+
+#[cfg(test)]
+mod yaml_comment_tests {
+    use super::*;
+
+    #[test]
+    fn finds_hash_that_starts_the_line_or_follows_whitespace() {
+        assert_eq!(find_yaml_comment_start("# whole line"), Some(0));
+        let line = "run: cargo test # trailing";
+        assert_eq!(find_yaml_comment_start(line), line.find('#'));
+        assert_eq!(find_yaml_comment_start("run: cargo test"), None);
+    }
+
+    #[test]
+    fn ignores_hash_glued_to_a_preceding_word() {
+        assert_eq!(find_yaml_comment_start("url: http://host/a#frag"), None);
+    }
+
+    #[test]
+    fn ignores_hash_inside_single_or_double_quotes() {
+        let single = "k: 'a # b' # tail";
+        assert_eq!(find_yaml_comment_start(single), single.rfind('#'));
+        let double = r##"x: "a\"#b" # tail"##;
+        assert_eq!(find_yaml_comment_start(double), double.rfind('#'));
+        assert_eq!(find_yaml_comment_start(r#"k: "a # b""#), None);
+    }
+
+    #[test]
+    fn strip_removes_trailing_comment_and_trims() {
+        assert_eq!(strip_yaml_comment("  run: make  # build"), "run: make");
+        assert_eq!(strip_yaml_comment("   # only a comment"), "");
+        assert_eq!(strip_yaml_comment("  key: value  "), "key: value");
+        assert_eq!(strip_yaml_comment(r##"x: "a\"#b" # tail"##), r##"x: "a\"#b""##);
+    }
+}
