@@ -333,7 +333,7 @@ pub(super) async fn route_wasm_analysis(cmd: AnalyzeCommands) -> Result<()> {
 }
 
 /// Route Deep WASM analysis command
-#[cfg(feature = "deep-wasm")]
+#[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
 pub(super) async fn route_deep_wasm_analysis(cmd: AnalyzeCommands) -> Result<()> {
     if let AnalyzeCommands::DeepWasm {
         source_path,
@@ -345,6 +345,8 @@ pub(super) async fn route_deep_wasm_analysis(cmd: AnalyzeCommands) -> Result<()>
         format,
         output,
         strict,
+        profile,
+        baseline,
         include_mir,
         include_llvm_ir,
         track_memory,
@@ -362,6 +364,8 @@ pub(super) async fn route_deep_wasm_analysis(cmd: AnalyzeCommands) -> Result<()>
                 format,
                 output,
                 strict,
+                profile,
+                baseline,
                 _include_mir: include_mir,
                 _include_llvm_ir: include_llvm_ir,
                 _track_memory: track_memory,

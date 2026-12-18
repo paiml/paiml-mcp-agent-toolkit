@@ -526,8 +526,8 @@ async fn dispatch_analyze_command(cmd: AnalyzeCommands) -> Result<()> {
             )
         }
 
-        // Deep WASM analysis (feature-gated)
-        #[cfg(feature = "deep-wasm")]
+        // Deep WASM analysis (binary-only under default wasm-ast; full correlation under deep-wasm)
+        #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
         AnalyzeCommands::DeepWasm { .. } => platform_routes::route_deep_wasm_analysis(cmd).await,
 
         // Mutation testing (feature-gated)

@@ -181,7 +181,7 @@ analyze_mcp_registry! {
     // The next two rows are gated to exactly the builds in which the subcommand
     // exists. Ungating either one turns every default build red; deleting
     // either one turns `--features full` red.
-    #[cfg(feature = "deep-wasm")]
+    #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
     DeepWasm => "deep-wasm", McpExposure::CliOnly(
         "behind `--features deep-wasm`, so it is absent from the default build for \
          the same reason `wasm` is: advertising it over MCP would offer every \

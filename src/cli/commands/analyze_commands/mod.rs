@@ -18,7 +18,7 @@ use crate::cli::{
     ProvabilityOutputFormat, SatdOutputFormat, SatdSeverity, SearchScope, SymbolTableOutputFormat,
     SymbolTypeFilter, TdgOutputFormat, VerificationMethodFilter, WasmOutputFormat,
 };
-#[cfg(feature = "deep-wasm")]
+#[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
 use crate::cli::{DeepWasmFocus, DeepWasmLanguage, DeepWasmOutputFormat};
 use crate::models::churn::ChurnOutputFormat;
 use clap::Subcommand;
@@ -1806,12 +1806,12 @@ pub enum AnalyzeCommands {
         verbose: bool,
     },
 
-    /// Deep WASM pipeline inspection (Rust/Ruchy → WASM → JS)
-    #[cfg(feature = "deep-wasm")]
+    /// Deep WASM pipeline inspection (binary-only in default builds; full Rust/Ruchy → WASM → JS with --features deep-wasm)
+    #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
     DeepWasm {
-        /// Source code path to analyze
+        /// Source code path to analyze (optional; omit for binary-only --wasm-file inspection)
         #[arg(short = 'p', long)]
-        source_path: PathBuf,
+        source_path: Option<PathBuf>,
 
         /// WASM binary file path
         #[arg(long)]
@@ -1844,6 +1844,14 @@ pub enum AnalyzeCommands {
         /// Enable strict quality gates
         #[arg(long)]
         strict: bool,
+
+        /// Policy profile (generic, browser-bindgen, zero-js, wasi, baked-sim, debug)
+        #[arg(long, default_value = "generic")]
+        profile: String,
+
+        /// Prior JSON report to diff against for before/after size & trap receipts
+        #[arg(long)]
+        baseline: Option<PathBuf>,
 
         /// Include MIR analysis (Rust only)
         #[arg(long)]

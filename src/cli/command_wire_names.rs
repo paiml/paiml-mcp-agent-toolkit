@@ -130,7 +130,7 @@ pub fn classify_analyze_command(
         #[cfg(feature = "mutation-testing")]
         AnalyzeCommands::Mutate { .. } => (Specialized, "analyze-mutate"),
 
-        #[cfg(feature = "deep-wasm")]
+        #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
         AnalyzeCommands::DeepWasm { .. } => (Specialized, "analyze-deep-wasm"),
     }
 }
