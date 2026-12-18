@@ -537,6 +537,45 @@ pub enum ComplyCommands {
         #[arg(long)]
         list: bool,
     },
+
+    /// Mine historical fix commits into OIP-compatible YAML and Tarantula gap reports (GH #2507)
+    Mine {
+        /// Extract sharded JSONL corpus into this directory
+        #[arg(long, value_name = "DIR")]
+        extract: Option<PathBuf>,
+
+        /// Aggregate classified worker JSONL files from this directory
+        #[arg(long, value_name = "DIR")]
+        aggregate: Option<PathBuf>,
+
+        /// Repository paths to mine during --extract (repeatable)
+        #[arg(long = "repo", value_name = "PATH")]
+        repos: Vec<PathBuf>,
+
+        /// Number of balanced worker shards to emit
+        #[arg(long, default_value_t = 8)]
+        shards: usize,
+
+        /// Percentage of commits copied to overlap.jsonl for Cohen's kappa
+        #[arg(long, default_value_t = 10)]
+        overlap_pct: usize,
+
+        /// Maximum commits extracted per repository
+        #[arg(long, default_value_t = 400)]
+        max_commits: usize,
+
+        /// Output path for backward-compatible OipSummary YAML (--aggregate)
+        #[arg(long, default_value = "oip-summary.yaml")]
+        oip_out: PathBuf,
+
+        /// Output path for companion tarantula-gaps.json (--aggregate)
+        #[arg(long, default_value = "tarantula-gaps.json")]
+        gaps_out: PathBuf,
+
+        /// Minimum inter-rater Cohen's kappa required on overlap pairs
+        #[arg(long, default_value_t = 0.70)]
+        min_kappa: f64,
+    },
 }
 
 /// GHC-001 output formats: text and JSON only, so `--format markdown` is an
