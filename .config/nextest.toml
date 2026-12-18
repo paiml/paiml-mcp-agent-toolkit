@@ -4,6 +4,11 @@
 [store]
 dir = "target/nextest"
 
+[test-groups.heavy-comply]
+# Pillar B1 (#2431): bound concurrent subprocess/comply tests so high thread counts
+# do not thrash RAM or CPU when nextest runs at full core concurrency.
+max-threads = 2
+
 [profile.default]
 retries = 0
 slow-timeout = { period = "60s", terminate-after = 2 }
@@ -44,6 +49,11 @@ fail-fast = false
 # E2E and coverage-boost tests spawn cargo subprocesses — need more time in CI
 filter = 'test(/e2e/) | test(/coverage_boost/) | test(/calculator/)'
 slow-timeout = { period = "300s", terminate-after = 3 }
+test-group = "heavy-comply"
+
+[[profile.ci.overrides]]
+filter = 'test(/comply/) | test(/metrics_ratchet/)'
+test-group = "heavy-comply"
 
 [profile.gate]
 # PMAT-1365. `make gate` (scripts/gate.sh, leg lib-tests) runs the lib suite under

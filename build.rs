@@ -1687,7 +1687,18 @@ fn emit_build_provenance() {
     // `<main>/.git/worktrees/<name>/`, so the literal path does not exist, cargo
     // treats the watch as permanently stale, and every worktree build recompiles
     // the whole crate (CRUX-06 — found by the gate in build_support.rs).
-    for name in ["HEAD", "index"] {
+    // Local dev builds watch only HEAD so `git add` does not force a full-crate
+    // recompile (#2430, Pillar A2). CI and release builds watch both HEAD and
+    // index so PMAT_GIT_DIRTY is exact on every shipped artifact.
+    let watch_index =
+        std::env::var("CI").is_ok() || std::env::var("PROFILE").as_deref() == Ok("release");
+    let git_watches: &[&str] = if watch_index {
+        &["HEAD", "index"]
+    } else {
+        &["HEAD"]
+    };
+    println!("cargo:rerun-if-env-changed=CI");
+    for name in git_watches {
         if let Some(path) = git_path(name) {
             println!("cargo:rerun-if-changed={}", path.display());
         }
