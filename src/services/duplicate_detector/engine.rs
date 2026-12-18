@@ -500,11 +500,15 @@ impl DuplicateDetectionEngine {
             for (band, bucket) in lsh_buckets.iter_mut().enumerate().take(bands) {
                 let start = band * rows_per_band;
                 let end = start + rows_per_band;
-                let mut hasher = xxhash_rust::xxh64::Xxh64::new(band as u64);
+                let mut hasher = blake3::Hasher::new();
+                hasher.update(&(band as u64).to_le_bytes());
                 for i in start..end.min(fragment.signature.values.len()) {
                     hasher.update(&fragment.signature.values[i].to_le_bytes());
                 }
-                bucket.entry(hasher.digest()).or_default().push(idx);
+                let out = hasher.finalize();
+                let b = out.as_bytes();
+                let digest = u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
+                bucket.entry(digest).or_default().push(idx);
             }
         }
         lsh_buckets

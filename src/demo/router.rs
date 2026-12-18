@@ -2,9 +2,9 @@
 mod implementation {
     use bytes::Bytes;
     use http::{Response, StatusCode};
-    use lazy_static::lazy_static;
     use parking_lot::RwLock;
     use std::sync::Arc;
+    use std::sync::LazyLock;
 
     use crate::demo::server::{
         serve_analysis_data, serve_analysis_stream, serve_architecture_analysis, serve_dag_mermaid,
@@ -138,9 +138,7 @@ mod implementation {
         }
     }
 
-    lazy_static! {
-        pub(crate) static ref DEMO_ROUTES: Router = build_router();
-    }
+    pub(crate) static DEMO_ROUTES: LazyLock<Router> = LazyLock::new(build_router);
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     fn build_router() -> Router {

@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-407 orphaned (126966 lines, 6294 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
+407 orphaned (126985 lines, 6294 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
@@ -108,7 +108,7 @@ same change; do not edit counts by hand.
 | `src/cli/proof_annotation_formatter/coverage_tests_part3.rs` | quarantined-#1023 | 19 | 400 |
 | `src/cli/proof_annotation_formatter/coverage_tests_part4.rs` | quarantined-#1023 | 13 | 310 |
 | `src/cli/proof_annotation_formatter_tests.rs` | pending-#1017 | 47 | 1174 |
-| `src/cli/regex_patterns.rs` | pending-#1017 | 0 | 58 |
+| `src/cli/regex_patterns.rs` | pending-#1017 | 0 | 77 |
 | `src/cli/stubs_refactor_patch.rs` | pending-#1017 | 0 | 65 |
 | `src/cli/symbol_table_helpers/tests_boundary.rs` | pending-#1017 | 5 | 96 |
 | `src/cli/symbol_table_helpers/tests_context.rs` | pending-#1017 | 13 | 454 |

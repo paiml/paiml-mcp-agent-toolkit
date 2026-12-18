@@ -42,9 +42,8 @@ impl Service for TelemetryService {
 }
 
 // Global telemetry service instance (singleton pattern)
-lazy_static::lazy_static! {
-    static ref TELEMETRY: Arc<TelemetryService> = Arc::new(TelemetryService::new());
-}
+static TELEMETRY: std::sync::LazyLock<Arc<TelemetryService>> =
+    std::sync::LazyLock::new(|| Arc::new(TelemetryService::new()));
 
 /// Get the global telemetry service instance - THE ONE way to access telemetry
 #[must_use]

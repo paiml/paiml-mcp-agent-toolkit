@@ -41,10 +41,10 @@
 //! ```ignore
 
 use anyhow::Result;
-use lazy_static::lazy_static;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Instant;
 
 // ---------------------------------------------------------------------------
@@ -76,62 +76,60 @@ const MINIFIED_ENTROPY_THRESHOLD: f64 = 6.0;
 // Static patterns (deterministic ordering)
 // ---------------------------------------------------------------------------
 
-lazy_static! {
-    /// Deterministic vendor detection rules
-    static ref VENDOR_RULES: VendorRules = VendorRules {
-        // Deterministic ordering for consistent results
-        path_patterns: vec![
-            "vendor/",
-            "node_modules/",
-            "third_party/",
-            "external/",
-            ".yarn/",
-            "bower_components/",
-            ".min.",
-            ".bundle.",
-        ],
-        file_patterns: vec![
-            r"\.min\.(js|css)$",
-            r"\.bundle\.js$",
-            r"-min\.js$",
-            r"\.packed\.js$",
-            r"\.dist\.js$",
-            r"\.production\.js$",
-        ],
-        // Content signatures (first 256 bytes)
-        content_signatures: vec![
-            b"/*! jQuery" as &[u8],
-            b"/*! * Bootstrap" as &[u8],
-            b"!function(e,t){" as &[u8],  // Common minification pattern
-            b"/*! For license information" as &[u8],
-            b"/** @license React" as &[u8],
-        ],
-    };
+/// Deterministic vendor detection rules
+static VENDOR_RULES: LazyLock<VendorRules> = LazyLock::new(|| VendorRules {
+    // Deterministic ordering for consistent results
+    path_patterns: vec![
+        "vendor/",
+        "node_modules/",
+        "third_party/",
+        "external/",
+        ".yarn/",
+        "bower_components/",
+        ".min.",
+        ".bundle.",
+    ],
+    file_patterns: vec![
+        r"\.min\.(js|css)$",
+        r"\.bundle\.js$",
+        r"-min\.js$",
+        r"\.packed\.js$",
+        r"\.dist\.js$",
+        r"\.production\.js$",
+    ],
+    // Content signatures (first 256 bytes)
+    content_signatures: vec![
+        b"/*! jQuery" as &[u8],
+        b"/*! * Bootstrap" as &[u8],
+        b"!function(e,t){" as &[u8], // Common minification pattern
+        b"/*! For license information" as &[u8],
+        b"/** @license React" as &[u8],
+    ],
+});
 
-    /// Build artifact patterns - separate from vendor patterns for clarity
-    static ref BUILD_PATTERNS: Vec<&'static str> = vec![
-        "target/debug/",
-        "target/release/",
-        "target/thumbv",
-        "/target/debug/",
-        "/target/release/",
-        "build/",
-        "/build/",
-        "dist/",
-        "/dist/",
-        "/.next/",
-        "__pycache__/",
-        "/__pycache__/",
-        "venv/",
-        "/venv/",
-        ".tox/",
-        "/.tox/",
-        "cmake-build-",
-        "/cmake-build-",
-        "/.gradle/",
-        ".gradle/",
-    ];
-}
+/// Build artifact patterns - separate from vendor patterns for clarity
+static BUILD_PATTERNS: &[&str] = &[
+    "target/debug/",
+    "target/release/",
+    "target/thumbv",
+    "/target/debug/",
+    "/target/release/",
+    "build/",
+    "/build/",
+    "dist/",
+    "/dist/",
+    "/.next/",
+    "__pycache__/",
+    "/__pycache__/",
+    "venv/",
+    "/venv/",
+    ".tox/",
+    "/.tox/",
+    "cmake-build-",
+    "/cmake-build-",
+    "/.gradle/",
+    ".gradle/",
+];
 
 // ---------------------------------------------------------------------------
 // Core types
