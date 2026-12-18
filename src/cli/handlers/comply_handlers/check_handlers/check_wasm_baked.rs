@@ -156,25 +156,30 @@ fn check_cb2147_determinism(wasm_files: &[PathBuf]) -> ComplianceCheck {
 }
 
 #[cfg(feature = "wasm-ast")]
-fn check_cb2148_manifests(wasm_files: &[PathBuf]) -> ComplianceCheck {
+fn verify_single_manifest(wasm_path: &Path, manifest: &Path) -> Option<String> {
     use crate::services::wasm::determinism::verify_baked_sim_manifest;
 
+    let Ok(bytes) = std::fs::read(wasm_path) else {
+        return Some(format!("{}: unreadable", wasm_path.display()));
+    };
+    match verify_baked_sim_manifest(manifest, &bytes) {
+        Ok(v) if v.passed => None,
+        Ok(v) => Some(format!("{}: {}", wasm_path.display(), v.issues.join("; "))),
+        Err(e) => Some(format!("{}: {e}", manifest.display())),
+    }
+}
+
+#[cfg(feature = "wasm-ast")]
+fn check_cb2148_manifests(wasm_files: &[PathBuf]) -> ComplianceCheck {
     let mut checked = 0usize;
     let mut failures = Vec::new();
 
     for path in wasm_files {
-        let Some(manifest) = find_manifest_for_wasm(path) else {
-            continue;
-        };
-        checked += 1;
-        let Ok(bytes) = std::fs::read(path) else {
-            failures.push(format!("{}: unreadable", path.display()));
-            continue;
-        };
-        match verify_baked_sim_manifest(&manifest, &bytes) {
-            Ok(v) if v.passed => {}
-            Ok(v) => failures.push(format!("{}: {}", path.display(), v.issues.join("; "))),
-            Err(e) => failures.push(format!("{}: {e}", manifest.display())),
+        if let Some(manifest) = find_manifest_for_wasm(path) {
+            checked += 1;
+            if let Some(err) = verify_single_manifest(path, &manifest) {
+                failures.push(err);
+            }
         }
     }
 

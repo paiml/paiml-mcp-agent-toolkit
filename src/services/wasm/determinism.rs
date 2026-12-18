@@ -316,6 +316,39 @@ impl DeterminismScanState {
             });
         }
     }
+    fn scan_imports(&mut self, reader: wasmparser::ImportSectionReader<'_>) -> Result<()> {
+        for imp in reader.into_imports() {
+            let imp = imp.map_err(|e| anyhow!("wasm import error: {e}"))?;
+            self.import_count += 1;
+            if let Some(finding) = classify_import(imp.module, imp.name) {
+                self.findings.push(finding);
+            }
+        }
+        Ok(())
+    }
+
+    fn scan_memories(&mut self, reader: wasmparser::MemorySectionReader<'_>) -> Result<()> {
+        for mem in reader {
+            let mem = mem.map_err(|e| anyhow!("wasm memory error: {e}"))?;
+            if mem.shared {
+                self.shared_memory_detected = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn scan_payload(&mut self, payload: Payload<'_>) -> Result<()> {
+        match payload {
+            Payload::ImportSection(reader) => self.scan_imports(reader),
+            Payload::MemorySection(reader) => self.scan_memories(reader),
+            Payload::CustomSection(reader) if reader.name() == "name" => {
+                self.name_section_present = true;
+                Ok(())
+            }
+            Payload::CodeSectionEntry(body) => self.scan_body(body),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Analyze a raw `.wasm` binary for static determinism.
@@ -328,30 +361,7 @@ pub fn analyze_determinism(bytes: &[u8]) -> Result<WasmDeterminismReport> {
     let mut state = DeterminismScanState::new();
     for payload in Parser::new(0).parse_all(bytes) {
         let payload = payload.map_err(|e| anyhow!("wasm parse error: {e}"))?;
-        match payload {
-            Payload::ImportSection(reader) => {
-                for imp in reader.into_imports() {
-                    let imp = imp.map_err(|e| anyhow!("wasm import error: {e}"))?;
-                    state.import_count += 1;
-                    if let Some(finding) = classify_import(imp.module, imp.name) {
-                        state.findings.push(finding);
-                    }
-                }
-            }
-            Payload::MemorySection(reader) => {
-                for mem in reader {
-                    let mem = mem.map_err(|e| anyhow!("wasm memory error: {e}"))?;
-                    if mem.shared {
-                        state.shared_memory_detected = true;
-                    }
-                }
-            }
-            Payload::CustomSection(reader) if reader.name() == "name" => {
-                state.name_section_present = true;
-            }
-            Payload::CodeSectionEntry(body) => state.scan_body(body)?,
-            _ => {}
-        }
+        state.scan_payload(payload)?;
     }
 
     state.push_opcode_findings();
