@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.52.0] - 2026-12-18
+
+### Added
+
+- **wasm**: add `src/services/wasm/budgets.rs` with exact byte accounting (`preamble_bytes + sum(sections) == total_bytes`), SHA-256 fingerprint, raw + gzip transfer sizes, top-N shallow function sizes, exhaustive SIMD/relaxed-SIMD/bulk-memory/atomics/shared-memory/`target_features` detection, explicit `--profile` policies (`generic`, `browser-bindgen`, `zero-js`, `wasi`, `baked-sim`, `debug`), `--baseline` delta comparison, and default-build binary-only `pmat analyze deep-wasm --wasm-file <path>` (#2428, #2495).
+- **playbooks**: add 5 SCXML state-machine playbooks under `playbooks/` validated with `probador 1.0.3` (`mcp-transport-parity`, `cli-work-comply-lifecycle`, `timeline-tui-dap`, `demo-web-dashboard`, `wasm-deep-analysis`) (#2432, #2496).
+
 ## [3.51.0] - 2026-12-18
 
 ### Added
