@@ -408,4 +408,19 @@ mod boundary_pins {
         let items: Vec<i32> = vec![];
         assert!(get_top_n(&items, 0).is_empty());
     }
+
+    #[test]
+    fn get_top_n_with_zero_limit_returns_every_item() {
+        assert_eq!(get_top_n(&[1, 2, 3], 0), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn get_top_n_with_limit_above_length_returns_every_item() {
+        assert_eq!(get_top_n(&[1, 2, 3], 10), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn get_top_n_with_limit_equal_to_length_returns_every_item() {
+        assert_eq!(get_top_n(&[1, 2, 3], 3), vec![1, 2, 3]);
+    }
 }
