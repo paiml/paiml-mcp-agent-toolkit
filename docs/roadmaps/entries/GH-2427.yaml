@@ -2,11 +2,11 @@
   github_issue: 2427
   item_type: task
   title: 'bug(deep-wasm): WasmQualityGates zero_tolerance & max_stack_depth are dead config; 4 CLI flags silently ignored'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-17T15:10:20.108607896+00:00
-  updated: 2026-12-17T15:10:20.108607896+00:00
+  updated: 2026-12-18T11:57:11.439858370+00:00
   spec: null
   acceptance_criteria: []
   phases: []
