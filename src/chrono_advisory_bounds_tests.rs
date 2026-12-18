@@ -217,7 +217,15 @@ fn the_check_is_red_when_the_row_is_missing_or_the_files_drift() {
 #[test]
 fn a_far_future_review_by_date_is_red() {
     let (lock, deny, audit) = files();
-    let far = |s: &str| s.replace("review by 2026-12-17", "review by 2099-12-17");
+    let reason = deny_reason(&deny).expect("row present");
+    let due = reason
+        .split(REVIEW_MARK)
+        .nth(1)
+        .and_then(|r| r.get(..10))
+        .expect("row carries a review-by date");
+    let from = format!("{REVIEW_MARK}{due}");
+    let to = format!("{REVIEW_MARK}2099-12-17");
+    let far = |s: &str| s.replace(&from, &to);
     assert!(
         bounded(&lock, &far(&deny), &far(&audit), today_days()).is_err(),
         "a 2099 review-by date must not pass"

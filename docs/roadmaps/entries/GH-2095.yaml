@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: 2026-12-04T09:04:39.904111244+00:00
-  updated: 2026-12-16T20:26:34.685766659+00:00
+  updated: 2026-12-18T04:05:53.239134177+00:00
   spec: null
   acceptance_criteria: []
   phases: []
@@ -14,4 +14,4 @@
   estimated_effort: null
   labels: []
   notes: null
-  release: v3.50.0 — Deferred Work
+  release: v3.51.0 — Platform Velocity
