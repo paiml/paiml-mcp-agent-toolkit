@@ -3227,7 +3227,7 @@ crate::viz::tests::stub_tests::test_terminal_theme_default
 
 ## `not(wasm-ast)` — 1 test(s)
 
-NO REASON RECORDED — this ledger is stale
+the WASM-AST-ABSENT branch. `wasm-ast` entered `default` in 3.51.0 (#2426), so every CI leg now compiles it in and nothing exercises the `#[cfg(not(feature = "wasm-ast"))]` fallback branch. That path still ships for `--no-default-features` builds; recorded rather than deleted so the gap stays visible.
 
 crate::cli::commands::feature_gate_disclosure_tests::analyze_wasm_really_refuses_without_the_feature
 

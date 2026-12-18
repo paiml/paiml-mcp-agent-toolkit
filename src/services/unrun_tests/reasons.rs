@@ -115,6 +115,14 @@ pub const REASONS: &[(&str, &str)] = &[
          covering it.",
     ),
     (
+        "not(wasm-ast)",
+        "the WASM-AST-ABSENT branch. `wasm-ast` entered `default` in 3.51.0 \
+         (#2426), so every CI leg now compiles it in and nothing exercises the \
+         `#[cfg(not(feature = \"wasm-ast\"))]` fallback branch. That path still \
+         ships for `--no-default-features` builds; recorded rather than deleted \
+         so the gap stays visible.",
+    ),
+    (
         "mcp-integration,mutation-testing",
         "a COMBINATION no leg supplies, and the reason a per-feature ledger \
          would have missed these: `full` enables `mutation-testing`, the \
