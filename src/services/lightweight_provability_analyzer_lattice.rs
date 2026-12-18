@@ -138,3 +138,33 @@ impl PurityLattice {
         }
     }
 }
+
+#[cfg(test)]
+mod purity_lattice_meet_tests {
+    use super::PurityLattice::{Bottom, Pure, ReadOnly, Top, WriteGlobal, WriteLocal};
+    use super::*;
+
+    #[test]
+    fn meet_with_bottom_is_bottom_even_against_write_global() {
+        // Bottom is checked first, so it absorbs every other element.
+        assert_eq!(Bottom.meet(&Top), Bottom);
+        assert_eq!(Pure.meet(&Bottom), Bottom);
+        assert_eq!(WriteGlobal.meet(&Bottom), Bottom);
+    }
+
+    #[test]
+    fn write_global_then_write_local_dominate_the_weaker_purities() {
+        assert_eq!(WriteGlobal.meet(&Pure), WriteGlobal);
+        assert_eq!(ReadOnly.meet(&WriteGlobal), WriteGlobal);
+        assert_eq!(WriteLocal.meet(&ReadOnly), WriteLocal);
+        assert_eq!(Pure.meet(&WriteLocal), WriteLocal);
+    }
+
+    #[test]
+    fn equal_pure_or_read_only_pairs_keep_their_label_and_mixed_pairs_fall_to_top() {
+        assert_eq!(Pure.meet(&Pure), Pure);
+        assert_eq!(ReadOnly.meet(&ReadOnly), ReadOnly);
+        assert_eq!(Pure.meet(&ReadOnly), Top);
+        assert_eq!(Top.meet(&Pure), Top);
+    }
+}
