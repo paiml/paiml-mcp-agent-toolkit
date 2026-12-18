@@ -18,7 +18,7 @@ use tempfile::tempdir;
 fn test_deep_wasm_command_structure() {
     // RED Phase: Test that DeepWasm command exists in AnalyzeCommands
     let deep_wasm_cmd = AnalyzeCommands::DeepWasm {
-        source_path: PathBuf::from("src/lib.rs"),
+        source_path: Some(PathBuf::from("src/lib.rs")),
         wasm_file: Some(PathBuf::from("app.wasm")),
         dwarf_file: None,
         source_map: None,
@@ -31,6 +31,8 @@ fn test_deep_wasm_command_structure() {
         include_llvm_ir: false,
         track_memory: false,
         detect_deadlocks: false,
+        profile: "generic".to_string(),
+        baseline: None,
     };
 
     // Should be able to create the command
@@ -113,7 +115,7 @@ fn test_deep_wasm_handler_basic_analysis() {
     // Run analysis without WASM file (should still work)
     let result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path,
+            source_path: Some(source_path),
             wasm_file: None,
             dwarf_file: None,
             source_map: None,
@@ -122,6 +124,8 @@ fn test_deep_wasm_handler_basic_analysis() {
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
@@ -158,7 +162,7 @@ fn test_deep_wasm_with_wasm_binary() {
 
     let result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path,
+            source_path: Some(source_path),
             wasm_file: Some(wasm_path),
             dwarf_file: None,
             source_map: None,
@@ -167,6 +171,8 @@ fn test_deep_wasm_with_wasm_binary() {
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
@@ -191,7 +197,7 @@ fn test_deep_wasm_strict_mode() {
 
     let result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path,
+            source_path: Some(source_path),
             wasm_file: None,
             dwarf_file: None,
             source_map: None,
@@ -200,6 +206,8 @@ fn test_deep_wasm_strict_mode() {
             format: DeepWasmOutputFormat::Json,
             output: None,
             strict: true, // STRICT MODE ENABLED
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
@@ -237,7 +245,7 @@ fn test_deep_wasm_json_output() {
 
     let result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path,
+            source_path: Some(source_path),
             wasm_file: None,
             dwarf_file: None,
             source_map: None,
@@ -246,6 +254,8 @@ fn test_deep_wasm_json_output() {
             format: DeepWasmOutputFormat::Json,
             output: Some(output_path.clone()),
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
@@ -270,15 +280,17 @@ fn test_deep_wasm_json_output() {
 fn test_deep_wasm_ruchy_language() {
     use pmat::cli::handlers::deep_wasm_handlers;
 
-    // RED Phase: Test Ruchy language support
+    // Test Ruchy language support
     let temp_dir = tempdir().unwrap();
     let source_path = temp_dir.path().join("actor.rch");
 
     std::fs::write(&source_path, "actor TestActor {}").unwrap();
 
-    let result = tokio_test::block_on(async {
+    // --detect-deadlocks is not implemented, so the handler refuses it
+    // before it looks at the source.
+    let rejected = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path,
+            source_path: Some(source_path.clone()),
             wasm_file: None,
             dwarf_file: None,
             source_map: None,
@@ -287,10 +299,39 @@ fn test_deep_wasm_ruchy_language() {
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
-            _detect_deadlocks: true, // detect_deadlocks for Ruchy
+            _detect_deadlocks: true,
+        })
+        .await
+    });
+
+    let err = rejected.expect_err("--detect-deadlocks must be refused");
+    assert!(
+        err.to_string().contains("refusing silent no-op"),
+        "unexpected error for --detect-deadlocks: {err}"
+    );
+
+    let result = tokio_test::block_on(async {
+        deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
+            source_path: Some(source_path),
+            wasm_file: None,
+            dwarf_file: None,
+            source_map: None,
+            language: Some(DeepWasmLanguage::Ruchy),
+            focus: DeepWasmFocus::Full,
+            format: DeepWasmOutputFormat::Markdown,
+            output: None,
+            strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
+            _include_mir: false,
+            _include_llvm_ir: false,
+            _track_memory: false,
+            _detect_deadlocks: false,
         })
         .await
     });
@@ -314,7 +355,7 @@ fn test_deep_wasm_auto_language_detection() {
     // Test Rust auto-detection
     let rust_result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path: rust_path,
+            source_path: Some(rust_path),
             wasm_file: None,
             dwarf_file: None,
             source_map: None,
@@ -323,6 +364,8 @@ fn test_deep_wasm_auto_language_detection() {
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
@@ -336,7 +379,7 @@ fn test_deep_wasm_auto_language_detection() {
     // Test Ruchy auto-detection
     let ruchy_result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path: ruchy_path,
+            source_path: Some(ruchy_path),
             wasm_file: None,
             dwarf_file: None,
             source_map: None,
@@ -345,6 +388,8 @@ fn test_deep_wasm_auto_language_detection() {
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
@@ -412,7 +457,7 @@ fn test_deep_wasm_with_all_debug_info() {
 
     let result = tokio_test::block_on(async {
         deep_wasm_handlers::handle_deep_wasm(deep_wasm_handlers::DeepWasmOptions {
-            source_path,
+            source_path: Some(source_path),
             wasm_file: Some(wasm_path),
             dwarf_file: Some(dwarf_path),
             source_map: Some(source_map_path),
@@ -421,6 +466,8 @@ fn test_deep_wasm_with_all_debug_info() {
             format: DeepWasmOutputFormat::Markdown,
             output: None,
             strict: false,
+            profile: "generic".to_string(),
+            baseline: None,
             _include_mir: false,
             _include_llvm_ir: false,
             _track_memory: false,
