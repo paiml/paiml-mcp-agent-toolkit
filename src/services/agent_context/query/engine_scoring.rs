@@ -291,3 +291,44 @@ impl AgentContextIndex {
         true
     }
 }
+
+#[cfg(test)]
+mod passes_filters_stale_index_tests {
+    use super::*;
+    use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn passes_filters_stale_index_does_not_panic() {
+        // An index past `functions.len()` (stale after a rebuild) is filtered
+        // out, not indexed.
+        let index = AgentContextIndex {
+            functions: vec![],
+            name_index: HashMap::new(),
+            file_index: HashMap::new(),
+            corpus: vec![],
+            corpus_lower: vec![],
+            name_frequency: HashMap::new(),
+            calls: HashMap::new(),
+            called_by: HashMap::new(),
+            graph_metrics: vec![],
+            project_root: std::path::PathBuf::from("/test"),
+            manifest: crate::services::agent_context::IndexManifest {
+                version: "1.4.0".to_string(),
+                built_at: "2025-01-01T00:00:00Z".to_string(),
+                project_root: "/test".to_string(),
+                function_count: 0,
+                file_count: 0,
+                languages: vec![],
+                avg_tdg_score: 0.0,
+                tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
+                file_checksums: HashMap::new(),
+                last_incremental_changes: 0,
+                run_counter: 0,
+                built_at_commit: None,
+            },
+            db_path: None,
+            coverage_off_files: HashSet::new(),
+        };
+        assert!(!index.passes_filters(3, &QueryOptions::default()));
+    }
+}
