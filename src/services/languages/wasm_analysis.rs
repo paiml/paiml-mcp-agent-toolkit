@@ -1,6 +1,40 @@
 // WASM analysis implementations - included from wasm.rs
 // NO use imports or #! inner attributes allowed (shares parent module scope)
 
+fn wasm_op_stack_delta(op: &wasmparser::Operator<'_>) -> i32 {
+    match op {
+        wasmparser::Operator::LocalGet { .. }
+        | wasmparser::Operator::GlobalGet { .. }
+        | wasmparser::Operator::I32Const { .. }
+        | wasmparser::Operator::I64Const { .. }
+        | wasmparser::Operator::F32Const { .. }
+        | wasmparser::Operator::F64Const { .. } => 1,
+        wasmparser::Operator::Drop
+        | wasmparser::Operator::LocalSet { .. }
+        | wasmparser::Operator::GlobalSet { .. }
+        | wasmparser::Operator::I32Add
+        | wasmparser::Operator::I32Sub
+        | wasmparser::Operator::I32Mul
+        | wasmparser::Operator::I64Add
+        | wasmparser::Operator::I64Sub
+        | wasmparser::Operator::I64Mul => -1,
+        _ => 0,
+    }
+}
+
+fn wasm_op_is_branch(op: &wasmparser::Operator<'_>) -> bool {
+    matches!(
+        op,
+        wasmparser::Operator::If { .. }
+            | wasmparser::Operator::Loop { .. }
+            | wasmparser::Operator::Br { .. }
+            | wasmparser::Operator::BrIf { .. }
+            | wasmparser::Operator::BrTable { .. }
+            | wasmparser::Operator::Select
+            | wasmparser::Operator::TypedSelect { .. }
+    )
+}
+
 impl WasmModuleAnalyzer {
     /// Creates a new WASM module analyzer
     #[must_use]
@@ -20,34 +54,99 @@ impl WasmModuleAnalyzer {
         }
     }
 
-    /// Analyzes WASM binary and extracts AST items (complexity ≤10)
+    /// Analyzes WASM binary and extracts real AST items per function via `wasmparser` (#2426).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze_wasm_binary(mut self, wasm_bytes: &[u8]) -> Result<Vec<AstItem>, String> {
         if wasm_bytes.len() < 8 {
             return Err("Invalid WASM binary: too short".to_string());
         }
-
         if &wasm_bytes[0..4] != b"\0asm" {
             return Err("Invalid WASM magic number".to_string());
         }
 
-        let parser = Parser::new(0);
-        for (i, payload) in parser.parse_all(wasm_bytes).enumerate() {
-            match payload {
-                Ok(Payload::FunctionSection(_)) => {
-                    self.function_count = i + 1;
-                    self.items.push(AstItem::Function {
-                        name: self.get_qualified_name(&format!("function_{i}")),
-                        visibility: "export".to_string(),
-                        is_async: false,
-                        line: 1,
-                    });
-                }
-                _ => continue,
-            }
+        let mut imported_funcs: u32 = 0;
+        let mut defined_funcs: u32 = 0;
+        let mut export_names: std::collections::HashMap<u32, String> =
+            std::collections::HashMap::new();
+
+        for payload in Parser::new(0).parse_all(wasm_bytes) {
+            let payload = payload.map_err(|e| format!("Invalid WASM binary: {e}"))?;
+            self.collect_wasm_section(
+                payload,
+                &mut imported_funcs,
+                &mut defined_funcs,
+                &mut export_names,
+            )?;
         }
 
+        let default_vis = if export_names.is_empty() {
+            "export"
+        } else {
+            "private"
+        };
+        for local_idx in 0..defined_funcs {
+            let func_idx = imported_funcs + local_idx;
+            let (raw_name, visibility) = match export_names.get(&func_idx) {
+                Some(name) => (name.clone(), "export".to_string()),
+                None => (format!("function_{local_idx}"), default_vis.to_string()),
+            };
+            self.items.push(AstItem::Function {
+                name: self.get_qualified_name(&raw_name),
+                visibility,
+                is_async: false,
+                line: (local_idx as usize) + 1,
+            });
+        }
+        self.function_count = defined_funcs as usize;
         Ok(self.items)
+    }
+
+    fn collect_imports(
+        &mut self,
+        reader: wasmparser::ImportSectionReader<'_>,
+        imported_funcs: &mut u32,
+    ) -> Result<(), String> {
+        for import in reader.into_imports() {
+            let import = import.map_err(|e| format!("Invalid WASM import: {e}"))?;
+            self._import_count += 1;
+            if matches!(import.ty, wasmparser::TypeRef::Func(_)) {
+                *imported_funcs += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn collect_exports(
+        &mut self,
+        reader: wasmparser::ExportSectionReader<'_>,
+        export_names: &mut std::collections::HashMap<u32, String>,
+    ) -> Result<(), String> {
+        for export in reader {
+            let export = export.map_err(|e| format!("Invalid WASM export: {e}"))?;
+            self._export_count += 1;
+            if matches!(export.kind, wasmparser::ExternalKind::Func) {
+                export_names.insert(export.index, export.name.to_string());
+            }
+        }
+        Ok(())
+    }
+
+    fn collect_wasm_section(
+        &mut self,
+        payload: Payload<'_>,
+        imported_funcs: &mut u32,
+        defined_funcs: &mut u32,
+        export_names: &mut std::collections::HashMap<u32, String>,
+    ) -> Result<(), String> {
+        match payload {
+            Payload::ImportSection(r) => self.collect_imports(r, imported_funcs),
+            Payload::FunctionSection(r) => {
+                *defined_funcs += r.count();
+                Ok(())
+            }
+            Payload::ExportSection(r) => self.collect_exports(r, export_names),
+            _ => Ok(()),
+        }
     }
 
     /// Analyzes WASM text format (.wat) (complexity ≤10)
@@ -57,9 +156,6 @@ impl WasmModuleAnalyzer {
 
         for line in wat_source.lines() {
             let trimmed = line.trim();
-
-            // Match function definitions, not function references in exports
-            // Function definitions start with "(func " but exports have "(func $name)"
             if trimmed.starts_with("(func ") {
                 let func_name = self.extract_wat_function_name(trimmed);
                 let qualified_name = self.get_qualified_name(&func_name);
@@ -76,24 +172,6 @@ impl WasmModuleAnalyzer {
 
         self.function_count = function_count;
         Ok(self.items)
-    }
-
-    /// Extracts function information from WASM (complexity ≤10)
-    fn _extract_wasm_functions(&mut self, _parser: &Parser) -> Result<(), String> {
-        // Not yet implemented - WASM function extraction requires wasmparser iteration
-        Err("WASM function extraction not yet implemented".to_string())
-    }
-
-    /// Extracts import/export information (complexity ≤10)
-    fn _extract_imports_exports(&mut self, _parser: &Parser) -> Result<(), String> {
-        // Not yet implemented - WASM import/export extraction requires section parsing
-        Err("WASM import/export extraction not yet implemented".to_string())
-    }
-
-    /// Calculates WASM-specific complexity metrics (complexity ≤10)
-    fn _calculate_wasm_complexity(&self, _function_body: &[u8]) -> Result<(u32, u32), String> {
-        // Not yet implemented - WASM complexity analysis requires instruction counting
-        Err("WASM complexity calculation not yet implemented".to_string())
     }
 
     /// Extracts function name from WAT line (complexity ≤10)
@@ -131,29 +209,22 @@ impl WasmStackAnalyzer {
         }
     }
 
-    /// Analyzes stack depth complexity (complexity ≤10)
+    /// Analyzes stack depth complexity using LEB128-aware `wasmparser::OperatorsReader` (#2426).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze_stack_complexity(&mut self, function_body: &[u8]) -> Result<u32, String> {
         self.current_depth = 0;
         self.max_stack_depth = 0;
 
-        for &byte in function_body {
-            match byte {
-                0x20 => self.current_depth += 1, // local.get - pushes value to stack
-                0x41 => self.current_depth += 1, // i32.const
-                0x42 => self.current_depth += 1, // i64.const
-                0x6a => {
-                    // i32.add - pops 2, pushes 1 (net -1)
-                    if self.current_depth >= 2 {
-                        self.current_depth -= 1;
-                    }
-                }
-                0x1a
-                    // drop
-                    if self.current_depth > 0 => {
-                        self.current_depth -= 1;
-                    }
-                _ => {}
+        let reader = wasmparser::OperatorsReader::new(wasmparser::BinaryReader::new(
+            function_body,
+            0,
+        ));
+        for op in reader.into_iter().flatten() {
+            let delta = wasm_op_stack_delta(&op);
+            if delta > 0 {
+                self.current_depth = self.current_depth.saturating_add(delta as u32);
+            } else if delta < 0 {
+                self.current_depth = self.current_depth.saturating_sub((-delta) as u32);
             }
             self.max_stack_depth = self.max_stack_depth.max(self.current_depth);
         }
@@ -161,20 +232,18 @@ impl WasmStackAnalyzer {
         Ok(self.max_stack_depth)
     }
 
-    /// Analyzes control flow complexity (complexity ≤10)
+    /// Analyzes control flow complexity using LEB128-aware `wasmparser::OperatorsReader` (#2426).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze_control_flow_complexity(&mut self, function_body: &[u8]) -> Result<u32, String> {
         self.branch_count = 1; // Base complexity
 
-        for &byte in function_body {
-            match byte {
-                0x04 => self.branch_count += 1, // if block
-                0x05 => self.branch_count += 1, // else
-                0x03 => self.branch_count += 1, // loop
-                0x02 => self.branch_count += 1, // block
-                0x0c => self.branch_count += 1, // br (branch)
-                0x0d => self.branch_count += 1, // br_if (conditional branch)
-                _ => {}
+        let reader = wasmparser::OperatorsReader::new(wasmparser::BinaryReader::new(
+            function_body,
+            0,
+        ));
+        for op in reader.into_iter().flatten() {
+            if wasm_op_is_branch(&op) {
+                self.branch_count = self.branch_count.saturating_add(1);
             }
         }
 

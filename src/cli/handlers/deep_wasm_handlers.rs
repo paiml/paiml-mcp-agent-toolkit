@@ -49,6 +49,13 @@ pub async fn handle_deep_wasm(options: DeepWasmOptions) -> Result<()> {
         _detect_deadlocks,
     } = options;
 
+    reject_unimplemented_deep_wasm_flags(
+        _include_mir,
+        _include_llvm_ir,
+        _track_memory,
+        _detect_deadlocks,
+    )?;
+
     // Say what input was needed, before the service says "os error 21".
     guard_source_file(&source_path, language.clone())?;
 
@@ -74,6 +81,36 @@ pub async fn handle_deep_wasm(options: DeepWasmOptions) -> Result<()> {
     // Validate quality gates
     validate_quality_gates(&report, strict)?;
 
+    Ok(())
+}
+
+/// Reject unimplemented deep-wasm flags explicitly instead of silently ignoring them (#2427).
+#[cfg(feature = "deep-wasm")]
+fn reject_unimplemented_deep_wasm_flags(
+    include_mir: bool,
+    include_llvm_ir: bool,
+    track_memory: bool,
+    detect_deadlocks: bool,
+) -> Result<()> {
+    let mut unsupported = Vec::new();
+    if include_mir {
+        unsupported.push("--include-mir");
+    }
+    if include_llvm_ir {
+        unsupported.push("--include-llvm-ir");
+    }
+    if track_memory {
+        unsupported.push("--track-memory");
+    }
+    if detect_deadlocks {
+        unsupported.push("--detect-deadlocks");
+    }
+    if !unsupported.is_empty() {
+        anyhow::bail!(
+            "Unsupported deep-wasm flag(s) (not yet implemented; refusing silent no-op per #2427): {}",
+            unsupported.join(", ")
+        );
+    }
     Ok(())
 }
 

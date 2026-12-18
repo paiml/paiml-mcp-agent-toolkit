@@ -308,7 +308,7 @@ mod coverage_tests {
     fn test_differential_test_consistent() {
         let tester = DifferentialTester::new();
         let result = tester.differential_test(&minimal_wasm_module());
-        assert_eq!(result, DifferentialResult::Consistent);
+        assert!(matches!(result, DifferentialResult::NotMeasured { .. }));
     }
 
     // ==================== TestCase Tests ====================

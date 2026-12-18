@@ -20,6 +20,72 @@ pub struct WasmInspector {
     max_module_size: u64,
 }
 
+fn op_stack_delta(op: &wasmparser::Operator<'_>) -> i32 {
+    match op {
+        wasmparser::Operator::LocalGet { .. }
+        | wasmparser::Operator::GlobalGet { .. }
+        | wasmparser::Operator::I32Const { .. }
+        | wasmparser::Operator::I64Const { .. }
+        | wasmparser::Operator::F32Const { .. }
+        | wasmparser::Operator::F64Const { .. } => 1,
+        wasmparser::Operator::Drop
+        | wasmparser::Operator::LocalSet { .. }
+        | wasmparser::Operator::GlobalSet { .. } => -1,
+        _ => 0,
+    }
+}
+
+fn update_loop_state(
+    op: &wasmparser::Operator<'_>,
+    in_loop: &mut bool,
+    loop_has_exit: &mut bool,
+    complexity: &mut u32,
+    analysis: &mut WasmModuleAnalysis,
+) {
+    match op {
+        wasmparser::Operator::Loop { .. } => {
+            *complexity = complexity.saturating_add(1);
+            *in_loop = true;
+            *loop_has_exit = false;
+        }
+        wasmparser::Operator::If { .. }
+        | wasmparser::Operator::BrIf { .. }
+        | wasmparser::Operator::BrTable { .. } => {
+            *complexity = complexity.saturating_add(1);
+            *loop_has_exit |= *in_loop;
+        }
+        wasmparser::Operator::Br { relative_depth: 0 } if *in_loop && !*loop_has_exit => {
+            analysis.has_unbounded_loop = true;
+        }
+        wasmparser::Operator::End => *in_loop = false,
+        _ => {}
+    }
+}
+
+fn inspect_code_body(body: &wasmparser::FunctionBody<'_>, analysis: &mut WasmModuleAnalysis) {
+    let Ok(reader) = body.get_operators_reader() else {
+        return;
+    };
+    let (mut complexity, mut depth, mut max_depth) = (1u32, 0u32, 0u32);
+    let (mut in_loop, mut loop_has_exit) = (false, false);
+
+    for op in reader.into_iter().flatten() {
+        analysis.has_unreachable |= matches!(op, wasmparser::Operator::Unreachable);
+        analysis.has_indirect_call |= matches!(op, wasmparser::Operator::CallIndirect { .. });
+        update_loop_state(
+            &op,
+            &mut in_loop,
+            &mut loop_has_exit,
+            &mut complexity,
+            analysis,
+        );
+        depth = depth.saturating_add_signed(op_stack_delta(&op));
+        max_depth = max_depth.max(depth);
+    }
+    analysis.max_complexity = analysis.max_complexity.max(complexity);
+    analysis.max_stack_depth = analysis.max_stack_depth.max(max_depth);
+}
+
 impl WasmInspector {
     /// Creates a new WASM inspector
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -58,11 +124,7 @@ impl WasmInspector {
 
         let mut analysis = WasmModuleAnalysis {
             module_size_bytes: bytes.len() as u64,
-            function_count: 0,
-            exported_functions: 0,
-            max_complexity: 0,
-            has_dwarf: false,
-            has_source_map: false,
+            ..Default::default()
         };
 
         let parser = Parser::new(0);
@@ -79,6 +141,9 @@ impl WasmInspector {
                             analysis.exported_functions += 1;
                         }
                     }
+                }
+                Payload::CodeSectionEntry(body) => {
+                    inspect_code_body(&body, &mut analysis);
                 }
                 Payload::CustomSection(reader) => {
                     let name = reader.name();

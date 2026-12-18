@@ -54,11 +54,50 @@ impl WasmQualityGates {
         Self::default()
     }
 
-    /// Evaluate.
+    fn evaluate_zero_tolerance(
+        &self,
+        analysis: &WasmModuleAnalysis,
+        violations: &mut Vec<QualityViolation>,
+    ) {
+        if self
+            .zero_tolerance
+            .contains(&WasmIssueType::UnreachableCode)
+            && analysis.has_unreachable
+        {
+            violations.push(QualityViolation {
+                rule: "zero_tolerance:unreachable_code".to_string(),
+                severity: IssueSeverity::Critical,
+                message: "WASM module contains `unreachable` trap instruction".to_string(),
+            });
+        }
+        if self.zero_tolerance.contains(&WasmIssueType::UnboundedLoop)
+            && analysis.has_unbounded_loop
+        {
+            violations.push(QualityViolation {
+                rule: "zero_tolerance:unbounded_loop".to_string(),
+                severity: IssueSeverity::Critical,
+                message: "WASM module contains syntactic unbounded loop (`br 0` with no exit)"
+                    .to_string(),
+            });
+        }
+        if self.zero_tolerance.contains(&WasmIssueType::StackOverflow)
+            && analysis.max_stack_depth > self.max_stack_depth
+        {
+            violations.push(QualityViolation {
+                rule: "zero_tolerance:stack_overflow".to_string(),
+                severity: IssueSeverity::Critical,
+                message: format!(
+                    "Static operand stack depth {} exceeds max_stack_depth {}",
+                    analysis.max_stack_depth, self.max_stack_depth
+                ),
+            });
+        }
+    }
+
+    /// Evaluate all configured WASM quality gates (#2427).
     pub fn evaluate(&self, analysis: &WasmModuleAnalysis) -> DeepWasmResult<QualityGateResults> {
         let mut violations = Vec::new();
 
-        // Check module size
         if analysis.module_size_bytes > self.max_module_size {
             violations.push(QualityViolation {
                 rule: "max_module_size".to_string(),
@@ -70,7 +109,6 @@ impl WasmQualityGates {
             });
         }
 
-        // Check complexity
         if analysis.max_complexity > self.max_wasm_complexity {
             violations.push(QualityViolation {
                 rule: "max_wasm_complexity".to_string(),
@@ -82,7 +120,19 @@ impl WasmQualityGates {
             });
         }
 
-        // Check source map presence (if min coverage > 0)
+        if analysis.max_stack_depth > self.max_stack_depth
+            && !self.zero_tolerance.contains(&WasmIssueType::StackOverflow)
+        {
+            violations.push(QualityViolation {
+                rule: "max_stack_depth".to_string(),
+                severity: IssueSeverity::High,
+                message: format!(
+                    "Max stack depth {} exceeds limit {}",
+                    analysis.max_stack_depth, self.max_stack_depth
+                ),
+            });
+        }
+
         if self.min_source_map_coverage > 0.0 && !analysis.has_source_map {
             violations.push(QualityViolation {
                 rule: "min_source_map_coverage".to_string(),
@@ -90,6 +140,8 @@ impl WasmQualityGates {
                 message: "Source map is missing".to_string(),
             });
         }
+
+        self.evaluate_zero_tolerance(analysis, &mut violations);
 
         Ok(QualityGateResults {
             passed: violations.is_empty(),
@@ -102,6 +154,7 @@ impl WasmQualityGates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::deep_wasm::WasmInspector;
 
     #[test]
     fn test_quality_gates_creation() {
@@ -125,31 +178,41 @@ mod tests {
             max_complexity: 10,
             has_dwarf: false,
             has_source_map: true,
+            ..Default::default()
         };
 
-        let result = gates.evaluate(&analysis);
-        assert!(result.is_ok());
-        let gate_results = result.unwrap();
-        assert!(gate_results.passed);
-        assert_eq!(gate_results.violations.len(), 0);
+        let result = gates.evaluate(&analysis).expect("evaluate");
+        assert!(result.passed);
+        assert!(result.violations.is_empty());
     }
 
     #[test]
-    fn test_evaluate_oversized_module() {
-        let gates = WasmQualityGates::new();
-        let analysis = WasmModuleAnalysis {
-            module_size_bytes: 20_000_000, // Exceeds 10MB
-            function_count: 10,
-            exported_functions: 5,
-            max_complexity: 10,
-            has_dwarf: false,
-            has_source_map: true,
-        };
+    fn test_evaluate_fails_on_real_wasm_with_unreachable_and_stack_depth() {
+        // Real WASM binary: () -> () containing i32.const 1, i32.const 2, drop, drop, unreachable
+        let wasm_with_unreachable: &[u8] = &[
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+            0x03, 0x02, 0x01, 0x00, 0x0a, 0x0b, 0x01, 0x09, 0x00, 0x41, 0x01, 0x41, 0x02, 0x1a,
+            0x1a, 0x00, 0x0b,
+        ];
+        let inspector = WasmInspector::new();
+        let mut analysis = inspector
+            .inspect_bytes(wasm_with_unreachable)
+            .expect("inspect_bytes");
+        analysis.has_source_map = true;
+        assert!(analysis.has_unreachable);
+        assert_eq!(analysis.max_stack_depth, 2);
 
-        let result = gates.evaluate(&analysis);
-        assert!(result.is_ok());
-        let gate_results = result.unwrap();
-        assert!(!gate_results.passed);
-        assert!(!gate_results.violations.is_empty());
+        let mut gates = WasmQualityGates::new();
+        gates.max_stack_depth = 1;
+        let result = gates.evaluate(&analysis).expect("evaluate");
+        assert!(!result.passed);
+        assert!(result
+            .violations
+            .iter()
+            .any(|v| v.rule == "zero_tolerance:unreachable_code"));
+        assert!(result
+            .violations
+            .iter()
+            .any(|v| v.rule == "zero_tolerance:stack_overflow"));
     }
 }

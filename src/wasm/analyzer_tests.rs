@@ -152,6 +152,7 @@ mod coverage_tests {
                 num_globals: 4,
                 has_start_function: true,
                 code_size: 1000,
+                max_complexity: 4,
             },
             instruction_mix: InstructionMix {
                 total_instructions: 100,
@@ -213,6 +214,7 @@ mod coverage_tests {
                 num_globals: 4,
                 has_start_function: false,
                 code_size: 5000,
+                max_complexity: 7,
             },
             instruction_mix: InstructionMix {
                 total_instructions: 500,
@@ -231,7 +233,7 @@ mod coverage_tests {
         assert_eq!(result.instruction_count, 500);
         assert_eq!(result.binary_size, 5000);
         assert_eq!(result.memory_pages, 2);
-        assert_eq!(result.max_complexity, 10); // Default estimate
+        assert_eq!(result.max_complexity, 7);
     }
 
     #[test]
@@ -264,10 +266,36 @@ mod coverage_tests {
         assert_eq!(info.num_imports, 0);
         assert_eq!(info.num_exports, 0);
         assert_eq!(info.num_tables, 0);
-        assert_eq!(info.num_memories, 1);
+        assert_eq!(info.num_memories, 0);
         assert_eq!(info.num_globals, 0);
         assert!(!info.has_start_function);
         assert_eq!(info.code_size, 0);
+        assert_eq!(info.max_complexity, 0);
+    }
+
+    #[test]
+    fn test_real_wasm_binary_extracts_nonzero_metrics() {
+        let wasm: &[u8] = &[
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+            0x01, 0x06, 0x01, 0x60, 0x01, 0x7f, 0x01, 0x7f,
+            0x02, 0x0b, 0x01, 0x03, b'e', b'n', b'v', 0x03, b'l', b'o', b'g', 0x00, 0x00,
+            0x03, 0x02, 0x01, 0x00,
+            0x07, 0x0a, 0x01, 0x06, b'b', b'r', b'a', b'n', b'c', b'h', 0x00, 0x01,
+            0x0a, 0x0e, 0x01, 0x0c, 0x00, 0x20, 0x00, 0x04, 0x7f, 0x41, 0x01, 0x05, 0x41, 0x02,
+            0x0b, 0x0b,
+        ];
+        let analyzer = WasmAnalyzer::new().expect("WasmAnalyzer::new");
+        let analysis = analyzer.analyze_streaming(wasm).expect("analyze_streaming");
+        assert_eq!(analysis.module_info.num_functions, 1);
+        assert_eq!(analysis.module_info.num_imports, 1);
+        assert_eq!(analysis.module_info.num_exports, 1);
+        assert_eq!(analysis.module_info.code_size, 12);
+        assert_eq!(analysis.module_info.max_complexity, 2);
+
+        let summary = AnalysisResult::from(analysis);
+        assert_eq!(summary.function_count, 1);
+        assert_eq!(summary.binary_size, 12);
+        assert_eq!(summary.max_complexity, 2);
     }
 
     #[test]
@@ -281,6 +309,7 @@ mod coverage_tests {
             num_globals: 10,
             has_start_function: true,
             code_size: 25000,
+            max_complexity: 6,
         };
 
         let cloned = info.clone();

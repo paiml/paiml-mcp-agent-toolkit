@@ -222,6 +222,7 @@ mod tests {
                 max_complexity: 10,
                 has_dwarf: false,
                 has_source_map: false,
+                ..Default::default()
             },
             correlations: vec![],
             type_flows: vec![],

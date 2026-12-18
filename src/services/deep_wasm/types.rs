@@ -226,7 +226,7 @@ pub struct SourceMetrics {
 }
 
 /// WASM module analysis results
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WasmModuleAnalysis {
     pub module_size_bytes: u64,
     pub function_count: u32,
@@ -234,6 +234,14 @@ pub struct WasmModuleAnalysis {
     pub max_complexity: u32,
     pub has_dwarf: bool,
     pub has_source_map: bool,
+    #[serde(default)]
+    pub max_stack_depth: u32,
+    #[serde(default)]
+    pub has_unreachable: bool,
+    #[serde(default)]
+    pub has_unbounded_loop: bool,
+    #[serde(default)]
+    pub has_indirect_call: bool,
 }
 
 /// Quality gate evaluation results
