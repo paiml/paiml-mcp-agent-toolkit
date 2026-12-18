@@ -2,11 +2,11 @@
   github_issue: 2429
   item_type: task
   title: 'bug(wasm): zero determinism & baked-simulation quality analysis or comply gates'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-17T15:10:20.108607896+00:00
-  updated: 2026-12-17T15:10:20.108607896+00:00
+  updated: 2026-12-18T17:33:13.213677115+00:00
   spec: null
   acceptance_criteria: []
   phases: []

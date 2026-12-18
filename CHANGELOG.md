@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.53.0] - 2026-12-18
+
+### Added
+
+- **wasm**: add static determinism analyzer (`src/services/wasm/determinism.rs`) returning concrete `Deterministic` / `Nondeterministic` verdicts on both stripped and named `.wasm` binaries, with `wasm-bindgen` hashed import normalization (`__wbg_<ident>_<hex>` -> `<ident>`), WASI RNG/clock detection, relaxed-SIMD/atomics/shared-memory opcode scanning, and baked-simulation JSON manifest SHA-256 + seed verification (#2429, #2499).
+- **comply**: register `CB-2146..CB-2149` WASM binary quality & baked-simulation checks (`check_wasm_baked.rs`) and enforce determinism in `pmat analyze deep-wasm --wasm-file <path> --profile baked-sim` (#2429, #2436, #2499).
+
 ## [3.52.0] - 2026-12-18
 
 ### Added
