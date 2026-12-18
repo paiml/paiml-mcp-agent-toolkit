@@ -177,5 +177,60 @@ pub async fn handle_comply_command(command: ComplyCommands) -> Result<()> {
             rules,
             list,
         } => handle_harness_comply(&dir, format, &rules, list),
+
+        ComplyCommands::Mine {
+            extract,
+            aggregate,
+            repos,
+            shards,
+            overlap_pct,
+            max_commits,
+            oip_out,
+            gaps_out,
+            min_kappa,
+        } => handle_comply_mine(ComplyMineArgs {
+            extract,
+            aggregate,
+            repos,
+            shards,
+            overlap_pct,
+            max_commits,
+            oip_out,
+            gaps_out,
+            min_kappa,
+        }),
     }
+}
+
+struct ComplyMineArgs {
+    extract: Option<std::path::PathBuf>,
+    aggregate: Option<std::path::PathBuf>,
+    repos: Vec<std::path::PathBuf>,
+    shards: usize,
+    overlap_pct: usize,
+    max_commits: usize,
+    oip_out: std::path::PathBuf,
+    gaps_out: std::path::PathBuf,
+    min_kappa: f64,
+}
+
+fn handle_comply_mine(args: ComplyMineArgs) -> anyhow::Result<()> {
+    use crate::services::comply_mine::{
+        run_comply_mine_aggregate, run_comply_mine_extract, ExtractOptions,
+    };
+    if let Some(out_dir) = args.extract {
+        let opts = ExtractOptions {
+            repos: args.repos,
+            out_dir,
+            shards: args.shards,
+            overlap_pct: args.overlap_pct,
+            max_commits_per_repo: args.max_commits,
+        };
+        run_comply_mine_extract(&opts)?;
+        return Ok(());
+    }
+    if let Some(in_dir) = args.aggregate {
+        return run_comply_mine_aggregate(&in_dir, &args.oip_out, &args.gaps_out, args.min_kappa);
+    }
+    anyhow::bail!("Specify either --extract <DIR> or --aggregate <DIR>")
 }
