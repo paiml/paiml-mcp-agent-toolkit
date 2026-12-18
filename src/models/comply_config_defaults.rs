@@ -506,6 +506,9 @@ fn default_checks() -> HashMap<String, CheckConfig> {
         ],
     );
 
+    // CB-2146..CB-2149: WASM binary quality & baked-simulation checks (GH #2429).
+    insert_warning_checks(&mut checks, &["cb-2146", "cb-2147", "cb-2148", "cb-2149"]);
+
     checks
 }
 
