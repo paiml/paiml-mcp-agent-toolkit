@@ -142,10 +142,10 @@ pub const REASONS: &[(&str, &str)] = &[
     (
         "not(wasm-ast)",
         "needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze \
-         wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON. \
-         The bundle legs that build without it only `cargo check`. Recorded rather \
-         than deleted: a `--no-default-features` build that does not enable \
-         `wasm-ast` reaches the branch.",
+         wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON \
+         and the one test for that refusal runs in none of them. Recorded rather \
+         than deleted: the branch is still compiled when `wasm-ast` is off, as in \
+         a `--no-default-features` build that does not enable it.",
     ),
     (
         "not(viz)",

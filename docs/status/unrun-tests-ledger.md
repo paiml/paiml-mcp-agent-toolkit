@@ -3227,7 +3227,7 @@ crate::viz::tests::stub_tests::test_terminal_theme_default
 
 ## `not(wasm-ast)` — 1 test(s)
 
-needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON. The bundle legs that build without it only `cargo check`. Recorded rather than deleted: a `--no-default-features` build that does not enable `wasm-ast` reaches the branch.
+needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON and the one test for that refusal runs in none of them. Recorded rather than deleted: the branch is still compiled when `wasm-ast` is off, as in a `--no-default-features` build that does not enable it.
 
 crate::cli::commands::feature_gate_disclosure_tests::analyze_wasm_really_refuses_without_the_feature
 
