@@ -78,14 +78,15 @@ if ! command -v renacer >/dev/null 2>&1; then
     exit 1
 fi
 
-# --- resolve the binary from cargo, never by hand ---------------------------
-# `cargo build --message-format=json` reports the executable it actually
-# produced, which is the only trustworthy answer when CARGO_TARGET_DIR is
-# redirected. Build errors are surfaced rather than swallowed.
-echo "Building release binary..."
-BUILD_JSON=$(cargo build --release --bin pmat --message-format=json)
-REAL_BIN=$(printf '%s' "$BUILD_JSON" \
-    | sed -n 's/.*"executable":"\([^"]*pmat\)".*/\1/p' | tail -1)
+# --- resolve the binary from PMAT_BIN or cargo, never by hand ---------------
+if [ -n "${PMAT_BIN:-}" ] && [ -x "$PMAT_BIN" ]; then
+    REAL_BIN="$PMAT_BIN"
+else
+    echo "Building release binary..."
+    BUILD_JSON=$(cargo build --release --bin pmat --message-format=json)
+    REAL_BIN=$(printf '%s' "$BUILD_JSON" \
+        | sed -n 's/.*"executable":"\([^"]*pmat\)".*/\1/p' | tail -1)
+fi
 
 if [ -z "$REAL_BIN" ] || [ ! -x "$REAL_BIN" ]; then
     echo "cargo build --release --bin pmat produced no executable" >&2
