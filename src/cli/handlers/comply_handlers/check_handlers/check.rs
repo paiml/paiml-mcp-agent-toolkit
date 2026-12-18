@@ -645,6 +645,15 @@ const GROUP_IDS_GITHUB_TRIAGE: &[RuleDecl] = &[
     ("cb-2144", "Canonical Triage Labels, Parent & Backlog Caps"),
     ("cb-2145", "Agent Rule-File Parity & No-Bash-Hooks Policy"),
 ];
+const GROUP_IDS_WASM_BAKED: &[RuleDecl] = &[
+    ("cb-2146", "WASM Binary Size & Section Budget Accounting"),
+    ("cb-2147", "WASM Baked-Simulation Determinism"),
+    (
+        "cb-2148",
+        "WASM Baked-Simulation Manifest & SHA-256 Integrity",
+    ),
+    ("cb-2149", "WASM Proposal & Profile Policy Compliance"),
+];
 // 200 distinct ids across 26 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
@@ -886,6 +895,11 @@ fn compliance_check_groups<'a>(
             "github-triage",
             GROUP_IDS_GITHUB_TRIAGE,
             Box::new(move || build_github_triage_checks(project_path, comply_config)),
+        ),
+        (
+            "wasm-baked",
+            GROUP_IDS_WASM_BAKED,
+            Box::new(move || build_wasm_baked_checks(project_path, comply_config)),
         ),
     ];
     groups
@@ -2119,6 +2133,19 @@ fn build_github_triage_checks(
         "cb-2139", "cb-2140", "cb-2141", "cb-2142", "cb-2143", "cb-2144", "cb-2145",
     ];
     super::check_github_triage::run_all_github_triage_checks(project_path)
+        .into_iter()
+        .zip(IDS)
+        .map(|(check, id)| filter_check_by_config(check, id, comply_config))
+        .collect()
+}
+
+/// CB-2146..CB-2149: WASM binary quality & baked-simulation checks (GH #2429).
+fn build_wasm_baked_checks(
+    project_path: &Path,
+    comply_config: &crate::models::comply_config::ComplyConfig,
+) -> Vec<ComplianceCheck> {
+    const IDS: [&str; 4] = ["cb-2146", "cb-2147", "cb-2148", "cb-2149"];
+    super::check_wasm_baked::run_all_wasm_baked_checks(project_path)
         .into_iter()
         .zip(IDS)
         .map(|(check, id)| filter_check_by_config(check, id, comply_config))

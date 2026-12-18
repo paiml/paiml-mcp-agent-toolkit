@@ -20,6 +20,8 @@ pub mod complexity;
 pub mod complexity_property_tests;
 #[cfg(test)]
 pub mod coverage_tests;
+#[cfg(feature = "wasm-ast")]
+pub mod determinism;
 pub mod error;
 #[cfg(test)]
 pub mod integration_tests;

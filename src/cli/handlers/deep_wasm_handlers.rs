@@ -35,12 +35,14 @@ pub struct DeepWasmOptions {
 fn format_binary_budget_markdown(
     wasm_path: &Path,
     report: &crate::services::wasm::budgets::WasmBudgetReport,
+    determinism: &crate::services::wasm::determinism::WasmDeterminismReport,
     delta: Option<&crate::services::wasm::budgets::WasmBudgetDelta>,
 ) -> String {
     let mut out = format!(
         "# Deep WASM Binary Report (`{}`)\n\n\
          - **Profile**: `{:?}`\n\
          - **Passed**: `{}`\n\
+         - **Determinism**: `{:?}` (findings={}, name_section={})\n\
          - **SHA-256**: `{}`\n\
          - **Size**: {} bytes raw / {} bytes gzip (code={}, data={}, custom={}, dwarf={}, name={}, other={}, preamble={})\n\
          - **Proposals**: simd={}, relaxed_simd={}, bulk_memory={}, threads_atomics={}, shared_memory={}\n\
@@ -49,6 +51,9 @@ fn format_binary_budget_markdown(
         wasm_path.display(),
         report.profile,
         report.passed,
+        determinism.verdict,
+        determinism.findings.len(),
+        determinism.name_section_present,
         report.artifact_sha256,
         report.sections.total_bytes,
         report.sections.gzip_bytes,
@@ -75,11 +80,20 @@ fn format_binary_budget_markdown(
         ));
     }
     if !report.findings.is_empty() {
-        out.push_str("\n## Findings\n\n");
+        out.push_str("\n## Budget Findings\n\n");
         for f in &report.findings {
             out.push_str(&format!(
                 "- **[{} | {} | gating={}]** {} — {}\n",
                 f.id, f.severity, f.gating, f.message, f.remediation
+            ));
+        }
+    }
+    if !determinism.findings.is_empty() {
+        out.push_str("\n## Determinism Findings\n\n");
+        for f in &determinism.findings {
+            out.push_str(&format!(
+                "- **[{:?}]** `{}`::`{}` (`{}`) — {} ({})\n",
+                f.kind, f.module, f.symbol, f.normalized_symbol, f.reason, f.remediation
             ));
         }
     }
@@ -96,8 +110,11 @@ fn load_baseline_delta(
     };
     let raw = std::fs::read_to_string(bp)
         .map_err(|e| anyhow::anyhow!("Failed to read --baseline {}: {e}", bp.display()))?;
-    let prev: crate::services::wasm::budgets::WasmBudgetReport = serde_json::from_str(&raw)
+    let val: serde_json::Value = serde_json::from_str(&raw)
         .map_err(|e| anyhow::anyhow!("Invalid baseline JSON {}: {e}", bp.display()))?;
+    let report_val = val.get("report").cloned().unwrap_or(val);
+    let prev: crate::services::wasm::budgets::WasmBudgetReport = serde_json::from_value(report_val)
+        .map_err(|e| anyhow::anyhow!("Invalid baseline report JSON {}: {e}", bp.display()))?;
     Ok(Some(crate::services::wasm::budgets::diff_budget_reports(
         &prev, report,
     )))
@@ -107,19 +124,25 @@ fn load_baseline_delta(
 fn render_binary_budget_output(
     wasm_path: &Path,
     report: &crate::services::wasm::budgets::WasmBudgetReport,
+    determinism: &crate::services::wasm::determinism::WasmDeterminismReport,
     delta: Option<&crate::services::wasm::budgets::WasmBudgetDelta>,
     format: DeepWasmOutputFormat,
 ) -> Result<String> {
     match format {
         DeepWasmOutputFormat::Json => match delta {
-            Some(d) => Ok(serde_json::to_string_pretty(
-                &serde_json::json!({ "report": report, "delta": d }),
-            )?),
-            None => Ok(serde_json::to_string_pretty(report)?),
+            Some(d) => Ok(serde_json::to_string_pretty(&serde_json::json!({
+                "report": report,
+                "determinism": determinism,
+                "delta": d,
+            }))?),
+            None => Ok(serde_json::to_string_pretty(&serde_json::json!({
+                "report": report,
+                "determinism": determinism,
+            }))?),
         },
-        DeepWasmOutputFormat::Markdown | DeepWasmOutputFormat::Html => {
-            Ok(format_binary_budget_markdown(wasm_path, report, delta))
-        }
+        DeepWasmOutputFormat::Markdown | DeepWasmOutputFormat::Html => Ok(
+            format_binary_budget_markdown(wasm_path, report, determinism, delta),
+        ),
     }
 }
 
@@ -135,6 +158,7 @@ fn run_binary_only_deep_wasm(
     use crate::services::wasm::budgets::{
         analyze_wasm_budgets_with_profile, HostImportPolicy, WasmProfile,
     };
+    use crate::services::wasm::determinism::{analyze_determinism, WasmDeterminismVerdict};
 
     let profile = WasmProfile::parse(profile_str).ok_or_else(|| {
         anyhow::anyhow!(
@@ -145,8 +169,10 @@ fn run_binary_only_deep_wasm(
         .map_err(|e| anyhow::anyhow!("Failed to read --wasm-file {}: {e}", wasm_path.display()))?;
     let report =
         analyze_wasm_budgets_with_profile(&bytes, profile, &HostImportPolicy::default(), 10)?;
+    let determinism = analyze_determinism(&bytes)?;
     let delta = load_baseline_delta(baseline_path, &report)?;
-    let rendered = render_binary_budget_output(wasm_path, &report, delta.as_ref(), format)?;
+    let rendered =
+        render_binary_budget_output(wasm_path, &report, &determinism, delta.as_ref(), format)?;
 
     if let Some(out_path) = output {
         std::fs::write(&out_path, rendered)?;
@@ -154,7 +180,9 @@ fn run_binary_only_deep_wasm(
         println!("{rendered}");
     }
 
-    if !report.passed || (strict && report.findings.iter().any(|f| f.gating)) {
+    let baked_sim_failed = profile == WasmProfile::BakedSim
+        && determinism.verdict == WasmDeterminismVerdict::Nondeterministic;
+    if !report.passed || baked_sim_failed || (strict && report.findings.iter().any(|f| f.gating)) {
         anyhow::bail!("WASM policy check failed for profile `{profile_str}`");
     }
     Ok(())
