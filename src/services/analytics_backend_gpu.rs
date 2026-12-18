@@ -1,4 +1,6 @@
-/// Global GPU device instance (initialized on first use, never panics on missing GPU)
+/// Global GPU device instance (initialized on first use). Failures that initialisation
+/// returns through `?` are cached as `Err`; a panic during initialisation is not caught
+/// here and propagates.
 static GPU_DEVICE: OnceLock<std::result::Result<GpuDevice, String>> = OnceLock::new();
 
 /// GPU compute device for analytics operations
