@@ -182,7 +182,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 # Utilities
 sha2 = { version = "0.11", optional = true }
 # once_cell removed: migrated to std::sync::LazyLock/OnceLock (Rust 1.80+)
-lazy_static = { version = "1.5", optional = true }
+# lazy_static removed (#2434, Pillar E1): migrated to std::sync::LazyLock
 semver = { version = "1.0", features = ["serde"], optional = true }
 regex = { version = "1.11", features = ["perf"] }
 chrono = { version = "0.4.38", features = ["serde"] }  # Arrow-compatible (>=0.4.38)
@@ -248,7 +248,7 @@ serde_yaml_ng = { version = "0.10", optional = true }
 syn = { version = "2.0", features = ["full", "parsing", "visit", "visit-mut", "extra-traits"] }
 quote = { version = "1.0", optional = true }
 proc-macro2 = { version = "1.0", optional = true }
-walkdir = { version = "3.1", optional = true }
+walkdir = { version = "2", optional = true }
 ignore = { version = "0.4", optional = true }
 glob = { version = "0.3", optional = true }
 toml = { version = "1.1", optional = true }
@@ -290,7 +290,7 @@ rustc-hash = { version = "2.1", optional = true }
 # Installer generation
 # installer-macro = { path = "../installer-macro" } # Removed - using simple include_str! instead
 blake3 = { version = "1.8", features = ["serde"], optional = true }
-xxhash-rust = { version = "0.8", features = ["xxh64"], optional = true }
+# xxhash-rust removed (#2434, Pillar E1): replaced by blake3 seeded_hash64
 
 # Demo/reporting mode dependencies (included by default)
 # webbrowser = "1.0"  # REMOVED: Replaced with platform-specific shell commands (saves 77 transitive deps)
@@ -369,7 +369,7 @@ warp = { version = "0.4", optional = true, features = ["server"] }  # 0.4 gates 
 aprender-present-core = { version = "0.72", optional = true }
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 crossterm = { version = "0.29", optional = true }
-sys-info = { version = "0.9.1", optional = true }
+# sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
 
 # Storage backends (sled/rocksdb REMOVED - migrated to libsql/trueno-db)
 wasmparser = { version = "0.264", optional = true }
@@ -480,7 +480,7 @@ default = ["core-languages", "viz", "http-client", "standard-deps", "mcp-http", 
 standard-deps = [
     "minijinja", "tracing-subscriber", "semver", "globset",
     "roaring", "rand", "url", "lz4_flex", "rmp-serde", "crossbeam-channel",
-    "lru", "lazy_static", "dirs", "ignore", "xxhash-rust",
+    "lru", "dirs", "ignore",
     "flate2", "crc32fast", "fs2", "pulldown-cmark", "aprender-rag", "num_cpus",
     "sha2", "uuid", "futures", "serde_yaml_ng", "blake3", "dashmap",
     "rayon", "rusqlite", "glob", "toml", "toml_edit", "rustc-hash", "walkdir",
@@ -620,7 +620,7 @@ reporting = []
 watch = ["dep:notify"]
 
 # System diagnostics (pmat diagnose)
-diagnostics = ["sys-info"]
+diagnostics = ["sysinfo"]
 
 # DAP (Debug Adapter Protocol) for time-travel debugging
 # Requires rmp-serde for MessagePack serialization (13 transitive deps)

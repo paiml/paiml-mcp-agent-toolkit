@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use xxhash_rust::xxh64::xxh64;
 
 /// Language supported by the duplicate detection engine
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -68,7 +67,7 @@ impl Token {
     #[must_use]
     /// Hash.
     pub fn hash(&self) -> u64 {
-        xxh64(self.text.as_bytes(), 0)
+        super::minhash::seeded_hash64(self.text.as_bytes(), 0)
     }
 }
 

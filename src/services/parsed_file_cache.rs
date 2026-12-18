@@ -248,13 +248,14 @@ pub struct CacheStats {
     pub max_entries: usize,
 }
 
-lazy_static::lazy_static! {
-    /// Global parsed file cache
-    pub static ref PARSED_FILE_CACHE: ParsedFileCache = ParsedFileCache::new(
-        1000,  // Max 1000 entries
-        Duration::from_secs(300)  // 5 minute TTL
-    );
-}
+/// Global parsed file cache
+pub static PARSED_FILE_CACHE: std::sync::LazyLock<ParsedFileCache> =
+    std::sync::LazyLock::new(|| {
+        ParsedFileCache::new(
+            1000,                     // Max 1000 entries
+            Duration::from_secs(300), // 5 minute TTL
+        )
+    });
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

@@ -1658,7 +1658,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tinytemplate",
- "walkdir 2.5.1",
+ "walkdir",
 ]
 
 [[package]]
@@ -3101,7 +3101,7 @@ dependencies = [
  "memchr",
  "regex-automata",
  "same-file",
- "walkdir 2.5.1",
+ "walkdir",
  "winapi-util",
 ]
 
@@ -3192,7 +3192,7 @@ dependencies = [
  "jni-sys 0.3.1",
  "log",
  "thiserror 1.0.69",
- "walkdir 2.5.1",
+ "walkdir",
  "windows-sys 0.45.0",
 ]
 
@@ -3881,7 +3881,7 @@ dependencies = [
  "notify-types",
  "objc2-core-foundation",
  "objc2-core-services",
- "walkdir 2.5.1",
+ "walkdir",
  "windows-sys 0.61.2",
 ]
 
@@ -4507,7 +4507,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ignore",
- "lazy_static",
  "libc",
  "lru",
  "lz4_flex 0.14.2",
@@ -4548,7 +4547,6 @@ dependencies = [
  "swc_ecma_visit",
  "syn 2.0.118",
  "syntect",
- "sys-info",
  "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
@@ -4573,12 +4571,11 @@ dependencies = [
  "tree-sitter-typescript",
  "url",
  "uuid",
- "walkdir 3.1.0",
+ "walkdir",
  "warp",
  "wasmparser",
  "wgpu 30.0.2",
  "which",
- "xxhash-rust",
 ]
 
 [[package]]
@@ -6190,18 +6187,8 @@ dependencies = [
  "serde_derive",
  "serde_json",
  "thiserror 2.0.21",
- "walkdir 2.5.1",
+ "walkdir",
  "yaml-rust",
-]
-
-[[package]]
-name = "sys-info"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b3a0d0aba8bf96a0e1ddfdc352fc53b3df7f39318c71854910c3c4b024ae52c"
-dependencies = [
- "cc",
- "libc",
 ]
 
 [[package]]
@@ -7091,18 +7078,6 @@ checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
 dependencies = [
  "same-file",
  "winapi-util",
-]
-
-[[package]]
-name = "walkdir"
-version = "3.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6897e18abc193f58aec41069822e567ed64bd0a906f9fcf8165cc6e64c0f4ed7"
-dependencies = [
- "cc",
- "libc",
- "same-file",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8243,12 +8218,6 @@ name = "xml-rs"
 version = "0.8.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ae8337f8a065cfc972643663ea4279e04e7256de865aa66fe25cec5fb912d3f"
-
-[[package]]
-name = "xxhash-rust"
-version = "0.8.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yaml-rust"

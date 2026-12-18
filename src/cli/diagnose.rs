@@ -153,7 +153,9 @@ impl EnvironmentSnapshot {
             memory_mb: {
                 #[cfg(feature = "diagnostics")]
                 {
-                    sys_info::mem_info().map(|m| m.total / 1024).unwrap_or(0)
+                    let mut sys = sysinfo::System::new();
+                    sys.refresh_memory();
+                    sys.total_memory() / (1024 * 1024)
                 }
                 #[cfg(not(feature = "diagnostics"))]
                 {

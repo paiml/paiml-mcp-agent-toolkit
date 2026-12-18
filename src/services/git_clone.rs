@@ -45,45 +45,39 @@
 
 use anyhow::Result;
 use git2::{build::RepoBuilder, FetchOptions, Progress, RemoteCallbacks, Repository};
-use lazy_static::lazy_static;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-lazy_static! {
-    // Pre-compiled regex patterns for GitHub URL parsing
-    // Name pattern: alphanumeric at start/end, can contain dash, underscore, dot in middle
-    // Single char names are also valid
-    static ref NAME_PATTERN: &'static str = r"[a-zA-Z0-9](?:[a-zA-Z0-9\-_\.]*[a-zA-Z0-9])?";
+// Pre-compiled regex patterns for GitHub URL parsing
+// Name pattern: alphanumeric at start/end, can contain dash, underscore, dot in middle
+// Single char names are also valid
+const NAME_PATTERN: &str = r"[a-zA-Z0-9](?:[a-zA-Z0-9\-_\.]*[a-zA-Z0-9])?";
 
-    static ref GITHUB_HTTPS_REGEX: Regex = {
-        Regex::new(&format!(
-            r"^https://github\.com/({name})/({name})(?:\.git)?/?$",
-            name = *NAME_PATTERN
-        ))
-        .expect("Invalid HTTPS regex pattern")
-    };
+static GITHUB_HTTPS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^https://github\.com/({name})/({name})(?:\.git)?/?$",
+        name = NAME_PATTERN
+    ))
+    .expect("Invalid HTTPS regex pattern")
+});
 
-    static ref GITHUB_SSH_REGEX: Regex = {
-        Regex::new(&format!(
-            r"^git@github\.com:({name})/({name})(?:\.git)?$",
-            name = *NAME_PATTERN
-        ))
-        .expect("Invalid SSH regex pattern")
-    };
+static GITHUB_SSH_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^git@github\.com:({name})/({name})(?:\.git)?$",
+        name = NAME_PATTERN
+    ))
+    .expect("Invalid SSH regex pattern")
+});
 
-    static ref GITHUB_SHORT_REGEX: Regex = {
-        Regex::new(&format!(
-            r"^({name})/({name})$",
-            name = *NAME_PATTERN
-        ))
+static GITHUB_SHORT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r"^({name})/({name})$", name = NAME_PATTERN))
         .expect("Invalid short format regex pattern")
-    };
-}
+});
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 /// Clone progress.

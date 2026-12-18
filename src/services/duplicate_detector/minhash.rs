@@ -2,7 +2,15 @@
 //! `MinHash` generator for computing similarity signatures from shingles.
 
 use blake3::Hasher;
-use xxhash_rust::xxh64::xxh64;
+
+pub(crate) fn seeded_hash64(bytes: &[u8], seed: u64) -> u64 {
+    let mut hasher = Hasher::new();
+    hasher.update(&seed.to_le_bytes());
+    hasher.update(bytes);
+    let out = hasher.finalize();
+    let b = out.as_bytes();
+    u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
+}
 
 use super::types::{MinHashSignature, Token};
 
@@ -39,7 +47,7 @@ impl MinHashGenerator {
             .map(|&seed| {
                 shingles
                     .iter()
-                    .map(|&shingle| xxh64(&shingle.to_le_bytes(), seed))
+                    .map(|&shingle| seeded_hash64(&shingle.to_le_bytes(), seed))
                     .min()
                     .unwrap_or(u64::MAX)
             })
@@ -87,7 +95,7 @@ impl MinHashGenerator {
             let shingle = if *occurrence == 0 {
                 hash
             } else {
-                xxh64(&hash.to_le_bytes(), u64::from(*occurrence))
+                seeded_hash64(&hash.to_le_bytes(), u64::from(*occurrence))
             };
             *occurrence += 1;
 

@@ -29,46 +29,33 @@
 //! - "Quality level: standard (fast), high (thorough), extreme (comprehensive)"
 //! - "Path to ROADMAP.md file for validation (default: ./ROADMAP.md)"
 
-use lazy_static::lazy_static;
 use regex::Regex;
+use std::sync::LazyLock;
 
-lazy_static! {
-    /// Generic patterns that indicate placeholder text
-    static ref GENERIC_PATTERNS: Vec<Regex> = vec![
+/// Generic patterns that indicate placeholder text
+static GENERIC_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    vec![
         // "The X parameter"
         Regex::new(r"^The .+ parameter").expect("internal error"),
-
         // "X parameter" (just noun + parameter)
         Regex::new(r"^\w+ parameter$").expect("internal error"),
-
         // "X value" patterns
         Regex::new(r"^\w+ value$").expect("internal error"),
         Regex::new(r"^Input (for|value)").expect("internal error"),
         Regex::new(r"^Output (for|value)").expect("internal error"),
-
         // Single word descriptions
         Regex::new(r"^[A-Z][a-z]+$").expect("internal error"),
-
         // "Path to X" without details
         Regex::new(r"^Path to \w+$").expect("internal error"),
-
         // "Name for X" without details
         Regex::new(r"^Name for \w+$").expect("internal error"),
-
         // "X for Y" without context (less than 3 words after)
         Regex::new(r"^\w+ for \w+$").expect("internal error"),
-    ];
+    ]
+});
 
-    /// Words that often indicate lazy documentation
-    static ref LAZY_WORDS: Vec<&'static str> = vec![
-        "parameter",
-        "value",
-        "input",
-        "output",
-        "option",
-        "setting",
-    ];
-}
+/// Words that often indicate lazy documentation
+static LAZY_WORDS: &[&str] = &["parameter", "value", "input", "output", "option", "setting"];
 
 /// Check if a description is generic/placeholder
 ///

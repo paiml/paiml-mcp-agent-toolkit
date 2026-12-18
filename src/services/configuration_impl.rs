@@ -511,9 +511,8 @@ pub fn nearest_known_section(
         .cloned()
 }
 
-lazy_static::lazy_static! {
-    static ref CONFIGURATION: Arc<ConfigurationService> = Arc::new(ConfigurationService::new(None));
-}
+static CONFIGURATION: std::sync::LazyLock<Arc<ConfigurationService>> =
+    std::sync::LazyLock::new(|| Arc::new(ConfigurationService::new(None)));
 
 /// Get the global configuration service instance - THE ONE way to access configuration
 #[must_use]

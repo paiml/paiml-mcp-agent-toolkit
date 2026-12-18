@@ -8,12 +8,11 @@
 
 use anyhow::Result;
 use ignore::{DirEntry, WalkBuilder, WalkState};
-use lazy_static::lazy_static;
 use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 use tracing::{debug, trace};
 
@@ -30,54 +29,55 @@ pub enum FileCategory {
     TestArtifact,    // test_*.md - exclude
 }
 
-lazy_static! {
-    /// Patterns for detecting external repository clones
-    static ref EXTERNAL_REPO_PATTERNS: RegexSet = RegexSet::new([
-        r"https?___",                    // Cloned external repos
-        r".*___github_com_.*",           // GitHub clones
-        r".*___gitlab_com_.*",           // GitLab clones
-        r".*___bitbucket_org_.*",        // Bitbucket clones
-        r".*\$\$external\$\$.*",         // Other external markers
-        r".*/external_deps/.*",          // External dependencies directory
-        r".*/third_party_repos/.*",      // Third party repos
-    ]).expect("Invalid regex patterns");
+/// Patterns for detecting external repository clones
+static EXTERNAL_REPO_PATTERNS: LazyLock<RegexSet> = LazyLock::new(|| {
+    RegexSet::new([
+        r"https?___",               // Cloned external repos
+        r".*___github_com_.*",      // GitHub clones
+        r".*___gitlab_com_.*",      // GitLab clones
+        r".*___bitbucket_org_.*",   // Bitbucket clones
+        r".*\$\$external\$\$.*",    // Other external markers
+        r".*/external_deps/.*",     // External dependencies directory
+        r".*/third_party_repos/.*", // Third party repos
+    ])
+    .expect("Invalid regex patterns")
+});
 
-    /// Additional ignore patterns beyond .gitignore
-    static ref ADDITIONAL_IGNORE_PATTERNS: Vec<&'static str> = vec![
-        "/.cargo/registry/",
-        "/.cargo/git/",
-        "/.rustup/",
-        "/site-packages/",
-        "/.venv/",
-        "/venv/",
-        "/.tox/",
-        "/__pycache__/",
-        "/.mypy_cache/",
-        "/.pytest_cache/",
-        "/.gradle/",
-        "/gradle/",
-        "/.m2/",
-        "/.ivy2/",
-        "/.sbt/",
-        "/.coursier/",
-        "/bazel-*/",
-        "/.ccache/",
-        "/.cache/",
-        "/.git/",
-        "/.claude/",
-        "/target/",
-        // Minified and bundled files
-        "*.min.js",
-        "*.min.css",
-        "*.bundle.js",
-        "*-bundle.js",
-        "*.production.js",
-        "*.prod.js",
-        "*-min.js",
-        "*.packed.js",
-        "*.dist.js",
-    ];
-}
+/// Additional ignore patterns beyond .gitignore
+static ADDITIONAL_IGNORE_PATTERNS: &[&str] = &[
+    "/.cargo/registry/",
+    "/.cargo/git/",
+    "/.rustup/",
+    "/site-packages/",
+    "/.venv/",
+    "/venv/",
+    "/.tox/",
+    "/__pycache__/",
+    "/.mypy_cache/",
+    "/.pytest_cache/",
+    "/.gradle/",
+    "/gradle/",
+    "/.m2/",
+    "/.ivy2/",
+    "/.sbt/",
+    "/.coursier/",
+    "/bazel-*/",
+    "/.ccache/",
+    "/.cache/",
+    "/.git/",
+    "/.claude/",
+    "/target/",
+    // Minified and bundled files
+    "*.min.js",
+    "*.min.css",
+    "*.bundle.js",
+    "*-bundle.js",
+    "*.production.js",
+    "*.prod.js",
+    "*-min.js",
+    "*.packed.js",
+    "*.dist.js",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Configuration for file discovery.
