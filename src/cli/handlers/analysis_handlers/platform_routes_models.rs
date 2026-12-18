@@ -717,6 +717,18 @@ mod model_helper_tests {
         ));
     }
 
+    // ── csv_field (RFC 4180 quoting) ───────────────────────────────────────
+
+    #[test]
+    fn test_csv_field_doubles_embedded_quotes_and_wraps() {
+        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
+    }
+
+    #[test]
+    fn test_csv_field_quotes_embedded_newline() {
+        assert_eq!(csv_field("line one\nline two"), "\"line one\nline two\"");
+    }
+
     // ── format_size (delegates to batuta_common::fmt) ──────────────────────
 
     #[test]
