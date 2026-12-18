@@ -1,0 +1,17 @@
+- id: GH-2470
+  github_issue: 2470
+  item_type: task
+  title: 'chrono (RUSTSEC-2026-0543): ACCEPT re-reviewed 2026-12-18, next review by 2027-01-01'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-18T04:24:38.000000000+00:00
+  updated: 2026-12-18T04:32:23.000000000+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.51.0 — Platform Velocity
