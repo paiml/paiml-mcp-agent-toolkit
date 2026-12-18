@@ -228,20 +228,128 @@ fn check_golden_traces(project_path: &Path) -> bool {
     has_config || has_baseline
 }
 
-/// Check if golden traces are passing (CB-302).
-/// Returns None if no golden traces configured, Some(true) if passing.
+struct RenacerBudgets {
+    max_spans: Option<usize>,
+    max_duration_ms: Option<f64>,
+}
+
+fn parse_renacer_budgets(toml_content: &str) -> RenacerBudgets {
+    let mut budgets = RenacerBudgets {
+        max_spans: None,
+        max_duration_ms: None,
+    };
+    let Ok(val) = toml::from_str::<toml::Value>(toml_content) else {
+        return budgets;
+    };
+    let Some(assertions) = val.get("assertion").and_then(toml::Value::as_array) else {
+        return budgets;
+    };
+    for a in assertions {
+        let enabled = a
+            .get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(true);
+        let blocking = a
+            .get("fail_on_violation")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(true);
+        if !enabled || !blocking {
+            continue;
+        }
+        if let Some(spans) = a.get("max_spans").and_then(toml::Value::as_integer) {
+            if spans > 0 {
+                let s = spans as usize;
+                budgets.max_spans = Some(budgets.max_spans.map_or(s, |prev| prev.min(s)));
+            }
+        }
+        if let Some(ms) = a.get("max_duration_ms").and_then(toml::Value::as_integer) {
+            if ms > 0 {
+                let m = ms as f64;
+                budgets.max_duration_ms =
+                    Some(budgets.max_duration_ms.map_or(m, |prev| prev.min(m)));
+            }
+        }
+    }
+    budgets
+}
+
+/// Validate a `renacer --format json` trace payload against `renacer.toml` budgets (#2435, F1).
+/// Rejects empty traces (`syscalls.is_empty()`) and any `max_spans` or `max_duration_ms` breach.
+fn validate_renacer_json_trace(raw_json: &str, budgets: &RenacerBudgets) -> bool {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_json) else {
+        return false;
+    };
+    let Some(syscalls) = val.get("syscalls").and_then(serde_json::Value::as_array) else {
+        return false;
+    };
+    if syscalls.is_empty() {
+        return false;
+    }
+    if let Some(max_spans) = budgets.max_spans {
+        if syscalls.len() > max_spans {
+            return false;
+        }
+    }
+    if let Some(max_ms) = budgets.max_duration_ms {
+        let total_us: f64 = syscalls
+            .iter()
+            .filter_map(|s| s.get("duration_us").and_then(serde_json::Value::as_f64))
+            .sum();
+        if total_us / 1000.0 > max_ms {
+            return false;
+        }
+    }
+    true
+}
+
+fn find_renacer_json_traces(project_path: &Path) -> Vec<std::path::PathBuf> {
+    let mut traces = Vec::new();
+    for dir in [
+        project_path.join("golden_traces"),
+        project_path.join("golden_traces").join("baseline"),
+    ] {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) == Some("json")
+                && p.file_name().and_then(|n| n.to_str()) != Some("manifest.json")
+            {
+                traces.push(p);
+            }
+        }
+    }
+    traces
+}
+
+/// Check if golden traces are passing (CB-302, #2435 F1).
+/// Returns None if no golden traces configured, Some(true) if passing, Some(false) on drift/empty trace.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn check_golden_trace_drift(project_path: &Path) -> Option<bool> {
-    if !project_path.join("renacer.toml").exists() {
-        return None; // Not configured
+    let config_path = project_path.join("renacer.toml");
+    if !config_path.exists() {
+        return None;
     }
 
     let baseline_dir = project_path.join("golden_traces").join("baseline");
-    if !baseline_dir.exists() {
-        return Some(true); // Config exists but no baseline yet - not a failure
+    let json_traces = find_renacer_json_traces(project_path);
+
+    if !json_traces.is_empty() {
+        let config_str = std::fs::read_to_string(&config_path).unwrap_or_default();
+        let budgets = parse_renacer_budgets(&config_str);
+        let all_valid = json_traces.iter().all(|path| {
+            std::fs::read_to_string(path)
+                .map(|raw| validate_renacer_json_trace(&raw, &budgets))
+                .unwrap_or(false)
+        });
+        return Some(all_valid);
     }
 
-    // Check if renacer is available and baseline is valid
+    if !baseline_dir.exists() {
+        return Some(true);
+    }
+
     if let Ok(entries) = std::fs::read_dir(&baseline_dir) {
         let trace_count = entries.filter_map(|e| e.ok()).count();
         Some(trace_count > 0)
@@ -326,5 +434,38 @@ mod tests {
         // This project has renacer.toml
         let result = check_golden_trace_drift(&PathBuf::from("."));
         assert!(result.is_some());
+    }
+
+    #[test]
+    fn test_cb302_rejects_empty_trace_and_budget_violation_accepts_valid() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            tmp.path().join("renacer.toml"),
+            "[[assertion]]\nname = \"max_syscall_budget\"\ntype = \"span_count\"\nmax_spans = 2\nfail_on_violation = true\nenabled = true\n",
+        )
+        .expect("write renacer.toml");
+        let traces_dir = tmp.path().join("golden_traces");
+        std::fs::create_dir_all(&traces_dir).expect("mkdir");
+        let trace_path = traces_dir.join("pmat_trace.json");
+
+        // 1. Empty trace MUST fail CB-302
+        std::fs::write(&trace_path, r#"{"syscalls":[]}"#).expect("write empty");
+        assert_eq!(check_golden_trace_drift(tmp.path()), Some(false));
+
+        // 2. Planted budget violation (3 > max_spans 2) MUST fail CB-302
+        std::fs::write(
+            &trace_path,
+            r#"{"syscalls":[{"name":"a","duration_us":10},{"name":"b","duration_us":10},{"name":"c","duration_us":10}]}"#,
+        )
+        .expect("write over-budget");
+        assert_eq!(check_golden_trace_drift(tmp.path()), Some(false));
+
+        // 3. Valid non-empty trace within budget PASSES CB-302
+        std::fs::write(
+            &trace_path,
+            r#"{"syscalls":[{"name":"a","duration_us":10},{"name":"b","duration_us":10}]}"#,
+        )
+        .expect("write valid");
+        assert_eq!(check_golden_trace_drift(tmp.path()), Some(true));
     }
 }
