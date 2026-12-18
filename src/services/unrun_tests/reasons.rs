@@ -140,6 +140,14 @@ pub const REASONS: &[(&str, &str)] = &[
         "needs `python-ast` OFF; in `core-languages`, so ON in every leg.",
     ),
     (
+        "not(wasm-ast)",
+        "needs `wasm-ast` OFF to cover the parser-absent refusal of `pmat analyze \
+         wasm`; `wasm-ast` entered `default`, so every test-running leg has it ON. \
+         The bundle legs that build without it only `cargo check`. Recorded rather \
+         than deleted: a `--no-default-features` build that does not enable \
+         `wasm-ast` reaches the branch.",
+    ),
+    (
         "not(viz)",
         "the `viz` stub types, compiled only when `viz` is OFF. `viz` is in \
          `default`, so every leg has it ON and no leg builds the stubs.",
