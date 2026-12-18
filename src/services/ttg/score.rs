@@ -532,6 +532,28 @@ mod tests {
         }
     }
 
+    /// With fewer than two anchors there is no segment to take a slope from:
+    /// the curve is flat at the single anchor's value, clamped like any output,
+    /// and an empty anchor list scores the top of the scale.
+    #[test]
+    fn piecewise_with_fewer_than_two_anchors_is_flat() {
+        assert_eq!(piecewise(5.0, &[]), 100.0);
+        assert_eq!(piecewise(5.0, &[(10.0, 40.0)]), 40.0);
+        assert_eq!(piecewise(30.0, &[(10.0, 40.0)]), 40.0);
+        assert_eq!(piecewise(30.0, &[(10.0, 150.0)]), 100.0);
+        assert_eq!(piecewise(5.0, &[(10.0, -20.0)]), 0.0);
+    }
+
+    /// Past the last anchor the slope is the last segment's. Anchors
+    /// (0, 100), (10, 90), (20, 50) fall 4 per unit on the last segment, so
+    /// x = 30 gives 50 - 4 * 10 = 10; the first segment's slope would give 40.
+    #[test]
+    fn piecewise_extrapolates_the_last_segment_slope() {
+        let anchors = [(0.0, 100.0), (10.0, 90.0), (20.0, 50.0)];
+        assert_eq!(piecewise(20.0, &anchors), 50.0);
+        assert_eq!(piecewise(30.0, &anchors), 10.0);
+    }
+
     // ---------------------------------------------------------------------
     // The aggregation
     // ---------------------------------------------------------------------
