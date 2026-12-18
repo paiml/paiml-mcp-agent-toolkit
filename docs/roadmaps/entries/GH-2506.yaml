@@ -2,11 +2,11 @@
   github_issue: 2506
   item_type: task
   title: 'EPIC: v3.54.0 — Tarantula Faults (OIP + 8-Haiku Mining & CB-2150..CB-2157)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T17:52:45.269728240+00:00
-  updated: 2026-12-18T17:52:45.269728240+00:00
+  updated: 2026-12-18T23:29:33.576325289+00:00
   spec: null
   acceptance_criteria: []
   phases: []
