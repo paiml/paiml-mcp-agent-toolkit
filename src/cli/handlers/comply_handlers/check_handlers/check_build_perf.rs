@@ -176,28 +176,39 @@ enum Event {
 fn scan_normal(bytes: &[u8], depth: &mut usize) -> Option<Event> {
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i..].starts_with(b"\"\"\"") {
-            return Some(Event::Open(TomlState::BasicMulti, i + 3));
-        }
-        if bytes[i..].starts_with(b"'''") {
-            return Some(Event::Open(TomlState::LiteralMulti, i + 3));
+        if let Some((state, len)) = multi_opener(&bytes[i..]) {
+            return Some(Event::Open(state, i + len));
         }
         match bytes[i] {
             b'#' => return Some(Event::Comment(i)),
-            b'"' => i = skip_single_line(bytes, i, b'"', true),
-            b'\'' => i = skip_single_line(bytes, i, b'\'', false),
-            b'[' => {
-                *depth += 1;
+            quote @ (b'"' | b'\'') => i = skip_single_line(bytes, i, quote, quote == b'"'),
+            byte => {
+                track_depth(byte, depth);
                 i += 1;
             }
-            b']' => {
-                *depth = depth.saturating_sub(1);
-                i += 1;
-            }
-            _ => i += 1,
         }
     }
     None
+}
+
+/// The multi-line string opener at the start of `rest`, with its length in bytes.
+fn multi_opener(rest: &[u8]) -> Option<(TomlState, usize)> {
+    if rest.starts_with(b"\"\"\"") {
+        Some((TomlState::BasicMulti, 3))
+    } else if rest.starts_with(b"'''") {
+        Some((TomlState::LiteralMulti, 3))
+    } else {
+        None
+    }
+}
+
+/// Tracks array nesting: `[` opens a level, `]` closes one and never goes below zero.
+fn track_depth(byte: u8, depth: &mut usize) {
+    match byte {
+        b'[' => *depth += 1,
+        b']' => *depth = depth.saturating_sub(1),
+        _ => {}
+    }
 }
 
 /// Index just past the single-line string that opens at `open`, or the line length if
@@ -256,30 +267,40 @@ fn scan_line(line: &str, mut state: TomlState, depth: &mut usize) -> (Option<usi
     let bytes = line.as_bytes();
     let mut base = 0;
     loop {
-        let rest = &bytes[base..];
-        match state {
-            TomlState::Normal => match scan_normal(rest, depth) {
-                None => return (None, TomlState::Normal),
-                Some(Event::Comment(at)) => return (Some(base + at), TomlState::Normal),
-                Some(Event::Open(next, after)) => {
-                    state = next;
-                    base += after;
-                }
-            },
-            TomlState::BasicMulti | TomlState::LiteralMulti => {
-                let close = match state {
-                    TomlState::LiteralMulti => scan_literal_multi(rest),
-                    _ => scan_basic_multi(rest),
-                };
-                match close {
-                    None => return (None, state),
-                    Some(after) => {
-                        state = TomlState::Normal;
-                        base += after;
-                    }
-                }
+        match scan_step(&bytes[base..], state, depth) {
+            Ok((advance, next)) => {
+                state = next;
+                base += advance;
             }
+            Err((comment, next)) => return (comment.map(|at| base + at), next),
         }
+    }
+}
+
+/// One step of `scan_line` over `rest`. `Ok` moves past a string boundary to the next
+/// state; `Err` ends the line with a comment offset (relative to `rest`) and the state.
+fn scan_step(
+    rest: &[u8],
+    state: TomlState,
+    depth: &mut usize,
+) -> Result<(usize, TomlState), (Option<usize>, TomlState)> {
+    if state != TomlState::Normal {
+        return close_multi(state, rest)
+            .map(|after| (after, TomlState::Normal))
+            .ok_or((None, state));
+    }
+    match scan_normal(rest, depth) {
+        None => Err((None, TomlState::Normal)),
+        Some(Event::Comment(at)) => Err((Some(at), TomlState::Normal)),
+        Some(Event::Open(next, after)) => Ok((after, next)),
+    }
+}
+
+/// Index just past the closing delimiter of the multi-line string `state` opened.
+fn close_multi(state: TomlState, rest: &[u8]) -> Option<usize> {
+    match state {
+        TomlState::LiteralMulti => scan_literal_multi(rest),
+        _ => scan_basic_multi(rest),
     }
 }
 
