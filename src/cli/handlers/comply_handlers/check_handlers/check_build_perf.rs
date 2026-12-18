@@ -228,26 +228,32 @@ fn scan_line(line: &str, mut state: TomlState, depth: &mut usize) -> (Option<usi
     let mut i = 0;
     while i < bytes.len() {
         if state != TomlState::Normal {
-            match close_multi(state, &bytes[i..]) {
-                Some(after) => {
-                    state = TomlState::Normal;
-                    i += after;
-                }
-                None => break,
-            }
+            let Some(after) = close_multi(state, &bytes[i..]) else {
+                break;
+            };
+            state = TomlState::Normal;
+            i += after;
+        } else if bytes[i] == b'#' {
+            return (Some(i), state);
         } else if let Some((next, len)) = multi_opener(&bytes[i..]) {
             state = next;
             i += len;
-        } else if bytes[i] == b'#' {
-            return (Some(i), state);
-        } else if matches!(bytes[i], b'"' | b'\'') {
-            i = skip_single_line(bytes, i, bytes[i]);
         } else {
-            track_depth(bytes[i], depth);
-            i += 1;
+            i = plain_step(bytes, i, depth);
         }
     }
     (None, state)
+}
+
+/// Steps past one byte outside any multi-line string: a single-line string or one byte.
+fn plain_step(bytes: &[u8], i: usize, depth: &mut usize) -> usize {
+    match bytes[i] {
+        quote @ (b'"' | b'\'') => skip_single_line(bytes, i, quote),
+        byte => {
+            track_depth(byte, depth);
+            i + 1
+        }
+    }
 }
 
 /// Index just past the delimiter closing the multi-line string `state` opened.
