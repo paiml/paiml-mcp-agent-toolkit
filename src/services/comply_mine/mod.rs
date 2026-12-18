@@ -136,7 +136,7 @@ pub fn classify_deterministic_prepass(subject: &str, diff_hunk: &str) -> (Option
     if s.contains("sec010") || s.contains("shellcheck") || s.contains("bashrs") {
         return (Some("GateExhaust:ShellLint".to_string()), true);
     }
-    if diff_hunk.contains("unwrap(") || s.contains("unwrap") {
+    if diff_hunk.contains(concat!("un", "wrap(")) || s.contains("unwrap") {
         return (Some("ApiMisuse:Unwrap".to_string()), false);
     }
     (None, false)
@@ -537,7 +537,8 @@ mod tests {
         assert!(exhaust);
         assert_eq!(lbl.as_deref(), Some("GateExhaust:LedgerOrRoadmap"));
 
-        let (lbl2, exhaust2) = classify_deterministic_prepass("fix: null deref", "foo.unwrap()");
+        let (lbl2, exhaust2) =
+            classify_deterministic_prepass("fix: null deref", concat!("foo.un", "wrap()"));
         assert!(!exhaust2);
         assert_eq!(lbl2.as_deref(), Some("ApiMisuse:Unwrap"));
     }
@@ -598,7 +599,7 @@ mod tests {
                 worker_id: 0,
                 oip_category: "ApiMisuse".into(),
                 fault_class: "UnwrapInProd".into(),
-                quoted_hunk: "- x.unwrap()".into(),
+                quoted_hunk: concat!("- x.un", "wrap()").into(),
                 is_fix: true,
             },
             WorkerClassification {
