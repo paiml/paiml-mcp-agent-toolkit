@@ -1,13 +1,14 @@
 //! The tiny corpus carries the loop and harness contract fixtures.
 //!
 //! `comply loop` and `comply harness` read these files, so the tiny corpus
-//! must hold them. The empty corpus must not, which keeps the two corpora
-//! distinct.
+//! carries them on purpose: the loop and harness metrics then have fixtures
+//! to respond to. The empty corpus does not carry them, which keeps the two
+//! corpora distinct, as the test below asserts.
 //!
-//! This is a deliberate exception to `small_corpora_stay_poor_so_the_contrast_survives`
-//! in `flag_efficacy.rs`, which does not list these five files: the tiny corpus
-//! carries them, and the guard is left unchanged. The empty corpus must still
-//! lack them, as the test below asserts.
+//! `small_corpora_stay_poor_so_the_contrast_survives` in `flag_efficacy.rs`
+//! checks a separate list of fixtures that must be absent from the empty and
+//! tiny corpora. It does not list these five files, so the tiny corpus passes
+//! that test while carrying them. That test is not edited.
 
 use super::{build_corpus, CorpusSize};
 

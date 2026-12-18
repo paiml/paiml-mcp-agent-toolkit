@@ -435,11 +435,10 @@ harness = false
 /// Without them both commands stop at their first check and emit one fixed
 /// `LC01` / `HC01` "cannot read ... .toml" violation, identically for the
 /// empty corpus and this one, so neither command could tell the corpora
-/// apart. Each
-/// contract below parses and carries planted findings: a stale heartbeat and
-/// an unguarded `rm` for the loop, an over-budget instruction file for the
-/// harness, and absent ledger, changelog and settings files for their
-/// not-measured disclosures.
+/// apart. Each contract below parses and carries planted findings: a stale
+/// heartbeat and an unguarded `rm` for the loop, an over-budget instruction
+/// file for the harness, and absent ledger, changelog and settings files for
+/// their not-measured disclosures.
 fn write_contract_fixtures(root: &Path) {
     std::fs::write(
         root.join("loop.toml"),
