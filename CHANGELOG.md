@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.50.0] - 2026-12-17
+
+### Added
+
+- **lean / mcp**: add unconditional Lean 4 file chunker (`theorem`, `lemma`, `def`, `axiom`, `inductive`, `structure`, `abbrev`), comment-aware `SORRY` fault annotation in function index, and MCP `proof_status` tool delegating to `pv proof-status --format json` with explicit `not_measured` fallback when `pv` is absent (#2109, #2455).
+
+### Fixed
+
+- **query / gpu / quality-proxy**: guard `engine_scoring` index lookup with `.get(idx)` instead of panicking on OOB, switch `analytics_backend_gpu` initialization to non-panicking `OnceLock<Result<GpuDevice, String>>`, and run `quality_proxy_analysis` `cargo clippy` with `--offline` (#2095, #1090, #2452).
+
+## [3.49.0] - 2026-12-17
+
+### Added
+
+- **languages**: add unconditional `SwiftAnalyzer` and `KotlinAnalyzer` in `cli::language_analyzer`, `Language::Swift` in `services::languages`, Swift/Kotlin branch keywords and force-unwrap LAB signal (`!`, `try!`, `as!`, `!!`) in `review_handler::signals`, and `*.kt`/`*.kts` pre-commit hook detection (#2367, #2441).
+- **comply**: add default-build compile-time & resource defect gates `CB-2134..CB-2138` (virtual workspace `default-members`, unconditional heavy deps/`*-test-lib`, duplicate proc-macro majors, crate monolith/dev `-O3`, redundant `build.rs` contract scans) (#2172, #2442).
+- **comply**: add opt-in GitHub milestone, triage linkage & agent rule-file hygiene gates `CB-2139..CB-2145` (`[github_triage]`, honest `NOT_MEASURED` offline, local `CB-2145` `AGENTS.md` parity & no-bash-triage-hooks) (#2350, #2448).
+- **comply**: add `pmat comply loop` (`LC01..LC10` against `loop.toml`) and `pmat comply harness` (`HC01..HC12` against `harness.toml`) with shared `CommandRunner` trait and falsification tests (#2065, #2066, #2443).
+
+### Changed
+
+- **review-claims**: skip redundant clause splits and regex scans in claim checks (#2444).
+- **tdg**: bank `CB-200` baseline improvement `1661 -> 1659` via table-driven `Language` lookup (#2441).
+
 ## [3.48.4] - 2026-12-17
 
 ### Added

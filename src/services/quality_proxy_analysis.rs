@@ -632,7 +632,7 @@ edition = "2021"
         let project_dir = temp_dir.path().to_path_buf();
         let spawned = tokio::task::spawn_blocking(move || {
             let mut cmd = Command::new("cargo");
-            cmd.arg("clippy").current_dir(&project_dir);
+            cmd.args(["clippy", "--offline"]).current_dir(&project_dir);
             crate::cli::handlers::work_falsification::deny_refresh::run_with_timeout(
                 &mut cmd,
                 CLIPPY_TIMEOUT,

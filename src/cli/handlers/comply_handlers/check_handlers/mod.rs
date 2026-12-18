@@ -14,6 +14,7 @@
 pub(crate) mod check;
 pub(crate) mod check_best_practices;
 pub(crate) mod check_binding_scope;
+pub(crate) mod check_build_perf;
 pub(crate) mod check_codegen;
 pub(crate) mod check_cot_proof;
 pub(crate) mod check_dead_code;
@@ -21,6 +22,7 @@ pub(crate) mod check_dev_ram_hygiene;
 pub(crate) mod check_evidence_gates;
 pub(crate) mod check_extended;
 pub(crate) mod check_falsification_unification;
+pub(crate) mod check_github_triage;
 pub(crate) mod check_macs;
 pub(crate) mod check_mono_spec;
 pub(crate) mod check_provable_contracts;

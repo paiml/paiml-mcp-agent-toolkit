@@ -79,6 +79,7 @@ pub(super) fn detect_language(path: &Path) -> Option<Language> {
         "go" => Some(Language::Go),
         "lua" => Some(Language::Lua),
         "ptx" => Some(Language::Ptx),
+        "lean" => Some(Language::Lean),
         _ => None,
     }
 }
