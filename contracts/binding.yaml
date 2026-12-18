@@ -3,198 +3,237 @@ target_crate: pmat
 bindings:
 - contract: pmat-core.yaml
   equation: refresh_bindings
-  source_file: src/cli/handlers/comply_handlers/check_handlers/check_commit_enforcement.rs
+  source_file: src/cli/handlers/comply_handlers/check_handlers/check_commit_enforcement_p7.rs
   function: handle_refresh_bindings
+  module_path: pmat::cli::handlers::comply_handlers::check_handlers::check_commit_enforcement_p7::handle_refresh_bindings
   status: implemented
 - contract: pmat-core.yaml
   equation: check_compliance
   source_file: src/cli/handlers/comply_handlers/check_handlers/check.rs
   function: handle_check
+  module_path: pmat::cli::handlers::comply_handlers::check_handlers::check::handle_check
   status: implemented
 - contract: pmat-core.yaml
   equation: check_compliance
   source_file: src/services/contract_index.rs
   function: ContractIndex::load
+  module_path: pmat::services::contract_index
   status: implemented
 - contract: pmat-core.yaml
   equation: check_compliance
   source_file: src/services/asset_validator.rs
   function: validate_all_assets
+  module_path: pmat::services::asset_validator::validate_all_assets
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/cli/handlers/score_handler.rs
   function: handle_score
+  module_path: pmat::cli::handlers::score_handler::handle_score
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/cli/handlers/score_handler.rs
   function: compute_composite
+  module_path: pmat::cli::handlers::score_handler::compute_composite
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/services/rust_project_score/orchestrator.rs
   function: score_with_mode
+  module_path: pmat::services::rust_project_score::orchestrator::score_with_mode
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/cli/handlers/rust_project_score_handlers.rs
   function: handle_rust_project_score
+  module_path: pmat::cli::handlers::rust_project_score_handlers::handle_rust_project_score
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/services/popper_score/orchestrator.rs
   function: score
+  module_path: pmat::services::popper_score::orchestrator::score
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/cli/handlers/popper_score_handlers.rs
   function: handle_popper_score
+  module_path: pmat::cli::handlers::popper_score_handlers::handle_popper_score
   status: implemented
 - contract: pmat-core.yaml
   equation: score_range
   source_file: src/cli/handlers/work_contract_scoring.rs
   function: score_contract
+  module_path: pmat::cli::handlers::work_contract_scoring::score_contract
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/query_handler/query_execution.rs
   function: handle_query
+  module_path: pmat::cli::handlers::query_handler::query_execution::handle_query
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/advanced_analysis_handlers.rs
   function: handle_analyze_tdg
+  module_path: pmat::cli::handlers::advanced_analysis_handlers::handle_analyze_tdg
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/dead_code_handlers.rs
   function: handle_analyze_dead_code
+  module_path: pmat::cli::handlers::dead_code_handlers::handle_analyze_dead_code
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/comprehensive_handler.rs
   function: handle_analyze_comprehensive
+  module_path: pmat::cli::handlers::comprehensive_handler::handle_analyze_comprehensive
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/five_whys_handlers.rs
   function: handle_debug
+  module_path: pmat::cli::handlers::five_whys_handlers::handle_debug
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/kaizen_handler/mod.rs
   function: handle_kaizen
+  module_path: pmat::cli::handlers::kaizen_handler::handle_kaizen
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/demo_handlers.rs
   function: handle_quality_gate
+  module_path: pmat::cli::handlers::demo_handlers::handle_quality_gate
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/bottleneck_handler.rs
   function: handle_bottleneck
+  module_path: pmat::cli::handlers::bottleneck_handler::handle_bottleneck
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/infra_score_handlers.rs
   function: handle_infra_score
+  module_path: pmat::cli::handlers::infra_score_handlers::handle_infra_score
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/repo_score_handlers.rs
   function: handle_repo_score
+  module_path: pmat::cli::handlers::repo_score_handlers::handle_repo_score
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/brick_score_handlers.rs
   function: handle_brick_score
+  module_path: pmat::cli::handlers::brick_score_handlers::handle_brick_score
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
   source_file: src/cli/handlers/demo_score_handlers.rs
   function: handle_demo_score
+  module_path: pmat::cli::handlers::demo_score_handlers::handle_demo_score
   status: implemented
 - contract: pmat-core.yaml
   equation: lint_valid
   source_file: src/cli/handlers/work_contract_lint.rs
   function: lint_contract
+  module_path: pmat::cli::handlers::work_contract_lint::lint_contract
   status: implemented
 - contract: pmat-core.yaml
   equation: non_empty_index
   source_file: src/services/agent_context/function_index/build_persistence.rs
   function: save
+  module_path: pmat::services::agent_context::function_index::build_persistence::save
   status: implemented
 - contract: macs-provenance-v1.yaml
   equation: provenance_roundtrip
   source_file: src/cli/handlers/work_ledger_types.rs
   function: AgentProvenance
+  module_path: pmat::cli::handlers::work_ledger_types::AgentProvenance
   status: pending
 - contract: macs-provenance-v1.yaml
   equation: hash_stability
   source_file: src/cli/handlers/work_ledger_receipt.rs
   function: FalsificationReceipt::compute_content_hash
+  module_path: pmat::cli::handlers::work_ledger_receipt
   status: pending
 - contract: macs-provenance-v1.yaml
   equation: refusal_gates_completion
   source_file: src/cli/handlers/work_handlers/core_handlers/handlers.rs
   function: check_unacked_refusals
+  module_path: pmat::cli::handlers::work_handlers::core_handlers::handlers::check_unacked_refusals
   status: pending
 - contract: macs-ladder-v1.yaml
   equation: parse_total_strict
   source_file: src/cli/handlers/work_verification_level.rs
   function: VerificationLevel::parse_strict
+  module_path: pmat::cli::handlers::work_verification_level
   status: pending
 - contract: macs-ladder-v1.yaml
   equation: gate_monotone
   source_file: src/quality/ladder_evidence.rs
   function: achieved_level
+  module_path: pmat::quality::ladder_evidence::achieved_level
   status: pending
 - contract: macs-cot-v1.yaml
   equation: chain_integrity
   source_file: src/models/work_cot.rs
   function: check_chain
+  module_path: pmat::models::work_cot::check_chain
   status: pending
 - contract: macs-cot-v1.yaml
   equation: derivation_complete
   source_file: src/models/work_cot.rs
   function: derive
+  module_path: pmat::models::work_cot::derive
   status: pending
 - contract: macs-sweep-v1.yaml
   equation: sweep_deterministic
   source_file: src/cli/handlers/qa_mcp_sweep.rs
   function: handle_mcp_sweep
+  module_path: pmat::cli::handlers::qa_mcp_sweep::handle_mcp_sweep
   status: pending
 - contract: macs-artifacts-v1.yaml
   equation: manifest_faithful
   source_file: src/mcp_pmcp/tool_manifest.rs
   function: render_manifest
+  module_path: pmat::mcp_pmcp::tool_manifest::render_manifest
   status: pending
 - contract: macs-artifacts-v1.yaml
   equation: roadmap_canonical
   source_file: src/roadmap/sync.rs
   function: render_roadmap
+  module_path: pmat::roadmap::sync::render_roadmap
   status: pending
 - contract: macs-skill-effort-v1.yaml
   equation: skill_effort_pinned
   source_file: src/cli/handlers/comply_handlers/check_handlers/check_macs_skill_effort.rs
   function: check_skill_effort_pinned
+  module_path: pmat::cli::handlers::comply_handlers::check_handlers::check_macs_skill_effort::check_skill_effort_pinned
   status: pending
 - contract: macs-ladder-kernel-v1.yaml
   equation: parse_strict
   source_file: src/cli/handlers/work_verification_level.rs
   function: VerificationLevel::parse_strict
+  module_path: pmat::cli::handlers::work_verification_level
   status: implemented
 - contract: macs-ladder-kernel-v1.yaml
   equation: ord_monotone
   source_file: src/cli/handlers/work_verification_level.rs
   function: VerificationLevel::as_str
+  module_path: pmat::cli::handlers::work_verification_level
   status: implemented
 - contract: pmat-quality-acceptance-v1.yaml
   equation: quality_acceptance
   source_file: src/cli/handlers/work_quality_handlers.rs
   function: run_popper_falsification
+  module_path: pmat::cli::handlers::work_quality_handlers::run_popper_falsification
   status: implemented
 # --- pmat-no-fabrication-v1: every function fixed in the anti-fabrication sweep
 # binds to the equation it now satisfies. A binding here is the claim that this
@@ -204,76 +243,91 @@ bindings:
   equation: measured_or_absent
   source_file: src/services/deep_context/analyzer_core/quality.rs
   function: DeepContextAnalyzer::calculate_quality_scorecard
+  module_path: pmat::services::deep_context::analyzer_core::quality
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: measured_or_absent
   source_file: src/services/deep_context/deep_context_quality_types.rs
   function: QualityScorecard::render
+  module_path: pmat::services::deep_context::deep_context_quality_types
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: output_derived_from_input
   source_file: src/services/deep_context/analyzer_core/quality.rs
   function: DeepContextAnalyzer::measured_line_coverage
+  module_path: pmat::services::deep_context::analyzer_core::quality
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: detection_mode_superset
   source_file: src/cli/analysis/duplicates_extraction.rs
   function: extract_blocks
+  module_path: pmat::cli::analysis::duplicates_extraction::extract_blocks
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: measured_or_absent
   source_file: src/cli/analysis/duplicates_output.rs
   function: format_json_output
+  module_path: pmat::cli::analysis::duplicates_output::format_json_output
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: bounded_time_arithmetic
   source_file: src/services/git_analysis.rs
   function: GitAnalysisService::analyze_code_churn
+  module_path: pmat::services::git_analysis
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: session_survives_recoverable_frame
   source_file: src/mcp_pmcp/simple_unified_server.rs
   function: EofSignalingTransport::is_session_over
+  module_path: pmat::mcp_pmcp::simple_unified_server
   status: implemented
 - contract: pmat-no-fabrication-v1.yaml
   equation: session_survives_recoverable_frame
   source_file: src/mcp_pmcp/simple_unified_server.rs
   function: EofSignalingTransport::receive
+  module_path: pmat::mcp_pmcp::simple_unified_server
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: gate_effect
   source_file: src/cli/handlers/comply_handlers/check_handlers/check_gate_effect.rs
   function: check_comply_gate_effect
+  module_path: pmat::cli::handlers::comply_handlers::check_handlers::check_gate_effect::check_comply_gate_effect
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: reachable
   source_file: src/services/gate_effect/kernel.rs
   function: reachable
+  module_path: pmat::services::gate_effect::kernel::reachable
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: select_by_context
   source_file: src/services/gate_effect/kernel.rs
   function: select_by_context
+  module_path: pmat::services::gate_effect::kernel::select_by_context
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: gates
   source_file: src/services/gate_effect/kernel.rs
   function: gates
+  module_path: pmat::services::gate_effect::kernel::gates
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: context_string_resolution
   source_file: src/services/gate_effect/resolve.rs
   function: resolve_context
+  module_path: pmat::services::gate_effect::resolve::resolve_context
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: failure_propagation
   source_file: src/services/gate_effect/effect.rs
   function: assess
+  module_path: pmat::services::gate_effect::effect::assess
   status: implemented
 - contract: comply-gate-effect-v1.yaml
   equation: enforcement_ledger
   source_file: src/services/gate_effect/ledger.rs
   function: render
+  module_path: pmat::services::gate_effect::ledger::render
   status: implemented
 # CB-2102 (ratchet) — the module was annotated with #[contract(...)] since it was
 # written and never registered here, so `AllImplemented` had nothing to check and
@@ -284,27 +338,32 @@ bindings:
   equation: verdict
   source_file: src/services/metrics_ratchet/kernel.rs
   function: ratchet_verdict
+  module_path: pmat::services::metrics_ratchet::kernel::ratchet_verdict
   status: implemented
 - contract: comply-ratchet-v1.yaml
   equation: next
   source_file: src/services/metrics_ratchet/kernel.rs
   function: next_baseline
+  module_path: pmat::services::metrics_ratchet::kernel::next_baseline
   status: implemented
 - contract: comply-ratchet-v1.yaml
   equation: ratchet
   source_file: src/cli/handlers/comply_handlers/check_handlers/check_metrics_ratchet.rs
   function: check_metrics_ratchet
+  module_path: pmat::cli::handlers::comply_handlers::check_handlers::check_metrics_ratchet::check_metrics_ratchet
   status: implemented
 # CB-2101 (threshold coherence).
 - contract: comply-threshold-coherence-v1.yaml
   equation: classify
   source_file: src/services/metrics_ratchet/kernel.rs
   function: classify
+  module_path: pmat::services::metrics_ratchet::kernel::classify
   status: implemented
 - contract: comply-threshold-coherence-v1.yaml
   equation: audit
   source_file: src/cli/handlers/comply_handlers/check_handlers/check_threshold_coherence.rs
   function: check_threshold_coherence
+  module_path: pmat::cli::handlers::comply_handlers::check_handlers::check_threshold_coherence::check_threshold_coherence
   status: implemented
 # FLOW-03 (#1440): `pmat work add` refuses an untriaged ticket and links it
 # under its epic before writing the row.
@@ -312,4 +371,5 @@ bindings:
   equation: refuse_untriaged
   source_file: src/cli/handlers/work_handlers/ticket_crud.rs
   function: handle_work_add
+  module_path: pmat::cli::handlers::work_handlers::ticket_crud::handle_work_add
   status: implemented
