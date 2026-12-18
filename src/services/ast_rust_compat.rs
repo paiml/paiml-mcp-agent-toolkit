@@ -254,6 +254,18 @@ mod fabrication_tests {
         assert!(metrics.functions.is_empty());
         assert_eq!(metrics.total_complexity.lines, 0);
     }
+
+    /// The narrowing helpers saturate at the type maximum. A wrapping `as`
+    /// cast would turn 256 into 0 for `u8` and 65536 into 0 for `u16`.
+    #[test]
+    fn test_clamp_narrowing_saturates_at_the_type_max() {
+        assert_eq!(clamp_u8(0), 0);
+        assert_eq!(clamp_u8(255), 255);
+        assert_eq!(clamp_u8(256), u8::MAX);
+        assert_eq!(clamp_u8(u32::MAX), u8::MAX);
+        assert_eq!(clamp_u16(65_535), 65_535);
+        assert_eq!(clamp_u16(65_536), u16::MAX);
+    }
 }
 
 /// #931 — `total_complexity` was the integer MEAN on this (AST) path and the
