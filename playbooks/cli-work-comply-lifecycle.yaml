@@ -1,0 +1,80 @@
+version: "1.0"
+name: "CLI Work & Comply Lifecycle State Machine"
+description: "Verifies pmat work contract creation, checkpoint verification, comply check, and completion"
+
+machine:
+  id: "cli_work_comply_lifecycle"
+  initial: "clean_workspace"
+
+  states:
+    clean_workspace:
+      id: "clean_workspace"
+      description: "Repository has no active uncommitted work item"
+      invariants:
+        - description: "Working tree clean before starting work item"
+          condition: "git_dirty == false"
+          severity: error
+
+    work_started:
+      id: "work_started"
+      description: "Contract YAML and ticket registered via pmat work start"
+      invariants:
+        - description: "Active work item has a valid ticket id"
+          condition: "work_item.id != ''"
+          severity: error
+
+    checkpoint_verified:
+      id: "checkpoint_verified"
+      description: "Incremental quality gate and tests passed at checkpoint"
+      invariants:
+        - description: "No new unwrap or CB-200 regression"
+          condition: "cb200_count <= baseline_cb200"
+          severity: critical
+
+    comply_checked:
+      id: "comply_checked"
+      description: "pmat comply check completed with zero blocking failures"
+      invariants:
+        - description: "All mandatory CB rules pass"
+          condition: "comply_failures == 0"
+          severity: critical
+
+    work_completed:
+      id: "work_completed"
+      description: "Work item closed and roadmap synchronized"
+      final_state: true
+      invariants:
+        - description: "Roadmap status recorded as completed"
+          condition: "work_item.status == 'completed'"
+          severity: error
+
+  transitions:
+    - id: "start_work"
+      from: "clean_workspace"
+      to: "work_started"
+      event: "pmat work start"
+
+    - id: "verify_checkpoint"
+      from: "work_started"
+      to: "checkpoint_verified"
+      event: "pmat work checkpoint"
+
+    - id: "run_comply"
+      from: "checkpoint_verified"
+      to: "comply_checked"
+      event: "pmat comply check"
+
+    - id: "complete_work"
+      from: "comply_checked"
+      to: "work_completed"
+      event: "pmat work complete"
+
+  forbidden:
+    - from: "work_started"
+      to: "work_completed"
+      reason: "Work item cannot complete without passing checkpoint and comply check"
+
+performance:
+  max_transition_time_ms: 5000
+  max_total_time_ms: 30000
+  complexity_class: "O(n)"

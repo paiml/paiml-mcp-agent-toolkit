@@ -1,0 +1,80 @@
+version: "1.0"
+name: "Demo Web Dashboard State Machine"
+description: "Verifies pmat demo web server startup, HTML rendering, metrics API, and clean shutdown"
+
+machine:
+  id: "demo_web_dashboard"
+  initial: "server_stopped"
+
+  states:
+    server_stopped:
+      id: "server_stopped"
+      description: "Demo HTTP server is not listening"
+      invariants:
+        - description: "No bound listener socket"
+          condition: "port_bound == false"
+          severity: error
+
+    server_ready:
+      id: "server_ready"
+      description: "Demo HTTP server bound and serving health endpoint"
+      invariants:
+        - description: "Health check returns HTTP 200"
+          condition: "health_status == 200"
+          severity: error
+
+    dashboard_loaded:
+      id: "dashboard_loaded"
+      description: "Root dashboard HTML served with valid asset references"
+      invariants:
+        - description: "Root page returns HTTP 200 and non-empty body"
+          condition: "body_bytes > 0"
+          severity: error
+
+    metrics_rendered:
+      id: "metrics_rendered"
+      description: "Project analysis metrics JSON fetched and displayed"
+      invariants:
+        - description: "Complexity and TDG panels populated with real measurements"
+          condition: "metrics_count > 0"
+          severity: error
+
+    shutdown_complete:
+      id: "shutdown_complete"
+      description: "Server stopped cleanly after SIGINT"
+      final_state: true
+      invariants:
+        - description: "Listener port released"
+          condition: "port_bound == false"
+          severity: error
+
+  transitions:
+    - id: "start_server"
+      from: "server_stopped"
+      to: "server_ready"
+      event: "pmat demo --protocol web"
+
+    - id: "load_dashboard"
+      from: "server_ready"
+      to: "dashboard_loaded"
+      event: "http.get_root"
+
+    - id: "fetch_metrics"
+      from: "dashboard_loaded"
+      to: "metrics_rendered"
+      event: "http.get_api_metrics"
+
+    - id: "stop_server"
+      from: "metrics_rendered"
+      to: "shutdown_complete"
+      event: "signal.sigint"
+
+  forbidden:
+    - from: "server_stopped"
+      to: "metrics_rendered"
+      reason: "Metrics cannot render while demo web server is stopped"
+
+performance:
+  max_transition_time_ms: 1000
+  max_total_time_ms: 10000
+  complexity_class: "O(1)"

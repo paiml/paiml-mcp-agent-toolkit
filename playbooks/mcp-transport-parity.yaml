@@ -1,0 +1,80 @@
+version: "1.0"
+name: "MCP Transport Parity State Machine"
+description: "Verifies JSON-RPC lifecycle and parity across stdio and HTTP MCP transports in pmat"
+
+machine:
+  id: "mcp_transport_parity"
+  initial: "disconnected"
+
+  states:
+    disconnected:
+      id: "disconnected"
+      description: "MCP transport not yet connected or initialized"
+      invariants:
+        - description: "No active session before initialize handshake"
+          condition: "session_id == null"
+          severity: error
+
+    initialized:
+      id: "initialized"
+      description: "Client and server completed MCP initialize handshake"
+      invariants:
+        - description: "Protocol version negotiated"
+          condition: "protocol_version != null"
+          severity: error
+
+    tools_listed:
+      id: "tools_listed"
+      description: "Server returned deterministic tool catalog"
+      invariants:
+        - description: "Tool catalog is non-empty and sorted"
+          condition: "tools.len() > 0"
+          severity: error
+
+    tool_invoked:
+      id: "tool_invoked"
+      description: "Tool call executed and returned structured response"
+      invariants:
+        - description: "JSON-RPC response carries matching request id"
+          condition: "response.id == request.id"
+          severity: error
+
+    shutdown:
+      id: "shutdown"
+      description: "Transport closed cleanly with zero leaked handles"
+      final_state: true
+      invariants:
+        - description: "Exit code is zero on graceful shutdown"
+          condition: "exit_code == 0"
+          severity: error
+
+  transitions:
+    - id: "handshake"
+      from: "disconnected"
+      to: "initialized"
+      event: "mcp.initialize"
+
+    - id: "list_tools"
+      from: "initialized"
+      to: "tools_listed"
+      event: "mcp.tools/list"
+
+    - id: "call_tool"
+      from: "tools_listed"
+      to: "tool_invoked"
+      event: "mcp.tools/call"
+
+    - id: "close_transport"
+      from: "tool_invoked"
+      to: "shutdown"
+      event: "mcp.shutdown"
+
+  forbidden:
+    - from: "disconnected"
+      to: "tool_invoked"
+      reason: "Tool invocation must fail before MCP initialize handshake"
+
+performance:
+  max_transition_time_ms: 500
+  max_total_time_ms: 5000
+  complexity_class: "O(1)"

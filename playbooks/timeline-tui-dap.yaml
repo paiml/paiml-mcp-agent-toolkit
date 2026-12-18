@@ -1,0 +1,80 @@
+version: "1.0"
+name: "Timeline TUI & DAP Time-Travel State Machine"
+description: "Verifies deterministic forward/backward stepping in pmat DAP timeline TUI"
+
+machine:
+  id: "timeline_tui_dap"
+  initial: "idle"
+
+  states:
+    idle:
+      id: "idle"
+      description: "TUI launched with no recording loaded"
+      invariants:
+        - description: "Current frame index is unset"
+          condition: "frame_index == 0"
+          severity: error
+
+    recording_loaded:
+      id: "recording_loaded"
+      description: "Deterministic execution trace loaded into timeline buffer"
+      invariants:
+        - description: "Trace contains at least one snapshot frame"
+          condition: "total_frames > 0"
+          severity: error
+
+    stepping_forward:
+      id: "stepping_forward"
+      description: "Stepping forward through recorded execution frames"
+      invariants:
+        - description: "Frame index stays within [0, total_frames)"
+          condition: "frame_index < total_frames"
+          severity: error
+
+    stepping_backward:
+      id: "stepping_backward"
+      description: "Time-traveling backward to inspect prior variable state"
+      invariants:
+        - description: "Restored state hash matches original forward snapshot"
+          condition: "state_hash == recorded_hash[frame_index]"
+          severity: critical
+
+    closed:
+      id: "closed"
+      description: "Timeline TUI exited and restored terminal state"
+      final_state: true
+      invariants:
+        - description: "Terminal raw mode disabled on exit"
+          condition: "raw_mode == false"
+          severity: error
+
+  transitions:
+    - id: "load_recording"
+      from: "idle"
+      to: "recording_loaded"
+      event: "dap.load_trace"
+
+    - id: "step_next"
+      from: "recording_loaded"
+      to: "stepping_forward"
+      event: "tui.key_right"
+
+    - id: "step_back"
+      from: "stepping_forward"
+      to: "stepping_backward"
+      event: "tui.key_left"
+
+    - id: "quit_tui"
+      from: "stepping_backward"
+      to: "closed"
+      event: "tui.key_q"
+
+  forbidden:
+    - from: "idle"
+      to: "stepping_forward"
+      reason: "Cannot step forward before a DAP recording is loaded"
+
+performance:
+  max_transition_time_ms: 100
+  max_total_time_ms: 2000
+  complexity_class: "O(1)"
