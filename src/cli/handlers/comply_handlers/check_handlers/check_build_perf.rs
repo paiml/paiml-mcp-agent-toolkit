@@ -165,32 +165,6 @@ enum TomlState {
     LiteralMulti,
 }
 
-/// What the normal state found on a line: a comment start, or a multi-line string opener.
-enum Event {
-    Comment(usize),
-    Open(TomlState, usize),
-}
-
-/// Scans a line that starts outside any multi-line string. `skip_single_line` steps over
-/// single-line strings, so a `#` inside one is not a comment.
-fn scan_normal(bytes: &[u8], depth: &mut usize) -> Option<Event> {
-    let mut i = 0;
-    while i < bytes.len() {
-        if let Some((state, len)) = multi_opener(&bytes[i..]) {
-            return Some(Event::Open(state, i + len));
-        }
-        match bytes[i] {
-            b'#' => return Some(Event::Comment(i)),
-            quote @ (b'"' | b'\'') => i = skip_single_line(bytes, i, quote, quote == b'"'),
-            byte => {
-                track_depth(byte, depth);
-                i += 1;
-            }
-        }
-    }
-    None
-}
-
 /// The multi-line string opener at the start of `rest`, with its length in bytes.
 fn multi_opener(rest: &[u8]) -> Option<(TomlState, usize)> {
     if rest.starts_with(b"\"\"\"") {
@@ -211,24 +185,20 @@ fn track_depth(byte: u8, depth: &mut usize) {
     }
 }
 
-/// Index just past the single-line string that opens at `open`, or the line length if
-/// it does not close on this line.
-fn skip_single_line(bytes: &[u8], open: usize, quote: u8, escapes: bool) -> usize {
+/// Index just past the single-line string opened at `open`, or the line end if unclosed.
+fn skip_single_line(bytes: &[u8], open: usize, quote: u8) -> usize {
     let mut i = open + 1;
     while i < bytes.len() {
-        if escapes && bytes[i] == b'\\' {
-            i += 2;
-        } else if bytes[i] == quote {
-            return i + 1;
-        } else {
-            i += 1;
+        match bytes[i] {
+            b'\\' if quote == b'"' => i += 2,
+            byte if byte == quote => return i + 1,
+            _ => i += 1,
         }
     }
     bytes.len()
 }
 
-/// Index just past the run of `quote` bytes at `at`, capped at five. The last three
-/// quotes of a run close the string and up to two before them are content.
+/// Index just past the run of `quote` bytes at `at`, capped at five.
 fn quote_run_end(bytes: &[u8], at: usize, quote: u8) -> usize {
     at + bytes[at..]
         .iter()
@@ -237,8 +207,7 @@ fn quote_run_end(bytes: &[u8], at: usize, quote: u8) -> usize {
         .count()
 }
 
-/// Index just past the `"""` that closes a basic multi-line string. A backslash escapes
-/// the byte after it, so `\"""` does not close.
+/// Index just past the `"""` closing a basic multi-line string; `\` escapes the next byte.
 fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
     let mut i = 0;
     while i < bytes.len() {
@@ -253,78 +222,63 @@ fn scan_basic_multi(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-/// Index just past the `'''` that closes a literal multi-line string. No escapes.
-fn scan_literal_multi(bytes: &[u8]) -> Option<usize> {
-    bytes
-        .windows(3)
-        .position(|w| w == b"'''")
-        .map(|at| quote_run_end(bytes, at, b'\''))
-}
-
-/// Scans one line that starts in `state`. Returns the byte offset of the first real
-/// `#` comment on the line (if any) and the state at the end of the line.
+/// Scans one line from `state`: the first `#` comment outside strings, and the end state.
 fn scan_line(line: &str, mut state: TomlState, depth: &mut usize) -> (Option<usize>, TomlState) {
     let bytes = line.as_bytes();
-    let mut base = 0;
-    loop {
-        match scan_step(&bytes[base..], state, depth) {
-            Ok((advance, next)) => {
-                state = next;
-                base += advance;
+    let mut i = 0;
+    while i < bytes.len() {
+        if state != TomlState::Normal {
+            match close_multi(state, &bytes[i..]) {
+                Some(after) => {
+                    state = TomlState::Normal;
+                    i += after;
+                }
+                None => break,
             }
-            Err((comment, next)) => return (comment.map(|at| base + at), next),
+        } else if let Some((next, len)) = multi_opener(&bytes[i..]) {
+            state = next;
+            i += len;
+        } else if bytes[i] == b'#' {
+            return (Some(i), state);
+        } else if matches!(bytes[i], b'"' | b'\'') {
+            i = skip_single_line(bytes, i, bytes[i]);
+        } else {
+            track_depth(bytes[i], depth);
+            i += 1;
         }
     }
+    (None, state)
 }
 
-/// One step of `scan_line` over `rest`. `Ok` moves past a string boundary to the next
-/// state; `Err` ends the line with a comment offset (relative to `rest`) and the state.
-fn scan_step(
-    rest: &[u8],
-    state: TomlState,
-    depth: &mut usize,
-) -> Result<(usize, TomlState), (Option<usize>, TomlState)> {
-    if state != TomlState::Normal {
-        return close_multi(state, rest)
-            .map(|after| (after, TomlState::Normal))
-            .ok_or((None, state));
-    }
-    match scan_normal(rest, depth) {
-        None => Err((None, TomlState::Normal)),
-        Some(Event::Comment(at)) => Err((Some(at), TomlState::Normal)),
-        Some(Event::Open(next, after)) => Ok((after, next)),
-    }
-}
-
-/// Index just past the closing delimiter of the multi-line string `state` opened.
+/// Index just past the delimiter closing the multi-line string `state` opened.
 fn close_multi(state: TomlState, rest: &[u8]) -> Option<usize> {
     match state {
-        TomlState::LiteralMulti => scan_literal_multi(rest),
+        TomlState::LiteralMulti => rest
+            .windows(3)
+            .position(|w| w == b"'''")
+            .map(|at| quote_run_end(rest, at, b'\'')),
         _ => scan_basic_multi(rest),
     }
 }
 
-/// The names a marker payload exempts. The payload is `name[, name...]`, optionally
-/// followed by ` -- ` and a free-text reason; names are read only from before the
-/// separator. Every comma-separated item must be exactly one name token, otherwise
-/// the marker is malformed and exempts nothing.
+/// The names a marker payload exempts: `name[, name...]` before an optional ` -- ` reason.
+/// Any item that is not exactly one name token makes the marker exempt nothing.
 fn leading_names(payload: &str) -> Vec<&str> {
     let names_part = payload
         .split_once(" -- ")
         .map_or(payload, |(names, _)| names);
-    let mut names = Vec::new();
-    for item in names_part.split(',') {
-        let item = item.trim();
-        let is_name = !item.is_empty()
+    let items: Vec<&str> = names_part.split(',').map(str::trim).collect();
+    let well_formed = items.iter().all(|item| {
+        !item.is_empty()
             && item
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        if !is_name {
-            return Vec::new();
-        }
-        names.push(item);
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    });
+    if well_formed {
+        items
+    } else {
+        Vec::new()
     }
-    names
 }
 
 /// True when the table header `[key]` is `scope` or `scope.name`, parsed as a TOML key.
@@ -338,18 +292,15 @@ fn header_in_scope(header: &str, scope: &str, name: &str) -> bool {
     }
 }
 
-/// True when a real TOML comment in `raw`, under the table header `scope` (or its
-/// `scope.<name>` sub-table), starts with the `# cb-2135-allow:` marker and its leading
-/// name list names `name`. Markers inside string values, including multi-line strings
-/// that span lines, are ignored. A marker under any other table exempts nothing.
+/// True when a real comment under table `scope` (or `scope.<name>`) is a marker naming `name`.
+/// Markers inside string values are ignored; a marker under any other table exempts nothing.
 fn marker_names(raw: &str, scope: &str, name: &str) -> bool {
     let mut state = TomlState::Normal;
     let mut depth = 0;
     let mut in_scope = false;
     raw.lines().any(|line| {
-        // A header starts outside any string and outside any array; a line inside a
-        // multi-line array (such as `["a"],`) is a value, not a table header.
-        let top_level = matches!(state, TomlState::Normal) && depth == 0;
+        // A header is outside strings and arrays; `["a"],` inside an array is a value.
+        let top_level = state == TomlState::Normal && depth == 0;
         let (comment, next) = scan_line(line, state, &mut depth);
         state = next;
         if top_level && line.trim_start().starts_with('[') {
