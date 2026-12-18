@@ -1,3 +1,10 @@
+---
+schema_version: "1.0"
+kind: spec
+entrypoints: [docs/semantic-search/README.md]
+contract_count: 176
+---
+
 # Semantic Code Search for PMAT
 
 > **Status**: ✅ Production Ready (v2.158.0)
@@ -11,7 +18,7 @@ PMAT's semantic search system enables AI-powered code discovery using natural la
 
 ## Quick Start
 
-```bash
+```console
 # 1. Sync embeddings for your codebase
 pmat embed sync ./src
 
@@ -140,19 +147,19 @@ pmat analyze topics --num-topics 10
 
 ### 1. **Code Discovery**
 Find relevant code without knowing exact file names:
-```bash
+```console
 pmat semantic search "authentication logic" --mode hybrid
 ```
 
 ### 2. **Refactoring**
 Identify similar code for deduplication:
-```bash
+```console
 pmat semantic similar src/auth/login.rs --limit 20
 ```
 
 ### 3. **Architecture Understanding**
 Discover code organization patterns:
-```bash
+```console
 pmat analyze cluster --method kmeans --k 10
 pmat analyze topics --num-topics 15
 ```
@@ -187,7 +194,7 @@ Use MCP tools in Claude Code/Cursor:
 ## Development
 
 ### Testing
-```bash
+```console
 # Run all semantic search tests
 cargo test --lib semantic
 
@@ -241,6 +248,21 @@ All code developed using **EXTREME TDD**:
 ## Contributing
 
 See [CONTRIBUTING.md](../../CONTRIBUTING.md) for development guidelines.
+
+## Verify
+
+This README is a checked document. `pv-readme` turns it into one `readme:Readme` node and validates it against the SHACL shape in [`contracts/readme-root.yaml`](../../contracts/readme-root.yaml). Every command in a `bash` fence must be one a merge-path CI job runs; fences labelled `console` or `text` are illustration. Run locally from the repository root:
+
+```text
+pv-readme --check --readme docs/semantic-search/README.md --contracts contracts
+sh tests/readme-shape-falsifier.sh
+```
+
+The second command grades `README.md` and every `docs/**/README.md`, then plants defects in copies and requires each to be refused.
+
+## Contracts
+
+pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
 
 ## License
 

@@ -1,3 +1,10 @@
+---
+schema_version: "1.0"
+kind: spec
+entrypoints: [docs/release_notes/README.md]
+contract_count: 176
+---
+
 # Release Notes Index
 
 This directory contains all release notes for the PAIML MCP Agent Toolkit (pmat).
@@ -42,12 +49,12 @@ This directory contains all release notes for the PAIML MCP Agent Toolkit (pmat)
 ## Installation
 
 Latest stable version:
-```bash
+```console
 cargo install pmat
 ```
 
 Development version:
-```bash
+```console
 git clone https://github.com/paiml/paiml-mcp-agent-toolkit
 cd paiml-mcp-agent-toolkit
 cargo build --release
@@ -61,3 +68,18 @@ All releases follow Toyota Way principles:
 - Zero failing doctests
 - Zero SATD comments
 - Proper separation of concerns
+
+## Verify
+
+This README is a checked document. `pv-readme` turns it into one `readme:Readme` node and validates it against the SHACL shape in [`contracts/readme-root.yaml`](../../contracts/readme-root.yaml). Every command in a `bash` fence must be one a merge-path CI job runs; fences labelled `console` or `text` are illustration. Run locally from the repository root:
+
+```text
+pv-readme --check --readme docs/release_notes/README.md --contracts contracts
+sh tests/readme-shape-falsifier.sh
+```
+
+The second command grades `README.md` and every `docs/**/README.md`, then plants defects in copies and requires each to be refused.
+
+## Contracts
+
+pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.

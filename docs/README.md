@@ -1,3 +1,10 @@
+---
+schema_version: "1.0"
+kind: spec
+entrypoints: [docs/SPECIFICATION.md]
+contract_count: 176
+---
+
 # PMAT Documentation
 
 Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
@@ -108,7 +115,7 @@ PMAT (Pragmatic Multi-language Analysis Tool) analyzes codebases across 14+ lang
 
 ### Quick Start Commands
 
-```bash
+```console
 # Analyze current directory
 pmat analyze .
 
@@ -178,7 +185,7 @@ Complete Rust/Ruchy → WebAssembly analysis pipeline with bidirectional tracing
 - 📦 **Published** - Available on crates.io v2.159.0
 
 **Quick Start:**
-```bash
+```console
 # Semantic search uses LOCAL embeddings. There is no API key: pmat reads
 # no OPENAI_API_KEY and sends nothing to a third party. Enable it with
 # PMAT_SEMANTIC_ENABLED=1.
@@ -250,3 +257,18 @@ Empirical mutation testing with actual test execution and optional ML prediction
 ---
 
 *Last Updated: 2025-10-10 | Version: 2.159.0*
+
+## Verify
+
+This README is a checked document. `pv-readme` turns it into one `readme:Readme` node and validates it against the SHACL shape in [`contracts/readme-root.yaml`](../contracts/readme-root.yaml). Every command in a `bash` fence must be one a merge-path CI job runs; fences labelled `console` or `text` are illustration. Run locally from the repository root:
+
+```text
+pv-readme --check --readme docs/README.md --contracts contracts
+sh tests/readme-shape-falsifier.sh
+```
+
+The second command grades `README.md` and every `docs/**/README.md`, then plants defects in copies and requires each to be refused.
+
+## Contracts
+
+pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
