@@ -4570,7 +4570,6 @@ dependencies = [
  "tree-sitter-python",
  "tree-sitter-rust",
  "tree-sitter-typescript",
- "ureq",
  "url",
  "uuid",
  "walkdir 3.1.0",

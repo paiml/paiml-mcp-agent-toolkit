@@ -1,5 +1,6 @@
 # Vendor assets (minified libraries)
-assets/vendor/
+assets/vendor/*
+!assets/vendor/LICENSE-gridjs
 server/assets/vendor/
 *.min.js
 *.min.css
@@ -69,6 +70,9 @@ __pycache__/
 *.tar.gz
 *.tar
 *.gz
+# Vendored demo assets embedded by build.rs
+!assets/vendor/gridjs.min.js.gz
+!assets/vendor/gridjs-mermaid.min.css.gz
 
 # Temporary files
 *.tmp

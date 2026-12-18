@@ -147,8 +147,48 @@
             demoData.languages = languages;
         }
 
+        // Fallback used when the vendored grid library is absent (clean offline build).
+        // Renders the same rows as a plain table; text is set with textContent, never HTML.
+        function renderPlainTable(container, headers, rows) {
+            const table = document.createElement('table');
+            table.style.width = '100%';
+            table.style.borderCollapse = 'collapse';
+            const thead = document.createElement('thead');
+            const headRow = document.createElement('tr');
+            headers.forEach(name => {
+                const th = document.createElement('th');
+                th.textContent = name;
+                th.style.textAlign = 'left';
+                th.style.padding = '1rem';
+                headRow.appendChild(th);
+            });
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+            const tbody = document.createElement('tbody');
+            rows.forEach(values => {
+                const tr = document.createElement('tr');
+                values.forEach(value => {
+                    const td = document.createElement('td');
+                    td.textContent = value === null || value === undefined ? '' : String(value);
+                    td.style.padding = '1rem';
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            container.innerHTML = '';
+            container.appendChild(table);
+        }
+
         // Create interactive hotspots table with drill-down capability
         function createInteractiveHotspotsTable() {
+            const container = document.getElementById('hotspots-table');
+            const hotspots = demoData.hotspots.map(h => ({...h, language: getLanguageFromPath(h.path)}));
+            if (typeof gridjs === 'undefined') {
+                renderPlainTable(container, ['Function', 'Complexity', 'Language', 'Path'],
+                    hotspots.map(h => [h.function, h.complexity, h.language || 'Unknown', h.path]));
+                return;
+            }
             new gridjs.Grid({
                 columns: [
                     { 
@@ -185,17 +225,28 @@
                         formatter: (cell) => gridjs.html(`<code style="font-size: 0.75rem">${cell}</code>`)
                     }
                 ],
-                data: demoData.hotspots.map(h => ({...h, language: getLanguageFromPath(h.path)})),
+                data: hotspots,
                 sort: true,
                 search: true,
                 pagination: { limit: 10 },
                 style: getGridStyle()
-            }).render(document.getElementById('hotspots-table'));
+            }).render(container);
         }
 
         // Create interactive file grid with enhanced filtering
         function createInteractiveFileGrid() {
             if (demoData.analysisData && demoData.analysisData.ast_contexts) {
+                const rows = demoData.analysisData.ast_contexts.map(ctx => [
+                    ctx.path.replace('./server/src/', ''),
+                    ctx.complexity_metrics.cognitive || 0,
+                    ctx.complexity_metrics.total_functions || 0,
+                    ctx.lines_of_code || 0
+                ]);
+                const container = document.getElementById('file-grid');
+                if (typeof gridjs === 'undefined') {
+                    renderPlainTable(container, ['File', 'Complexity', 'Functions', 'LOC'], rows);
+                    return;
+                }
                 new gridjs.Grid({
                     columns: [
                         { 
@@ -229,17 +280,12 @@
                         { name: 'Functions', formatter: (cell) => cell || 0 },
                         { name: 'LOC', formatter: (cell) => cell.toLocaleString() }
                     ],
-                    data: demoData.analysisData.ast_contexts.map(ctx => [
-                        ctx.path.replace('./server/src/', ''),
-                        ctx.complexity_metrics.cognitive || 0,
-                        ctx.complexity_metrics.total_functions || 0,
-                        ctx.lines_of_code || 0
-                    ]),
+                    data: rows,
                     sort: true,
                     search: true,
                     pagination: { limit: 15 },
                     style: getGridStyle()
-                }).render(document.getElementById('file-grid'));
+                }).render(container);
             }
         }
 

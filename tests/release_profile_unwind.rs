@@ -57,3 +57,65 @@ fn parser_handles_double_and_single_quoted_toml_strings() {
         Some("unwind")
     );
 }
+
+#[test]
+fn cargo_toml_build_dependencies_has_no_http_client() {
+    let cargo_toml = include_str!("../Cargo.toml");
+    let build_deps_section = cargo_toml
+        .split("[build-dependencies]")
+        .nth(1)
+        .expect("Cargo.toml must have [build-dependencies]");
+    let build_deps = build_deps_section
+        .split("\n[")
+        .next()
+        .unwrap_or(build_deps_section);
+
+    let forbidden = ["ureq", "reqwest", "curl", "attohttpc"];
+    for client in forbidden {
+        for line in build_deps.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('#') || trimmed.is_empty() {
+                continue;
+            }
+            let key = trimmed.split('=').next().unwrap_or("").trim();
+            assert_ne!(
+                key, client,
+                "Forbidden HTTP client '{client}' found in [build-dependencies]"
+            );
+        }
+    }
+}
+
+#[test]
+fn build_rs_makes_no_network_calls() {
+    let build_rs = include_str!("../build.rs");
+    let forbidden_patterns = ["ureq::", "reqwest::", "http://", "https://"];
+    for pattern in forbidden_patterns {
+        assert!(
+            !build_rs.contains(pattern),
+            "Forbidden network pattern '{pattern}' found in build.rs"
+        );
+    }
+}
+
+#[test]
+fn vendored_demo_assets_are_real_gzip_files() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/vendor");
+    for (name, min_bytes) in [
+        ("gridjs.min.js.gz", 10_000usize),
+        ("gridjs-mermaid.min.css.gz", 1_000usize),
+    ] {
+        let bytes = fs::read(root.join(name))
+            .unwrap_or_else(|e| panic!("vendored asset {name} must exist: {e}"));
+        assert!(
+            bytes.len() >= min_bytes,
+            "vendored asset {name} is too small ({} bytes < {min_bytes})",
+            bytes.len()
+        );
+        assert_eq!(
+            &bytes[..2],
+            &[0x1f, 0x8b],
+            "vendored asset {name} must be a valid gzip stream"
+        );
+    }
+}

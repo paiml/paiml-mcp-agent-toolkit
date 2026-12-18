@@ -159,7 +159,8 @@ pmcp = { version = "2.27", features = ["websocket", "http", "sse", "validation"]
 #      cargo tree -i ring                                   -> linked via pmcp
 #      cargo tree -i ring --no-default-features \
 #        --features core-languages,viz,http-client,standard-deps
-#                                          -> only ureq, a BUILD-dependency
+#                                          -> before this change: only ureq, a BUILD-dependency
+#                                             (build.rs no longer uses ureq; that edge is removed)
 #    i.e. dropping `mcp-http` is the one thing that would stop ring being
 #    COMPILED, and that trades away an advertised transport for build time
 #    only — the linker already drops ring from the binary. See the note on
@@ -422,7 +423,6 @@ serial_test = "3"
 tokio-util = "0.7.18"
 
 [build-dependencies]
-ureq = "3.0"
 flate2 = "1.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -1001,7 +1001,7 @@ ignored = [
 # language-parser modules are feature-gated, so this still compiles cleanly.
 no-default-features = true
 features = ["standard-deps", "rust-ast", "viz", "http-client"]
-# Set DOCS_RS environment variable to skip network operations
+# build.rs makes no network calls, so docs.rs needs no DOCS_RS switch for it.
 # `--generate-link-to-definition` is NOT listed: it is a nightly-only flag that
 # needs `-Z unstable-options`, and docs.rs enables it by default regardless. It
 # was a second failure hiding behind the first — the E0557 below aborted the
