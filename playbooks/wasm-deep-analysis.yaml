@@ -1,0 +1,80 @@
+version: "1.0"
+name: "Deep WASM Binary Analysis State Machine"
+description: "Verifies pmat analyze deep-wasm binary-only validation, exact section budgeting, and deterministic report output"
+
+machine:
+  id: "wasm_deep_analysis"
+  initial: "input_pending"
+
+  states:
+    input_pending:
+      id: "input_pending"
+      description: "Waiting for .wasm binary path input"
+      invariants:
+        - description: "No report emitted before module validation"
+          condition: "report == null"
+          severity: error
+
+    module_validated:
+      id: "module_validated"
+      description: "WASM magic header and version validated via wasmparser"
+      invariants:
+        - description: "Module header matches 0x00 0x61 0x73 0x6D"
+          condition: "magic_valid == true"
+          severity: critical
+
+    sections_budgeted:
+      id: "sections_budgeted"
+      description: "Exact section spans, raw/gzip bytes, and top-N functions accounted"
+      invariants:
+        - description: "Preamble plus all sections equals exact total_bytes"
+          condition: "preamble_bytes + sections_sum == total_bytes"
+          severity: critical
+
+    determinism_checked:
+      id: "determinism_checked"
+      description: "Imports, proposals, and profile gates evaluated"
+      invariants:
+        - description: "Explicit WasmProfile applied with zero fabricated metrics"
+          condition: "profile != ''"
+          severity: error
+
+    report_emitted:
+      id: "report_emitted"
+      description: "Deterministic JSON or Markdown report emitted"
+      final_state: true
+      invariants:
+        - description: "Two runs on identical .wasm produce byte-identical JSON"
+          condition: "deterministic_json == true"
+          severity: critical
+
+  transitions:
+    - id: "validate_module"
+      from: "input_pending"
+      to: "module_validated"
+      event: "wasmparser.validate"
+
+    - id: "compute_budgets"
+      from: "module_validated"
+      to: "sections_budgeted"
+      event: "budgets.analyze"
+
+    - id: "check_determinism"
+      from: "sections_budgeted"
+      to: "determinism_checked"
+      event: "determinism.analyze"
+
+    - id: "emit_report"
+      from: "determinism_checked"
+      to: "report_emitted"
+      event: "cli.format_output"
+
+  forbidden:
+    - from: "input_pending"
+      to: "report_emitted"
+      reason: "Invalid or missing .wasm inputs must fail loudly without emitting a report"
+
+performance:
+  max_transition_time_ms: 250
+  max_total_time_ms: 2000
+  complexity_class: "O(n)"
