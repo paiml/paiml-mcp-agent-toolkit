@@ -134,8 +134,10 @@ pub(crate) fn humanize_bytes(bytes: u64) -> String {
         format!("{bytes} B")
     } else if (bytes as f64 / 1024.0) < 1023.95 {
         format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
+    } else if (bytes as f64 / (1024.0 * 1024.0)) < 1023.95 {
         format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else {
+        format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
     }
 }
 
@@ -166,5 +168,16 @@ mod humanize_bytes_tests {
     fn mib_range_starts_at_one_mib_with_one_decimal() {
         assert_eq!(humanize_bytes(1024 * 1024), "1.0 MB");
         assert_eq!(humanize_bytes(3 * 1024 * 1024 + 512 * 1024), "3.5 MB");
+    }
+
+    #[test]
+    fn mb_figure_that_would_round_to_1024_moves_to_gb() {
+        assert_eq!(humanize_bytes(1073689395), "1023.9 MB");
+        assert_eq!(humanize_bytes(1073689396), "1.0 GB");
+        assert_eq!(humanize_bytes(1024 * 1024 * 1024), "1.0 GB");
+        assert_eq!(
+            humanize_bytes(5 * 1024 * 1024 * 1024 + 512 * 1024 * 1024),
+            "5.5 GB"
+        );
     }
 }
