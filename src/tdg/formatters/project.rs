@@ -162,6 +162,38 @@ fn percent_of(count: usize, total: usize) -> f32 {
 }
 
 #[cfg(test)]
+mod percent_of_tests {
+    //! `percent_of` turns a count into its share of the project total. Its
+    //! zero-total branch is what stops an empty project from printing NaN.
+    use super::*;
+
+    /// Two different (count, total) pairs, so a constant return fails one.
+    #[test]
+    fn percent_of_is_the_share_of_total_as_a_percentage() -> anyhow::Result<()> {
+        assert_eq!(percent_of(1, 4), 25.0);
+        assert_eq!(percent_of(3, 8), 37.5);
+        Ok(())
+    }
+
+    /// A count equal to the total is 100 percent.
+    #[test]
+    fn percent_of_count_equal_to_total_is_one_hundred() -> anyhow::Result<()> {
+        assert_eq!(percent_of(7, 7), 100.0);
+        assert_eq!(percent_of(2, 2), 100.0);
+        Ok(())
+    }
+
+    /// With a zero total the share is 0.0, not NaN or infinity, including
+    /// when the count itself is non-zero.
+    #[test]
+    fn percent_of_zero_total_is_zero_not_nan() -> anyhow::Result<()> {
+        assert_eq!(percent_of(0, 0), 0.0);
+        assert_eq!(percent_of(5, 0), 0.0);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod ungraded_disclosure_tests {
     //! REGRESSION (#983): the table named the unmeasured files by pasting the
     //! raw path into a 47-column row, so every entry was clipped to the prefix
