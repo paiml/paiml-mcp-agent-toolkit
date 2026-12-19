@@ -291,6 +291,9 @@ pub(super) fn detect_fault_patterns(functions: &[FunctionEntry]) -> HashMap<usiz
         // GH #2109: Comment-aware Lean `sorry` detection
         detect_lean_sorry(func, &mut faults);
 
+        // GH #2561: Shared-lexer mask-driven Rattle (.rt) & AnTT (.antt) fault/proof tags
+        detect_rattle_antt_faults(func, &mut faults);
+
         if !faults.is_empty() {
             faults.sort();
             faults.dedup();
@@ -369,6 +372,83 @@ fn detect_lean_sorry(func: &FunctionEntry, faults: &mut Vec<String>) {
     if func.language == "lean" && source_has_lean_sorry(&func.source) {
         faults.push("SORRY".to_string());
     }
+}
+
+fn antt_span_has_axiom(source: &str, span: crate::services::languages::antt_lexer::MaskSpan) -> bool {
+    span.kind == crate::services::languages::antt_lexer::MaskKind::Code
+        && source[span.start..span.end]
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|tok| tok == "axiom")
+}
+
+fn detect_antt_faults(source: &str, faults: &mut Vec<String>) {
+    use crate::services::languages::antt_lexer::{lex_antt_mask, MaskKind};
+    let spans = lex_antt_mask(source);
+    let checks: [(&str, bool); 3] = [
+        ("HOLE", spans.iter().any(|s| s.kind == MaskKind::Hole)),
+        ("AXIOM", spans.iter().any(|&s| antt_span_has_axiom(source, s))),
+        ("BIDI", spans.iter().any(|s| s.kind == MaskKind::Bidi)),
+    ];
+    for (tag, present) in checks {
+        if present {
+            faults.push(tag.to_string());
+        }
+    }
+}
+
+fn detect_rattle_faults(source: &str, faults: &mut Vec<String>) {
+    use crate::services::languages::rattle_lexer::{lex_rattle_mask, MaskKind};
+    let mut code_buf = String::new();
+    let mut bidi = false;
+    for span in lex_rattle_mask(source) {
+        if span.kind == MaskKind::Bidi {
+            bidi = true;
+        } else if span.kind == MaskKind::Code {
+            code_buf.push_str(&source[span.start..span.end]);
+            code_buf.push(' ');
+        }
+    }
+    if bidi {
+        faults.push("BIDI".to_string());
+    }
+    if has_rattle_extern_block(&code_buf) {
+        faults.push("EXTERN_AXIOM".to_string());
+    }
+    if has_rattle_asm_fn(&code_buf) {
+        faults.push("ASM_FN".to_string());
+    }
+}
+
+/// GH #2561: Tag AnTT (`HOLE`, `AXIOM`, `BIDI`) and Rattle (`EXTERN_AXIOM`, `ASM_FN`, `BIDI`)
+/// using the shared byte-range mask lexers.
+fn detect_rattle_antt_faults(func: &FunctionEntry, faults: &mut Vec<String>) {
+    if func.language == "antt" {
+        detect_antt_faults(&func.source, faults);
+    } else if func.language == "rattle" {
+        detect_rattle_faults(&func.source, faults);
+    }
+}
+
+/// Detect declaration-only `extern ["ABI"] { ... }` blocks (NOT `extern "C" fn ... { body }`).
+fn has_rattle_extern_block(code_only: &str) -> bool {
+    let tokens: Vec<&str> = code_only.split_whitespace().collect();
+    for (idx, tok) in tokens.iter().enumerate() {
+        if *tok == "extern" {
+            let next = tokens.get(idx + 1).copied().unwrap_or("");
+            if next == "{" || next.starts_with('{') {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Detect `asm fn` declarations in masked Rattle code.
+fn has_rattle_asm_fn(code_only: &str) -> bool {
+    let tokens: Vec<&str> = code_only.split_whitespace().collect();
+    tokens
+        .windows(2)
+        .any(|w| w[0] == "asm" && (w[1] == "fn" || w[1].starts_with("fn(")))
 }
 
 /// Extract PTX instruction mnemonics from inline asm() blocks as searchable tags.

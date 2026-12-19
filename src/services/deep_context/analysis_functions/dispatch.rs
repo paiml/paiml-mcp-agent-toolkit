@@ -11,8 +11,8 @@ use super::scripting::{
 };
 use super::systems::{
     analyze_c_language, analyze_cpp_language, analyze_csharp_language, analyze_go_language,
-    analyze_java_language, analyze_kotlin_language, analyze_lean_language, analyze_swift_language,
-    analyze_wasm_language,
+    analyze_java_language, analyze_kotlin_language, analyze_lean_language,
+    analyze_rattle_or_antt_language, analyze_swift_language, analyze_wasm_language,
 };
 
 /// Analyze a single source file and extract AST items
@@ -79,6 +79,14 @@ pub async fn analyze_file_by_language(
 
         // Proof assistants
         "lean" => analyze_lean_language(file_path).await,
+        "rattle" => {
+            analyze_rattle_or_antt_language(file_path, crate::services::semantic::Language::Rattle)
+                .await
+        }
+        "antt" => {
+            analyze_rattle_or_antt_language(file_path, crate::services::semantic::Language::Antt)
+                .await
+        }
 
         _ => Ok(Vec::new()),
     }

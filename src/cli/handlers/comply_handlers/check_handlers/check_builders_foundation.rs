@@ -148,6 +148,11 @@ fn build_language_best_practices(
             "cb-1050",
             comply_config,
         ),
+        filter_check_by_config(
+            check_rattle_antt_best_practices_with_config(project_path, Some(comply_config)),
+            "cb-1060",
+            comply_config,
+        ),
     ]
 }
 

@@ -846,6 +846,53 @@ pub(crate) fn check_lean_best_practices_with_config(
     )
 }
 
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn check_rattle_antt_best_practices_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    if !comply_cb_detect::has_rattle_or_antt_project(project_path) {
+        return ComplianceCheck {
+            name: "CB-1060: Rattle & AnTT Best Practices (CB-1060 to CB-1066)".into(),
+            status: CheckStatus::Pass,
+            message: "Not a Rattle/AnTT project (no .antt files or Rattle markers found)".into(),
+            severity: Severity::Info,
+        };
+    }
+    let detectors: Vec<(&str, Vec<CbPatternViolation>)> = vec![
+        (
+            "CB-1060",
+            comply_cb_detect::detect_cb1060_antt_holes(project_path),
+        ),
+        (
+            "CB-1061",
+            comply_cb_detect::detect_cb1061_antt_axioms(project_path),
+        ),
+        (
+            "CB-1062",
+            comply_cb_detect::detect_cb1062_bazel_proof_bypasses(project_path),
+        ),
+        (
+            "CB-1063",
+            comply_cb_detect::detect_cb1063_rattle_ffi_axioms(project_path),
+        ),
+        (
+            "CB-1065",
+            comply_cb_detect::detect_cb1065_rattle_panic_escapes(project_path),
+        ),
+        (
+            "CB-1066",
+            comply_cb_detect::detect_cb1066_antt_native_extensions(project_path),
+        ),
+    ];
+    aggregate_violations(
+        "CB-1060: Rattle & AnTT Best Practices (CB-1060 to CB-1066)",
+        &detectors,
+        comply_config,
+        true,
+    )
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on
