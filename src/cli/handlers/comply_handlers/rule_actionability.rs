@@ -2,7 +2,7 @@
 //! CB-1226: Per-Rule Suppression-Rate Actionability Report (LAB, #2594)
 //!
 //! Tracks developer suppression rate (`suppressions` in `.pmat.yaml` / `.pmat-gates.toml`
-//! and inline `#[allow(...)]`/`#[expect(...)]` annotations) across existing `CB-*` rules
+//! and inline lint-suppression attributes) across existing `CB-*` rules
 //! with `>= 90` days of history (fable52 Guardrail #8).
 //!
 //! Explicitly reports `suppression_rate` (NEVER labeled "FP rate", per #657).

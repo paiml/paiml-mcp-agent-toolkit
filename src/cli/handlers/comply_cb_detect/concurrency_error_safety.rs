@@ -7,7 +7,7 @@
 //! - `CB-1223`: Blocking std I/O (`std::fs::*`, `std::thread::sleep`, `Command::output`)
 //!   inside `async fn` bodies (outside `spawn_blocking`).
 //! - `CB-1224`: Yuan'14 OSDI error-handler swallowing in production code (`Err(_) => {}`,
-//!   log-only `Err` arms, `TODO`/`FIXME` in `Err` arms; respects `// IGNORE_ERR:`).
+//!   log-only `Err` arms, deferred-work markers in `Err` arms; respects `// IGNORE_ERR:`).
 
 use super::types::{CbPatternViolation, Severity};
 use std::fs;
