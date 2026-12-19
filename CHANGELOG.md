@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.64.0] - 2026-12-19
+
+### Performance
+
+- **dogfood (comply / AST)**: replaced 3 sequential `syn::parse_file` passes in `CB-1222..CB-1224` with a single-parse parallel `rayon` pass (`detect_cb1222_1224_combined`), parallelized all 20 checks in `build_provable_contract_checks` via `rayon::into_par_iter()` (deterministic output order preserved), and added `--no-renames` to `git log` in `ownership_signals`, `modularity_violations`, and `jit_defect_signals` (#2596).
+- **Measured `N = 5` same-host receipt**: `pmat comply check --checks cb-1220,cb-1221` median dropped from `10748.6ms` (IQR `134.0ms`) to `8124.3ms` (IQR `139.9ms`, **`-24.4%` / `-2624.3ms`**); `git log --no-renames` median dropped from `144.1ms` (IQR `4.5ms`) to `133.4ms` (IQR `1.7ms`).
+
 ## [3.63.0] - 2026-12-19
 
 ### Fixed
