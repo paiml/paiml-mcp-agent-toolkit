@@ -109,6 +109,24 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_duration_reads_start_midnight_and_end_of_day() {
+        let (start, end) = parse_duration("2025-08-20 to 2025-08-21").expect("internal error");
+        assert_eq!(start.to_string(), "2025-08-20 00:00:00 UTC");
+        assert_eq!(end.to_string(), "2025-08-21 23:59:59 UTC");
+    }
+
+    #[test]
+    fn test_parse_duration_rejects_an_impossible_date() {
+        assert!(parse_duration("2025-02-30 to 2025-03-01").is_none());
+    }
+
+    #[test]
+    fn test_parse_duration_needs_two_dates() {
+        assert!(parse_duration("no dates").is_none());
+        assert!(parse_duration("2025-08-20 only").is_none());
+    }
+
+    #[test]
     fn test_parse_empty_roadmap() {
         let result = parse_roadmap("");
         assert!(result.is_ok());
