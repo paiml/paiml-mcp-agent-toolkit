@@ -26,6 +26,7 @@ pub mod command_suggestions;
 pub mod file_filter;
 pub mod glance;
 pub mod helpers;
+pub mod output_budget;
 pub mod parallelism;
 pub mod path_validator;
 pub mod pattern_helpers;

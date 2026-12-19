@@ -4,11 +4,12 @@ fn format_qg_as_json(
     violations: &[QualityViolation],
 ) -> Result<String> {
     let caught = crate::utils::verdict_hygiene::caught_panics_snapshot();
-    Ok(serde_json::to_string_pretty(&serde_json::json!({
+    let raw = serde_json::to_string_pretty(&serde_json::json!({
         "results": results,
         "violations": violations,
         "caught": caught,
-    }))?)
+    }))?;
+    Ok(crate::utils::output_budget::apply_cli_budget_to_json_str(raw))
 }
 
 // Helper: Format as canonical deterministic JSON (#2571)
@@ -39,7 +40,8 @@ fn format_qg_as_canonical_json(
         "violations": sorted,
         "caught": caught,
     });
-    Ok(crate::utils::canonical_json::to_canonical_json_pretty(raw)?)
+    let raw = crate::utils::canonical_json::to_canonical_json_pretty(raw)?;
+    Ok(crate::utils::output_budget::apply_cli_budget_to_json_str(raw))
 }
 
 // Helper: Format as human-readable
