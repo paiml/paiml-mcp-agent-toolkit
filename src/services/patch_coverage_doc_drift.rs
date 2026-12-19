@@ -163,28 +163,43 @@ fn is_executable_code_line(raw: &str) -> bool {
     !t.contains("unreachable!(")
 }
 
+fn record_added_exec_line(
+    out: &mut BTreeMap<String, BTreeSet<usize>>,
+    current_file: Option<&str>,
+    current_line: usize,
+    added: &str,
+) {
+    if let (Some(f), true) = (current_file, is_executable_code_line(added)) {
+        out.entry(f.to_string()).or_default().insert(current_line);
+    }
+}
+
+fn step_diff_line(
+    line: &str,
+    current_file: &mut Option<String>,
+    current_line: &mut usize,
+    out: &mut BTreeMap<String, BTreeSet<usize>>,
+) {
+    if let Some(rest) = line.strip_prefix("+++ b/") {
+        *current_file = Some(rest.trim().to_string());
+    } else if line.starts_with("@@ ") {
+        *current_line = parse_hunk_new_start(line).unwrap_or(0);
+    } else if let Some(added) = line.strip_prefix('+') {
+        if !line.starts_with("+++") && *current_line > 0 {
+            record_added_exec_line(out, current_file.as_deref(), *current_line, added);
+            *current_line += 1;
+        }
+    } else if !line.starts_with('-') && *current_line > 0 {
+        *current_line += 1;
+    }
+}
+
 fn parse_diff_added_executable_lines(diff_text: &str) -> BTreeMap<String, BTreeSet<usize>> {
     let mut out: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     let mut current_file: Option<String> = None;
     let mut current_line = 0usize;
-
     for line in diff_text.lines() {
-        if let Some(rest) = line.strip_prefix("+++ b/") {
-            current_file = Some(rest.trim().to_string());
-        } else if line.starts_with("@@ ") {
-            current_line = parse_hunk_new_start(line).unwrap_or(0);
-        } else if let Some(added) = line.strip_prefix('+') {
-            if !line.starts_with("+++") && current_line > 0 {
-                if is_executable_code_line(added) {
-                    if let Some(ref f) = current_file {
-                        out.entry(f.clone()).or_default().insert(current_line);
-                    }
-                }
-                current_line += 1;
-            }
-        } else if !line.starts_with('-') && current_line > 0 {
-            current_line += 1;
-        }
+        step_diff_line(line, &mut current_file, &mut current_line, &mut out);
     }
     out
 }
@@ -253,42 +268,40 @@ fn extract_pub_fn_name(code: &str) -> Option<&str> {
     }
 }
 
+fn hunk_has_doc_update(lines: &[&str]) -> bool {
+    lines.iter().any(|l| {
+        l.strip_prefix('+')
+            .is_some_and(|s| s.trim_start().starts_with("///") || s.trim_start().starts_with("//!"))
+    })
+}
+
 fn flush_hunk_for_cb1225(
     file: &str,
     hunk_start: usize,
     lines: &[&str],
     out: &mut Vec<CbPatternViolation>,
 ) {
-    if !is_prod_rs_rel(file) || lines.is_empty() {
-        return;
-    }
-    let doc_updated = lines.iter().any(|l| {
-        l.strip_prefix('+')
-            .is_some_and(|s| s.trim_start().starts_with("///") || s.trim_start().starts_with("//!"))
-    });
-    if doc_updated {
+    if !is_prod_rs_rel(file) || lines.is_empty() || hunk_has_doc_update(lines) {
         return;
     }
     let removed_fns: BTreeSet<&str> = lines
         .iter()
         .filter_map(|l| l.strip_prefix('-').and_then(extract_pub_fn_name))
         .collect();
-    for line in lines {
-        if let Some(added) = line.strip_prefix('+') {
-            if let Some(name) = extract_pub_fn_name(added) {
-                if removed_fns.contains(name) {
-                    out.push(CbPatternViolation {
-                        pattern_id: "CB-1225".to_string(),
-                        file: file.to_string(),
-                        line: hunk_start,
-                        description: format!(
-                            "`pub fn {name}` signature/return type changed without updating doc comments (Tan'07 / Ratol'17)"
-                        ),
-                        severity: Severity::Warning,
-                    });
-                }
-            }
-        }
+    let changed_fns = lines
+        .iter()
+        .filter_map(|l| l.strip_prefix('+').and_then(extract_pub_fn_name))
+        .filter(|name| removed_fns.contains(name));
+    for name in changed_fns {
+        out.push(CbPatternViolation {
+            pattern_id: "CB-1225".to_string(),
+            file: file.to_string(),
+            line: hunk_start,
+            description: format!(
+                "`pub fn {name}` signature/return type changed without updating doc comments (Tan'07 / Ratol'17)"
+            ),
+            severity: Severity::Warning,
+        });
     }
 }
 
