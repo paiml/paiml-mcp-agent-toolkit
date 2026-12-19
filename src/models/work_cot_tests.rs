@@ -345,7 +345,7 @@ fn spec_section_3_1_passes() {
         .split("```")
         .next()
         .expect("yaml block closes");
-    let doc: serde_json::Value = serde_yaml_ng::from_str(section).expect("§3.1 yaml parses");
+    let doc: serde_json::Value = crate::yaml::from_str(section).expect("§3.1 yaml parses");
     let contract = serde_json::json!({ "chain_of_thought": doc["chain_of_thought"] });
     let steps = parse_steps(&contract);
     assert_eq!(steps.len(), 8, "§3.1 has CoT-1..CoT-8");

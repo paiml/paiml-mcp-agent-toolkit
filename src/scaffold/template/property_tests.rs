@@ -66,8 +66,8 @@ proptest! {
         let rendered = template.render(&vars).unwrap();
 
         // Property: Rendered output is valid YAML
-        let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&rendered).unwrap();
-        prop_assert!(parsed.is_mapping());
+        let parsed: crate::yaml::Value = crate::yaml::from_str(&rendered).unwrap();
+        prop_assert!(parsed.is_object());
 
         // Property: Contains expected structure
         prop_assert!(parsed.get("forge").is_some());

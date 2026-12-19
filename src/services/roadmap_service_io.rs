@@ -91,7 +91,7 @@ impl RoadmapService {
 
     /// Parse YAML with enhanced error reporting
     fn parse_roadmap_yaml(&self, contents: &str) -> Result<Roadmap> {
-        serde_yaml_ng::from_str(contents).map_err(|e| {
+        crate::yaml::from_str(contents).map_err(|e| {
             // Append the location only when the rendered error does not already
             // carry one. serde_yaml_ng is inconsistent about this: `unknown
             // variant` renders as "... at line 5 column 16" (so appending here

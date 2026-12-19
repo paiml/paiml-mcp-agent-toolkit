@@ -144,7 +144,7 @@ pub async fn handle_work_validate(
 
     let content = std::fs::read_to_string(&roadmap_path).context("Failed to read roadmap file")?;
 
-    match serde_yaml_ng::from_str::<crate::models::roadmap::Roadmap>(&content) {
+    match crate::yaml::from_str::<crate::models::roadmap::Roadmap>(&content) {
         Ok(roadmap) => {
             // A duplicated id survives the strict parse: `roadmap` is a
             // sequence, so two rows sharing an id are two well-formed rows and
@@ -206,7 +206,7 @@ fn report_duplicate_ids(duplicates: &[(String, Vec<usize>)], roadmap_path: &Path
 /// `serde_yaml_ng` knows the line and column; the previous bail threw them away
 /// and returned the bare string "Roadmap validation failed", so the only copy
 /// of the position was in the context block printed to stdout.
-fn locate_parse_error(error: &serde_yaml_ng::Error, roadmap_path: &Path) -> anyhow::Error {
+fn locate_parse_error(error: &crate::yaml::Error, roadmap_path: &Path) -> anyhow::Error {
     let file = roadmap_path.display();
     match error.location() {
         Some(at) => anyhow::anyhow!("{file}:{}:{}: {error}", at.line(), at.column()),
@@ -253,23 +253,23 @@ struct RowViolation {
 /// Returns empty when the failure is structural (not a per-row problem), in
 /// which case the single strict error is already the most useful output.
 fn collect_row_violations(content: &str) -> Vec<RowViolation> {
-    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(content) else {
+    let Ok(doc) = crate::yaml::from_str::<crate::yaml::Value>(content) else {
         return Vec::new();
     };
-    let Some(rows) = doc.get("roadmap").and_then(|r| r.as_sequence()) else {
+    let Some(rows) = doc.get("roadmap").and_then(|r| r.as_array()) else {
         return Vec::new();
     };
 
     rows.iter()
         .enumerate()
         .filter_map(|(index, row)| {
-            serde_yaml_ng::from_value::<crate::models::roadmap::RoadmapItem>(row.clone())
+            crate::yaml::from_value::<crate::models::roadmap::RoadmapItem>(row.clone())
                 .err()
                 .map(|e| RowViolation {
                     index,
                     id: row
                         .get("id")
-                        .and_then(serde_yaml_ng::Value::as_str)
+                        .and_then(crate::yaml::Value::as_str)
                         .map(String::from),
                     message: e.to_string(),
                 })
@@ -525,7 +525,7 @@ fn report_migration(migration: &crate::services::roadmap_service::TextMigration)
         println!("{}", c::pass(&line));
     }
 
-    if serde_yaml_ng::from_str::<crate::models::roadmap::Roadmap>(&migration.after).is_ok() {
+    if crate::yaml::from_str::<crate::models::roadmap::Roadmap>(&migration.after).is_ok() {
         println!("{}", c::pass("Verified: updated roadmap is valid"));
     } else {
         println!(

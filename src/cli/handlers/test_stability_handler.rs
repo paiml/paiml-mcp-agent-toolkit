@@ -292,7 +292,7 @@ fn render(analysis: &StabilityAnalysis, format: crate::cli::enums::OutputFormat)
     use crate::cli::enums::OutputFormat;
     Ok(match format {
         OutputFormat::Json => serde_json::to_string_pretty(analysis)?,
-        OutputFormat::Yaml => serde_yaml_ng::to_string(analysis)?,
+        OutputFormat::Yaml => crate::yaml::to_string(analysis)?,
         OutputFormat::Csv => format_csv(analysis),
         OutputFormat::Markdown => format_markdown(analysis),
         OutputFormat::Junit => format_junit(analysis),
@@ -1306,7 +1306,7 @@ mod tests {
         let _: serde_json::Value = serde_json::from_str(&json).expect("json must parse");
 
         let yaml = render(&analysis, OutputFormat::Yaml).unwrap();
-        let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).expect("yaml must parse");
+        let value: crate::yaml::Value = crate::yaml::from_str(&yaml).expect("yaml must parse");
         assert_eq!(value["flaky_count"].as_u64(), Some(1));
 
         let junit = render(&analysis, OutputFormat::Junit).unwrap();

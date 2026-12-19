@@ -515,7 +515,7 @@ pub fn run_comply_mine_aggregate(
     }
 
     let (summary, gaps) = aggregate_classifications(&rows, min_kappa)?;
-    std::fs::write(oip_yaml_out, serde_yaml_ng::to_string(&summary)?)?;
+    std::fs::write(oip_yaml_out, crate::yaml::to_string(&summary)?)?;
     std::fs::write(gaps_json_out, serde_json::to_string_pretty(&gaps)?)?;
     println!(
         "Aggregated {} classifications -> {} & {}",

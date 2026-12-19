@@ -49,7 +49,7 @@ comply:
     complexity: 15
 "#;
 
-        let config: PmatYamlConfig = serde_yaml_ng::from_str(yaml).unwrap();
+        let config: PmatYamlConfig = crate::yaml::from_str(yaml).unwrap();
         assert!(!config.comply.is_check_enabled("cb-050"));
         assert!(config.comply.is_check_enabled("cb-128"));
         assert_eq!(config.comply.get_threshold("cb-128"), Some(2.5));
@@ -75,7 +75,7 @@ comply:
     cb-125:
       enabled: false
 "#;
-        let cfg: PmatYamlConfig = serde_yaml_ng::from_str(yaml).expect("partial map must parse");
+        let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("partial map must parse");
 
         // The listed id still takes effect.
         assert!(!cfg.comply.is_check_enabled("cb-125"));
@@ -115,7 +115,7 @@ comply:
     cb-124:
       enabled: true
 "#;
-        let cfg: PmatYamlConfig = serde_yaml_ng::from_str(yaml).expect("partial entry must parse");
+        let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("partial entry must parse");
 
         assert!(!cfg.comply.is_check_enabled("cb-2100"));
         assert_eq!(
@@ -143,7 +143,7 @@ comply:
       severity: critical
       threshold: 3.0
 "#;
-        let cfg: PmatYamlConfig = serde_yaml_ng::from_str(yaml).expect("explicit map must parse");
+        let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("explicit map must parse");
         assert_eq!(cfg.comply.get_severity("cb-2100"), CheckSeverity::Info);
         assert_eq!(cfg.comply.get_severity("cb-070"), CheckSeverity::Critical);
         assert_eq!(cfg.comply.get_threshold("cb-070"), Some(3.0));
@@ -157,7 +157,7 @@ comply:
     #[test]
     fn test_comply_section_without_checks_keeps_declared_severities() {
         let yaml = "comply:\n  fail_fast: true\n";
-        let cfg: PmatYamlConfig = serde_yaml_ng::from_str(yaml).expect("must parse");
+        let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("must parse");
         assert!(cfg.comply.fail_fast);
         assert_eq!(cfg.comply.get_severity("cb-2100"), CheckSeverity::Error);
         assert_eq!(
@@ -176,7 +176,7 @@ comply:
     cb-1703:
       severity: error
 "#;
-        let cfg: PmatYamlConfig = serde_yaml_ng::from_str(yaml).expect("must parse");
+        let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("must parse");
         assert_eq!(cfg.comply.get_severity("cb-1703"), CheckSeverity::Error);
         assert!(cfg.comply.is_check_enabled("cb-1703"));
         assert_eq!(cfg.comply.get_severity("cb-2100"), CheckSeverity::Error);
@@ -193,7 +193,7 @@ comply:
     cb-2100:
       severty: error
 "#;
-        let result: Result<PmatYamlConfig, _> = serde_yaml_ng::from_str(yaml);
+        let result: Result<PmatYamlConfig, _> = crate::yaml::from_str(yaml);
         assert!(
             result.is_err(),
             "a typo'd key must fail loudly, not resolve to the default severity"
@@ -338,7 +338,7 @@ comply:
       reason: "Examples use unwrap for brevity"
       expires: "2026-12-31"
 "#;
-        let config: PmatYamlConfig = serde_yaml_ng::from_str(yaml).unwrap();
+        let config: PmatYamlConfig = crate::yaml::from_str(yaml).unwrap();
         assert_eq!(config.comply.suppressions.len(), 2);
         assert_eq!(config.comply.suppressions[0].rules, vec!["CB-954"]);
         assert_eq!(config.comply.suppressions[1].files, vec!["examples/**"]);
@@ -396,7 +396,7 @@ scoring:
       command: "cargo bench --bench inference"
       min_score: 50.0
 "#;
-        let config: PmatYamlConfig = serde_yaml_ng::from_str(yaml).unwrap();
+        let config: PmatYamlConfig = crate::yaml::from_str(yaml).unwrap();
         assert_eq!(config.scoring.custom_scores.len(), 2);
 
         let first = &config.scoring.custom_scores[0];
@@ -463,7 +463,7 @@ quality: {}
 work: {}
 "#;
         let cfg: PmatYamlConfig =
-            serde_yaml_ng::from_str(yaml).expect("minimal yaml must deserialize");
+            crate::yaml::from_str(yaml).expect("minimal yaml must deserialize");
 
         // default_tdg_score -> 70.0 (QualityConfig::min_tdg_score)
         assert!((cfg.quality.min_tdg_score - 70.0).abs() < 0.0001);
@@ -502,7 +502,7 @@ work: {}
         }
     }
 
-    /// comply_config_impls.rs:89 — `serde_yaml_ng::from_str(...).map_err(ParseError)`
+    /// comply_config_impls.rs:89 — `crate::yaml::from_str(...).map_err(ParseError)`
     /// fires when the file content is syntactically invalid YAML.
     #[test]
     fn test_load_from_path_returns_parse_error_for_malformed_yaml() {

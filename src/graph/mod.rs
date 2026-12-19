@@ -13,11 +13,6 @@ pub mod structure;
 pub mod symbol_table;
 pub mod types;
 
-// #[cfg(feature = "simd")]
-// pub mod simd_pagerank;
-
-pub mod parallel_louvain;
-
 pub use builder::*;
 pub use centrality::*;
 pub use community::*;

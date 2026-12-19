@@ -239,7 +239,7 @@ fn show_yaml_diagnostics(
         "unavailable_sections": unavailable,
         "note": "Full diagnostic infrastructure in development"
     });
-    println!("{}", serde_yaml_ng::to_string(&yaml_output)?);
+    println!("{}", crate::yaml::to_string(&yaml_output)?);
     Ok(())
 }
 

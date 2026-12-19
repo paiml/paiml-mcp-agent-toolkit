@@ -158,7 +158,7 @@ fn count_seq(doc: &serde_json::Value, key: &str) -> usize {
 /// carries proof obligations. Unparseable YAML falls back to key existence.
 fn eval_kernel_provability(content: &str, stem: &str) -> (bool, Vec<String>) {
     let mut v = Vec::new();
-    let Ok(doc) = serde_yaml_ng::from_str::<serde_json::Value>(content) else {
+    let Ok(doc) = crate::yaml::from_str::<serde_json::Value>(content) else {
         if !content.contains("proof_obligations:") {
             return (false, v);
         }

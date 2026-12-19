@@ -134,7 +134,7 @@ pub struct CheckConfig {
 
     /// Additional check-specific options
     #[serde(default)]
-    pub options: HashMap<String, serde_yaml_ng::Value>,
+    pub options: HashMap<String, crate::yaml::Value>,
 }
 
 /// One `checks:` entry as written in `.pmat.yaml`: every field optional.
@@ -157,7 +157,7 @@ struct CheckConfigPatch {
     #[serde(default)]
     threshold: Option<f64>,
     #[serde(default)]
-    options: Option<HashMap<String, serde_yaml_ng::Value>>,
+    options: Option<HashMap<String, crate::yaml::Value>>,
 }
 
 impl CheckConfigPatch {

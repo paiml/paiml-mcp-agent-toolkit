@@ -131,5 +131,5 @@ fn format_markdown(score: &PopperScore, verbose: bool, failures_only: bool) -> S
 
 /// Format score as YAML
 fn format_yaml(score: &PopperScore) -> Result<String> {
-    serde_yaml_ng::to_string(score).context("Failed to serialize to YAML")
+    crate::yaml::to_string(score).context("Failed to serialize to YAML")
 }

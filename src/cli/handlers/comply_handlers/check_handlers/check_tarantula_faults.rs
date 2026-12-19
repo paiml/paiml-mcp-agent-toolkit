@@ -196,15 +196,15 @@ fn inspect_workflow_yaml(path: &Path, issues: &mut Vec<String>) {
         issues.push(format!("{fname}: unreadable"));
         return;
     };
-    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&raw) else {
+    let Ok(doc) = crate::yaml::from_str::<crate::yaml::Value>(&raw) else {
         issues.push(format!("{fname}: invalid YAML"));
         return;
     };
-    let Some(jobs) = doc.get("jobs").and_then(|v| v.as_mapping()) else {
+    let Some(jobs) = doc.get("jobs").and_then(|v| v.as_object()) else {
         return;
     };
     for (k, job) in jobs {
-        let job_name = k.as_str().unwrap_or("<unnamed>");
+        let job_name = k.as_str();
         if is_gate_job_name(job_name) {
             check_gate_job_fields(fname, job_name, job, issues);
         }
@@ -219,7 +219,7 @@ fn is_gate_job_name(name: &str) -> bool {
 fn check_gate_job_fields(
     fname: &str,
     job_name: &str,
-    job: &serde_yaml_ng::Value,
+    job: &crate::yaml::Value,
     issues: &mut Vec<String>,
 ) {
     if job

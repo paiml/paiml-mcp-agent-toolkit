@@ -213,7 +213,7 @@ fn render_results(results: &[CiCheckResult], format: OutputFormat) -> Result<Str
     let record = to_record(results);
     match format {
         OutputFormat::Json => Ok(serde_json::to_string_pretty(&record)?),
-        OutputFormat::Yaml => Ok(serde_yaml_ng::to_string(&record)?),
+        OutputFormat::Yaml => Ok(crate::yaml::to_string(&record)?),
         OutputFormat::Csv => Ok(render_csv(&record)),
         OutputFormat::Junit => Ok(render_junit(&record)),
         OutputFormat::Markdown => Ok(render_markdown(&record)),
@@ -682,7 +682,7 @@ mod format_tests {
     #[test]
     fn yaml_round_trips() {
         let out = render_results(&results(), OutputFormat::Yaml).unwrap();
-        let parsed: serde_json::Value = serde_yaml_ng::from_str(&out).expect("valid YAML");
+        let parsed: serde_json::Value = crate::yaml::from_str(&out).expect("valid YAML");
         assert_eq!(parsed["passed"], 1);
     }
 

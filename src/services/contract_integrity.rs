@@ -43,14 +43,12 @@ mod tests {
     fn declared_equations(contract: &str) -> Option<BTreeSet<String>> {
         let path = repo_root().join("contracts").join(contract);
         let text = std::fs::read_to_string(path).ok()?;
-        let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).ok()?;
+        let doc: crate::yaml::Value = crate::yaml::from_str(&text).ok()?;
         let eqs = doc.get("equations")?;
         let mut out = BTreeSet::new();
-        if let Some(map) = eqs.as_mapping() {
+        if let Some(map) = eqs.as_object() {
             for k in map.keys() {
-                if let Some(s) = k.as_str() {
-                    out.insert(s.to_string());
-                }
+                out.insert(k.clone());
             }
         }
         Some(out)
@@ -198,12 +196,11 @@ mod tests {
     fn every_binding_resolves() {
         let path = repo_root().join("contracts/binding.yaml");
         let text = std::fs::read_to_string(&path).expect("contracts/binding.yaml must exist");
-        let doc: serde_yaml_ng::Value =
-            serde_yaml_ng::from_str(&text).expect("binding.yaml is YAML");
+        let doc: crate::yaml::Value = crate::yaml::from_str(&text).expect("binding.yaml is YAML");
 
         let rows = doc
             .get("bindings")
-            .and_then(|b| b.as_sequence())
+            .and_then(|b| b.as_array())
             .expect("binding.yaml declares bindings[]");
 
         let mut dangling = Vec::new();

@@ -40,7 +40,7 @@ pub async fn handle_infra_score(
     let output_str = match format {
         RepoScoreOutputFormat::Text => format_text_output(&result, verbose, failures_only),
         RepoScoreOutputFormat::Json => serde_json::to_string_pretty(&result)?,
-        RepoScoreOutputFormat::Yaml => serde_yaml_ng::to_string(&result)?,
+        RepoScoreOutputFormat::Yaml => crate::yaml::to_string(&result)?,
         RepoScoreOutputFormat::Markdown => format_markdown_output(&result, verbose, failures_only),
     };
 
@@ -784,11 +784,11 @@ mod format_text_tests {
     #[test]
     fn yaml_output_parses_back_to_the_scored_report() {
         let r = make_score(42.5, InfraGrade::D, true);
-        let yaml = serde_yaml_ng::to_string(&r).expect("serialize infra score to YAML");
+        let yaml = crate::yaml::to_string(&r).expect("serialize infra score to YAML");
         assert!(!yaml.contains('\u{2501}'), "{yaml}");
         assert!(!yaml.contains('\x1b'), "{yaml}");
 
-        let back: InfraScore = serde_yaml_ng::from_str(&yaml).expect("YAML must parse back");
+        let back: InfraScore = crate::yaml::from_str(&yaml).expect("YAML must parse back");
         assert_eq!(back.total_score, 42.5);
         assert!(back.auto_fail);
         assert_ne!(yaml, format_text_output(&r, false, false));

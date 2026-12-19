@@ -149,7 +149,7 @@ pub fn read_work_store_rows(project_path: &Path) -> Result<Vec<RoadmapRow>> {
     let path = project_path.join("docs/roadmaps/roadmap.yaml");
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
-    let roadmap: crate::models::roadmap::Roadmap = serde_yaml_ng::from_str(&text)
+    let roadmap: crate::models::roadmap::Roadmap = crate::yaml::from_str(&text)
         .map_err(|e| anyhow::anyhow!("{}: {e} — run `pmat work validate`", path.display()))?;
     // A duplicated id survives the strict parse (two well-formed rows); only
     // the raw text can see the collision, and only it can locate it.
@@ -169,7 +169,7 @@ pub fn read_work_store_rows(project_path: &Path) -> Result<Vec<RoadmapRow>> {
 /// The canonical lowercase spelling serde writes for a status (`inprogress`,
 /// not `InProgress`): what the file says and what the render must say.
 fn status_spelling(status: crate::models::roadmap::ItemStatus) -> String {
-    serde_yaml_ng::to_string(&status)
+    crate::yaml::to_string(&status)
         .unwrap_or_default()
         .trim()
         .to_string()

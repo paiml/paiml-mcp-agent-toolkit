@@ -1,6 +1,6 @@
 //! Minimal, read-only view of a GitHub Actions workflow file.
 
-use serde_yaml_ng::Value;
+use crate::yaml::Value;
 
 /// One detected smell.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,32 +40,27 @@ pub(crate) struct Job<'a> {
 fn as_strings(v: &Value) -> Vec<String> {
     match v {
         Value::String(s) => vec![s.clone()],
-        Value::Sequence(seq) => seq
+        Value::Array(seq) => seq
             .iter()
             .filter_map(|x| x.as_str().map(str::to_string))
             .collect(),
-        Value::Mapping(map) => map
-            .keys()
-            .filter_map(|k| k.as_str().map(str::to_string))
-            .collect(),
+        Value::Object(map) => map.keys().cloned().collect(),
         _ => Vec::new(),
     }
 }
 
 impl Workflow {
     pub fn parse(path: &str, text: &str) -> Result<Self, String> {
-        let doc: Value = serde_yaml_ng::from_str(text).map_err(|e| format!("{path}: {e}"))?;
+        let doc: Value = crate::yaml::from_str(text).map_err(|e| format!("{path}: {e}"))?;
         Ok(Self {
             path: path.to_string(),
             doc,
         })
     }
 
-    /// The `on:` node. A YAML 1.1 reader turns the key `on` into boolean `true`.
+    /// The `on:` node. YAML 1.2 keeps `"on"`; check `"true"` too for YAML 1.1 compatibility.
     fn on_node(&self) -> Option<&Value> {
-        self.doc
-            .get("on")
-            .or_else(|| self.doc.get(Value::Bool(true)))
+        self.doc.get("on").or_else(|| self.doc.get("true"))
     }
 
     pub(crate) fn triggers(&self) -> Vec<String> {
@@ -89,15 +84,13 @@ impl Workflow {
     }
 
     pub(crate) fn jobs(&self) -> Vec<Job<'_>> {
-        let Some(map) = self.doc.get("jobs").and_then(Value::as_mapping) else {
+        let Some(map) = self.doc.get("jobs").and_then(Value::as_object) else {
             return Vec::new();
         };
         map.iter()
-            .filter_map(|(k, node)| {
-                k.as_str().map(|id| Job {
-                    id: id.to_string(),
-                    node,
-                })
+            .map(|(k, node)| Job {
+                id: k.clone(),
+                node,
             })
             .collect()
     }
@@ -117,7 +110,7 @@ impl Job<'_> {
     pub(crate) fn steps(&self) -> Vec<&Value> {
         self.node
             .get("steps")
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .map(|s| s.iter().collect())
             .unwrap_or_default()
     }
@@ -154,7 +147,7 @@ impl Job<'_> {
             return Vec::new();
         };
         let mut out = match ro {
-            Value::Mapping(_) => ro.get("labels").map(as_strings).unwrap_or_default(),
+            Value::Object(_) => ro.get("labels").map(as_strings).unwrap_or_default(),
             other => as_strings(other),
         };
         out.retain(|l| !l.contains("${{"));

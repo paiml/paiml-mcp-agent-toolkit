@@ -86,7 +86,7 @@ impl PmatYamlConfig {
         let content =
             std::fs::read_to_string(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
 
-        serde_yaml_ng::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))
+        crate::yaml::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))
     }
 
     /// Save configuration to .pmat.yaml in the given directory
@@ -94,7 +94,7 @@ impl PmatYamlConfig {
     pub fn save(&self, project_path: &Path) -> Result<(), ConfigError> {
         let config_path = project_path.join(".pmat.yaml");
         let content =
-            serde_yaml_ng::to_string(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
+            crate::yaml::to_string(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
 
         std::fs::write(config_path, content).map_err(|e| ConfigError::IoError(e.to_string()))
     }

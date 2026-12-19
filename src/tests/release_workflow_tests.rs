@@ -29,23 +29,23 @@ fn workflow(name: &str) -> (PathBuf, String) {
     (path, text.unwrap_or_default())
 }
 
-fn yaml(text: &str) -> serde_yaml_ng::Value {
-    serde_yaml_ng::from_str(text).expect("workflow parses as YAML")
+fn yaml(text: &str) -> crate::yaml::Value {
+    crate::yaml::from_str(text).expect("workflow parses as YAML")
 }
 
 /// Every `continue-on-error` key anywhere in a YAML document.
-fn continue_on_error_keys(value: &serde_yaml_ng::Value, path: &str, out: &mut Vec<String>) {
+fn continue_on_error_keys(value: &crate::yaml::Value, path: &str, out: &mut Vec<String>) {
     match value {
-        serde_yaml_ng::Value::Mapping(map) => {
+        crate::yaml::Value::Object(map) => {
             for (k, v) in map {
-                let key = k.as_str().unwrap_or("?").to_string();
+                let key = k.as_str();
                 if key == "continue-on-error" {
                     out.push(format!("{path}/{key}"));
                 }
                 continue_on_error_keys(v, &format!("{path}/{key}"), out);
             }
         }
-        serde_yaml_ng::Value::Sequence(items) => {
+        crate::yaml::Value::Array(items) => {
             for (i, item) in items.iter().enumerate() {
                 continue_on_error_keys(item, &format!("{path}[{i}]"), out);
             }
@@ -55,10 +55,10 @@ fn continue_on_error_keys(value: &serde_yaml_ng::Value, path: &str, out: &mut Ve
 }
 
 /// `needs:` as a list — GitHub accepts a scalar (`needs: build`) or a sequence.
-fn job_needs(doc: &serde_yaml_ng::Value, job: &str) -> Vec<String> {
+fn job_needs(doc: &crate::yaml::Value, job: &str) -> Vec<String> {
     match &doc["jobs"][job]["needs"] {
-        serde_yaml_ng::Value::String(one) => vec![one.clone()],
-        serde_yaml_ng::Value::Sequence(many) => many
+        crate::yaml::Value::String(one) => vec![one.clone()],
+        crate::yaml::Value::Array(many) => many
             .iter()
             .filter_map(|v| v.as_str().map(str::to_string))
             .collect(),
@@ -72,10 +72,10 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
     let doc = yaml(&text);
 
     let jobs: Vec<&str> = doc["jobs"]
-        .as_mapping()
+        .as_object()
         .expect("jobs")
         .keys()
-        .filter_map(|k| k.as_str())
+        .map(String::as_str)
         .collect();
     assert_eq!(
         jobs,
@@ -108,7 +108,7 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
 
     for job in ["provenance", "create-release"] {
         let on_labels = doc["jobs"][job]["runs-on"]
-            .as_sequence()
+            .as_array()
             .map(|s| s.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
             .unwrap_or_default();
         assert_eq!(
@@ -119,7 +119,7 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
     }
 
     let provenance_runs = doc["jobs"]["provenance"]["steps"]
-        .as_sequence()
+        .as_array()
         .map(|s| {
             s.iter()
                 .filter_map(|st| st["run"].as_str())
@@ -136,7 +136,7 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
     );
 
     let release_runs = doc["jobs"]["create-release"]["steps"]
-        .as_sequence()
+        .as_array()
         .map(|s| {
             s.iter()
                 .filter_map(|st| st["run"].as_str())
@@ -182,11 +182,11 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
 
     let on = &doc["on"];
     assert!(
-        on["push"]["tags"].as_sequence().is_some(),
+        on["push"]["tags"].as_array().is_some(),
         "a v* tag triggers it"
     );
     assert!(
-        on["workflow_dispatch"]["inputs"]["probe_fail_provenance"].is_mapping(),
+        on["workflow_dispatch"]["inputs"]["probe_fail_provenance"].is_object(),
         "the falsifier probe input exists"
     );
 
@@ -207,7 +207,7 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
 fn docker_publish_is_dispatch_only_and_refuses_without_secrets() {
     let (_, text) = workflow("docker-publish.yml");
     let doc = yaml(&text);
-    let on = doc["on"].as_mapping().expect("on");
+    let on = doc["on"].as_object().expect("on");
     assert!(
         on.get("push").is_none(),
         "no tag trigger: it failed on every tag since v3.32.0"
@@ -217,7 +217,7 @@ fn docker_publish_is_dispatch_only_and_refuses_without_secrets() {
         "manual, credentialed runs only"
     );
     let steps: Vec<&str> = doc["jobs"]["build"]["steps"]
-        .as_sequence()
+        .as_array()
         .expect("steps")
         .iter()
         .filter_map(|s| s["name"].as_str())
@@ -239,7 +239,7 @@ fn docker_publish_is_dispatch_only_and_refuses_without_secrets() {
         "the preflight names the secrets and exits 1"
     );
     let tags = doc["jobs"]["build"]["steps"]
-        .as_sequence()
+        .as_array()
         .expect("steps")
         .iter()
         .find_map(|s| s["with"]["tags"].as_str())
@@ -263,7 +263,7 @@ fn run_upload_step(on_release: &[&str]) -> (bool, String) {
     let (_, text) = workflow("binary-release.yml");
     let doc = yaml(&text);
     let script = doc["jobs"]["build"]["steps"]
-        .as_sequence()
+        .as_array()
         .expect("steps")
         .iter()
         .find(|s| s["name"].as_str() == Some("Upload assets to release"))

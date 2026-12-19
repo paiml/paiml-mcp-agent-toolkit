@@ -1358,17 +1358,23 @@ pub static COMPRESSED_TEMPLATES: LazyLock<HashMap<&'static str, Vec<u8>>> = Lazy
 /// `CONTRACT_<CONTRACT>_<EQUATION>=bound` env var that the
 /// `#[contract]` proc macro reads at compile time.
 fn emit_contract_env_vars() {
-    let binding_path = Path::new("contracts/binding.yaml");
+    let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_string());
+    let binding_path = Path::new(&manifest_dir).join("contracts/binding.yaml");
     println!("cargo:rerun-if-changed=contracts/binding.yaml");
 
     if !binding_path.exists() {
         return;
     }
 
-    let content = match fs::read_to_string(binding_path) {
+    let content = match fs::read_to_string(&binding_path) {
         Ok(c) => c,
         Err(_) => return,
     };
+
+    // GH-2517: Enable fail-closed registry checks in `aprender-contracts-macros`
+    // 0.80+. Any `#[contract(...)]` site whose `(contract, equation)` pair has
+    // no implemented row in `contracts/binding.yaml` now fails at compile time.
+    println!("cargo:rustc-env=CONTRACT_BINDING_SOURCE=binding.yaml");
 
     // Parse YAML manually (no serde_yaml in build.rs)
     let mut current_contract = String::new();
@@ -1431,7 +1437,19 @@ fn emit_or_record_binding(contract: &str, equation: &str, status: &str, gaps: &m
     }
     let key = make_contract_env_key(contract, equation);
     match status {
-        "implemented" => println!("cargo:rustc-env={key}=bound"),
+        "implemented" => {
+            println!("cargo:rustc-env={key}=bound");
+            // `aprender-contracts-macros` computes the lookup key directly from
+            // the literal string passed to `#[contract("<name>", ...)]`, which
+            // in pmat includes `.yaml` (e.g. `pmat-core.yaml` -> `_YAML`). Emit
+            // the raw `.yaml`-preserving alias alongside the stripped key.
+            let raw_c = contract.to_uppercase().replace(['-', '.', ' '], "_");
+            let raw_e = equation.to_uppercase().replace(['-', '.', ' '], "_");
+            let raw_key = format!("CONTRACT_{raw_c}_{raw_e}");
+            if raw_key != key {
+                println!("cargo:rustc-env={raw_key}=bound");
+            }
+        }
         "pending" | "partial" => {}
         other => gaps.push(format!("{key} (status: '{other}')")),
     }

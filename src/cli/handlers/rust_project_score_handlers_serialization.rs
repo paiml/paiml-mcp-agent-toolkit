@@ -94,5 +94,5 @@ fn format_yaml(
     failures_only: bool,
 ) -> Result<String> {
     let doc = build_score_document(score, recommendations, failures_only);
-    serde_yaml_ng::to_string(&doc).context("Failed to serialize to YAML")
+    crate::yaml::to_string(&doc).context("Failed to serialize to YAML")
 }

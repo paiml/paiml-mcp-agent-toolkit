@@ -53,7 +53,7 @@ fn format_task_status(task: &Task, format: OutputFormat) -> Result<String> {
     let mut out = String::new();
     match format {
         OutputFormat::Json => out.push_str(&serde_json::to_string_pretty(task)?),
-        OutputFormat::Yaml => out.push_str(&serde_yaml_ng::to_string(task)?),
+        OutputFormat::Yaml => out.push_str(&crate::yaml::to_string(task)?),
         OutputFormat::Csv => {
             out.push_str(
                 "id,status,complexity,priority,assignee,started_at,completed_at,description\n",
@@ -164,7 +164,7 @@ fn format_sprint_status(sprint: &Sprint, format: OutputFormat) -> Result<String>
     let mut out = String::new();
     match format {
         OutputFormat::Json => out.push_str(&serde_json::to_string_pretty(sprint)?),
-        OutputFormat::Yaml => out.push_str(&serde_yaml_ng::to_string(sprint)?),
+        OutputFormat::Yaml => out.push_str(&crate::yaml::to_string(sprint)?),
         OutputFormat::Csv => {
             out.push_str("sprint,task_id,status,complexity,priority,description\n");
             for task in &sprint.tasks {

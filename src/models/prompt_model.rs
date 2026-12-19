@@ -39,7 +39,7 @@ pub struct WorkflowPrompt {
 
     /// Optional Toyota Way principles
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub toyota_way_principles: Option<HashMap<String, serde_yaml_ng::Value>>,
+    pub toyota_way_principles: Option<HashMap<String, crate::yaml::Value>>,
 
     /// Optional quality gates
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -63,7 +63,7 @@ pub struct WorkflowPrompt {
 
     /// Optional zero tolerance settings
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub zero_tolerance: Option<HashMap<String, serde_yaml_ng::Value>>,
+    pub zero_tolerance: Option<HashMap<String, crate::yaml::Value>>,
 
     /// Optional validation rules
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -101,8 +101,8 @@ pub struct WorkflowPrompt {
 impl WorkflowPrompt {
     /// Load a prompt from YAML string
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_yaml(yaml_str: &str) -> Result<Self, serde_yaml_ng::Error> {
-        serde_yaml_ng::from_str(yaml_str)
+    pub fn from_yaml(yaml_str: &str) -> Result<Self, crate::yaml::Error> {
+        crate::yaml::from_str(yaml_str)
     }
 
     /// Render the prompt with variable substitution
@@ -130,8 +130,8 @@ impl WorkflowPrompt {
 
     /// Serialize to YAML format
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn to_yaml(&self) -> Result<String, serde_yaml_ng::Error> {
-        serde_yaml_ng::to_string(self)
+    pub fn to_yaml(&self) -> Result<String, crate::yaml::Error> {
+        crate::yaml::to_string(self)
     }
 
     /// Serialize to JSON format
