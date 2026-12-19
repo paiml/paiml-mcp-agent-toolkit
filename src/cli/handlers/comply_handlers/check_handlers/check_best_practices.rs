@@ -1042,7 +1042,7 @@ pub(crate) fn check_concurrency_error_safety_with_config(
         ),
     ];
     aggregate_violations(
-        "CB-1222..CB-1224: Concurrency & Error Safety (LAB)",
+        "CB-1222: Concurrency & Error Safety (CB-1222..1224, LAB)",
         &detectors,
         comply_config,
         false,
