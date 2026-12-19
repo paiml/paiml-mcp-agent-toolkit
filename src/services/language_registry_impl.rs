@@ -54,6 +54,8 @@ impl Language {
             Language::Elm,
             Language::PureScript,
             Language::Lean,
+            Language::Rattle,
+            Language::Antt,
             Language::Swift,
             Language::ObjectiveC,
             Language::Dart,
@@ -110,6 +112,7 @@ impl Language {
                 "pom.xml" => return Language::Maven,
                 "requirements.txt" | "setup.py" | "pyproject.toml" => return Language::Python,
                 "lakefile.lean" | "lean-toolchain" => return Language::Lean,
+                "antt-project.json" => return Language::Antt,
                 _ => {}
             }
         }
@@ -147,7 +150,9 @@ impl Language {
             | Language::Bash
             | Language::SQL
             | Language::Lua
-            | Language::Lean => true,
+            | Language::Lean
+            | Language::Rattle
+            | Language::Antt => true,
 
             // Configuration and markup languages (structure parsing)
             Language::JSON
@@ -195,7 +200,8 @@ impl Language {
             | Language::Julia
             | Language::Matlab
             | Language::Lua
-            | Language::Lean => true,
+            | Language::Lean
+            | Language::Rattle => true,
 
             // Markup, config, and data languages don't have complexity
             _ => false,

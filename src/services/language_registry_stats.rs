@@ -58,8 +58,10 @@ impl LanguageRegistry {
             Language::ReasonML,
             Language::Elm,
             Language::PureScript,
-            // Proof Assistants (1)
+            // Proof Assistants (3)
             Language::Lean,
+            Language::Rattle,
+            Language::Antt,
             // Mobile Development (3)
             Language::Swift,
             Language::ObjectiveC,

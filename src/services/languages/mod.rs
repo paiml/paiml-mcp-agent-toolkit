@@ -4,6 +4,7 @@
 //! This module provides language detection and analysis capabilities
 //! for multiple programming languages.
 
+pub mod antt_lexer;
 #[cfg(feature = "shell-ast")]
 pub mod bash;
 #[cfg(feature = "csharp-ast")]
@@ -19,6 +20,7 @@ pub mod kotlin;
 pub mod lean;
 #[cfg(feature = "php-ast")]
 pub mod php;
+pub mod rattle_lexer;
 #[cfg(feature = "scala-ast")]
 pub mod scala;
 #[cfg(feature = "swift-ast")]
@@ -44,6 +46,8 @@ pub enum Language {
     CSharp,
     Cpp,
     Lean,
+    Rattle,
+    Antt,
     Unknown,
 }
 
@@ -64,6 +68,8 @@ const LANGUAGE_TABLE: &[(Language, &str, &[&str])] = &[
         &["cpp", "cc", "cxx", "c++", "c", "cu", "cuh"],
     ),
     (Language::Lean, "Lean", &["lean"]),
+    (Language::Rattle, "Rattle", &["rt"]),
+    (Language::Antt, "AnTT", &["antt"]),
 ];
 
 impl Language {

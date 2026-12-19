@@ -40,6 +40,8 @@ pub enum Language {
 
     // Proof Assistants
     Lean,
+    Rattle,
+    Antt,
 
     // Mobile Development
     Swift,

@@ -186,7 +186,7 @@ impl QueryCodeTool {
                     },
                     "language": {
                         "type": "string",
-                        "enum": ["rust", "typescript", "python", "go", "c", "cpp"],
+                        "enum": ["rust", "typescript", "python", "go", "c", "cpp", "lean", "rattle", "antt"],
                         "description": "Filter by programming language"
                     },
                     "path_pattern": {

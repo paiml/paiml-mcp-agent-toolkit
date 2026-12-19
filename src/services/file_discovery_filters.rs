@@ -124,6 +124,8 @@ impl ProjectFileDiscovery {
                     | "dart"
                     | "lua"
                     | "lean"
+                    | "rt"
+                    | "antt"
                     | "vue"
                     | "svelte"
                     // Kaizen improvement - Add important project configuration files
