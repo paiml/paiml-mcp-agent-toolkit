@@ -246,3 +246,24 @@ fn dead_percentage_of(dead: usize, total: usize) -> f64 {
         0.0
     }
 }
+
+#[cfg(test)]
+mod dead_percentage_of_tests {
+    use super::dead_percentage_of;
+
+    #[test]
+    fn one_dead_of_four_is_twenty_five_percent() {
+        assert_eq!(dead_percentage_of(1, 4), 25.0);
+    }
+
+    #[test]
+    fn three_dead_of_eight_is_thirty_seven_point_five_percent() {
+        assert_eq!(dead_percentage_of(3, 8), 37.5);
+    }
+
+    #[test]
+    fn zero_total_gives_zero() {
+        assert_eq!(dead_percentage_of(0, 0), 0.0);
+        assert_eq!(dead_percentage_of(5, 0), 0.0);
+    }
+}
