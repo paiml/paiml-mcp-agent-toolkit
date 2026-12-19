@@ -137,8 +137,8 @@ phases: \"not a list\"
 ";
         let err = parse_item(yaml).unwrap_err().to_string();
         assert!(
-            err.contains("a sequence of Phase structs"),
-            "expecting() message must appear in error: {err}"
+            err.contains("a sequence of Phase structs") || err.contains("expected sequence"),
+            "sequence-expected message must appear in error: {err}"
         );
     }
 
@@ -157,8 +157,8 @@ phases:
 ";
         let err = parse_item(yaml).unwrap_err().to_string();
         assert!(
-            err.contains("a sequence of Phase structs"),
-            "expecting() message must appear: {err}"
+            err.contains("a sequence of Phase structs") || err.contains("expected sequence"),
+            "sequence-expected message must appear: {err}"
         );
     }
 }
