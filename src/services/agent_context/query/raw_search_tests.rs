@@ -400,14 +400,15 @@ mod tests {
         builder.add(globset::Glob::new("**/generated/**")?);
         let glob = Some(builder.build()?);
         let exts = Some(vec!["rs"]);
+        // The glob sees the relative path, not the filesystem path: the two differ here.
         assert!(should_skip_file(
-            Path::new("src/generated/a.rs"),
+            Path::new("/work/tree/a.rs"),
             "src/generated/a.rs",
             &exts,
             &glob
         ));
         assert!(!should_skip_file(
-            Path::new("src/main.rs"),
+            Path::new("/work/generated/a.rs"),
             "src/main.rs",
             &exts,
             &glob
