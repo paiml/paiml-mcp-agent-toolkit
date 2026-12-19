@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.63.0] - 2026-12-19
+
+### Fixed
+
+- **dogfood (SATD)**: replaced the last production `todo!()` in `src/services/canonical_query.rs:52` doc-example with a real `Ok(QueryResult { ... })` example (`1 -> 0` production SATD across 2,897 files) (#2595).
+- **dogfood (vacuous-tests)**: eliminated 6 `[silent-skip]` early-return guards (`if !skill_path.exists() { return; }`) in `tests/modules/claude_skills_validation_tests.rs`, replacing them with explicit `assert!(skill_path.exists())` assertions (`6 -> 0` silent-skips) (#2595).
+- **dogfood (JIT defect signals)**: filtered deleted files from `rank_files` in `src/services/jit_defect_signals.rs` (eliminating deleted `src/mcp_pmcp/http_frames.rs` from `#1` hotspot) and normalized `-0.0` `bug_recency` to `0.0` (#2595).
+
 ## [3.62.0] - 2026-12-19
 
 ### Added
