@@ -678,6 +678,10 @@ pub enum Commands {
         /// Show performance metrics
         #[arg(long)]
         perf: bool,
+
+        /// Emit canonical deterministic JSON (sorted violations and keys, volatile fields in "meta")
+        #[arg(long)]
+        canonical: bool,
     },
 
     /// Generate enhanced analysis reports

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.58.0] - 2026-12-19
+
+### Added
+
+- **index / mcp**: add contract-first (`contracts/index-workspace-integrity-v1.yaml`) canonicalized `workspace_root` verification (`verify_workspace_root`) and 3-state `FreshnessStatus` (`Fresh`, `Stale`, `CouldNotDetermine`) in `function_index` and `pmat_query_code`, refusing cross-workspace stale indices (`index_workspace_mismatch`) and never reporting `stale: false` in non-git directories (#2569, #2578).
+- **comply**: register `pv`-aware `CB-1215` (`contracts/` Folder Hygiene) scoped strictly to repos with `contracts/binding.yaml` so Solidity repos never false-positive (#2569, #2578).
+- **perf**: add zero-allocation ASCII byte pre-scanner `src/utils/glance.rs` (256-byte first-char lookup) wired into `satd_detector` (`Strict` and `Standard` modes) with strict-superset differential proof across `src/utils/*.rs` (#2570, #2579).
+- **quality-gate / test**: add `src/utils/canonical_json.rs`, `--canonical` / `--format canonical-json` deterministic JSON output mode for `pmat quality-gate` (sorted violations & keys, volatile metadata moved to `"meta"`), and `tests/second_reading_invariance.rs` differential invariance suite across file order, `RAYON_NUM_THREADS`, cold/warm runs, and negative control (#2571).
+- **vacuous-tests**: add `--include-dead-assertions` proof-theater detection flagging uncalled private/`pub(crate)` assertion-bearing functions while excluding `pub` API (#2571).
+
+### Changed
+
+- **lint / deps**: enable `#![deny(clippy::allow_attributes_without_reason)]` on new Rattle-transfer modules and remove unused `gimli` from `cpp-ast` feature in `Cargo.toml` (#2571).
+
 ## [3.57.0] - 2026-12-19
 
 ### Added

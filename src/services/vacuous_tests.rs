@@ -146,10 +146,25 @@ fn count_test_markers(src: &str) -> usize {
         .count()
 }
 
+/// A private or `pub(crate)` non-test function that contains assertions or a
+/// `#[contract]` attribute, yet has zero call sites across the analyzed crate
+/// (Rattle proof-theater transfer, `#2571`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct DeadAssertion {
+    pub file: String,
+    pub line: usize,
+    pub name: String,
+    pub visibility: String,
+    pub assertion_count: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Report {
     pub vacuous: Vec<VacuousTest>,
     pub conditional_skips: Vec<ConditionalSkip>,
+    /// Uncalled private/`pub(crate)` assertion-bearing functions (`--include-dead-assertions`).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub dead_assertions: Vec<DeadAssertion>,
     /// Denominator: `#[test]` functions actually examined.
     pub tests_examined: usize,
     /// Denominator: files actually parsed.
@@ -648,6 +663,127 @@ pub fn analyze(root: &Path, files: &[PathBuf]) -> Report {
     r
 }
 
+fn has_contract_attr(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path()
+            .segments
+            .last()
+            .is_some_and(|seg| seg.ident == "contract")
+    })
+}
+
+fn non_public_visibility_label(vis: &syn::Visibility) -> Option<&'static str> {
+    match vis {
+        syn::Visibility::Public(_) => None,
+        syn::Visibility::Inherited => Some("private"),
+        syn::Visibility::Restricted(_) => Some("pub(restricted)"),
+    }
+}
+
+#[derive(Default)]
+struct DeadAssertionCollector<'a> {
+    rel: &'a str,
+    lines: HashMap<String, VecDeque<usize>>,
+    candidates: Vec<DeadAssertion>,
+    referenced: HashSet<String>,
+}
+
+impl<'ast> Visit<'ast> for DeadAssertionCollector<'_> {
+    fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
+        let name = f.sig.ident.to_string();
+        let line = self
+            .lines
+            .get_mut(&name)
+            .and_then(VecDeque::pop_front)
+            .unwrap_or(1);
+
+        if let Some(vis_label) = non_public_visibility_label(&f.vis) {
+            let is_entry = name == "main" || is_test_fn(&f.attrs);
+            if !is_entry {
+                let mut bv = BodyVisitor::default();
+                bv.visit_block(&f.block);
+                let has_contract = has_contract_attr(&f.attrs);
+                let count = bv.modes.asserts + usize::from(has_contract);
+                if count > 0 {
+                    self.candidates.push(DeadAssertion {
+                        file: self.rel.to_string(),
+                        line,
+                        name,
+                        visibility: vis_label.to_string(),
+                        assertion_count: count,
+                    });
+                }
+            }
+        }
+        syn::visit::visit_item_fn(self, f);
+    }
+
+    fn visit_expr_path(&mut self, p: &'ast syn::ExprPath) {
+        if let Some(seg) = p.path.segments.last() {
+            self.referenced.insert(seg.ident.to_string());
+        }
+        syn::visit::visit_expr_path(self, p);
+    }
+
+    fn visit_expr_method_call(&mut self, m: &'ast syn::ExprMethodCall) {
+        self.referenced.insert(m.method.to_string());
+        syn::visit::visit_expr_method_call(self, m);
+    }
+}
+
+/// Find private or `pub(crate)` non-test functions containing assertions or
+/// `#[contract]` attributes that have zero references across `sources`.
+#[must_use]
+pub fn find_dead_assertions_in_sources(sources: &[(&str, &str)]) -> Vec<DeadAssertion> {
+    let mut all_candidates = Vec::new();
+    let mut all_referenced: HashSet<String> = HashSet::new();
+
+    for &(rel, src) in sources {
+        let Ok(file) = syn::parse_file(src) else {
+            continue;
+        };
+        let mut collector = DeadAssertionCollector {
+            rel,
+            lines: declaration_lines(src),
+            candidates: Vec::new(),
+            referenced: HashSet::new(),
+        };
+        collector.visit_file(&file);
+        all_candidates.extend(collector.candidates);
+        all_referenced.extend(collector.referenced);
+    }
+
+    let mut dead: Vec<DeadAssertion> = all_candidates
+        .into_iter()
+        .filter(|c| !all_referenced.contains(&c.name))
+        .collect();
+    dead.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then(a.line.cmp(&b.line))
+            .then(a.name.cmp(&b.name))
+    });
+    dead
+}
+
+/// Scan `files` under `root` for uncalled private/`pub(crate)` assertion-bearing
+/// functions (proof theater).
+#[must_use]
+pub fn find_dead_assertions(root: &Path, files: &[PathBuf]) -> Vec<DeadAssertion> {
+    let loaded: Vec<(String, String)> = files
+        .iter()
+        .filter_map(|rel| {
+            let src = std::fs::read_to_string(root.join(rel)).ok()?;
+            Some((rel.to_string_lossy().to_string(), src))
+        })
+        .collect();
+    let refs: Vec<(&str, &str)> = loaded
+        .iter()
+        .map(|(rel, src)| (rel.as_str(), src.as_str()))
+        .collect();
+    find_dead_assertions_in_sources(&refs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -905,5 +1041,33 @@ fn t() {
         let (v, _, n) = scan("#[tokio::test]\nasync fn t() { let _ = f().await; }");
         assert_eq!(n, 1, "a #[tokio::test] was not examined");
         assert_eq!(v.len(), 1, "{v:?}");
+    }
+
+    #[test]
+    fn dead_assertions_flags_uncalled_private_and_pub_crate_but_excludes_pub_api() {
+        let src = r#"
+            fn dead_proof_theater(x: i32) {
+                assert!(x > 0);
+            }
+            pub(crate) fn dead_crate_contract(x: i32) {
+                debug_assert_eq!(x, x);
+            }
+            pub fn public_api_with_assert(x: i32) {
+                assert!(x > 0);
+            }
+            fn called_helper(x: i32) {
+                assert!(x > 0);
+            }
+            fn dead_without_asserts(x: i32) -> i32 {
+                x + 1
+            }
+            #[test]
+            fn real_test() {
+                called_helper(1);
+            }
+        "#;
+        let dead = find_dead_assertions_in_sources(&[("src/lib.rs", src)]);
+        let names: Vec<&str> = dead.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, vec!["dead_proof_theater", "dead_crate_contract"]);
     }
 }

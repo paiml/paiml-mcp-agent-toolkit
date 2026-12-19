@@ -2,7 +2,7 @@
   github_issue: 2571
   item_type: task
   title: "[v3.58.0] PR 3: second-reading differential invariance (#5), proof-theater detection (#8), #[expect] migration (#4) & v3.58.0 release"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T11:17:17.716738103+00:00"
