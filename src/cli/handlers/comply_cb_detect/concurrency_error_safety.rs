@@ -677,33 +677,13 @@ mod tests {
 
     #[test]
     fn cb1224_flags_swallowed_err_and_respects_ignore_and_tests() {
-        let bad = r#"
-            fn prod(r: Result<(), &'static str>) {
-                match r {
-                    Ok(()) => {}
-                    Err(_) => {}
-                }
-            }
-            fn prod_log(r: Result<(), &'static str>) {
-                match r {
-                    Ok(()) => {}
-                    Err(e) => { eprintln!("{e}"); }
-                }
-            }
-            #[cfg(test)]
-            mod tests {
-                fn in_test(r: Result<(), &'static str>) {
-                    match r { Ok(()) => {} Err(_) => {} }
-                }
-            }
-        "#;
-        let annotated = r#"
-            fn prod_ok(r: Result<(), &'static str>) {
-                // IGNORE_ERR: best-effort cleanup
-                match r { Ok(()) => {} Err(_) => {} }
-            }
-        "#;
+        let bad = concat!(
+            "fn prod(r: Result<(), &str>) { match r { Ok(()) => {} Err(_) => {} } }\n",
+            "fn prod_log(r: Result<(), &str>) { match r { Ok(()) => {} Err(e) => { eprintln!(\"{e}\"); } } }\n",
+            "#[cfg(test)] mod tests { fn t(r: Result<(), &str>) { match r { Ok(()) => {} Err(_) => {} } } }\n",
+        );
+        let ok = "fn p(r: Result<(), &str>) { /* IGNORE_ERR: cleanup */ match r { Ok(()) => {} Err(_) => {} } }";
         assert_eq!(detect_cb1224_in_source("bad.rs", bad).len(), 2);
-        assert!(detect_cb1224_in_source("ok.rs", annotated).is_empty());
+        assert!(detect_cb1224_in_source("ok.rs", ok).is_empty());
     }
 }
