@@ -1,0 +1,17 @@
+- id: GH-2572
+  github_issue: 2572
+  item_type: task
+  title: "[v3.59.0] PR 1: 4-way exit taxonomy (--strict-exits -> ExitCode::AnalysisError 5) & caught panic ledger (#1)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T11:17:17.716738103+00:00"
+  updated: "2026-12-19T11:17:17.716738103+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.59.0 — Verdict Hygiene, Output Budgets & Live AnTT Verifier

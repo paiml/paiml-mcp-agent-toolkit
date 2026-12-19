@@ -1,0 +1,17 @@
+- id: GH-2569
+  github_issue: 2569
+  item_type: task
+  title: "[v3.58.0] PR 1: Contract-first index workspace_root integrity & non-git staleness (#3) + contracts/ hygiene (#9)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T11:17:17.716738103+00:00"
+  updated: "2026-12-19T11:17:17.716738103+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.58.0 — Rattle Quality & Speed Transfers
