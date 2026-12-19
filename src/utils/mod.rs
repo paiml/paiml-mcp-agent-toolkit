@@ -21,6 +21,7 @@
 //! println!("Processing: {}", path.display());
 //! ```
 
+pub mod canonical_json;
 pub mod command_suggestions;
 pub mod file_filter;
 pub mod glance;

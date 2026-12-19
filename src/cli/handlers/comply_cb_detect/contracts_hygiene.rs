@@ -1,4 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
+#![deny(clippy::allow_attributes_without_reason)]
 //! CB-1215: `contracts/` Folder Hygiene (Rattle `_check_proofs_folder()` transfer, #2569).
 //!
 //! Scoped exclusively to `pv`-aware repositories (those containing `contracts/binding.yaml`)

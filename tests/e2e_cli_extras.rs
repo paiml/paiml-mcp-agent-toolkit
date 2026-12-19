@@ -24,3 +24,6 @@ mod query_files_flag;
 
 #[path = "release_profile_unwind.rs"]
 mod release_profile_unwind;
+
+#[path = "second_reading_invariance.rs"]
+mod second_reading_invariance;

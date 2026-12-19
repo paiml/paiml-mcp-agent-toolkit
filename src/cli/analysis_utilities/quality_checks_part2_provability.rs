@@ -342,6 +342,7 @@ pub fn format_quality_gate_output(
 ) -> Result<String> {
     match format {
         QualityGateOutputFormat::Json => format_qg_as_json(results, violations),
+        QualityGateOutputFormat::CanonicalJson => format_qg_as_canonical_json(results, violations),
         QualityGateOutputFormat::Human => format_qg_as_human(results, violations),
         QualityGateOutputFormat::Junit => format_qg_as_junit(violations),
         QualityGateOutputFormat::Summary => format_qg_as_summary(results, violations),

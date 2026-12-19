@@ -1,4 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
+#![deny(clippy::allow_attributes_without_reason)]
 //! Zero-allocation ASCII byte pre-scanner inspired by Rattle's `glance.rt` (#2570).
 //!
 //! Conservatively checks whether raw source bytes may contain any keyword from a

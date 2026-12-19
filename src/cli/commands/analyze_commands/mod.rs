@@ -500,6 +500,10 @@ pub enum AnalyzeCommands {
         /// Exit non-zero when any test cannot fail
         #[arg(long)]
         fail_on_any: bool,
+
+        /// Also report uncalled private/pub(crate) functions containing assertions or #[contract]
+        #[arg(long)]
+        include_dead_assertions: bool,
     },
 
     // ── Debt Analysis ─────────────────────────────────────────────
