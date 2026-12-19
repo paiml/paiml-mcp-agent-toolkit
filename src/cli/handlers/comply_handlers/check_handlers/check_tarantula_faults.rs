@@ -755,7 +755,10 @@ mod tests {
 
         std::fs::write(
             dir.path().join(".cargo/config.toml"),
-            "[build]\ntarget-dir = \"/mnt/nvme-raid0/coverage/rmedia\"\n",
+            concat!(
+                "[build]\ntarget-dir = \"/mnt/",
+                "nvme-raid0/coverage/rmedia\"\n"
+            ),
         )
         .expect("plant");
         assert_eq!(
