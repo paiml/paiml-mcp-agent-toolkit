@@ -9,8 +9,8 @@
 //! Includes an explicit negative control that mutates a real defect and asserts
 //! the canonical output diverges (anti-vacuity).
 
+use crate::pmat_cmd::pmat;
 use std::path::Path;
-use std::process::Command;
 
 fn write_fixture_files(root: &Path, files: &[(&str, &str)]) {
     let src = root.join("src");
@@ -26,8 +26,7 @@ fn write_fixture_files(root: &Path, files: &[(&str, &str)]) {
 }
 
 fn run_canonical_gate(root: &Path, rayon_threads: Option<&str>) -> String {
-    let bin = env!("CARGO_BIN_EXE_pmat");
-    let mut cmd = Command::new(bin);
+    let mut cmd = pmat();
     cmd.args([
         "quality-gate",
         "--canonical",
