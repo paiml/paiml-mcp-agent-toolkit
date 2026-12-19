@@ -494,7 +494,7 @@ mod tests {
         for req in [
             "assets/demo/",
             "templates/",
-            "src/schema/refactor_state.capnp",
+            "build.rs",
             "contracts/binding.yaml",
             "mcp_tool_schemas",
         ] {
