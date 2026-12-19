@@ -1,0 +1,49 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Explicit JSON output budgets with top-level version and cut fields
+    (MCP default 256 KiB, CLI opt-in via --max-output-bytes), transferred from
+    Rattle (#2573).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2573'
+
+equations:
+  output_budget_envelope:
+    formula: "apply_output_budget(v, Some(limit)) ==> has_key(version) && has_key(cut) && (orig > limit ==> cut == true)"
+    domain: "JSON responses across MCP tools (default 256 KiB) and CLI commands (opt-in --max-output-bytes)"
+    codomain: "Valid serde_json::Value with top-level version and cut fields"
+    invariants:
+      - "MCP responses default to 256 KiB budget unless overridden via max_output_bytes"
+      - "CLI responses are unbounded by default unless --max-output-bytes is explicitly passed"
+      - "Truncated payloads always remain valid JSON with cut == true and version >= 1"
+
+proof_obligations:
+  - type: invariant
+    property: "Oversized payload sets cut = true and stays valid JSON"
+    formal: "serialized_len(v) > limit ==> out.cut == true && valid_json(out)"
+  - type: invariant
+    property: "Undersized payload preserves content and sets cut = false"
+    formal: "serialized_len(v) <= limit ==> out.cut == false"
+
+falsification_tests:
+  - id: FALSIFY-OB-001
+    rule: "MCP default 256 KiB budget cuts oversized payloads and sets cut = true"
+    prediction: "apply_mcp_output_budget on a >256 KiB JSON object returns cut == true and version == 1"
+    test: "src/utils/output_budget.rs::tests::mcp_default_budget_cuts_oversized_payload"
+    if_fails: "Oversized MCP response was not bounded or omitted cut/version"
+  - id: FALSIFY-OB-002
+    rule: "CLI --max-output-bytes bounds JSON output and emits cut = true"
+    prediction: "pmat quality-gate --format json --max-output-bytes 128 emits valid JSON with cut == true"
+    test: "tests/output_budget_falsification.rs::quality_gate_max_output_bytes_sets_cut_true"
+    if_fails: "CLI --max-output-bytes did not bound output or did not set cut = true"
+
+qa_gate:
+  id: F-OB-001
+  name: Explicit Output Budget Gate
+  description: Validates bounded JSON output envelopes with version and cut indicators
+  checks:
+    - output_budget_envelope
+  pass_criteria: "All falsification tests pass with valid bounded JSON"

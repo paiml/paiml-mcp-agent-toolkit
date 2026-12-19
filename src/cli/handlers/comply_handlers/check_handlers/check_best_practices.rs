@@ -877,6 +877,10 @@ pub(crate) fn check_rattle_antt_best_practices_with_config(
             comply_cb_detect::detect_cb1063_rattle_ffi_axioms(project_path),
         ),
         (
+            "CB-1064",
+            comply_cb_detect::detect_cb1064_rattle_contract_coverage(project_path),
+        ),
+        (
             "CB-1065",
             comply_cb_detect::detect_cb1065_rattle_panic_escapes(project_path),
         ),

@@ -73,6 +73,8 @@ fn apply_ux_settings(cli: &commands::Cli) {
     // `cli::log_level_directive`, because tracing is initialised before clap
     // parses.
     crate::cli::progress::set_quiet_mode(cli.quiet);
+    crate::utils::verdict_hygiene::set_strict_exits(cli.strict_exits);
+    crate::utils::output_budget::set_cli_max_output_bytes(cli.max_output_bytes);
 
     // Handle color mode
     match cli.color {

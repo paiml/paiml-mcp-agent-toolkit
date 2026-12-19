@@ -5,6 +5,7 @@
 //! for multiple programming languages.
 
 pub mod antt_lexer;
+pub mod antt_verifier;
 #[cfg(feature = "shell-ast")]
 pub mod bash;
 #[cfg(feature = "csharp-ast")]

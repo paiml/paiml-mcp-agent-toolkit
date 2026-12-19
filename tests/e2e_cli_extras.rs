@@ -27,3 +27,9 @@ mod release_profile_unwind;
 
 #[path = "second_reading_invariance.rs"]
 mod second_reading_invariance;
+
+#[path = "strict_exits_falsification.rs"]
+mod strict_exits_falsification;
+
+#[path = "output_budget_falsification.rs"]
+mod output_budget_falsification;
