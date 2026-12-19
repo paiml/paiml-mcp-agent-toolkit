@@ -396,4 +396,32 @@ mod provability_sampling_tests {
         assert_eq!(spread_sample((0..3).collect(), 5), vec![0, 1, 2]);
         assert_eq!(spread_sample(Vec::<u8>::new(), 5), Vec::<u8>::new());
     }
+
+    #[test]
+    fn parse_fn_declaration_reads_the_name_from_prefixed_declarations() {
+        assert_eq!(
+            parse_fn_declaration("pub fn render_report(x: u32) -> u32 {"),
+            Some("render_report".to_string())
+        );
+        assert_eq!(
+            parse_fn_declaration("pub(crate) async fn fetch_items(limit: usize) {"),
+            Some("fetch_items".to_string())
+        );
+        assert_eq!(
+            parse_fn_declaration("async fn sum_pair(a: i32, b: i32) -> i32 {"),
+            Some("sum_pair".to_string())
+        );
+        assert_eq!(
+            parse_fn_declaration("fn parse_line<T: AsRef<str>>(input: T) {"),
+            Some("parse_line".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_fn_declaration_returns_none_for_lines_that_are_not_fn_declarations() {
+        assert_eq!(parse_fn_declaration("let fn_count = 3;"), None);
+        assert_eq!(parse_fn_declaration("fnord_total = 1;"), None);
+        assert_eq!(parse_fn_declaration("pub struct Config {"), None);
+        assert_eq!(parse_fn_declaration("// fn commented_out() {}"), None);
+    }
 }
