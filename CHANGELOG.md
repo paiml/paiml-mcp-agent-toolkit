@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.55.0] - 2026-12-19
+
+### Changed
+
+- **deps**: lockstep upgrade all `aprender*` crates (`0.72`/`0.75` -> `0.80.0`) and `rusqlite` (`0.32` -> `0.41`, single `libsqlite3-sys v0.39.1` in `Cargo.lock`), and replace duplicate `batuta-common 0.1` with `aprender-common 0.80` (`cargo tree -i batuta-common` empty) (#2514, #2515, #2543).
+- **yaml**: introduce `crate::yaml` (`src/utils/yaml.rs`) facade backed by pure-Rust `serde-saphyr 3.1` and remove `serde_yaml_ng` / `unsafe-libyaml` (`RUSTSEC-2024-0449` absent from `Cargo.lock`); canonicalize `docs/roadmaps/roadmap.yaml` through the new serializer (#2516, #2543).
+- **contracts**: enable fail-closed `CONTRACT_BINDING_SOURCE=binding.yaml` in `build.rs` using `CARGO_MANIFEST_DIR` + `.yaml`-preserving alias keys, and bind the 4 previously uncovered `#[contract]` sites (`manifest_faithful`, `severity_resolution`, `tdg_grade_monotonic`, `workspace_aggregate`) across all 5,640+ sites (#2517, #2543).
+- **graph**: delete the 6 unused `src/graph/parallel_louvain*.rs` files (-1,050 LOC), canonicalize `LouvainDetector` community IDs by minimum node ID for deterministic output across runs, and add `test_louvain_parity_with_trueno_graph` (#2518, #2543).
+
 ## [3.54.0] - 2026-12-18
 
 ### Added
