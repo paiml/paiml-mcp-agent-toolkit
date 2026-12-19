@@ -332,3 +332,25 @@ pub fn json(report: &NumericClaimsReport) -> Result<String, serde_json::Error> {
         self_test: &report.self_test,
     })
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod plural_tests {
+    use super::plural;
+
+    #[test]
+    fn plural_is_singular_for_one() -> anyhow::Result<()> {
+        let one: usize = "1".parse()?;
+        assert_eq!(plural(one), "finding");
+        Ok(())
+    }
+
+    #[test]
+    fn plural_is_plural_for_zero_and_seven() -> anyhow::Result<()> {
+        let zero: usize = "0".parse()?;
+        assert_eq!(plural(zero), "findings");
+        let seven: usize = "7".parse()?;
+        assert_eq!(plural(seven), "findings");
+        Ok(())
+    }
+}
