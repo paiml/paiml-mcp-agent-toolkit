@@ -374,22 +374,21 @@ fn collect_rattle_rule_aliases(cleaned: &str) -> HashSet<String> {
     names
 }
 
+fn is_non_empty_list_at(body: &str, after_attr: usize) -> bool {
+    let Some(after_eq) = body[after_attr..].trim_start().strip_prefix('=') else {
+        return false;
+    };
+    let Some(after_bracket) = after_eq.trim_start().strip_prefix('[') else {
+        return false;
+    };
+    after_bracket
+        .find(']')
+        .is_some_and(|close| !after_bracket[..close].trim().is_empty())
+}
+
 fn non_empty_starlark_list_attr(body: &str, attr: &str) -> bool {
-    for (idx, _) in body.match_indices(attr) {
-        let rest = body[idx + attr.len()..].trim_start();
-        let Some(after_eq) = rest.strip_prefix('=') else {
-            continue;
-        };
-        let after_eq = after_eq.trim_start();
-        if let Some(after_bracket) = after_eq.strip_prefix('[') {
-            if let Some(close) = after_bracket.find(']') {
-                if !after_bracket[..close].trim().is_empty() {
-                    return true;
-                }
-            }
-        }
-    }
-    false
+    body.match_indices(attr)
+        .any(|(idx, _)| is_non_empty_list_at(body, idx + attr.len()))
 }
 
 fn find_paren_block_end(after: &str) -> usize {
@@ -658,104 +657,5 @@ pub fn detect_rattle_antt_bidi_map(project_path: &Path) -> HashMap<String, usize
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
-
-    #[test]
-    fn test_cb1060_mutation_hole_and_clean() {
-        let dir = TempDir::new().unwrap();
-        let f = dir.path().join("src/Lib.antt");
-        fs::create_dir_all(f.parent().unwrap()).unwrap();
-        fs::write(&f, "f : ℕ → ℕ\nf x = ?todo\n").unwrap();
-        let bad = detect_cb1060_antt_holes(dir.path());
-        assert_eq!(bad.len(), 1);
-        assert_eq!(bad[0].severity, Severity::Error);
-        // Clean restoration (comments & identifier ? must not trigger)
-        fs::write(&f, "-- ?comment\nget_elem? : ℕ → ℕ\nget_elem? x = x\n").unwrap();
-        assert!(detect_cb1060_antt_holes(dir.path()).is_empty());
-    }
-
-    #[test]
-    fn test_cb1061_axiom_allowlist_and_fail_closed() {
-        let dir = TempDir::new().unwrap();
-        let f = dir.path().join("src/Lib.antt");
-        fs::create_dir_all(f.parent().unwrap()).unwrap();
-        fs::write(&f, "axiom my_ax : Type\n").unwrap();
-        assert_eq!(detect_cb1061_antt_axioms(dir.path()).len(), 1);
-        // Allowlist suppresses
-        fs::write(
-            dir.path().join("antt-project.json"),
-            r#"{"name":"demo","axioms":["Lib.my_ax"]}"#,
-        )
-        .unwrap();
-        assert!(detect_cb1061_antt_axioms(dir.path()).is_empty());
-        // Malformed JSON fails closed
-        fs::write(dir.path().join("antt-project.json"), "{broken").unwrap();
-        let res = detect_cb1061_antt_axioms(dir.path());
-        assert_eq!(res.len(), 2);
-    }
-
-    #[test]
-    fn test_cb1062_bazel_bypasses_and_aliases_and_comments() {
-        let dir = TempDir::new().unwrap();
-        fs::write(
-            dir.path().join("BUILD.bazel"),
-            r#"
-load("@rattle//bazel:rules.bzl", rlib = "rattle_library")
-# rattle_library(name = "commented", proved = False)
-rlib(
-    name = "bad",
-    proved = False,
-    unproved = ["foo"],
-    axioms = ["bar"],
-    doc = """proved = False""",
-)
-rattle_library(name = "clean", proved = True, unproved = [])
-"#,
-        )
-        .unwrap();
-        let v = detect_cb1062_bazel_proof_bypasses(dir.path());
-        assert_eq!(v.len(), 3);
-        assert!(v.iter().all(|x| x.severity == Severity::Error));
-    }
-
-    #[test]
-    fn test_cb1063_cb1065_rattle_ffi_and_panics() {
-        let dir = TempDir::new().unwrap();
-        let f = dir.path().join("src/lib.rt");
-        fs::create_dir_all(f.parent().unwrap()).unwrap();
-        fs::write(
-            &f,
-            r#"
-extern "C" { fn raw_c(); }
-extern "C" fn verified_abi() requires { ⊤ } { }
-asm fn raw_asm() {}
-fn bad() requires { ⊤ } { todo!(); panic!("boom"); }
-fn ok() panics_only_if { ⊤ } { panic!("allowed"); }
-"#,
-        )
-        .unwrap();
-        let ffi = detect_cb1063_rattle_ffi_axioms(dir.path());
-        assert_eq!(ffi.len(), 2); // extern block + asm fn, NOT verified_abi
-        let panics = detect_cb1065_rattle_panic_escapes(dir.path());
-        assert_eq!(panics.len(), 2); // todo! + bad()'s panic!, NOT ok()'s panic!
-    }
-
-    #[test]
-    fn test_cb1066_native_extensions() {
-        let dir = TempDir::new().unwrap();
-        fs::write(
-            dir.path().join("antt-project.json"),
-            r#"{"name":"x","native-extensions":["ext.so"]}"#,
-        )
-        .unwrap();
-        assert_eq!(detect_cb1066_antt_native_extensions(dir.path()).len(), 1);
-        fs::write(
-            dir.path().join("antt-project.json"),
-            r#"{"name":"x","native-extensions":[]}"#,
-        )
-        .unwrap();
-        assert!(detect_cb1066_antt_native_extensions(dir.path()).is_empty());
-    }
-}
+#[path = "rattle_antt_best_practices_tests.rs"]
+mod tests;

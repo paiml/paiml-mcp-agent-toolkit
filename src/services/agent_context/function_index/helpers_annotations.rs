@@ -374,61 +374,64 @@ fn detect_lean_sorry(func: &FunctionEntry, faults: &mut Vec<String>) {
     }
 }
 
+fn detect_antt_faults(source: &str, faults: &mut Vec<String>) {
+    use crate::services::languages::antt_lexer::{lex_antt_mask, MaskKind};
+    let (mut hole, mut axiom, mut bidi) = (false, false, false);
+    for span in lex_antt_mask(source) {
+        match span.kind {
+            MaskKind::Hole => hole = true,
+            MaskKind::Bidi => bidi = true,
+            MaskKind::Code
+                if source[span.start..span.end]
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|tok| tok == "axiom") =>
+            {
+                axiom = true;
+            }
+            _ => {}
+        }
+    }
+    if hole {
+        faults.push("HOLE".to_string());
+    }
+    if axiom {
+        faults.push("AXIOM".to_string());
+    }
+    if bidi {
+        faults.push("BIDI".to_string());
+    }
+}
+
+fn detect_rattle_faults(source: &str, faults: &mut Vec<String>) {
+    use crate::services::languages::rattle_lexer::{lex_rattle_mask, MaskKind};
+    let mut code_buf = String::new();
+    let mut bidi = false;
+    for span in lex_rattle_mask(source) {
+        if span.kind == MaskKind::Bidi {
+            bidi = true;
+        } else if span.kind == MaskKind::Code {
+            code_buf.push_str(&source[span.start..span.end]);
+            code_buf.push(' ');
+        }
+    }
+    if bidi {
+        faults.push("BIDI".to_string());
+    }
+    if has_rattle_extern_block(&code_buf) {
+        faults.push("EXTERN_AXIOM".to_string());
+    }
+    if has_rattle_asm_fn(&code_buf) {
+        faults.push("ASM_FN".to_string());
+    }
+}
+
 /// GH #2561: Tag AnTT (`HOLE`, `AXIOM`, `BIDI`) and Rattle (`EXTERN_AXIOM`, `ASM_FN`, `BIDI`)
 /// using the shared byte-range mask lexers.
 fn detect_rattle_antt_faults(func: &FunctionEntry, faults: &mut Vec<String>) {
-    use crate::services::languages::antt_lexer::{lex_antt_mask, MaskKind};
-    use crate::services::languages::rattle_lexer::lex_rattle_mask;
-
     if func.language == "antt" {
-        let mut has_hole = false;
-        let mut has_axiom = false;
-        let mut has_bidi = false;
-        for span in lex_antt_mask(&func.source) {
-            match span.kind {
-                MaskKind::Hole => has_hole = true,
-                MaskKind::Bidi => has_bidi = true,
-                MaskKind::Code
-                    if func.source[span.start..span.end]
-                        .split(|c: char| !c.is_alphanumeric() && c != '_')
-                        .any(|tok| tok == "axiom") =>
-                {
-                    has_axiom = true;
-                }
-                _ => {}
-            }
-        }
-        if has_hole {
-            faults.push("HOLE".to_string());
-        }
-        if has_axiom {
-            faults.push("AXIOM".to_string());
-        }
-        if has_bidi {
-            faults.push("BIDI".to_string());
-        }
+        detect_antt_faults(&func.source, faults);
     } else if func.language == "rattle" {
-        let mut code_buf = String::new();
-        let mut has_bidi = false;
-        for span in lex_rattle_mask(&func.source) {
-            match span.kind {
-                MaskKind::Bidi => has_bidi = true,
-                MaskKind::Code => {
-                    code_buf.push_str(&func.source[span.start..span.end]);
-                    code_buf.push(' ');
-                }
-                _ => {}
-            }
-        }
-        if has_bidi {
-            faults.push("BIDI".to_string());
-        }
-        if has_rattle_extern_block(&code_buf) {
-            faults.push("EXTERN_AXIOM".to_string());
-        }
-        if has_rattle_asm_fn(&code_buf) {
-            faults.push("ASM_FN".to_string());
-        }
+        detect_rattle_faults(&func.source, faults);
     }
 }
 

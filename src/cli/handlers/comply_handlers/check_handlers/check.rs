@@ -431,6 +431,10 @@ const GROUP_IDS_LANGUAGE: &[RuleDecl] = &[
     ("cb-950", "YAML Best Practices (CB-950 to CB-954)"),
     ("cb-1000", "MLOps Model Quality (CB-1000 to CB-1008)"),
     ("cb-1050", "Lean 4 Best Practices (CB-1050 to CB-1053)"),
+    (
+        "cb-1060",
+        "Rattle & AnTT Best Practices (CB-1060 to CB-1066)",
+    ),
 ];
 const GROUP_IDS_CUSTOM_SCORE: &[RuleDecl] = &[("cb-1100", "Custom Score")];
 const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
