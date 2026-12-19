@@ -1,0 +1,17 @@
+- id: GH-2591
+  github_issue: 2591
+  item_type: task
+  title: "[v3.61.0] PR 3: Evolutionary Modularity Violations (CB-1221) & Inconsistent Clone Diffs (Epic 2) + 3.61.0"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T18:25:35.048233644+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.61.0 — Process Signals
