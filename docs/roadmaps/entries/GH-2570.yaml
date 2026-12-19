@@ -1,0 +1,17 @@
+- id: GH-2570
+  github_issue: 2570
+  item_type: task
+  title: "[v3.58.0] PR 2: glance-style zero-alloc byte pre-scan (#6) + earned thread ramp experiment (#10)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T11:17:17.716738103+00:00"
+  updated: "2026-12-19T11:17:17.716738103+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.58.0 — Rattle Quality & Speed Transfers
