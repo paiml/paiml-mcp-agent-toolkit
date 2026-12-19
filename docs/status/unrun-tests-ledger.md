@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-25132 of 28327 lib tests are executed; 3195 are compiled by no leg.
+25201 of 28327 lib tests are executed; 3126 are compiled by no leg.
 
 ## `<unsatisfiable>` — 2092 test(s)
 
@@ -3282,83 +3282,9 @@ orphan-ledger has it 'compile-checked only'.
 
 crate::cli::handlers::timeline_mode::coverage_tests::check_feature_availability_tests::test_check_feature_interactive_with_tui_feature_ok
 
-## `typescript-ast-swc` — 69 test(s)
-
-Opt-in legacy SWC backend moved behind `typescript-ast-swc` in v3.56.0 (#2526); default `typescript-ast` uses pure `tree-sitter-typescript`/`tree-sitter-javascript`. Compile-checked on demand and scheduled for removal in v3.57.0.
-
-crate::ast::languages::typescript::tests::tests::test_complexity_with_empty_dag
-crate::ast::languages::typescript::tests::tests::test_export_named_declaration
-crate::ast::languages::typescript::tests::tests::test_extract_functions_empty_dag
-crate::ast::languages::typescript::tests::tests::test_extract_imports_empty_dag
-crate::ast::languages::typescript::tests::tests::test_extract_types_empty_dag
-crate::ast::languages::typescript::tests::tests::test_javascript_calculate_complexity
-crate::ast::languages::typescript::tests::tests::test_javascript_can_parse_js
-crate::ast::languages::typescript::tests::tests::test_javascript_can_parse_jsx
-crate::ast::languages::typescript::tests::tests::test_javascript_can_parse_mjs
-crate::ast::languages::typescript::tests::tests::test_javascript_cannot_parse_ts
-crate::ast::languages::typescript::tests::tests::test_javascript_extract_imports
-crate::ast::languages::typescript::tests::tests::test_javascript_parse_es6_class
-crate::ast::languages::typescript::tests::tests::test_javascript_parse_jsx
-crate::ast::languages::typescript::tests::tests::test_javascript_parse_simple_function
-crate::ast::languages::typescript::tests::tests::test_javascript_strategy_default
-crate::ast::languages::typescript::tests::tests::test_javascript_strategy_new
-crate::ast::languages::typescript::tests::tests::test_js_extension_uses_es_syntax
-crate::ast::languages::typescript::tests::tests::test_jsx_extension_uses_jsx_syntax
-crate::ast::languages::typescript::tests::tests::test_mixed_imports_and_code
-crate::ast::languages::typescript::tests::tests::test_parse_arrow_function
-crate::ast::languages::typescript::tests::tests::test_parse_async_arrow_function
-crate::ast::languages::typescript::tests::tests::test_parse_async_function
-crate::ast::languages::typescript::tests::tests::test_parse_call_expression_with_callbacks
-crate::ast::languages::typescript::tests::tests::test_parse_class_with_methods
-crate::ast::languages::typescript::tests::tests::test_parse_class_with_static_methods
-crate::ast::languages::typescript::tests::tests::test_parse_comments_only
-crate::ast::languages::typescript::tests::tests::test_parse_control_flow
-crate::ast::languages::typescript::tests::tests::test_parse_decorators
-crate::ast::languages::typescript::tests::tests::test_parse_empty_file
-crate::ast::languages::typescript::tests::tests::test_parse_export_declaration
-crate::ast::languages::typescript::tests::tests::test_parse_expression_statement
-crate::ast::languages::typescript::tests::tests::test_parse_function_expression
-crate::ast::languages::typescript::tests::tests::test_parse_generic_class
-crate::ast::languages::typescript::tests::tests::test_parse_generic_function
-crate::ast::languages::typescript::tests::tests::test_parse_iife
-crate::ast::languages::typescript::tests::tests::test_parse_imports
-crate::ast::languages::typescript::tests::tests::test_parse_interface
-crate::ast::languages::typescript::tests::tests::test_parse_invalid_syntax_javascript
-crate::ast::languages::typescript::tests::tests::test_parse_invalid_syntax_typescript
-crate::ast::languages::typescript::tests::tests::test_parse_nested_functions
-crate::ast::languages::typescript::tests::tests::test_parse_object_method
-crate::ast::languages::typescript::tests::tests::test_parse_object_shorthand_method
-crate::ast::languages::typescript::tests::tests::test_parse_simple_function
-crate::ast::languages::typescript::tests::tests::test_parse_switch_statement
-crate::ast::languages::typescript::tests::tests::test_parse_tsx_component
-crate::ast::languages::typescript::tests::tests::test_parse_type_alias
-crate::ast::languages::typescript::tests::tests::test_parse_variable_declaration_patterns
-crate::ast::languages::typescript::tests::tests::test_ts_extension_uses_typescript_syntax
-crate::ast::languages::typescript::tests::tests::test_tsx_extension_uses_tsx_syntax
-crate::ast::languages::typescript::tests::tests::test_typescript_can_parse_ts
-crate::ast::languages::typescript::tests::tests::test_typescript_can_parse_tsx
-crate::ast::languages::typescript::tests::tests::test_typescript_cannot_parse_js
-crate::ast::languages::typescript::tests::tests::test_typescript_cannot_parse_other
-crate::ast::languages::typescript::tests::tests::test_typescript_strategy_default
-crate::ast::languages::typescript::tests::tests::test_typescript_strategy_new
-crate::services::enhanced_naming_tests::enhanced_javascript_naming_tests::javascript_real_world_tests::test_async_function_patterns_extraction
-crate::services::enhanced_naming_tests::enhanced_javascript_naming_tests::javascript_real_world_tests::test_es6_features_extraction
-crate::services::enhanced_naming_tests::enhanced_javascript_naming_tests::javascript_real_world_tests::test_higher_order_functions_and_closures
-crate::services::enhanced_naming_tests::enhanced_javascript_naming_tests::javascript_real_world_tests::test_module_exports_and_imports_tracking
-crate::services::enhanced_naming_tests::enhanced_javascript_naming_tests::javascript_real_world_tests::test_react_component_names_extraction
-crate::services::enhanced_naming_tests::enhanced_typescript_naming_tests::typescript_real_world_tests::test_react_typescript_components_with_props
-crate::services::enhanced_naming_tests::enhanced_typescript_naming_tests::typescript_real_world_tests::test_typescript_decorators_and_metadata
-crate::services::enhanced_naming_tests::enhanced_typescript_naming_tests::typescript_real_world_tests::test_typescript_type_information_extraction
-crate::services::enhanced_typescript_visitor::tests::typescript_tests::test_extract_class_details
-crate::services::enhanced_typescript_visitor::tests::typescript_tests::test_extract_imports
-crate::services::enhanced_typescript_visitor::tests::typescript_tests::test_extract_interface_details
-crate::services::enhanced_typescript_visitor::tests::typescript_tests::test_extract_real_function_names
-crate::services::real_world_enhanced_naming_test::real_world_tests::typescript_real_world_integration::test_enhanced_naming_complexity_limits
-crate::services::real_world_enhanced_naming_test::real_world_tests::typescript_real_world_integration::test_real_world_typescript_react_file_analysis
-
 ## Residual — what this walk could not reach
 
-157 `#[ignore]`d test(s) are compiled by some leg and executed by none.
+158 `#[ignore]`d test(s) are compiled by some leg and executed by none.
 `cargo test` prints its own "N ignored" line, so they are declared, not
 hidden, and are not ledgered here.
 

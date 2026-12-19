@@ -173,12 +173,6 @@ pub const REASONS: &[(&str, &str)] = &[
          SIMD-equals-scalar property tests, so nothing checks that equivalence.",
     ),
     ("tui", "orphan-ledger has it 'compile-checked only'."),
-    (
-        "typescript-ast-swc",
-        "Opt-in legacy SWC backend moved behind `typescript-ast-swc` in v3.56.0 (#2526); \
-         default `typescript-ast` uses pure `tree-sitter-typescript`/`tree-sitter-javascript`. \
-         Compile-checked on demand and scheduled for removal in v3.57.0.",
-    ),
 ];
 
 #[must_use]
