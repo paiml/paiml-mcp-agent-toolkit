@@ -666,7 +666,7 @@ tdg-explain = ["rust-ast"]
 # Mutation testing (Phase 2 - Optional)
 # Enables multi-language mutation testing with tree-sitter parsers
 # Depends on all language ASTs used by mutation generators
-mutation-testing = ["rust-ast", "python-ast", "typescript-ast", "cpp-ast", "go-ast", "prettyplease", "which"]
+mutation-testing = ["rust-ast", "python-ast", "typescript-ast-swc", "cpp-ast", "go-ast", "prettyplease", "which"]
 
 # Raft consensus (Optional - currently disabled)
 # Enables distributed consensus using async-raft

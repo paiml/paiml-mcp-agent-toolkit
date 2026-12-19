@@ -287,11 +287,7 @@ impl TreeSitterMutationOperator for TypeScriptAsyncAwaitMutation {
             return node_text.contains("async");
         }
 
-        if kind == "await_expression" {
-            return true;
-        }
-
-        false
+        kind == "await_expression"
     }
 
     fn mutate(&self, node: &Node, source: &[u8]) -> Vec<MutatedSource> {
