@@ -7,6 +7,24 @@ bindings:
   function: handle_refresh_bindings
   module_path: pmat::cli::handlers::comply_handlers::check_handlers::check_commit_enforcement_p7::handle_refresh_bindings
   status: implemented
+- contract: rattle-antt-v1.yaml
+  equation: lex_antt_mask
+  source_file: src/services/languages/antt_lexer.rs
+  function: lex_antt_mask
+  module_path: pmat::services::languages::antt_lexer::lex_antt_mask
+  status: implemented
+- contract: rattle-antt-v1.yaml
+  equation: lex_rattle_mask
+  source_file: src/services/languages/rattle_lexer.rs
+  function: lex_rattle_mask
+  module_path: pmat::services::languages::rattle_lexer::lex_rattle_mask
+  status: implemented
+- contract: rattle-antt-v1.yaml
+  equation: is_rattle_project
+  source_file: src/services/languages/rattle_lexer.rs
+  function: is_rattle_project
+  module_path: pmat::services::languages::rattle_lexer::is_rattle_project
+  status: implemented
 - contract: pmat-core.yaml
   equation: check_compliance
   source_file: src/cli/handlers/comply_handlers/check_handlers/check.rs

@@ -21,9 +21,9 @@ use std::path::Path;
 use super::check_best_practices::{
     check_agent_context_adoption, check_custom_scores, check_lean_best_practices_with_config,
     check_lua_best_practices_with_config, check_markdown_best_practices_with_config,
-    check_model_quality_with_config, check_rust_best_practices_with_config,
-    check_scala_best_practices_with_config, check_shell_makefile_quality,
-    check_sql_best_practices_with_config, check_tdg_grade_gate,
+    check_model_quality_with_config, check_rattle_antt_best_practices_with_config,
+    check_rust_best_practices_with_config, check_scala_best_practices_with_config,
+    check_shell_makefile_quality, check_sql_best_practices_with_config, check_tdg_grade_gate,
     check_yaml_best_practices_with_config,
 };
 use super::check_extended::{
@@ -431,6 +431,10 @@ const GROUP_IDS_LANGUAGE: &[RuleDecl] = &[
     ("cb-950", "YAML Best Practices (CB-950 to CB-954)"),
     ("cb-1000", "MLOps Model Quality (CB-1000 to CB-1008)"),
     ("cb-1050", "Lean 4 Best Practices (CB-1050 to CB-1053)"),
+    (
+        "cb-1060",
+        "Rattle & AnTT Best Practices (CB-1060 to CB-1066)",
+    ),
 ];
 const GROUP_IDS_CUSTOM_SCORE: &[RuleDecl] = &[("cb-1100", "Custom Score")];
 const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[

@@ -371,6 +371,9 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
         "markdown" | "md" => vec!["md", "markdown"],
         "shell" | "bash" | "sh" => vec!["sh", "bash"],
         "makefile" | "make" => vec!["mk", "makefile"],
+        "lean" => vec!["lean"],
+        "rattle" | "rt" => vec!["rt"],
+        "antt" => vec!["antt"],
         _ => vec![],
     }
 }
@@ -383,7 +386,17 @@ fn language_to_extensions(lang: &str) -> Vec<&'static str> {
 /// as `rs` match nothing there; it compares names case-insensitively), and the raw filter needs a non-empty
 /// extension map (so `lua` and `ptx` match nothing there).
 pub(crate) fn validate_language_filter(lang: &str) -> Result<(), String> {
-    const ACCEPTED: [&str; 6] = ["rust", "typescript", "python", "c", "cpp", "go"];
+    const ACCEPTED: [&str; 9] = [
+        "rust",
+        "typescript",
+        "python",
+        "c",
+        "cpp",
+        "go",
+        "lean",
+        "rattle",
+        "antt",
+    ];
     let lower = lang.to_lowercase();
     if ACCEPTED.contains(&lower.as_str()) {
         Ok(())

@@ -1,0 +1,68 @@
+metadata:
+  version: "1.0.0"
+  created: "2026-12-19"
+  author: PAIML Engineering
+  registry: true
+  description: >
+    Contract-first shared byte-range mask lexers and project content-sniff
+    gate for Rattle (.rt) and AnTT (.antt) support in pmat v3.57.0.
+  contract: rattle-antt-v1
+  status: implemented
+  references:
+    - docs/roadmaps/entries/GH-2560.yaml
+    - docs/roadmaps/entries/GH-2561.yaml
+
+equations:
+  lex_antt_mask:
+    formula: spans = lex_antt_mask(src)
+    domain: src in &str (valid UTF-8)
+    codomain: spans in Vec<MaskSpan>
+    invariants:
+    - "total partition: empty src => empty spans; non-empty src => spans[0].start == 0, spans.last().end == src.len(), and spans[i].end == spans[i+1].start"
+    - "every span.start and span.end is a UTF-8 char boundary in src"
+    - "bytes inside -- line comments, nested {- -} block comments, quoted strings, and «...» guillemet names never produce MaskKind::Hole or MaskKind::Code"
+    preconditions:
+    - "src is valid UTF-8"
+    lean_theorem: Theorems.Antt_Lexer_Total_Partition
+
+  lex_rattle_mask:
+    formula: spans = lex_rattle_mask(src)
+    domain: src in &str (valid UTF-8)
+    codomain: spans in Vec<MaskSpan>
+    invariants:
+    - "total partition: empty src => empty spans; non-empty src => spans[0].start == 0, spans.last().end == src.len(), and spans[i].end == spans[i+1].start"
+    - "every span.start and span.end is a UTF-8 char boundary in src"
+    - "bytes inside // line comments, nested /* */ block comments, and raw/normal strings never produce MaskKind::Code"
+    - "contract-clause braces mode-switch into lex_antt_mask so AnTT primes and comments never corrupt Rust-surface lexing"
+    preconditions:
+    - "src is valid UTF-8"
+    lean_theorem: Theorems.Rattle_Lexer_Total_Partition
+
+  is_rattle_project:
+    formula: detected = is_rattle_project(project_path)
+    domain: project_path in &Path
+    codomain: detected in bool
+    invariants:
+    - returns false for repos whose .rt files lack Rattle markers and have no antt-project.json or Rattle BUILD load
+    preconditions:
+    - project_path is a directory path
+    lean_theorem: Theorems.Rattle_Project_Sniff_Sound
+
+preconditions:
+  - "Input source is valid UTF-8"
+
+postconditions:
+  - "Every byte of input is classified into exactly one non-overlapping MaskSpan"
+  - "All downstream chunkers, annotations, and comply checks consume the shared lexer mask"
+
+falsification_tests:
+  - id: FALSIFY-RATTLE-001
+    rule: "AnTT lexer produces a total UTF-8 char-boundary partition and never tags comments, strings, guillemets, or trailing ? identifiers as MaskKind::Hole"
+    prediction: "All 4 antt_lexer unit tests pass with 0 panics on multi-byte Unicode (ℕ, ≡, ◌≤?◌, «axiom»)"
+    test: "cargo test --lib antt_lexer::tests"
+    if_fails: "Unicode slicing panics or identifier ? false-positives as a proof hole"
+  - id: FALSIFY-RATTLE-002
+    rule: "Rattle lexer mode-switches into lex_antt_mask inside contract braces so AnTT primes (x') and comments containing } never corrupt Rust-surface lexing"
+    prediction: "All 3 rattle_lexer unit tests pass including contract-brace mode-switch and react-template .rt sniff rejection"
+    test: "cargo test --lib rattle_lexer::tests"
+    if_fails: "Contract braces swallow the Rust body or unrelated .rt repos trigger false positives"

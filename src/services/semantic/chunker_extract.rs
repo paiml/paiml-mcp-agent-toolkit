@@ -206,7 +206,11 @@ fn collect_imports(root: Node, source: &str, language: Language) -> Vec<String> 
         Language::TypeScript => &["import_statement"],
         Language::Go => &["import_declaration"],
         Language::C | Language::Cpp => &["preproc_include"],
-        Language::Lua | Language::Ptx | Language::Lean => return Vec::new(),
+        Language::Lua
+        | Language::Ptx
+        | Language::Lean
+        | Language::Rattle
+        | Language::Antt => return Vec::new(),
     };
 
     let mut imports = Vec::new();

@@ -10,6 +10,8 @@ pub enum Language {
     Lua,
     Ptx,
     Lean,
+    Rattle,
+    Antt,
 }
 
 impl Language {
@@ -26,6 +28,8 @@ impl Language {
             Language::Lua => "lua",
             Language::Ptx => "ptx",
             Language::Lean => "lean",
+            Language::Rattle => "rattle",
+            Language::Antt => "antt",
         }
     }
 }
@@ -123,6 +127,8 @@ pub fn chunk_code(source: &str, language: Language) -> Result<Vec<CodeChunk>, St
         Language::Lua => chunk_lua_file(source),
         Language::Ptx => chunk_ptx_file(source),
         Language::Lean => chunk_lean_file(source),
+        Language::Rattle => chunk_rattle_file(source),
+        Language::Antt => chunk_antt_file(source),
         #[allow(unreachable_patterns)]
         _ => Err(format!(
             "language {:?} not enabled; enable the corresponding feature",

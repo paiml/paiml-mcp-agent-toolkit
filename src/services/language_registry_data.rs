@@ -125,6 +125,14 @@ static LANGUAGE_INFO: &[LanguageInfo] = &[
         name: "Lean",
         extensions: &["lean"],
     },
+    LanguageInfo {
+        name: "Rattle",
+        extensions: &["rt"],
+    },
+    LanguageInfo {
+        name: "AnTT",
+        extensions: &["antt"],
+    },
     // Mobile Development
     LanguageInfo {
         name: "Swift",

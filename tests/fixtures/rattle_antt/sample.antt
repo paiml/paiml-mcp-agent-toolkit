@@ -1,0 +1,31 @@
+from Core use ℕ
+use M.{!}
+
+{- nested {- data Fake : Type -} comment -}
+
+data Bool : Type where
+  true : Bool
+  false : Bool
+
+record Pair : Type where
+  fst : ℕ
+  snd : ℕ
+
+pub unfoldable not : Bool → Bool
+not true = false
+not false = true
+
+get_elem? : ℕ → ℕ
+get_elem? x = x
+
+«axiom» : ℕ → ℕ
+«axiom» x = x
+
+axiom allowed_ax : Type
+axiom unaudited_ax : Type
+
+open_proof : ℕ → ℕ
+open_proof x = ?goal
+
+shed_proof : ℕ → ℕ
+shed_proof x = {! pending !}

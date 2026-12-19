@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", rlib = "rattle_library")
+
+# rattle_library(name = "commented_bypass", proved = False)
+
+rlib(
+    name = "bad_lib",
+    proved = False,
+    unproved = ["with_todo"],
+    doc = """proved = False""",
+)
+
+rattle_library(
+    name = "clean_lib",
+    proved = True,
+    unproved = [],
+)
