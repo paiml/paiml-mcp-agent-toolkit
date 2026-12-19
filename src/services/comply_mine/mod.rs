@@ -641,10 +641,14 @@ mod tests {
     fn extract_repo_commits_pairs_each_sha_with_its_own_stat() {
         let dir = tempfile::tempdir().expect("tempdir");
         let repo = dir.path();
+        // A path that does not exist, so no hook from the caller's git config runs.
+        let hooks_path = format!("core.hooksPath={}", repo.join("no-hooks").display());
         let git = |args: &[&str]| -> String {
             let out = Command::new("git")
                 .arg("-C")
                 .arg(repo)
+                .arg("-c")
+                .arg(&hooks_path)
                 .args(args)
                 .output()
                 .expect("run git");
