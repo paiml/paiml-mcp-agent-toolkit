@@ -500,22 +500,28 @@ impl<'ast, 'a> Visit<'ast> for BlockingInAsyncVisitor<'a> {
 
     fn visit_expr_method_call(&mut self, node: &'ast ExprMethodCall) {
         if self.in_async && !self.in_spawn_blocking {
-            let method = node.method.to_string();
-            if (method == "output" || method == "status")
-                && receiver_looks_like_command(&node.receiver)
-            {
-                self.violations.push(CbPatternViolation {
-                    pattern_id: "CB-1223".to_string(),
-                    file: self.file.clone(),
-                    line: find_line_for_needle(self.source, "Command::"),
-                    description: format!(
-                        "Blocking `Command::{method}()` called inside `async fn` without `spawn_blocking`"
-                    ),
-                    severity: Severity::Warning,
-                });
-            }
+            self.check_blocking_command_method(node);
         }
         visit::visit_expr_method_call(self, node);
+    }
+}
+
+impl<'a> BlockingInAsyncVisitor<'a> {
+    fn check_blocking_command_method(&mut self, node: &ExprMethodCall) {
+        let method = node.method.to_string();
+        let is_blocking_cmd = matches!(method.as_str(), "output" | "status")
+            && receiver_looks_like_command(&node.receiver);
+        if is_blocking_cmd {
+            self.violations.push(CbPatternViolation {
+                pattern_id: "CB-1223".to_string(),
+                file: self.file.clone(),
+                line: find_line_for_needle(self.source, "Command::"),
+                description: format!(
+                    "Blocking `Command::{method}()` called inside `async fn` without `spawn_blocking`"
+                ),
+                severity: Severity::Warning,
+            });
+        }
     }
 }
 

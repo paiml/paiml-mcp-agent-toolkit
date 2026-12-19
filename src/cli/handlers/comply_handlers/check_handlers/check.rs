@@ -456,6 +456,7 @@ const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
     ("cb-1215", "Contracts Folder Hygiene"),
     ("cb-1220", "Socio-Technical Ownership"),
     ("cb-1221", "Evolutionary Modularity Violations"),
+    ("cb-1222", "Concurrency & Error Safety (LAB)"),
     ("cb-2118", "contracts-armed-gates-monotone"),
 ];
 const GROUP_IDS_CONTRACT_SURFACES: &[RuleDecl] = &[
