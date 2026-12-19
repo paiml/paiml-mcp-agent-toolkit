@@ -1,0 +1,59 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Embedded hybrid aprender::classification::LogisticRegression defect-risk
+    decision model (< 2 KB baked prior + optional <2s local calibration on
+    <= 3 winsorized log1p features), integrated into analyze defect-prediction
+    and pmat review (LAB, #2599).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2599'
+
+equations:
+  deterministic_logistic_inference:
+    formula: "z = b + sum(w_i * log1p(clamp(x_i, 0, cap_i))); p = 1 / (1 + exp(-z)); bps = round(p * 10000)"
+    domain: "3 winsorized features (relative_churn, bug_recency, complexity_density)"
+    codomain: "Option<DefectRiskDecision { probability: f32, probability_bps: u16, contributions: [f64; 3] }>"
+    invariants:
+      - "Model family is strictly aprender::classification::LogisticRegression (never RandomForest or GBT)"
+      - "Baked JSON artifact is strictly < 2048 bytes"
+      - "Local calibration runs only when commits >= 100 && strict_fix_commits >= 25"
+      - "Shallow, non-git, or expired inputs return None (JSON null per #657)"
+      - "Sum of feature log-odds contributions + intercept equals logit z within 1e-9"
+      - "Pure-Rust deterministic sigmoid guarantees bit-identical probability_bps across platforms"
+
+proof_obligations:
+  - type: invariant
+    property: "Baked prior JSON is < 2 KB and round-trips deterministically"
+    formal: "BAKED_PRIOR_JSON.len() < 2048 && infer(x).probability_bps == infer(x).probability_bps"
+  - type: invariant
+    property: "Additive log-odds contributions sum to exact logit"
+    formal: "abs((intercept + sum(contributions)) - logit) < 1e-9"
+  - type: invariant
+    property: "Shallow or empty git context yields None (JSON null)"
+    formal: "is_shallow || commit_count == 0 ==> decide(ctx).is_none()"
+  - type: invariant
+    property: "Local aprender LogisticRegression calibration beats churn/ManualUp baseline on synthetic temporal split"
+    formal: "popt20(calibrated) >= popt20(churn_baseline)"
+
+falsification_tests:
+  - id: FALSIFY-MLDM-001
+    rule: "Baked prior < 2 KB, deterministic sigmoid + bps, exact additive log-odds, null on shallow"
+    prediction: "infer_decision returns exact log-odds sum, deterministic probability_bps, and None on shallow repo"
+    test: "src/services/embedded_decision_model.rs::tests::baked_prior_is_small_deterministic_and_additive"
+    if_fails: "Prior exceeds 2 KB, non-deterministic probability_bps, or broken log-odds explainability"
+  - id: FALSIFY-MLDM-002
+    rule: "Local aprender::classification::LogisticRegression calibration trains cleanly and beats naive baseline on Popt@20%LOC"
+    prediction: "calibrate_local_model fits 3-feature LogisticRegression and achieves higher Popt@20%LOC on temporal test split"
+    test: "src/services/embedded_decision_model.rs::tests::local_aprender_calibration_beats_baseline_on_temporal_split"
+    if_fails: "Calibration fails to converge or underperforms baseline on synthetic temporal split"
+
+qa_gate:
+  id: F-MLDM-001
+  name: Embedded Aprender Decision Model Gate
+  description: Validates <2KB baked LogisticRegression prior, local calibration, additive explainability, and null-on-shallow
+  checks:
+    - deterministic_logistic_inference
+  pass_criteria: "All falsification tests pass with < 2 KB prior and zero test-data leakage"
