@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.59.0"
+version = "3.60.0"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -409,6 +409,7 @@ libc = "0.2"
 
 [dev-dependencies]
 aprender-contracts = "0.80"
+aprender-test-lib = { version = "0.80", default-features = false, features = ["tui"] }
 rmp-serde = "1.3"  # MessagePack codec for integration tests (replaces bincode after its removal)
 dhat = "0.3"
 tokio-test = "0.4"

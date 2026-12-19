@@ -283,6 +283,10 @@ pub enum Commands {
         #[arg(long, value_name = "MODE", value_parser = ["semantic", "lexical", "hybrid"])]
         search_mode: Option<String>,
 
+        /// Rank fusion backend for hybrid search: default (built-in) or rrf (aprender_rag::FusionStrategy::RRF)
+        #[arg(long, value_name = "STRATEGY", value_parser = ["default", "rrf"])]
+        rank_fusion: Option<String>,
+
         /// Raw file search only, skip index (like rg, searches all file types)
         #[arg(long)]
         raw: bool,

@@ -450,7 +450,15 @@ fn hybrid_results(
     let semantic_results = index
         .query(query, semantic_options)
         .map_err(|e| anyhow::anyhow!("{}", e))?;
-    Ok(rrf_fuse(lexical_results, semantic_results, fetch_limit))
+    if rag_fusion::use_aprender_rag_rrf() {
+        Ok(rag_fusion::fuse_aprender_rag_rrf(
+            lexical_results,
+            semantic_results,
+            fetch_limit,
+        ))
+    } else {
+        Ok(rrf_fuse(lexical_results, semantic_results, fetch_limit))
+    }
 }
 
 /// RRF (Reciprocal Rank Fusion) of two ranked QueryResult lists at k=60.

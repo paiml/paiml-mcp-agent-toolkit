@@ -2,7 +2,7 @@
   github_issue: 2519
   item_type: task
   title: 'feat(test/query): stretch — aprender-test-lib TextGrid pilot & flagged RRF in pmat query (PR 9-10)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T17:58:25.936584738+00:00
