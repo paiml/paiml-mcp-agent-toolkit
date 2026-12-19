@@ -71,6 +71,7 @@ mod coverage_tests {
             output: None,
             perf: false,
             top_files: 10,
+            jit: false,
         };
 
         let result = handle_defect_prediction(cmd).await;
@@ -95,6 +96,7 @@ mod coverage_tests {
             output: Some(PathBuf::from("/tmp/defect-output.json")),
             perf: true,
             top_files: 5,
+            jit: false,
         };
 
         let result = handle_defect_prediction(cmd).await;
@@ -118,6 +120,7 @@ mod coverage_tests {
             output: None,
             perf: false,
             top_files: 20,
+            jit: false,
         };
 
         let result = handle_defect_prediction(cmd).await;
@@ -141,6 +144,7 @@ mod coverage_tests {
             output: Some(PathBuf::from("/tmp/defect-report.md")),
             perf: false,
             top_files: 0,
+            jit: false,
         };
 
         let result = handle_defect_prediction(cmd).await;

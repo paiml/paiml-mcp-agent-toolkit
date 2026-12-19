@@ -366,11 +366,15 @@ pub(super) async fn route_defect_prediction_analysis(cmd: AnalyzeCommands) -> Re
         output,
         perf,
         top_files,
+        jit,
     } = cmd
     {
         use crate::cli::handlers::defect_prediction_handler::DefectPredictionConfig;
 
         let path = project_path.unwrap_or(path);
+        if jit {
+            return emit_jit_defect_report(&path);
+        }
         let config = DefectPredictionConfig {
             project_path: path,
             confidence_threshold,
@@ -391,6 +395,15 @@ pub(super) async fn route_defect_prediction_analysis(cmd: AnalyzeCommands) -> Re
     } else {
         unreachable!("Expected DefectPrediction command")
     }
+}
+
+fn emit_jit_defect_report(path: &std::path::Path) -> Result<()> {
+    let report = crate::services::jit_defect_signals::analyze_git_jit_signals(
+        path,
+        crate::services::jit_defect_signals::DEFAULT_JIT_WINDOW_DAYS,
+    )?;
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
 }
 
 /// Route provability analysis command
