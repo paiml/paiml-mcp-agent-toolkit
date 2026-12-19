@@ -763,6 +763,7 @@ async fn route_vacuous_tests(cmd: cli::AnalyzeCommands) -> anyhow::Result<()> {
         format,
         max_rate,
         fail_on_any,
+        include_dead_assertions,
     } = cmd
     else {
         unreachable!("Expected VacuousTests command")
@@ -776,7 +777,10 @@ async fn route_vacuous_tests(cmd: cli::AnalyzeCommands) -> anyhow::Result<()> {
             path.display()
         );
     }
-    let report = vacuous_tests::analyze(&path, &files);
+    let mut report = vacuous_tests::analyze(&path, &files);
+    if include_dead_assertions {
+        report.dead_assertions = vacuous_tests::find_dead_assertions(&path, &files);
+    }
     if report.tests_examined == 0 {
         // Zero vacuous tests out of zero tests is not a pass. Say so.
         anyhow::bail!(
@@ -829,6 +833,7 @@ async fn route_vacuous_tests(cmd: cli::AnalyzeCommands) -> anyhow::Result<()> {
                 ))
             );
         }
+        print_dead_assertions(&report.dead_assertions);
     }
 
     let over_rate = max_rate.is_some_and(|m| report.rate() > m);
@@ -836,6 +841,22 @@ async fn route_vacuous_tests(cmd: cli::AnalyzeCommands) -> anyhow::Result<()> {
         std::process::exit(1);
     }
     Ok(())
+}
+
+fn print_dead_assertions(dead: &[crate::services::vacuous_tests::DeadAssertion]) {
+    for d in dead.iter().take(20) {
+        let detail = format!(" ({}, {} assertion(s))", d.visibility, d.assertion_count);
+        println!(
+            "{}",
+            h_vacuous_row("dead-assertion", &d.file, d.line, &d.name, &detail)
+        );
+    }
+    if dead.len() > 20 {
+        println!(
+            "{}",
+            h_aside(&format!("  … and {} more dead assertions", dead.len() - 20))
+        );
+    }
 }
 
 #[cfg(test)]

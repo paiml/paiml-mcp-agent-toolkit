@@ -9,6 +9,35 @@ fn format_qg_as_json(
     }))?)
 }
 
+// Helper: Format as canonical deterministic JSON (#2571)
+fn format_qg_as_canonical_json(
+    results: &QualityGateResults,
+    violations: &[QualityViolation],
+) -> Result<String> {
+    let mut sorted = violations.to_vec();
+    sorted.sort_by(|a, b| {
+        (
+            &a.file,
+            a.line,
+            &a.check_type,
+            &a.severity,
+            &a.message,
+        )
+            .cmp(&(
+                &b.file,
+                b.line,
+                &b.check_type,
+                &b.severity,
+                &b.message,
+            ))
+    });
+    let raw = serde_json::json!({
+        "results": results,
+        "violations": sorted,
+    });
+    Ok(crate::utils::canonical_json::to_canonical_json_pretty(raw)?)
+}
+
 // Helper: Format as human-readable
 fn format_qg_as_human(
     results: &QualityGateResults,

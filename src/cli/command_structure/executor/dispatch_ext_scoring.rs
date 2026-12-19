@@ -70,18 +70,24 @@ impl CommandExecutor {
                 include_provability,
                 output,
                 perf,
+                canonical,
             } => {
                 if let Some(note) =
                     crate::cli::analysis_utilities::fail_on_violation_note(fail_on_violation)
                 {
                     eprintln!("{note}");
                 }
+                let effective_format = if canonical {
+                    crate::cli::QualityGateOutputFormat::CanonicalJson
+                } else {
+                    format
+                };
                 self.registry
                     .demo_handlers
                     .handle_quality_gate(
                         project_path,
                         file,
-                        format,
+                        effective_format,
                         crate::cli::analysis_utilities::gate_exits_on_violation(report_only),
                         checks,
                         max_dead_code,

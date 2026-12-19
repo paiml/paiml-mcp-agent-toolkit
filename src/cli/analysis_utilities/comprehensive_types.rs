@@ -254,7 +254,7 @@ struct DuplicateBlock {
     tokens: usize,
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 /// Violation record for quality.
 pub struct QualityViolation {
     pub check_type: String,

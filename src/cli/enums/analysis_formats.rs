@@ -381,6 +381,8 @@ pub enum QualityGateOutputFormat {
     Detailed,
     Human,
     Json,
+    /// Deterministic canonical JSON (sorted violations & keys, volatile fields in `meta`)
+    CanonicalJson,
     Junit,
     Markdown,
 }
@@ -392,6 +394,7 @@ impl fmt::Display for QualityGateOutputFormat {
             QualityGateOutputFormat::Detailed => write!(f, "detailed"),
             QualityGateOutputFormat::Human => write!(f, "human"),
             QualityGateOutputFormat::Json => write!(f, "json"),
+            QualityGateOutputFormat::CanonicalJson => write!(f, "canonical-json"),
             QualityGateOutputFormat::Junit => write!(f, "junit"),
             QualityGateOutputFormat::Markdown => write!(f, "markdown"),
         }

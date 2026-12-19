@@ -26,6 +26,21 @@ pub fn format_single_file_output(
             "results": results,
             "violations": violations,
         }))?),
+        QualityGateOutputFormat::CanonicalJson => {
+            let mut sorted = violations.to_vec();
+            sorted.sort_by(|a, b| {
+                (&a.file, a.line, &a.check_type, &a.severity, &a.message)
+                    .cmp(&(&b.file, b.line, &b.check_type, &b.severity, &b.message))
+            });
+            Ok(crate::utils::canonical_json::to_canonical_json_pretty(
+                json!({
+                    "file": single_file,
+                    "passed": results.passed,
+                    "results": results,
+                    "violations": sorted,
+                }),
+            )?)
+        }
         QualityGateOutputFormat::Summary
         | QualityGateOutputFormat::Markdown
         | QualityGateOutputFormat::Detailed
