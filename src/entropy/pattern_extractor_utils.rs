@@ -260,3 +260,69 @@ impl PatternExtractor {
         }
     }
 }
+
+#[cfg(test)]
+mod normalize_code_snippet_tests {
+    use super::*;
+
+    #[test]
+    fn string_literal_contents_become_str_placeholder_even_when_they_look_like_code() {
+        assert_eq!(
+            PatternExtractor::normalize_code_snippet(r#"let msg = "hello there";"#),
+            r#"let IDENT = "STR";"#
+        );
+        assert_eq!(
+            PatternExtractor::normalize_code_snippet(r#"let m = "return fn 5";"#),
+            r#"let IDENT = "STR";"#
+        );
+    }
+
+    #[test]
+    fn standalone_digit_runs_become_n_and_digits_inside_identifiers_do_not() {
+        assert_eq!(
+            PatternExtractor::normalize_code_snippet("let n = 42 + 7;"),
+            "let IDENT = N + N;"
+        );
+        assert_eq!(
+            PatternExtractor::normalize_code_snippet("x1 + 2"),
+            "IDENT + N"
+        );
+    }
+
+    #[test]
+    fn identifiers_become_ident_while_listed_keywords_are_kept() {
+        assert_eq!(
+            PatternExtractor::normalize_code_snippet("if x1 == _y { return None; }"),
+            "if IDENT == IDENT { return None; }"
+        );
+    }
+
+    #[test]
+    fn surrounding_whitespace_is_trimmed_and_inner_whitespace_runs_collapse_to_one_space() {
+        assert_eq!(
+            PatternExtractor::normalize_code_snippet("  let   a\n\t=\t1 ;  "),
+            "let IDENT = N ;"
+        );
+    }
+
+    #[test]
+    fn whitespace_only_and_empty_inputs_normalize_to_empty_string() {
+        assert_eq!(PatternExtractor::normalize_code_snippet(""), "");
+        assert_eq!(PatternExtractor::normalize_code_snippet(" \n\t "), "");
+    }
+
+    #[test]
+    fn snippets_differing_only_in_names_and_literals_normalize_identically() {
+        let a = PatternExtractor::normalize_code_snippet("let total = price + 10;");
+        let b = PatternExtractor::normalize_code_snippet("let count = other + 99;");
+        assert_eq!(a, "let IDENT = IDENT + N;");
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn changing_an_operator_keeps_normalized_snippets_distinct() {
+        let plus = PatternExtractor::normalize_code_snippet("let total = price + 10;");
+        let minus = PatternExtractor::normalize_code_snippet("let total = price - 10;");
+        assert_ne!(plus, minus);
+    }
+}
