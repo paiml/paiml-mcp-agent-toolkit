@@ -66,7 +66,7 @@ mod tests {
         assert_eq!(config.dag_type, DagType::CallGraph);
         assert_eq!(config.max_depth, Some(10));
         assert_eq!(config.cache_strategy, CacheStrategy::Normal);
-        assert_eq!(config.parallel, num_cpus::get());
+        assert_eq!(config.parallel, crate::utils::parallelism::logical_parallelism());
         assert!(config.include_analyses.contains(&AnalysisType::Ast));
         assert!(config.include_analyses.contains(&AnalysisType::Complexity));
         assert!(config.include_analyses.contains(&AnalysisType::Churn));

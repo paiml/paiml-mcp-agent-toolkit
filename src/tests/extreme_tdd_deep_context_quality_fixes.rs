@@ -302,7 +302,7 @@ async fn test_auto_scaling_concurrency() {
     let _analyzer = DeepContextAnalyzer::new(config.clone());
 
     // ASSERT: Should use more than 1 core on multi-core systems
-    let logical_cores = num_cpus::get();
+    let logical_cores = crate::utils::parallelism::logical_parallelism();
     if logical_cores > 1 {
         assert!(
             config.parallel > 1,

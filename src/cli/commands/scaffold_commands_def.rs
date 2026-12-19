@@ -16,7 +16,7 @@ pub enum ScaffoldCommands {
         params: Vec<(String, Value)>,
 
         /// Parallelism level
-        #[arg(long, default_value_t = num_cpus::get())]
+        #[arg(long, default_value_t = crate::utils::parallelism::logical_parallelism())]
         parallel: usize,
     },
 

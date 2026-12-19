@@ -149,7 +149,7 @@ impl EnvironmentSnapshot {
         Self {
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
-            cpu_count: num_cpus::get(),
+            cpu_count: crate::utils::parallelism::logical_parallelism(),
             memory_mb: {
                 #[cfg(feature = "diagnostics")]
                 {

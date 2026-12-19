@@ -31,7 +31,7 @@ pub struct ParallelGitConfig {
 impl Default for ParallelGitConfig {
     fn default() -> Self {
         Self {
-            max_concurrent_operations: num_cpus::get().min(8),
+            max_concurrent_operations: crate::utils::parallelism::logical_parallelism().min(8),
             enable_caching: true,
             cache_ttl_seconds: 300, // 5 minutes
         }

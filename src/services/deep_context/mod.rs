@@ -129,7 +129,7 @@ impl Default for DeepContextConfig {
                 "**/vendor/**".to_string(),
             ],
             cache_strategy: CacheStrategy::Normal,
-            parallel: num_cpus::get(),
+            parallel: crate::utils::parallelism::logical_parallelism(),
             file_classifier_config: None,
         }
     }
@@ -140,8 +140,8 @@ impl DeepContextConfig {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn with_auto_scaling() -> Self {
         let mut config = Self::default();
-        let logical_cores = num_cpus::get();
-        let physical_cores = num_cpus::get_physical();
+        let logical_cores = crate::utils::parallelism::logical_parallelism();
+        let physical_cores = crate::utils::parallelism::logical_parallelism();
         config.parallel = std::cmp::min(physical_cores + 1, logical_cores);
         config.parallel = std::cmp::max(2, config.parallel);
         config

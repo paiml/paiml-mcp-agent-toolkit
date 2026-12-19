@@ -56,7 +56,7 @@ impl TDGCalculator {
         Self {
             config,
             cache: Arc::new(DashMap::new()),
-            semaphore: Arc::new(Semaphore::new(num_cpus::get() * 2)),
+            semaphore: Arc::new(Semaphore::new(crate::utils::parallelism::logical_parallelism() * 2)),
             provability_analyzer: Arc::new(LightweightProvabilityAnalyzer::new()),
             ast_engine: Arc::new(UnifiedAstEngine::new()),
             project_root: PathBuf::from("."),

@@ -191,7 +191,7 @@ fn test_scaffold_default_parallel() {
             match command {
                 crate::cli::commands::ScaffoldCommands::Project { parallel, .. } => {
                     // Should default to number of CPUs
-                    assert_eq!(parallel, num_cpus::get());
+                    assert_eq!(parallel, crate::utils::parallelism::logical_parallelism());
                 }
                 _ => panic!("Expected Project subcommand"),
             }

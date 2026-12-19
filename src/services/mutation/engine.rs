@@ -23,7 +23,7 @@ impl Default for MutationConfig {
         Self {
             strategy: MutationStrategy::Selective,
             max_mutants: 0,
-            parallel_threads: num_cpus::get(),
+            parallel_threads: crate::utils::parallelism::logical_parallelism(),
         }
     }
 }

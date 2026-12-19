@@ -159,7 +159,7 @@ fn test_ast_parsing_shared_not_duplicated() {
         include_patterns: vec![],
         exclude_patterns: vec!["**/target/**".to_string()],
         cache_strategy: CacheStrategy::Normal,
-        parallel: num_cpus::get(), // Use all CPU cores
+        parallel: crate::utils::parallelism::logical_parallelism(), // Use all CPU cores
         file_classifier_config: None,
     };
 

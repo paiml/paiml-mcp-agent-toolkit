@@ -129,7 +129,7 @@ mod getter_tests {
     fn test_default_config_system_values() {
         let config = ConfigurationService::default_config();
         assert_eq!(config.system.project_name, "pmat");
-        // max_concurrent_operations uses num_cpus::get(), just verify > 0
+        // max_concurrent_operations uses crate::utils::parallelism::logical_parallelism(), just verify > 0
         assert!(config.system.max_concurrent_operations > 0);
         assert!(!config.system.verbose);
         assert!(!config.system.debug);

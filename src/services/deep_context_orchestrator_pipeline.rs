@@ -44,7 +44,7 @@ impl DeepContextOrchestrator {
             ast_engine,
             intelligence,
             cache_manager,
-            max_concurrency: num_cpus::get() * 2,
+            max_concurrency: crate::utils::parallelism::logical_parallelism() * 2,
         }
     }
 

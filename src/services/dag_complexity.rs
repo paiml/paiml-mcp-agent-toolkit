@@ -144,7 +144,7 @@ async fn measure_files(
             let metrics = analyze_file_complexity_uncached(&path, None).await.ok()?;
             Some((path, metrics.functions))
         })
-        .buffer_unordered(num_cpus::get())
+        .buffer_unordered(crate::utils::parallelism::logical_parallelism())
         .filter_map(|entry| async move { entry })
         .collect::<HashMap<_, _>>()
         .await

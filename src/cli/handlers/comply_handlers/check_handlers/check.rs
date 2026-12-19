@@ -965,7 +965,11 @@ fn comply_concurrency(groups: usize) -> usize {
             }
         }
     }
-    comply_concurrency_bound(available_memory_bytes(), num_cpus::get(), groups)
+    comply_concurrency_bound(
+        available_memory_bytes(),
+        crate::utils::parallelism::logical_parallelism(),
+        groups,
+    )
 }
 
 /// The bound itself, with every machine reading passed in.

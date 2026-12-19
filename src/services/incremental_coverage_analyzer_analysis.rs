@@ -6,7 +6,7 @@ impl IncrementalCoverageAnalyzer {
             coverage_cache: Arc::new(DashMap::new()),
             ast_cache: Arc::new(DashMap::new()),
             call_graph: Arc::new(CallGraph::new()),
-            semaphore: Arc::new(Semaphore::new(num_cpus::get())),
+            semaphore: Arc::new(Semaphore::new(crate::utils::parallelism::logical_parallelism())),
         })
     }
 

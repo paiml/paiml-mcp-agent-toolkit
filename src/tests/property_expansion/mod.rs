@@ -62,7 +62,7 @@ where
         use rayon::prelude::*;
         
         let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(num_cpus::get())
+            .num_threads(crate::utils::parallelism::logical_parallelism())
             .panic_handler(|_| {}) // Suppress panic propagation
             .build()
             .map_err(|e| TestError::Setup(e.to_string()))?;
