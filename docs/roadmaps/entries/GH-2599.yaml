@@ -1,0 +1,17 @@
+- id: GH-2599
+  github_issue: 2599
+  item_type: task
+  title: "[v3.66.0] Embed <2 KB hybrid aprender LogisticRegression defect decision model + delete dead ml_quality_scorer"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T18:25:35.048233644+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.66.0 — Embedded Model

@@ -1,12 +1,12 @@
 - id: GH-2435
   github_issue: 2435
   item_type: task
-  title: 'perf(renacer): Pillar F — rich renacer JSON trace enforcement, dhat-driven comply RSS fix & parallel query indexer'
-  status: planned
+  title: "perf(renacer): Pillar F — rich renacer JSON trace enforcement, dhat-driven comply RSS fix & parallel query indexer"
+  status: completed
   priority: medium
   assigned_to: null
-  created: 2026-12-17T15:10:20.108607896+00:00
-  updated: 2026-12-17T15:10:20.108607896+00:00
+  created: "2026-12-17T15:10:20.108607896+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

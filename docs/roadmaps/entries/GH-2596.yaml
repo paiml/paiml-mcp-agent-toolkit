@@ -1,0 +1,17 @@
+- id: GH-2596
+  github_issue: 2596
+  item_type: task
+  title: "[v3.64.0] Dogfood 2: Improve pmat build, test & comply/query runtime speed with StageProfiler receipts"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T18:25:35.048233644+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.64.0 — Dogfood Speed

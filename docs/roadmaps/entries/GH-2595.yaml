@@ -1,0 +1,17 @@
+- id: GH-2595
+  github_issue: 2595
+  item_type: task
+  title: "[v3.63.0] Dogfood 1: Remediate real pmat defects surfaced by CB-200, CB-1222..1225 & vacuous-tests --include-dead-assertions"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T18:25:35.048233644+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.63.0 — Dogfood Defects
