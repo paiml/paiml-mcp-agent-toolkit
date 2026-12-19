@@ -41,7 +41,20 @@ impl UnifiedTypeScriptAnalyzer {
         #[cfg(feature = "typescript-ast-swc")]
         let ast_items = self.extract_ast_items(&syntax_tree);
         #[cfg(not(feature = "typescript-ast-swc"))]
-        let ast_items = Vec::new();
+        let ast_items = {
+            let filename = self.file_path.display().to_string();
+            let lang = if filename.ends_with(".js")
+                || filename.ends_with(".jsx")
+                || filename.ends_with(".mjs")
+            {
+                crate::ast::core::Language::JavaScript
+            } else {
+                crate::ast::core::Language::TypeScript
+            };
+            crate::ast::languages::typescript::treesitter_visitor::extract_ast_items(
+                &content, &filename, lang,
+            )
+        };
 
         // 4. Extract complexity metrics (minimal implementation for GREEN phase)
         let file_metrics = self.extract_complexity_metrics(&content);

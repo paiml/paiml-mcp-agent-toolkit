@@ -8,7 +8,7 @@ impl LanguageAdapter for TypeScriptAdapter {
         &["ts", "tsx", "js", "jsx"]
     }
 
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     async fn parse(&self, source: &str) -> Result<String> {
         let cm: Lrc<SourceMap> = Default::default();
         let fm = cm.new_source_file(FileName::Anon.into(), source.to_string());
@@ -32,7 +32,7 @@ impl LanguageAdapter for TypeScriptAdapter {
         Ok(source.to_string())
     }
 
-    #[cfg(not(feature = "typescript-ast"))]
+    #[cfg(not(feature = "typescript-ast-swc"))]
     async fn parse(&self, source: &str) -> Result<String> {
         Ok(source.to_string())
     }
