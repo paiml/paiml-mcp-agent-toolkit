@@ -1425,6 +1425,14 @@ pub enum AnalyzeCommands {
         /// Number of top files to show (0 = all)
         #[arg(long, default_value = "10")]
         top_files: usize,
+
+        /// Diff-scoped patch coverage mode: intersect git diff executable hunks with an existing LCOV file (#2593)
+        #[arg(long)]
+        patch_only: bool,
+
+        /// Path to existing LCOV artifact (required with --patch-only; never invokes cargo llvm-cov)
+        #[arg(long)]
+        lcov: Option<PathBuf>,
     },
 
     /// Improve test coverage to target percentage using PMAT tools and Extreme TDD

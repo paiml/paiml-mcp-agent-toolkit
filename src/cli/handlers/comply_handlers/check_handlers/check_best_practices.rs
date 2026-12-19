@@ -1049,6 +1049,23 @@ pub(crate) fn check_concurrency_error_safety_with_config(
     )
 }
 
+/// CB-1225: Doc-Contract Drift Detection (LAB, #2593)
+pub(crate) fn check_doc_contract_drift_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    let detectors = [(
+        "CB-1225",
+        crate::services::patch_coverage_doc_drift::detect_cb1225_doc_contract_drift(project_path),
+    )];
+    aggregate_violations(
+        "CB-1225: Doc-Contract Drift (LAB)",
+        &detectors,
+        comply_config,
+        false,
+    )
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on
