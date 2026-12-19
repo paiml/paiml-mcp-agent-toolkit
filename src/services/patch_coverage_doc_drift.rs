@@ -58,25 +58,24 @@ fn score_file_patch_coverage(
     lines: BTreeSet<usize>,
     hits: Option<&BTreeMap<usize, u64>>,
 ) -> Option<FilePatchCoverage> {
+    let map = hits?;
     let mut covered = Vec::new();
     let mut uncovered = Vec::new();
     for line in lines {
-        match hits.and_then(|m| m.get(&line).copied()) {
-            Some(h) if h > 0 => covered.push(line),
-            Some(0) => uncovered.push(line),
-            _ => {}
+        if let Some(&h) = map.get(&line) {
+            if h > 0 {
+                covered.push(line);
+            } else {
+                uncovered.push(line);
+            }
         }
     }
     let denom = covered.len() + uncovered.len();
-    if denom == 0 {
-        return None;
-    }
-    let pct = ((covered.len() as f64 / denom as f64) * 10_000.0).round() / 100.0;
-    Some(FilePatchCoverage {
+    (denom > 0).then(|| FilePatchCoverage {
         file,
+        patch_coverage_pct: ((covered.len() as f64 / denom as f64) * 10_000.0).round() / 100.0,
         covered_lines: covered,
         uncovered_lines: uncovered,
-        patch_coverage_pct: pct,
     })
 }
 
