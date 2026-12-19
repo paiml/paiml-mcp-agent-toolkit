@@ -1089,6 +1089,42 @@ lto = "thin"
 # read during a 3.32.0 release. The two `post-release.yml` selectors that were
 # hardened to pick the package BY NAME because of it are kept as they are —
 # selecting by name is correct regardless of how many members exist.
+[package.metadata.binstall]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-{ target }.tar.gz"
+bin-dir = "pmat-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+disabled-strategies = ["quick-install", "compile"]
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-x86_64-unknown-linux-gnu.tar.gz"
+bin-dir = "pmat-v{ version }-x86_64-unknown-linux-gnu/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-musl]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-x86_64-unknown-linux-musl.tar.gz"
+bin-dir = "pmat-v{ version }-x86_64-unknown-linux-musl/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-aarch64-unknown-linux-gnu.tar.gz"
+bin-dir = "pmat-v{ version }-aarch64-unknown-linux-gnu/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-musl]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-aarch64-unknown-linux-musl.tar.gz"
+bin-dir = "pmat-v{ version }-aarch64-unknown-linux-musl/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.aarch64-apple-darwin]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-aarch64-apple-darwin.tar.gz"
+bin-dir = "pmat-v{ version }-aarch64-apple-darwin/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-apple-darwin]
+pkg-url = "https://github.com/paiml/paiml-mcp-agent-toolkit/releases/download/v{ version }/pmat-v{ version }-x86_64-apple-darwin.tar.gz"
+bin-dir = "pmat-v{ version }-x86_64-apple-darwin/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
 [workspace]
 resolver = "2"
 
