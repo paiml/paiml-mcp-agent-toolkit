@@ -482,3 +482,21 @@ bindings:
   function: detect_modularity_violations
   module_path: pmat::services::modularity_violations::detect_modularity_violations
   status: implemented
+- contract: concurrency-error-safety-v1.yaml
+  equation: lock_guard_scope_extension
+  source_file: src/cli/handlers/comply_cb_detect/concurrency_error_safety.rs
+  function: detect_cb1222_lock_guard_hazards
+  module_path: pmat::cli::handlers::comply_cb_detect::concurrency_error_safety::detect_cb1222_lock_guard_hazards
+  status: implemented
+- contract: concurrency-error-safety-v1.yaml
+  equation: blocking_in_async
+  source_file: src/cli/handlers/comply_cb_detect/concurrency_error_safety.rs
+  function: detect_cb1223_blocking_in_async
+  module_path: pmat::cli::handlers::comply_cb_detect::concurrency_error_safety::detect_cb1223_blocking_in_async
+  status: implemented
+- contract: concurrency-error-safety-v1.yaml
+  equation: error_handler_swallowing
+  source_file: src/cli/handlers/comply_cb_detect/concurrency_error_safety.rs
+  function: detect_cb1224_error_swallowing
+  module_path: pmat::cli::handlers::comply_cb_detect::concurrency_error_safety::detect_cb1224_error_swallowing
+  status: implemented
