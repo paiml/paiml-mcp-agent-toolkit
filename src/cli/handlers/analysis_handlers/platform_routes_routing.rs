@@ -136,11 +136,30 @@ pub(super) async fn route_incremental_coverage_analysis(cmd: AnalyzeCommands) ->
         cache_dir,
         force_refresh,
         top_files,
+        patch_only,
+        lcov,
     } = cmd
     {
         use crate::cli::handlers::incremental_coverage_handler::IncrementalCoverageConfig;
 
         let path = project_path.unwrap_or(path);
+        if patch_only {
+            let lcov_path = lcov.ok_or_else(|| {
+                anyhow::anyhow!("--patch-only requires --lcov <path> to an existing LCOV artifact")
+            })?;
+            let report = crate::services::patch_coverage_doc_drift::compute_patch_coverage(
+                &path,
+                &base_branch,
+                &lcov_path,
+            )?;
+            let rendered = serde_json::to_string_pretty(&report)?;
+            if let Some(out_path) = output {
+                std::fs::write(out_path, rendered)?;
+            } else {
+                println!("{rendered}");
+            }
+            return Ok(());
+        }
         let config = IncrementalCoverageConfig {
             project_path: path,
             base_branch,

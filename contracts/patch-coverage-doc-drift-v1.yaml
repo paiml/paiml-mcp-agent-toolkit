@@ -1,0 +1,58 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Diff-scoped patch coverage (Hilton'18) and doc-contract drift detector
+    (CB-1225, Tan'07, Ratol'17). Consumes existing LCOV coverage artifacts
+    without spawning cargo llvm-cov directly (#2593).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2593'
+
+equations:
+  patch_coverage_intersection:
+    formula: "changed_exec_lines(git_diff(base, HEAD)) ∩ lcov_lines(artifact) ==> PatchCoverageReport"
+    domain: "Git diff hunks (>= 5 changed executable lines) and existing LCOV file"
+    codomain: "PatchCoverageReport { covered_lines, uncovered_lines, patch_coverage_pct }"
+    invariants:
+      - "Never invokes cargo llvm-cov or mutates target/; consumes an existing LCOV artifact"
+      - "Excludes comments, blank lines, and unreachable!() lines from executable changed lines"
+      - "Deterministic output for a given (base, HEAD, lcov_content)"
+
+  doc_contract_drift:
+    formula: "changed_pub_fn_signature(diff) && !doc_comment_updated(diff) ==> CB-1225"
+    domain: "Production Rust git diffs (excluding #[cfg(test)])"
+    codomain: "Vec<CbPatternViolation>"
+    invariants:
+      - "Flags pub fn whose signature or return type (e.g. T -> Result<T, E>) changed in diff without a corresponding doc-comment update"
+      - "Ships in LAB stage (advisory Warn, never fails CI)"
+
+proof_obligations:
+  - type: invariant
+    property: "Uncovered changed line in diff is reported in PatchCoverageReport"
+    formal: "line in changed_exec && lcov_hits(line) == 0 ==> line in uncovered_lines"
+  - type: invariant
+    property: "Changed pub fn signature without doc update triggers CB-1225"
+    formal: "sig_changed(fn) && !doc_changed(fn) ==> cb1225_violations >= 1"
+
+falsification_tests:
+  - id: FALSIFY-PCDD-001
+    rule: "Patch coverage intersects diff hunks with LCOV and identifies uncovered new lines"
+    prediction: "compute_patch_coverage_from_diff_and_lcov reports exact covered/uncovered changed lines"
+    test: "src/services/patch_coverage_doc_drift.rs::tests::patch_coverage_identifies_uncovered_changed_lines"
+    if_fails: "Wrong diff hunk parsing or LCOV line intersection"
+  - id: FALSIFY-PCDD-002
+    rule: "CB-1225 flags pub fn return-type change without doc update and passes when doc is updated"
+    prediction: "detect_cb1225_in_diff flags T -> Result<T, E> without doc change and returns 0 when doc is updated"
+    test: "src/services/patch_coverage_doc_drift.rs::tests::cb1225_flags_pub_fn_sig_change_without_doc_update"
+    if_fails: "Missed doc-contract drift or false positive when doc comment was updated"
+
+qa_gate:
+  id: F-PCDD-001
+  name: Patch Coverage and Doc-Contract Drift Gate
+  description: Validates LCOV diff-hunk intersection and CB-1225 doc-contract drift detector
+  checks:
+    - patch_coverage_intersection
+    - doc_contract_drift
+  pass_criteria: "All falsification tests pass without invoking external coverage runners"

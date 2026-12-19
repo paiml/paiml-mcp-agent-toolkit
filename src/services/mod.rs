@@ -214,6 +214,7 @@ pub mod normalized_score; // PMAT-454: Universal 0-100 score normalization
 pub mod numeric_claims; // CB-2104: replicated divergent claims + self-contradicting numbers
 pub mod parallel_git;
 pub mod parsed_file_cache;
+pub mod patch_coverage_doc_drift;
 pub mod path_glob; // R22-2 / D102: Shared glob expansion for MCP dispatchers
 pub mod pdmt_quality_integration;
 pub mod pdmt_service;
