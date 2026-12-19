@@ -934,6 +934,53 @@ pub(crate) fn check_contracts_folder_hygiene(project_path: &Path) -> ComplianceC
     }
 }
 
+/// CB-1220: Socio-Technical Ownership Hygiene (LAB advisory, auto-Skips on `<3` human authors).
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn check_cb1220_ownership_hygiene(project_path: &Path) -> ComplianceCheck {
+    use crate::services::ownership_signals::{
+        analyze_ownership_signals, OwnershipReport, DEFAULT_OWNERSHIP_WINDOW_DAYS,
+    };
+    let Ok(report) = analyze_ownership_signals(project_path, DEFAULT_OWNERSHIP_WINDOW_DAYS) else {
+        return ComplianceCheck {
+            name: "CB-1220: Socio-Technical Ownership".into(),
+            status: CheckStatus::Skip,
+            message: "Skipped: git history unavailable".into(),
+            severity: Severity::Info,
+        };
+    };
+    match report {
+        OwnershipReport::Skipped { reason, .. } => ComplianceCheck {
+            name: "CB-1220: Socio-Technical Ownership".into(),
+            status: CheckStatus::Skip,
+            message: format!("Skipped: {reason}"),
+            severity: Severity::Info,
+        },
+        OwnershipReport::Measured { hotspots, .. } if hotspots.is_empty() => ComplianceCheck {
+            name: "CB-1220: Socio-Technical Ownership".into(),
+            status: CheckStatus::Pass,
+            message: "No minor-contributor ownership hotspots detected".into(),
+            severity: Severity::Info,
+        },
+        OwnershipReport::Measured { hotspots, .. } => {
+            let preview: Vec<String> = hotspots
+                .iter()
+                .take(5)
+                .map(|h| format!("{} ({} minor authors)", h.file, h.minor_contributors))
+                .collect();
+            ComplianceCheck {
+                name: "CB-1220: Socio-Technical Ownership".into(),
+                status: CheckStatus::Warn,
+                message: format!(
+                    "{} ownership hotspot(s): {}",
+                    hotspots.len(),
+                    preview.join("; ")
+                ),
+                severity: Severity::Warning,
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on

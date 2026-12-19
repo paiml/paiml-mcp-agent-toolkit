@@ -294,6 +294,7 @@ pub mod mutation_gate;
 
 // PMAT Oracle - PDCA loop for automated quality improvement
 pub mod oracle;
+pub mod ownership_signals;
 
 // PMAT-REPORT-V1: Universal Rich Reporting with Data Science and ASCII Visualization
 pub mod rich_reporter;

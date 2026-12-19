@@ -74,6 +74,11 @@ fn build_provable_contract_checks(
             "cb-1215",
             comply_config,
         ),
+        filter_check_by_config(
+            check_cb1220_ownership_hygiene(project_path),
+            "cb-1220",
+            comply_config,
+        ),
     ]
 }
 
