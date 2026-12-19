@@ -84,6 +84,11 @@ fn build_provable_contract_checks(
             "cb-1221",
             comply_config,
         ),
+        filter_check_by_config(
+            check_concurrency_error_safety_with_config(project_path, Some(comply_config)),
+            "cb-1222",
+            comply_config,
+        ),
     ]
 }
 
