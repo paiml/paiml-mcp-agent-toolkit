@@ -80,22 +80,10 @@ impl SATDDetector {
     ) -> Result<Vec<TechnicalDebt>, TemplateError> {
         let mut debts = Vec::new();
 
-        // Analyzer-owned, generated and vendored files are out of scope
-        // wholesale; the per-line heuristics that used to guess at this are
-        // gone (#925).
-        if self.should_exclude_file(file_path) {
+        // Analyzer-owned, generated, vendored, or glance-clean files are out of
+        // scope wholesale (#925, #2570).
+        if self.should_skip_content(file_path, content) {
             return Ok(debts);
-        }
-
-        // Rattle `glance.rt`-style zero-alloc byte pre-scan (#2570): skip comment/regex
-        // scanning on files that cannot possibly contain any SATD marker (strict superset).
-        if let Some(keywords) = self.debt_classifier.glance_keywords() {
-            let has_overlong = content.lines().any(|l| l.len() > MAX_LINE_LEN);
-            if !has_overlong
-                && !crate::utils::glance::may_contain_any_ascii_ci(content.as_bytes(), keywords)
-            {
-                return Ok(debts);
-            }
         }
 
         let mut test_tracker = TestBlockTracker::new(self.is_rust_file(file_path));
@@ -122,6 +110,21 @@ impl SATDDetector {
 
         self.sort_debts(&mut debts);
         Ok(debts)
+    }
+
+    /// Returns `true` when `file_path` is excluded wholesale or the Rattle
+    /// `glance.rt`-style zero-alloc byte pre-scan (#2570) proves `content`
+    /// cannot contain any SATD marker (strict superset).
+    fn should_skip_content(&self, file_path: &Path, content: &str) -> bool {
+        if self.should_exclude_file(file_path) {
+            return true;
+        }
+        let Some(keywords) = self.debt_classifier.glance_keywords() else {
+            return false;
+        };
+        let has_overlong = content.lines().any(|l| l.len() > MAX_LINE_LEN);
+        !has_overlong
+            && !crate::utils::glance::may_contain_any_ascii_ci(content.as_bytes(), keywords)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
