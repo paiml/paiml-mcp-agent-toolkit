@@ -53,6 +53,33 @@ pub fn compute_patch_coverage(
     ))
 }
 
+fn score_file_patch_coverage(
+    file: String,
+    lines: BTreeSet<usize>,
+    hits: Option<&BTreeMap<usize, u64>>,
+) -> Option<FilePatchCoverage> {
+    let mut covered = Vec::new();
+    let mut uncovered = Vec::new();
+    for line in lines {
+        match hits.and_then(|m| m.get(&line).copied()) {
+            Some(h) if h > 0 => covered.push(line),
+            Some(0) => uncovered.push(line),
+            _ => {}
+        }
+    }
+    let denom = covered.len() + uncovered.len();
+    if denom == 0 {
+        return None;
+    }
+    let pct = ((covered.len() as f64 / denom as f64) * 10_000.0).round() / 100.0;
+    Some(FilePatchCoverage {
+        file,
+        covered_lines: covered,
+        uncovered_lines: uncovered,
+        patch_coverage_pct: pct,
+    })
+}
+
 /// Pure function intersecting unified diff text with LCOV text.
 #[must_use]
 pub fn compute_patch_coverage_from_diff_and_lcov(
@@ -67,35 +94,18 @@ pub fn compute_patch_coverage_from_diff_and_lcov(
 
     for (file, lines) in changed {
         let hits = lookup_lcov_for_file(&lcov, &file);
-        let mut covered = Vec::new();
-        let mut uncovered = Vec::new();
-        for line in lines {
-            match hits.and_then(|m| m.get(&line).copied()) {
-                Some(h) if h > 0 => covered.push(line),
-                Some(0) => uncovered.push(line),
-                _ => {}
-            }
+        if let Some(entry) = score_file_patch_coverage(file, lines, hits) {
+            total_covered += entry.covered_lines.len();
+            total_uncovered += entry.uncovered_lines.len();
+            files.push(entry);
         }
-        let denom = covered.len() + uncovered.len();
-        if denom == 0 {
-            continue;
-        }
-        total_covered += covered.len();
-        total_uncovered += uncovered.len();
-        let pct = (covered.len() as f64 / denom as f64) * 100.0;
-        files.push(FilePatchCoverage {
-            file,
-            covered_lines: covered,
-            uncovered_lines: uncovered,
-            patch_coverage_pct: (pct * 100.0).round() / 100.0,
-        });
     }
 
     let total_exec = total_covered + total_uncovered;
     let total_pct = if total_exec == 0 {
         100.0
     } else {
-        ((total_covered as f64 / total_exec as f64) * 10000.0).round() / 100.0
+        ((total_covered as f64 / total_exec as f64) * 10_000.0).round() / 100.0
     };
     PatchCoverageReport {
         total_changed_executable_lines: total_exec,

@@ -500,3 +500,15 @@ bindings:
   function: detect_cb1224_error_swallowing
   module_path: pmat::cli::handlers::comply_cb_detect::concurrency_error_safety::detect_cb1224_error_swallowing
   status: implemented
+- contract: patch-coverage-doc-drift-v1.yaml
+  equation: patch_coverage_intersection
+  source_file: src/services/patch_coverage_doc_drift.rs
+  function: compute_patch_coverage_from_diff_and_lcov
+  module_path: pmat::services::patch_coverage_doc_drift::compute_patch_coverage_from_diff_and_lcov
+  status: implemented
+- contract: patch-coverage-doc-drift-v1.yaml
+  equation: doc_contract_drift
+  source_file: src/services/patch_coverage_doc_drift.rs
+  function: detect_cb1225_in_diff
+  module_path: pmat::services::patch_coverage_doc_drift::detect_cb1225_in_diff
+  status: implemented
