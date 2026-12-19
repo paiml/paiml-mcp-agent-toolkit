@@ -79,6 +79,11 @@ fn build_provable_contract_checks(
             "cb-1220",
             comply_config,
         ),
+        filter_check_by_config(
+            check_cb1221_modularity_violations(project_path),
+            "cb-1221",
+            comply_config,
+        ),
     ]
 }
 

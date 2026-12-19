@@ -74,7 +74,8 @@ pub mod memory_manager;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 pub mod memory_property_tests;
-pub mod metric_trends; // Phase 3: O(1) Quality Gates trend analysis
+pub mod metric_trends;
+pub mod modularity_violations; // Phase 3: O(1) Quality Gates trend analysis
 pub mod perfection_score; // master-plan-pmat-work-system.md: 200-point unified quality score
 pub mod quality_gate_service;
 pub mod service_adapter;

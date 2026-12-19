@@ -1,0 +1,47 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Evolutionary modularity violation detector (CB-1221, Wong'11, Xiao'16):
+    identifies source file pairs that co-change frequently in non-tangled
+    commits (Support >= 4, Confidence >= 0.50) despite having zero syntactic
+    import, module, or include!() edge, anchored to HEAD commit timestamp
+    (#2591).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2591'
+
+equations:
+  modularity_violation_detection:
+    formula: "support(A, B) >= 4 && conf(A, B) >= 0.5 && !has_syntactic_or_include_edge(A, B) ==> ModularityViolation(A, B)"
+    domain: "Non-test source files over HEAD-anchored 180-day git history (commits <= 15 files)"
+    codomain: "Vec<ModularityViolation>"
+    invariants:
+      - "include!() split pairs are always excluded (zero false positives on pmat include!() idiom)"
+      - "Syntactically coupled pairs (use/mod/import) are excluded"
+      - "Tangled commits (>15 files) and test/doc/lock files are excluded"
+      - "History window is anchored to HEAD commit timestamp, never wall clock"
+
+proof_obligations:
+  - type: invariant
+    property: "include!() sibling files are never reported as modularity violations"
+    formal: "includes(A, B) ==> !violations.contains((A, B))"
+  - type: invariant
+    property: "Hidden co-change pair without import/include edge is flagged"
+    formal: "support(A, B) >= 4 && !has_edge(A, B) ==> violations.contains((A, B))"
+
+falsification_tests:
+  - id: FALSIFY-EC-001
+    rule: "Hidden co-change pair flagged while include!() and syntactic import pairs are excluded"
+    prediction: "detect_modularity_violations flags hidden pair (a.rs, b.rs) and excludes include!() and use-linked pairs"
+    test: "src/services/modularity_violations.rs::tests::flags_hidden_cochange_and_excludes_include_and_import_pairs"
+    if_fails: "False positive on include!() split or missed hidden modularity violation"
+
+qa_gate:
+  id: F-EC-001
+  name: Evolutionary Modularity Violations Gate
+  description: Validates HEAD-anchored co-change mining with include!() and syntactic-edge exclusions
+  checks:
+    - modularity_violation_detection
+  pass_criteria: "All falsification tests pass with zero include!() false positives"
