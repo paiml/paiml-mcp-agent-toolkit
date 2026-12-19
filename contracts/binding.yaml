@@ -428,3 +428,15 @@ bindings:
   function: score_workspace
   module_path: pmat::services::rust_project_score::orchestrator::RustProjectScoreOrchestrator::score_workspace
   status: implemented
+- contract: verdict-hygiene-v1.yaml
+  equation: strict_exits_taxonomy
+  source_file: src/utils/verdict_hygiene.rs
+  function: enforce_strict_exit
+  module_path: pmat::utils::verdict_hygiene::enforce_strict_exit
+  status: implemented
+- contract: verdict-hygiene-v1.yaml
+  equation: caught_panic_ledger
+  source_file: src/utils/verdict_hygiene.rs
+  function: record_caught_panic
+  module_path: pmat::utils::verdict_hygiene::record_caught_panic
+  status: implemented

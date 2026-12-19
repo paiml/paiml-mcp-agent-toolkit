@@ -34,6 +34,7 @@ pub mod scratch;
 pub mod sovereign_compression;
 pub mod stage_profiler;
 pub mod string_truncate;
+pub mod verdict_hygiene;
 #[cfg(feature = "standard-deps")]
 pub mod yaml;
 

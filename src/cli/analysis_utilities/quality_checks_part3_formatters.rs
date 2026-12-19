@@ -3,9 +3,11 @@ fn format_qg_as_json(
     results: &QualityGateResults,
     violations: &[QualityViolation],
 ) -> Result<String> {
+    let caught = crate::utils::verdict_hygiene::caught_panics_snapshot();
     Ok(serde_json::to_string_pretty(&serde_json::json!({
         "results": results,
         "violations": violations,
+        "caught": caught,
     }))?)
 }
 
@@ -31,9 +33,11 @@ fn format_qg_as_canonical_json(
                 &b.message,
             ))
     });
+    let caught = crate::utils::verdict_hygiene::caught_panics_snapshot();
     let raw = serde_json::json!({
         "results": results,
         "violations": sorted,
+        "caught": caught,
     });
     Ok(crate::utils::canonical_json::to_canonical_json_pretty(raw)?)
 }

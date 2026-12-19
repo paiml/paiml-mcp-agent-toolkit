@@ -94,6 +94,14 @@ pub async fn handle_quality_gate(
         ));
     }
 
+    // 4-way exit taxonomy (#2572): under --strict-exits, refuse COULD_NOT_TELL
+    // (non-git directory, recovered internal panic) with ExitCode::AnalysisError (5).
+    let could_not_tell = crate::utils::verdict_hygiene::collect_could_not_tell(&project_path);
+    crate::utils::verdict_hygiene::enforce_strict_exit(
+        crate::utils::verdict_hygiene::strict_exits_enabled(),
+        &could_not_tell,
+    )?;
+
     let start_time = if perf { Some(Instant::now()) } else { None };
 
     // Progress chatter is suppressed by the one rule — `--quiet`
