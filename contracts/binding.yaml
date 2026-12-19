@@ -25,6 +25,24 @@ bindings:
   function: is_rattle_project
   module_path: pmat::services::languages::rattle_lexer::is_rattle_project
   status: implemented
+- contract: index-workspace-integrity-v1.yaml
+  equation: verify_workspace_root
+  source_file: src/services/agent_context/function_index/types.rs
+  function: verify_workspace_root
+  module_path: pmat::services::agent_context::function_index::types::verify_workspace_root
+  status: implemented
+- contract: index-workspace-integrity-v1.yaml
+  equation: freshness_status
+  source_file: src/services/agent_context/function_index/types.rs
+  function: classify_freshness_status
+  module_path: pmat::services::agent_context::function_index::types::classify_freshness_status
+  status: implemented
+- contract: index-workspace-integrity-v1.yaml
+  equation: detect_cb1215_contracts_hygiene
+  source_file: src/cli/handlers/comply_cb_detect/contracts_hygiene.rs
+  function: detect_cb1215_contracts_hygiene
+  module_path: pmat::cli::handlers::comply_cb_detect::contracts_hygiene::detect_cb1215_contracts_hygiene
+  status: implemented
 - contract: pmat-core.yaml
   equation: check_compliance
   source_file: src/cli/handlers/comply_handlers/check_handlers/check.rs

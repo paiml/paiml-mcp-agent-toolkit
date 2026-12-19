@@ -23,6 +23,7 @@
 
 pub mod command_suggestions;
 pub mod file_filter;
+pub mod glance;
 pub mod helpers;
 pub mod parallelism;
 pub mod path_validator;

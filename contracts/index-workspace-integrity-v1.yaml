@@ -1,0 +1,64 @@
+metadata:
+  version: "1.0.0"
+  created: "2026-12-19"
+  author: PAIML Engineering
+  registry: true
+  description: >
+    Contract-first index workspace_root integrity, honest non-git freshness
+    reporting, and contracts/ folder hygiene (Rattle/AnTT transfers #3 & #9).
+  contract: index-workspace-integrity-v1
+  status: implemented
+  references:
+    - docs/roadmaps/entries/GH-2569.yaml
+
+equations:
+  verify_workspace_root:
+    formula: ok = verify_workspace_root(manifest_root, requested_root)
+    domain: manifest_root in &str, requested_root in &Path
+    codomain: Result<(), String>
+    invariants:
+    - "canonicalized paths that differ MUST return Err containing index_workspace_mismatch"
+    - "canonicalized identical paths (including symlinks) return Ok(())"
+    preconditions:
+    - "requested_root is a valid path"
+    lean_theorem: Theorems.Workspace_Root_Canonical_Match
+
+  freshness_status:
+    formula: status = freshness_status(built_at_commit, current_head)
+    domain: built_at_commit in Option<&str>, current_head in Option<&str>
+    codomain: status in FreshnessStatus
+    invariants:
+    - "Some(a) == Some(b) => FreshnessStatus::Fresh"
+    - "Some(a) != Some(b) => FreshnessStatus::Stale"
+    - "None on either side => FreshnessStatus::CouldNotDetermine (never Fresh)"
+    preconditions:
+    - "commit SHAs are optional git HEAD strings"
+    lean_theorem: Theorems.Freshness_Honest_Unknown
+
+  detect_cb1215_contracts_hygiene:
+    formula: violations = detect_cb1215_contracts_hygiene(project_path)
+    domain: project_path in &Path
+    codomain: violations in Vec<CbPatternViolation>
+    invariants:
+    - "repos without contracts/binding.yaml return empty violations (Solidity-safe)"
+    - "executable scripts (#!, fn main(, .sh/.py) under contracts/ produce CB-1215 Warning"
+    preconditions:
+    - "project_path is a directory path"
+    lean_theorem: Theorems.Contracts_Folder_Declarative_Only
+
+falsification_tests:
+  - id: FALSIFY-IDX-001
+    rule: "verify_workspace_root rejects cross-repo index queries with index_workspace_mismatch"
+    prediction: "workspace_root_mismatch_is_rejected passes"
+    test: "cargo test --lib workspace_root_mismatch_is_rejected"
+    if_fails: "An index built for /tmp can silently answer queries for another repository"
+  - id: FALSIFY-IDX-002
+    rule: "Non-git index freshness reports CouldNotDetermine, never Fresh"
+    prediction: "non_git_freshness_is_could_not_determine passes"
+    test: "cargo test --lib non_git_freshness_is_could_not_determine"
+    if_fails: "Non-git directories falsely report stale: false"
+  - id: FALSIFY-IDX-003
+    rule: "CB-1215 flags executable scripts in pv contracts/ and skips Solidity contracts/"
+    prediction: "test_cb1215_flags_scripts_and_skips_solidity passes"
+    test: "cargo test --lib test_cb1215_flags_scripts_and_skips_solidity"
+    if_fails: "Executable scripts hide inside contracts/ or Solidity repos false-positive"

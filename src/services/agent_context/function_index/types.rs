@@ -236,7 +236,26 @@ pub struct IndexManifest {
     pub built_at_commit: Option<String>,
 }
 
-/// Snapshot of index age and HEAD commit staleness (#2231).
+/// Three-state freshness verdict so non-git directories never falsely claim `stale: false` (#2569).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FreshnessStatus {
+    Fresh,
+    Stale,
+    CouldNotDetermine,
+}
+
+impl FreshnessStatus {
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Fresh => "fresh",
+            Self::Stale => "stale",
+            Self::CouldNotDetermine => "could_not_determine",
+        }
+    }
+}
+
+/// Snapshot of index age and HEAD commit staleness (#2231, #2569).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexFreshness {
     pub built_at: String,
@@ -244,23 +263,73 @@ pub struct IndexFreshness {
     pub head_sha: Option<String>,
     pub current_head: Option<String>,
     pub stale: bool,
+    pub status: FreshnessStatus,
+}
+
+/// Pure three-state freshness classification bound to `index-workspace-integrity-v1.yaml`.
+#[provable_contracts_macros::contract(
+    "index-workspace-integrity-v1.yaml",
+    equation = "freshness_status"
+)]
+#[must_use]
+pub fn classify_freshness_status(
+    built_at_commit: Option<&str>,
+    current_head: Option<&str>,
+) -> FreshnessStatus {
+    match (built_at_commit, current_head) {
+        (Some(built), Some(cur)) if built == cur => FreshnessStatus::Fresh,
+        (Some(_), Some(_)) => FreshnessStatus::Stale,
+        _ => FreshnessStatus::CouldNotDetermine,
+    }
+}
+
+/// Verify that an index's `project_root` matches `requested_root` after canonicalization (#2569).
+#[provable_contracts_macros::contract(
+    "index-workspace-integrity-v1.yaml",
+    equation = "verify_workspace_root"
+)]
+pub fn verify_workspace_root(
+    manifest_project_root: &str,
+    requested_root: &std::path::Path,
+) -> Result<(), String> {
+    if manifest_project_root.is_empty() || manifest_project_root == "." {
+        return Ok(());
+    }
+    let manifest_path = std::path::Path::new(manifest_project_root);
+    let canon_manifest =
+        std::fs::canonicalize(manifest_path).unwrap_or_else(|_| manifest_path.to_path_buf());
+    let canon_req =
+        std::fs::canonicalize(requested_root).unwrap_or_else(|_| requested_root.to_path_buf());
+    if canon_manifest == canon_req || canon_req.starts_with(&canon_manifest) {
+        Ok(())
+    } else {
+        Err(format!(
+            "index_workspace_mismatch: index was built for '{}' but query targeted '{}'",
+            canon_manifest.display(),
+            canon_req.display()
+        ))
+    }
 }
 
 impl IndexManifest {
+    /// Verify this manifest belongs to `requested_root` (rejecting cross-repo index poisoning).
+    pub fn verify_workspace_root(&self, requested_root: &std::path::Path) -> Result<(), String> {
+        verify_workspace_root(&self.project_root, requested_root)
+    }
+
     /// Compute freshness metadata against the current git HEAD of `project_root`.
     #[must_use]
     pub fn freshness(&self) -> IndexFreshness {
         let current_head = git_head_commit(std::path::Path::new(&self.project_root));
-        let stale = matches!(
-            (&self.built_at_commit, &current_head),
-            (Some(built), Some(cur)) if built != cur
-        );
+        let status =
+            classify_freshness_status(self.built_at_commit.as_deref(), current_head.as_deref());
         IndexFreshness {
             built_at: self.built_at.clone(),
             age: format_built_at_age(&self.built_at),
             head_sha: self.built_at_commit.clone(),
             current_head,
-            stale,
+            stale: status == FreshnessStatus::Stale,
+            status,
         }
     }
 
@@ -681,5 +750,28 @@ mod freshness_and_sqlite_commit_tests {
         let suffix = m.freshness_suffix();
         assert!(suffix.contains(&sha1[..7]), "{suffix}");
         assert!(suffix.contains(&sha2[..7]), "{suffix}");
+    }
+
+    #[test]
+    fn non_git_freshness_is_could_not_determine() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let m = sample_manifest(dir.path(), None);
+        let f = m.freshness();
+        assert_eq!(f.status, FreshnessStatus::CouldNotDetermine);
+        assert_eq!(f.status.as_str(), "could_not_determine");
+        assert!(f.head_sha.is_none());
+        assert!(f.current_head.is_none());
+    }
+
+    #[test]
+    fn workspace_root_mismatch_is_rejected() {
+        let dir_a = tempfile::tempdir().expect("dir_a");
+        let dir_b = tempfile::tempdir().expect("dir_b");
+        let m = sample_manifest(dir_a.path(), None);
+        assert!(m.verify_workspace_root(dir_a.path()).is_ok());
+        let err = m
+            .verify_workspace_root(dir_b.path())
+            .expect_err("cross-repo query must fail");
+        assert!(err.contains("index_workspace_mismatch"), "{err}");
     }
 }
