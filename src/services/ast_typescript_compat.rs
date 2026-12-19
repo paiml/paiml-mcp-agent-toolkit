@@ -11,7 +11,9 @@ use crate::models::error::TemplateError;
 #[cfg(feature = "typescript-ast-swc")]
 use crate::services::complexity::ClassComplexity;
 use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
-use crate::services::context::{AstItem, FileContext};
+#[cfg(feature = "typescript-ast-swc")]
+use crate::services::context::AstItem;
+use crate::services::context::FileContext;
 use crate::services::file_classifier::FileClassifier;
 
 // Import the new AST module
@@ -165,7 +167,7 @@ pub async fn analyze_typescript_file_with_classifier(
     let _imports = strategy.extract_imports(&ast);
 
     // Convert to old format
-    let mut items = Vec::new();
+    let items;
 
     // Use enhanced visitor to get real names instead of placeholders
     #[cfg(feature = "typescript-ast-swc")]
@@ -197,24 +199,13 @@ pub async fn analyze_typescript_file_with_classifier(
     }
     #[cfg(not(feature = "typescript-ast-swc"))]
     {
-        // Feature disabled, use placeholders
-        for (i, _node) in functions.iter().enumerate() {
-            items.push(AstItem::Function {
-                name: format!("function_{i}"),
-                visibility: "public".to_string(),
-                is_async: false,
-                line: i * 10,
-            });
-        }
-        for (i, _node) in types.iter().enumerate() {
-            items.push(AstItem::Struct {
-                name: format!("class_{i}"),
-                visibility: "public".to_string(),
-                fields_count: 0,
-                derives: vec![],
-                line: (functions.len() + i) * 10,
-            });
-        }
+        let filename = path.display().to_string();
+        let _ = (&functions, &types);
+        items = crate::ast::languages::typescript::treesitter_visitor::extract_ast_items(
+            &content,
+            &filename,
+            crate::ast::core::Language::TypeScript,
+        );
     }
 
     Ok(FileContext {
@@ -318,7 +309,7 @@ pub async fn analyze_javascript_file_with_classifier(
     let _imports = strategy.extract_imports(&ast);
 
     // Convert to old format
-    let mut items = Vec::new();
+    let items;
 
     // Use enhanced visitor to get real names for JavaScript too
     #[cfg(feature = "typescript-ast-swc")]
@@ -350,24 +341,13 @@ pub async fn analyze_javascript_file_with_classifier(
     }
     #[cfg(not(feature = "typescript-ast-swc"))]
     {
-        // Feature disabled, use placeholders
-        for (i, _node) in functions.iter().enumerate() {
-            items.push(AstItem::Function {
-                name: format!("function_{i}"),
-                visibility: "".to_string(),
-                is_async: false,
-                line: i * 10,
-            });
-        }
-        for (i, _node) in types.iter().enumerate() {
-            items.push(AstItem::Struct {
-                name: format!("class_{i}"),
-                visibility: "".to_string(),
-                fields_count: 0,
-                derives: vec![],
-                line: (functions.len() + i) * 10,
-            });
-        }
+        let filename = path.display().to_string();
+        let _ = (&functions, &types);
+        items = crate::ast::languages::typescript::treesitter_visitor::extract_ast_items(
+            &content,
+            &filename,
+            crate::ast::core::Language::JavaScript,
+        );
     }
 
     Ok(FileContext {

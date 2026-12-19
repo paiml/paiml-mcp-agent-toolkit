@@ -27,6 +27,105 @@ pub(crate) fn parse_to_dag(content: &str, filename: &str, language: Language) ->
     Ok(dag)
 }
 
+/// Extract named `AstItem`s (functions, methods, classes, interfaces) via tree-sitter (#2526).
+pub(crate) fn extract_ast_items(
+    content: &str,
+    filename: &str,
+    language: Language,
+) -> Vec<crate::services::context::AstItem> {
+    let mut parser = Parser::new();
+    let ts_lang = select_language(filename, language);
+    if parser.set_language(&ts_lang).is_err() {
+        return Vec::new();
+    }
+    let Some(tree) = parser.parse(content, None) else {
+        return Vec::new();
+    };
+    let mut items = Vec::new();
+    collect_items(tree.root_node(), content.as_bytes(), &mut items);
+    items
+}
+
+fn node_name<'a>(node: Node<'_>, src: &'a [u8]) -> Option<&'a str> {
+    node.child_by_field_name("name")
+        .and_then(|n| n.utf8_text(src).ok())
+}
+
+fn is_async_node(node: Node<'_>, src: &[u8]) -> bool {
+    node.utf8_text(src)
+        .is_ok_and(|t| t.trim_start().starts_with("async "))
+}
+
+fn push_named_fn(
+    node: Node<'_>,
+    src: &[u8],
+    line: usize,
+    out: &mut Vec<crate::services::context::AstItem>,
+) {
+    if let Some(name) = node_name(node, src) {
+        out.push(crate::services::context::AstItem::Function {
+            name: name.to_string(),
+            visibility: "public".to_string(),
+            is_async: is_async_node(node, src),
+            line,
+        });
+    }
+}
+
+fn push_var_fn(
+    node: Node<'_>,
+    src: &[u8],
+    line: usize,
+    out: &mut Vec<crate::services::context::AstItem>,
+) {
+    let (Some(name), Some(val)) = (node_name(node, src), node.child_by_field_name("value")) else {
+        return;
+    };
+    if matches!(val.kind(), "arrow_function" | "function_expression") {
+        out.push(crate::services::context::AstItem::Function {
+            name: name.to_string(),
+            visibility: "public".to_string(),
+            is_async: is_async_node(val, src),
+            line,
+        });
+    }
+}
+
+fn push_named_type(
+    node: Node<'_>,
+    src: &[u8],
+    line: usize,
+    out: &mut Vec<crate::services::context::AstItem>,
+) {
+    if let Some(name) = node_name(node, src) {
+        out.push(crate::services::context::AstItem::Struct {
+            name: name.to_string(),
+            visibility: "public".to_string(),
+            fields_count: 0,
+            derives: vec![],
+            line,
+        });
+    }
+}
+
+fn collect_items(node: Node<'_>, src: &[u8], out: &mut Vec<crate::services::context::AstItem>) {
+    let line = node.start_position().row + 1;
+    match node.kind() {
+        "function_declaration" | "generator_function_declaration" | "method_definition" => {
+            push_named_fn(node, src, line, out);
+        }
+        "variable_declarator" => push_var_fn(node, src, line, out),
+        "class_declaration" | "abstract_class_declaration" | "interface_declaration" => {
+            push_named_type(node, src, line, out);
+        }
+        _ => {}
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_items(child, src, out);
+    }
+}
+
 fn select_language(filename: &str, language: Language) -> tree_sitter::Language {
     match language {
         Language::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
