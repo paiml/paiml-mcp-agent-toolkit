@@ -2,11 +2,11 @@
   github_issue: 2515
   item_type: task
   title: 'chore(deps): replace duplicate batuta-common 0.1 with aprender-common 0.80 (PR 2)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T17:58:25.936584738+00:00
-  updated: 2026-12-18T17:58:25.936584738+00:00
+  updated: 2026-12-19T01:27:45.397154321+00:00
   spec: null
   acceptance_criteria: []
   phases: []
