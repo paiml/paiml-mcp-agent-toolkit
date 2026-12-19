@@ -94,6 +94,14 @@ fn build_provable_contract_checks(
             "cb-1225",
             comply_config,
         ),
+        filter_check_by_config(
+            crate::cli::handlers::comply_handlers::rule_actionability::check_cb1226_rule_actionability(
+                project_path,
+                comply_config,
+            ),
+            "cb-1226",
+            comply_config,
+        ),
     ]
 }
 

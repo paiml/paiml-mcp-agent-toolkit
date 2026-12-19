@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.62.0] - 2026-12-19
+
+### Added
+
+- **comply**: add contract-first (`contracts/concurrency-error-safety-v1.yaml`) Rust/Async concurrency & error-path safety LAB checks (`CB-1222` lock-guard scope extension / `.await` guard hazards, `CB-1223` blocking `std::fs` / `thread::sleep` / `Command::output` in `async fn`, `CB-1224` Yuan'14 production-only `Err` swallowing with `// IGNORE_ERR:` override) with documented Clippy additionality (#2592, #2603).
+- **coverage / comply**: add contract-first (`contracts/patch-coverage-doc-drift-v1.yaml`) diff-scoped patch coverage (`pmat analyze incremental-coverage --patch-only --lcov <path>`, consuming existing LCOV artifacts without invoking `cargo llvm-cov`) and `CB-1225` (LAB) doc-contract drift detector (#2593, #2606).
+- **comply**: add `CB-1226` (LAB) and `pmat comply check --actionability-report` tracking per-rule `suppression_rate` on mature `CB-*` rules (`>= 90` days history) and flagging `> 10%` demotion candidates (#2594).
+
 ## [3.61.0] - 2026-12-19
 
 ### Added
