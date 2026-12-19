@@ -228,14 +228,13 @@ pub fn analyze_git_jit_signals(
         .unwrap_or(0);
     let cutoff_ts = head_ts.saturating_sub(i64::from(window_days) * 86_400);
     let since_arg = format!("--since=@{cutoff_ts}");
-    let until_arg = format!("--until=@{head_ts}");
     let output = Command::new("git")
         .arg("-C")
         .arg(project_path)
         .args([
             "log",
+            "HEAD",
             &since_arg,
-            &until_arg,
             "--no-merges",
             "--numstat",
             "--format=PMAT_COMMIT%x09%H%x09%ct%x09%s",
