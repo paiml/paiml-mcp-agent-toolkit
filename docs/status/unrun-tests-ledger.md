@@ -3284,7 +3284,7 @@ crate::cli::handlers::timeline_mode::coverage_tests::check_feature_availability_
 
 ## `typescript-ast-swc` — 69 test(s)
 
-NO REASON RECORDED — this ledger is stale
+Opt-in legacy SWC backend moved behind `typescript-ast-swc` in v3.56.0 (#2526); default `typescript-ast` uses pure `tree-sitter-typescript`/`tree-sitter-javascript`. Compile-checked on demand and scheduled for removal in v3.57.0.
 
 crate::ast::languages::typescript::tests::tests::test_complexity_with_empty_dag
 crate::ast::languages::typescript::tests::tests::test_export_named_declaration
