@@ -16,9 +16,18 @@ pub async fn handle_comply_command(command: ComplyCommands) -> Result<()> {
             checks,
             github_snapshot,
             list,
+            actionability_report,
         } => {
             if list {
                 return print_rule_list(format);
+            }
+            if actionability_report {
+                let cfg = crate::models::comply_config::PmatYamlConfig::load(&path)
+                    .unwrap_or_default()
+                    .comply;
+                let report = rule_actionability::build_repo_actionability_report(&path, &cfg);
+                println!("{}", serde_json::to_string_pretty(&report)?);
+                return Ok(());
             }
             let result = handle_check(&path, strict, failures_only, format, &checks, github_snapshot.as_deref()).await;
             if !include_project.is_empty() {

@@ -316,6 +316,7 @@ impl CommandDispatcher {
                     checks: vec![],
                     github_snapshot: None,
                     list: false,
+                    actionability_report: false,
                 });
                 handlers::comply_handlers::handle_comply_command(cmd).await
             }

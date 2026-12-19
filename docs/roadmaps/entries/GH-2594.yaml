@@ -2,7 +2,7 @@
   github_issue: 2594
   item_type: task
   title: "[v3.62.0] PR 3: Tricorder Per-Rule Actionability & >10% FP Demotion (CB-1226) + 3.62.0"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T18:25:35.048233644+00:00"
