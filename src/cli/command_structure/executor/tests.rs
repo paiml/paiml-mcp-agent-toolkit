@@ -263,6 +263,7 @@ mod tests {
                 checks: vec![],
                 github_snapshot: None,
                 list: false,
+                actionability_report: false,
             }),
         };
 

@@ -70,6 +70,10 @@ pub enum ComplyCommands {
         /// instead of keeping its own list.
         #[arg(long)]
         list: bool,
+
+        /// Print CB-1226 per-rule suppression_rate actionability report for mature rules (>= 90d, #2594)
+        #[arg(long)]
+        actionability_report: bool,
     },
 
     /// Migrate project to latest PMAT standards

@@ -47,6 +47,9 @@ pub mod reproducibility_handlers;
 // CB-303: Equation-Driven Development (COMPLY-043)
 pub mod edd_handlers;
 
+// CB-1226: Per-Rule Suppression-Rate Actionability Report (LAB, #2594)
+pub mod rule_actionability;
+
 // CC-001 through CC-005: Cross-Crate Duplication Detection (#232)
 pub mod cross_crate_handlers;
 
