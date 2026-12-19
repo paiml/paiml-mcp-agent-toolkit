@@ -129,10 +129,15 @@ fn build_query_response(
     // this response carries. `total` stays an alias of `returned` (FilesOnly: the
     // distinct file count) for one release.
     let returned = results.len();
-    let freshness = manifest.freshness();
     response["matched"] = json!(matched);
     response["returned"] = json!(returned);
     response["truncated"] = json!(matched > returned);
+    response["index"] = format_index_freshness_json(manifest);
+    response
+}
+
+fn format_index_freshness_json(manifest: &crate::services::agent_context::IndexManifest) -> Value {
+    let freshness = manifest.freshness();
     let stale_json = match freshness.status {
         crate::services::agent_context::FreshnessStatus::Fresh => json!(false),
         crate::services::agent_context::FreshnessStatus::Stale => json!(true),
@@ -140,15 +145,14 @@ fn build_query_response(
             json!("could_not_determine")
         }
     };
-    response["index"] = json!({
+    json!({
         "built_at": freshness.built_at,
         "workspace_root": manifest.project_root,
         "head_sha": freshness.head_sha,
         "current_head": freshness.current_head,
         "stale": stale_json,
         "freshness_status": freshness.status.as_str(),
-    });
-    response
+    })
 }
 
 impl QueryCodeTool {
