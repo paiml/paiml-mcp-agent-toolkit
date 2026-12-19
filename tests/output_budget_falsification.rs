@@ -1,6 +1,6 @@
 //! Falsification tests for `--max-output-bytes` explicit JSON output budgets (`#2573`).
 
-use std::process::Command;
+use crate::pmat_cmd::pmat;
 
 #[test]
 fn quality_gate_max_output_bytes_sets_cut_true() {
@@ -11,8 +11,7 @@ fn quality_gate_max_output_bytes_sets_cut_true() {
     )
     .expect("write");
 
-    let bin = env!("CARGO_BIN_EXE_pmat");
-    let output = Command::new(bin)
+    let output = pmat()
         .args([
             "quality-gate",
             "--format",
