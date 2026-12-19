@@ -48,8 +48,12 @@
 //!             }
 //!         }
 //!         
-//!         // In real implementation, would return proper QueryResult with diagram
-//!         todo!("Create proper QueryResult")
+//!         // Return structured QueryResult with collected complexity metrics
+//!         Ok(QueryResult {
+//!             payload: serde_json::json!({ "hotspots": results }),
+//!             diagram: String::new(),
+//!             metadata: Default::default(),
+//!         })
 //!     }
 //! }
 //! ```

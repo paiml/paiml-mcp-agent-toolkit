@@ -153,10 +153,10 @@ mod red_phase_skill_validation_tests {
     fn test_pmat_quality_yaml_valid() {
         let workspace_root = get_workspace_root();
         let skill_path = workspace_root.join(".claude/skills/pmat-quality/skill.md");
-        if !skill_path.exists() {
-            // Skip if file doesn't exist (other test will catch this)
-            return;
-        }
+        assert!(
+            skill_path.exists(),
+            "pmat-quality skill file must exist at {skill_path:?}"
+        );
 
         let skill = parse_skill_file(&skill_path).expect("Failed to parse skill file");
 
@@ -184,9 +184,10 @@ mod red_phase_skill_validation_tests {
     fn test_pmat_quality_naming_convention() {
         let workspace_root = get_workspace_root();
         let skill_path = workspace_root.join(".claude/skills/pmat-quality/skill.md");
-        if !skill_path.exists() {
-            return;
-        }
+        assert!(
+            skill_path.exists(),
+            "pmat-quality skill file must exist at {skill_path:?}"
+        );
 
         let skill = parse_skill_file(&skill_path).expect("Failed to parse skill file");
 
@@ -201,9 +202,10 @@ mod red_phase_skill_validation_tests {
     fn test_pmat_quality_required_tools() {
         let workspace_root = get_workspace_root();
         let skill_path = workspace_root.join(".claude/skills/pmat-quality/skill.md");
-        if !skill_path.exists() {
-            return;
-        }
+        assert!(
+            skill_path.exists(),
+            "pmat-quality skill file must exist at {skill_path:?}"
+        );
 
         let skill = parse_skill_file(&skill_path).expect("Failed to parse skill file");
 
@@ -225,9 +227,10 @@ mod red_phase_skill_validation_tests {
     fn test_pmat_quality_prompt_completeness() {
         let workspace_root = get_workspace_root();
         let skill_path = workspace_root.join(".claude/skills/pmat-quality/skill.md");
-        if !skill_path.exists() {
-            return;
-        }
+        assert!(
+            skill_path.exists(),
+            "pmat-quality skill file must exist at {skill_path:?}"
+        );
 
         let skill = parse_skill_file(&skill_path).expect("Failed to parse skill file");
 
@@ -254,9 +257,10 @@ mod red_phase_skill_validation_tests {
     fn test_pmat_quality_activation_triggers() {
         let workspace_root = get_workspace_root();
         let skill_path = workspace_root.join(".claude/skills/pmat-quality/skill.md");
-        if !skill_path.exists() {
-            return;
-        }
+        assert!(
+            skill_path.exists(),
+            "pmat-quality skill file must exist at {skill_path:?}"
+        );
 
         let skill = parse_skill_file(&skill_path).expect("Failed to parse skill file");
 
@@ -274,9 +278,10 @@ mod red_phase_skill_validation_tests {
     fn test_pmat_quality_includes_examples() {
         let workspace_root = get_workspace_root();
         let skill_path = workspace_root.join(".claude/skills/pmat-quality/skill.md");
-        if !skill_path.exists() {
-            return;
-        }
+        assert!(
+            skill_path.exists(),
+            "pmat-quality skill file must exist at {skill_path:?}"
+        );
 
         let skill = parse_skill_file(&skill_path).expect("Failed to parse skill file");
 
