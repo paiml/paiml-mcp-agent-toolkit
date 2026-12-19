@@ -1,0 +1,17 @@
+- id: GH-2574
+  github_issue: 2574
+  item_type: task
+  title: "[v3.59.0] PR 3: Verifying-trace binary-hash CAS cache (clean: false taint #7), opt-in antt_proof_status, CB-1064 & v3.59.0 release"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T11:17:17.716738103+00:00"
+  updated: "2026-12-19T11:17:17.716738103+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.59.0 — Verdict Hygiene, Output Budgets & Live AnTT Verifier
