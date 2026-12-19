@@ -2,11 +2,11 @@
   github_issue: 2524
   item_type: task
   title: 'chore(deps): drop direct toml_edit, align sha2, centralize hardware::parallelism() (PR 5-7)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T18:38:01.402606202+00:00
-  updated: 2026-12-18T18:38:01.402606202+00:00
+  updated: 2026-12-19T05:07:07.166236480+00:00
   spec: null
   acceptance_criteria: []
   phases: []

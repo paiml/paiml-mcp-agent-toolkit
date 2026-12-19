@@ -2,11 +2,11 @@
   github_issue: 2525
   item_type: task
   title: 'perf(runtime): FTS5 candidate prefilter in pmat query & lazy ProjectSnapshot in pmat comply (PR 8-9)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T18:38:01.402606202+00:00
-  updated: 2026-12-18T18:38:01.402606202+00:00
+  updated: 2026-12-19T05:07:07.166236480+00:00
   spec: null
   acceptance_criteria: []
   phases: []

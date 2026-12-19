@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.56.0] - 2026-12-19
+
+### Added
+
+- **perf**: add zero-overhead-when-off `StageProfiler` (`src/utils/stage_profiler.rs`, `PMAT_PROFILE_STAGES=1`, NDJSON to stderr/file only) and cgroup-safe `OnceLock`-cached `utils::parallelism` helper (#2522, #2524, #2549).
+- **perf**: add single-pass `ProjectSnapshot` (`src/cli/handlers/comply_handlers/check_handlers/project_snapshot.rs`) and plain-term FTS5 candidate prefilter `fts5_prefilter_ids` with automatic regex/operator scan fallback in `sqlite_backend/query.rs` (#2525, #2549).
+- **comply**: register foreign-repo-safe Rust optimization LAB checks `CB-2160` (bin/cdylib release-profile hygiene, `Skip` on pure libs) and `CB-2162` (dual-TLS `ring`+`aws-lc-rs` and triple-major bloat ignoring `windows-sys`) in `check_rust_perf.rs` (#2527, #2549).
+
+### Changed
+
+- **ast / deps**: flip default `typescript-ast` to pure `tree-sitter-typescript` / `tree-sitter-javascript` (`treesitter_visitor.rs`), move `swc_ecma_*` behind opt-in `typescript-ast-swc` (`472 -> 434` default crates; `swc_ecma_parser` absent from default), drop direct `toml_edit 0.25` (replaced with `toml::from_str`) and direct `num_cpus`, and remove dead `src/schema/refactor_state.capnp` rerun trigger in `build.rs` (#2521, #2522, #2524, #2526, #2549).
+- **test**: consolidate 6 standalone CLI E2E `[[test]]` binaries into `tests/e2e_cli_extras.rs` (38 tests in 1 binary, saving 5 integration-test link steps) (#2523, #2549).
+
 ## [3.55.0] - 2026-12-19
 
 ### Changed
