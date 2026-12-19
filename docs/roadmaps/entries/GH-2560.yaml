@@ -1,0 +1,17 @@
+- id: GH-2560
+  github_issue: 2560
+  item_type: task
+  title: '[v3.57.0] PR 1: Contract-first shared lexers (rattle_lexer, antt_lexer), Language registry, .rt content sniff & MCP language enum'
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: 2026-12-19T07:11:26.600982231+00:00
+  updated: 2026-12-19T07:11:26.600982231+00:00
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.57.0 — Rattle & AnTT Support
