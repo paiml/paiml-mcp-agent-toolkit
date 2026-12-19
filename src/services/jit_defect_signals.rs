@@ -313,7 +313,8 @@ fn rank_files(
                 .map_or(MIN_LOC_FLOOR, |s| s.lines().count());
             let rel = relative_churn(acc.added, acc.deleted, loc);
             let recency = bug_recency_score(&acc.bugfix_ages_days, window_days);
-            let density = (rel + 2.0 * recency) / (loc.max(MIN_LOC_FLOOR) as f64 / 50.0);
+            let loc_scale = loc.max(MIN_LOC_FLOOR) as f64 / 50.0;
+            let density = rel + (2.0 * recency) / loc_scale;
             FileJitRisk {
                 file,
                 revisions: acc.revisions,
