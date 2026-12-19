@@ -35,29 +35,106 @@ fn select_language(filename: &str, language: Language) -> tree_sitter::Language 
     }
 }
 
+const NODE_KIND_MAP: &[(&str, AstKind, Option<u8>)] = &[
+    (
+        "import_statement",
+        AstKind::Import(ImportKind::Module),
+        Some(NodeFlags::IMPORT),
+    ),
+    (
+        "function_declaration",
+        AstKind::Function(FunctionKind::Regular),
+        None,
+    ),
+    (
+        "generator_function_declaration",
+        AstKind::Function(FunctionKind::Regular),
+        None,
+    ),
+    (
+        "function_expression",
+        AstKind::Function(FunctionKind::Regular),
+        None,
+    ),
+    (
+        "arrow_function",
+        AstKind::Function(FunctionKind::Lambda),
+        None,
+    ),
+    (
+        "method_definition",
+        AstKind::Function(FunctionKind::Method),
+        None,
+    ),
+    (
+        "class_declaration",
+        AstKind::Class(ClassKind::Regular),
+        None,
+    ),
+    (
+        "abstract_class_declaration",
+        AstKind::Class(ClassKind::Regular),
+        None,
+    ),
+    ("class", AstKind::Class(ClassKind::Regular), None),
+    (
+        "interface_declaration",
+        AstKind::Type(TypeKind::Interface),
+        None,
+    ),
+    (
+        "type_alias_declaration",
+        AstKind::Type(TypeKind::Alias),
+        None,
+    ),
+    ("enum_declaration", AstKind::Type(TypeKind::Enum), None),
+    (
+        "if_statement",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "while_statement",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "do_statement",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "for_statement",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "for_in_statement",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "switch_statement",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "catch_clause",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+    (
+        "ternary_expression",
+        AstKind::Statement(StmtKind::If),
+        Some(NodeFlags::CONTROL_FLOW),
+    ),
+];
+
 fn classify_node(kind: &str) -> Option<(AstKind, Option<u8>)> {
-    match kind {
-        "import_statement" => Some((AstKind::Import(ImportKind::Module), Some(NodeFlags::IMPORT))),
-        "function_declaration" | "generator_function_declaration" | "function_expression" => {
-            Some((AstKind::Function(FunctionKind::Regular), None))
-        }
-        "arrow_function" => Some((AstKind::Function(FunctionKind::Lambda), None)),
-        "method_definition" => Some((AstKind::Function(FunctionKind::Method), None)),
-        "class_declaration" | "abstract_class_declaration" | "class" => {
-            Some((AstKind::Class(ClassKind::Regular), None))
-        }
-        "interface_declaration" => Some((AstKind::Type(TypeKind::Interface), None)),
-        "type_alias_declaration" => Some((AstKind::Type(TypeKind::Alias), None)),
-        "enum_declaration" => Some((AstKind::Type(TypeKind::Enum), None)),
-        "if_statement" | "while_statement" | "do_statement" | "for_statement"
-        | "for_in_statement" | "switch_statement" | "catch_clause" | "ternary_expression" => {
-            Some((
-                AstKind::Statement(StmtKind::If),
-                Some(NodeFlags::CONTROL_FLOW),
-            ))
-        }
-        _ => None,
-    }
+    NODE_KIND_MAP
+        .iter()
+        .find(|(k, _, _)| *k == kind)
+        .map(|(_, ast_kind, flag)| (ast_kind.clone(), *flag))
 }
 
 fn walk_node(node: Node<'_>, language: Language, parent: Option<u32>, dag: &mut AstDag) {
