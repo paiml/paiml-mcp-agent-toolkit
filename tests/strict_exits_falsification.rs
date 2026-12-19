@@ -1,15 +1,14 @@
 //! Falsification tests for `--strict-exits` (exit 5 on `COULD_NOT_TELL`) and
 //! the `"caught": [...]` panic ledger (`#2572`).
 
-use std::process::Command;
+use crate::pmat_cmd::pmat;
 
 #[test]
 fn quality_gate_strict_exits_non_git_returns_code_5() {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(dir.path().join("lib.rs"), "pub fn ok() -> i32 { 1 }\n").expect("write");
 
-    let bin = env!("CARGO_BIN_EXE_pmat");
-    let output = Command::new(bin)
+    let output = pmat()
         .args(["quality-gate", "--strict-exits", "--quiet", "-p"])
         .arg(dir.path())
         .output()
@@ -29,8 +28,7 @@ fn quality_gate_json_emits_caught_array() {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(dir.path().join("lib.rs"), "pub fn ok() -> i32 { 1 }\n").expect("write");
 
-    let bin = env!("CARGO_BIN_EXE_pmat");
-    let output = Command::new(bin)
+    let output = pmat()
         .args([
             "quality-gate",
             "--format",
