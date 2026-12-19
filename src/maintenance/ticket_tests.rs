@@ -84,7 +84,7 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_checklist_collects_unchecked_items_in_section() {
+    fn test_extract_checklist_collects_unchecked_items_in_section() -> anyhow::Result<()> {
         let lines: Vec<&str> = vec![
             "# TICKET-PMAT-9200: Checklist",
             "## Success Criteria",
@@ -93,19 +93,21 @@ mod tests {
             "- [ ] Gamma",
         ];
         // Checked "- [x]" items are skipped. The padded item text comes back trimmed.
-        let items = extract_checklist(&lines, "## Success Criteria").unwrap();
+        let items = extract_checklist(&lines, "## Success Criteria")?;
         assert_eq!(items, vec!["Alpha".to_string(), "Gamma".to_string()]);
+        Ok(())
     }
 
     #[test]
-    fn test_extract_checklist_ignores_items_before_header() {
+    fn test_extract_checklist_ignores_items_before_header() -> anyhow::Result<()> {
         let lines: Vec<&str> = vec!["- [ ] Early", "## Success Criteria", "- [ ] Kept"];
-        let items = extract_checklist(&lines, "## Success Criteria").unwrap();
+        let items = extract_checklist(&lines, "## Success Criteria")?;
         assert_eq!(items, vec!["Kept".to_string()]);
+        Ok(())
     }
 
     #[test]
-    fn test_extract_checklist_stops_at_next_section() {
+    fn test_extract_checklist_stops_at_next_section() -> anyhow::Result<()> {
         let lines: Vec<&str> = vec![
             "## Success Criteria",
             "- [ ] Kept",
@@ -113,15 +115,17 @@ mod tests {
             "- [ ] Late",
         ];
         // The "## Notes" heading ends the section, so the later item is not collected.
-        let items = extract_checklist(&lines, "## Success Criteria").unwrap();
+        let items = extract_checklist(&lines, "## Success Criteria")?;
         assert_eq!(items, vec!["Kept".to_string()]);
+        Ok(())
     }
 
     #[test]
-    fn test_extract_checklist_missing_header_returns_empty() {
+    fn test_extract_checklist_missing_header_returns_empty() -> anyhow::Result<()> {
         let lines: Vec<&str> = vec!["- [ ] Orphan"];
-        let items = extract_checklist(&lines, "## Success Criteria").unwrap();
+        let items = extract_checklist(&lines, "## Success Criteria")?;
         assert!(items.is_empty());
+        Ok(())
     }
 
     #[test]
