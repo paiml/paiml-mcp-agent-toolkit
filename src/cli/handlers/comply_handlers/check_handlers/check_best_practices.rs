@@ -1027,20 +1027,8 @@ pub(crate) fn check_concurrency_error_safety_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
 ) -> ComplianceCheck {
-    let detectors = [
-        (
-            "CB-1222",
-            comply_cb_detect::detect_cb1222_lock_guard_hazards(project_path),
-        ),
-        (
-            "CB-1223",
-            comply_cb_detect::detect_cb1223_blocking_in_async(project_path),
-        ),
-        (
-            "CB-1224",
-            comply_cb_detect::detect_cb1224_error_swallowing(project_path),
-        ),
-    ];
+    let (v1222, v1223, v1224) = comply_cb_detect::detect_cb1222_1224_combined(project_path);
+    let detectors = [("CB-1222", v1222), ("CB-1223", v1223), ("CB-1224", v1224)];
     aggregate_violations(
         "CB-1222: Concurrency & Error Safety (LAB)",
         &detectors,

@@ -38,6 +38,82 @@ const LOG_MACROS: &[&str] = &[
     "println", "eprintln", "print", "eprint", "trace", "debug", "info", "warn", "error",
 ];
 
+/// Scan production Rust files once in parallel for `CB-1222`, `CB-1223`, and `CB-1224` (#2596).
+#[must_use]
+pub fn detect_cb1222_1224_combined(
+    project_path: &Path,
+) -> (
+    Vec<CbPatternViolation>,
+    Vec<CbPatternViolation>,
+    Vec<CbPatternViolation>,
+) {
+    use rayon::prelude::*;
+    let src_dir = project_path.join("src");
+    let root = if src_dir.is_dir() {
+        src_dir
+    } else {
+        project_path.to_path_buf()
+    };
+    let mut files = Vec::new();
+    collect_prod_rs_files(&root, &mut files);
+    files.sort();
+    let per_file: Vec<_> = files
+        .par_iter()
+        .map(|path| scan_single_file_combined(project_path, path))
+        .collect();
+    let mut v1222 = Vec::new();
+    let mut v1223 = Vec::new();
+    let mut v1224 = Vec::new();
+    for (a, b, c) in per_file {
+        v1222.extend(a);
+        v1223.extend(b);
+        v1224.extend(c);
+    }
+    (v1222, v1223, v1224)
+}
+
+fn scan_single_file_combined(
+    project_path: &Path,
+    path: &Path,
+) -> (
+    Vec<CbPatternViolation>,
+    Vec<CbPatternViolation>,
+    Vec<CbPatternViolation>,
+) {
+    let Ok(content) = fs::read_to_string(path) else {
+        return (Vec::new(), Vec::new(), Vec::new());
+    };
+    let Ok(ast) = syn::parse_file(&content) else {
+        return (Vec::new(), Vec::new(), Vec::new());
+    };
+    let rel = path
+        .strip_prefix(project_path)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .to_string();
+    let mut v1 = LockGuardVisitor {
+        file: rel.clone(),
+        source: &content,
+        violations: Vec::new(),
+    };
+    let mut v2 = BlockingInAsyncVisitor {
+        file: rel.clone(),
+        source: &content,
+        in_async: false,
+        in_spawn_blocking: false,
+        violations: Vec::new(),
+    };
+    let mut v3 = ErrorSwallowVisitor {
+        file: rel,
+        source: &content,
+        violations: Vec::new(),
+    };
+    v1.visit_file(&ast);
+    v2.visit_file(&ast);
+    v3.visit_file(&ast);
+    (v1.violations, v2.violations, v3.violations)
+}
+
 /// Scan production Rust files under `project_path` for `CB-1222` lock-guard hazards.
 #[must_use]
 pub fn detect_cb1222_lock_guard_hazards(project_path: &Path) -> Vec<CbPatternViolation> {

@@ -199,6 +199,7 @@ pub fn detect_modularity_violations(
             "HEAD",
             &since_arg,
             "--no-merges",
+            "--no-renames",
             "--name-only",
             "--format=format:PMAT_COCHANGE",
         ])

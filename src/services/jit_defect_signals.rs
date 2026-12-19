@@ -236,6 +236,7 @@ pub fn analyze_git_jit_signals(
             "HEAD",
             &since_arg,
             "--no-merges",
+            "--no-renames",
             "--numstat",
             "--format=PMAT_COMMIT%x09%H%x09%ct%x09%s",
         ])
