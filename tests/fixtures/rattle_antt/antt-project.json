@@ -1,0 +1,5 @@
+{
+  "name": "rattle-antt-golden-fixture",
+  "axioms": ["sample.allowed_ax"],
+  "native-extensions": ["libext.so"]
+}
