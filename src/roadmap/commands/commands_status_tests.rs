@@ -75,7 +75,10 @@ mod status_format_tests {
     #[test]
     fn sprint_yaml_is_yaml() {
         let out = format_sprint_status(&sprint(), OutputFormat::Yaml).unwrap();
-        assert!(out.contains("version: 1.2.0"), "{out}");
+        assert!(
+            out.contains("version: 1.2.0") || out.contains("version: \"1.2.0\""),
+            "{out}"
+        );
         assert!(out.contains("title: Hardening"), "{out}");
         let parsed: crate::yaml::Value = crate::yaml::from_str(&out).expect("valid YAML");
         assert!(parsed.get("tasks").is_some(), "{out}");

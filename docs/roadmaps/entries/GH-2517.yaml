@@ -2,11 +2,11 @@
   github_issue: 2517
   item_type: task
   title: 'feat(contracts): audit 1,444 #[contract] bindings and enable fail-closed CONTRACT_BINDING_SOURCE (PR 5-6)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T17:58:25.936584738+00:00
-  updated: 2026-12-18T17:58:25.936584738+00:00
+  updated: 2026-12-19T01:27:45.397154321+00:00
   spec: null
   acceptance_criteria: []
   phases: []
