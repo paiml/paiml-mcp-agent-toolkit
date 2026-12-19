@@ -8,8 +8,8 @@
 mod deserialize_phases_tests {
     use super::*;
 
-    fn parse_item(yaml: &str) -> Result<RoadmapItem, serde_yaml_ng::Error> {
-        serde_yaml_ng::from_str::<RoadmapItem>(yaml)
+    fn parse_item(yaml: &str) -> Result<RoadmapItem, crate::yaml::Error> {
+        crate::yaml::from_str::<RoadmapItem>(yaml)
     }
 
     #[test]

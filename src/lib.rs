@@ -210,6 +210,8 @@ pub mod unified_quality; // Unified Quality Enforcement System
 #[cfg(feature = "standard-deps")]
 pub mod utils;
 #[cfg(feature = "standard-deps")]
+pub use utils::yaml;
+#[cfg(feature = "standard-deps")]
 pub mod viz; // Terminal graph visualization (trueno-viz integration)
 #[cfg(all(feature = "standard-deps", feature = "wasm-ast"))]
 pub mod wasm; // WebAssembly quality assurance module

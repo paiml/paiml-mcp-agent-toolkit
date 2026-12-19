@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.53.0"
+version = "3.54.0"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -56,8 +56,8 @@ required-features = ["mcp-integration"]
 
 [dependencies]
 # Sovereign stack: shared utilities (batuta-common: old name, lib.name still batuta_common)
-batuta-common = "0.1"
-aprender-update = "0.72"
+aprender-common = { version = "0.80", default-features = false }
+aprender-update = "0.80"
 
 # Async runtime
 # Sprint 46 Phase 4: Removed "io-std", "signal", "process" features (saves 180-280 KB)
@@ -91,7 +91,7 @@ sysinfo = { version = "0.38", optional = true }  # Updated for reduced duplicate
 # the aprender library API, and aprender's lib.rs has zero `cfg(feature)` gates, so
 # turning defaults off costs nothing here. Do not re-enable: every other aprender
 # feature also implies `cli`.
-aprender = { version = "0.72", default-features = false }  # Aprender monorepo: ML, stats, text similarity, sovereign stack foundation
+aprender = { version = "0.80", default-features = false }  # Aprender monorepo: ML, stats, text similarity, sovereign stack foundation
 
 # High-Performance Compute (SIMD/GPU)
 #
@@ -106,14 +106,14 @@ aprender = { version = "0.72", default-features = false }  # Aprender monorepo: 
 # What 0.64 buys: aprender-db 0.64 requires arrow/parquet ^59, and parquet 59
 # removed its `thrift` dependency — which is the only route thrift 0.17.0
 # (GHSA-2f9f-gq7v-9h6m) had into this tree.
-aprender-compute = { version = "0.72", optional = true }
-aprender-db = { version = "0.72", optional = true, default-features = false }
+aprender-compute = { version = "0.80", optional = true }
+aprender-db = { version = "0.80", optional = true, default-features = false }
 
 # Semantic Search Stack (Pure Rust - Zero API Keys)
 # See: docs/specifications/semantic-search-feature.md
-aprender-graph = { version = "0.72", default-features = false }  # CSR graph, PageRank, Louvain
-aprender-rag = { version = "0.72", optional = true }  # RAG pipeline
-aprender-viz = { version = "0.72", optional = true, features = ["terminal", "graph"] }
+aprender-graph = { version = "0.80", default-features = false }  # CSR graph, PageRank, Louvain
+aprender-rag = { version = "0.80", optional = true }  # RAG pipeline
+aprender-viz = { version = "0.80", optional = true, features = ["terminal", "graph"] }
 
 # Analytics GPU dependencies (optional, gated by analytics-gpu feature)
 # Issue #79: Feature-gated architecture to prevent +3.8 MB binary bloat
@@ -222,8 +222,8 @@ syntect = { version = "5.2", default-features = false, features = ["default-fanc
 # Storage
 # libsql = "0.9.24"  # REMOVED: Not used directly (migration to rusqlite complete)
 lz4_flex = { version = "0.14", optional = true }  # Legacy index format
-aprender-zram-core = { version = "0.75", optional = true }
-rusqlite = { version = "0.32", features = ["bundled"], optional = true }  # SQLite with bundled library
+aprender-zram-core = { version = "0.80", optional = true }
+rusqlite = { version = "0.41", features = ["bundled"], optional = true }  # SQLite with bundled library
 # sled = REMOVED (unmaintained, migrated to libsql/trueno-db)
 # rocksdb = { version = "0.22", default-features = false, features = ["zstd"] }
 # bincode REMOVED: 3.0.0 is a non-functional placeholder release (compile_error),
@@ -241,7 +241,7 @@ notify = { version = "8.0", optional = true }
 
 # CLI support
 clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "env", "usage", "error-context", "suggestions"] }
-serde_yaml_ng = { version = "0.10", optional = true }
+serde-saphyr = { version = "3.1", default-features = false, features = ["serialize", "deserialize"], optional = true }
 
 # AST parsing (always needed for accurate complexity analysis)
 syn = { version = "2.0", features = ["full", "parsing", "visit", "visit-mut", "extra-traits"] }
@@ -364,7 +364,7 @@ warp = { version = "0.4", optional = true, features = ["server"] }  # 0.4 gates 
 # presentar-terminal provides: TuiApp, DiffRenderer, BrailleGraph, Meter, Table
 # Benefits: Jidoka verification gates, zero-allocation rendering, 95% coverage
 # presentar-terminal = { version = "0.3.0", path = "../../presentar/crates/presentar-terminal", optional = true }  # Not yet on crates.io
-aprender-present-core = { version = "0.72", optional = true }
+aprender-present-core = { version = "0.80", optional = true }
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 crossterm = { version = "0.29", optional = true }
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
@@ -384,7 +384,7 @@ sourcemap = { version = "9.0", optional = true }  # Only needed for deep-wasm so
 # ahash = "0.8"  # REMOVED: cargo-machete verified unused
 prettyplease = { version = "0.2.37", optional = true }
 fs2 = { version = "0.4.3", optional = true }
-aprender-contracts-macros = "0.72"
+aprender-contracts-macros = "0.80"
 
 
 # POSIX bindings. Non-optional on unix because `run_with_timeout`
@@ -408,7 +408,7 @@ aprender-contracts-macros = "0.72"
 libc = "0.2"
 
 [dev-dependencies]
-aprender-contracts = "0.72"
+aprender-contracts = "0.80"
 rmp-serde = "1.3"  # MessagePack codec for integration tests (replaces bincode after its removal)
 dhat = "0.3"
 tokio-test = "0.4"
@@ -480,7 +480,7 @@ standard-deps = [
     "roaring", "rand", "url", "lz4_flex", "rmp-serde", "crossbeam-channel",
     "lru", "dirs", "ignore",
     "flate2", "crc32fast", "fs2", "pulldown-cmark", "aprender-rag",
-    "sha2", "uuid", "futures", "serde_yaml_ng", "blake3", "dashmap",
+    "sha2", "uuid", "futures", "serde-saphyr", "blake3", "dashmap",
     "rayon", "rusqlite", "glob", "toml", "rustc-hash", "walkdir",
     "tempfile", "parking_lot", "async-trait",
 ]

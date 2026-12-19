@@ -338,9 +338,9 @@ fn roadmap_fragments_split_reads_rows_at_the_row_indent_and_nothing_nested() {
     .expect("aggregate accepts these fragments");
     assert_eq!(ids(&out), ["PMAT-1", "PMAT-2", "PMAT-3"]);
     assert_eq!(
-        serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&out)
-            .expect("the aggregate parses as YAML")["roadmap"]
-            .as_sequence()
+        crate::yaml::from_str::<crate::yaml::Value>(&out).expect("the aggregate parses as YAML")
+            ["roadmap"]
+            .as_array()
             .map(Vec::len),
         Some(3)
     );
@@ -398,8 +398,8 @@ fn roadmap_fragments_an_empty_flow_sequence_base_still_yields_valid_yaml() {
     let base = "roadmap_version: '1.0'\nroadmap: []\n";
     let f = vec![frag("PMAT-1", "title: first")];
     let once = aggregate(base, &f).expect("aggregate accepts these fragments");
-    let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&once).expect("must parse");
-    assert_eq!(parsed["roadmap"].as_sequence().map(Vec::len), Some(1));
+    let parsed: crate::yaml::Value = crate::yaml::from_str(&once).expect("must parse");
+    assert_eq!(parsed["roadmap"].as_array().map(Vec::len), Some(1));
     assert_eq!(
         aggregate(&once, &f).expect("aggregate accepts these fragments"),
         once,
@@ -472,9 +472,9 @@ fn roadmap_fragments_three_consecutive_aggregations_of_real_data_are_byte_identi
     assert_ne!(first, raw, "the fragments must have changed something");
 
     let before: crate::models::roadmap::Roadmap =
-        serde_yaml_ng::from_str(&raw).expect("this repository's roadmap parses");
-    let after: crate::models::roadmap::Roadmap = serde_yaml_ng::from_str(&first)
-        .expect("the aggregate of real data must parse as a roadmap");
+        crate::yaml::from_str(&raw).expect("this repository's roadmap parses");
+    let after: crate::models::roadmap::Roadmap =
+        crate::yaml::from_str(&first).expect("the aggregate of real data must parse as a roadmap");
     assert_eq!(
         after.roadmap.len(),
         before.roadmap.len(),

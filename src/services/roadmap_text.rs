@@ -360,7 +360,7 @@ pub fn check_roadmap_text(raw: &str, path: &Path) -> Result<(), RoadmapTextError
 /// pmat writes, and it is the only row in the file pmat is entitled to format.
 #[must_use]
 pub fn render_item_block(item: &RoadmapItem, indent: usize) -> String {
-    let rendered = serde_yaml_ng::to_string(std::slice::from_ref(item))
+    let rendered = crate::yaml::to_string(std::slice::from_ref(item))
         .expect("a roadmap item is serialisable: it is plain data with no map keys but strings");
     if indent == 0 {
         return rendered;

@@ -47,7 +47,7 @@ pub(crate) fn check_derivation_completeness(project_path: &Path) -> ComplianceCh
             ));
             continue;
         };
-        let Ok(doc) = serde_yaml_ng::from_str::<serde_json::Value>(&yaml_text) else {
+        let Ok(doc) = crate::yaml::from_str::<serde_json::Value>(&yaml_text) else {
             violations.push(format!("{ticket}: derivation artifact is not valid YAML"));
             continue;
         };

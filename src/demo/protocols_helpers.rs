@@ -70,7 +70,7 @@ pub(crate) fn format_and_print_output(
             println!("{}", serde_json::to_string_pretty(response)?);
         }
         crate::cli::OutputFormat::Yaml => {
-            println!("{}", serde_yaml_ng::to_string(response)?);
+            println!("{}", crate::yaml::to_string(response)?);
         }
         // Table/Markdown/Csv/Summary/Text/Plain/Junit all fall back to
         // pretty-debug — the demo harness only speaks Json/Yaml structurally;

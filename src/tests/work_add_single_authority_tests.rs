@@ -154,7 +154,7 @@ async fn add(checkout: &Path, title: &str) -> anyhow::Result<()> {
 }
 
 fn parse_roadmap(text: &str) -> Roadmap {
-    let parsed = serde_yaml_ng::from_str::<Roadmap>(text);
+    let parsed = crate::yaml::from_str::<Roadmap>(text);
     assert!(parsed.is_ok(), "the roadmap must parse: {parsed:?}\n{text}");
     parsed.expect("checked Ok immediately above")
 }
@@ -175,7 +175,7 @@ fn appended_tail(old: &str, new: &str) -> String {
 }
 
 fn parse_items(block: &str) -> Vec<RoadmapItem> {
-    let parsed = serde_yaml_ng::from_str::<Vec<RoadmapItem>>(block);
+    let parsed = crate::yaml::from_str::<Vec<RoadmapItem>>(block);
     assert!(
         parsed.is_ok(),
         "the appended blocks must parse as items: {parsed:?}\n{block}"

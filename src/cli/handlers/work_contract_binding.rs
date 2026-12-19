@@ -50,19 +50,16 @@ pub fn resolve_binding(project_path: &Path, token: &str) -> Result<ContractBindi
 /// names (#1186). Before this check `--implements fx-v1/no_such_equation` bound
 /// happily: the sha was of the file, and nothing ever looked inside it.
 fn require_equation(file: &Path, bytes: &[u8], equation: &str) -> Result<()> {
-    let doc: serde_yaml_ng::Value = serde_yaml_ng::from_slice(bytes)
+    let doc: crate::yaml::Value = crate::yaml::from_slice(bytes)
         .with_context(|| format!("{} is not valid YAML", file.display()))?;
     let equations = doc
         .get("equations")
-        .and_then(|e| e.as_mapping())
+        .and_then(|e| e.as_object())
         .ok_or_else(|| anyhow!("{} declares no `equations:` mapping", file.display()))?;
     if equations.contains_key(equation) {
         return Ok(());
     }
-    let mut known: Vec<String> = equations
-        .keys()
-        .filter_map(|k| k.as_str().map(str::to_string))
-        .collect();
+    let mut known: Vec<String> = equations.keys().cloned().collect();
     known.sort();
     Err(anyhow!(
         "equation '{}' is not declared in {} (declared: {})",

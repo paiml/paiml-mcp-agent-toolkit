@@ -2,11 +2,11 @@
   github_issue: 2509
   item_type: task
   title: 'feat(comply): add CB-2152 (workspace lint floor) & CB-2153 (parser unchecked-arithmetic deny)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T17:52:45.269728240+00:00
-  updated: 2026-12-18T17:52:45.269728240+00:00
+  updated: 2026-12-18T23:29:33.576325289+00:00
   spec: null
   acceptance_criteria: []
   phases: []

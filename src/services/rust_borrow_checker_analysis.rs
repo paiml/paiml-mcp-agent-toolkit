@@ -461,4 +461,26 @@ mod unsafe_detection_tests {
             "an impl block carrying an unsafe method body contains unsafe code"
         );
     }
+
+    #[test]
+    fn line_start_offsets_point_past_each_newline_including_a_trailing_one() {
+        assert_eq!(line_start_offsets("a\nbc\n"), vec![0, 2, 5]);
+    }
+
+    #[test]
+    fn line_start_offsets_of_text_without_a_newline_is_just_zero() {
+        assert_eq!(line_start_offsets(""), vec![0]);
+        assert_eq!(line_start_offsets("xyz"), vec![0]);
+    }
+
+    #[test]
+    fn line_start_offsets_are_byte_offsets_for_multibyte_text() {
+        assert_eq!(line_start_offsets("é\nx"), vec![0, 3]);
+        assert_eq!(line_start_offsets("日本\nz"), vec![0, 7]);
+    }
+
+    #[test]
+    fn a_crlf_line_break_starts_the_next_line_after_the_lf() {
+        assert_eq!(line_start_offsets("a\r\nb"), vec![0, 3]);
+    }
 }

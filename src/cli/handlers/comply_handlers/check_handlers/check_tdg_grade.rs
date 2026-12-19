@@ -1398,7 +1398,7 @@ mod tests_tdg_grade {
             conn.execute(
                 "INSERT INTO functions (file_path, function_name, tdg_grade, complexity, \
                  start_line) VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![file, name, grade, complexity, line],
+                rusqlite::params![file, name, grade, complexity, *line as i64],
             )
             .expect("insert row");
         }

@@ -216,7 +216,7 @@ fn format_json(score: &RepoScore, failures_only: bool) -> Result<String> {
 
 /// Format score as YAML
 fn format_yaml(score: &RepoScore, failures_only: bool) -> Result<String> {
-    serde_yaml_ng::to_string(&score_document(score, failures_only)?)
+    crate::yaml::to_string(&score_document(score, failures_only)?)
         .context("Failed to serialize to YAML")
 }
 

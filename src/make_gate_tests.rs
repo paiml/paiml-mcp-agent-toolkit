@@ -26,7 +26,7 @@
 //!
 //! Contract: `contracts/make-gate-v1.yaml`; item 7, `contracts/cb200-ratchet-ci-v1.yaml`.
 
-use serde_yaml_ng::Value;
+use crate::yaml::Value;
 use std::fs;
 use std::path::PathBuf;
 
@@ -174,7 +174,7 @@ fn every_step_leg_names_one_runnable_step_in_its_workflow() {
             r.leg
         );
         let (wf, job, name) = (parts[0], parts[1], parts[2]);
-        let doc = serde_yaml_ng::from_str::<Value>(&read(wf));
+        let doc = crate::yaml::from_str::<Value>(&read(wf));
         assert!(
             doc.is_ok(),
             "step `{}`: {wf} does not parse: {:?}",
@@ -188,7 +188,7 @@ fn every_step_leg_names_one_runnable_step_in_its_workflow() {
         let job_v = job_v.unwrap_or(&null);
         let hits: Vec<&Value> = job_v
             .get("steps")
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .map(|s| {
                 s.iter()
                     .filter(|st| st.get("name").and_then(Value::as_str) == Some(name))
@@ -251,7 +251,7 @@ fn runs_only_pmat(job: &Value) -> bool {
     }
     let steps = job
         .get("steps")
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     let mut runs_pmat = false;
@@ -301,7 +301,7 @@ fn ci_only_jobs(category: &str) -> Vec<(String, String, Value)> {
         let Ok(text) = fs::read_to_string(repo_root().join(&wf)) else {
             continue;
         };
-        let doc = serde_yaml_ng::from_str::<Value>(&text).unwrap_or_default();
+        let doc = crate::yaml::from_str::<Value>(&text).unwrap_or_default();
         let job_v = doc.get("jobs").and_then(|j| j.get(job)).cloned();
         assert!(
             job_v.is_some(),
@@ -352,7 +352,7 @@ fn reads_github_with_a_token(job: &Value) -> bool {
     has_token(job)
         || job
             .get("steps")
-            .and_then(Value::as_sequence)
+            .and_then(Value::as_array)
             .is_some_and(|s| s.iter().any(has_token))
 }
 
@@ -363,8 +363,7 @@ fn reads_github_with_a_token(job: &Value) -> bool {
 /// check unrun: the leg takes it from `$GH_TOKEN`, else `gh auth token`, and fails without one.
 #[test]
 fn no_ci_only_credential_row_blames_a_github_token_gh_already_holds() {
-    let ci =
-        serde_yaml_ng::from_str::<Value>(&read(".github/workflows/ci.yml")).unwrap_or_default();
+    let ci = crate::yaml::from_str::<Value>(&read(".github/workflows/ci.yml")).unwrap_or_default();
     let job = |id: &str| {
         ci.get("jobs")
             .and_then(|j| j.get(id))
@@ -403,11 +402,11 @@ fn step_run(source: &str) -> String {
     if parts.len() != 3 {
         return String::new();
     }
-    let doc = serde_yaml_ng::from_str::<Value>(&read(parts[0])).unwrap_or_default();
+    let doc = crate::yaml::from_str::<Value>(&read(parts[0])).unwrap_or_default();
     doc.get("jobs")
         .and_then(|j| j.get(parts[1]))
         .and_then(|j| j.get("steps"))
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .and_then(|s| {
             s.iter()
                 .find(|st| st.get("name").and_then(Value::as_str) == Some(parts[2]))
@@ -486,12 +485,12 @@ fn no_leg_runs_a_hand_written_pmat_binary_path() {
 /// runs both steps. Remove any one and a red ratchet reaches nothing.
 #[test]
 fn the_tdg_ratchet_job_reaches_the_required_gate_check() {
-    let ci: Value = serde_yaml_ng::from_str(&read(".github/workflows/ci.yml")).unwrap_or_default();
+    let ci: Value = crate::yaml::from_str(&read(".github/workflows/ci.yml")).unwrap_or_default();
     let jobs = ci.get("jobs");
     let runs: Vec<String> = jobs
         .and_then(|j| j.get("tdg-ratchet"))
         .and_then(|j| j.get("steps"))
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .map(|steps| {
             steps
                 .iter()
@@ -515,7 +514,7 @@ fn the_tdg_ratchet_job_reaches_the_required_gate_check() {
     let gate = jobs.and_then(|j| j.get("gate"));
     let needs: Vec<&str> = gate
         .and_then(|g| g.get("needs"))
-        .and_then(Value::as_sequence)
+        .and_then(Value::as_array)
         .map(|n| n.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
     assert!(
@@ -524,7 +523,7 @@ fn the_tdg_ratchet_job_reaches_the_required_gate_check() {
     );
     let gate_steps = gate
         .and_then(|g| g.get("steps"))
-        .map(|s| serde_yaml_ng::to_string(s).unwrap_or_default())
+        .map(|s| crate::yaml::to_string(s).unwrap_or_default())
         .unwrap_or_default();
     assert!(
         gate_steps.contains("needs.tdg-ratchet.result"),

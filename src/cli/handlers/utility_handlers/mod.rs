@@ -34,7 +34,7 @@ pub async fn handle_list(
         OutputFormat::Yaml => {
             let templates_deref: Vec<&TemplateResource> =
                 templates.iter().map(std::convert::AsRef::as_ref).collect();
-            println!("{}", serde_yaml_ng::to_string(&templates_deref)?);
+            println!("{}", crate::yaml::to_string(&templates_deref)?);
         }
         _ => super::super::analysis_utilities::print_table(&templates),
     }

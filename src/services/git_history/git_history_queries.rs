@@ -10,7 +10,7 @@ impl GitHistoryIndex {
             .prepare("SELECT commit_hash FROM git_commits WHERE embedding IS NULL LIMIT ?1")?;
 
         let hashes = stmt
-            .query_map([limit], |row| row.get(0))?
+            .query_map([limit as i64], |row| row.get(0))?
             .filter_map(|r| r.ok())
             .collect();
 
@@ -70,7 +70,7 @@ impl GitHistoryIndex {
         )?;
 
         let hashes = stmt
-            .query_map(params![file_path, limit], |row| row.get(0))?
+            .query_map(params![file_path, limit as i64], |row| row.get(0))?
             .filter_map(|r| r.ok())
             .collect();
 
@@ -107,7 +107,7 @@ impl GitHistoryIndex {
         )?;
 
         let commits = stmt
-            .query_map(params![timestamp, limit], |row| {
+            .query_map(params![timestamp, limit as i64], |row| {
                 let issue_refs_str: String = row.get::<_, String>(9).unwrap_or_default();
                 let issue_refs: Vec<String> =
                     serde_json::from_str(&issue_refs_str).unwrap_or_default();

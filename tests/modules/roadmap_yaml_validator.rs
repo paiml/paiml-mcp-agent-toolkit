@@ -17,7 +17,7 @@ fn validate_roadmap_acceptance_criteria() {
     let yaml_content = fs::read_to_string(yaml_path).expect("Failed to read roadmap.yaml");
 
     // Try to deserialize - this will show the exact error
-    let result: Result<Roadmap, _> = serde_yaml_ng::from_str(&yaml_content);
+    let result: Result<Roadmap, _> = pmat::yaml::from_str(&yaml_content);
 
     match result {
         Ok(roadmap) => {
@@ -63,10 +63,10 @@ fn validate_roadmap_with_raw_yaml() {
     let yaml_path = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/roadmaps/roadmap.yaml");
     let yaml_content = fs::read_to_string(yaml_path).expect("Failed to read roadmap.yaml");
 
-    let raw_yaml: serde_yaml_ng::Value =
-        serde_yaml_ng::from_str(&yaml_content).expect("Failed to parse as raw YAML");
+    let raw_yaml: pmat::yaml::Value =
+        pmat::yaml::from_str(&yaml_content).expect("Failed to parse as raw YAML");
 
-    if let Some(roadmap_items) = raw_yaml.get("roadmap").and_then(|v| v.as_sequence()) {
+    if let Some(roadmap_items) = raw_yaml.get("roadmap").and_then(|v| v.as_array()) {
         println!(
             "Scanning {} roadmap items for acceptance_criteria type mismatches...\n",
             roadmap_items.len()
@@ -75,10 +75,7 @@ fn validate_roadmap_with_raw_yaml() {
         let mut checked = 0usize;
         for (idx, item) in roadmap_items.iter().enumerate() {
             if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
-                if let Some(criteria) = item
-                    .get("acceptance_criteria")
-                    .and_then(|v| v.as_sequence())
-                {
+                if let Some(criteria) = item.get("acceptance_criteria").and_then(|v| v.as_array()) {
                     for (criteria_idx, criterion) in criteria.iter().enumerate() {
                         if !criterion.is_string() {
                             eprintln!("🔴 FOUND PROBLEM:");
@@ -97,7 +94,7 @@ fn validate_roadmap_with_raw_yaml() {
                         }
                     }
                 } else if let Some(criteria) = item.get("acceptance_criteria") {
-                    if !criteria.is_sequence() && !criteria.is_null() {
+                    if !criteria.is_array() && !criteria.is_null() {
                         eprintln!(
                             "🔴 acceptance_criteria is not an array for item {}: {}",
                             idx, id

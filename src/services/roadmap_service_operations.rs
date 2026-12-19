@@ -390,7 +390,7 @@ impl RoadmapService {
             lock.create_dir_all(parent)
                 .with_context(|| format!("Failed to create directory: {:?}", parent))?;
         }
-        let yaml = serde_yaml_ng::to_string(roadmap)
+        let yaml = crate::yaml::to_string(roadmap)
             .with_context(|| "Failed to serialize roadmap to YAML")?;
         lock.write(&self.roadmap_path, yaml)
             .with_context(|| format!("Failed to write roadmap file: {:?}", self.roadmap_path))

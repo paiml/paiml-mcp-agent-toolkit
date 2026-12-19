@@ -76,7 +76,7 @@ fn evidence_gate_contexts(
         .checks
         .get("cb-1700")
         .and_then(|c| c.options.get("gate_contexts"))
-        .and_then(|v| v.as_sequence())
+        .and_then(|v| v.as_array())
         .map(|seq| {
             seq.iter()
                 .filter_map(|v| v.as_str())

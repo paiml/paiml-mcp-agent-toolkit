@@ -317,9 +317,9 @@ where
             let mut phases = Vec::new();
             let mut index = 0;
 
-            while let Some(value) = seq.next_element::<serde_yaml_ng::Value>()? {
+            while let Some(value) = seq.next_element::<crate::yaml::Value>()? {
                 match value {
-                    serde_yaml_ng::Value::String(s) => {
+                    crate::yaml::Value::String(s) => {
                         return Err(de::Error::custom(format!(
                             "phases[{}]: invalid type. \
                             Phases must be structs with 'name' and 'status' fields.\n\n\
@@ -331,9 +331,9 @@ where
                             index, s, s
                         )));
                     }
-                    serde_yaml_ng::Value::Mapping(_) => {
+                    crate::yaml::Value::Object(_) => {
                         let phase: Phase =
-                            serde_yaml_ng::from_value(value).map_err(de::Error::custom)?;
+                            crate::yaml::from_value(value).map_err(de::Error::custom)?;
                         phases.push(phase);
                     }
                     _ => {

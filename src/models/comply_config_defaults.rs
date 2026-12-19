@@ -509,6 +509,14 @@ fn default_checks() -> HashMap<String, CheckConfig> {
     // CB-2146..CB-2149: WASM binary quality & baked-simulation checks (GH #2429).
     insert_warning_checks(&mut checks, &["cb-2146", "cb-2147", "cb-2148", "cb-2149"]);
 
+    // CB-2150..CB-2155, CB-2157: Tarantula Faults LAB checks (GH #2508–#2511).
+    insert_warning_checks(
+        &mut checks,
+        &[
+            "cb-2150", "cb-2151", "cb-2152", "cb-2153", "cb-2154", "cb-2155", "cb-2157",
+        ],
+    );
+
     // CB-2160 & CB-2162: Narrowed foreign-repo-safe Rust optimization LAB checks (GH #2527).
     insert_warning_checks(&mut checks, &["cb-2160", "cb-2162"]);
 

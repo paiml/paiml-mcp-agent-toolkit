@@ -204,7 +204,7 @@ bindings:
   source_file: src/mcp_pmcp/tool_manifest.rs
   function: render_manifest
   module_path: pmat::mcp_pmcp::tool_manifest::render_manifest
-  status: pending
+  status: implemented
 - contract: macs-artifacts-v1.yaml
   equation: roadmap_canonical
   source_file: src/roadmap/sync.rs
@@ -372,4 +372,23 @@ bindings:
   source_file: src/cli/handlers/work_handlers/ticket_crud.rs
   function: handle_work_add
   module_path: pmat::cli::handlers::work_handlers::ticket_crud::handle_work_add
+  status: implemented
+# GH-2517: Bound when enabling fail-closed CONTRACT_BINDING_SOURCE=binding.yaml.
+- contract: pmat-core.yaml
+  equation: severity_resolution
+  source_file: src/models/comply_config_types.rs
+  function: deserialize_checks_patch
+  module_path: pmat::models::comply_config_types::deserialize_checks_patch
+  status: implemented
+- contract: pmat-core.yaml
+  equation: tdg_grade_monotonic
+  source_file: src/tdg/grade.rs
+  function: meets_threshold
+  module_path: pmat::tdg::grade::Grade::meets_threshold
+  status: implemented
+- contract: workspace-scoring-v1.yaml
+  equation: workspace_aggregate
+  source_file: src/services/rust_project_score/orchestrator.rs
+  function: score_workspace
+  module_path: pmat::services::rust_project_score::orchestrator::RustProjectScoreOrchestrator::score_workspace
   status: implemented

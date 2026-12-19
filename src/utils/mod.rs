@@ -32,6 +32,8 @@ pub mod scratch;
 pub mod sovereign_compression;
 pub mod stage_profiler;
 pub mod string_truncate;
+#[cfg(feature = "standard-deps")]
+pub mod yaml;
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

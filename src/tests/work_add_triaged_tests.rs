@@ -424,7 +424,7 @@ async fn work_add_writes_the_derived_fields_into_the_row() -> anyhow::Result<()>
     )
     .await?;
     let rm: crate::models::roadmap::Roadmap =
-        serde_yaml_ng::from_str(&std::fs::read_to_string(&path)?)?;
+        crate::yaml::from_str(&std::fs::read_to_string(&path)?)?;
     let item = rm
         .roadmap
         .first()
@@ -466,7 +466,7 @@ async fn criteria_written(body: &str, description: Option<&str>) -> anyhow::Resu
     )
     .await?;
     let rm: crate::models::roadmap::Roadmap =
-        serde_yaml_ng::from_str(&std::fs::read_to_string(&path)?)?;
+        crate::yaml::from_str(&std::fs::read_to_string(&path)?)?;
     Ok(rm
         .roadmap
         .into_iter()

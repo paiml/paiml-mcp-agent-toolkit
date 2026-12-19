@@ -287,7 +287,7 @@ fn roadmap_view_at(project_path: &Path, rev: &str) -> Option<String> {
 fn open_ids_at(project_path: &Path, rev: &str) -> std::collections::HashSet<String> {
     use crate::models::roadmap::{ItemStatus, Roadmap};
     roadmap_view_at(project_path, rev)
-        .and_then(|text| serde_yaml_ng::from_str::<Roadmap>(&text).ok())
+        .and_then(|text| crate::yaml::from_str::<Roadmap>(&text).ok())
         .map(|rm| {
             rm.roadmap
                 .into_iter()

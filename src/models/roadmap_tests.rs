@@ -198,7 +198,7 @@ roadmap:
 
         // After removing #[serde(deny_unknown_fields)], parsing should succeed
         // Extra fields (description, phase, implementation, references) are silently ignored
-        let result: Result<Roadmap, _> = serde_yaml_ng::from_str(yaml);
+        let result: Result<Roadmap, _> = crate::yaml::from_str(yaml);
 
         assert!(
             result.is_ok(),
@@ -314,29 +314,29 @@ roadmap:
     #[test]
     fn test_github_enabled_native_bool() {
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: true\nroadmap: []\n";
-        let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).unwrap();
+        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(roadmap.github_enabled);
 
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: false\nroadmap: []\n";
-        let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).unwrap();
+        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(!roadmap.github_enabled);
     }
 
     #[test]
     fn test_github_enabled_quoted_string() {
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: \"true\"\nroadmap: []\n";
-        let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).unwrap();
+        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(roadmap.github_enabled);
 
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: \"false\"\nroadmap: []\n";
-        let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).unwrap();
+        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(!roadmap.github_enabled);
     }
 
     #[test]
     fn test_github_enabled_missing_defaults_true() {
         let yaml = "roadmap_version: '1.0'\nroadmap: []\n";
-        let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).unwrap();
+        let roadmap: Roadmap = crate::yaml::from_str(yaml).unwrap();
         assert!(roadmap.github_enabled);
     }
 
@@ -345,7 +345,7 @@ roadmap:
     #[test]
     fn test_github_enabled_invalid_string_rejected() {
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: \"yes\"\nroadmap: []\n";
-        let err = serde_yaml_ng::from_str::<Roadmap>(yaml)
+        let err = crate::yaml::from_str::<Roadmap>(yaml)
             .expect_err("invalid bool string must fail");
         let msg = err.to_string();
         assert!(
@@ -360,7 +360,7 @@ roadmap:
     #[test]
     fn test_github_enabled_integer_rejected() {
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: 1\nroadmap: []\n";
-        let err = serde_yaml_ng::from_str::<Roadmap>(yaml)
+        let err = crate::yaml::from_str::<Roadmap>(yaml)
             .expect_err("integer must not satisfy lenient bool deserializer");
         let msg = err.to_string();
         assert!(
@@ -576,7 +576,7 @@ roadmap:
     status: stuck
     priority: low
 "#;
-            let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).expect("Should parse with aliases");
+            let roadmap: Roadmap = crate::yaml::from_str(yaml).expect("Should parse with aliases");
             assert_eq!(roadmap.roadmap.len(), 3);
             assert_eq!(roadmap.roadmap[0].status, ItemStatus::Completed);
             assert_eq!(roadmap.roadmap[1].status, ItemStatus::InProgress);
@@ -772,10 +772,10 @@ roadmap:
     fn test_item_type_roundtrips_through_yaml() {
         for v in ItemType::VALID_VALUES {
             let parsed = ItemType::from_string(v).unwrap();
-            let encoded = serde_yaml_ng::to_string(&parsed).unwrap();
+            let encoded = crate::yaml::to_string(&parsed).unwrap();
             assert_eq!(encoded.trim(), *v, "round-trip changed the wire format");
             assert_eq!(
-                serde_yaml_ng::from_str::<ItemType>(&encoded).unwrap(),
+                crate::yaml::from_str::<ItemType>(&encoded).unwrap(),
                 parsed
             );
         }
@@ -912,16 +912,16 @@ roadmap:
             )
         };
 
-        assert!(serde_yaml_ng::from_str::<Roadmap>(&with("item_type", "bug")).is_ok());
-        assert!(serde_yaml_ng::from_str::<Roadmap>(&with("item_type", "Bug")).is_err());
-        assert!(serde_yaml_ng::from_str::<Roadmap>(&with("priority", "high")).is_ok());
-        assert!(serde_yaml_ng::from_str::<Roadmap>(&with("priority", "High")).is_err());
+        assert!(crate::yaml::from_str::<Roadmap>(&with("item_type", "bug")).is_ok());
+        assert!(crate::yaml::from_str::<Roadmap>(&with("item_type", "Bug")).is_err());
+        assert!(crate::yaml::from_str::<Roadmap>(&with("priority", "high")).is_ok());
+        assert!(crate::yaml::from_str::<Roadmap>(&with("priority", "High")).is_err());
 
         // `status`, by contrast, is case- and separator-insensitive.
-        assert!(serde_yaml_ng::from_str::<Roadmap>(&with("item_type", "task")).is_ok());
+        assert!(crate::yaml::from_str::<Roadmap>(&with("item_type", "task")).is_ok());
         let lenient = "roadmap_version: \"1.0\"\nroadmap:\n  - id: \"A-1\"\n    \
                        title: \"t\"\n    status: In-Progress\n";
-        assert!(serde_yaml_ng::from_str::<Roadmap>(lenient).is_ok());
+        assert!(crate::yaml::from_str::<Roadmap>(lenient).is_ok());
     }
 
     // PMAT-720 (goal-mode.md §4.2): `release` is a projection of the GitHub milestone of the
@@ -931,20 +931,20 @@ roadmap:
     #[test]
     fn release_survives_a_yaml_round_trip() {
         let yaml = "roadmap_version: '1.0'\ngithub_enabled: true\ngithub_repo: paiml/pmat\nroadmap:\n- id: T-1\n  github_issue: 1\n  item_type: task\n  title: t\n  status: planned\n  release: 3.41.0\n";
-        let roadmap: Roadmap = serde_yaml_ng::from_str(yaml).expect("the fixture parses");
-        let out = serde_yaml_ng::to_string(&roadmap).expect("the roadmap serializes");
+        let roadmap: Roadmap = crate::yaml::from_str(yaml).expect("the fixture parses");
+        let out = crate::yaml::to_string(&roadmap).expect("the roadmap serializes");
         assert!(
             out.contains("release:") && out.contains("3.41.0"),
             "the release key was dropped on the way through RoadmapItem:\n{out}"
         );
-        let again: Roadmap = serde_yaml_ng::from_str(&out).expect("the output parses");
+        let again: Roadmap = crate::yaml::from_str(&out).expect("the output parses");
         assert_eq!(again.roadmap[0].release.as_deref(), Some("3.41.0"));
     }
 
     #[test]
     fn an_item_without_release_serializes_without_the_key() {
         let item = RoadmapItem::new("T-1".to_string(), "t".to_string());
-        let out = serde_yaml_ng::to_string(&item).expect("the item serializes");
+        let out = crate::yaml::to_string(&item).expect("the item serializes");
         assert!(!out.contains("release"), "a None release must not appear:\n{out}");
     }
 }

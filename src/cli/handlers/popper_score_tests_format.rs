@@ -253,8 +253,8 @@ fn test_format_yaml_basic() {
     let output = format_yaml(&score).unwrap();
 
     // Should be valid YAML
-    let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&output).unwrap();
-    assert!(parsed.is_mapping());
+    let parsed: crate::yaml::Value = crate::yaml::from_str(&output).unwrap();
+    assert!(parsed.is_object());
 }
 
 #[test]
@@ -275,7 +275,7 @@ fn test_format_yaml_roundtrip() {
     let output = format_yaml(&score).unwrap();
 
     // Should be able to deserialize back
-    let parsed: PopperScore = serde_yaml_ng::from_str(&output).unwrap();
+    let parsed: PopperScore = crate::yaml::from_str(&output).unwrap();
     assert_eq!(parsed.gateway_passed, score.gateway_passed);
     assert!((parsed.normalized_score - score.normalized_score).abs() < 0.01);
 }
