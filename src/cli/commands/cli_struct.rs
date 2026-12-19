@@ -94,6 +94,11 @@ pub struct Cli {
     #[arg(long, global = true, value_enum, default_value = "auto")]
     pub color: ColorMode,
 
+    /// Fail closed with exit code 5 (AnalysisError) when a verdict is COULD_NOT_TELL
+    /// (non-git directory, not_measured, or recovered internal panic)
+    #[arg(long, global = true)]
+    pub strict_exits: bool,
+
     #[command(subcommand)]
     pub command: Commands,
 }

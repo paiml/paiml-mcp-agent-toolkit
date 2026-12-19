@@ -70,6 +70,21 @@
 /// # Ok(())
 /// # }
 /// ```
+/// Validate target path existence and `--strict-exits` verdict hygiene (`#2572`).
+fn validate_quality_gate_path(project_path: &Path) -> Result<()> {
+    if !project_path.exists() {
+        return Err(anyhow::anyhow!(
+            "Path not found: {}",
+            project_path.display()
+        ));
+    }
+    let could_not_tell = crate::utils::verdict_hygiene::collect_could_not_tell(project_path);
+    crate::utils::verdict_hygiene::enforce_strict_exit(
+        crate::utils::verdict_hygiene::strict_exits_enabled(),
+        &could_not_tell,
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn handle_quality_gate(
@@ -87,12 +102,7 @@ pub async fn handle_quality_gate(
 ) -> Result<()> {
     use std::time::Instant;
 
-    if !project_path.exists() {
-        return Err(anyhow::anyhow!(
-            "Path not found: {}",
-            project_path.display()
-        ));
-    }
+    validate_quality_gate_path(&project_path)?;
 
     let start_time = if perf { Some(Instant::now()) } else { None };
 

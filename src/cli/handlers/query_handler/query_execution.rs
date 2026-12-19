@@ -85,6 +85,13 @@ pub async fn handle_query(
     // and extract-candidates never reach the search wiring).
     validate_language_arg(&language)?;
 
+    // #2572: under --strict-exits, refuse COULD_NOT_TELL (non-git directory,
+    // recovered panic) with ExitCode::AnalysisError (5).
+    crate::utils::verdict_hygiene::enforce_strict_exit(
+        crate::utils::verdict_hygiene::strict_exits_enabled(),
+        &crate::utils::verdict_hygiene::collect_could_not_tell(&project_path),
+    )?;
+
     // GH-2229: `--quiet` (global) and the json format both silence status lines.
     let quiet = quiet_output(quiet_flag, &format);
     let mut profile = QueryProfile::new();

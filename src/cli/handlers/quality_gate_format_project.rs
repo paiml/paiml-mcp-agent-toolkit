@@ -55,22 +55,28 @@ pub fn format_project_output(
     format: QualityGateOutputFormat,
 ) -> Result<String> {
     match format {
-        QualityGateOutputFormat::Json => Ok(serde_json::to_string_pretty(&json!({
-            "passed": results.passed,
-            "results": results,
-            "violations": violations,
-        }))?),
+        QualityGateOutputFormat::Json => {
+            let caught = crate::utils::verdict_hygiene::caught_panics_snapshot();
+            Ok(serde_json::to_string_pretty(&json!({
+                "passed": results.passed,
+                "results": results,
+                "violations": violations,
+                "caught": caught,
+            }))?)
+        }
         QualityGateOutputFormat::CanonicalJson => {
             let mut sorted = violations.to_vec();
             sorted.sort_by(|a, b| {
                 (&a.file, a.line, &a.check_type, &a.severity, &a.message)
                     .cmp(&(&b.file, b.line, &b.check_type, &b.severity, &b.message))
             });
+            let caught = crate::utils::verdict_hygiene::caught_panics_snapshot();
             Ok(crate::utils::canonical_json::to_canonical_json_pretty(
                 json!({
                     "passed": results.passed,
                     "results": results,
                     "violations": sorted,
+                    "caught": caught,
                 }),
             )?)
         }
