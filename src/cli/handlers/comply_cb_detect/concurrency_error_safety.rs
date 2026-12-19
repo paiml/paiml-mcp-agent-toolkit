@@ -248,36 +248,47 @@ struct LockGuardVisitor<'a> {
     violations: Vec<CbPatternViolation>,
 }
 
+fn local_lock_guard_name(stmt: &Stmt) -> Option<String> {
+    let Stmt::Local(local) = stmt else {
+        return None;
+    };
+    let init = local.init.as_ref()?;
+    expr_contains_lock_call(&init.expr)
+        .then(|| pat_binding_name(&local.pat))
+        .flatten()
+}
+
 impl<'a> LockGuardVisitor<'a> {
+    fn record_guard_across_await(&mut self, name: &str) {
+        self.violations.push(CbPatternViolation {
+            pattern_id: "CB-1222".to_string(),
+            file: self.file.clone(),
+            line: find_line_for_needle(self.source, ".await"),
+            description: format!("Lock guard `{name}` appears held across `.await` (Qin'20 PLDI)"),
+            severity: Severity::Warning,
+        });
+    }
+
+    fn step_async_stmt(&mut self, stmt: &Stmt, held_guard: &mut Option<String>) {
+        if let Some(guard) = local_lock_guard_name(stmt) {
+            *held_guard = Some(guard);
+            return;
+        }
+        let Some(name) = held_guard.clone() else {
+            return;
+        };
+        if stmt_drops_binding(stmt, &name) {
+            *held_guard = None;
+        } else if stmt_contains_await(stmt) {
+            self.record_guard_across_await(&name);
+            *held_guard = None;
+        }
+    }
+
     fn check_async_block_for_guard_across_await(&mut self, block: &Block) {
         let mut held_guard: Option<String> = None;
         for stmt in &block.stmts {
-            if let Stmt::Local(local) = stmt {
-                if let Some(init) = &local.init {
-                    if expr_contains_lock_call(&init.expr) {
-                        held_guard = pat_binding_name(&local.pat);
-                        continue;
-                    }
-                }
-            }
-            if let Some(ref name) = held_guard {
-                if stmt_drops_binding(stmt, name) {
-                    held_guard = None;
-                    continue;
-                }
-                if stmt_contains_await(stmt) {
-                    self.violations.push(CbPatternViolation {
-                        pattern_id: "CB-1222".to_string(),
-                        file: self.file.clone(),
-                        line: find_line_for_needle(self.source, ".await"),
-                        description: format!(
-                            "Lock guard `{name}` appears held across `.await` (Qin'20 PLDI)"
-                        ),
-                        severity: Severity::Warning,
-                    });
-                    held_guard = None;
-                }
-            }
+            self.step_async_stmt(stmt, &mut held_guard);
         }
     }
 }
@@ -386,19 +397,23 @@ fn path_segments_string(path: &syn::Path) -> Vec<String> {
     path.segments.iter().map(|s| s.ident.to_string()).collect()
 }
 
+fn classify_blocking_pair(module: &str, func: &str) -> Option<(&'static str, &'static str)> {
+    match module {
+        "thread" if func == "sleep" => Some(("std::thread::sleep", "thread::sleep")),
+        "fs" if BLOCKING_FS_FNS.contains(&func) => Some(("std::fs blocking I/O", "fs::")),
+        _ => None,
+    }
+}
+
 fn blocking_call_label(call: &ExprCall) -> Option<(&'static str, &'static str)> {
     let Expr::Path(expr_path) = &*call.func else {
         return None;
     };
     let segs = path_segments_string(&expr_path.path);
-    let len = segs.len();
-    if len >= 2 && segs[len - 2] == "thread" && segs[len - 1] == "sleep" {
-        return Some(("std::thread::sleep", "thread::sleep"));
-    }
-    if len >= 2 && segs[len - 2] == "fs" && BLOCKING_FS_FNS.contains(&segs[len - 1].as_str()) {
-        return Some(("std::fs blocking I/O", "fs::"));
-    }
-    None
+    let [.., module, func] = segs.as_slice() else {
+        return None;
+    };
+    classify_blocking_pair(module, func)
 }
 
 fn is_spawn_blocking_call(call: &ExprCall) -> bool {
