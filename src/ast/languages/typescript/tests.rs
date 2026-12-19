@@ -1,6 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-#[cfg(all(test, feature = "typescript-ast"))]
+#[cfg(all(test, feature = "typescript-ast-swc"))]
 mod tests {
     use super::super::*;
     use crate::ast::core::{AstDag, AstKind, ClassKind, Language, NodeFlags, TypeKind};

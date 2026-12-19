@@ -8,9 +8,9 @@ use anyhow::Result;
 use std::path::Path;
 
 use crate::models::error::TemplateError;
-use crate::services::complexity::{
-    ClassComplexity, ComplexityMetrics, FileComplexityMetrics, FunctionComplexity,
-};
+#[cfg(feature = "typescript-ast-swc")]
+use crate::services::complexity::ClassComplexity;
+use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
 use crate::services::context::{AstItem, FileContext};
 use crate::services::file_classifier::FileClassifier;
 
@@ -19,15 +19,15 @@ use crate::ast::languages::typescript::{JavaScriptStrategy, TypeScriptStrategy};
 use crate::ast::languages::LanguageStrategy;
 
 // Import enhanced visitor for real AST extraction
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use std::sync::Arc;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_common::{FileName, SourceMap};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_ast::Module;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
 /// Analyze a TypeScript file and return complexity metrics (compatibility function)
@@ -45,14 +45,16 @@ pub async fn analyze_typescript_file_with_complexity_and_classifier(
     _classifier: Option<&FileClassifier>,
 ) -> Result<FileComplexityMetrics, TemplateError> {
     // Read the file content
-    let content = tokio::fs::read_to_string(path)
+    let _content = tokio::fs::read_to_string(path)
         .await
         .map_err(TemplateError::Io)?;
+    #[cfg(feature = "typescript-ast-swc")]
+    let content = _content;
 
     // Use enhanced visitor for accurate function extraction
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     let mut function_metrics = Vec::new();
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     {
         // Parse TypeScript/JavaScript with SWC to get real AST
         if let Ok(module) = parse_typescript_content(&content, path) {
@@ -79,13 +81,13 @@ pub async fn analyze_typescript_file_with_complexity_and_classifier(
         }
     }
 
-    #[cfg(not(feature = "typescript-ast"))]
+    #[cfg(not(feature = "typescript-ast-swc"))]
     let function_metrics = Vec::new();
 
     // Extract classes using enhanced visitor as well
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     let mut class_metrics = Vec::new();
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     {
         if let Ok(module) = parse_typescript_content(&content, path) {
             let visitor = EnhancedTypeScriptVisitor::new(path);
@@ -112,7 +114,7 @@ pub async fn analyze_typescript_file_with_complexity_and_classifier(
         }
     }
 
-    #[cfg(not(feature = "typescript-ast"))]
+    #[cfg(not(feature = "typescript-ast-swc"))]
     let class_metrics = Vec::new();
 
     // Calculate total complexity (simplified)
@@ -166,7 +168,7 @@ pub async fn analyze_typescript_file_with_classifier(
     let mut items = Vec::new();
 
     // Use enhanced visitor to get real names instead of placeholders
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     {
         // Parse TypeScript/JavaScript with SWC to get real AST
         if let Ok(module) = parse_typescript_content(&content, path) {
@@ -193,7 +195,7 @@ pub async fn analyze_typescript_file_with_classifier(
             }
         }
     }
-    #[cfg(not(feature = "typescript-ast"))]
+    #[cfg(not(feature = "typescript-ast-swc"))]
     {
         // Feature disabled, use placeholders
         for (i, _node) in functions.iter().enumerate() {
@@ -319,7 +321,7 @@ pub async fn analyze_javascript_file_with_classifier(
     let mut items = Vec::new();
 
     // Use enhanced visitor to get real names for JavaScript too
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     {
         // Parse JavaScript with SWC to get real AST
         if let Ok(module) = parse_typescript_content(&content, path) {
@@ -346,7 +348,7 @@ pub async fn analyze_javascript_file_with_classifier(
             }
         }
     }
-    #[cfg(not(feature = "typescript-ast"))]
+    #[cfg(not(feature = "typescript-ast-swc"))]
     {
         // Feature disabled, use placeholders
         for (i, _node) in functions.iter().enumerate() {
@@ -377,7 +379,7 @@ pub async fn analyze_javascript_file_with_classifier(
 }
 
 /// Helper function to parse TypeScript/JavaScript content with SWC
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 fn parse_typescript_content(content: &str, path: &Path) -> Result<Module, anyhow::Error> {
     let source_map = Arc::new(SourceMap::default());
     let source_file = source_map.new_source_file(

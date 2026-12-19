@@ -1,7 +1,7 @@
 // JavaScriptComplexityVisitor implementation methods
 // Included from visitors.rs — no `use` imports or `#!` inner attributes
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 impl JavaScriptComplexityVisitor {
     fn new() -> Self {
         Self {
@@ -23,7 +23,7 @@ impl JavaScriptComplexityVisitor {
     }
 }
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 impl swc_ecma_visit::Visit for JavaScriptComplexityVisitor {
     fn visit_if_stmt(&mut self, _node: &swc_ecma_ast::IfStmt) {
         self.cyclomatic_complexity += 1;

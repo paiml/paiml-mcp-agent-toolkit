@@ -34,13 +34,13 @@ impl UnifiedTypeScriptAnalyzer {
             .map_err(AnalysisError::Io)?;
 
         // 2. Parse ONCE with SWC
-        #[cfg(feature = "typescript-ast")]
+        #[cfg(feature = "typescript-ast-swc")]
         let syntax_tree = self.parse_typescript(&content)?;
 
         // 3. Extract AST items using existing EnhancedTypeScriptVisitor
-        #[cfg(feature = "typescript-ast")]
+        #[cfg(feature = "typescript-ast-swc")]
         let ast_items = self.extract_ast_items(&syntax_tree);
-        #[cfg(not(feature = "typescript-ast"))]
+        #[cfg(not(feature = "typescript-ast-swc"))]
         let ast_items = Vec::new();
 
         // 4. Extract complexity metrics (minimal implementation for GREEN phase)
@@ -54,7 +54,7 @@ impl UnifiedTypeScriptAnalyzer {
     }
 
     /// Parse TypeScript/JavaScript with SWC
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     fn parse_typescript(&self, content: &str) -> Result<Module, AnalysisError> {
         let source_map = Lrc::new(SourceMap::default());
         let source_file = source_map.new_source_file(
@@ -94,7 +94,7 @@ impl UnifiedTypeScriptAnalyzer {
     }
 
     /// Extract AST items from parsed TypeScript/JavaScript module
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     fn extract_ast_items(&self, module: &Module) -> Vec<AstItem> {
         let visitor = EnhancedTypeScriptVisitor::new(&self.file_path);
         visitor.extract_items(module)

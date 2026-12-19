@@ -6,24 +6,24 @@
 //! from SWC-parsed TypeScript/JavaScript instead of generating placeholders,
 //! enabling MCP tools to query precise code locations and symbol names.
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use crate::services::context::AstItem;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use std::path::{Path, PathBuf};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_common::{Span, Spanned};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_ast::{
     ClassDecl, ClassMember, ClassMethod, Constructor, DefaultDecl, ExportDecl, ExportDefaultDecl,
     Expr, FnDecl, Function, ImportDecl, KeyValueProp, MethodProp, Module, ModuleDecl, NamedExport,
     ObjectLit, Pat, Prop, PropName, PropOrSpread, ReturnStmt, Stmt, TsEnumDecl, TsInterfaceDecl,
     VarDecl,
 };
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_visit::{Visit, VisitWith};
 
 /// Enhanced TypeScript/JavaScript AST visitor that preserves real source information
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 pub struct EnhancedTypeScriptVisitor {
     items: Vec<AstItem>,
 
@@ -39,11 +39,11 @@ include!("enhanced_typescript_visitor_methods.rs");
 include!("enhanced_typescript_visitor_visit.rs");
 
 // Stub implementation when typescript-ast feature is disabled
-#[cfg(not(feature = "typescript-ast"))]
+#[cfg(not(feature = "typescript-ast-swc"))]
 /// Enhanced type script visitor.
 pub struct EnhancedTypeScriptVisitor;
 
-#[cfg(not(feature = "typescript-ast"))]
+#[cfg(not(feature = "typescript-ast-swc"))]
 impl EnhancedTypeScriptVisitor {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     /// Create a new instance.

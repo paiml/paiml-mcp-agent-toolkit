@@ -40,11 +40,11 @@ impl SimpleDeepContext {
         use tokio::fs;
         match fs::read_to_string(file_path).await {
             Ok(content) => {
-                #[cfg(feature = "typescript-ast")]
+                #[cfg(feature = "typescript-ast-swc")]
                 {
                     self.complexity_typescript_ast(file_path, extension, &content)
                 }
-                #[cfg(not(feature = "typescript-ast"))]
+                #[cfg(not(feature = "typescript-ast-swc"))]
                 {
                     let _ = (extension, &content);
                     self.complexity_heuristic_fallback(file_path, extension)
@@ -56,7 +56,7 @@ impl SimpleDeepContext {
     }
 
     /// Inner TypeScript AST analysis (cfg-gated)
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     pub(super) fn complexity_typescript_ast(
         &self,
         file_path: &Path,

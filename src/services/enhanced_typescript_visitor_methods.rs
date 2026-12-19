@@ -1,6 +1,6 @@
 // Enhanced TypeScript visitor inherent methods: construction, item extraction, and helper utilities
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 impl EnhancedTypeScriptVisitor {
     /// Creates a new enhanced visitor for a given file
     #[must_use]

@@ -35,14 +35,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
 use crate::services::context::AstItem;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_common::{sync::Lrc, FileName, SourceMap};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_ast::Module;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
 /// Unified analyzer that parses TypeScript/JavaScript once, extracts twice

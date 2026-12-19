@@ -6,11 +6,14 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod enhanced_javascript_naming_tests {
+    #[cfg(feature = "typescript-ast-swc")]
     use crate::services::context::AstItem;
+    #[cfg(feature = "typescript-ast-swc")]
     use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
+    #[cfg(feature = "typescript-ast-swc")]
     use std::path::Path;
 
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     mod javascript_real_world_tests {
         use super::*;
         use std::sync::Arc;
@@ -32,11 +35,14 @@ mod enhanced_javascript_naming_tests {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod enhanced_typescript_naming_tests {
+    #[cfg(feature = "typescript-ast-swc")]
     use crate::services::context::AstItem;
+    #[cfg(feature = "typescript-ast-swc")]
     use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
+    #[cfg(feature = "typescript-ast-swc")]
     use std::path::Path;
 
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     mod typescript_real_world_tests {
         use super::*;
         use std::sync::Arc;
