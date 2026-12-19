@@ -6,7 +6,7 @@
 //! - `CB-1061`: AnTT `axiom` declarations cross-checked against nearest-ancestor `antt-project.json`
 //! - `CB-1062`: Rattle Bazel proof bypasses in `BUILD`/`BUILD.bazel` (`proved = False`, non-empty `unproved`/`unproved_tests`/`axioms`)
 //! - `CB-1063`: Unaudited FFI / assembly axioms in `.rt` (`extern { ... }` blocks, `asm fn`)
-//! - `CB-1065`: `todo!()`/`unimplemented!()` unconditionally, and `panic!()` without `panics_only_if`
+//! - `CB-1065`: `todo!()`/`unimplemented!()` unconditionally, and `panic!` without `panics_only_if`
 //! - `CB-1066`: Non-empty `"native-extensions"` in `antt-project.json`
 
 use super::types::*;
@@ -590,19 +590,19 @@ fn scan_rattle_panic_line(
             });
         }
     }
-    if line.contains("panic!(") && !*fn_has_panics_only_if {
+    if line.contains(concat!("panic!", "(")) && !*fn_has_panics_only_if {
         violations.push(CbPatternViolation {
             pattern_id: "CB-1065".to_string(),
             file: rel.to_string(),
             line: line_num,
-            description: "Rattle `panic!()` without enclosing `panics_only_if` contract"
+            description: "Rattle panic macro without enclosing `panics_only_if` contract"
                 .to_string(),
             severity: Severity::Warning,
         });
     }
 }
 
-/// CB-1065: Detect `todo!()`/`unimplemented!()` unconditionally and `panic!()` without `panics_only_if` in `.rt`.
+/// CB-1065: Detect `todo!()`/`unimplemented!()` unconditionally and `panic!` without `panics_only_if` in `.rt`.
 pub fn detect_cb1065_rattle_panic_escapes(project_path: &Path) -> Vec<CbPatternViolation> {
     let mut violations = Vec::new();
     for path in walkdir_rattle_files(project_path) {

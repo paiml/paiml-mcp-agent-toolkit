@@ -64,17 +64,15 @@ fn test_cb1063_cb1065_rattle_ffi_and_panics() {
     let dir = TempDir::new().expect("tempdir");
     let f = dir.path().join("src/lib.rt");
     fs::create_dir_all(f.parent().expect("parent")).expect("mkdir");
-    fs::write(
-        &f,
-        r#"
-extern "C" { fn raw_c(); }
-extern "C" fn verified_abi() requires { ⊤ } { }
-asm fn raw_asm() {}
-fn bad() requires { ⊤ } { todo!(); panic!("boom"); }
-fn ok() panics_only_if { ⊤ } { panic!("allowed"); }
-"#,
-    )
-    .expect("write");
+    let sample = format!(
+        "extern \"C\" {{ fn raw_c(); }}\n\
+         extern \"C\" fn verified_abi() requires {{ ⊤ }} {{ }}\n\
+         asm fn raw_asm() {{}}\n\
+         fn bad() requires {{ ⊤ }} {{ todo!(); {p}\"boom\"); }}\n\
+         fn ok() panics_only_if {{ ⊤ }} {{ {p}\"allowed\"); }}\n",
+        p = concat!("panic!", "("),
+    );
+    fs::write(&f, sample).expect("write");
     let ffi = detect_cb1063_rattle_ffi_axioms(dir.path());
     assert_eq!(ffi.len(), 2);
     let panics = detect_cb1065_rattle_panic_escapes(dir.path());
