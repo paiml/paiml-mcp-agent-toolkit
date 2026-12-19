@@ -371,13 +371,21 @@ impl McpTool for QueryCodeTool {
         let (results, matched) = execute_with_paths(&index, query, options, &paths)?;
 
         let query_time_ms = start.elapsed().as_millis() as u64;
-        Ok(build_query_response(
+        let max_output_bytes = params
+            .get("max_output_bytes")
+            .and_then(Value::as_u64)
+            .map(|n| n as usize);
+        let response = build_query_response(
             &results,
             matched,
             format,
             query_time_ms,
             index.manifest(),
             max_lines,
+        );
+        Ok(crate::utils::output_budget::apply_mcp_output_budget(
+            response,
+            max_output_bytes,
         ))
     }
 }

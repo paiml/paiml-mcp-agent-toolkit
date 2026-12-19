@@ -99,6 +99,10 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub strict_exits: bool,
 
+    /// Maximum JSON output size in bytes (CLI default: unbounded; emits "version" and "cut" when set)
+    #[arg(long, global = true)]
+    pub max_output_bytes: Option<usize>,
+
     #[command(subcommand)]
     pub command: Commands,
 }

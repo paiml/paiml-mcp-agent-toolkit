@@ -440,3 +440,9 @@ bindings:
   function: record_caught_panic
   module_path: pmat::utils::verdict_hygiene::record_caught_panic
   status: implemented
+- contract: output-budget-v1.yaml
+  equation: output_budget_envelope
+  source_file: src/utils/output_budget.rs
+  function: apply_output_budget
+  module_path: pmat::utils::output_budget::apply_output_budget
+  status: implemented

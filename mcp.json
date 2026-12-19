@@ -1,6 +1,6 @@
 {
   "name": "pmat",
-  "version": "3.57.0",
+  "version": "3.58.0",
   "description": "Project Analysis and Intelligence Modeling Toolkit",
   "main": "pmat",
   "bin": {
@@ -100,6 +100,11 @@
               "type": "boolean",
               "default": false,
               "description": "Force index rebuild before query."
+            },
+            "max_output_bytes": {
+              "type": "integer",
+              "default": 262144,
+              "description": "Maximum JSON response size in bytes (default 256 KiB; 0 disables truncation). Sets top-level 'version' and 'cut'."
             }
           },
           "required": [
