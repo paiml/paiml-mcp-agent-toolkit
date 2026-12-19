@@ -195,35 +195,37 @@ pub fn infer_decision(
     }
 }
 
+fn meets_calibration_gate(ctx: RepoDecisionContext, n: usize) -> bool {
+    ctx.is_git_repo
+        && !ctx.is_shallow
+        && ctx.commit_count >= MIN_CALIBRATION_COMMITS
+        && ctx.strict_fix_commits >= MIN_CALIBRATION_FIX_COMMITS
+        && n >= MIN_CALIBRATION_FIX_COMMITS
+}
+
+fn encode_observations(observations: &[LabeledObservation]) -> (Vec<f32>, Vec<usize>) {
+    let mut flat = Vec::with_capacity(observations.len() * 3);
+    let mut labels = Vec::with_capacity(observations.len());
+    for obs in observations {
+        let t = transform_features(obs.features);
+        flat.extend_from_slice(&[t[0] as f32, t[1] as f32, t[2] as f32]);
+        labels.push(usize::from(obs.is_bugfix));
+    }
+    (flat, labels)
+}
+
 /// Locally calibrate an `aprender::classification::LogisticRegression` model on
 /// `<= 3` winsorized `log1p` features when `ctx` meets the `(>=100 commits, >=25 fixes)` gate.
 pub fn calibrate_local_model(
     observations: &[LabeledObservation],
     ctx: RepoDecisionContext,
 ) -> Result<EmbeddedLogisticModel> {
-    if !ctx.is_git_repo
-        || ctx.is_shallow
-        || ctx.commit_count < MIN_CALIBRATION_COMMITS
-        || ctx.strict_fix_commits < MIN_CALIBRATION_FIX_COMMITS
-    {
-        return load_baked_prior();
-    }
     let n = observations.len();
-    if n < MIN_CALIBRATION_FIX_COMMITS {
+    if !meets_calibration_gate(ctx, n) {
         return load_baked_prior();
     }
-    let mut flat = Vec::with_capacity(n * 3);
-    let mut labels = Vec::with_capacity(n);
-    for obs in observations {
-        let t = transform_features(obs.features);
-        flat.push(t[0] as f32);
-        flat.push(t[1] as f32);
-        flat.push(t[2] as f32);
-        labels.push(usize::from(obs.is_bugfix));
-    }
-    let has_pos = labels.contains(&1);
-    let has_neg = labels.contains(&0);
-    if !has_pos || !has_neg {
+    let (flat, labels) = encode_observations(observations);
+    if !labels.contains(&1) || !labels.contains(&0) {
         return load_baked_prior();
     }
 
@@ -235,10 +237,9 @@ pub fn calibrate_local_model(
         .with_l2_penalty(0.05);
     lr.fit(&x, &labels)
         .map_err(|e| anyhow!("aprender LogisticRegression fit failed: {e}"))?;
-    let coefs = lr.coefficients().as_slice();
-    if coefs.len() != 3 {
+    let [w0, w1, w2] = lr.coefficients().as_slice() else {
         return load_baked_prior();
-    }
+    };
     Ok(EmbeddedLogisticModel {
         schema_version: 1,
         model_family: "aprender::classification::LogisticRegression".to_string(),
@@ -247,14 +248,27 @@ pub fn calibrate_local_model(
             "bug_recency".to_string(),
             "complexity_density".to_string(),
         ],
-        weights: [
-            f64::from(coefs[0]),
-            f64::from(coefs[1]),
-            f64::from(coefs[2]),
-        ],
+        weights: [f64::from(*w0), f64::from(*w1), f64::from(*w2)],
         intercept: f64::from(lr.intercept()),
         provenance: format!("local_aprender_lr_n{n}"),
     })
+}
+
+fn count_bugs_within_budget(ranked: &[(f64, usize, bool)], budget: usize) -> usize {
+    let mut spent = 0usize;
+    let mut found = 0usize;
+    for &(_, loc, is_bug) in ranked {
+        let cost = loc.max(1);
+        if spent > 0 && spent + cost > budget {
+            break;
+        }
+        spent += cost;
+        found += usize::from(is_bug);
+        if spent >= budget {
+            break;
+        }
+    }
+    found
 }
 
 /// Compute effort-aware `Popt@20%LOC` (proportion of defects found in top 20% inspected LOC).
@@ -266,24 +280,9 @@ pub fn compute_popt_at_20_loc(scored: &[(f64, usize, bool)]) -> f64 {
         return 0.0;
     }
     let budget = ((total_loc as f64) * 0.20).ceil() as usize;
-    let mut ranked: Vec<(f64, usize, bool)> = scored.to_vec();
+    let mut ranked = scored.to_vec();
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut spent = 0usize;
-    let mut found = 0usize;
-    for (_, loc, is_bug) in ranked {
-        let cost = loc.max(1);
-        if spent + cost > budget && spent > 0 {
-            break;
-        }
-        spent += cost;
-        if is_bug {
-            found += 1;
-        }
-        if spent >= budget {
-            break;
-        }
-    }
-    found as f64 / total_bugs as f64
+    count_bugs_within_budget(&ranked, budget) as f64 / total_bugs as f64
 }
 
 #[cfg(test)]
