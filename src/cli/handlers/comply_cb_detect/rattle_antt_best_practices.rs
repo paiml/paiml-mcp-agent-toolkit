@@ -72,6 +72,29 @@ fn is_ignored_rel(rel: &str, ignored: &[String]) -> bool {
         .any(|ig| rel == ig || rel.starts_with(&format!("{ig}/")))
 }
 
+fn visit_named_entry(
+    path: PathBuf,
+    root: &Path,
+    names: &[&str],
+    ignored: &[String],
+    out: &mut Vec<PathBuf>,
+) {
+    let rel = path
+        .strip_prefix(root)
+        .ok()
+        .and_then(|p| p.to_str())
+        .unwrap_or("");
+    if is_ignored_rel(rel, ignored) {
+        return;
+    }
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if path.is_dir() && !should_skip_dir(name) {
+        walk_named_files(&path, root, names, ignored, out);
+    } else if path.is_file() && names.contains(&name) {
+        out.push(path);
+    }
+}
+
 fn walk_named_files(
     dir: &Path,
     root: &Path,
@@ -83,21 +106,7 @@ fn walk_named_files(
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
-        let rel = path
-            .strip_prefix(root)
-            .ok()
-            .and_then(|p| p.to_str())
-            .unwrap_or("");
-        if is_ignored_rel(rel, ignored) {
-            continue;
-        }
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if path.is_dir() && !should_skip_dir(name) {
-            walk_named_files(&path, root, names, ignored, out);
-        } else if path.is_file() && names.contains(&name) {
-            out.push(path);
-        }
+        visit_named_entry(entry.path(), root, names, ignored, out);
     }
 }
 
@@ -505,12 +514,20 @@ fn masked_rattle_code_preserving_lines(src: &str) -> String {
         if span.kind == MaskKind::Code {
             out.push_str(slice);
         } else {
-            for ch in slice.chars() {
-                out.push(if ch == '\n' { '\n' } else { ' ' });
-            }
+            out.extend(slice.chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
         }
     }
     out
+}
+
+fn ffi_token_violation_desc(tok: &str, next: &str) -> Option<&'static str> {
+    if tok == "extern" && (next == "{" || next.starts_with('{')) {
+        return Some("Unaudited Rattle FFI `extern { ... }` block (contracts are axioms)");
+    }
+    if tok == "asm" && (next == "fn" || next.starts_with("fn(")) {
+        return Some("Rattle `asm fn` introduces processor-specific trust assumption");
+    }
+    None
 }
 
 fn scan_rattle_ffi_line(
@@ -522,22 +539,12 @@ fn scan_rattle_ffi_line(
     let tokens: Vec<&str> = line.split_whitespace().collect();
     for (ti, &tok) in tokens.iter().enumerate() {
         let next = tokens.get(ti + 1).copied().unwrap_or("");
-        if tok == "extern" && (next == "{" || next.starts_with('{')) {
+        if let Some(desc) = ffi_token_violation_desc(tok, next) {
             violations.push(CbPatternViolation {
                 pattern_id: "CB-1063".to_string(),
                 file: rel.to_string(),
                 line: line_num,
-                description: "Unaudited Rattle FFI `extern { ... }` block (contracts are axioms)"
-                    .to_string(),
-                severity: Severity::Warning,
-            });
-        } else if tok == "asm" && (next == "fn" || next.starts_with("fn(")) {
-            violations.push(CbPatternViolation {
-                pattern_id: "CB-1063".to_string(),
-                file: rel.to_string(),
-                line: line_num,
-                description: "Rattle `asm fn` introduces processor-specific trust assumption"
-                    .to_string(),
+                description: desc.to_string(),
                 severity: Severity::Warning,
             });
         }

@@ -11,9 +11,7 @@ fn mask_rattle_code_only(source: &str) -> String {
         if span.kind == MaskKind::Code {
             out.push_str(slice);
         } else {
-            for ch in slice.chars() {
-                out.push(if ch == '\n' { '\n' } else { ' ' });
-            }
+            out.extend(slice.chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
         }
     }
     out

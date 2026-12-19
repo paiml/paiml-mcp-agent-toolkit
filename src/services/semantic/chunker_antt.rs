@@ -10,9 +10,7 @@ fn mask_antt_code_view(source: &str) -> String {
         if matches!(span.kind, MaskKind::Code | MaskKind::Hole | MaskKind::Name) {
             out.push_str(slice);
         } else {
-            for ch in slice.chars() {
-                out.push(if ch == '\n' { '\n' } else { ' ' });
-            }
+            out.extend(slice.chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
         }
     }
     out
