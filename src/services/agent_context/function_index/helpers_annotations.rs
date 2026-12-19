@@ -374,31 +374,25 @@ fn detect_lean_sorry(func: &FunctionEntry, faults: &mut Vec<String>) {
     }
 }
 
+fn antt_span_has_axiom(source: &str, span: crate::services::languages::antt_lexer::MaskSpan) -> bool {
+    span.kind == crate::services::languages::antt_lexer::MaskKind::Code
+        && source[span.start..span.end]
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|tok| tok == "axiom")
+}
+
 fn detect_antt_faults(source: &str, faults: &mut Vec<String>) {
     use crate::services::languages::antt_lexer::{lex_antt_mask, MaskKind};
-    let (mut hole, mut axiom, mut bidi) = (false, false, false);
-    for span in lex_antt_mask(source) {
-        match span.kind {
-            MaskKind::Hole => hole = true,
-            MaskKind::Bidi => bidi = true,
-            MaskKind::Code
-                if source[span.start..span.end]
-                    .split(|c: char| !c.is_alphanumeric() && c != '_')
-                    .any(|tok| tok == "axiom") =>
-            {
-                axiom = true;
-            }
-            _ => {}
+    let spans = lex_antt_mask(source);
+    let checks: [(&str, bool); 3] = [
+        ("HOLE", spans.iter().any(|s| s.kind == MaskKind::Hole)),
+        ("AXIOM", spans.iter().any(|&s| antt_span_has_axiom(source, s))),
+        ("BIDI", spans.iter().any(|s| s.kind == MaskKind::Bidi)),
+    ];
+    for (tag, present) in checks {
+        if present {
+            faults.push(tag.to_string());
         }
-    }
-    if hole {
-        faults.push("HOLE".to_string());
-    }
-    if axiom {
-        faults.push("AXIOM".to_string());
-    }
-    if bidi {
-        faults.push("BIDI".to_string());
     }
 }
 
