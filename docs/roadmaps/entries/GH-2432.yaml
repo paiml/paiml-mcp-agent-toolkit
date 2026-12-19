@@ -1,12 +1,12 @@
 - id: GH-2432
   github_issue: 2432
   item_type: task
-  title: 'test(probar): Pillar C — aprender-test-lib E2E playbooks, pv probar property tests & tests/lib.rs orphan manifest'
-  status: planned
+  title: "test(probar): Pillar C — aprender-test-lib E2E playbooks, pv probar property tests & tests/lib.rs orphan manifest"
+  status: completed
   priority: medium
   assigned_to: null
-  created: 2026-12-17T15:10:20.108607896+00:00
-  updated: 2026-12-17T15:10:20.108607896+00:00
+  created: "2026-12-17T15:10:20.108607896+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

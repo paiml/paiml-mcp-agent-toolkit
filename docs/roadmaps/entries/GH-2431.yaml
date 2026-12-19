@@ -1,12 +1,12 @@
 - id: GH-2431
   github_issue: 2431
   item_type: task
-  title: 'perf(test): Pillar B — >=75% faster --lib test suite (nextest CI, safe binary hygiene, slow-test remediation)'
-  status: planned
+  title: "perf(test): Pillar B — >=75% faster --lib test suite (nextest CI, safe binary hygiene, slow-test remediation)"
+  status: completed
   priority: medium
   assigned_to: null
-  created: 2026-12-17T15:10:20.108607896+00:00
-  updated: 2026-12-17T15:10:20.108607896+00:00
+  created: "2026-12-17T15:10:20.108607896+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

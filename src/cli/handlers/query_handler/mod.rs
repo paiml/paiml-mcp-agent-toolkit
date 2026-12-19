@@ -12,6 +12,7 @@ pub(crate) mod index_lock;
 mod indexing;
 mod modes;
 mod options;
+pub mod rag_fusion;
 mod shared_index;
 
 use crate::cli::QueryOutputFormat;

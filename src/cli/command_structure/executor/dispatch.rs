@@ -126,6 +126,7 @@ impl CommandExecutor {
                 regex,
                 literal,
                 search_mode,
+                rank_fusion,
                 raw,
                 case_sensitive,
                 ignore_case,
@@ -156,6 +157,11 @@ impl CommandExecutor {
                 max_rss_mb,
                 max_lines_per_result,
             } => {
+                let search_mode =
+                    crate::cli::handlers::query_handler::rag_fusion::apply_rank_fusion_flag(
+                        rank_fusion.as_deref(),
+                        search_mode,
+                    );
                 let _deadline_guard =
                     crate::cli::command_dispatcher::query_routing::QueryDeadlineGuard::arm_with_limits(
                         timeout,

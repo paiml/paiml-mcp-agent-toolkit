@@ -1,0 +1,17 @@
+- id: GH-2592
+  github_issue: 2592
+  item_type: task
+  title: "[v3.62.0] PR 1: Rust/Async Lock-Guard Hazards (CB-1222), Blocking-in-Async (CB-1223) & Yuan'14 Error-Path Safety (CB-1224)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-19T18:25:35.048233644+00:00"
+  updated: "2026-12-19T18:25:35.048233644+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.62.0 — Safety Actionability

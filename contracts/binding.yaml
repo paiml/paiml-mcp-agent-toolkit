@@ -464,3 +464,15 @@ bindings:
   function: antt_proof_status
   module_path: pmat::services::languages::antt_verifier::antt_proof_status
   status: implemented
+- contract: jit-process-signals-v1.yaml
+  equation: normalized_change_entropy
+  source_file: src/services/jit_defect_signals.rs
+  function: normalized_change_entropy
+  module_path: pmat::services::jit_defect_signals::normalized_change_entropy
+  status: implemented
+- contract: jit-process-signals-v1.yaml
+  equation: effort_normalized_risk_density
+  source_file: src/services/jit_defect_signals.rs
+  function: relative_churn
+  module_path: pmat::services::jit_defect_signals::relative_churn
+  status: implemented
