@@ -167,51 +167,46 @@ fn scan_question_hole(src: &str, start: usize) -> usize {
     i
 }
 
+fn step_antt_comment_or_hole(src: &str, i: usize) -> Option<(usize, MaskKind)> {
+    let rest = &src[i..];
+    if rest.starts_with("{-") {
+        return Some((scan_block_comment(src, i), MaskKind::Comment));
+    }
+    if rest.starts_with("--") && dashes_begin_a_comment(src, i) {
+        return Some((scan_line_comment(src, i), MaskKind::Comment));
+    }
+    if rest.starts_with("{!") && !src[..i].ends_with('.') {
+        return Some((scan_hole_shed(src, i), MaskKind::Hole));
+    }
+    None
+}
+
+fn step_antt_single_char(src: &str, i: usize, ch: char) -> (usize, MaskKind) {
+    if is_bidi_control(ch) {
+        return (i + ch.len_utf8(), MaskKind::Bidi);
+    }
+    if ch == '«' {
+        return (scan_guillemet_name(src, i), MaskKind::Name);
+    }
+    if ch == '"' {
+        return (scan_quoted_string(src, i), MaskKind::String);
+    }
+    if ch == '?' && prev_allows_hole_question(src, i) {
+        return (scan_question_hole(src, i), MaskKind::Hole);
+    }
+    (i + ch.len_utf8(), MaskKind::Code)
+}
+
 /// Lex AnTT source into a total, non-overlapping sequence of `MaskSpan`s.
 #[provable_contracts_macros::contract("rattle-antt-v1.yaml", equation = "lex_antt_mask")]
 pub fn lex_antt_mask(src: &str) -> Vec<MaskSpan> {
     let mut spans = Vec::new();
-    let bytes = src.as_bytes();
     let mut i = 0;
-
-    while i < bytes.len() {
-        let rest = &src[i..];
-        let Some(ch) = rest.chars().next() else {
-            break;
-        };
-        if is_bidi_control(ch) {
-            let end = i + ch.len_utf8();
-            push_span(&mut spans, i, end, MaskKind::Bidi);
-            i = end;
-        } else if rest.starts_with("{-") {
-            let end = scan_block_comment(src, i);
-            push_span(&mut spans, i, end, MaskKind::Comment);
-            i = end;
-        } else if rest.starts_with("--") && dashes_begin_a_comment(src, i) {
-            let end = scan_line_comment(src, i);
-            push_span(&mut spans, i, end, MaskKind::Comment);
-            i = end;
-        } else if rest.starts_with("{!") && !src[..i].ends_with('.') {
-            let end = scan_hole_shed(src, i);
-            push_span(&mut spans, i, end, MaskKind::Hole);
-            i = end;
-        } else if ch == '«' {
-            let end = scan_guillemet_name(src, i);
-            push_span(&mut spans, i, end, MaskKind::Name);
-            i = end;
-        } else if ch == '"' {
-            let end = scan_quoted_string(src, i);
-            push_span(&mut spans, i, end, MaskKind::String);
-            i = end;
-        } else if ch == '?' && prev_allows_hole_question(src, i) {
-            let end = scan_question_hole(src, i);
-            push_span(&mut spans, i, end, MaskKind::Hole);
-            i = end;
-        } else {
-            let end = i + ch.len_utf8();
-            push_span(&mut spans, i, end, MaskKind::Code);
-            i = end;
-        }
+    while let Some(ch) = src[i..].chars().next() {
+        let (end, kind) =
+            step_antt_comment_or_hole(src, i).unwrap_or_else(|| step_antt_single_char(src, i, ch));
+        push_span(&mut spans, i, end, kind);
+        i = end;
     }
     spans
 }

@@ -71,91 +71,85 @@ fn scan_rust_string(src: &str, start: usize) -> usize {
     i
 }
 
+fn matches_closing_hashes(bytes: &[u8], quote_pos: usize, hashes: usize) -> bool {
+    (0..hashes).all(|h| bytes.get(quote_pos + 1 + h) == Some(&b'#'))
+}
+
+fn scan_raw_string_body(src: &str, mut i: usize, hashes: usize) -> usize {
+    let bytes = src.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'"' && matches_closing_hashes(bytes, i, hashes) {
+            return i + 1 + hashes;
+        }
+        i += src[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    bytes.len()
+}
+
 /// Try to scan a Rust raw string (`r"..."`, `r#"..."#`, `br#"..."#`) starting at `start`.
 fn try_scan_raw_string(src: &str, start: usize) -> Option<usize> {
     let bytes = src.as_bytes();
-    let mut i = start;
-    if bytes.get(i) == Some(&b'b') {
-        i += 1;
-    }
+    let mut i = start + usize::from(bytes.get(start) == Some(&b'b'));
     if bytes.get(i) != Some(&b'r') {
         return None;
     }
     i += 1;
-    let mut hashes = 0usize;
-    while bytes.get(i) == Some(&b'#') {
-        hashes += 1;
-        i += 1;
-    }
-    if bytes.get(i) != Some(&b'"') {
-        return None;
-    }
-    i += 1;
-    while i < bytes.len() {
-        if bytes[i] == b'"' {
-            let mut h = 0;
-            while h < hashes && bytes.get(i + 1 + h) == Some(&b'#') {
-                h += 1;
-            }
-            if h == hashes {
-                return Some(i + 1 + hashes);
-            }
+    let hashes = bytes[i..].iter().take_while(|&&b| b == b'#').count();
+    i += hashes;
+    (bytes.get(i) == Some(&b'"')).then(|| scan_raw_string_body(src, i + 1, hashes))
+}
+
+fn scan_escaped_char_end(src: &str, mut i: usize) -> Option<usize> {
+    while let Some(ch) = src[i..].chars().next() {
+        i += ch.len_utf8();
+        if ch == '\'' {
+            return Some(i);
         }
-        let ch = src[i..].chars().next().map_or(1, char::len_utf8);
-        i += ch;
+        if ch == '\n' {
+            return None;
+        }
     }
-    Some(bytes.len())
+    None
 }
 
 /// Try to scan a Rust char literal (`'a'`, `'\''`, `'\n'`, `'\u{1234}'`) without swallowing lifetimes (`'a`).
 fn try_scan_char_literal(src: &str, start: usize) -> Option<usize> {
-    let rest = &src[start + 1..];
-    let mut chars = rest.chars();
+    let mut chars = src[start + 1..].chars();
     let first = chars.next()?;
     if first == '\\' {
-        let mut i = start + 2;
-        while i < src.len() {
-            let ch = src[i..].chars().next()?;
-            i += ch.len_utf8();
-            if ch == '\'' {
-                return Some(i);
-            }
-            if ch == '\n' {
-                return None;
-            }
-        }
-        None
-    } else if first != '\'' && first != '\n' {
-        let second = chars.next()?;
-        if second == '\'' {
-            Some(start + 1 + first.len_utf8() + 1)
-        } else {
-            None
-        }
-    } else {
-        None
+        return scan_escaped_char_end(src, start + 2);
     }
+    if first == '\'' || first == '\n' {
+        return None;
+    }
+    (chars.next() == Some('\'')).then_some(start + 1 + first.len_utf8() + 1)
+}
+
+fn scan_brace_depth_in_slice(slice: &str, depth: &mut usize) -> Option<usize> {
+    for (off, ch) in slice.char_indices() {
+        if ch == '{' {
+            *depth += 1;
+        } else if ch == '}' {
+            *depth -= 1;
+            if *depth == 0 {
+                return Some(off + 1);
+            }
+        }
+    }
+    None
 }
 
 /// Find the closing `}` of an AnTT contract brace starting at `open_brace`,
 /// respecting AnTT `--` comments, nested `{- ... -}` comments, strings, guillemets, and nested `{}`.
 fn find_antt_contract_brace_end(src: &str, open_brace: usize) -> usize {
     let inner = &src[open_brace + 1..];
-    let sub_spans = lex_antt_mask(inner);
     let mut depth = 1usize;
-    for span in sub_spans {
+    for span in lex_antt_mask(inner) {
         if span.kind != MaskKind::Code {
             continue;
         }
-        for (off, ch) in inner[span.start..span.end].char_indices() {
-            if ch == '{' {
-                depth += 1;
-            } else if ch == '}' {
-                depth -= 1;
-                if depth == 0 {
-                    return open_brace + 1 + span.start + off + 1;
-                }
-            }
+        if let Some(rel_end) = scan_brace_depth_in_slice(&inner[span.start..span.end], &mut depth) {
+            return open_brace + 1 + span.start + rel_end;
         }
     }
     src.len()
@@ -222,6 +216,32 @@ fn push_contract_antt_spans(src: &str, start: usize, end: usize, spans: &mut Vec
     }
 }
 
+fn step_rattle_code_token(
+    src: &str,
+    i: usize,
+    ch: char,
+    contract_armed: &mut bool,
+    spans: &mut Vec<MaskSpan>,
+) -> usize {
+    if ch == '{' && *contract_armed {
+        *contract_armed = false;
+        let end = find_antt_contract_brace_end(src, i);
+        push_contract_antt_spans(src, i, end, spans);
+        return end;
+    }
+    if ch.is_alphabetic() || ch == '_' {
+        let end = scan_ident_and_update_contract(src, i, contract_armed);
+        push_span(spans, i, end, MaskKind::Code);
+        return end;
+    }
+    if matches!(ch, ';' | '{' | '}') {
+        *contract_armed = false;
+    }
+    let end = i + ch.len_utf8();
+    push_span(spans, i, end, MaskKind::Code);
+    end
+}
+
 /// Lex Rattle (`.rt`) source into a total, non-overlapping sequence of `MaskSpan`s.
 #[provable_contracts_macros::contract("rattle-antt-v1.yaml", equation = "lex_rattle_mask")]
 pub fn lex_rattle_mask(src: &str) -> Vec<MaskSpan> {
@@ -234,32 +254,12 @@ pub fn lex_rattle_mask(src: &str) -> Vec<MaskSpan> {
             let end = i + ch.len_utf8();
             push_span(&mut spans, i, end, MaskKind::Bidi);
             i = end;
-            continue;
-        }
-        if let Some((end, kind)) = try_scan_rattle_trivia(src, i, ch) {
+        } else if let Some((end, kind)) = try_scan_rattle_trivia(src, i, ch) {
             push_span(&mut spans, i, end, kind);
             i = end;
-            continue;
+        } else {
+            i = step_rattle_code_token(src, i, ch, &mut contract_armed, &mut spans);
         }
-        if ch == '{' && contract_armed {
-            contract_armed = false;
-            let end = find_antt_contract_brace_end(src, i);
-            push_contract_antt_spans(src, i, end, &mut spans);
-            i = end;
-            continue;
-        }
-        if ch.is_alphabetic() || ch == '_' {
-            let end = scan_ident_and_update_contract(src, i, &mut contract_armed);
-            push_span(&mut spans, i, end, MaskKind::Code);
-            i = end;
-            continue;
-        }
-        if matches!(ch, ';' | '{' | '}') {
-            contract_armed = false;
-        }
-        let end = i + ch.len_utf8();
-        push_span(&mut spans, i, end, MaskKind::Code);
-        i = end;
     }
     spans
 }
@@ -293,25 +293,25 @@ pub fn looks_like_rattle_source(src: &str) -> bool {
     MARKERS.iter().any(|m| head.contains(m))
 }
 
+fn has_rattle_bazel_marker(project_path: &Path) -> bool {
+    ["BUILD.bazel", "BUILD", "MODULE.bazel"].iter().any(|name| {
+        std::fs::read_to_string(project_path.join(name))
+            .map(|c| {
+                c.contains("rattle_library")
+                    || c.contains("rattle_binary")
+                    || c.contains("rattle_logic")
+                    || c.contains("@rattle")
+            })
+            .unwrap_or(false)
+    })
+}
+
 /// Content-sniff gate determining whether `project_path` is a Rattle/AnTT repository.
 #[provable_contracts_macros::contract("rattle-antt-v1.yaml", equation = "is_rattle_project")]
 pub fn is_rattle_project(project_path: &Path) -> bool {
-    if project_path.join("antt-project.json").is_file() {
+    if project_path.join("antt-project.json").is_file() || has_rattle_bazel_marker(project_path) {
         return true;
     }
-    for build_name in ["BUILD.bazel", "BUILD", "MODULE.bazel"] {
-        let p = project_path.join(build_name);
-        if let Ok(content) = std::fs::read_to_string(&p) {
-            if content.contains("rattle_library")
-                || content.contains("rattle_binary")
-                || content.contains("rattle_logic")
-                || content.contains("@rattle")
-            {
-                return true;
-            }
-        }
-    }
-    // Check shallow .rt files (up to depth 3) for Rattle syntax markers
     walkdir::WalkDir::new(project_path)
         .max_depth(3)
         .into_iter()
