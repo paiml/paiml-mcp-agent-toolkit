@@ -1022,6 +1022,33 @@ pub(crate) fn check_cb1221_modularity_violations(project_path: &Path) -> Complia
     }
 }
 
+/// CB-1222..CB-1224: Concurrency Safety & Error-Path Smell Detection (LAB, #2592)
+pub(crate) fn check_concurrency_error_safety_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    let detectors = [
+        (
+            "CB-1222",
+            comply_cb_detect::detect_cb1222_lock_guard_hazards(project_path),
+        ),
+        (
+            "CB-1223",
+            comply_cb_detect::detect_cb1223_blocking_in_async(project_path),
+        ),
+        (
+            "CB-1224",
+            comply_cb_detect::detect_cb1224_error_swallowing(project_path),
+        ),
+    ];
+    aggregate_violations(
+        "CB-1222..CB-1224: Concurrency & Error Safety (LAB)",
+        &detectors,
+        comply_config,
+        false,
+    )
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on
