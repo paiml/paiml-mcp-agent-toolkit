@@ -118,6 +118,7 @@ mod tests {
     #[test]
     fn test_parse_duration_rejects_an_impossible_date() {
         assert!(parse_duration("2025-02-30 to 2025-03-01").is_none());
+        assert!(parse_duration("2025-08-20 to 2025-02-30").is_none());
     }
 
     #[test]
