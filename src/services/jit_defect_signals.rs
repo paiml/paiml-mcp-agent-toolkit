@@ -22,7 +22,8 @@ pub const MIN_LOC_FLOOR: usize = 50;
 pub const TANGLED_COMMIT_FILE_LIMIT: usize = 15;
 
 /// Strict upper bound on files touched for a commit to count as a focused bug fix.
-pub const STRICT_BUGFIX_MAX_FILES: usize = 5;
+/// Set to 10 (fable52 review) so rule+contract+test+changelog fixes aren't gutted.
+pub const STRICT_BUGFIX_MAX_FILES: usize = 10;
 
 /// Default rolling history window in days (6-month concept-drift horizon, McIntosh & Kamei'18).
 pub const DEFAULT_JIT_WINDOW_DAYS: u32 = 180;
@@ -203,19 +204,38 @@ fn parse_git_numstat_log(stdout: &str) -> Vec<ParsedCommit> {
     commits
 }
 
-/// Analyze git history under `project_path` over the last `window_days` to compute
-/// JIT process defect signals.
+/// Analyze git history under `project_path` over `window_days` anchored to the
+/// HEAD commit timestamp (never wall clock, per fable52 determinism review).
 pub fn analyze_git_jit_signals(
     project_path: &Path,
     window_days: u32,
 ) -> anyhow::Result<JitRiskReport> {
-    let since_arg = format!("--since={window_days} days ago");
+    let head_out = Command::new("git")
+        .arg("-C")
+        .arg(project_path)
+        .args(["log", "-1", "--format=%ct"])
+        .output()?;
+    if !head_out.status.success() {
+        anyhow::bail!(
+            "git log -1 failed in {}: {}",
+            project_path.display(),
+            String::from_utf8_lossy(&head_out.stderr).trim()
+        );
+    }
+    let head_ts: i64 = String::from_utf8_lossy(&head_out.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(0);
+    let cutoff_ts = head_ts.saturating_sub(i64::from(window_days) * 86_400);
+    let since_arg = format!("--since=@{cutoff_ts}");
+    let until_arg = format!("--until=@{head_ts}");
     let output = Command::new("git")
         .arg("-C")
         .arg(project_path)
         .args([
             "log",
             &since_arg,
+            &until_arg,
             "--no-merges",
             "--numstat",
             "--format=PMAT_COMMIT%x09%H%x09%ct%x09%s",
@@ -232,8 +252,7 @@ pub fn analyze_git_jit_signals(
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let parsed = parse_git_numstat_log(&stdout);
-    let now_ts = parsed.iter().map(|c| c.timestamp).max().unwrap_or(0);
-    Ok(build_jit_report(project_path, parsed, now_ts, window_days))
+    Ok(build_jit_report(project_path, parsed, head_ts, window_days))
 }
 
 fn build_jit_report(
