@@ -36,6 +36,7 @@ pub mod sovereign_compression;
 pub mod stage_profiler;
 pub mod string_truncate;
 pub mod verdict_hygiene;
+pub mod verifying_cache;
 #[cfg(feature = "standard-deps")]
 pub mod yaml;
 

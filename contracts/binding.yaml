@@ -446,3 +446,21 @@ bindings:
   function: apply_output_budget
   module_path: pmat::utils::output_budget::apply_output_budget
   status: implemented
+- contract: verifying-trace-cache-v1.yaml
+  equation: binary_hash_cache_key
+  source_file: src/utils/verifying_cache.rs
+  function: compute_binary_hash_key
+  module_path: pmat::utils::verifying_cache::compute_binary_hash_key
+  status: implemented
+- contract: verifying-trace-cache-v1.yaml
+  equation: atomic_cas_write_and_taint
+  source_file: src/utils/verifying_cache.rs
+  function: write_atomic_verified
+  module_path: pmat::utils::verifying_cache::write_atomic_verified
+  status: implemented
+- contract: verifying-trace-cache-v1.yaml
+  equation: antt_live_verifier_confinement
+  source_file: src/services/languages/antt_verifier.rs
+  function: antt_proof_status
+  module_path: pmat::services::languages::antt_verifier::antt_proof_status
+  status: implemented

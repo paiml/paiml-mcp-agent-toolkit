@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.59.0] - 2026-12-19
+
+### Added
+
+- **verdict**: add contract-first (`contracts/verdict-hygiene-v1.yaml`) 4-way exit taxonomy via global `--strict-exits` routing `COULD_NOT_TELL` (non-git directory, `not_measured`, recovered panic) to `ExitCode::AnalysisError` (5), plus `"caught": [...]` panic ledger in `quality-gate` JSON/canonical-JSON output (`src/utils/verdict_hygiene.rs`, `tests/strict_exits_falsification.rs`) (#2572, #2582).
+- **budget**: add contract-first (`contracts/output-budget-v1.yaml`) explicit JSON output-budget wrapper (`src/utils/output_budget.rs`) stamping top-level `"version": 1` and `"cut": true | false`; default **ON at 256 KiB** for `pmat_query_code` MCP responses (overridable via `max_output_bytes`, regenerated `mcp.json`) and default **OFF** for CLI unless `--max-output-bytes N` is passed (`tests/output_budget_falsification.rs`) (#2573, #2583).
+- **cache**: add contract-first (`contracts/verifying-trace-cache-v1.yaml`) binary-hash verifying-trace CAS cache (`src/utils/verifying_cache.rs`) keyed on `SHA-256(pmat_binary_hash, Cargo.lock_hash, source_tree_hash)` with atomic temp-file + read-back SHA-256 verification + `rename()`, stamping `"clean": false` on cached reads and requiring `--no-cache` for `"clean": true` (#2574).
+- **rattle / antt**: add opt-in live `antt check` verifier (`src/services/languages/antt_verifier.rs`) gated behind `--allow-native-extensions` with PATH-only external binary resolution (refusing in-repo `./antt`) and symlink confinement, plus `CB-1064` Rattle contract coverage ratio check (#2574).
+
 ## [3.58.0] - 2026-12-19
 
 ### Added
