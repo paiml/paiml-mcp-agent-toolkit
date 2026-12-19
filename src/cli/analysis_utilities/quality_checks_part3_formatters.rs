@@ -274,3 +274,28 @@ fn write_junit_footer(output: &mut String) -> Result<()> {
     writeln!(output, r"</testsuites>")?;
     Ok(())
 }
+
+#[cfg(test)]
+mod truncate_line_tests {
+    use super::truncate_line;
+
+    #[test]
+    fn truncate_line_returns_input_unchanged_when_exactly_max_len() -> anyhow::Result<()> {
+        assert_eq!(truncate_line("abcde", 5), "abcde");
+        Ok(())
+    }
+
+    #[test]
+    fn truncate_line_returns_shorter_input_unchanged() -> anyhow::Result<()> {
+        assert_eq!(truncate_line("hi", 10), "hi");
+        Ok(())
+    }
+
+    #[test]
+    fn truncate_line_keeps_first_max_len_bytes_and_appends_ellipsis() -> anyhow::Result<()> {
+        assert_eq!(truncate_line("abcdefghij", 4), "abcd...");
+        assert_eq!(truncate_line("abcdefgh", 6), "abcdef...");
+        assert_eq!(truncate_line("abcde", 4), "abcd...");
+        Ok(())
+    }
+}
