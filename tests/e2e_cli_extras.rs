@@ -33,3 +33,6 @@ mod strict_exits_falsification;
 
 #[path = "output_budget_falsification.rs"]
 mod output_budget_falsification;
+
+#[path = "textgrid_pilot.rs"]
+mod textgrid_pilot;

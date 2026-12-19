@@ -353,6 +353,7 @@ impl CommandDispatcher {
             regex,
             literal,
             search_mode,
+            rank_fusion,
             raw,
             case_sensitive,
             ignore_case,
@@ -388,6 +389,10 @@ impl CommandDispatcher {
             unreachable!("route_query_command called with non-Query variant");
         };
 
+        let search_mode = crate::cli::handlers::query_handler::rag_fusion::apply_rank_fusion_flag(
+            rank_fusion.as_deref(),
+            search_mode,
+        );
         let _deadline_guard =
             QueryDeadlineGuard::arm_with_limits(timeout, max_rss_mb, project_path.clone());
 

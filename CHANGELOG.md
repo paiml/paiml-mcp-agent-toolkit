@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.60.0] - 2026-12-19
+
+### Added
+
+- **test**: pilot `aprender-test-lib 0.80` (`default-features = false, features = ["tui"]`) in `[dev-dependencies]` with zero `wasmtime`/`runtime` dependency footprint (`cargo tree -e features` verified) and `tests/textgrid_pilot.rs` exercising `jugar_probar::tui::{TuiFrame, TextGrid}` on live `pmat` CLI output (#2519).
+- **query**: add `--rank-fusion <default|rrf>` flag (default off) wiring `aprender_rag::fusion::FusionStrategy::RRF { k: 60.0 }` in `src/cli/handlers/query_handler/rag_fusion.rs` with frozen-corpus ranking-parity verification (`<= 1e-6` score delta vs built-in RRF) (#2519).
+
 ## [3.59.0] - 2026-12-19
 
 ### Added
