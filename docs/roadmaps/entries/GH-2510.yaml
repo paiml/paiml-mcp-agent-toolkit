@@ -2,11 +2,11 @@
   github_issue: 2510
   item_type: task
   title: 'feat(comply): add CB-2154 (exhaustive --all-targets feature matrix) & CB-2155 (no machine-local paths in cargo/wasm)'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-18T17:52:45.269728240+00:00
-  updated: 2026-12-18T17:52:45.269728240+00:00
+  updated: 2026-12-18T23:29:33.576325289+00:00
   spec: null
   acceptance_criteria: []
   phases: []

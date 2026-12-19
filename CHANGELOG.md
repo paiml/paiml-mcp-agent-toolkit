@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.54.0] - 2026-12-18
+
+### Added
+
+- **comply**: add `pmat comply mine` (`src/services/comply_mine/mod.rs`) for deterministic git/GitHub defect ETL, 0-token gate-exhaust pre-pass, balanced sharding + overlap calibration (`Cohen's kappa >= 0.70`), Tarantula suspiciousness ranking, backward-compatible `OipSummary` YAML output, and self-testing `scripts/mine-tarantula-faults.sh` 8-Haiku runner (#2507, #2534).
+- **comply**: register `CB-2150..CB-2155` and `CB-2157` Tarantula fault checks (`check_tarantula_faults.rs`) covering config-key drift, unsafe unwrap/expect density, shell `set -e` / unquoted variable hazards, silent fallback / `#[allow]` suppression creep, workflow/script path drift, and anti-vacuous test / stub-gate detection (#2506, #2508, #2509, #2510, #2511, #2535).
+
 ## [3.53.0] - 2026-12-18
 
 ### Added
