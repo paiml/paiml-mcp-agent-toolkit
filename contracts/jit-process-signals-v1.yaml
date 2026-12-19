@@ -1,0 +1,60 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Literature-backed Just-in-Time (JIT) process defect signals: normalized
+    Shannon change entropy (Hassan'09, Kamei'13), relative churn (Nagappan &
+    Ball'05), effort-normalized risk density (Yang'16, Gil & Lalouche'17), and
+    180-day BugRecency decay (Graves'00, Kim'08, McIntosh & Kamei'18) with
+    tangled-commit (>15 files) filtering (#2589).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2589'
+
+equations:
+  normalized_change_entropy:
+    formula: "H_norm(c) = (-sum(p_i * log2(p_i))) / log2(n) for n >= 2, else 0.0"
+    domain: "Non-tangled commits (files_changed <= 15)"
+    codomain: "f64 in [0.0, 1.0]"
+    invariants:
+      - "Single-file commits always have normalized entropy 0.0"
+      - "Uniformly scattered n-file commits have normalized entropy 1.0"
+      - "Tangled commits (>15 files) are excluded from defect diffusion scoring"
+
+  effort_normalized_risk_density:
+    formula: "RelChurn = (LA + LD) / max(50, LOC); BugRecency = sum(1 / (1 + exp(-12 * t_b + 12)))"
+    domain: "Source files over rolling 180-day git history window"
+    codomain: "Non-negative f64 risk density and bug recency scores"
+    invariants:
+      - "LOC floor of 50 prevents tiny glue files from producing extreme ratios"
+      - "Recent bug fixes contribute strictly more to BugRecency than older fixes"
+
+proof_obligations:
+  - type: invariant
+    property: "Normalized entropy is bounded in [0.0, 1.0] and strictly higher for scattered edits"
+    formal: "0.0 <= normalized_change_entropy(xs) <= 1.0"
+  - type: invariant
+    property: "Tangled commits (>15 files) are filtered"
+    formal: "files_changed > 15 ==> is_tangled_commit(files_changed) == true"
+
+falsification_tests:
+  - id: FALSIFY-JIT-001
+    rule: "Scattered commit yields higher entropy than single-file commit; tangled commits are filtered"
+    prediction: "normalized_change_entropy([10,10,10,10]) == 1.0 > normalized_change_entropy([40]) == 0.0; is_tangled_commit(20) == true"
+    test: "src/services/jit_defect_signals.rs::tests::entropy_relative_churn_and_bug_recency_invariants"
+    if_fails: "Entropy out of [0,1] or tangled commit not filtered"
+  - id: FALSIFY-JIT-002
+    rule: "End-to-end git repo JIT analysis ignores tangled 20-file commit and ranks recent fix hotspot"
+    prediction: "analyze_git_jit_signals filters 20-file tangled commit and scores recent fix file highest"
+    test: "src/services/jit_defect_signals.rs::tests::git_repo_jit_analysis_filters_tangled_and_scores_recent_fix"
+    if_fails: "Tangled commit polluted JIT scores or recent fix was not ranked"
+
+qa_gate:
+  id: F-JIT-001
+  name: JIT Process Defect Signals Gate
+  description: Validates normalized change entropy, relative churn, BugRecency, and tangled-commit filtering
+  checks:
+    - normalized_change_entropy
+    - effort_normalized_risk_density
+  pass_criteria: "All falsification tests pass with zero tangled-commit or LOC-confounding regressions"

@@ -1054,6 +1054,11 @@ pub enum AnalyzeCommands {
         /// Number of top files to show by defect probability (0 = all)
         #[arg(long, default_value = "10")]
         top_files: usize,
+
+        /// Compute literature-backed Just-in-Time (JIT) git process signals
+        /// (normalized change entropy, relative churn, 180-day BugRecency)
+        #[arg(long)]
+        jit: bool,
     },
 
     // ── Metrics & Comprehensive ───────────────────────────────────
