@@ -981,6 +981,47 @@ pub(crate) fn check_cb1220_ownership_hygiene(project_path: &Path) -> ComplianceC
     }
 }
 
+/// CB-1221: Evolutionary Modularity Violations (LAB advisory, excludes `include!()` splits).
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn check_cb1221_modularity_violations(project_path: &Path) -> ComplianceCheck {
+    use crate::services::modularity_violations::{
+        detect_modularity_violations, DEFAULT_COUPLING_WINDOW_DAYS,
+    };
+    let Ok(violations) = detect_modularity_violations(project_path, DEFAULT_COUPLING_WINDOW_DAYS)
+    else {
+        return ComplianceCheck {
+            name: "CB-1221: Evolutionary Modularity Violations".into(),
+            status: CheckStatus::Skip,
+            message: "Skipped: git history unavailable".into(),
+            severity: Severity::Info,
+        };
+    };
+    if violations.is_empty() {
+        ComplianceCheck {
+            name: "CB-1221: Evolutionary Modularity Violations".into(),
+            status: CheckStatus::Pass,
+            message: "No hidden evolutionary modularity violations detected".into(),
+            severity: Severity::Info,
+        }
+    } else {
+        let preview: Vec<String> = violations
+            .iter()
+            .take(5)
+            .map(|v| format!("{} <-> {} (support={})", v.file_a, v.file_b, v.support))
+            .collect();
+        ComplianceCheck {
+            name: "CB-1221: Evolutionary Modularity Violations".into(),
+            status: CheckStatus::Warn,
+            message: format!(
+                "{} hidden co-change pair(s): {}",
+                violations.len(),
+                preview.join("; ")
+            ),
+            severity: Severity::Warning,
+        }
+    }
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on
