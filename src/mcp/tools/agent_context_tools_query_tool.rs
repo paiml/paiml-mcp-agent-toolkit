@@ -133,11 +133,20 @@ fn build_query_response(
     response["matched"] = json!(matched);
     response["returned"] = json!(returned);
     response["truncated"] = json!(matched > returned);
+    let stale_json = match freshness.status {
+        crate::services::agent_context::FreshnessStatus::Fresh => json!(false),
+        crate::services::agent_context::FreshnessStatus::Stale => json!(true),
+        crate::services::agent_context::FreshnessStatus::CouldNotDetermine => {
+            json!("could_not_determine")
+        }
+    };
     response["index"] = json!({
         "built_at": freshness.built_at,
+        "workspace_root": manifest.project_root,
         "head_sha": freshness.head_sha,
         "current_head": freshness.current_head,
-        "stale": freshness.stale,
+        "stale": stale_json,
+        "freshness_status": freshness.status.as_str(),
     });
     response
 }
@@ -240,12 +249,18 @@ impl QueryCodeTool {
         project_path: Option<&std::path::Path>,
         rebuild_index: bool,
     ) -> Result<Arc<AgentContextIndex>, ToolError> {
-        match (project_path, rebuild_index) {
-            (Some(path), true) => Ok(self.manager.rebuild_index_for(path).await?),
-            (Some(path), false) => Ok(self.manager.get_index_for(path).await?),
-            (None, true) => Ok(self.manager.rebuild_index().await?),
-            (None, false) => Ok(self.manager.get_index().await?),
+        let idx = match (project_path, rebuild_index) {
+            (Some(path), true) => self.manager.rebuild_index_for(path).await?,
+            (Some(path), false) => self.manager.get_index_for(path).await?,
+            (None, true) => self.manager.rebuild_index().await?,
+            (None, false) => self.manager.get_index().await?,
+        };
+        if let Some(path) = project_path {
+            idx.manifest()
+                .verify_workspace_root(path)
+                .map_err(ToolError::Internal)?;
         }
+        Ok(idx)
     }
 }
 

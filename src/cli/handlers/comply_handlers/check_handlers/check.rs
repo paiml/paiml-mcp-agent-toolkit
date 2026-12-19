@@ -19,11 +19,12 @@ use std::fs;
 use std::path::Path;
 
 use super::check_best_practices::{
-    check_agent_context_adoption, check_custom_scores, check_lean_best_practices_with_config,
-    check_lua_best_practices_with_config, check_markdown_best_practices_with_config,
-    check_model_quality_with_config, check_rattle_antt_best_practices_with_config,
-    check_rust_best_practices_with_config, check_scala_best_practices_with_config,
-    check_shell_makefile_quality, check_sql_best_practices_with_config, check_tdg_grade_gate,
+    check_agent_context_adoption, check_contracts_folder_hygiene, check_custom_scores,
+    check_lean_best_practices_with_config, check_lua_best_practices_with_config,
+    check_markdown_best_practices_with_config, check_model_quality_with_config,
+    check_rattle_antt_best_practices_with_config, check_rust_best_practices_with_config,
+    check_scala_best_practices_with_config, check_shell_makefile_quality,
+    check_sql_best_practices_with_config, check_tdg_grade_gate,
     check_yaml_best_practices_with_config,
 };
 use super::check_extended::{
@@ -451,6 +452,7 @@ const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
     ("cb-1210", "Precondition Quality"),
     ("cb-1211", "Codegen Fidelity"),
     ("cb-1214", "Enforcement Quality"),
+    ("cb-1215", "Contracts Folder Hygiene"),
     ("cb-2118", "contracts-armed-gates-monotone"),
 ];
 const GROUP_IDS_CONTRACT_SURFACES: &[RuleDecl] = &[

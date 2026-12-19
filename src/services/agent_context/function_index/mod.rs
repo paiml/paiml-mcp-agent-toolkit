@@ -12,8 +12,8 @@ mod types;
 pub use scale_guard::verify_db_scale;
 pub(crate) use types::DefinitionType;
 pub use types::{
-    AgentContextIndex, FunctionEntry, GraphMetrics, IndexManifest, IndexStats, QualityMetrics,
-    TDG_SCALE,
+    AgentContextIndex, FreshnessStatus, FunctionEntry, GraphMetrics, IndexManifest, IndexStats,
+    QualityMetrics, TDG_SCALE,
 };
 
 // Re-export items used by sibling test modules (query/tests.rs)

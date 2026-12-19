@@ -893,6 +893,43 @@ pub(crate) fn check_rattle_antt_best_practices_with_config(
     )
 }
 
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn check_contracts_folder_hygiene(project_path: &Path) -> ComplianceCheck {
+    if !project_path.join("contracts/binding.yaml").is_file() {
+        return ComplianceCheck {
+            name: "CB-1215: Contracts Folder Hygiene".into(),
+            status: CheckStatus::Pass,
+            message: "No pv contracts/binding.yaml present".into(),
+            severity: Severity::Info,
+        };
+    }
+    let violations = comply_cb_detect::detect_cb1215_contracts_hygiene(project_path);
+    if violations.is_empty() {
+        ComplianceCheck {
+            name: "CB-1215: Contracts Folder Hygiene".into(),
+            status: CheckStatus::Pass,
+            message: "contracts/ contains only declarative specs".into(),
+            severity: Severity::Info,
+        }
+    } else {
+        let preview: Vec<String> = violations
+            .iter()
+            .take(5)
+            .map(|v| format!("{} ({})", v.description, v.file))
+            .collect();
+        ComplianceCheck {
+            name: "CB-1215: Contracts Folder Hygiene".into(),
+            status: CheckStatus::Warn,
+            message: format!(
+                "{} executable artifact(s) in contracts/: {}",
+                violations.len(),
+                preview.join("; ")
+            ),
+            severity: Severity::Warning,
+        }
+    }
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on
