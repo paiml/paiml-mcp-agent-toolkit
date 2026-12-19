@@ -22,11 +22,11 @@ use super::check_best_practices::{
     check_agent_context_adoption, check_cb1220_ownership_hygiene,
     check_cb1221_modularity_violations, check_concurrency_error_safety_with_config,
     check_contracts_folder_hygiene, check_custom_scores, check_doc_contract_drift_with_config,
-    check_lean_best_practices_with_config,
-    check_lua_best_practices_with_config, check_markdown_best_practices_with_config,
-    check_model_quality_with_config, check_rattle_antt_best_practices_with_config,
-    check_rust_best_practices_with_config, check_scala_best_practices_with_config,
-    check_shell_makefile_quality, check_sql_best_practices_with_config, check_tdg_grade_gate,
+    check_lean_best_practices_with_config, check_lua_best_practices_with_config,
+    check_markdown_best_practices_with_config, check_model_quality_with_config,
+    check_rattle_antt_best_practices_with_config, check_rust_best_practices_with_config,
+    check_scala_best_practices_with_config, check_shell_makefile_quality,
+    check_sql_best_practices_with_config, check_tdg_grade_gate,
     check_yaml_best_practices_with_config,
 };
 use super::check_extended::{
