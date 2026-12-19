@@ -31,7 +31,7 @@ pub struct DistributedConfig {
 
 impl Default for DistributedConfig {
     fn default() -> Self {
-        let cpus = num_cpus::get();
+        let cpus = crate::utils::parallelism::logical_parallelism();
         Self {
             worker_count: cpus,
             max_concurrent: cpus * 2,

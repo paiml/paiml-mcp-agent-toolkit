@@ -108,7 +108,7 @@ pub(super) fn compute_signatures(
         .collect();
 
     // Process in parallel chunks for CPU-bound MinHash computation
-    let chunk_size = (candidates.len() / num_cpus::get()).max(64);
+    let chunk_size = (candidates.len() / crate::utils::parallelism::logical_parallelism()).max(64);
     let chunks: Vec<_> = candidates.chunks(chunk_size).collect();
 
     let handles: Vec<_> = chunks

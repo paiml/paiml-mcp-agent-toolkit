@@ -5,7 +5,7 @@ impl DefectReportService {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new() -> Self {
-        let cpus = num_cpus::get();
+        let cpus = crate::utils::parallelism::logical_parallelism();
         Self {
             semaphore: Arc::new(Semaphore::new(cpus * 2)),
         }

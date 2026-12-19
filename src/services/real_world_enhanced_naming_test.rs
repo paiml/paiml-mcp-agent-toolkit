@@ -3,11 +3,14 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod real_world_tests {
+    #[cfg(feature = "typescript-ast-swc")]
     use crate::services::context::AstItem;
+    #[cfg(feature = "typescript-ast-swc")]
     use crate::services::enhanced_typescript_visitor::EnhancedTypeScriptVisitor;
+    #[cfg(feature = "typescript-ast-swc")]
     use std::path::Path;
 
-    #[cfg(feature = "typescript-ast")]
+    #[cfg(feature = "typescript-ast-swc")]
     mod typescript_real_world_integration {
         use super::*;
         use std::sync::Arc;

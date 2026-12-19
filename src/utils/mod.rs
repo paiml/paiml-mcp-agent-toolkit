@@ -24,11 +24,13 @@
 pub mod command_suggestions;
 pub mod file_filter;
 pub mod helpers;
+pub mod parallelism;
 pub mod path_validator;
 pub mod pattern_helpers;
 pub mod pmat_cache_dir;
 pub mod scratch;
 pub mod sovereign_compression;
+pub mod stage_profiler;
 pub mod string_truncate;
 #[cfg(feature = "standard-deps")]
 pub mod yaml;

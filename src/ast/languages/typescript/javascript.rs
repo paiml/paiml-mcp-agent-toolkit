@@ -5,11 +5,11 @@ use anyhow::Result;
 use async_trait::async_trait;
 use std::path::Path;
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_common::{FileName, SourceMap};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_ast::Module;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax};
 
 use super::super::LanguageStrategy;
@@ -33,6 +33,7 @@ impl JavaScriptStrategy {
         Self
     }
 
+    #[cfg(feature = "typescript-ast-swc")]
     fn parse_module(&self, content: &str, filename: &str) -> Result<Module> {
         let source_map = SourceMap::default();
         let source_file = source_map.new_source_file(
@@ -72,9 +73,16 @@ impl LanguageStrategy for JavaScriptStrategy {
 
     async fn parse_file(&self, path: &Path, content: &str) -> Result<AstDag> {
         let filename = path.display().to_string();
-        let module = self.parse_module(content, &filename)?;
-        let ts_strategy = TypeScriptStrategy::new();
-        Ok(ts_strategy.convert_to_dag(&module, Language::JavaScript))
+        #[cfg(feature = "typescript-ast-swc")]
+        {
+            let module = self.parse_module(content, &filename)?;
+            let ts_strategy = TypeScriptStrategy::new();
+            Ok(ts_strategy.convert_to_dag(&module, Language::JavaScript))
+        }
+        #[cfg(not(feature = "typescript-ast-swc"))]
+        {
+            super::treesitter_visitor::parse_to_dag(content, &filename, Language::JavaScript)
+        }
     }
 
     // Delegate other methods to TypeScript strategy since the AST is the same

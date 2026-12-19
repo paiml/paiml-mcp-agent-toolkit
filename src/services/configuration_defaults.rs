@@ -14,7 +14,7 @@ impl Default for SystemConfig {
             project_name: "pmat".to_string(),
             project_path: std::env::current_dir().unwrap_or_default(),
             output_dir: PathBuf::from("target/pmat"),
-            max_concurrent_operations: num_cpus::get(),
+            max_concurrent_operations: crate::utils::parallelism::logical_parallelism(),
             verbose: false,
             debug: false,
             default_toolchain: "rust".to_string(),

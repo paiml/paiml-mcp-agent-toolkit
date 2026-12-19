@@ -18,7 +18,7 @@ pub async fn handle(args: MutateArgs, _server: Arc<StatelessTemplateServer>) -> 
     let config = MutationConfig {
         strategy: MutationStrategy::Selective,
         max_mutants: 0,
-        parallel_threads: args.jobs.unwrap_or_else(num_cpus::get),
+        parallel_threads: args.jobs.unwrap_or_else(crate::utils::parallelism::logical_parallelism),
     };
     let engine = MutationEngine::default_rust();
 

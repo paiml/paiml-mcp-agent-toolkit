@@ -1,6 +1,6 @@
 // Visit trait implementation for EnhancedTypeScriptVisitor: AST node traversal handlers
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 impl Visit for EnhancedTypeScriptVisitor {
     fn visit_function(&mut self, func: &Function) {
         // This handles function expressions and arrow functions

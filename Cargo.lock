@@ -4509,7 +4509,6 @@ dependencies = [
  "lz4_flex",
  "minijinja",
  "notify",
- "num_cpus",
  "octocrab",
  "parking_lot",
  "pdf-extract",
@@ -4551,7 +4550,6 @@ dependencies = [
  "tokio-test",
  "tokio-util",
  "toml 1.2.3+spec-1.1.0",
- "toml_edit 0.25.19+spec-1.1.0",
  "tower",
  "tower-http 0.7.1",
  "tracing",
@@ -6558,7 +6556,6 @@ dependencies = [
  "indexmap",
  "toml_datetime 1.1.3+spec-1.1.0",
  "toml_parser",
- "toml_writer",
  "winnow 1.0.3",
 ]
 

@@ -16,7 +16,7 @@ impl HardwareClass {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn from_system() -> Self {
-        let cpu_count = num_cpus::get();
+        let cpu_count = crate::utils::parallelism::logical_parallelism();
 
         Self {
             cpu_family: CpuFamily::detect(),
@@ -279,10 +279,11 @@ impl HardwareProfile {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn from_system() -> Self {
-        let logical_cores = num_cpus::get().max(1);
-        // On cgroup/cpuset-capped containers, num_cpus::get() reflects the
+        let logical_cores = crate::utils::parallelism::logical_parallelism().max(1);
+        // On cgroup/cpuset-capped containers, crate::utils::parallelism::logical_parallelism() reflects the
         // container quota while get_physical() reads host /proc/cpuinfo.
-        let physical_cores = num_cpus::get_physical().min(logical_cores).max(1);
+        let physical_cores =
+            crate::utils::parallelism::clamp_physical_cores(logical_cores, logical_cores);
 
         Self {
             class: HardwareClass::from_system(),

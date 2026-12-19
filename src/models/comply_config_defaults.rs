@@ -517,6 +517,9 @@ fn default_checks() -> HashMap<String, CheckConfig> {
         ],
     );
 
+    // CB-2160 & CB-2162: Narrowed foreign-repo-safe Rust optimization LAB checks (GH #2527).
+    insert_warning_checks(&mut checks, &["cb-2160", "cb-2162"]);
+
     checks
 }
 

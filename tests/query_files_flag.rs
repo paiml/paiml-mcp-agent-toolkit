@@ -8,8 +8,7 @@ use std::fs;
 use std::process::Output;
 use tempfile::TempDir;
 
-#[path = "support/pmat_cmd.rs"]
-mod pmat_cmd;
+use super::pmat_cmd;
 
 const A_RS: &str = "pub fn foo(x: u64) -> u64 {\n    x + 1\n}\n";
 // The doc comment repeats the query word, so b.rs is the best-ranked hit.

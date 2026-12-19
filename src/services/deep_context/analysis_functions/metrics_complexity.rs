@@ -94,7 +94,7 @@ async fn analyze_files_complexity(
 
     stream::iter(source_files)
         .map(|file_path| async move { analyze_single_file_complexity(&file_path).await })
-        .buffer_unordered(num_cpus::get()) // Process multiple files concurrently
+        .buffer_unordered(crate::utils::parallelism::logical_parallelism()) // Process multiple files concurrently
         .filter_map(|opt| async move { opt })
         .collect::<Vec<_>>()
         .await

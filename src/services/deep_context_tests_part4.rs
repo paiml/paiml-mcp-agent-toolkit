@@ -188,7 +188,7 @@ mod annotation_indicator_tests {
     fn test_deep_context_config_with_auto_scaling() {
         let config = DeepContextConfig::with_auto_scaling();
         assert!(config.parallel >= 2);
-        assert!(config.parallel <= num_cpus::get());
+        assert!(config.parallel <= crate::utils::parallelism::logical_parallelism());
     }
 
     #[test]

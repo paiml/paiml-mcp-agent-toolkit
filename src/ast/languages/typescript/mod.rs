@@ -3,6 +3,8 @@
 
 mod javascript;
 mod strategy;
+pub(crate) mod treesitter_visitor;
+#[cfg(feature = "typescript-ast-swc")]
 pub(crate) mod visitor;
 
 #[cfg(test)]

@@ -27,11 +27,13 @@ pub(crate) mod check_macs;
 pub(crate) mod check_mono_spec;
 pub(crate) mod check_provable_contracts;
 pub(crate) mod check_review_audit;
+pub(crate) mod check_rust_perf;
 pub(crate) mod check_sovereign;
 pub(crate) mod check_tarantula_faults;
 pub(crate) mod check_tdg_grade;
 pub(crate) mod check_wasm_baked;
 pub(crate) mod check_work_ladder;
+pub(crate) mod project_snapshot;
 pub(crate) mod types;
 
 // Re-export items needed by the parent comply_handlers module scope

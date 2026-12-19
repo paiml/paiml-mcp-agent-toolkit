@@ -5,16 +5,17 @@ use anyhow::Result;
 use async_trait::async_trait;
 use std::path::Path;
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_common::{FileName, SourceMap};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_ast::Module;
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax};
 
 use super::super::LanguageStrategy;
 use crate::ast::core::{AstDag, AstKind, Language, NodeFlags, UnifiedAstNode};
 
+#[cfg(feature = "typescript-ast-swc")]
 use super::visitor::TypeScriptAstVisitor;
 
 /// TypeScript language parsing strategy
@@ -34,6 +35,7 @@ impl TypeScriptStrategy {
         Self
     }
 
+    #[cfg(feature = "typescript-ast-swc")]
     fn parse_module(&self, content: &str, filename: &str) -> Result<Module> {
         let source_map = SourceMap::default();
         let source_file = source_map.new_source_file(
@@ -75,6 +77,7 @@ impl TypeScriptStrategy {
             .map_err(|e| anyhow::anyhow!("TypeScript parse error: {e:?}"))
     }
 
+    #[cfg(feature = "typescript-ast-swc")]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub(crate) fn convert_to_dag(&self, module: &Module, language: Language) -> AstDag {
         let mut dag = AstDag::new();
@@ -98,8 +101,15 @@ impl LanguageStrategy for TypeScriptStrategy {
 
     async fn parse_file(&self, path: &Path, content: &str) -> Result<AstDag> {
         let filename = path.display().to_string();
-        let module = self.parse_module(content, &filename)?;
-        Ok(self.convert_to_dag(&module, Language::TypeScript))
+        #[cfg(feature = "typescript-ast-swc")]
+        {
+            let module = self.parse_module(content, &filename)?;
+            Ok(self.convert_to_dag(&module, Language::TypeScript))
+        }
+        #[cfg(not(feature = "typescript-ast-swc"))]
+        {
+            super::treesitter_visitor::parse_to_dag(content, &filename, Language::TypeScript)
+        }
     }
 
     fn extract_imports(&self, ast: &AstDag) -> Vec<String> {

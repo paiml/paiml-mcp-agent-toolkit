@@ -359,7 +359,7 @@ async fn test_jobs_parameter_values() {
     let result_one = handle(args_one, server.clone()).await;
 
     // Test jobs = max CPUs
-    let max_cpus = num_cpus::get();
+    let max_cpus = pmat::utils::parallelism::logical_parallelism();
     let args_max = MutateArgs {
         target: temp_file.path().to_path_buf(),
         language: None,

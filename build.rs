@@ -28,9 +28,9 @@ fn main() {
     // the script on its own output; and it is gitignored, so in a clean CI
     // checkout it does not exist at fingerprint time and the crate rebuilt in
     // full on every run. The gate above caught that on its first CI run.
+    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/demo/");
     println!("cargo:rerun-if-changed=templates/");
-    println!("cargo:rerun-if-changed=src/schema/refactor_state.capnp");
     println!("cargo:rerun-if-env-changed=PMAT_FAST_BUILD");
     println!("cargo:rerun-if-env-changed=CARGO_LLVM_COV");
     println!("cargo:rerun-if-env-changed=SKIP_MCP_TABLES");

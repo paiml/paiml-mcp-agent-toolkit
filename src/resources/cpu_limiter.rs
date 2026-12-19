@@ -62,7 +62,8 @@ impl CpuLimiter {
             use libc::{cpu_set_t, sched_setaffinity, CPU_SET, CPU_ZERO};
             use std::mem;
 
-            let num_cores = (cores.ceil() as usize).min(num_cpus::get());
+            let num_cores =
+                (cores.ceil() as usize).min(crate::utils::parallelism::logical_parallelism());
 
             // SAFETY: Setting CPU affinity via libc system calls.
             // This is safe because:
@@ -412,7 +413,10 @@ mod tests {
         if let Ok(limiter) = CpuLimiter::new(limits) {
             let usage = limiter.get_usage().unwrap();
             assert!(usage.cpu_percent >= 0.0);
-            assert!(usage.cpu_percent <= 100.0 * num_cpus::get() as f32);
+            assert!(
+                usage.cpu_percent
+                    <= 100.0 * crate::utils::parallelism::logical_parallelism() as f32
+            );
         }
     }
 }

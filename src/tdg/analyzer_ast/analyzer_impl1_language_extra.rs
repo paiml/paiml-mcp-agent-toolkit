@@ -5,7 +5,7 @@ impl TdgAnalyzerAst {
         score: &mut TdgScore,
         tracker: &mut PenaltyTracker,
     ) -> Result<()> {
-        #[cfg(feature = "typescript-ast")]
+        #[cfg(feature = "typescript-ast-swc")]
         {
             use swc_common::{sync::Lrc, FileName, SourceMap};
             use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
@@ -78,7 +78,7 @@ impl TdgAnalyzerAst {
                 }
             }
         }
-        #[cfg(not(feature = "typescript-ast"))]
+        #[cfg(not(feature = "typescript-ast-swc"))]
         {
             self.analyze_heuristic(source, score, tracker)?;
         }

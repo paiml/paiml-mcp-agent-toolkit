@@ -2,7 +2,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! AST visitor for converting TypeScript/JavaScript AST to unified AST
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_ast::{Decl, Module, ModuleDecl, ModuleItem, Stmt};
 
 use crate::ast::core::{

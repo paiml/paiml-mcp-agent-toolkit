@@ -185,7 +185,7 @@ pub async fn handle_context(
             "**/fuzz/**".to_string(),
         ],
         cache_strategy: CacheStrategy::Normal,
-        parallel: num_cpus::get(), // Use all available CPUs like cargo test does
+        parallel: crate::utils::parallelism::logical_parallelism(), // Use all available CPUs like cargo test does
         file_classifier_config: None,
     };
 

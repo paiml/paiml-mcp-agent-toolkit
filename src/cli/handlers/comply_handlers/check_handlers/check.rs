@@ -669,6 +669,10 @@ const GROUP_IDS_TARANTULA_FAULTS: &[RuleDecl] = &[
         "Executed Red/Green & Anti-Vacuity Falsifier Registry",
     ),
 ];
+const GROUP_IDS_RUST_PERF: &[RuleDecl] = &[
+    ("cb-2160", "Release Profile Optimization Hygiene"),
+    ("cb-2162", "Actionable Duplicate Majors & Dual-TLS Hygiene"),
+];
 // 200 distinct ids across 26 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
@@ -921,6 +925,11 @@ fn compliance_check_groups<'a>(
             GROUP_IDS_TARANTULA_FAULTS,
             Box::new(move || build_tarantula_fault_checks(project_path, comply_config)),
         ),
+        (
+            "rust-perf",
+            GROUP_IDS_RUST_PERF,
+            Box::new(move || build_rust_perf_checks(project_path, comply_config)),
+        ),
     ];
     groups
 }
@@ -976,7 +985,11 @@ fn comply_concurrency(groups: usize) -> usize {
             }
         }
     }
-    comply_concurrency_bound(available_memory_bytes(), num_cpus::get(), groups)
+    comply_concurrency_bound(
+        available_memory_bytes(),
+        crate::utils::parallelism::logical_parallelism(),
+        groups,
+    )
 }
 
 /// The bound itself, with every machine reading passed in.
@@ -2181,6 +2194,19 @@ fn build_tarantula_fault_checks(
         "cb-2150", "cb-2151", "cb-2152", "cb-2153", "cb-2154", "cb-2155", "cb-2157",
     ];
     super::check_tarantula_faults::run_all_tarantula_fault_checks(project_path)
+        .into_iter()
+        .zip(IDS)
+        .map(|(check, id)| filter_check_by_config(check, id, comply_config))
+        .collect()
+}
+
+/// CB-2160 & CB-2162: Narrowed foreign-repo-safe Rust optimization LAB checks (GH #2527).
+fn build_rust_perf_checks(
+    project_path: &Path,
+    comply_config: &crate::models::comply_config::ComplyConfig,
+) -> Vec<ComplianceCheck> {
+    const IDS: [&str; 2] = ["cb-2160", "cb-2162"];
+    super::check_rust_perf::run_all_rust_perf_checks(project_path)
         .into_iter()
         .zip(IDS)
         .map(|(check, id)| filter_check_by_config(check, id, comply_config))

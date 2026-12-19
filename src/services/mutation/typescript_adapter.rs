@@ -9,9 +9,9 @@ use anyhow::Result;
 use async_trait::async_trait;
 use std::path::Path;
 
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_common::{sync::Lrc, FileName, SourceMap};
-#[cfg(feature = "typescript-ast")]
+#[cfg(feature = "typescript-ast-swc")]
 use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
 /// TypeScript/JavaScript language adapter

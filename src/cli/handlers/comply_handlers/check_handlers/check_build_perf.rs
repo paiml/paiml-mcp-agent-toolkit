@@ -289,13 +289,27 @@ fn leading_names(payload: &str) -> Vec<&str> {
 
 /// True when the table header `[key]` is `scope` or `scope.name`, parsed as a TOML key.
 fn header_in_scope(header: &str, scope: &str, name: &str) -> bool {
-    let key = header.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
-    let path = key.and_then(|k| toml_edit::Key::parse(k.trim()).ok());
-    match path.as_deref() {
-        Some([only]) => only.get() == scope,
-        Some([first, second]) => first.get() == scope && second.get() == name,
-        _ => false,
+    let trimmed = header.trim();
+    if !(trimmed.starts_with('[') && trimmed.ends_with(']') && !trimmed.starts_with("[[")) {
+        return false;
     }
+    let Ok(table) = toml::from_str::<toml::Table>(&format!("{trimmed}\n")) else {
+        return false;
+    };
+    if table.len() != 1 {
+        return false;
+    }
+    let Some(toml::Value::Table(sub)) = table.get(scope) else {
+        return false;
+    };
+    if sub.is_empty() {
+        return true;
+    }
+    sub.len() == 1
+        && sub
+            .get(name)
+            .and_then(|v| v.as_table())
+            .is_some_and(|t| t.is_empty())
 }
 
 /// True when a real comment under table `scope` (or `scope.<name>`) is a marker naming `name`.
