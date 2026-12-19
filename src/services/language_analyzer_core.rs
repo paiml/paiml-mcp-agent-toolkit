@@ -125,7 +125,8 @@ impl LanguageAnalyzer {
             | Language::Swift
             | Language::Dart
             | Language::Scala
-            | Language::Groovy => CommentStyle::CStyle,
+            | Language::Groovy
+            | Language::Rattle => CommentStyle::CStyle,
 
             // Hash comments
             Language::Python
@@ -142,7 +143,9 @@ impl LanguageAnalyzer {
             // Other comment styles
             Language::Clojure => CommentStyle::Semicolon,
             Language::Erlang | Language::Matlab => CommentStyle::Percent,
-            Language::SQL | Language::Haskell | Language::Lean => CommentStyle::DoubleDash,
+            Language::SQL | Language::Haskell | Language::Lean | Language::Antt => {
+                CommentStyle::DoubleDash
+            }
             Language::XML => CommentStyle::Xml,
 
             // No comment style

@@ -61,7 +61,10 @@
                 "python",
                 "go",
                 "c",
-                "cpp"
+                "cpp",
+                "lean",
+                "rattle",
+                "antt"
               ],
               "description": "Language filter."
             },

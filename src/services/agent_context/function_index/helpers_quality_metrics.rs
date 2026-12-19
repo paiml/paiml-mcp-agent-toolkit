@@ -40,6 +40,9 @@ fn extract_contract_metadata_from_context(
 /// Check if directory should be ignored
 pub(super) fn is_ignored_dir(path: &Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if name.starts_with("bazel-") {
+        return true;
+    }
 
     matches!(
         name,
@@ -80,6 +83,8 @@ pub(super) fn detect_language(path: &Path) -> Option<Language> {
         "lua" => Some(Language::Lua),
         "ptx" => Some(Language::Ptx),
         "lean" => Some(Language::Lean),
+        "rt" => Some(Language::Rattle),
+        "antt" => Some(Language::Antt),
         _ => None,
     }
 }

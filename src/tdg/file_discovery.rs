@@ -414,6 +414,8 @@ fn is_programming_language(language: crate::services::language_registry::Languag
         | L::Elm
         | L::PureScript
         | L::Lean
+        | L::Rattle
+        | L::Antt
         | L::Swift
         | L::ObjectiveC
         | L::Dart
