@@ -403,7 +403,7 @@ fn format_cluster_results(
             ))?);
         }
         OutputFormat::Yaml => {
-            out.push_str(&serde_yaml_ng::to_string(&cluster_results_json(result))?);
+            out.push_str(&crate::yaml::to_string(&cluster_results_json(result))?);
         }
         OutputFormat::Csv => {
             out.push_str("cluster_id,size,file\n");
@@ -507,7 +507,7 @@ fn format_topic_results(
             out.push_str(&serde_json::to_string_pretty(&topic_results_json(result))?);
         }
         OutputFormat::Yaml => {
-            out.push_str(&serde_yaml_ng::to_string(&topic_results_json(result))?);
+            out.push_str(&crate::yaml::to_string(&topic_results_json(result))?);
         }
         OutputFormat::Csv => {
             out.push_str("topic_id,document_count,term,weight\n");

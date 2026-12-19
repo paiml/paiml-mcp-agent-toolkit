@@ -332,8 +332,8 @@ mod tests {
         let output = format_yaml(&score, &recommendations, false).unwrap();
 
         // Should be valid YAML
-        let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&output).unwrap();
-        assert!(parsed.is_mapping());
+        let parsed: crate::yaml::Value = crate::yaml::from_str(&output).unwrap();
+        assert!(parsed.is_object());
     }
 
     #[test]
@@ -481,7 +481,7 @@ mod tests {
         let json: serde_json::Value =
             serde_json::from_str(&format_json(&score, &[], false).unwrap()).unwrap();
         let yaml: serde_json::Value =
-            serde_yaml_ng::from_str(&format_yaml(&score, &[], false).unwrap()).unwrap();
+            crate::yaml::from_str(&format_yaml(&score, &[], false).unwrap()).unwrap();
 
         assert_eq!(json["total_earned"], yaml["total_earned"]);
         assert_eq!(json["total_possible"], yaml["total_possible"]);
@@ -548,7 +548,7 @@ mod tests {
 
         // yaml carries the same fields.
         let yaml: serde_json::Value =
-            serde_yaml_ng::from_str(&format_yaml(&score, &[], false).unwrap()).unwrap();
+            crate::yaml::from_str(&format_yaml(&score, &[], false).unwrap()).unwrap();
         assert_eq!(yaml["points_percentage"], json["points_percentage"]);
         assert_eq!(yaml["percentage_basis"], json["percentage_basis"]);
 
@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(json["categories_filtered"].as_bool(), Some(true));
 
         let yaml: serde_json::Value =
-            serde_yaml_ng::from_str(&format_yaml(&score, &[], true).unwrap()).unwrap();
+            crate::yaml::from_str(&format_yaml(&score, &[], true).unwrap()).unwrap();
         assert_eq!(yaml["categories"], json["categories"]);
 
         let markdown = format_markdown(&score, &[], false, true);

@@ -514,7 +514,7 @@ pub async fn handle_stack_status(format: &OutputFormat) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&status)?);
         }
         OutputFormat::Yaml => {
-            println!("{}", serde_yaml_ng::to_string(&status)?);
+            println!("{}", crate::yaml::to_string(&status)?);
         }
         OutputFormat::Table => {
             print_status_table(&repos, &all_deps, &latest_versions, &status);

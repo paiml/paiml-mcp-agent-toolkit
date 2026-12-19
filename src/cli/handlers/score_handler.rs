@@ -281,7 +281,7 @@ impl CompositeScore {
 fn render_score(score: &CompositeScore, format: &RepoScoreOutputFormat) -> Result<String> {
     Ok(match format {
         RepoScoreOutputFormat::Json => serde_json::to_string_pretty(score)?,
-        RepoScoreOutputFormat::Yaml => serde_yaml_ng::to_string(score)?,
+        RepoScoreOutputFormat::Yaml => crate::yaml::to_string(score)?,
         RepoScoreOutputFormat::Markdown => format_markdown(score),
         RepoScoreOutputFormat::Text => format_text(score),
     })
@@ -1804,7 +1804,7 @@ mod tests {
         );
 
         // YAML must actually parse as YAML and carry the composite.
-        let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).expect("valid YAML");
+        let parsed: crate::yaml::Value = crate::yaml::from_str(&yaml).expect("valid YAML");
         assert!(parsed.get("composite").is_some(), "yaml: {yaml}");
 
         // Markdown must carry a table, as --help promises.

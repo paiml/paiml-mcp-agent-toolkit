@@ -168,7 +168,7 @@ fn show_prompt(
     let output_str = match format {
         PromptOutputFormat::Yaml => {
             let rendered = render_prompt_value(&serde_json::to_value(&prompt)?, &variables);
-            serde_yaml_ng::to_string(&rendered)?
+            crate::yaml::to_string(&rendered)?
         }
         PromptOutputFormat::Json => {
             let rendered = render_prompt_value(&serde_json::to_value(&prompt)?, &variables);
@@ -379,7 +379,7 @@ mod variable_substitution_tests {
             .expect("prompt must exist");
         let prompt = WorkflowPrompt::from_yaml(raw).expect("prompt must parse");
         let value = serde_json::to_value(&prompt).expect("prompt must serialize");
-        serde_yaml_ng::to_string(&render_prompt_value(&value, variables)).expect("yaml")
+        crate::yaml::to_string(&render_prompt_value(&value, variables)).expect("yaml")
     }
 
     #[test]

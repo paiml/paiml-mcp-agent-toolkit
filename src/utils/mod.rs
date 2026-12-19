@@ -30,6 +30,8 @@ pub mod pmat_cache_dir;
 pub mod scratch;
 pub mod sovereign_compression;
 pub mod string_truncate;
+#[cfg(feature = "standard-deps")]
+pub mod yaml;
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

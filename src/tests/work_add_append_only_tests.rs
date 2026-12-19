@@ -136,7 +136,7 @@ fn changed_line_count(old: &str, new: &str) -> usize {
 
 /// The one item a block of raw YAML declares.
 fn parse_one_item(block: &str) -> RoadmapItem {
-    let parsed = serde_yaml_ng::from_str::<Vec<RoadmapItem>>(block);
+    let parsed = crate::yaml::from_str::<Vec<RoadmapItem>>(block);
     assert!(
         parsed.is_ok(),
         "the block must parse as one item: {parsed:?}\n{block}"
@@ -153,7 +153,7 @@ fn parse_one_item(block: &str) -> RoadmapItem {
 /// The whole roadmap a file declares — asserted, not unwrapped, so a failure
 /// prints the bytes that failed to parse.
 fn parse_roadmap(text: &str) -> crate::models::roadmap::Roadmap {
-    let parsed = serde_yaml_ng::from_str::<crate::models::roadmap::Roadmap>(text);
+    let parsed = crate::yaml::from_str::<crate::models::roadmap::Roadmap>(text);
     assert!(parsed.is_ok(), "the roadmap must parse: {parsed:?}\n{text}");
     parsed.expect("checked Ok immediately above")
 }
@@ -399,7 +399,7 @@ fn work_add_append_only_appends_inside_the_sequence_when_a_key_follows_it() {
     let raw = "roadmap_version: '1.0'\nroadmap:\n- id: PMAT-001\n  title: a\n  status: planned\ngithub_enabled: false\ngithub_repo: paiml/x\n";
     let block = "- id: PMAT-002\n  title: b\n  status: planned\n";
     let out = crate::services::roadmap_text::append_item(raw, block);
-    let parsed: Result<crate::models::roadmap::Roadmap, _> = serde_yaml_ng::from_str(&out);
+    let parsed: Result<crate::models::roadmap::Roadmap, _> = crate::yaml::from_str(&out);
     assert!(
         parsed.is_ok(),
         "the appended file must still parse: {:?}\n{out}",

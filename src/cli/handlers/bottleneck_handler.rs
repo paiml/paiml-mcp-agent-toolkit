@@ -382,7 +382,7 @@ fn format_analysis(
     use crate::cli::enums::OutputFormat as F;
     Ok(match format {
         F::Json => serde_json::to_string_pretty(analysis)?,
-        F::Yaml => serde_yaml_ng::to_string(analysis)?,
+        F::Yaml => crate::yaml::to_string(analysis)?,
         F::Markdown => format_markdown(analysis),
         F::Csv => format_csv(analysis),
         F::Junit => format_junit(analysis),
@@ -869,7 +869,7 @@ mod tests {
         let analysis = sample_analysis();
 
         let yaml = format_analysis(&analysis, &F::Yaml).unwrap();
-        let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).expect("valid yaml");
+        let parsed: crate::yaml::Value = crate::yaml::from_str(&yaml).expect("valid yaml");
         assert_eq!(parsed["total_commits"].as_u64(), Some(13));
 
         let csv = format_analysis(&analysis, &F::Csv).unwrap();

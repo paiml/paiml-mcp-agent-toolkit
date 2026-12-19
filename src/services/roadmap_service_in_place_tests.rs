@@ -88,7 +88,7 @@ mod in_place_tests {
         let (_t, service, raw) = fixture();
         let dup = format!("{raw}{ROW_A}");
         std::fs::write(service.path(), &dup).expect("write the roadmap fixture");
-        let mut item: RoadmapItem = serde_yaml_ng::from_str::<Vec<RoadmapItem>>(ROW_A)
+        let mut item: RoadmapItem = crate::yaml::from_str::<Vec<RoadmapItem>>(ROW_A)
             .expect("ROW_A is a valid roadmap row")
             .remove(0);
         item.status = ItemStatus::InProgress;
@@ -100,7 +100,7 @@ mod in_place_tests {
     fn an_empty_roadmap_file_gains_the_row() {
         let temp = TempDir::new().expect("tempdir");
         let service = RoadmapService::new(temp.path().join("roadmap.yaml"));
-        let item: RoadmapItem = serde_yaml_ng::from_str::<Vec<RoadmapItem>>(ROW_A)
+        let item: RoadmapItem = crate::yaml::from_str::<Vec<RoadmapItem>>(ROW_A)
             .expect("ROW_A is a valid roadmap row")
             .remove(0);
         service.upsert_item_in_place(&item).expect("the in-place upsert succeeds");

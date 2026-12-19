@@ -245,7 +245,7 @@ async fn handle_generate_checklist(
         .unwrap_or_else(|| qa_dir.join("checklist.yaml"));
 
     // Write checklist
-    let yaml = serde_yaml_ng::to_string(&checklist)?;
+    let yaml = crate::yaml::to_string(&checklist)?;
     fs::write(&output_path, &yaml)?;
 
     println!("\n{}", format_checklist_text(&checklist));
@@ -687,7 +687,7 @@ mod impl_spec_tests {
             generated: Utc::now(),
             categories: cats,
         };
-        let yaml = serde_yaml_ng::to_string(&cl).unwrap();
+        let yaml = crate::yaml::to_string(&cl).unwrap();
         write(&dir.join("checklist.yaml"), &yaml);
     }
 
@@ -977,11 +977,11 @@ mod checklist_gen_tests {
         // Integration: the checklist must serialize to YAML cleanly (used
         // by handle_generate_checklist for persistence to .pmat-qa/<task>/checklist.yaml).
         let cl = generate_checklist("PMAT-42", QaTaskType::Feature);
-        let yaml = serde_yaml_ng::to_string(&cl).unwrap();
+        let yaml = crate::yaml::to_string(&cl).unwrap();
         assert!(yaml.contains("task_id: PMAT-42"));
         assert!(yaml.contains("task_type: feature"));
         // Round-trip: parse the YAML back and verify.
-        let parsed: QaChecklist = serde_yaml_ng::from_str(&yaml).unwrap();
+        let parsed: QaChecklist = crate::yaml::from_str(&yaml).unwrap();
         assert_eq!(parsed.task_id, "PMAT-42");
         assert_eq!(parsed.task_type, "feature");
         assert_eq!(

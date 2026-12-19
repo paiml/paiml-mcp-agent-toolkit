@@ -58,7 +58,7 @@ fn an_item(id: String) -> RoadmapItem {
     // and hand-filling it would drift from the real shape.
     let block = format!("- id: {id}\n  title: wired\n  status: planned\n");
     let mut items: Vec<RoadmapItem> =
-        serde_yaml_ng::from_str(&block).expect("the block must parse as one item");
+        crate::yaml::from_str(&block).expect("the block must parse as one item");
     items.pop().expect("exactly one item")
 }
 

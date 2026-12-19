@@ -787,29 +787,26 @@ pub(crate) fn scan_workflow_jobs(project_path: &Path) -> Vec<WorkflowJob> {
 /// Parse one workflow document into jobs. Pure, so the delegating-job and
 /// `continue-on-error` cases are testable without a filesystem.
 pub(crate) fn parse_workflow_jobs(file: &str, yaml: &str) -> Vec<WorkflowJob> {
-    let Ok(doc) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(yaml) else {
+    let Ok(doc) = crate::yaml::from_str::<crate::yaml::Value>(yaml) else {
         return Vec::new();
     };
-    let Some(jobs) = doc.get("jobs").and_then(|j| j.as_mapping()) else {
+    let Some(jobs) = doc.get("jobs").and_then(|j| j.as_object()) else {
         return Vec::new();
     };
     jobs.iter()
-        .filter_map(|(id, body)| {
-            let id = id.as_str()?;
-            Some(WorkflowJob {
-                file: file.to_string(),
-                context: body
-                    .get("name")
-                    .and_then(|n| n.as_str())
-                    .unwrap_or(id)
-                    .to_string(),
-                delegates: body.get("uses").is_some(),
-                continue_on_error: body
-                    .get("continue-on-error")
-                    .and_then(|c| c.as_bool())
-                    .unwrap_or(false),
-                run_script: job_run_script(body),
-            })
+        .map(|(id, body)| WorkflowJob {
+            file: file.to_string(),
+            context: body
+                .get("name")
+                .and_then(|n| n.as_str())
+                .unwrap_or(id.as_str())
+                .to_string(),
+            delegates: body.get("uses").is_some(),
+            continue_on_error: body
+                .get("continue-on-error")
+                .and_then(|c| c.as_bool())
+                .unwrap_or(false),
+            run_script: job_run_script(body),
         })
         .collect()
 }
@@ -817,8 +814,8 @@ pub(crate) fn parse_workflow_jobs(file: &str, yaml: &str) -> Vec<WorkflowJob> {
 /// Concatenate every `run:` script in a job body, including the `run:` of any
 /// step that also carries `continue-on-error: true` (which is why the marker
 /// is appended — a swallowed step must not read as blocking).
-fn job_run_script(body: &serde_yaml_ng::Value) -> String {
-    let Some(steps) = body.get("steps").and_then(|s| s.as_sequence()) else {
+fn job_run_script(body: &crate::yaml::Value) -> String {
+    let Some(steps) = body.get("steps").and_then(|s| s.as_array()) else {
         return String::new();
     };
     let mut out = String::new();

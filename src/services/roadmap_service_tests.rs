@@ -279,7 +279,7 @@ mod tests {
 
                 // YAML should be parseable by external parser
                 let yaml_content = fs::read_to_string(service.path()).unwrap();
-                let _: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml_content).unwrap();
+                let _: crate::yaml::Value = crate::yaml::from_str(&yaml_content).unwrap();
             }
         }
     }

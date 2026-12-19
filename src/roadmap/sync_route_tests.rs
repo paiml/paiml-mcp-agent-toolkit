@@ -23,7 +23,7 @@ fn add_ticket(roadmap: &Path) -> String {
         .add_item_with_next_id(|id| {
             let block = format!("- id: {id}\n  title: routed\n  status: planned\n");
             let mut items: Vec<crate::models::roadmap::RoadmapItem> =
-                serde_yaml_ng::from_str(&block).expect("one item");
+                crate::yaml::from_str(&block).expect("one item");
             items.pop().expect("one item")
         })
         .expect("add")

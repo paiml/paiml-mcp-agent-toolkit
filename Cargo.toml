@@ -242,7 +242,7 @@ notify = { version = "8.0", optional = true }
 # CLI support
 clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "env", "usage", "error-context", "suggestions"] }
 num_cpus = { version = "1.17", optional = true }
-serde_yaml_ng = { version = "0.10", optional = true }
+serde-saphyr = { version = "3.1", default-features = false, features = ["serialize", "deserialize"], optional = true }
 
 # AST parsing (always needed for accurate complexity analysis)
 syn = { version = "2.0", features = ["full", "parsing", "visit", "visit-mut", "extra-traits"] }
@@ -482,7 +482,7 @@ standard-deps = [
     "roaring", "rand", "url", "lz4_flex", "rmp-serde", "crossbeam-channel",
     "lru", "dirs", "ignore",
     "flate2", "crc32fast", "fs2", "pulldown-cmark", "aprender-rag", "num_cpus",
-    "sha2", "uuid", "futures", "serde_yaml_ng", "blake3", "dashmap",
+    "sha2", "uuid", "futures", "serde-saphyr", "blake3", "dashmap",
     "rayon", "rusqlite", "glob", "toml", "toml_edit", "rustc-hash", "walkdir",
     "tempfile", "parking_lot", "async-trait",
 ]

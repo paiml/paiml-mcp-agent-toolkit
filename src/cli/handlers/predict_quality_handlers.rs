@@ -100,7 +100,7 @@ pub async fn handle_predict_quality(
 fn render_predictions(predictions: &[PredictionResult], format: OutputFormat) -> Result<String> {
     Ok(match format {
         OutputFormat::Json => serde_json::to_string_pretty(predictions)?,
-        OutputFormat::Yaml => serde_yaml_ng::to_string(predictions)?,
+        OutputFormat::Yaml => crate::yaml::to_string(predictions)?,
         _ if predictions.is_empty() => format!(
             "\n{}",
             c::pass("No metrics to predict (all metrics safe or insufficient data)")
@@ -192,8 +192,8 @@ mod tests {
         assert_eq!(parsed, serde_json::json!([]));
 
         let yaml = render_predictions(&[], OutputFormat::Yaml).expect("yaml");
-        let parsed: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).expect("valid yaml");
-        assert_eq!(parsed, serde_yaml_ng::Value::Sequence(vec![]));
+        let parsed: crate::yaml::Value = crate::yaml::from_str(&yaml).expect("valid yaml");
+        assert_eq!(parsed, crate::yaml::Value::Array(vec![]));
 
         // The human formats keep the prose.
         let table = render_predictions(&[], OutputFormat::Table).expect("table");

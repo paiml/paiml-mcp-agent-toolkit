@@ -27,7 +27,7 @@ mod migrate_handlers_init_tests {
     #[test]
     fn test_generate_default_pmat_yaml_is_parseable_yaml() {
         let yaml = generate_default_pmat_yaml();
-        let _: serde_yaml_ng::Value = serde_yaml_ng::from_str(&yaml).unwrap();
+        let _: crate::yaml::Value = crate::yaml::from_str(&yaml).unwrap();
     }
 
     #[test]

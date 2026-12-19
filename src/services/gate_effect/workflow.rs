@@ -150,13 +150,12 @@ fn relative_to(root: &Path, path: &Path) -> PathBuf {
 /// A workflow with no `jobs:` mapping parses to zero jobs — it is not an error
 /// here, but it is also not a gate, and the reachability pass fails on it.
 pub fn parse_workflow(path: &Path, text: &str) -> Result<Workflow, String> {
-    let doc: serde_yaml_ng::Value = serde_yaml_ng::from_str(text).map_err(|e| e.to_string())?;
-    let jobs_map = doc.get("jobs").and_then(|j| j.as_mapping());
+    let doc: crate::yaml::Value = crate::yaml::from_str(text).map_err(|e| e.to_string())?;
+    let jobs_map = doc.get("jobs").and_then(|j| j.as_object());
     let mut jobs = Vec::new();
     if let Some(map) = jobs_map {
         for (k, v) in map {
-            let Some(id) = k.as_str() else { continue };
-            jobs.push(parse_job(path, id, v));
+            jobs.push(parse_job(path, k, v));
         }
     }
     Ok(Workflow {
@@ -165,7 +164,7 @@ pub fn parse_workflow(path: &Path, text: &str) -> Result<Workflow, String> {
     })
 }
 
-fn parse_job(path: &Path, id: &str, v: &serde_yaml_ng::Value) -> Job {
+fn parse_job(path: &Path, id: &str, v: &crate::yaml::Value) -> Job {
     Job {
         workflow: path.to_path_buf(),
         id: id.to_string(),
@@ -179,19 +178,19 @@ fn parse_job(path: &Path, id: &str, v: &serde_yaml_ng::Value) -> Job {
 }
 
 /// `if:` may be a string, a bool or a number; all of them stringify.
-fn scalar_text(v: &serde_yaml_ng::Value) -> Option<String> {
+fn scalar_text(v: &crate::yaml::Value) -> Option<String> {
     match v {
-        serde_yaml_ng::Value::String(s) => Some(s.clone()),
-        serde_yaml_ng::Value::Bool(b) => Some(b.to_string()),
-        serde_yaml_ng::Value::Number(n) => Some(n.to_string()),
+        crate::yaml::Value::String(s) => Some(s.clone()),
+        crate::yaml::Value::Bool(b) => Some(b.to_string()),
+        crate::yaml::Value::Number(n) => Some(n.to_string()),
         _ => None,
     }
 }
 
-fn parse_needs(v: Option<&serde_yaml_ng::Value>) -> Vec<String> {
+fn parse_needs(v: Option<&crate::yaml::Value>) -> Vec<String> {
     match v {
-        Some(serde_yaml_ng::Value::String(s)) => vec![s.clone()],
-        Some(serde_yaml_ng::Value::Sequence(seq)) => seq
+        Some(crate::yaml::Value::String(s)) => vec![s.clone()],
+        Some(crate::yaml::Value::Array(seq)) => seq
             .iter()
             .filter_map(|x| x.as_str())
             .map(str::to_string)
@@ -200,8 +199,8 @@ fn parse_needs(v: Option<&serde_yaml_ng::Value>) -> Vec<String> {
     }
 }
 
-fn parse_steps(v: Option<&serde_yaml_ng::Value>) -> Vec<Step> {
-    let Some(serde_yaml_ng::Value::Sequence(seq)) = v else {
+fn parse_steps(v: Option<&crate::yaml::Value>) -> Vec<Step> {
+    let Some(crate::yaml::Value::Array(seq)) = v else {
         return Vec::new();
     };
     seq.iter()
@@ -214,12 +213,12 @@ fn parse_steps(v: Option<&serde_yaml_ng::Value>) -> Vec<Step> {
         .collect()
 }
 
-fn tri_state(v: Option<&serde_yaml_ng::Value>) -> TriState {
+fn tri_state(v: Option<&crate::yaml::Value>) -> TriState {
     match v {
         None => TriState::No,
-        Some(serde_yaml_ng::Value::Bool(true)) => TriState::Yes,
-        Some(serde_yaml_ng::Value::Bool(false)) => TriState::No,
-        Some(serde_yaml_ng::Value::String(s)) => {
+        Some(crate::yaml::Value::Bool(true)) => TriState::Yes,
+        Some(crate::yaml::Value::Bool(false)) => TriState::No,
+        Some(crate::yaml::Value::String(s)) => {
             let t = s.trim();
             match t {
                 "true" => TriState::Yes,
