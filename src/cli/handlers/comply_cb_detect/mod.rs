@@ -4,6 +4,7 @@
 //! Extracted from comply_handlers.rs for file health compliance (CB-040).
 //! Contains CB pattern detection functions and check_compute_brick.
 
+mod concurrency_error_safety;
 mod contracts_hygiene;
 mod dependency_checks;
 mod lean_best_practices;
@@ -22,6 +23,7 @@ mod types;
 mod workspace_registry_deps;
 mod yaml_best_practices;
 
+pub use concurrency_error_safety::*;
 pub use contracts_hygiene::*;
 pub use dependency_checks::*;
 pub use lean_best_practices::*;

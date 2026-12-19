@@ -1,0 +1,76 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Rust/Async concurrency, lock-guard scope extension, blocking-in-async,
+    and Yuan'14 error-handler safety detectors (CB-1222, CB-1223, CB-1224,
+    LAB stage). Each rule explicitly documents its additionality over rustc
+    and Clippy (#2592).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2592'
+
+equations:
+  lock_guard_scope_extension:
+    formula: "match/if_let(expr.lock()|read()|write()) && nested_lock_in_arm ==> CB-1222"
+    domain: "Production Rust source files (excluding #[cfg(test)] modules)"
+    codomain: "Vec<CbPatternViolation>"
+    invariants:
+      - "Additionality over Clippy: clippy::await_holding_lock does not catch temporary Mutex/RwLock guard scope extension across match/if-let arms with nested lock acquisition (Qin'20 PLDI)"
+      - "Does not fire on test-only code or single-lock arms without nested lock acquisition"
+
+  blocking_in_async:
+    formula: "async_fn_body.contains(std::fs::* | std::thread::sleep | Command::output) ==> CB-1223"
+    domain: "Production Rust async fn bodies (excluding #[cfg(test)] and spawn_blocking closures)"
+    codomain: "Vec<CbPatternViolation>"
+    invariants:
+      - "Additionality over Clippy: Clippy has no built-in lint for std::fs, std::thread::sleep, or std::process::Command::output inside async fn"
+      - "Excludes calls wrapped inside spawn_blocking"
+
+  error_handler_swallowing:
+    formula: "Err_arm && (empty_body | todo_fixme_only | log_only_without_propagate_or_ignore_err) ==> CB-1224"
+    domain: "Production Rust match/if-let Err arms (excluding #[cfg(test)])"
+    codomain: "Vec<CbPatternViolation>"
+    invariants:
+      - "Additionality over Clippy: Clippy does not flag Err(_) => {}, TODO/FIXME inside Err arms, or log-only swallowing of Err without recovery (Yuan'14 OSDI)"
+      - "Explicit // IGNORE_ERR: <reason> comment suppresses CB-1224 cleanly"
+      - "Test modules (#[cfg(test)]) are strictly excluded"
+
+proof_obligations:
+  - type: invariant
+    property: "CB-1222 flags match/if-let temporary lock guard with nested lock acquisition"
+    formal: "has_match_temp_lock_with_nested_lock(ast) ==> cb1222_violations >= 1"
+  - type: invariant
+    property: "CB-1223 flags blocking std::fs / std::thread::sleep inside async fn"
+    formal: "has_blocking_call_in_async_fn(ast) ==> cb1223_violations >= 1"
+  - type: invariant
+    property: "CB-1224 flags empty or log-only Err arm in production code and respects IGNORE_ERR"
+    formal: "has_swallowed_err_arm(ast) && !has_ignore_err_comment ==> cb1224_violations >= 1"
+
+falsification_tests:
+  - id: FALSIFY-CES-001
+    rule: "CB-1222 flags match temporary lock + nested lock, ignores single lock"
+    prediction: "detect_cb1222_lock_guard_hazards flags nested lock inside match lock() arm and returns 0 on safe code"
+    test: "src/cli/handlers/comply_cb_detect/concurrency_error_safety.rs::tests::cb1222_flags_temp_lock_nested_acquisition_and_skips_safe"
+    if_fails: "Missed deadlock-prone temporary lock extension or false positive on normal lock"
+  - id: FALSIFY-CES-002
+    rule: "CB-1223 flags std::fs / std::thread::sleep inside async fn and skips sync fn"
+    prediction: "detect_cb1223_blocking_in_async flags blocking calls in async fn and returns 0 in sync fn or spawn_blocking"
+    test: "src/cli/handlers/comply_cb_detect/concurrency_error_safety.rs::tests::cb1223_flags_blocking_in_async_and_skips_sync"
+    if_fails: "Missed blocking call in async fn or false positive on sync code"
+  - id: FALSIFY-CES-003
+    rule: "CB-1224 flags empty/log-only/TODO Err arms in prod code, skips #[cfg(test)] and IGNORE_ERR"
+    prediction: "detect_cb1224_error_swallowing flags swallowed Err arms and respects #[cfg(test)] and IGNORE_ERR"
+    test: "src/cli/handlers/comply_cb_detect/concurrency_error_safety.rs::tests::cb1224_flags_swallowed_err_and_respects_ignore_and_tests"
+    if_fails: "Missed Yuan'14 error swallowing or false positive on test/annotated code"
+
+qa_gate:
+  id: F-CES-001
+  name: Concurrency and Error-Path Safety Gate
+  description: Validates CB-1222, CB-1223, and CB-1224 LAB detectors with documented Clippy additionality
+  checks:
+    - lock_guard_scope_extension
+    - blocking_in_async
+    - error_handler_swallowing
+  pass_criteria: "All three falsification tests pass with zero test-module false positives"
