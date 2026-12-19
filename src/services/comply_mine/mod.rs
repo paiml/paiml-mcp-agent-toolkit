@@ -170,7 +170,7 @@ pub fn extract_repo_commits(repo_path: &Path, max_commits: usize) -> Result<Vec<
             "-n",
             &limit,
             "--no-merges",
-            "--format=%H%x1f%s%x1e",
+            "--format=%x1e%H%x1f%s",
             "--stat",
         ])
         .output()
@@ -635,5 +635,55 @@ mod tests {
     fn aggregate_refuses_empty_input_anti_vacuity() {
         let err = aggregate_classifications(&[], 0.70).expect_err("must refuse empty");
         assert!(err.to_string().contains("anti-vacuity"));
+    }
+
+    #[test]
+    fn extract_repo_commits_pairs_each_sha_with_its_own_stat() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = dir.path();
+        // A path that does not exist, so no hook from the caller's git config runs.
+        let hooks_path = format!("core.hooksPath={}", repo.join("no-hooks").display());
+        let git = |args: &[&str]| -> String {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .arg("-c")
+                .arg(&hooks_path)
+                .args(args)
+                .output()
+                .expect("run git");
+            assert!(
+                out.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.name", "Test Author"]);
+        git(&["config", "user.email", "test@example.invalid"]);
+        git(&["config", "commit.gpgsign", "false"]);
+        for (file, msg) in [
+            ("base.txt", "add base"),
+            ("alpha.txt", "add alpha"),
+            ("beta.txt", "add beta"),
+        ] {
+            std::fs::write(repo.join(file), format!("{file}\n")).expect("write file");
+            git(&["add", file]);
+            git(&["commit", "-q", "-m", msg]);
+        }
+        let newest = git(&["rev-parse", "HEAD"]);
+        let previous = git(&["rev-parse", "HEAD~1"]);
+
+        let records = extract_repo_commits(repo, 2).expect("extract");
+        assert_eq!(records.len(), 2, "one record per commit");
+        assert_eq!(records[0].sha, newest);
+        assert_eq!(records[1].sha, previous);
+        assert_eq!(records[0].subject, "add beta");
+        assert_eq!(records[1].subject, "add alpha");
+        assert!(records[0].diff_hunk.contains("beta.txt"));
+        assert!(!records[0].diff_hunk.contains("alpha.txt"));
+        assert!(records[1].diff_hunk.contains("alpha.txt"));
+        assert!(!records[1].diff_hunk.contains("beta.txt"));
     }
 }
