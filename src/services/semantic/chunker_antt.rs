@@ -44,53 +44,44 @@ fn extract_antt_ident(s: &str) -> String {
         .collect()
 }
 
-fn parse_antt_decl_header(trimmed: &str) -> Option<(ChunkType, String)> {
-    if trimmed.is_empty()
-        || trimmed.starts_with("from ")
-        || trimmed.starts_with("use ")
-        || trimmed.starts_with("open ")
-        || trimmed.starts_with("infix")
-        || trimmed.starts_with("unfolding ")
-    {
-        return None;
-    }
-    let body = strip_antt_modifiers(trimmed);
-    if let Some(rest) = body.strip_prefix("data ") {
-        let name = extract_antt_ident(rest);
-        return (!name.is_empty()).then_some((ChunkType::Enum, name));
-    }
-    if let Some(rest) = body.strip_prefix("record ") {
-        let name = extract_antt_ident(rest);
-        return (!name.is_empty()).then_some((ChunkType::Struct, name));
-    }
-    if let Some(rest) = body.strip_prefix("mod ") {
-        let name = extract_antt_ident(rest);
-        return (!name.is_empty()).then_some((ChunkType::Module, name));
-    }
-    if let Some(rest) = body.strip_prefix("ruleset ") {
-        let name = extract_antt_ident(rest);
-        return (!name.is_empty()).then_some((ChunkType::Function, name));
+const ANTT_SKIP_PREFIXES: &[&str] = &["from ", "use ", "open ", "infix", "unfolding "];
+
+const ANTT_KW_KINDS: &[(&str, ChunkType)] = &[
+    ("data ", ChunkType::Enum),
+    ("record ", ChunkType::Struct),
+    ("mod ", ChunkType::Module),
+    ("ruleset ", ChunkType::Function),
+];
+
+fn parse_antt_keyword_decl(body: &str) -> Option<(ChunkType, String)> {
+    for &(kw, ref kind) in ANTT_KW_KINDS {
+        if let Some(rest) = body.strip_prefix(kw) {
+            let name = extract_antt_ident(rest);
+            return (!name.is_empty()).then_some((kind.clone(), name));
+        }
     }
     if let Some(rest) = body.strip_prefix("axiom ") {
         let name = extract_antt_ident(strip_antt_modifiers(rest));
         return (!name.is_empty()).then_some((ChunkType::Function, name));
     }
-    if body == "mutual" || body.starts_with("mutual ") {
-        return Some((ChunkType::Module, "mutual".to_string()));
-    }
-    // Signature declaration: `name [{levels}] : Type`
-    let name = extract_antt_ident(body);
-    if name.is_empty() {
+    (body == "mutual" || body.starts_with("mutual "))
+        .then_some((ChunkType::Module, "mutual".to_string()))
+}
+
+fn parse_antt_decl_header(trimmed: &str) -> Option<(ChunkType, String)> {
+    if trimmed.is_empty() || ANTT_SKIP_PREFIXES.iter().any(|p| trimmed.starts_with(p)) {
         return None;
     }
-    let after_name = body[name.len()..].trim_start();
-    if after_name.starts_with(':')
-        || (after_name.starts_with('{') && after_name.contains("} :"))
-        || (after_name.starts_with('(') && after_name.contains(") :"))
-    {
-        return Some((ChunkType::Function, name));
+    let body = strip_antt_modifiers(trimmed);
+    if let Some(kw) = parse_antt_keyword_decl(body) {
+        return Some(kw);
     }
-    None
+    let name = extract_antt_ident(body);
+    let after = body.get(name.len()..)?.trim_start();
+    let is_sig = after.starts_with(':')
+        || (after.starts_with('{') && after.contains("} :"))
+        || (after.starts_with('(') && after.contains(") :"));
+    (!name.is_empty() && is_sig).then_some((ChunkType::Function, name))
 }
 
 fn find_antt_decl_end(masked_lines: &[&str], start: usize, base_indent: usize, name: &str) -> usize {

@@ -257,6 +257,32 @@ fn extract_antt_axiom_names(src: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
+fn resolve_allowlist_for_file(
+    path: &Path,
+    project_path: &Path,
+    reported_malformed: &mut HashSet<PathBuf>,
+    violations: &mut Vec<CbPatternViolation>,
+) -> HashSet<String> {
+    match load_axiom_allowlist(path, project_path) {
+        ProjectJsonAllowlist::NoneFound => HashSet::new(),
+        ProjectJsonAllowlist::Parsed(_, set) => set,
+        ProjectJsonAllowlist::Malformed(cfg, err) => {
+            if reported_malformed.insert(cfg.clone()) {
+                violations.push(CbPatternViolation {
+                    pattern_id: "CB-1061".to_string(),
+                    file: rel_display(&cfg, project_path),
+                    line: 1,
+                    description: format!(
+                        "Malformed antt-project.json ({err}); failing closed with empty axiom allowlist"
+                    ),
+                    severity: Severity::Warning,
+                });
+            }
+            HashSet::new()
+        }
+    }
+}
+
 /// CB-1061: Detect AnTT `axiom` declarations, cross-checked against nearest `antt-project.json`.
 pub fn detect_cb1061_antt_axioms(project_path: &Path) -> Vec<CbPatternViolation> {
     let mut violations = Vec::new();
@@ -266,24 +292,12 @@ pub fn detect_cb1061_antt_axioms(project_path: &Path) -> Vec<CbPatternViolation>
             continue;
         };
         let rel = rel_display(&path, project_path);
-        let allowlist = match load_axiom_allowlist(&path, project_path) {
-            ProjectJsonAllowlist::NoneFound => HashSet::new(),
-            ProjectJsonAllowlist::Parsed(_, set) => set,
-            ProjectJsonAllowlist::Malformed(cfg, err) => {
-                if reported_malformed.insert(cfg.clone()) {
-                    violations.push(CbPatternViolation {
-                        pattern_id: "CB-1061".to_string(),
-                        file: rel_display(&cfg, project_path),
-                        line: 1,
-                        description: format!(
-                            "Malformed antt-project.json ({err}); failing closed with empty axiom allowlist"
-                        ),
-                        severity: Severity::Warning,
-                    });
-                }
-                HashSet::new()
-            }
-        };
+        let allowlist = resolve_allowlist_for_file(
+            &path,
+            project_path,
+            &mut reported_malformed,
+            &mut violations,
+        );
         for (line, name) in extract_antt_axiom_names(&src) {
             let allowed = allowlist
                 .iter()
@@ -406,6 +420,23 @@ fn find_paren_block_end(after: &str) -> usize {
     after.len()
 }
 
+fn proved_attr_violation(alias: &str, body: &str) -> Option<String> {
+    let p_idx = body.find("proved")?;
+    let val = body[p_idx + "proved".len()..]
+        .trim_start()
+        .strip_prefix('=')?
+        .trim_start();
+    if val.starts_with("False") {
+        Some(format!("Rattle rule `{alias}` sets `proved = False`"))
+    } else if !val.starts_with("True") {
+        Some(format!(
+            "Rattle rule `{alias}` has unresolved `proved` expression (fail-closed)"
+        ))
+    } else {
+        None
+    }
+}
+
 fn check_rattle_rule_call(
     alias: &str,
     body: &str,
@@ -413,28 +444,14 @@ fn check_rattle_rule_call(
     line: usize,
     violations: &mut Vec<CbPatternViolation>,
 ) {
-    if let Some(p_idx) = body.find("proved") {
-        let after_p = body[p_idx + "proved".len()..].trim_start();
-        if let Some(val) = after_p.strip_prefix('=').map(str::trim_start) {
-            let desc = if val.starts_with("False") {
-                Some(format!("Rattle rule `{alias}` sets `proved = False`"))
-            } else if !val.starts_with("True") {
-                Some(format!(
-                    "Rattle rule `{alias}` has unresolved `proved` expression (fail-closed)"
-                ))
-            } else {
-                None
-            };
-            if let Some(description) = desc {
-                violations.push(CbPatternViolation {
-                    pattern_id: "CB-1062".to_string(),
-                    file: rel.to_string(),
-                    line,
-                    description,
-                    severity: Severity::Error,
-                });
-            }
-        }
+    if let Some(description) = proved_attr_violation(alias, body) {
+        violations.push(CbPatternViolation {
+            pattern_id: "CB-1062".to_string(),
+            file: rel.to_string(),
+            line,
+            description,
+            severity: Severity::Error,
+        });
     }
     for attr in ["unproved", "unproved_tests", "axioms"] {
         if non_empty_starlark_list_attr(body, attr) {

@@ -88,22 +88,29 @@ fn parse_rattle_item_header(trimmed: &str) -> Option<(ChunkType, String)> {
     Some((kind, if name.is_empty() { "impl".to_string() } else { name }))
 }
 
+fn advance_brace_line(line: &str, brace_depth: &mut i32, saw_open: &mut bool) -> bool {
+    for ch in line.chars() {
+        if ch == '{' {
+            *brace_depth += 1;
+            *saw_open = true;
+        } else if ch == '}' {
+            *brace_depth -= 1;
+            if *saw_open && *brace_depth <= 0 {
+                return true;
+            }
+        } else if ch == ';' && !*saw_open {
+            return true;
+        }
+    }
+    false
+}
+
 fn find_rattle_item_end(masked_lines: &[&str], start: usize) -> usize {
     let mut brace_depth: i32 = 0;
     let mut saw_open = false;
     for (idx, line) in masked_lines.iter().enumerate().skip(start) {
-        for ch in line.chars() {
-            if ch == '{' {
-                brace_depth += 1;
-                saw_open = true;
-            } else if ch == '}' {
-                brace_depth -= 1;
-                if saw_open && brace_depth <= 0 {
-                    return idx;
-                }
-            } else if ch == ';' && !saw_open {
-                return idx;
-            }
+        if advance_brace_line(line, &mut brace_depth, &mut saw_open) {
+            return idx;
         }
     }
     masked_lines.len().saturating_sub(1)
