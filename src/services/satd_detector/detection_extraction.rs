@@ -87,6 +87,17 @@ impl SATDDetector {
             return Ok(debts);
         }
 
+        // Rattle `glance.rt`-style zero-alloc byte pre-scan (#2570): skip comment/regex
+        // scanning on files that cannot possibly contain any SATD marker (strict superset).
+        if let Some(keywords) = self.debt_classifier.glance_keywords() {
+            let has_overlong = content.lines().any(|l| l.len() > MAX_LINE_LEN);
+            if !has_overlong
+                && !crate::utils::glance::may_contain_any_ascii_ci(content.as_bytes(), keywords)
+            {
+                return Ok(debts);
+            }
+        }
+
         let mut test_tracker = TestBlockTracker::new(self.is_rust_file(file_path));
         let mut scanner = CommentScanner::for_path(file_path);
 

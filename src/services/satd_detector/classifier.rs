@@ -176,6 +176,18 @@ impl DebtClassifier {
         Self::with(MarkerMode::Strict, Vec::new())
     }
 
+    /// Conservative `glance` ASCII keyword superset for this classifier, or `None` for extended mode.
+    #[must_use]
+    pub(crate) fn glance_keywords(&self) -> Option<&'static [&'static [u8]]> {
+        if self.mode == MarkerMode::Strict && self.compiled_phrases.is_empty() {
+            Some(crate::utils::glance::SATD_STRICT_KEYWORDS)
+        } else if self.mode == MarkerMode::Standard && self.compiled_phrases.len() <= 3 {
+            Some(crate::utils::glance::SATD_STANDARD_KEYWORDS)
+        } else {
+            None
+        }
+    }
+
     /// Extended mode: detects euphemisms like placeholder, stub, "for now"
     /// See issue #149
     ///
