@@ -186,6 +186,42 @@ fn scan_ident_and_update_contract(src: &str, start: usize, contract_armed: &mut 
     i
 }
 
+/// Try to scan a comment, string, raw string, or char literal at `i`.
+fn try_scan_rattle_trivia(src: &str, i: usize, ch: char) -> Option<(usize, MaskKind)> {
+    let rest = &src[i..];
+    if rest.starts_with("//") {
+        let end = rest.find('\n').map_or(src.len(), |off| i + off);
+        return Some((end, MaskKind::Comment));
+    }
+    if rest.starts_with("/*") {
+        return Some((scan_rust_block_comment(src, i), MaskKind::Comment));
+    }
+    if let Some(end) = try_scan_raw_string(src, i) {
+        return Some((end, MaskKind::String));
+    }
+    if rest.starts_with("b\"") {
+        return Some((scan_rust_string(src, i + 1), MaskKind::String));
+    }
+    if ch == '"' {
+        return Some((scan_rust_string(src, i), MaskKind::String));
+    }
+    if ch == '\'' {
+        return try_scan_char_literal(src, i).map(|end| (end, MaskKind::String));
+    }
+    None
+}
+
+fn push_contract_antt_spans(src: &str, start: usize, end: usize, spans: &mut Vec<MaskSpan>) {
+    for sub in lex_antt_mask(&src[start..end]) {
+        let kind = if sub.kind == MaskKind::Code {
+            MaskKind::ContractAntt
+        } else {
+            sub.kind
+        };
+        push_span(spans, start + sub.start, start + sub.end, kind);
+    }
+}
+
 /// Lex Rattle (`.rt`) source into a total, non-overlapping sequence of `MaskSpan`s.
 #[provable_contracts_macros::contract("rattle-antt-v1.yaml", equation = "lex_rattle_mask")]
 pub fn lex_rattle_mask(src: &str) -> Vec<MaskSpan> {
@@ -193,66 +229,37 @@ pub fn lex_rattle_mask(src: &str) -> Vec<MaskSpan> {
     let mut i = 0usize;
     let mut contract_armed = false;
 
-    while i < src.len() {
-        let rest = &src[i..];
-        let Some(ch) = rest.chars().next() else {
-            break;
-        };
+    while let Some(ch) = src[i..].chars().next() {
         if is_bidi_control(ch) {
             let end = i + ch.len_utf8();
             push_span(&mut spans, i, end, MaskKind::Bidi);
             i = end;
-        } else if rest.starts_with("//") {
-            let end = rest.find('\n').map_or(src.len(), |off| i + off);
-            push_span(&mut spans, i, end, MaskKind::Comment);
+            continue;
+        }
+        if let Some((end, kind)) = try_scan_rattle_trivia(src, i, ch) {
+            push_span(&mut spans, i, end, kind);
             i = end;
-        } else if rest.starts_with("/*") {
-            let end = scan_rust_block_comment(src, i);
-            push_span(&mut spans, i, end, MaskKind::Comment);
-            i = end;
-        } else if let Some(end) = try_scan_raw_string(src, i) {
-            push_span(&mut spans, i, end, MaskKind::String);
-            i = end;
-        } else if rest.starts_with("b\"") {
-            let end = scan_rust_string(src, i + 1);
-            push_span(&mut spans, i, end, MaskKind::String);
-            i = end;
-        } else if ch == '"' {
-            let end = scan_rust_string(src, i);
-            push_span(&mut spans, i, end, MaskKind::String);
-            i = end;
-        } else if ch == '\'' {
-            if let Some(end) = try_scan_char_literal(src, i) {
-                push_span(&mut spans, i, end, MaskKind::String);
-                i = end;
-            } else {
-                push_span(&mut spans, i, i + 1, MaskKind::Code);
-                i += 1;
-            }
-        } else if ch == '{' && contract_armed {
+            continue;
+        }
+        if ch == '{' && contract_armed {
             contract_armed = false;
             let end = find_antt_contract_brace_end(src, i);
-            for sub in lex_antt_mask(&src[i..end]) {
-                let kind = if sub.kind == MaskKind::Code {
-                    MaskKind::ContractAntt
-                } else {
-                    sub.kind
-                };
-                push_span(&mut spans, i + sub.start, i + sub.end, kind);
-            }
+            push_contract_antt_spans(src, i, end, &mut spans);
             i = end;
-        } else if ch.is_alphabetic() || ch == '_' {
+            continue;
+        }
+        if ch.is_alphabetic() || ch == '_' {
             let end = scan_ident_and_update_contract(src, i, &mut contract_armed);
             push_span(&mut spans, i, end, MaskKind::Code);
             i = end;
-        } else {
-            if matches!(ch, ';' | '{' | '}') {
-                contract_armed = false;
-            }
-            let end = i + ch.len_utf8();
-            push_span(&mut spans, i, end, MaskKind::Code);
-            i = end;
+            continue;
         }
+        if matches!(ch, ';' | '{' | '}') {
+            contract_armed = false;
+        }
+        let end = i + ch.len_utf8();
+        push_span(&mut spans, i, end, MaskKind::Code);
+        i = end;
     }
     spans
 }
