@@ -40,8 +40,7 @@ fn project(root: &Path) -> PathBuf {
     src
 }
 
-#[path = "support/pmat_cmd.rs"]
-mod pmat_cmd;
+use super::pmat_cmd;
 
 fn pmat_query(root: &Path, query: &str) -> Output {
     pmat_cmd::pmat()

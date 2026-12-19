@@ -13,8 +13,7 @@
 //!
 //! These cases fail on the pre-#1350 binary: it emits no `source:` line at all.
 
-#[path = "support/pmat_cmd.rs"]
-mod pmat_cmd;
+use super::pmat_cmd;
 
 fn version_output() -> String {
     // pmat_cmd::pmat(), not Command::new: src/services/test_env_hygiene.rs refuses

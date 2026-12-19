@@ -7,8 +7,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-#[path = "support/pmat_cmd.rs"]
-mod pmat_cmd;
+use super::pmat_cmd;
 
 #[test]
 fn fs2026_huge_repo_query_returns_within_deadline() {

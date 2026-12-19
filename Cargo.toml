@@ -772,39 +772,13 @@ name = "e2e_http_serve_t"
 path = "tests/e2e_http_serve_t.rs"
 required-features = ["mcp-http"]
 
-# `pmat init` end-to-end: generates into a tempdir, then SPAWNS the MCP
-# invocation the generated config names and requires a JSON-RPC reply. Declared
-# as its own target because `autotests = false`.
+# #2523: Consolidated CLI E2E & falsification tests (saves 5 binary link steps).
+# Includes init_workspace_t, query_dropped_file_t, release_profile_unwind,
+# falsification_version_identifies_the_binary, query_deadline_falsification,
+# and query_files_flag under a single [[test]] target.
 [[test]]
-name = "init_workspace_t"
-path = "tests/init_workspace_t.rs"
-
-# #2205: a file the index walk stops reading must not break `pmat query` on the
-# next run. Spawns the built binary, as the CLI user does.
-[[test]]
-name = "query_dropped_file_t"
-path = "tests/query_dropped_file_t.rs"
-
-[[test]]
-name = "release_profile_unwind"
-path = "tests/release_profile_unwind.rs"
-
-# #1350: `pmat --version` must identify the binary. Declared as its own
-# target because `autotests = false` — a test file nobody declares is a test
-# nobody runs, which is the shape this suite exists to refuse.
-[[test]]
-name = "falsification_version_identifies_the_binary"
-path = "tests/falsification_version_identifies_the_binary.rs"
-
-# FS-2026-PMAT: `pmat query` hard wall-clock deadline falsifier (default 60s, exit 124).
-[[test]]
-name = "query_deadline_falsification"
-path = "tests/query_deadline_falsification.rs"
-
-# #2226: `pmat query --files <path>` restricts results to the named files.
-[[test]]
-name = "query_files_flag"
-path = "tests/query_files_flag.rs"
+name = "e2e_cli_extras"
+path = "tests/e2e_cli_extras.rs"
 
 # Examples for deterministic MCP agents course
 [[example]]
