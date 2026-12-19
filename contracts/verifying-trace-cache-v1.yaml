@@ -1,0 +1,67 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-19'
+  author: PAIML Engineering
+  description: >
+    Binary-hash verifying-trace CAS cache with atomic write + read-back hash
+    verification and clean:false taint, plus opt-in PATH-only live AnTT
+    verifier confinement (#2574).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2574'
+
+equations:
+  binary_hash_cache_key:
+    formula: "cache_key == SHA256(pmat_binary_bytes || cargo_lock_bytes || source_tree_hash)"
+    domain: "Any cached analysis or quality-gate trace"
+    codomain: "64-hex-char SHA-256 CacheKey"
+    invariants:
+      - "Cache key incorporates binary bytes rather than semver string"
+      - "Changing binary, Cargo.lock, or source_tree_hash invalidates cache key"
+
+  atomic_cas_write_and_taint:
+    formula: "from_cache ==> clean == false && no_cache ==> (read == None && clean == true)"
+    domain: "CAS cache reads and atomic temp-rename writes"
+    codomain: "Verified CAS file + JSON envelope with clean boolean"
+    invariants:
+      - "Writes go to temp file, verify SHA-256 read-back, then atomically rename"
+      - "Cached responses always report clean: false; --no-cache is required for clean: true"
+
+  antt_live_verifier_confinement:
+    formula: "!allow_native_extensions ==> DisabledByDefault && inside_repo(bin) ==> UntrustedRepoBinaryRefused"
+    domain: "Opt-in antt_proof_status live verifier"
+    codomain: "AnttVerifyStatus"
+    invariants:
+      - "Live antt execution is off by default unless --allow-native-extensions is passed"
+      - "Never executes an antt binary located inside the audited repository"
+      - "Refuses symlinks that resolve outside the audited repository root"
+
+proof_obligations:
+  - type: invariant
+    property: "Binary or lockfile change produces distinct CacheKey"
+    formal: "b1 != b2 ==> compute_binary_hash_key(b1, l, s) != compute_binary_hash_key(b2, l, s)"
+  - type: invariant
+    property: "In-repo antt binary is refused even if on PATH"
+    formal: "bin.starts_with(repo_root) ==> UntrustedRepoBinaryRefused"
+
+falsification_tests:
+  - id: FALSIFY-VC-001
+    rule: "Mutating binary or Cargo.lock invalidates CAS cache key and --no-cache reports clean: true"
+    prediction: "compute_binary_hash_key diverges on 1-byte change; read_verified(no_cache=true) returns None"
+    test: "src/utils/verifying_cache.rs::tests::binary_lock_and_tree_changes_invalidate_key_and_taint"
+    if_fails: "Cache key ignored binary/lockfile bytes or cached hit claimed clean: true"
+  - id: FALSIFY-VC-002
+    rule: "antt_proof_status refuses by default, refuses in-repo binary, and refuses escaping symlinks"
+    prediction: "DisabledByDefault when flag off; UntrustedRepoBinaryRefused for repo/antt; SymlinkEscapeRefused for outside symlink"
+    test: "src/services/languages/antt_verifier.rs::tests::confinement_refuses_default_in_repo_binary_and_escaping_symlink"
+    if_fails: "Untrusted binary or escaping symlink was executed"
+
+qa_gate:
+  id: F-VC-001
+  name: Verifying-Trace CAS Cache & AnTT Verifier Confinement Gate
+  description: Validates binary-hash CAS cache integrity, clean:false taint, and AnTT confinement
+  checks:
+    - binary_hash_cache_key
+    - atomic_cas_write_and_taint
+    - antt_live_verifier_confinement
+  pass_criteria: "All falsification tests pass with zero untrusted executions or stale cache hits"

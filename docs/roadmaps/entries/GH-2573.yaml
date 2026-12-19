@@ -2,7 +2,7 @@
   github_issue: 2573
   item_type: task
   title: "[v3.59.0] PR 2: Explicit output budgets (MCP 256 KiB default + CLI --max-output-bytes) with cut & version markers (#2)"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T11:17:17.716738103+00:00"

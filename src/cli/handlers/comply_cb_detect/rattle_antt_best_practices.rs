@@ -551,6 +551,48 @@ fn scan_rattle_ffi_line(
     }
 }
 
+/// CB-1064: Compute Rattle contract coverage ratio per `.rt` file (`#2574`).
+/// Emits a warning when a non-test `.rt` file defines functions with zero
+/// `requires`/`ensures`/`total_if`/`panics_only_if` contract clauses.
+pub fn detect_cb1064_rattle_contract_coverage(project_path: &Path) -> Vec<CbPatternViolation> {
+    let mut violations = Vec::new();
+    for path in walkdir_rattle_files(project_path) {
+        if is_test_or_fixture_path(&path) {
+            continue;
+        }
+        let Ok(src) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let masked = masked_rattle_code_preserving_lines(&src);
+        let fn_count = masked
+            .lines()
+            .filter(|l| l.trim_start().starts_with("fn ") || l.contains(" fn "))
+            .count();
+        let contract_count = masked
+            .lines()
+            .filter(|l| {
+                let t = l.trim_start();
+                t.starts_with("requires")
+                    || t.starts_with("ensures")
+                    || t.starts_with("total_if")
+                    || t.starts_with("panics_only_if")
+            })
+            .count();
+        if fn_count > 0 && contract_count == 0 {
+            violations.push(CbPatternViolation {
+                pattern_id: "CB-1064".to_string(),
+                file: rel_display(&path, project_path),
+                line: 1,
+                description: format!(
+                    "Rattle contract coverage 0/{fn_count} functions have requires/ensures/total_if clauses"
+                ),
+                severity: Severity::Warning,
+            });
+        }
+    }
+    violations
+}
+
 /// CB-1063: Detect unaudited FFI declaration blocks (`extern { ... }`) and `asm fn` in `.rt`.
 pub fn detect_cb1063_rattle_ffi_axioms(project_path: &Path) -> Vec<CbPatternViolation> {
     let mut violations = Vec::new();
