@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.57.0] - 2026-12-19
+
+### Added
+
+- **rattle / antt**: add zero-dependency, contract-first (`contracts/rattle-antt-v1.yaml`) shared byte-range mask lexers `src/services/languages/antt_lexer.rs` and `src/services/languages/rattle_lexer.rs` with `.rt` contract-brace mode switching into AnTT, exact `antt` `--` / nested `{- -}` comments, `«...»` guillemet names, token-leading `?` / nestable `{! !}` holes (excluding `use M.{!}`), raw strings, Trojan Source bidi detection (`U+202A..=U+202E`, `U+2066..=U+2069`), and `is_rattle_project()` content-sniff gate (#2560, #2564).
+- **rattle / antt**: add mask-driven chunkers `chunker_rattle.rs` (keeping multi-line `requires`/`ensures`/`total_if`/`panics_only_if` clauses attached to `fn`) and `chunker_antt.rs`, comment-aware fault/proof-audit tags (`HOLE`, `AXIOM`, `EXTERN_AXIOM`, `ASM_FN`, `BIDI`), `deep_context` dispatch, `bazel-*` directory ignore, and `pmat comply` checks `CB-1060`–`CB-1063`, `CB-1065`, `CB-1066` (#2561, #2566).
+- **mcp / cli**: add `lean`, `rattle`, and `antt` to `pmat_query_code` MCP `language` enum (`mcp.json`, `QueryCodeTool::schema`) and CLI `--language` filter (`raw_search_engine.rs`) (#2560, #2561, #2564, #2566).
+- **test**: add vendored golden corpus under `tests/fixtures/rattle_antt/` with exact chunk, UTF-8 boundary, and `CB-1060`–`CB-1066` assertions; LAB-dogfooded against `../rattle` (`727` files / `4,538` functions / `49,214` call edges indexed in `22.4s`, `0` panics; `CB-1060` surfaced `71` errors / `737` warnings / `566` info) (#2562).
+
 ## [3.56.0] - 2026-12-19
 
 ### Added

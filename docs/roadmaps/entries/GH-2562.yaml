@@ -2,7 +2,7 @@
   github_issue: 2562
   item_type: task
   title: '[v3.57.0] PR 3: Vendored golden fixtures, ../rattle LAB dogfood & v3.57.0 release'
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: 2026-12-19T07:11:26.600982231+00:00

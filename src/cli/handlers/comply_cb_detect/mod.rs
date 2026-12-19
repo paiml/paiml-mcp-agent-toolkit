@@ -39,6 +39,8 @@ pub use workspace_registry_deps::*;
 pub use yaml_best_practices::*;
 
 #[cfg(test)]
+mod rattle_antt_golden_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_part2;
