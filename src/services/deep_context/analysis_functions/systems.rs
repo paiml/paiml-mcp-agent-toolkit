@@ -165,6 +165,36 @@ pub async fn analyze_lean_language(
     Ok(Vec::new())
 }
 
+/// Mask-driven Rattle (`.rt`) & AnTT (`.antt`) file analysis reusing the semantic chunkers (#2561).
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub async fn analyze_rattle_or_antt_language(
+    file_path: &std::path::Path,
+    language: crate::services::semantic::Language,
+) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
+    let Ok(src) = tokio::fs::read_to_string(file_path).await else {
+        return Ok(Vec::new());
+    };
+    let Ok(chunks) = crate::services::semantic::chunk_code(&src, language) else {
+        return Ok(Vec::new());
+    };
+    Ok(chunks
+        .into_iter()
+        .map(|c| {
+            let vis = if c.content.trim_start().starts_with("pub") {
+                "public"
+            } else {
+                "private"
+            };
+            crate::services::context::AstItem::Function {
+                name: c.chunk_name,
+                visibility: vis.to_string(),
+                is_async: c.content.trim_start().contains("async fn "),
+                line: c.start_line,
+            }
+        })
+        .collect())
+}
+
 // --- Fallback / simple analysis functions ---
 
 /// Simple Go file analysis
