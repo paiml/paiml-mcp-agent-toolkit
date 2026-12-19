@@ -167,6 +167,9 @@ pub async fn analyze_typescript_file_with_classifier(
     let _imports = strategy.extract_imports(&ast);
 
     // Convert to old format
+    #[cfg(feature = "typescript-ast-swc")]
+    let mut items = Vec::new();
+    #[cfg(not(feature = "typescript-ast-swc"))]
     let items;
 
     // Use enhanced visitor to get real names instead of placeholders
@@ -309,6 +312,9 @@ pub async fn analyze_javascript_file_with_classifier(
     let _imports = strategy.extract_imports(&ast);
 
     // Convert to old format
+    #[cfg(feature = "typescript-ast-swc")]
+    let mut items = Vec::new();
+    #[cfg(not(feature = "typescript-ast-swc"))]
     let items;
 
     // Use enhanced visitor to get real names for JavaScript too
