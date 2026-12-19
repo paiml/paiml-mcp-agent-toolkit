@@ -2,11 +2,11 @@
   github_issue: 2589
   item_type: task
   title: "[v3.61.0] PR 1: Contract-first Commit JIT Risk, Change Entropy & BugRecency (Epic 1a)"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T18:25:35.048233644+00:00"
-  updated: "2026-12-19T18:25:35.048233644+00:00"
+  updated: "2026-12-19T19:20:11.665469208+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

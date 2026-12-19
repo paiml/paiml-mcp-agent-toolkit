@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.61.0] - 2026-12-19
+
+### Added
+
+- **jit**: add contract-first (`contracts/jit-process-signals-v1.yaml`) commit change entropy, LOC-deconfounded relative churn, and HEAD-anchored 180-day BugRecency decay in `src/services/jit_defect_signals.rs`, wired into `pmat analyze defect-prediction --jit` (#2589, #2598).
+- **ownership**: add socio-technical ownership signals (`src/services/ownership_signals.rs`: Bird'11 `<5%` minor contributors, bot & `>20`-file commit filters, auto-Skip `<3` human authors, HEAD-timestamp anchored) and `CB-1220` LAB compliance check (#2590, #2601).
+- **comply**: add contract-first (`contracts/evolutionary-coupling-v1.yaml`) evolutionary modularity violation detector (`src/services/modularity_violations.rs`, `CB-1221` LAB check) detecting hidden co-change pairs (`Support >= 4`, `Conf >= 0.50`) while excluding `include!()` file-split pairs and syntactic imports (#2591).
+
 ## [3.60.0] - 2026-12-19
 
 ### Added

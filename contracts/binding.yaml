@@ -476,3 +476,9 @@ bindings:
   function: relative_churn
   module_path: pmat::services::jit_defect_signals::relative_churn
   status: implemented
+- contract: evolutionary-coupling-v1.yaml
+  equation: modularity_violation_detection
+  source_file: src/services/modularity_violations.rs
+  function: detect_modularity_violations
+  module_path: pmat::services::modularity_violations::detect_modularity_violations
+  status: implemented
