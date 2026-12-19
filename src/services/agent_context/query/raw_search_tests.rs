@@ -347,4 +347,72 @@ mod tests {
         let err = raw_search(dir.path(), &opts).err().expect("unknown language must be an error");
         assert!(format!("{err:?}").contains("nosuch"));
     }
+
+    // With a language filter, a file whose extension is not listed is skipped.
+    #[test]
+    fn should_skip_file_skips_unlisted_extensions() -> anyhow::Result<()> {
+        let exts = Some(vec!["rs"]);
+        let no_glob: Option<globset::GlobSet> = None;
+        assert!(!should_skip_file(
+            Path::new("src/main.rs"),
+            "src/main.rs",
+            &exts,
+            &no_glob
+        ));
+        assert!(should_skip_file(
+            Path::new("README.md"),
+            "README.md",
+            &exts,
+            &no_glob
+        ));
+        assert!(should_skip_file(
+            Path::new("Makefile"),
+            "Makefile",
+            &exts,
+            &no_glob
+        ));
+        Ok(())
+    }
+
+    // Without a language filter, the extension alone does not skip a file.
+    #[test]
+    fn should_skip_file_keeps_files_when_no_language_filter() -> anyhow::Result<()> {
+        let no_glob: Option<globset::GlobSet> = None;
+        assert!(!should_skip_file(
+            Path::new("README.md"),
+            "README.md",
+            &None,
+            &no_glob
+        ));
+        assert!(!should_skip_file(
+            Path::new("Makefile"),
+            "Makefile",
+            &None,
+            &no_glob
+        ));
+        Ok(())
+    }
+
+    // An exclude glob is matched against the relative path, and a match skips the file.
+    #[test]
+    fn should_skip_file_applies_exclude_glob_to_relative_path() -> anyhow::Result<()> {
+        let mut builder = globset::GlobSetBuilder::new();
+        builder.add(globset::Glob::new("**/generated/**")?);
+        let glob = Some(builder.build()?);
+        let exts = Some(vec!["rs"]);
+        // The glob sees the relative path, not the filesystem path: the two differ here.
+        assert!(should_skip_file(
+            Path::new("/work/tree/a.rs"),
+            "src/generated/a.rs",
+            &exts,
+            &glob
+        ));
+        assert!(!should_skip_file(
+            Path::new("/work/generated/a.rs"),
+            "src/main.rs",
+            &exts,
+            &glob
+        ));
+        Ok(())
+    }
 }
