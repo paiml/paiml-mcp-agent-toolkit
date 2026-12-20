@@ -2,7 +2,7 @@
   github_issue: 2630
   item_type: task
   title: "refactor(graph): route LouvainDetector to trueno_graph::louvain with parity & size receipts"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-20T09:40:16.495200111+00:00"
