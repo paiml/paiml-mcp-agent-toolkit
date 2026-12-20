@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.69.0] - 2026-12-20
+
+### Changed
+
+- **graph / louvain (`#2630`)**: routed `LouvainDetector::detect_communities` in `src/graph/community.rs` through already-linked `trueno_graph::louvain` (removing the bespoke modularity-gain loop; `240/240` `graph::` tests pass, TDG `99.6/100 A+`). Guarantees **modularity-level parity** (`test_louvain_parity_with_trueno_graph`, not partition-ID identity) with zero new crate dependencies and zero binary-size/cold-start regression.
+
 ## [3.68.0] - 2026-12-20
 
 ### Added / Fixed
