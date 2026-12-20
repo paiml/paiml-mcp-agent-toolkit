@@ -207,15 +207,10 @@ pub fn write_webgpu_3d_artifacts(
         edges.len(),
         sha_short,
     );
-    let index_html = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>PMAT 3D Showcase — {}</title></head><body style=\"margin:0;background:#0f172a;color:#e2e8f0;font-family:monospace;padding:1rem\">{}<p><a href=\"showcase.html\" style=\"color:#38bdf8\">Static Report</a></p></body></html>\n",
-        render::escape_html(&bundle.receipt.target_name),
-        svg_poster
-    );
-    std::fs::write(out_dir.join("index.html"), index_html)?;
-    std::fs::write(
-        out_dir.join("boot.js"),
-        "import init from './pmat_showcase_wasm.js';\ninit().catch(() => {});\n",
+    crate::services::showcase_webgpu_bundle::write_webgpu_explorer_files(
+        out_dir,
+        &bundle.receipt.target_name,
+        &svg_poster,
     )?;
     Ok(())
 }

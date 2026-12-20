@@ -4,7 +4,10 @@
 
 pub mod scene3d;
 
-use scene3d::{raycast_node, Camera3D, LogRing, Node3d, WGSL_SPHERE_SHADER};
+use scene3d::{
+    node_sphere_radius, raycast_node, Camera3D, LogRing, Node3d, WGSL_EDGE_SHADER,
+    WGSL_SPHERE_SHADER,
+};
 use wasm_bindgen::prelude::*;
 
 /// Active rendering tier reported to telemetry and `probar` dual-tier assertions.
@@ -79,6 +82,116 @@ impl ShowcaseExplorer3d {
     #[must_use]
     pub fn wgsl_sphere_shader() -> String {
         WGSL_SPHERE_SHADER.to_string()
+    }
+
+    /// Return the embedded WGSL 3D edge shader source.
+    #[must_use]
+    pub fn wgsl_edge_shader() -> String {
+        WGSL_EDGE_SHADER.to_string()
+    }
+
+    /// Return column-major 16-float `view_proj` matrix for WebGPU `Uniforms`.
+    #[must_use]
+    pub fn view_proj_flat(&self, aspect: f32) -> Vec<f32> {
+        let m = self.camera.view_proj(aspect);
+        let mut out = Vec::with_capacity(16);
+        for col in m {
+            out.extend_from_slice(&col);
+        }
+        out
+    }
+
+    /// Return `[right.x, right.y, right.z, up.x, up.y, up.z]` for WebGPU billboard uniforms.
+    #[must_use]
+    pub fn camera_right_up(&self) -> Vec<f32> {
+        let (r, u, _) = self.camera.basis();
+        vec![r[0], r[1], r[2], u[0], u[1], u[2]]
+    }
+
+    /// Project visible 3D nodes to 2D screen space, painter-sorted back-to-front for Canvas2D.
+    /// Packed stride-7 floats: `[sx, sy, depth, radius_px, community_id, is_selected, node_idx]`.
+    #[must_use]
+    pub fn project_nodes_2d(&self, width: f32, height: f32) -> Vec<f32> {
+        let mut items: Vec<(f32, [f32; 7])> = Vec::new();
+        for (idx, n) in self.nodes.iter().enumerate() {
+            if n.pagerank < self.min_pagerank || n.tdg_grade > self.min_tdg_grade {
+                continue;
+            }
+            if let Some([sx, sy, depth]) = self.camera.project(n.pos, width, height) {
+                let r_world = node_sphere_radius(0.14, n.pagerank);
+                let r_px = ((r_world * height * 0.55) / depth.max(0.2)).clamp(3.0, 26.0);
+                let sel = if self.selected_node == Some(idx) {
+                    1.0
+                } else {
+                    0.0
+                };
+                items.push((
+                    depth,
+                    [
+                        sx,
+                        sy,
+                        depth,
+                        r_px,
+                        f32::from(n.community_id),
+                        sel,
+                        idx as f32,
+                    ],
+                ));
+            }
+        }
+        // Painter's sort: farthest depth first.
+        items.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut out = Vec::with_capacity(items.len() * 7);
+        for (_, rec) in items {
+            out.extend_from_slice(&rec);
+        }
+        out
+    }
+
+    /// Project visible 3D edges to 2D screen segments `[x1, y1, x2, y2, ...]` for Canvas2D.
+    #[must_use]
+    pub fn project_edges_2d(&self, width: f32, height: f32) -> Vec<f32> {
+        let mut out = Vec::new();
+        for &(u, v) in &self.edges {
+            let (Some(nu), Some(nv)) = (self.nodes.get(u as usize), self.nodes.get(v as usize))
+            else {
+                continue;
+            };
+            if nu.pagerank < self.min_pagerank
+                || nu.tdg_grade > self.min_tdg_grade
+                || nv.pagerank < self.min_pagerank
+                || nv.tdg_grade > self.min_tdg_grade
+            {
+                continue;
+            }
+            if let (Some([x1, y1, _]), Some([x2, y2, _])) = (
+                self.camera.project(nu.pos, width, height),
+                self.camera.project(nv.pos, width, height),
+            ) {
+                out.extend_from_slice(&[x1, y1, x2, y2]);
+            }
+        }
+        out
+    }
+
+    /// Human-readable inspector string for a selected node index.
+    #[must_use]
+    pub fn node_summary(&self, idx: usize) -> String {
+        self.nodes.get(idx).map_or_else(
+            || "No node selected".to_string(),
+            |n| {
+                format!(
+                    "{} | TDG: {} | PageRank: {:.4} | Community: {} | Pos3D: ({:.2}, {:.2}, {:.2})",
+                    n.label,
+                    n.tdg_grade as char,
+                    n.pagerank,
+                    n.community_id,
+                    n.pos[0],
+                    n.pos[1],
+                    n.pos[2]
+                )
+            },
+        )
     }
 
     /// Handle WebGPU `device.lost` by transitioning cleanly to Canvas2D tier.
