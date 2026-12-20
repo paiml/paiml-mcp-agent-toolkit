@@ -960,8 +960,8 @@ jobs:
 
   feature-gate:
     name: feature-gate
-    # Roll-up only: the gate-light pool, hosted for fork PRs.
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    # Roll-up only: portable ci capability pool, hosted for fork PRs.
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
     timeout-minutes: 15
     needs: [bundles, individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, differential-corpus, flag-efficacy, cli-doc-sync-falsifier]
     if: ${{ always() && github.event.pull_request.draft != true }}

@@ -490,7 +490,7 @@ jobs:
   reusable-pin-drift:
     if: ${{ github.event.pull_request.draft != true }}
     name: reusable workflow pins agree
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
