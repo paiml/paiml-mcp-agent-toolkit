@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-407 orphaned (126985 lines, 6294 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
+406 orphaned (126656 lines, 6268 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
@@ -341,7 +341,7 @@ same change; do not edit counts by hand.
 | `src/tests/coverage_boost_maintenance.rs` | pending-#1017 | 41 | 518 |
 | `src/tests/coverage_boost_mermaid.rs` | pending-#1017 | 35 | 408 |
 | `src/tests/coverage_boost_metric_trends.rs` | pending-#1017 | 16 | 255 |
-| `src/tests/coverage_boost_ml_quality.rs` | pending-#1017 | 26 | 327 |
+| `src/tests/coverage_boost_ml_quality.rs` | deleted-gh2599-replaced-by-embedded-decision-model | 26 | 327 |
 | `src/tests/coverage_boost_mutation.rs` | pending-#1017 | 77 | 1036 |
 | `src/tests/coverage_boost_normalized_score.rs` | pending-#1017 | 21 | 169 |
 | `src/tests/coverage_boost_onboarding.rs` | pending-#1017 | 78 | 944 |
@@ -399,7 +399,7 @@ same change; do not edit counts by hand.
 | `src/tests/kaizen_reliability_patterns.rs` | pending-#1017 | 8 | 353 |
 | `src/tests/kaizen_test_optimizations.rs` | pending-#1017 | 6 | 376 |
 | `src/tests/language_regression_tests.rs` | pending-#1017 | 6 | 619 |
-| `src/tests/lib.rs` | pending-#1017 | 11 | 427 |
+| `src/tests/lib.rs` | pending-#1017 | 11 | 425 |
 | `src/tests/mcp_protocol.rs` | pending-#1017 | 8 | 224 |
 | `src/tests/metric_accuracy_suite.rs` | pending-#1017 | 4 | 225 |
 | `src/tests/models.rs` | pending-#1017 | 4 | 79 |

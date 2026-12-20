@@ -142,8 +142,6 @@ mod coverage_boost_debug_analysis;
 // Coverage boost tests - services/brick_score module (SIMD, GPU, hardware)
 mod coverage_boost_brick_score;
 
-// Coverage boost tests - services/ml_quality_scorer module
-mod coverage_boost_ml_quality;
 
 // Coverage boost tests - services/metric_trends module
 mod coverage_boost_metric_trends;

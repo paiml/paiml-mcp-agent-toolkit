@@ -512,3 +512,9 @@ bindings:
   function: detect_cb1225_in_diff
   module_path: pmat::services::patch_coverage_doc_drift::detect_cb1225_in_diff
   status: implemented
+- contract: ml-decision-model-v1.yaml
+  equation: deterministic_logistic_inference
+  source_file: src/services/embedded_decision_model.rs
+  function: infer_decision
+  module_path: pmat::services::embedded_decision_model::infer_decision
+  status: implemented

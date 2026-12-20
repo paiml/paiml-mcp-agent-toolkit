@@ -2,7 +2,7 @@
   github_issue: 2599
   item_type: task
   title: "[v3.66.0] Embed <2 KB hybrid aprender LogisticRegression defect decision model + delete dead ml_quality_scorer"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T18:25:35.048233644+00:00"

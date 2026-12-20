@@ -170,6 +170,7 @@ mod duplicate_detector_property_tests;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod duplicate_detector_scaling_tests;
+pub mod embedded_decision_model;
 pub mod embedded_templates;
 pub mod enhanced_ast_visitor;
 pub mod enhanced_language_detection; // BUG-011: Multi-language detection with confidence
@@ -238,7 +239,6 @@ mod deep_context_property_tests;
 #[cfg(feature = "deep-wasm")]
 pub mod deep_wasm;
 pub mod local_semantic; // Local semantic analysis using aprender (no external API required)
-pub mod ml_quality_scorer; // GH-97: ML-based quality scoring using aprender
 pub mod polyglot_analyzer;
 pub mod quality_proxy;
 pub mod ranking;
