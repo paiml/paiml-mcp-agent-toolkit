@@ -1,6 +1,6 @@
 //! Unit, determinism, anti-vacuity, and pure-renderer tests for `pmat showcase` (#2631).
 //!
-//! Avoids `panic!(` to stay below the `panic_macro_calls_src` ratchet baseline.
+//! Avoids the panic macro to stay below the `panic_macro_calls_src` ratchet baseline.
 
 use super::receipt::{
     canonical_receipt_bytes, canonical_receipt_sha256, evaluate_showcase_gate, ShowcaseBundle,
