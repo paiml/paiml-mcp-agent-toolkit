@@ -349,6 +349,26 @@ impl CommandDispatcher {
                     std::process::exit(code)
                 }
             }
+            Commands::Showcase {
+                path,
+                out,
+                falsify,
+                strict_all,
+                self_test,
+                json,
+            } => {
+                handlers::showcase_handler::handle_showcase(
+                    handlers::showcase_handler::ShowcaseArgs {
+                        path,
+                        out,
+                        falsify,
+                        strict_all,
+                        self_test,
+                        json,
+                    },
+                )
+                .await
+            }
             Commands::Split {
                 file,
                 path,

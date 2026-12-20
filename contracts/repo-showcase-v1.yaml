@@ -1,0 +1,69 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-20'
+  author: PAIML Engineering
+  description: >
+    Repository showcase contract for `pmat showcase` (v3.70.0, #2631):
+    canonical deterministic receipt (separate timings block), 5 sovereign core
+    stages (graph_viz, rag_query, wasm_budgets, pv_comply, mcp_parity),
+    anti-vacuity floor (>=3 measured, 0 failed), pure-function zero-JS HTML /
+    Markdown / terminal rendering, and isolated opt-in `--falsify` safety.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2631'
+
+equations:
+  deterministic_receipt_canonicalization:
+    formula: "canonical_json(run1(repo_sha)) == canonical_json(run2(repo_sha))"
+    domain: "Any repository at a fixed HEAD SHA with timings excluded from the canonical body"
+    codomain: "Deterministic UTF-8 JSON bytes and SHA-256 receipt digest"
+    invariants:
+      - "All maps in ShowcaseReceipt use BTreeMap for deterministic key ordering"
+      - "Wall-clock timings live strictly outside the canonical receipt body"
+      - "Every stage emits status in {measured, not_measured, failed} with explicit reason when unmeasured"
+
+  anti_vacuity_stage_floor:
+    formula: "exit_ok(r, strict_all) <==> (failed_count(r) == 0) && (measured_count(r) >= 3) && (!strict_all || not_measured_count(r) == 0)"
+    domain: "ShowcaseReceipt across the 5 core stages"
+    codomain: "bool (CLI exit status 0 vs non-zero)"
+    invariants:
+      - "Zero measured stages or any failed stage always fails the showcase gate"
+      - "Fixture .wasm artifacts are only permitted under --self-test and explicitly labeled fixture"
+      - "Pure-function HTML output contains zero <script> tags and zero external CDN links"
+
+proof_obligations:
+  - type: invariant
+    property: "Two canonical receipt serializations for the same inputs are byte-identical"
+    formal: "canonical_receipt_bytes(&r1) == canonical_receipt_bytes(&r2)"
+  - type: invariant
+    property: "Anti-vacuity floor rejects any receipt with < 3 measured stages or >= 1 failed stage"
+    formal: "measured < 3 || failed > 0 ==> evaluate_showcase_gate(&r, false).is_err()"
+  - type: invariant
+    property: "Zero-JS HTML renderer emits no <script> tags and is a pure function of ShowcaseReceipt"
+    formal: "!render_html(&r).to_ascii_lowercase().contains(\"<script\")"
+
+falsification_tests:
+  - id: FALSIFY-SHOWCASE-001
+    rule: "Two showcase receipt serializations on the same inputs are byte-identical with timings excluded"
+    prediction: "canonical_receipt_bytes(&r1) == canonical_receipt_bytes(&r2) even when timings differ"
+    test: "src/cli/handlers/showcase_handler/tests.rs::test_canonical_receipt_determinism"
+    if_fails: "Non-deterministic map ordering or wall-clock leakage into canonical receipt"
+  - id: FALSIFY-SHOWCASE-002
+    rule: "Anti-vacuity gate rejects < 3 measured stages, any failed stage, and --strict-all with not_measured"
+    prediction: "evaluate_showcase_gate returns Err for 2 measured, 1 failed, or strict_all with not_measured"
+    test: "src/cli/handlers/showcase_handler/tests.rs::test_anti_vacuity_gate_enforcement"
+    if_fails: "Vacuous all-not_measured showcase passed silently"
+  - id: FALSIFY-SHOWCASE-003
+    rule: "Pure-function zero-JS HTML and terminal TextGrid rendering contain no script tags and match receipt"
+    prediction: "render_html has zero <script tags; TextGrid asserts receipt header and stage rows"
+    test: "src/cli/handlers/showcase_handler/tests.rs::test_pure_renderers_zero_js_and_textgrid"
+    if_fails: "HTML renderer injected JS/CDN or drifted from canonical receipt"
+
+qa_gate:
+  id: F-SHOWCASE-001
+  name: Repo Showcase Determinism & Anti-Vacuity Gate
+  description: Validates canonical determinism, anti-vacuity floor, and pure-function zero-JS rendering
+  checks:
+    - deterministic_receipt_canonicalization
+    - anti_vacuity_stage_floor
+  pass_criteria: "All falsification tests pass with byte-identical canonical receipts and zero-JS HTML"

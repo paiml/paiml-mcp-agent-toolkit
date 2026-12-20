@@ -235,6 +235,7 @@ pub fn classify_command(command: &Commands) -> (CommandCategory, &'static str) {
         Commands::Tdg { .. } => (Configuration, "tdg"),
 
         Commands::Demo { .. } => (Demo, "demo"),
+        Commands::Showcase { .. } => (Demo, "showcase"),
         Commands::Enforce(_) => (Enforcement, "enforce"),
     }
 }

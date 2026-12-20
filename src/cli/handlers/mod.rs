@@ -110,6 +110,7 @@ pub mod roadmap_handler;
 pub mod rust_project_score_handlers; // Sprint 3: Rust Project Score v1.1
 pub mod satd_handler;
 pub mod score_handler;
+pub mod showcase_handler; // #2631: pmat showcase (v3.70.0)
 pub mod similarity_handler;
 pub mod spec_falsify_handler;
 pub mod spec_handlers; // master-plan-pmat-work-system.md: Spec management commands

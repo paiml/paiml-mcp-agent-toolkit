@@ -1,0 +1,150 @@
+//! `pmat showcase` — Sovereign repo showcase command (v3.70.0, #2631).
+//!
+//! Runs 5 deterministic offline sovereign stages (`graph_viz`, `rag_query`,
+//! `wasm_budgets`, `pv_comply`, `mcp_parity`) plus opt-in isolated `--falsify`,
+//! enforces the anti-vacuity floor (`>= 3` measured, `0` failed), emits a
+//! canonical deterministic JSON receipt (timings strictly separate), and
+//! renders pure-function terminal, Markdown, and zero-JS static HTML reports.
+
+pub mod receipt;
+pub mod render;
+pub mod stages;
+pub mod stages_verify;
+
+#[cfg(test)]
+mod tests;
+
+use anyhow::Result;
+use receipt::{
+    canonical_receipt_sha256, evaluate_showcase_gate, ShowcaseBundle, ShowcaseReceipt,
+    ShowcaseTimings, StageId, SHOWCASE_SCHEMA_VERSION,
+};
+use render::{render_html, render_markdown, render_terminal_summary};
+use stages::{probe_external_tools, resolve_head_sha, run_graph_viz_stage, run_rag_query_stage};
+use stages_verify::{
+    run_falsify_stage, run_mcp_parity_stage, run_pv_comply_stage, run_wasm_budgets_stage,
+};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+/// CLI arguments for `pmat showcase`.
+#[derive(Debug, Clone)]
+pub struct ShowcaseArgs {
+    pub path: PathBuf,
+    pub out: Option<PathBuf>,
+    pub falsify: bool,
+    pub strict_all: bool,
+    pub self_test: bool,
+    pub json: bool,
+}
+
+/// Execute all showcase stages and return the complete `ShowcaseBundle`.
+pub fn execute_showcase(args: &ShowcaseArgs) -> Result<ShowcaseBundle> {
+    let total_start = Instant::now();
+    let repo_path = if args.path.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        args.path.clone()
+    };
+    let canonical_dir = repo_path
+        .canonicalize()
+        .unwrap_or_else(|_| repo_path.clone());
+    let target_name = canonical_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("repository")
+        .to_string();
+
+    let repo_head_sha = resolve_head_sha(&canonical_dir);
+    let external_tools = probe_external_tools();
+
+    let mut stages_map = BTreeMap::new();
+    let mut per_stage_ms = BTreeMap::new();
+
+    let t0 = Instant::now();
+    let (graph_res, graph_terminal) = run_graph_viz_stage(&canonical_dir);
+    per_stage_ms.insert(StageId::GraphViz, t0.elapsed().as_millis() as u64);
+    stages_map.insert(StageId::GraphViz, graph_res);
+
+    let t1 = Instant::now();
+    let rag_res = run_rag_query_stage(&canonical_dir);
+    per_stage_ms.insert(StageId::RagQuery, t1.elapsed().as_millis() as u64);
+    stages_map.insert(StageId::RagQuery, rag_res);
+
+    let t2 = Instant::now();
+    let wasm_res = run_wasm_budgets_stage(&canonical_dir, args.self_test);
+    per_stage_ms.insert(StageId::WasmBudgets, t2.elapsed().as_millis() as u64);
+    stages_map.insert(StageId::WasmBudgets, wasm_res);
+
+    let t3 = Instant::now();
+    let pv_res = run_pv_comply_stage(&canonical_dir, &external_tools);
+    per_stage_ms.insert(StageId::PvComply, t3.elapsed().as_millis() as u64);
+    stages_map.insert(StageId::PvComply, pv_res);
+
+    let t4 = Instant::now();
+    let mcp_res = run_mcp_parity_stage();
+    per_stage_ms.insert(StageId::McpParity, t4.elapsed().as_millis() as u64);
+    stages_map.insert(StageId::McpParity, mcp_res);
+
+    if args.falsify {
+        let t5 = Instant::now();
+        let falsify_res = run_falsify_stage(&canonical_dir);
+        per_stage_ms.insert(StageId::Falsify, t5.elapsed().as_millis() as u64);
+        stages_map.insert(StageId::Falsify, falsify_res);
+    }
+
+    let receipt = ShowcaseReceipt {
+        schema_version: SHOWCASE_SCHEMA_VERSION,
+        repo_head_sha,
+        target_name,
+        stages: stages_map,
+        external_tools,
+        graph_terminal,
+    };
+    let canonical_sha256 = canonical_receipt_sha256(&receipt)?;
+    let timings = ShowcaseTimings {
+        total_ms: total_start.elapsed().as_millis() as u64,
+        per_stage_ms,
+    };
+
+    Ok(ShowcaseBundle {
+        receipt,
+        canonical_sha256,
+        timings,
+    })
+}
+
+/// Write `showcase-receipt.json`, `showcase.md`, and zero-JS `showcase.html` into `out_dir`.
+pub fn write_showcase_artifacts(bundle: &ShowcaseBundle, out_dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(out_dir)?;
+    let receipt_json = serde_json::to_string_pretty(bundle)?;
+    let md = render_markdown(&bundle.receipt, &bundle.canonical_sha256);
+    let html = render_html(&bundle.receipt, &bundle.canonical_sha256);
+
+    std::fs::write(out_dir.join("showcase-receipt.json"), receipt_json)?;
+    std::fs::write(out_dir.join("showcase.md"), md)?;
+    std::fs::write(out_dir.join("showcase.html"), html)?;
+    Ok(())
+}
+
+/// Top-level CLI handler for `pmat showcase`.
+pub async fn handle_showcase(args: ShowcaseArgs) -> Result<()> {
+    let bundle = execute_showcase(&args)?;
+
+    if let Some(out_dir) = &args.out {
+        write_showcase_artifacts(&bundle, out_dir)?;
+    }
+
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&bundle)?);
+    } else {
+        print!(
+            "{}",
+            render_terminal_summary(&bundle.receipt, &bundle.canonical_sha256)
+        );
+    }
+
+    evaluate_showcase_gate(&bundle.receipt, args.strict_all)?;
+    Ok(())
+}
