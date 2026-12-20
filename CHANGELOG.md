@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.72.0] - 2026-12-20
+
+### Changed
+
+- **showcase / wasm (`#2658`)**: unified both `pmat` host and `pmat-showcase-wasm` onto published zero-dependency `aprender-present-scene3d = "=0.82.0"` (`no_std + alloc`, `#![forbid(unsafe_code)]`), deleting all 3 duplicate 3D/codec copies (`crates/pmat-showcase-wasm/src/scene3d.rs`, duplicate `RenderTier`/`parse_pmatgr3d`, and duplicate `PMATGR3D` codec in `src/services/showcase_graph_bin.rs`) plus Node.js `scripts/record-showcase-walkthrough.mjs` (superseded by Node-free `probador record --walkthrough`). Embedded WASM shrunk to `32.3 KB` gzipped (`80 KB` raw).
+
+### Fixed
+
+- **showcase (`#2647`–`#2652`)**: require `\0asm` magic header before treating `*.wasm` as WebAssembly (`Makefile.wasm` on `bashrs`), skip nested git worktrees in source/WASM walkers (`forjar`), fall back to `scripts/tools/bin/machines/ansible` + `.sh`/`.bash` on infra repos (`infra`), expand `ContractProofIndex` to `.sh`/`.bash`/`.py`/`.ts` and directory-prefix refs, demote `*_generated.*`/`*_gen.*` suffixes (`whisper.apr`), and exclude test files from `top_actions`.
+- **comply (`#2617`)**: added `CB-2163` capability-only self-hosted runner label check.
+
 ## [3.71.0] - 2026-12-20
 
 ### Added
