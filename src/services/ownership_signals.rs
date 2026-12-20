@@ -130,6 +130,7 @@ pub fn analyze_ownership_signals(
             "HEAD",
             &since_arg,
             "--no-merges",
+            "--no-renames",
             "--name-only",
             "--format=PMAT_AUTHOR%x09%ae",
         ])

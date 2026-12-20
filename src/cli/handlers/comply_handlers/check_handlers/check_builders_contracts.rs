@@ -2,107 +2,34 @@ fn build_provable_contract_checks(
     project_path: &Path,
     comply_config: &crate::models::comply_config::ComplyConfig,
 ) -> Vec<ComplianceCheck> {
-    vec![
-        filter_check_by_config(
-            super::check_provable_contracts::check_provable_contracts(project_path),
-            "cb-1200",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_pv_lint(project_path, &comply_config.thresholds),
-            "cb-1201",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_armed_gates_monotone(project_path),
-            "cb-2118",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_contract_coverage(project_path),
-            "cb-1202",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_annotation_coverage(project_path),
-            "cb-1203",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_build_rs_pipeline(project_path),
-            "cb-1204",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_provability_invariant(project_path),
-            "cb-1205",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_verification_levels(project_path, &comply_config.thresholds),
-            "cb-1206",
-            comply_config,
-        ),
-        filter_check_by_config(check_contract_drift(project_path), "cb-1207", comply_config),
-        filter_check_by_config(
-            check_binding_existence(project_path, &comply_config.thresholds),
-            "cb-1208",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_contract_trait_enforcement(project_path, &comply_config.thresholds),
-            "cb-1209",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_precondition_quality(project_path),
-            "cb-1210",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_codegen_fidelity(project_path),
-            "cb-1211",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_enforcement_quality(project_path),
-            "cb-1214",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_contracts_folder_hygiene(project_path),
-            "cb-1215",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_cb1220_ownership_hygiene(project_path),
-            "cb-1220",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_cb1221_modularity_violations(project_path),
-            "cb-1221",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_concurrency_error_safety_with_config(project_path, Some(comply_config)),
-            "cb-1222",
-            comply_config,
-        ),
-        filter_check_by_config(
-            check_doc_contract_drift_with_config(project_path, Some(comply_config)),
-            "cb-1225",
-            comply_config,
-        ),
-        filter_check_by_config(
-            crate::cli::handlers::comply_handlers::rule_actionability::check_cb1226_rule_actionability(
-                project_path,
-                comply_config,
-            ),
-            "cb-1226",
-            comply_config,
-        ),
-    ]
+    use rayon::prelude::*;
+    type CheckTask<'a> = (&'static str, Box<dyn Fn() -> ComplianceCheck + Sync + 'a>);
+    let tasks: Vec<CheckTask<'_>> = vec![
+        ("cb-1200", Box::new(|| super::check_provable_contracts::check_provable_contracts(project_path))),
+        ("cb-1201", Box::new(|| check_pv_lint(project_path, &comply_config.thresholds))),
+        ("cb-2118", Box::new(|| check_armed_gates_monotone(project_path))),
+        ("cb-1202", Box::new(|| check_contract_coverage(project_path))),
+        ("cb-1203", Box::new(|| check_annotation_coverage(project_path))),
+        ("cb-1204", Box::new(|| check_build_rs_pipeline(project_path))),
+        ("cb-1205", Box::new(|| check_provability_invariant(project_path))),
+        ("cb-1206", Box::new(|| check_verification_levels(project_path, &comply_config.thresholds))),
+        ("cb-1207", Box::new(|| check_contract_drift(project_path))),
+        ("cb-1208", Box::new(|| check_binding_existence(project_path, &comply_config.thresholds))),
+        ("cb-1209", Box::new(|| check_contract_trait_enforcement(project_path, &comply_config.thresholds))),
+        ("cb-1210", Box::new(|| check_precondition_quality(project_path))),
+        ("cb-1211", Box::new(|| check_codegen_fidelity(project_path))),
+        ("cb-1214", Box::new(|| check_enforcement_quality(project_path))),
+        ("cb-1215", Box::new(|| check_contracts_folder_hygiene(project_path))),
+        ("cb-1220", Box::new(|| check_cb1220_ownership_hygiene(project_path))),
+        ("cb-1221", Box::new(|| check_cb1221_modularity_violations(project_path))),
+        ("cb-1222", Box::new(|| check_concurrency_error_safety_with_config(project_path, Some(comply_config)))),
+        ("cb-1225", Box::new(|| check_doc_contract_drift_with_config(project_path, Some(comply_config)))),
+        ("cb-1226", Box::new(|| crate::cli::handlers::comply_handlers::rule_actionability::check_cb1226_rule_actionability(project_path, comply_config))),
+    ];
+    tasks
+        .into_par_iter()
+        .map(|(id, run)| filter_check_by_config(run(), id, comply_config))
+        .collect()
 }
 
 /// CB-1300..CB-1308: contract surface type checks (Component 23) — CLI args, MCP schemas, config drift, sovereign dep versions, anti-leak classification, TUI widgets, WASM FFI, L5 ladder.
