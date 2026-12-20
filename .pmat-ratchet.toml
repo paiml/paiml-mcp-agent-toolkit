@@ -40,7 +40,7 @@ captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 20292
+baseline = 20274
 unit = "count"
 band = 200
 includes_test_files = true
@@ -179,7 +179,7 @@ reports a nonzero number for everything.
 """
 
 [metric.unwrap_calls_src_outside_cfg_test]
-baseline = 9166
+baseline = 9156
 unit = "count"
 band = 100
 includes_test_files = false
@@ -210,7 +210,7 @@ comments after code are not counted.
 """
 
 [metric.orphan_files]
-baseline = 407
+baseline = 406
 unit = "count"
 band = 0
 includes_test_files = true
