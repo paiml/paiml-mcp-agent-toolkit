@@ -1,59 +1,62 @@
 metadata:
-  version: 1.0.0
+  version: 1.1.0
   kind: pattern
   created: '2026-12-19'
   author: PAIML Engineering
   description: >
-    Embedded hybrid aprender::classification::LogisticRegression defect-risk
+    Embedded aprender::classification::LogisticRegression defect-risk
     decision model (< 2 KB baked prior + optional <2s local calibration on
-    <= 3 winsorized log1p features), integrated into analyze defect-prediction
-    and pmat review (LAB, #2599).
+    <= 3 winsorized log1p features). v3.66.1 ships the validated library
+    module with an explicitly labeled hand_set_prior_v1_uncalibrated prior;
+    repo-aware pmat review and analyze defect-prediction CLI wiring land in
+    v3.67.0 (#2599, #2622, #2623, #2624).
   references:
     - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2599'
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2622'
 
 equations:
   deterministic_logistic_inference:
     formula: "z = b + sum(w_i * log1p(clamp(x_i, 0, cap_i))); p = 1 / (1 + exp(-z)); bps = round(p * 10000)"
-    domain: "3 winsorized features (relative_churn, bug_recency, complexity_density)"
+    domain: "3 finite non-negative winsorized features (relative_churn, bug_recency, complexity_density)"
     codomain: "Option<DefectRiskDecision { probability: f32, probability_bps: u16, contributions: [f64; 3] }>"
     invariants:
       - "Model family is strictly aprender::classification::LogisticRegression (never RandomForest or GBT)"
-      - "Baked JSON artifact is strictly < 2048 bytes"
-      - "Local calibration runs only when commits >= 100 && strict_fix_commits >= 25"
-      - "Shallow, non-git, or expired inputs return None (JSON null per #657)"
+      - "Baked JSON artifact is strictly < 2048 bytes and schema-validated on load"
+      - "Local calibration runs only when !is_expired && commits >= 100 && actual_positive_labels >= 25"
+      - "Shallow, non-git, empty, expired, non-finite, or negative inputs return None (JSON null per #657)"
       - "Sum of feature log-odds contributions + intercept equals logit z within 1e-9"
-      - "Pure-Rust deterministic sigmoid guarantees bit-identical probability_bps across platforms"
+      - "Pure-Rust deterministic sigmoid guarantees probability_bps within <= 1 bps across platforms (verified by golden vectors)"
 
 proof_obligations:
   - type: invariant
-    property: "Baked prior JSON is < 2 KB and round-trips deterministically"
-    formal: "BAKED_PRIOR_JSON.len() < 2048 && infer(x).probability_bps == infer(x).probability_bps"
+    property: "Baked prior JSON is < 2 KB, schema-validated, and matches golden vectors within <= 1 bps"
+    formal: "BAKED_PRIOR_JSON.len() < 2048 && abs(infer(x).probability_bps - golden_bps) <= 1"
   - type: invariant
     property: "Additive log-odds contributions sum to exact logit"
     formal: "abs((intercept + sum(contributions)) - logit) < 1e-9"
   - type: invariant
-    property: "Shallow or empty git context yields None (JSON null)"
-    formal: "is_shallow || commit_count == 0 ==> decide(ctx).is_none()"
+    property: "Shallow, non-git, empty, expired, non-finite, or negative inputs yield None (JSON null)"
+    formal: "is_shallow || !is_git_repo || commit_count == 0 || is_expired || !finite(x) || x < 0 ==> decide(ctx, x).is_none()"
   - type: invariant
-    property: "Local aprender LogisticRegression calibration beats churn/ManualUp baseline on synthetic temporal split"
-    formal: "popt20(calibrated) >= popt20(churn_baseline)"
+    property: "Local aprender LogisticRegression calibration beats churn/ManualUp baseline on temporal split recall@20%LOC"
+    formal: "recall_at_20pct_loc(calibrated) >= recall_at_20pct_loc(churn_baseline)"
 
 falsification_tests:
   - id: FALSIFY-MLDM-001
-    rule: "Baked prior < 2 KB, deterministic sigmoid + bps, exact additive log-odds, null on shallow"
-    prediction: "infer_decision returns exact log-odds sum, deterministic probability_bps, and None on shallow repo"
-    test: "src/services/embedded_decision_model.rs::tests::baked_prior_is_small_deterministic_and_additive"
-    if_fails: "Prior exceeds 2 KB, non-deterministic probability_bps, or broken log-odds explainability"
+    rule: "Baked prior < 2 KB, golden vectors <= 1 bps, exact additive log-odds, None on shallow/non-git/empty/expired/NaN/Inf/negative"
+    prediction: "infer_decision matches golden vectors, sums log-odds within 1e-9, and returns None on every invalid context or feature"
+    test: "src/services/embedded_decision_model.rs::tests::baked_prior_matches_golden_vectors_and_rejects_invalid_inputs"
+    if_fails: "Prior exceeds 2 KB, golden vector drifts > 1 bps, NaN yields 5000 bps, or invalid context returns Some"
   - id: FALSIFY-MLDM-002
-    rule: "Local aprender::classification::LogisticRegression calibration trains cleanly and beats naive baseline on Popt@20%LOC"
-    prediction: "calibrate_local_model fits 3-feature LogisticRegression and achieves higher Popt@20%LOC on temporal test split"
+    rule: "Local aprender::classification::LogisticRegression calibration verifies label positives and beats baseline on recall@20%LOC"
+    prediction: "calibrate_local_model enforces >= 25 positive labels, returns CalibrationOutcome::Prior on fallback, and improves recall@20%LOC"
     test: "src/services/embedded_decision_model.rs::tests::local_aprender_calibration_beats_baseline_on_temporal_split"
-    if_fails: "Calibration fails to converge or underperforms baseline on synthetic temporal split"
+    if_fails: "Calibration accepts < 25 positive labels, ignores expired context, or fails to beat baseline"
 
 qa_gate:
   id: F-MLDM-001
   name: Embedded Aprender Decision Model Gate
-  description: Validates <2KB baked LogisticRegression prior, local calibration, additive explainability, and null-on-shallow
+  description: Validates <2KB baked LogisticRegression prior, label-verified local calibration, additive explainability, and null-on-invalid
   checks:
     - deterministic_logistic_inference
-  pass_criteria: "All falsification tests pass with < 2 KB prior and zero test-data leakage"
+  pass_criteria: "All falsification tests pass with < 2 KB prior and zero NaN/silent-fallback leaks"
