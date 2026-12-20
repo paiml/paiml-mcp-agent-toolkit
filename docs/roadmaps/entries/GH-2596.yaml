@@ -2,7 +2,7 @@
   github_issue: 2596
   item_type: task
   title: "[v3.64.0] Dogfood 2: Improve pmat build, test & comply/query runtime speed with StageProfiler receipts"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T18:25:35.048233644+00:00"
