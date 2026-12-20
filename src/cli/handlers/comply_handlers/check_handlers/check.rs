@@ -688,7 +688,7 @@ const GROUP_IDS_RUST_PERF: &[RuleDecl] = &[
 ];
 const GROUP_IDS_RUNNER_CAPABILITIES: &[RuleDecl] =
     &[("cb-2163", "Capability-Only Self-Hosted Runner Labels")];
-// 227 distinct ids across 32 groups; declared in more than one group: none
+// 233 distinct ids across 32 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
 /// produces its checks. The ids are known before the group runs (PMAT-1296), so
