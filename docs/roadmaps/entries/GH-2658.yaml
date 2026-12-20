@@ -2,11 +2,11 @@
   github_issue: 2658
   item_type: task
   title: "feat(showcase): unify 3D core on published aprender-present-scene3d v0.82.0 & bump v3.72.0"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-20T20:30:46.729079266+00:00"
-  updated: "2026-12-20T20:30:46.729079266+00:00"
+  updated: "2026-12-20T21:42:47.124246123+00:00"
   spec: null
   acceptance_criteria: []
   phases: []
