@@ -1,0 +1,16 @@
+- id: GH-2641
+  github_issue: 2641
+  item_type: task
+  title: "bug(showcase): top_actions flooded by generated/vendored files (7/12 on aprender)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T15:57:12.420877910+00:00"
+  updated: "2026-12-20T15:57:12.420877910+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
