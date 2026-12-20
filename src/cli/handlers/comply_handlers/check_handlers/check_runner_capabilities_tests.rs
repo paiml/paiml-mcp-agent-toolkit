@@ -15,13 +15,25 @@ fn skips_when_no_workflows_exist() {
         check_cb2163_runner_capabilities(dir.path()).status,
         CheckStatus::Skip
     );
+    // Empty .github/workflows dir and a subdir named *.yml must both skip (kills then_some & is_file mutants)
+    let wf = dir.path().join(".github/workflows");
+    std::fs::create_dir_all(&wf).expect("mkdir workflows");
+    assert_eq!(
+        check_cb2163_runner_capabilities(dir.path()).status,
+        CheckStatus::Skip
+    );
+    std::fs::create_dir_all(wf.join("sub.yml")).expect("mkdir sub.yml");
+    assert_eq!(
+        check_cb2163_runner_capabilities(dir.path()).status,
+        CheckStatus::Skip
+    );
 }
 
 #[test]
 fn passes_for_capability_hosted_and_ignores_dotfiles_and_non_yaml() {
     let dir = mk_repo(
         "ci.yml",
-        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('[\"ubuntu-latest\"]') || fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { labels: [ci] }\n",
+        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-2025]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('[\"ubuntu-latest\"]') || fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { labels: [ci] }\n",
     );
     let wf = dir.path().join(".github/workflows");
     std::fs::write(

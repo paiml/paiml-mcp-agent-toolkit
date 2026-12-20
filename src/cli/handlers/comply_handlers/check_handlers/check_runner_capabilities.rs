@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 const NAME: &str = "CB-2163: Capability-Only Self-Hosted Runner Labels";
 const ALLOWED: &str = "self-hosted linux macos windows x64 arm64 ci release gpu docker";
-const HOSTED: &str = "ubuntu-latest ubuntu-24.04 ubuntu-22.04 ubuntu-20.04 windows-latest windows-2022 windows-2019 macos-latest macos-15 macos-14 macos-13";
+const HOSTED: &str = "ubuntu-latest ubuntu-24.04 ubuntu-24.04-arm ubuntu-22.04 ubuntu-20.04 windows-latest windows-2025 windows-2022 windows-2019 macos-latest macos-15 macos-15-intel macos-14 macos-13";
 fn expr(s: &str) -> Option<&str> {
     let t = s.trim();
     t.strip_prefix("${{")?.strip_suffix("}}").map(str::trim)
