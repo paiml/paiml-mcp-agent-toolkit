@@ -81,7 +81,7 @@ pub fn build_real_codebase_graph_3d(repo_path: &Path, files: &[PathBuf]) -> Code
 
 /// Build the real 3D codebase graph with explicit pre-truncation `total_repo_files`.
 #[must_use]
-#[provable_contracts_macros::contract("repo-showcase-v1", equation = "real_graph_metrics")]
+#[provable_contracts_macros::contract("repo-showcase-v1.yaml", equation = "real_graph_metrics")]
 pub fn build_real_codebase_graph_3d_with_total(
     repo_path: &Path,
     files: &[PathBuf],
@@ -121,7 +121,16 @@ pub fn build_real_codebase_graph_3d_with_total(
             + (churn as f32) * 1.2
             + dup_pct * 0.4;
         let (action_title, action_cmd) = recommend_action(
-            &labels[i], tdg_ascii, loc, complexity, satd, churn, dup_pct, fan_in[i],
+            &labels[i],
+            ActionMetrics {
+                tdg_ascii,
+                loc,
+                complexity,
+                satd,
+                churn,
+                dup_pct,
+                fan_in: fan_in[i],
+            },
         );
         let short_name = short_label(&labels[i]);
         insights.push(NodeInsight {
@@ -681,9 +690,7 @@ fn compute_risk_score(tdg_ascii: u8, loc: u32, complexity: u32, satd: u32, fan_i
     base * (1.0 + (fan_in as f32) * 0.35)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn recommend_action(
-    path: &str,
+struct ActionMetrics {
     tdg_ascii: u8,
     loc: u32,
     complexity: u32,
@@ -691,7 +698,18 @@ fn recommend_action(
     churn: u32,
     dup_pct: f32,
     fan_in: u32,
-) -> (String, String) {
+}
+
+fn recommend_action(path: &str, m: ActionMetrics) -> (String, String) {
+    let ActionMetrics {
+        tdg_ascii,
+        loc,
+        complexity,
+        satd,
+        churn,
+        dup_pct,
+        fan_in,
+    } = m;
     let quoted = shell_quote_path(path);
     if fan_in >= 8 {
         (

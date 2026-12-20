@@ -61,7 +61,7 @@ pub fn safe_resolve_static_path(root_dir: &Path, req_path: &str) -> Option<PathB
 }
 
 /// Minimal loopback-only (`127.0.0.1`) HTTP static server for `pmat showcase --serve DIR`.
-#[provable_contracts_macros::contract("repo-showcase-v1", equation = "loopback_server_bound")]
+#[provable_contracts_macros::contract("repo-showcase-v1.yaml", equation = "loopback_server_bound")]
 pub fn serve_showcase_loopback(root_dir: &Path, port: u16) -> Result<()> {
     let canon_root = root_dir.canonicalize()?;
     let listener = TcpListener::bind(("127.0.0.1", port))?;

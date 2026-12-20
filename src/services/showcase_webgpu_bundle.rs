@@ -27,7 +27,7 @@ pub fn gunzip_showcase_wasm() -> Result<Vec<u8>> {
 }
 
 /// Write `pmat_showcase_wasm_bg.wasm`, `pmat_showcase_wasm.js`, `boot.js`, and `index.html`.
-#[provable_contracts_macros::contract("repo-showcase-v1", equation = "webgpu_bundle_write")]
+#[provable_contracts_macros::contract("repo-showcase-v1.yaml", equation = "webgpu_bundle_write")]
 pub fn write_webgpu_explorer_files(
     out_dir: &Path,
     target_name: &str,
