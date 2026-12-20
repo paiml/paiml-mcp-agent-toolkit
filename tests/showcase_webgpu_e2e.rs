@@ -139,7 +139,7 @@ fn test_issue_2640_wasm_budgets_ignores_claude_worktrees() {
     std::fs::create_dir_all(&wt).expect("mkdir worktree");
     std::fs::write(
         wt.join("stale.wasm"),
-        &[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00],
+        [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00],
     )
     .expect("write hidden wasm");
 
