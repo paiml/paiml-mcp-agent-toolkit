@@ -95,3 +95,30 @@ falsification:
 verification:
   local: "cargo test -p pmat --lib query_handler::tests::test_search_mode"
   ci: ".github/workflows/ci.yml (test job)"
+
+falsification_tests:
+  - id: FALSIFY-PMAT_QUERY_SEARCH_MODES_V1-001
+    rule: "--search-mode lexical errors when no embeddings index exists"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test -p pmat --lib query_handler::tests::test_search_mode"
+    if_fails: "--search-mode lexical errors when no embeddings index exists"
+  - id: FALSIFY-PMAT_QUERY_SEARCH_MODES_V1-002
+    rule: "--search-mode hybrid returns a result not present in either lexical or semantic top-10"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test -p pmat --lib query_handler::tests::test_search_mode"
+    if_fails: "--search-mode hybrid returns a result not present in either lexical or semantic top-10"
+  - id: FALSIFY-PMAT_QUERY_SEARCH_MODES_V1-003
+    rule: "Default `pmat query` output differs from `pmat query --search-mode semantic`"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test -p pmat --lib query_handler::tests::test_search_mode"
+    if_fails: "Default `pmat query` output differs from `pmat query --search-mode semantic`"
+  - id: FALSIFY-PMAT_QUERY_SEARCH_MODES_V1-004
+    rule: "Adding --search-mode breaks the existing --regex / --literal flags"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test -p pmat --lib query_handler::tests::test_search_mode"
+    if_fails: "Adding --search-mode breaks the existing --regex / --literal flags"
+  - id: FALSIFY-PMAT_QUERY_SEARCH_MODES_V1-005
+    rule: "RRF k constant drifts from 60 (matches `pmat semantic search --search-mode hybrid`)"
+    prediction: "Condition must not hold (review_change)"
+    test: "cargo test -p pmat --lib query_handler::tests::test_search_mode"
+    if_fails: "RRF k constant drifts from 60 (matches `pmat semantic search --search-mode hybrid`)"

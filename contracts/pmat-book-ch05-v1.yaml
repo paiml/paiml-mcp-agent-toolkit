@@ -37,3 +37,21 @@ falsification:
   - condition: "Example output doesn't match pmat version in Cargo.toml"
     severity: P1
     action: update_examples
+
+falsification_tests:
+  - id: FALSIFY-PMAT_BOOK_CH05_V1-001
+    rule: "pmat analyze complexity --path . exits non-zero on test project"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "pmat analyze complexity --path . exits non-zero on test project"
+  - id: FALSIFY-PMAT_BOOK_CH05_V1-002
+    rule: "pmat analyze dead-code --path . exits non-zero on test project"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "pmat analyze dead-code --path . exits non-zero on test project"
+  - id: FALSIFY-PMAT_BOOK_CH05_V1-003
+    rule: "Chapter claims feature that doesn't exist in current pmat --help"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "Chapter claims feature that doesn't exist in current pmat --help"
+  - id: FALSIFY-PMAT_BOOK_CH05_V1-004
+    rule: "Example output doesn't match pmat version in Cargo.toml"
+    prediction: "Condition must not hold (update_examples)"
+    if_fails: "Example output doesn't match pmat version in Cargo.toml"

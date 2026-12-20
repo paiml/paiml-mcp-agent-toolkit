@@ -2,7 +2,7 @@
   github_issue: 2629
   item_type: task
   title: "test(probador,pv): triage pv 0.82.0 contracts, wire probador playbook CI, fix textgrid_pilot & dogfood runner"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-20T09:40:16.495200111+00:00"

@@ -37,3 +37,21 @@ falsification:
   - condition: "Example AST output for any language doesn't match current parser"
     severity: P1
     action: update_examples
+
+falsification_tests:
+  - id: FALSIFY-PMAT_BOOK_CH13_V1-001
+    rule: "pmat context fails on multi-language test fixture"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "pmat context fails on multi-language test fixture"
+  - id: FALSIFY-PMAT_BOOK_CH13_V1-002
+    rule: "Chapter claims language support that is not in --features list"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "Chapter claims language support that is not in --features list"
+  - id: FALSIFY-PMAT_BOOK_CH13_V1-003
+    rule: "Language listed in chapter but tree-sitter parser not in Cargo.toml"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "Language listed in chapter but tree-sitter parser not in Cargo.toml"
+  - id: FALSIFY-PMAT_BOOK_CH13_V1-004
+    rule: "Example AST output for any language doesn't match current parser"
+    prediction: "Condition must not hold (update_examples)"
+    if_fails: "Example AST output for any language doesn't match current parser"

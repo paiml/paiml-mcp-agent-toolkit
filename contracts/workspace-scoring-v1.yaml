@@ -72,3 +72,25 @@ falsification:
   - condition: "Aggregate geometric mean exceeds max individual score"
     severity: P0
     action: fix_math
+
+falsification_tests:
+  - id: FALSIFY-WORKSPACE_SCORING_V1-001
+    rule: "pmat rust-project-score --path ../aprender panics"
+    prediction: "Condition must not hold (fix_panic)"
+    if_fails: "pmat rust-project-score --path ../aprender panics"
+  - id: FALSIFY-WORKSPACE_SCORING_V1-002
+    rule: "Workspace with 0 members returns non-zero score"
+    prediction: "Condition must not hold (fix_logic)"
+    if_fails: "Workspace with 0 members returns non-zero score"
+  - id: FALSIFY-WORKSPACE_SCORING_V1-003
+    rule: "Per-crate score exceeds 289 (max RPS)"
+    prediction: "Condition must not hold (fix_bounds)"
+    if_fails: "Per-crate score exceeds 289 (max RPS)"
+  - id: FALSIFY-WORKSPACE_SCORING_V1-004
+    rule: "Subcrate without Cargo.toml is included in scoring"
+    prediction: "Condition must not hold (skip_invalid)"
+    if_fails: "Subcrate without Cargo.toml is included in scoring"
+  - id: FALSIFY-WORKSPACE_SCORING_V1-005
+    rule: "Aggregate geometric mean exceeds max individual score"
+    prediction: "Condition must not hold (fix_math)"
+    if_fails: "Aggregate geometric mean exceeds max individual score"

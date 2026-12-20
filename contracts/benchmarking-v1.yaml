@@ -62,3 +62,21 @@ falsification:
   - condition: "Index build >60s for <5000 files"
     severity: P2
     action: optimize_indexer
+
+falsification_tests:
+  - id: FALSIFY-BENCHMARKING_V1-001
+    rule: "pmat query 'test' --limit 1 takes >500ms warm"
+    prediction: "Condition must not hold (investigate_regression)"
+    if_fails: "pmat query 'test' --limit 1 takes >500ms warm"
+  - id: FALSIFY-BENCHMARKING_V1-002
+    rule: "pmat rust-project-score takes >5s in fast mode"
+    prediction: "Condition must not hold (investigate_regression)"
+    if_fails: "pmat rust-project-score takes >5s in fast mode"
+  - id: FALSIFY-BENCHMARKING_V1-003
+    rule: "pmat comply check takes >30s"
+    prediction: "Condition must not hold (investigate_regression)"
+    if_fails: "pmat comply check takes >30s"
+  - id: FALSIFY-BENCHMARKING_V1-004
+    rule: "Index build >60s for <5000 files"
+    prediction: "Condition must not hold (optimize_indexer)"
+    if_fails: "Index build >60s for <5000 files"

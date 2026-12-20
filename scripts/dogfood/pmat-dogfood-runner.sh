@@ -1321,10 +1321,10 @@ fi
 # CLI/HTTP/MCP gate. Missing CONFIGURATION is a SKIP with its reason; a missing
 # TOOL is already a NO-GO in deterministic-tools.
 if command -v probador >/dev/null 2>&1; then
-  if [ -f probar.toml ] || [ -f probador.toml ] || grep -q 'jugar-probar' Cargo.toml 2>/dev/null; then
+  if [ -f probar.toml ] || [ -f probador.toml ] || grep -qE 'jugar-probar|aprender-test-lib' Cargo.toml 2>/dev/null; then
     gate probador-suite probador test
   else
-    mark probador-suite SKIP "crate does not configure probador (no probar.toml, no jugar-probar dep) — probador tests WASM/TUI apps; it has no CLI/HTTP/MCP interface verb (see interface-parity)"
+    mark probador-suite SKIP "crate does not configure probador (no probar.toml, no jugar-probar/aprender-test-lib dep) — probador tests WASM/TUI apps; it has no CLI/HTTP/MCP interface verb (see interface-parity)"
   fi
 fi
 
