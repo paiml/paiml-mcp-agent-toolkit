@@ -3,12 +3,13 @@ name = "pmat-showcase-wasm"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "3D WebGPU / Canvas2D codebase graph explorer WASM module for pmat showcase (#2632)"
+description = "3D WebGPU / WebGL2 / Canvas2D codebase graph explorer WASM module for pmat showcase (#2632)"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+aprender-present-scene3d = { version = "=0.82.0", default-features = false }
 wasm-bindgen = "=0.2.118"
 
 [lints.rust]

@@ -2,11 +2,11 @@
   github_issue: 2649
   item_type: task
   title: "bug(showcase): script/infra repos collapse to 2 stub files when src/ is non-empty (misses scripts/ and .sh/.bash)"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-20T17:19:16.335800525+00:00"
-  updated: "2026-12-20T17:19:16.335800525+00:00"
+  updated: "2026-12-20T20:30:46.729079266+00:00"
   spec: null
   acceptance_criteria: []
   phases: []
