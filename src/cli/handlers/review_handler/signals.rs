@@ -37,58 +37,89 @@ pub fn evaluate_diff_signals(added: &[AddedLine]) -> Vec<Signal> {
     check_smell_dead_code(added, &mut out);
     check_smell_duplication(added, &mut out);
     check_smell_force_unwrap(added, &mut out);
-    check_embedded_decision_model(added, &mut out);
     out
 }
 
-/// Embedded aprender::classification::LogisticRegression LAB risk signal (#2599).
-fn check_embedded_decision_model(added: &[AddedLine], out: &mut Vec<Signal>) {
-    use crate::services::embedded_decision_model::{
-        infer_decision, load_baked_prior, DecisionFeatures,
-    };
-    let Ok(model) = load_baked_prior() else {
-        return;
-    };
-    let mut by_file: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-    for line in added {
-        if is_exempt_path(&line.file) {
-            continue;
-        }
-        let entry = by_file.entry(line.file.as_str()).or_insert((0, 0));
-        entry.0 += 1;
-        let t = line.text.trim();
-        if t.starts_with("if ")
-            || t.starts_with("match ")
-            || t.starts_with("for ")
-            || t.starts_with("while ")
-        {
-            entry.1 += 1;
-        }
+fn embedded_not_measured(value: &str, message: String) -> Signal {
+    Signal {
+        id: "embedded-decision-model",
+        value: value.to_string(),
+        threshold: "6000bps (0.600)".to_string(),
+        state: "not_measured",
+        file: String::new(),
+        message,
     }
-    for (file, (added_lines, branches)) in by_file {
-        let denom = (added_lines.max(50)) as f64;
-        let decision = infer_decision(
-            &model,
-            DecisionFeatures {
-                relative_churn: (added_lines as f64) / denom,
-                bug_recency: 0.0,
-                complexity_density: (branches as f64 * 100.0) / denom,
-            },
-        );
+}
+
+/// Evaluate repo-aware embedded `aprender::classification::LogisticRegression` LAB signals
+/// using the canonical shared `jit_defect_signals` + `complexity_density_for_source` extractor (#2623).
+#[must_use]
+pub fn evaluate_repo_decision_signals(
+    repo_dir: &Path,
+    added: &[AddedLine],
+    deadline: Instant,
+) -> Vec<Signal> {
+    use crate::services::embedded_decision_model::{
+        calibrate_local_model, collect_repo_decision_snapshot, decide_with_context,
+        extract_file_decision_features, HIGH_RISK_PROBABILITY_BPS,
+    };
+    use crate::services::jit_defect_signals::DEFAULT_JIT_WINDOW_DAYS;
+
+    if Instant::now() >= deadline {
+        return vec![embedded_not_measured(
+            "over_budget",
+            "embedded decision model skipped: wall-clock --budget-sec exceeded".to_string(),
+        )];
+    }
+    let snapshot = collect_repo_decision_snapshot(repo_dir, DEFAULT_JIT_WINDOW_DAYS);
+    if !snapshot.ctx.is_git_repo || snapshot.ctx.is_shallow || snapshot.ctx.commit_count == 0 {
+        return vec![embedded_not_measured(
+            "no_git_history",
+            "embedded decision model not measured: non-git, shallow, or empty git history (#657)"
+                .to_string(),
+        )];
+    }
+    let Ok(outcome) = calibrate_local_model(&snapshot.observations, snapshot.ctx) else {
+        return vec![embedded_not_measured(
+            "calibration_error",
+            "embedded decision model calibration failed".to_string(),
+        )];
+    };
+    let model = outcome.into_model();
+    let mut touched_files: Vec<&str> = added
+        .iter()
+        .map(|l| l.file.as_str())
+        .filter(|f| !is_exempt_path(f))
+        .collect();
+    touched_files.sort_unstable();
+    touched_files.dedup();
+
+    let mut out = Vec::new();
+    for file in touched_files {
+        let Some(jf) = snapshot.file_map.get(file) else {
+            continue;
+        };
+        let Some(features) = extract_file_decision_features(repo_dir, jf) else {
+            continue;
+        };
+        let Some(decision) = decide_with_context(&model, features, snapshot.ctx) else {
+            continue;
+        };
         if decision.high_risk {
             out.push(Signal {
                 id: "embedded-decision-model",
                 value: format!("{}bps ({:.3})", decision.probability_bps, decision.probability),
-                threshold: "6000bps (0.600)".to_string(),
+                threshold: format!("{HIGH_RISK_PROBABILITY_BPS}bps (0.600)"),
                 state: "LAB",
                 file: file.to_string(),
                 message: format!(
-                    "embedded LogisticRegression prior flagged elevated defect risk ({}; provenance={})",
+                    "embedded LogisticRegression flagged elevated defect risk ({}bps; provenance={})",
                     decision.probability_bps, decision.provenance
                 ),
             });
         }
     }
+    out
 }
 
 /// Evaluate budget-bounded coverage and mutation signals (#2339).
@@ -551,6 +582,109 @@ mod tests {
         assert!(
             !signals.iter().any(|s| s.id == "smell-force-unwrap"),
             "{signals:?}"
+        );
+    }
+
+    #[test]
+    fn diff_only_signals_do_not_fabricate_embedded_decision_model_without_git_history() {
+        let lines: Vec<AddedLine> = (1..=60)
+            .map(|n| add("src/hot.rs", n, "if a > b { return; }"))
+            .collect();
+        let signals = evaluate_diff_signals(&lines);
+        assert!(
+            !signals.iter().any(|s| s.id == "embedded-decision-model"),
+            "diff-only review must not emit embedded-decision-model with fabricated bug_recency=0.0 (#2622)"
+        );
+    }
+
+    fn git_run(dir: &Path, args: &[&str]) {
+        let st = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_NAME", "test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .status()
+            .expect("git");
+        assert!(st.success(), "git {args:?} failed");
+    }
+
+    #[test]
+    fn repo_decision_signal_fires_on_hot_bugfix_file_and_stays_quiet_on_benign() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        git_run(dir.path(), &["init", "-q"]);
+        std::fs::create_dir_all(dir.path().join("src")).expect("mkdir");
+        let hot_body: String = (0..60)
+            .map(|i| format!("if x == {i} && y > 0 {{ return Err(e)?; }}\n"))
+            .collect();
+        std::fs::write(dir.path().join("src/hot.rs"), &hot_body).expect("write hot");
+        std::fs::write(
+            dir.path().join("src/calm.rs"),
+            "pub fn ok() -> i32 { 42 }\n",
+        )
+        .expect("write calm");
+        git_run(dir.path(), &["add", "."]);
+        git_run(dir.path(), &["commit", "-q", "-m", "feat: initial"]);
+
+        for k in 0..6 {
+            std::fs::write(
+                dir.path().join("src/hot.rs"),
+                format!("{hot_body}// fix pass {k}\n"),
+            )
+            .expect("rewrite hot");
+            git_run(dir.path(), &["add", "src/hot.rs"]);
+            git_run(
+                dir.path(),
+                &["commit", "-q", "-m", &format!("fix: regression {k}")],
+            );
+        }
+
+        let deadline = Instant::now() + std::time::Duration::from_secs(30);
+        let hot_signals = evaluate_repo_decision_signals(
+            dir.path(),
+            &[add("src/hot.rs", 1, "if x == 0 { return; }")],
+            deadline,
+        );
+        assert!(
+            hot_signals
+                .iter()
+                .any(|s| s.id == "embedded-decision-model" && s.state == "LAB"),
+            "expected LAB signal for hot bugfix file, got {hot_signals:?}"
+        );
+
+        let calm_signals = evaluate_repo_decision_signals(
+            dir.path(),
+            &[add("src/calm.rs", 1, "pub fn ok() -> i32 { 42 }")],
+            deadline,
+        );
+        assert!(
+            !calm_signals
+                .iter()
+                .any(|s| s.id == "embedded-decision-model" && s.state == "LAB"),
+            "benign file must not fire LAB signal, got {calm_signals:?}"
+        );
+    }
+
+    #[test]
+    fn repo_decision_signal_reports_not_measured_on_non_git_or_expired_deadline() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let lines = vec![add("src/a.rs", 1, "fn a() {}")];
+        let future = Instant::now() + std::time::Duration::from_secs(30);
+        let non_git = evaluate_repo_decision_signals(dir.path(), &lines, future);
+        assert!(
+            non_git
+                .iter()
+                .any(|s| s.id == "embedded-decision-model" && s.state == "not_measured"),
+            "{non_git:?}"
+        );
+        let expired = evaluate_repo_decision_signals(dir.path(), &lines, Instant::now());
+        assert!(
+            expired
+                .iter()
+                .any(|s| s.id == "embedded-decision-model" && s.value == "over_budget"),
+            "{expired:?}"
         );
     }
 }

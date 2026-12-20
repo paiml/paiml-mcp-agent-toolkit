@@ -107,6 +107,10 @@ pub struct DefectPredictionResult {
     /// Why `duplication_score` is absent (#657: it was the constant 0.1).
     pub duplication_source: DuplicationSource,
     pub predictions: Vec<FilePrediction>,
+    /// Provenance of the embedded `aprender::classification::LogisticRegression` model
+    /// (`local_aprender_lr_*` or `hand_set_prior_v1_uncalibrated`), or `None` on non-git/shallow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedded_model_provenance: Option<String>,
     pub summary: String,
     pub recommendations: Vec<String>,
 }
@@ -223,6 +227,10 @@ pub struct FilePrediction {
     pub confidence: f32,
     pub metrics: FileRiskMetrics,
     pub contributing_factors: Vec<String>,
+    /// Embedded `aprender::classification::LogisticRegression` LAB risk decision (`None` / JSON `null`
+    /// when git history is unavailable, shallow, or file has no JIT record).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedded_decision: Option<crate::services::embedded_decision_model::DefectRiskDecision>,
 }
 
 /// Risk level classification
@@ -557,6 +565,9 @@ impl DefectPredictionFacade {
             }
         };
 
+        let embedded_model_provenance =
+            attach_embedded_decisions(&request.project_path, &mut matching);
+
         Ok(build_result(
             files.len(),
             analyzed,
@@ -565,6 +576,7 @@ impl DefectPredictionFacade {
                 churn: churn.source,
                 coupling: coupling_source,
                 duplication: DuplicationSource::not_run(),
+                embedded_model_provenance,
             },
             &request,
         ))
@@ -712,6 +724,7 @@ impl DefectPredictionFacade {
             confidence: confidence_for(&metrics),
             contributing_factors: contributing_factors(&metrics),
             metrics,
+            embedded_decision: None,
         })
     }
 
@@ -795,11 +808,49 @@ fn passes_filters(prediction: &FilePrediction, request: &DefectPredictionRequest
     true
 }
 
+/// Attach embedded `aprender::classification::LogisticRegression` decisions (calibrated when
+/// git history meets the `(>=100 commits, >=25 positive labels)` gate, else prior; `None` on
+/// non-git/shallow repos per `#657`).
+fn attach_embedded_decisions(
+    project_path: &Path,
+    matching: &mut [FilePrediction],
+) -> Option<String> {
+    use crate::services::embedded_decision_model::{
+        calibrate_local_model, collect_repo_decision_snapshot, decide_with_context,
+        extract_file_decision_features,
+    };
+    use crate::services::jit_defect_signals::DEFAULT_JIT_WINDOW_DAYS;
+
+    let snapshot = collect_repo_decision_snapshot(project_path, DEFAULT_JIT_WINDOW_DAYS);
+    if !snapshot.ctx.is_git_repo || snapshot.ctx.is_shallow || snapshot.ctx.commit_count == 0 {
+        return None;
+    }
+    let model = calibrate_local_model(&snapshot.observations, snapshot.ctx)
+        .ok()?
+        .into_model();
+    let provenance = model.provenance.clone();
+    for pred in matching.iter_mut() {
+        let rel = Path::new(&pred.file_path)
+            .strip_prefix(project_path)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| pred.file_path.replace('\\', "/"));
+        let Some(jf) = snapshot.file_map.get(&rel) else {
+            continue;
+        };
+        let Some(features) = extract_file_decision_features(project_path, jf) else {
+            continue;
+        };
+        pred.embedded_decision = decide_with_context(&model, features, snapshot.ctx);
+    }
+    Some(provenance)
+}
+
 /// Where each risk factor came from, or why it is absent.
 pub struct MetricSources {
     pub churn: ChurnSource,
     pub coupling: CouplingSource,
     pub duplication: DuplicationSource,
+    pub embedded_model_provenance: Option<String>,
 }
 
 /// Assemble the result, keeping the counts honest about what each one is.
@@ -878,6 +929,7 @@ fn build_result(
         coupling_source: sources.coupling,
         duplication_source: sources.duplication,
         predictions,
+        embedded_model_provenance: sources.embedded_model_provenance,
         summary,
         recommendations,
     }

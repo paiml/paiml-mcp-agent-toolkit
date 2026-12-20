@@ -1,0 +1,17 @@
+- id: GH-2622
+  github_issue: 2622
+  item_type: task
+  title: "fix(ml,review): make embedded-decision-model honest, NaN-safe, and coverage-visible (v3.66.1)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T08:05:15.583603924+00:00"
+  updated: "2026-12-20T08:05:15.583603924+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.66.1 — Embedded Model Honesty Hotfix

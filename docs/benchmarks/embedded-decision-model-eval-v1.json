@@ -1,0 +1,119 @@
+[
+  {
+    "repo": "paiml/aprender",
+    "head_sha": "59ea25c34b591c006f30a20a0b5b29eb69f3f065",
+    "window_days": 180,
+    "commits_analyzed": 1879,
+    "train_observations": 4372,
+    "train_positives": 1685,
+    "test_observations": 1874,
+    "test_positives": 500,
+    "fit_ms": 7,
+    "outcome_kind": "prior_fallback:ValidationLogLossNotImproved",
+    "calibrated_provenance": "hand_set_prior_v1_uncalibrated",
+    "calibrated_weights": [
+      0.95,
+      1.35,
+      0.45
+    ],
+    "calibrated_intercept": -2.15,
+    "calibrated": {
+      "recall_at_20pct_loc": 0.146,
+      "log_loss": 0.5497741273335356,
+      "brier_score": 0.18505052978444034
+    },
+    "uncalibrated_prior": {
+      "recall_at_20pct_loc": 0.146,
+      "log_loss": 0.5497741273335356,
+      "brier_score": 0.18505052978444034
+    },
+    "churn_descending": {
+      "recall_at_20pct_loc": 0.408,
+      "log_loss": null,
+      "brier_score": null
+    },
+    "manual_up_loc_ascending": {
+      "recall_at_20pct_loc": 0.666,
+      "log_loss": null,
+      "brier_score": null
+    }
+  },
+  {
+    "repo": "paiml/bashrs",
+    "head_sha": "869749fa7fe29ead4d1a109e939e849d1bc8ff3e",
+    "window_days": 180,
+    "commits_analyzed": 556,
+    "train_observations": 823,
+    "train_positives": 450,
+    "test_observations": 353,
+    "test_positives": 129,
+    "fit_ms": 1,
+    "outcome_kind": "calibrated",
+    "calibrated_provenance": "local_aprender_lr_n823_pos450",
+    "calibrated_weights": [
+      -0.05221615731716156,
+      0.06909327208995819,
+      0.37975895404815674
+    ],
+    "calibrated_intercept": -0.9522666335105896,
+    "calibrated": {
+      "recall_at_20pct_loc": 0.1937984496124031,
+      "log_loss": 0.6790386366272931,
+      "brier_score": 0.24292133460213913
+    },
+    "uncalibrated_prior": {
+      "recall_at_20pct_loc": 0.17054263565891473,
+      "log_loss": 0.6491495063078616,
+      "brier_score": 0.22290935582335586
+    },
+    "churn_descending": {
+      "recall_at_20pct_loc": 0.1937984496124031,
+      "log_loss": null,
+      "brier_score": null
+    },
+    "manual_up_loc_ascending": {
+      "recall_at_20pct_loc": 0.4573643410852713,
+      "log_loss": null,
+      "brier_score": null
+    }
+  },
+  {
+    "repo": "paiml/depyler",
+    "head_sha": "d3c802094a22855fa3e437c423a7d5b7425d581e",
+    "window_days": 180,
+    "commits_analyzed": 15,
+    "train_observations": 23,
+    "train_positives": 6,
+    "test_observations": 11,
+    "test_positives": 3,
+    "fit_ms": 0,
+    "outcome_kind": "prior_fallback:InsufficientCommits",
+    "calibrated_provenance": "hand_set_prior_v1_uncalibrated",
+    "calibrated_weights": [
+      0.95,
+      1.35,
+      0.45
+    ],
+    "calibrated_intercept": -2.15,
+    "calibrated": {
+      "recall_at_20pct_loc": 0.3333333333333333,
+      "log_loss": 0.6099677475505038,
+      "brier_score": 0.20990072806549015
+    },
+    "uncalibrated_prior": {
+      "recall_at_20pct_loc": 0.3333333333333333,
+      "log_loss": 0.6099677475505038,
+      "brier_score": 0.20990072806549015
+    },
+    "churn_descending": {
+      "recall_at_20pct_loc": 0.3333333333333333,
+      "log_loss": null,
+      "brier_score": null
+    },
+    "manual_up_loc_ascending": {
+      "recall_at_20pct_loc": 0.6666666666666666,
+      "log_loss": null,
+      "brier_score": null
+    }
+  }
+]

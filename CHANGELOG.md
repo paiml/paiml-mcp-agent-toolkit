@@ -7,15 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.67.0] - 2026-12-20
+
+### Added
+
+- **ml / review / defect-prediction (`#2623`)**: wired the canonical shared feature extractor (`jit_defect_signals::analyze_git_jit_file_map` + `complexity_density_for_source`) into both repo-aware `pmat review` (`evaluate_repo_decision_signals`, with fire/no-fire/`not_measured` tests) and `analyze defect-prediction` (`DefectPredictionFacade`, attaching `embedded_decision` and `embedded_model_provenance`, returning JSON `null` on shallow/non-git repos); bound all 5 core functions in `contracts/binding.yaml` with `#[contract]` attributes.
+- **ml / eval (`#2624`)**: added leakage-free chronological prior-window observation builder (`build_chronological_observations`), internal chronological 70/30 holdout log-loss self-gating inside `calibrate_local_model` (`PriorFallbackReason::ValidationLogLossNotImproved`), reproducible evaluator (`examples/eval_embedded_decision_model.rs`), and committed empirical receipt (`docs/benchmarks/embedded-decision-model-eval-v1.json`) across 3 public non-pmat repos (`paiml/aprender`: 1,879 commits, `prior_fallback:ValidationLogLossNotImproved`, `log_loss 0.550`; `paiml/bashrs`: 556 commits, `calibrated`, `recall@20%LOC 0.194` vs prior `0.171` and churn `0.194`, `log_loss 0.679` vs prior `0.649`; `paiml/depyler`: 15 commits, `prior_fallback:InsufficientCommits`; `ManualUp` leads raw probability on `recall@20%LOC` across all 3 repos, so the signal remains `LAB` and the baked prior stays honestly labeled `hand_set_prior_v1_uncalibrated`); replaced `FALSIFY-MLDM-002` with a seeded noisy overlapping temporal split with log-loss/Brier bounds and added seeded monotonicity/bounds/additivity tests.
+
+## [3.66.1] - 2026-12-20
+
+### Fixed
+
+- **ml / review (`embedded_decision_model`)**: address post-release adversarial review findings (`#2622`):
+  - Removed unreachable diff-only `check_embedded_decision_model` call from `evaluate_diff_signals` (previously hard-coded `bug_recency = 0.0` and capped max logit at `5690 bps < 6000 bps`); repo-aware `pmat review` and `analyze defect-prediction` wiring via `jit_defect_signals` lands in `v3.67.0` (`#2623`).
+  - Removed inner `#![cfg_attr(coverage_nightly, coverage(off))]` from `src/services/embedded_decision_model.rs` so shipped production logic is measured by coverage gates.
+  - Changed `infer_decision` to return `Option<DefectRiskDecision>` (`None` / JSON `null` on `NaN`, `±inf`, or negative features and non-finite weights), fixed `deterministic_sigmoid` (`±inf -> 1.0/0.0`, `NaN -> NaN`), decided `high_risk` on `probability_bps >= 6000`, re-exported `HIGH_RISK_PROBABILITY` from `defect_prediction_facade`, and cached the schema-validated baked prior in a `OnceLock` with honest provenance `hand_set_prior_v1_uncalibrated`.
+  - Enforced `>= 25` actual positive labels from `observations` (and rejected `is_expired`) in `calibrate_local_model`, returning explicit `CalibrationOutcome::{Calibrated, Prior { model, reason }}`.
+  - Renamed `compute_popt_at_20_loc` -> `recall_at_20pct_loc` (drops `NaN` scores, breaks ties deterministically by LOC ascending, strictly respects the 20% LOC budget).
+  - Updated `contracts/ml-decision-model-v1.yaml` (`<= 1 bps` cross-platform golden-vector determinism, honest library status) and strengthened `FALSIFY-MLDM-001` with golden vectors and every invalid-context/invalid-feature `None` branch.
+
 ## [3.66.0] - 2026-12-20
 
 ### Added
 
-- **ml / review**: add contract-first (`contracts/ml-decision-model-v1.yaml`) embedded hybrid `aprender::classification::LogisticRegression` decision model (`src/services/embedded_decision_model.rs`, `< 2 KB` baked prior + optional `< 2s` local calibration on `<= 3` winsorized `log1p` features when `>= 100` commits & `>= 25` strict fix commits, pure-Rust deterministic sigmoid with `probability: f32` + `probability_bps: u16`, exact additive log-odds explainability, JSON `null` on shallow/empty repos per `#657`), integrated into `pmat review` as a non-blocking LAB signal (`embedded-decision-model`) (#2599).
+- **ml**: add contract-first (`contracts/ml-decision-model-v1.yaml`) embedded `aprender::classification::LogisticRegression` decision-model library module (`src/services/embedded_decision_model.rs`, `< 2 KB` baked prior + local calibration helper + additive log-odds explainability; CLI wiring into `pmat review` and `analyze defect-prediction` deferred to `v3.67.0` per `#2622`/`#2623`) (#2599).
 
-### Removed
+### Breaking Changes
 
-- **ml**: delete 5 unreferenced `src/services/ml_quality_scorer*.rs` files and dead coverage test (`-1,343` lines) while preserving `analyze complexity --ml` explicit refusal (#2599).
+- **ml**: removed public library module `pmat::services::ml_quality_scorer` (5 unreferenced `src/services/ml_quality_scorer*.rs` files and dead coverage test, `-1,343` lines) while preserving `analyze complexity --ml` explicit refusal (#2599).
 
 ## [3.65.0] - 2026-12-20
 

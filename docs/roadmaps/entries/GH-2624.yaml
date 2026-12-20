@@ -1,0 +1,17 @@
+- id: GH-2624
+  github_issue: 2624
+  item_type: task
+  title: "test(ml): reproducible non-pmat temporal evaluation & real FALSIFY-MLDM-001/002"
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T08:05:15.583603924+00:00"
+  updated: "2026-12-20T08:05:15.583603924+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.67.0 — Embedded Model Wiring & Falsification
