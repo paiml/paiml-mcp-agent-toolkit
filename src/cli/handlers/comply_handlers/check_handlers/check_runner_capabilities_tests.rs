@@ -21,7 +21,7 @@ fn skips_when_no_workflows_exist() {
 fn passes_for_capability_hosted_and_ignores_dotfiles_and_non_yaml() {
     let dir = mk_repo(
         "ci.yml",
-        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { labels: [ci] }\n",
+        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('[\"ubuntu-latest\"]') || fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { labels: [ci] }\n",
     );
     let wf = dir.path().join(".github/workflows");
     std::fs::write(
@@ -85,16 +85,52 @@ fn fails_on_from_json_non_array_non_literal_and_trailing_fallback() {
     assert_eq!(res.status, CheckStatus::Fail);
     assert!(res.message.contains("special-pool"), "{}", res.message);
     assert!(
-        res.message.contains("non-literal fromJSON"),
+        res.message.contains("non-literal/non-array fromJSON"),
         "{}",
         res.message
     );
-    assert!(
-        res.message.contains("non-array fromJSON"),
-        "{}",
-        res.message
+    assert!(res.message.contains("job 'e'"), "{}", res.message);
+}
+
+#[test]
+fn fails_on_from_json_leading_operands_and_literal_affixes() {
+    let dir = mk_repo(
+        "ci.yml",
+        "name: ci\non: [push]\njobs:\n  lead_var:\n    runs-on: ${{ vars.POOL || fromJSON('[\"self-hosted\",\"ci\"]') }}\n  lead_lit:\n    runs-on: ${{ 'build-box-01' || fromJSON('[\"ci\"]') }}\n  prefix:\n    runs-on: macos-mini-01-${{ fromJSON('[\"ci\"]') }}\n  suffix:\n    runs-on: ${{ fromJSON('[\"ci\"]') }}-evil\n",
     );
-    assert!(res.message.contains("trailing fallback"), "{}", res.message);
+    let res = check_cb2163_runner_capabilities(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    for job in ["lead_var", "lead_lit", "prefix", "suffix"] {
+        assert!(res.message.contains(job), "missing {job}: {}", res.message);
+    }
+}
+
+#[test]
+fn fails_on_matrix_include_and_empty_runs_on() {
+    let dir = mk_repo(
+        "ci.yml",
+        "name: ci\non: [push]\njobs:\n  inc:\n    strategy:\n      matrix:\n        os: [ubuntu-latest]\n        include:\n          - os: windows-box-02\n          - os: macos-mini-01\n    runs-on: ${{ matrix.os }}\n  empty_mat:\n    strategy:\n      matrix:\n        os: []\n    runs-on: ${{ matrix.os }}\n  empty_ro:\n    runs-on: []\n",
+    );
+    let res = check_cb2163_runner_capabilities(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    for needle in ["windows-box-02", "macos-mini-01", "empty_mat", "empty_ro"] {
+        assert!(
+            res.message.contains(needle),
+            "missing {needle}: {}",
+            res.message
+        );
+    }
+}
+
+#[test]
+fn fails_closed_when_workflows_path_is_not_readable_dir() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let gh = dir.path().join(".github");
+    std::fs::create_dir_all(&gh).expect("mkdir .github");
+    std::fs::write(gh.join("workflows"), "not a directory").expect("write file");
+    let res = check_cb2163_runner_capabilities(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail, "{}", res.message);
+    assert!(res.message.contains(".github/workflows"), "{}", res.message);
 }
 
 #[test]
@@ -113,10 +149,11 @@ fn fails_on_matrix_scalar_object_and_dynamic_expr() {
         res.message
     );
     assert!(
-        res.message.contains("dynamic expression"),
+        res.message.contains("non-capability label"),
         "{}",
         res.message
     );
+    assert!(res.message.contains("job 'dyn'"), "{}", res.message);
 }
 
 #[test]
