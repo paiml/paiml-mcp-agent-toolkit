@@ -9,18 +9,12 @@ use super::receipt::{summarize_core_stages, ShowcaseReceipt, StageId, StageResul
 /// Escape HTML special characters for safe static rendering.
 #[must_use]
 pub fn escape_html(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 /// Render a deterministic, non-TTY-safe sequential terminal report.
@@ -137,19 +131,43 @@ pub fn render_markdown(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> Str
     md
 }
 
+const SHOWCASE_HTML_CSS: &str = "\
+:root { color-scheme: dark; }
+body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0f172a; color: #e2e8f0; margin: 0; padding: 2rem; line-height: 1.5; }
+main { max-width: 1080px; margin: 0 auto; }
+h1, h2 { color: #f8fafc; }
+.meta { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0 2rem; padding: 1rem; background: #1e293b; border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; background: #1e293b; border-radius: 8px; overflow: hidden; }
+th, td { text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid #334155; }
+th { background: #0b1220; color: #94a3b8; font-size: 0.85rem; text-transform: uppercase; }
+.badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; font-size: 0.8rem; }
+.badge-ok { background: #064e3b; color: #6ee7b7; }
+.badge-warn { background: #78350f; color: #fcd34d; }
+.badge-err { background: #7f1d1d; color: #fca5a5; }
+pre.graph { background: #020617; border: 1px solid #334155; padding: 1rem; border-radius: 8px; overflow-x: auto; }";
+
 /// Render a self-contained, zero-JS static HTML report (`showcase.html`).
 ///
 /// Strictly contains zero `<script>` tags and zero external network/CDN references.
 #[must_use]
 pub fn render_html(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> String {
     let gate = summarize_core_stages(receipt);
+    let rows = render_html_stage_rows(receipt);
+    let tools_rows = render_html_tool_rows(receipt);
+    let graph_section = render_html_graph_section(receipt);
+    let title = escape_html(&receipt.target_name);
+    let sha = escape_html(short_sha(&receipt.repo_head_sha));
+    let digest = escape_html(short_sha(canonical_sha256));
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>PMAT Repo Showcase — {title}</title>\n<style>\n{SHOWCASE_HTML_CSS}\n</style>\n</head>\n<body>\n<main>\n<h1>PMAT Repo Showcase &mdash; {title}</h1>\n<div class=\"meta\">\n  <div><strong>Schema:</strong> v{}</div>\n  <div><strong>HEAD:</strong> <code>{sha}</code></div>\n  <div><strong>Canonical SHA-256:</strong> <code>{digest}</code></div>\n  <div><strong>Core Stages:</strong> {}/5 measured, {} not_measured, {} failed</div>\n</div>\n<section>\n<h2>Stages</h2>\n<table>\n<thead><tr><th>Stage</th><th>Status</th><th>Summary</th><th>Details</th></tr></thead>\n<tbody>\n{rows}</tbody>\n</table>\n</section>\n<section>\n<h2>External Tools</h2>\n<table>\n<thead><tr><th>Tool</th><th>Status</th><th>Version</th></tr></thead>\n<tbody>\n{tools_rows}</tbody>\n</table>\n</section>\n{graph_section}\n</main>\n</body>\n</html>\n",
+        receipt.schema_version, gate.measured, gate.not_measured, gate.failed,
+    )
+}
+
+fn render_html_stage_rows(receipt: &ShowcaseReceipt) -> String {
     let mut rows = String::new();
     for (stage_id, res) in &receipt.stages {
-        let css_class = match res.status {
-            StageStatus::Measured => "badge-ok",
-            StageStatus::NotMeasured => "badge-warn",
-            StageStatus::Failed => "badge-err",
-        };
+        let css_class = status_css_class(res.status);
         let details = format_details(res);
         rows.push_str(&format!(
             "<tr><td><code>{}</code></td><td><span class=\"badge {css_class}\">{}</span></td><td>{}</td><td>{}</td></tr>\n",
@@ -159,7 +177,18 @@ pub fn render_html(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> String 
             escape_html(&details)
         ));
     }
+    rows
+}
 
+const fn status_css_class(status: StageStatus) -> &'static str {
+    match status {
+        StageStatus::Measured => "badge-ok",
+        StageStatus::NotMeasured => "badge-warn",
+        StageStatus::Failed => "badge-err",
+    }
+}
+
+fn render_html_tool_rows(receipt: &ShowcaseReceipt) -> String {
     let mut tools_rows = String::new();
     for (name, tool) in &receipt.external_tools {
         tools_rows.push_str(&format!(
@@ -169,78 +198,16 @@ pub fn render_html(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> String 
             escape_html(tool.version.as_deref().unwrap_or("absent"))
         ));
     }
+    tools_rows
+}
 
-    let graph_section = receipt.graph_terminal.as_ref().map_or_else(String::new, |g| {
+fn render_html_graph_section(receipt: &ShowcaseReceipt) -> String {
+    receipt.graph_terminal.as_ref().map_or_else(String::new, |g| {
         format!(
             "<section><h2>Dependency Graph (aprender-graph + aprender-viz)</h2><pre class=\"graph\">{}</pre></section>",
             escape_html(g)
         )
-    });
-
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PMAT Repo Showcase — {title}</title>
-<style>
-:root {{ color-scheme: dark; }}
-body {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0f172a; color: #e2e8f0; margin: 0; padding: 2rem; line-height: 1.5; }}
-main {{ max-width: 1080px; margin: 0 auto; }}
-h1, h2 {{ color: #f8fafc; }}
-.meta {{ display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0 2rem; padding: 1rem; background: #1e293b; border-radius: 8px; }}
-table {{ width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; background: #1e293b; border-radius: 8px; overflow: hidden; }}
-th, td {{ text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid #334155; }}
-th {{ background: #0b1220; color: #94a3b8; font-size: 0.85rem; text-transform: uppercase; }}
-.badge {{ display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; font-size: 0.8rem; }}
-.badge-ok {{ background: #064e3b; color: #6ee7b7; }}
-.badge-warn {{ background: #78350f; color: #fcd34d; }}
-.badge-err {{ background: #7f1d1d; color: #fca5a5; }}
-pre.graph {{ background: #020617; border: 1px solid #334155; padding: 1rem; border-radius: 8px; overflow-x: auto; }}
-</style>
-</head>
-<body>
-<main>
-<h1>PMAT Repo Showcase &mdash; {title}</h1>
-<div class="meta">
-  <div><strong>Schema:</strong> v{schema}</div>
-  <div><strong>HEAD:</strong> <code>{sha}</code></div>
-  <div><strong>Canonical SHA-256:</strong> <code>{digest}</code></div>
-  <div><strong>Core Stages:</strong> {measured}/5 measured, {not_measured} not_measured, {failed} failed</div>
-</div>
-<section>
-<h2>Stages</h2>
-<table>
-<thead><tr><th>Stage</th><th>Status</th><th>Summary</th><th>Details</th></tr></thead>
-<tbody>
-{rows}</tbody>
-</table>
-</section>
-<section>
-<h2>External Tools</h2>
-<table>
-<thead><tr><th>Tool</th><th>Status</th><th>Version</th></tr></thead>
-<tbody>
-{tools_rows}</tbody>
-</table>
-</section>
-{graph_section}
-</main>
-</body>
-</html>
-"#,
-        title = escape_html(&receipt.target_name),
-        schema = receipt.schema_version,
-        sha = escape_html(short_sha(&receipt.repo_head_sha)),
-        digest = escape_html(short_sha(canonical_sha256)),
-        measured = gate.measured,
-        not_measured = gate.not_measured,
-        failed = gate.failed,
-        rows = rows,
-        tools_rows = tools_rows,
-        graph_section = graph_section,
-    )
+    })
 }
 
 fn short_sha(sha: &str) -> &str {

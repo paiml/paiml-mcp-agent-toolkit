@@ -39,14 +39,15 @@ impl StageId {
     /// Stable wire name for CLI, Markdown, HTML, and JSON projections.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::GraphViz => "graph_viz",
-            Self::RagQuery => "rag_query",
-            Self::WasmBudgets => "wasm_budgets",
-            Self::PvComply => "pv_comply",
-            Self::McpParity => "mcp_parity",
-            Self::Falsify => "falsify",
-        }
+        const NAMES: [&str; 6] = [
+            "graph_viz",
+            "rag_query",
+            "wasm_budgets",
+            "pv_comply",
+            "mcp_parity",
+            "falsify",
+        ];
+        NAMES[self as usize]
     }
 
     /// True if this stage counts toward the 5-stage core anti-vacuity floor.

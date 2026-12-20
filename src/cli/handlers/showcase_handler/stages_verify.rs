@@ -241,48 +241,46 @@ pub fn run_mcp_parity_stage() -> StageResult {
     let Ok(exe) = std::env::current_exe() else {
         return StageResult::not_measured("cannot resolve current executable", "exe_unavailable");
     };
+    let response_line = match exchange_mcp_initialize(&exe) {
+        Ok(line) => line,
+        Err(msg) => return StageResult::not_measured(msg, "mcp_spawn_unavailable"),
+    };
+    evaluate_mcp_initialize_response(&response_line)
+}
 
-    let mut child = match Command::new(&exe)
+fn exchange_mcp_initialize(exe: &Path) -> Result<String, String> {
+    let mut child = Command::new(exe)
         .args(["--mode", "mcp"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            return StageResult::not_measured(
-                format!("could not spawn stdio mcp server: {e}"),
-                "mcp_spawn_unavailable",
-            )
-        }
-    };
+        .map_err(|e| format!("could not spawn stdio mcp server: {e}"))?;
 
     let init_req = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"pmat-showcase","version":"1.0"}}}"#,
         "\n"
     );
-
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(init_req.as_bytes());
         let _ = stdin.flush();
     }
-
     let mut response_line = String::new();
     if let Some(stdout) = child.stdout.take() {
-        let mut reader = BufReader::new(stdout);
-        let _ = reader.read_line(&mut response_line);
+        let _ = BufReader::new(stdout).read_line(&mut response_line);
     }
     let _ = child.kill();
     let _ = child.wait();
+    Ok(response_line)
+}
 
+fn evaluate_mcp_initialize_response(response_line: &str) -> StageResult {
     let Ok(parsed) = serde_json::from_str::<serde_json::Value>(response_line.trim()) else {
         return StageResult::failed(
             "stdio MCP server did not return valid JSON-RPC initialize response",
             "mcp_invalid_jsonrpc",
         );
     };
-
     let cli_version = env!("CARGO_PKG_VERSION");
     let mcp_version = parsed
         .pointer("/result/serverInfo/version")
@@ -292,17 +290,14 @@ pub fn run_mcp_parity_stage() -> StageResult {
         .pointer("/result/protocolVersion")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-
-    let mut metrics = BTreeMap::new();
-    metrics.insert("cli_version".to_string(), json!(cli_version));
-    metrics.insert("mcp_server_version".to_string(), json!(mcp_version));
-    metrics.insert("protocol_version".to_string(), json!(protocol_version));
-    metrics.insert(
-        "parity".to_string(),
-        json!(mcp_version == cli_version && !protocol_version.is_empty()),
-    );
-
-    if mcp_version == cli_version && !protocol_version.is_empty() {
+    let parity = mcp_version == cli_version && !protocol_version.is_empty();
+    let metrics = BTreeMap::from([
+        ("cli_version".to_string(), json!(cli_version)),
+        ("mcp_server_version".to_string(), json!(mcp_version)),
+        ("protocol_version".to_string(), json!(protocol_version)),
+        ("parity".to_string(), json!(parity)),
+    ]);
+    if parity {
         StageResult::measured(
             format!("stdio MCP JSON-RPC initialize parity verified (v{cli_version}, proto {protocol_version})"),
             metrics,
