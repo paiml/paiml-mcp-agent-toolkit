@@ -150,11 +150,28 @@ struct FileAccum {
     bugfix_ages_days: Vec<f64>,
 }
 
-struct ParsedCommit {
-    sha: String,
-    timestamp: i64,
-    subject: String,
-    files: Vec<(String, usize, usize)>,
+/// Chronological git commit record with per-file `(path, lines_added, lines_deleted)` numstat.
+#[derive(Debug, Clone)]
+pub struct ParsedGitCommit {
+    pub sha: String,
+    pub timestamp: i64,
+    pub subject: String,
+    pub files: Vec<(String, usize, usize)>,
+}
+
+type ParsedCommit = ParsedGitCommit;
+
+/// Fetch chronological (`--reverse`) non-merge, non-tangled commits in `window_days`
+/// anchored to HEAD's timestamp (never wall clock). Shared by `embedded_decision_model`
+/// and offline temporal evaluators so train and production use identical commit streams.
+pub fn fetch_chronological_commits(
+    project_path: &Path,
+    window_days: u32,
+) -> anyhow::Result<Vec<ParsedGitCommit>> {
+    let (_head_ts, mut commits) = fetch_parsed_commits(project_path, window_days)?;
+    commits.retain(|c| !c.files.is_empty() && !is_tangled_commit(c.files.len()));
+    commits.reverse();
+    Ok(commits)
 }
 
 fn parse_commit_header(rest: &str) -> ParsedCommit {
@@ -204,12 +221,10 @@ fn parse_git_numstat_log(stdout: &str) -> Vec<ParsedCommit> {
     commits
 }
 
-/// Analyze git history under `project_path` over `window_days` anchored to the
-/// HEAD commit timestamp (never wall clock, per fable52 determinism review).
-pub fn analyze_git_jit_signals(
+fn fetch_parsed_commits(
     project_path: &Path,
     window_days: u32,
-) -> anyhow::Result<JitRiskReport> {
+) -> anyhow::Result<(i64, Vec<ParsedCommit>)> {
     let head_out = Command::new("git")
         .arg("-C")
         .arg(project_path)
@@ -251,8 +266,51 @@ pub fn analyze_git_jit_signals(
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let parsed = parse_git_numstat_log(&stdout);
+    Ok((head_ts, parse_git_numstat_log(&stdout)))
+}
+
+/// Analyze git history under `project_path` over `window_days` anchored to the
+/// HEAD commit timestamp (never wall clock, per fable52 determinism review).
+pub fn analyze_git_jit_signals(
+    project_path: &Path,
+    window_days: u32,
+) -> anyhow::Result<JitRiskReport> {
+    let (head_ts, parsed) = fetch_parsed_commits(project_path, window_days)?;
     Ok(build_jit_report(project_path, parsed, head_ts, window_days))
+}
+
+/// Return `(commits_analyzed, strict_fix_commits, file_map)` for ALL existing files
+/// touched in `window_days` without top-25 truncation (shared by embedded decision model).
+pub fn analyze_git_jit_file_map(
+    project_path: &Path,
+    window_days: u32,
+) -> anyhow::Result<(usize, usize, HashMap<String, FileJitRisk>)> {
+    let (head_ts, commits) = fetch_parsed_commits(project_path, window_days)?;
+    let mut file_map: HashMap<String, FileAccum> = HashMap::new();
+    let mut commits_analyzed = 0usize;
+    let mut strict_fix_commits = 0usize;
+    for c in commits {
+        if c.files.is_empty() || is_tangled_commit(c.files.len()) {
+            continue;
+        }
+        commits_analyzed += 1;
+        let is_fix = is_strict_bugfix_commit(&c.subject, c.files.len());
+        if is_fix {
+            strict_fix_commits += 1;
+        }
+        let age_days = ((head_ts - c.timestamp).max(0) as f64) / 86_400.0;
+        for (path, a, d) in &c.files {
+            let entry = file_map.entry(path.clone()).or_default();
+            entry.revisions += 1;
+            entry.added += *a;
+            entry.deleted += *d;
+            if is_fix {
+                entry.bugfix_ages_days.push(age_days);
+            }
+        }
+    }
+    let map = build_all_file_risks(project_path, file_map, f64::from(window_days));
+    Ok((commits_analyzed, strict_fix_commits, map))
 }
 
 fn build_jit_report(
@@ -320,12 +378,12 @@ fn build_jit_report(
     }
 }
 
-fn rank_files(
+fn build_all_file_risks(
     project_path: &Path,
     file_map: HashMap<String, FileAccum>,
     window_days: f64,
-) -> Vec<FileJitRisk> {
-    let mut ranked: Vec<FileJitRisk> = file_map
+) -> HashMap<String, FileJitRisk> {
+    file_map
         .into_iter()
         .filter(|(file, _)| project_path.join(file).is_file())
         .map(|(file, acc)| {
@@ -336,8 +394,8 @@ fn rank_files(
             let recency = if raw_recency == 0.0 { 0.0 } else { raw_recency };
             let loc_scale = loc.max(MIN_LOC_FLOOR) as f64 / 50.0;
             let density = rel + (2.0 * recency) / loc_scale;
-            FileJitRisk {
-                file,
+            let risk = FileJitRisk {
+                file: file.clone(),
                 revisions: acc.revisions,
                 lines_added: acc.added,
                 lines_deleted: acc.deleted,
@@ -346,8 +404,19 @@ fn rank_files(
                 bugfix_touches: acc.bugfix_ages_days.len(),
                 bug_recency: recency,
                 risk_density: density,
-            }
+            };
+            (file, risk)
         })
+        .collect()
+}
+
+fn rank_files(
+    project_path: &Path,
+    file_map: HashMap<String, FileAccum>,
+    window_days: f64,
+) -> Vec<FileJitRisk> {
+    let mut ranked: Vec<FileJitRisk> = build_all_file_risks(project_path, file_map, window_days)
+        .into_values()
         .collect();
     ranked.sort_by(|a, b| {
         b.risk_density
