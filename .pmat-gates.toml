@@ -143,7 +143,8 @@ exclude = [
 # grade A, one under the 1663 baseline; banked with zero slack.
 # 2026-12-16, LOWERED 1662 -> 1661 (GH-2205, PR #2369). CI measured 1661 on the branch head; banked with zero slack.
 # 2026-12-17, LOWERED 1661 -> 1659 (GH-2367). Table-driven Language::{from_extension,name,extensions} brought 2 below-A definitions to grade A+; banked with zero slack.
-baseline = 1659
+# 2026-12-20, LOWERED 1659 -> 1656 (GH-2599, PR #2616). Removing 5 unreferenced ml_quality_scorer*.rs files eliminated 3 below-A definitions; banked with zero slack.
+baseline = 1656
 
 [entropy]
 # Entropy analysis configuration (#227)
