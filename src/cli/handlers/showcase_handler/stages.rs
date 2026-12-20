@@ -45,7 +45,6 @@ fn probe_single_tool(bin: &str) -> ToolVersion {
     let Some(bin_path) = path else {
         return ToolVersion {
             status: StageStatus::NotMeasured,
-            path: None,
             version: None,
             reason: Some("binary_absent".to_string()),
         };
@@ -68,7 +67,6 @@ fn probe_single_tool(bin: &str) -> ToolVersion {
 
     ToolVersion {
         status: StageStatus::Measured,
-        path: Some(bin_path),
         version,
         reason: None,
     }

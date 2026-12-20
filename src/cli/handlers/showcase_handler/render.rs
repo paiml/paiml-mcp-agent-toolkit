@@ -61,11 +61,7 @@ pub fn render_terminal_summary(receipt: &ShowcaseReceipt, canonical_sha256: &str
         out.push_str("External Tools:\n");
         for (name, tool) in &receipt.external_tools {
             let ver = tool.version.as_deref().unwrap_or("absent");
-            let loc = tool.path.as_deref().unwrap_or("-");
-            out.push_str(&format!(
-                "  {name:<10} [{}] {ver} ({loc})\n",
-                tool.status.as_str()
-            ));
+            out.push_str(&format!("  {name:<10} [{}] {ver}\n", tool.status.as_str()));
         }
     }
 
@@ -114,14 +110,13 @@ pub fn render_markdown(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> Str
 
     if !receipt.external_tools.is_empty() {
         md.push_str("\n## External Tools\n\n");
-        md.push_str("| Tool | Status | Version | Path |\n");
-        md.push_str("| --- | --- | --- | --- |\n");
+        md.push_str("| Tool | Status | Version |\n");
+        md.push_str("| --- | --- | --- |\n");
         for (name, tool) in &receipt.external_tools {
             md.push_str(&format!(
-                "| `{name}` | `{}` | `{}` | `{}` |\n",
+                "| `{name}` | `{}` | `{}` |\n",
                 tool.status.as_str(),
-                tool.version.as_deref().unwrap_or("not_measured"),
-                tool.path.as_deref().unwrap_or("-")
+                tool.version.as_deref().unwrap_or("not_measured")
             ));
         }
     }
@@ -163,11 +158,10 @@ pub fn render_html(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> String 
     let mut tools_rows = String::new();
     for (name, tool) in &receipt.external_tools {
         tools_rows.push_str(&format!(
-            "<tr><td><code>{}</code></td><td>{}</td><td><code>{}</code></td><td><code>{}</code></td></tr>\n",
+            "<tr><td><code>{}</code></td><td>{}</td><td><code>{}</code></td></tr>\n",
             escape_html(name),
             escape_html(tool.status.as_str()),
-            escape_html(tool.version.as_deref().unwrap_or("absent")),
-            escape_html(tool.path.as_deref().unwrap_or("-"))
+            escape_html(tool.version.as_deref().unwrap_or("absent"))
         ));
     }
 
@@ -221,7 +215,7 @@ pre.graph {{ background: #020617; border: 1px solid #334155; padding: 1rem; bord
 <section>
 <h2>External Tools</h2>
 <table>
-<thead><tr><th>Tool</th><th>Status</th><th>Version</th><th>Path</th></tr></thead>
+<thead><tr><th>Tool</th><th>Status</th><th>Version</th></tr></thead>
 <tbody>
 {tools_rows}</tbody>
 </table>

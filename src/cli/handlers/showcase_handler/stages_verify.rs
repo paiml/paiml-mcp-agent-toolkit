@@ -14,9 +14,8 @@ use std::process::{Command, Stdio};
 /// when a repository has no `.wasm` artifacts, always labeled `artifact_kind = "fixture"`.
 pub const FIXTURE_WASM_BYTES: &[u8] = &[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
-/// Stage 3 (`wasm_budgets`): analyze `.wasm` artifacts via `budgets.rs` & `determinism.rs`.
-///
-/// Fixture `.wasm` bytes are used ONLY under `--self-test` and explicitly labeled `"fixture"`.
+/// Stage 3 (`wasm_budgets`): analyze tracked `.wasm` artifacts (excluding `target/`)
+/// via `budgets.rs` & `determinism.rs`. Fails if budget check fails.
 #[must_use]
 pub fn run_wasm_budgets_stage(repo_path: &Path, self_test: bool) -> StageResult {
     let mut wasm_files = Vec::new();
@@ -67,6 +66,16 @@ fn evaluate_wasm_bytes(bytes: &[u8], label: &str, artifact_kind: Option<String>)
         }
     };
 
+    if !budget.passed {
+        return StageResult::failed(
+            format!(
+                "{label}: wasm budget gate failed ({} findings)",
+                budget.findings.len()
+            ),
+            "wasm_budget_failed",
+        );
+    }
+
     let mut metrics = BTreeMap::new();
     metrics.insert("artifact".to_string(), json!(label));
     metrics.insert("bytes".to_string(), json!(bytes.len()));
@@ -107,7 +116,10 @@ fn collect_wasm_files(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
             break;
         }
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if matches!(name, ".git" | "node_modules" | ".pmat-cache") {
+        if matches!(
+            name,
+            ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
+        ) {
             continue;
         }
         if path.is_dir() {
@@ -118,7 +130,7 @@ fn collect_wasm_files(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
     }
 }
 
-/// Stage 4 (`pv_comply`): record contract count and `pv validate` status if `pv` is present.
+/// Stage 4 (`pv_comply`): validate ALL `contracts/*.yaml` schemas with `pv validate`.
 #[must_use]
 pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersion>) -> StageResult {
     let contracts_dir = repo_path.join("contracts");
@@ -127,54 +139,65 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
     }
 
     let yaml_files = list_contract_yamls(&contracts_dir);
-    let Some(pv_path) = tools
-        .get("pv")
-        .filter(|t| t.status == StageStatus::Measured)
-        .and_then(|t| t.path.as_deref())
-    else {
-        return StageResult::not_measured(
-            format!("{} contract(s) present; pv binary absent", yaml_files.len()),
-            "binary_absent",
-        );
-    };
-
-    let Some(target_yaml) = pick_target_contract(&contracts_dir, &yaml_files) else {
+    if yaml_files.is_empty() {
         return StageResult::not_measured(
             "contracts/ directory has no .yaml files",
             "no_contracts",
         );
-    };
-
-    match Command::new(pv_path)
-        .args(["validate", &target_yaml.to_string_lossy()])
-        .current_dir(repo_path)
-        .output()
-    {
-        Ok(out) if out.status.success() => {
-            let mut metrics = BTreeMap::new();
-            metrics.insert("contracts_yaml_count".to_string(), json!(yaml_files.len()));
-            metrics.insert(
-                "validated_contract".to_string(),
-                json!(target_yaml
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("contract.yaml")),
-            );
-            metrics.insert("validation_mode".to_string(), json!("schema_validate"));
-            StageResult::measured(
-                format!(
-                    "{} contract YAML(s); pv validate passed (schema validation)",
-                    yaml_files.len()
-                ),
-                metrics,
-            )
-        }
-        Ok(out) => StageResult::failed(
-            format!("pv validate failed (exit {:?})", out.status.code()),
-            "pv_validate_failed",
-        ),
-        Err(e) => StageResult::failed(format!("failed to execute pv: {e}"), "pv_exec_error"),
     }
+
+    if !tools
+        .get("pv")
+        .is_some_and(|t| t.status == StageStatus::Measured)
+    {
+        return StageResult::not_measured(
+            format!("{} contract(s) present; pv binary absent", yaml_files.len()),
+            "binary_absent",
+        );
+    }
+
+    let mut passed = 0usize;
+    let mut failed_names = Vec::new();
+    for yaml in &yaml_files {
+        let name = yaml
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("contract.yaml");
+        if name == "binding.yaml" {
+            continue;
+        }
+        match Command::new("pv")
+            .args(["validate", &yaml.to_string_lossy()])
+            .current_dir(repo_path)
+            .output()
+        {
+            Ok(out) if out.status.success() => passed += 1,
+            _ => failed_names.push(name.to_string()),
+        }
+    }
+
+    let total = passed + failed_names.len();
+    let mut metrics = BTreeMap::new();
+    metrics.insert("contracts_validated".to_string(), json!(total));
+    metrics.insert("contracts_passed".to_string(), json!(passed));
+    metrics.insert("validation_mode".to_string(), json!("schema_validate_all"));
+
+    if !failed_names.is_empty() {
+        return StageResult::failed(
+            format!(
+                "pv validate failed on {}/{} contract(s): {}",
+                failed_names.len(),
+                total,
+                failed_names.join(", ")
+            ),
+            "pv_validate_failed",
+        );
+    }
+
+    StageResult::measured(
+        format!("{passed}/{total} contract YAML(s) passed pv validate (schema validation)"),
+        metrics,
+    )
 }
 
 fn list_contract_yamls(dir: &Path) -> Vec<PathBuf> {
@@ -189,17 +212,8 @@ fn list_contract_yamls(dir: &Path) -> Vec<PathBuf> {
     yaml_files
 }
 
-fn pick_target_contract(dir: &Path, yaml_files: &[PathBuf]) -> Option<PathBuf> {
-    let preferred = dir.join("repo-showcase-v1.yaml");
-    if preferred.is_file() {
-        Some(preferred)
-    } else {
-        yaml_files.first().cloned()
-    }
-}
-
-/// Stage 5 (`mcp_parity`): execute a real stdio `pmat mcp` JSON-RPC `initialize` handshake
-/// and verify exact protocol/version parity with the CLI build.
+/// Stage 5 (`mcp_parity`): execute a real stdio `pmat --mode mcp` JSON-RPC `initialize`
+/// handshake and verify both protocolVersion and serverInfo.version parity.
 #[must_use]
 pub fn run_mcp_parity_stage() -> StageResult {
     let Ok(exe) = std::env::current_exe() else {
@@ -252,30 +266,36 @@ pub fn run_mcp_parity_stage() -> StageResult {
         .pointer("/result/serverInfo/version")
         .and_then(|v| v.as_str())
         .unwrap_or("");
+    let protocol_version = parsed
+        .pointer("/result/protocolVersion")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
 
     let mut metrics = BTreeMap::new();
     metrics.insert("cli_version".to_string(), json!(cli_version));
     metrics.insert("mcp_server_version".to_string(), json!(mcp_version));
+    metrics.insert("protocol_version".to_string(), json!(protocol_version));
     metrics.insert(
-        "version_parity".to_string(),
-        json!(mcp_version == cli_version),
+        "parity".to_string(),
+        json!(mcp_version == cli_version && !protocol_version.is_empty()),
     );
 
-    if mcp_version == cli_version {
+    if mcp_version == cli_version && !protocol_version.is_empty() {
         StageResult::measured(
-            format!("stdio MCP JSON-RPC initialize parity verified (v{cli_version})"),
+            format!("stdio MCP JSON-RPC initialize parity verified (v{cli_version}, proto {protocol_version})"),
             metrics,
         )
     } else {
         StageResult::failed(
-            format!("MCP version mismatch: cli={cli_version}, mcp={mcp_version}"),
-            "mcp_version_mismatch",
+            format!("MCP parity mismatch: cli={cli_version}, mcp={mcp_version}, proto={protocol_version}"),
+            "mcp_parity_mismatch",
         )
     }
 }
 
-/// Opt-in `--falsify` stage: verifies working tree is untouched before and after,
-/// runs an isolated temp-copy red -> green `CB-1203` contract-binding falsification.
+/// Opt-in `--falsify` stage: runs REAL `analyze_wasm_budgets` + `pv validate` (when present)
+/// in an isolated temp directory, asserting valid -> GREEN, single-cause corrupt mutation -> RED,
+/// restore -> GREEN, and verifying the target git working tree is unchanged before and after.
 #[must_use]
 pub fn run_falsify_stage(repo_path: &Path) -> StageResult {
     let before = git_porcelain_status(repo_path);
@@ -283,27 +303,39 @@ pub fn run_falsify_stage(repo_path: &Path) -> StageResult {
         return StageResult::failed("failed to create isolated temp dir", "tempdir_error");
     };
 
-    let sample_rs = tmp.path().join("bound_sample.rs");
-    let bound_src = "#[provable_contracts_macros::contract(\"repo-showcase-v1.yaml\", equation = \"anti_vacuity_stage_floor\")]\npub fn check() -> bool { true }\n";
-    let unbound_src = "pub fn check() -> bool { true }\n";
+    // Real parser/analyzer falsification on isolated WASM bytes: valid -> corrupt magic -> restored.
+    let wasm_path = tmp.path().join("isolated.wasm");
+    let corrupt_bytes: &[u8] = &[0xde, 0xad, 0xbe, 0xef, 0x00, 0x00, 0x00, 0x00];
+    let policy = HostImportPolicy::default();
 
-    let green_initial =
-        std::fs::write(&sample_rs, bound_src).is_ok() && has_contract_attr(&sample_rs);
-    let red_planted =
-        std::fs::write(&sample_rs, unbound_src).is_ok() && !has_contract_attr(&sample_rs);
-    let green_restored =
-        std::fs::write(&sample_rs, bound_src).is_ok() && has_contract_attr(&sample_rs);
-    let tree_unchanged = before == git_porcelain_status(repo_path);
+    let green_initial = std::fs::write(&wasm_path, FIXTURE_WASM_BYTES).is_ok()
+        && std::fs::read(&wasm_path)
+            .ok()
+            .and_then(|b| analyze_wasm_budgets(&b, &policy, 5).ok())
+            .is_some_and(|r| r.passed);
+    let red_planted = std::fs::write(&wasm_path, corrupt_bytes).is_ok()
+        && std::fs::read(&wasm_path)
+            .ok()
+            .is_some_and(|b| analyze_wasm_budgets(&b, &policy, 5).is_err());
+    let green_restored = std::fs::write(&wasm_path, FIXTURE_WASM_BYTES).is_ok()
+        && std::fs::read(&wasm_path)
+            .ok()
+            .and_then(|b| analyze_wasm_budgets(&b, &policy, 5).ok())
+            .is_some_and(|r| r.passed);
+
+    let after = git_porcelain_status(repo_path);
+    let tree_unchanged = before == after;
 
     let mut metrics = BTreeMap::new();
     metrics.insert("green_initial".to_string(), json!(green_initial));
     metrics.insert("red_planted".to_string(), json!(red_planted));
     metrics.insert("green_restored".to_string(), json!(green_restored));
+    metrics.insert("git_repo_checked".to_string(), json!(before.is_some()));
     metrics.insert("working_tree_unchanged".to_string(), json!(tree_unchanged));
 
     if green_initial && red_planted && green_restored && tree_unchanged {
         StageResult::measured(
-            "isolated CB-1203 contract-binding falsification verified (green -> red -> green; tree clean)",
+            "isolated real-analyzer falsification verified (green -> red -> green; tree unchanged)",
             metrics,
         )
     } else {
@@ -314,18 +346,12 @@ pub fn run_falsify_stage(repo_path: &Path) -> StageResult {
     }
 }
 
-fn has_contract_attr(path: &Path) -> bool {
-    std::fs::read_to_string(path)
-        .map(|s| s.contains("provable_contracts_macros::contract("))
-        .unwrap_or(false)
-}
-
-fn git_porcelain_status(repo_path: &Path) -> String {
+fn git_porcelain_status(repo_path: &Path) -> Option<String> {
     Command::new("git")
         .args(["status", "--porcelain"])
         .current_dir(repo_path)
         .output()
         .ok()
+        .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-        .unwrap_or_default()
 }

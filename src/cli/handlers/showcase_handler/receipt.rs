@@ -131,12 +131,10 @@ impl StageResult {
     }
 }
 
-/// External binary provenance recorded in the canonical receipt.
+/// External binary provenance recorded in the canonical receipt (host-path-free for cross-host determinism).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolVersion {
     pub status: StageStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

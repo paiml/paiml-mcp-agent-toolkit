@@ -37,7 +37,6 @@ fn sample_receipt(statuses: [(StageId, StageStatus); 5]) -> ShowcaseReceipt {
         "pv".to_string(),
         ToolVersion {
             status: StageStatus::Measured,
-            path: Some("/usr/local/bin/pv".to_string()),
             version: Some("pv 0.82.0".to_string()),
             reason: None,
         },
