@@ -3,7 +3,6 @@
 // Following Newman-Girvan modularity optimization
 // Implements Task 4.3 (Phase 4: Graph Migration)
 
-use super::aprender_adapter::to_aprender_graph_undirected;
 use super::*;
 use std::collections::HashMap;
 
@@ -36,17 +35,11 @@ impl LouvainDetector {
         self
     }
 
-    /// Detect communities using aprender's Louvain algorithm.
+    /// Detect communities using `trueno_graph::louvain` (sovereign CSR graph engine, `#2630`).
     ///
-    /// # Arguments
-    /// * `graph` - Undirected PMAT graph
-    ///
-    /// # Returns
-    /// Community assignment vector (node_id -> community_id)
-    ///
-    /// # Algorithm
-    /// - aprender Louvain with Newman-Girvan modularity
-    /// - Output converted from Vec<Vec<NodeId>> to Vec<usize>
+    /// Community IDs are canonicalized by each community's minimum node ID so
+    /// assignments are deterministic across runs. Modularity matches `trueno_graph::louvain`
+    /// directly (note: exact partition IDs may differ from earlier `aprender::graph` releases).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn detect_communities(&mut self, graph: &UndirectedGraph) -> Vec<usize> {
         let n = graph.node_count();
@@ -54,26 +47,50 @@ impl LouvainDetector {
             return Vec::new();
         }
 
-        // Convert to aprender graph (undirected for Louvain)
-        let aprender_graph = to_aprender_graph_undirected(graph);
+        let mut csr = trueno_graph::CsrGraph::new();
+        let mut has_edges = false;
+        for edge in graph.edge_references() {
+            let u = edge.source().0;
+            let v = edge.target().0;
+            let w = edge.weight() as f32;
+            if csr
+                .add_edge(trueno_graph::NodeId(u), trueno_graph::NodeId(v), w)
+                .is_ok()
+                && csr
+                    .add_edge(trueno_graph::NodeId(v), trueno_graph::NodeId(u), w)
+                    .is_ok()
+            {
+                has_edges = true;
+            }
+        }
+        if !has_edges {
+            return (0..n).collect();
+        }
 
-        // Run aprender Louvain and canonicalize community IDs by minimum node ID
-        // so assignments are deterministic across runs regardless of HashMap order.
-        let mut communities_vec = aprender_graph.louvain();
-        communities_vec.sort_by_key(|nodes| nodes.iter().copied().min().unwrap_or(usize::MAX));
+        let Ok(res) = trueno_graph::louvain(&csr) else {
+            return (0..n).collect();
+        };
+        let mut communities_vec = res.communities;
+        communities_vec.sort_by_key(|nodes| nodes.iter().map(|id| id.0).min().unwrap_or(u32::MAX));
 
-        // Convert from Vec<Vec<NodeId>> to Vec<usize>
-        // communities_vec[i] = list of node IDs in community i
-        // We need: assignments[node_id] = community_id
-        let mut assignments = vec![0; n];
-        for (community_id, community_nodes) in communities_vec.iter().enumerate() {
-            for &node_id in community_nodes {
-                if node_id < n {
-                    assignments[node_id] = community_id;
+        let mut assignments = vec![usize::MAX; n];
+        let mut next_id = 0usize;
+        for nodes in &communities_vec {
+            let cid = next_id;
+            next_id += 1;
+            for &node_id in nodes {
+                let idx = node_id.0 as usize;
+                if idx < n {
+                    assignments[idx] = cid;
                 }
             }
         }
-
+        for slot in &mut assignments {
+            if *slot == usize::MAX {
+                *slot = next_id;
+                next_id += 1;
+            }
+        }
         assignments
     }
 
