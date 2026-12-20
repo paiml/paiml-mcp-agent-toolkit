@@ -46,52 +46,13 @@ impl LouvainDetector {
         if n == 0 {
             return Vec::new();
         }
-
-        let mut csr = trueno_graph::CsrGraph::new();
-        let mut has_edges = false;
-        for edge in graph.edge_references() {
-            let u = edge.source().0;
-            let v = edge.target().0;
-            let w = edge.weight() as f32;
-            if csr
-                .add_edge(trueno_graph::NodeId(u), trueno_graph::NodeId(v), w)
-                .is_ok()
-                && csr
-                    .add_edge(trueno_graph::NodeId(v), trueno_graph::NodeId(u), w)
-                    .is_ok()
-            {
-                has_edges = true;
-            }
-        }
-        if !has_edges {
+        let Some(csr) = build_undirected_csr(graph) else {
             return (0..n).collect();
-        }
-
+        };
         let Ok(res) = trueno_graph::louvain(&csr) else {
             return (0..n).collect();
         };
-        let mut communities_vec = res.communities;
-        communities_vec.sort_by_key(|nodes| nodes.iter().map(|id| id.0).min().unwrap_or(u32::MAX));
-
-        let mut assignments = vec![usize::MAX; n];
-        let mut next_id = 0usize;
-        for nodes in &communities_vec {
-            let cid = next_id;
-            next_id += 1;
-            for &node_id in nodes {
-                let idx = node_id.0 as usize;
-                if idx < n {
-                    assignments[idx] = cid;
-                }
-            }
-        }
-        for slot in &mut assignments {
-            if *slot == usize::MAX {
-                *slot = next_id;
-                next_id += 1;
-            }
-        }
-        assignments
+        canonicalize_louvain_assignments(n, res.communities)
     }
 
     /// Calculate modularity of community assignment
@@ -141,6 +102,46 @@ impl LouvainDetector {
         // Modularity = (actual - expected) / total
         (community_internal_weight - expected_internal) / total_weight
     }
+}
+
+fn build_undirected_csr(graph: &UndirectedGraph) -> Option<trueno_graph::CsrGraph> {
+    let mut csr = trueno_graph::CsrGraph::new();
+    let mut has_edges = false;
+    for edge in graph.edge_references() {
+        let u = trueno_graph::NodeId(edge.source().0);
+        let v = trueno_graph::NodeId(edge.target().0);
+        let w = edge.weight() as f32;
+        if csr.add_edge(u, v, w).is_ok() && csr.add_edge(v, u, w).is_ok() {
+            has_edges = true;
+        }
+    }
+    has_edges.then_some(csr)
+}
+
+fn canonicalize_louvain_assignments(
+    n: usize,
+    mut communities_vec: Vec<Vec<trueno_graph::NodeId>>,
+) -> Vec<usize> {
+    communities_vec.sort_by_key(|nodes| nodes.iter().map(|id| id.0).min().unwrap_or(u32::MAX));
+    let mut assignments = vec![usize::MAX; n];
+    let mut next_id = 0usize;
+    for nodes in &communities_vec {
+        let cid = next_id;
+        next_id += 1;
+        for &node_id in nodes {
+            let idx = node_id.0 as usize;
+            if idx < n {
+                assignments[idx] = cid;
+            }
+        }
+    }
+    for slot in &mut assignments {
+        if *slot == usize::MAX {
+            *slot = next_id;
+            next_id += 1;
+        }
+    }
+    assignments
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
