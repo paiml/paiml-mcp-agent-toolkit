@@ -36,3 +36,6 @@ mod output_budget_falsification;
 
 #[path = "textgrid_pilot.rs"]
 mod textgrid_pilot;
+
+#[path = "showcase_cli.rs"]
+mod showcase_cli;

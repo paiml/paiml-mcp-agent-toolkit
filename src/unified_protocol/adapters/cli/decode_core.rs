@@ -133,6 +133,7 @@ impl CliAdapter {
             | Commands::TestStability { .. } // Flaky/timeout test detection (CLI-only)
             | Commands::Stack { .. } // Cross-repo dependency coordination (CLI-only)
             | Commands::Review { .. } // Machine PR-diff review verdict (CLI-only, #2176)
+            | Commands::Showcase { .. } // Sovereign repo showcase (CLI-only, #2631)
             => Self::cli_only_command_error(),
 
             #[cfg(feature = "mutation-testing")]

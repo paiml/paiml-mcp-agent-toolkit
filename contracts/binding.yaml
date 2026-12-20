@@ -542,3 +542,16 @@ bindings:
   function: recall_at_20pct_loc
   module_path: pmat::services::embedded_decision_model::recall_at_20pct_loc
   status: implemented
+# Repo Showcase (v3.70.0, #2631)
+- contract: repo-showcase-v1.yaml
+  equation: deterministic_receipt_canonicalization
+  source_file: src/cli/handlers/showcase_handler/receipt.rs
+  function: canonical_receipt_bytes
+  module_path: pmat::cli::handlers::showcase_handler::receipt::canonical_receipt_bytes
+  status: implemented
+- contract: repo-showcase-v1.yaml
+  equation: anti_vacuity_stage_floor
+  source_file: src/cli/handlers/showcase_handler/receipt.rs
+  function: evaluate_showcase_gate
+  module_path: pmat::cli::handlers::showcase_handler::receipt::evaluate_showcase_gate
+  status: implemented
