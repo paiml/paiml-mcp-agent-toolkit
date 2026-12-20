@@ -106,27 +106,40 @@ fn collect_wasm_files(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
     if out.len() >= cap {
         return;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Some(paths) = read_sorted_wasm_entries(dir) else {
         return;
     };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
     for path in paths {
         if out.len() >= cap {
-            break;
+            return;
         }
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if matches!(
-            name,
-            ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
-        ) {
-            continue;
-        }
-        if path.is_dir() {
-            collect_wasm_files(&path, out, cap);
-        } else if path.extension().and_then(|e| e.to_str()) == Some("wasm") {
-            out.push(path);
-        }
+        visit_wasm_entry(&path, out, cap);
+    }
+}
+
+fn read_sorted_wasm_entries(dir: &Path) -> Option<Vec<PathBuf>> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| !is_ignored_wasm_dir(p))
+        .collect();
+    paths.sort();
+    Some(paths)
+}
+
+fn is_ignored_wasm_dir(path: &Path) -> bool {
+    matches!(
+        path.file_name().and_then(|n| n.to_str()).unwrap_or(""),
+        ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
+    )
+}
+
+fn visit_wasm_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
+    if path.is_dir() {
+        collect_wasm_files(path, out, cap);
+    } else if path.extension().and_then(|e| e.to_str()) == Some("wasm") {
+        out.push(path.to_path_buf());
     }
 }
 
@@ -137,7 +150,6 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
     if !contracts_dir.is_dir() {
         return StageResult::not_measured("no contracts/ directory found", "no_contracts_dir");
     }
-
     let yaml_files = list_contract_yamls(&contracts_dir);
     if yaml_files.is_empty() {
         return StageResult::not_measured(
@@ -145,43 +157,41 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
             "no_contracts",
         );
     }
-
-    if !tools
+    let pv_ready = tools
         .get("pv")
-        .is_some_and(|t| t.status == StageStatus::Measured)
-    {
+        .is_some_and(|t| t.status == StageStatus::Measured);
+    if !pv_ready {
         return StageResult::not_measured(
             format!("{} contract(s) present; pv binary absent", yaml_files.len()),
             "binary_absent",
         );
     }
+    validate_all_contracts(repo_path, &yaml_files)
+}
 
+fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResult {
     let mut passed = 0usize;
     let mut failed_names = Vec::new();
-    for yaml in &yaml_files {
-        let name = yaml
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("contract.yaml");
-        if name == "binding.yaml" {
-            continue;
-        }
-        match Command::new("pv")
-            .args(["validate", &yaml.to_string_lossy()])
-            .current_dir(repo_path)
-            .output()
-        {
-            Ok(out) if out.status.success() => passed += 1,
-            _ => failed_names.push(name.to_string()),
+    for yaml in yaml_files.iter().filter(|p| !is_binding_yaml(p)) {
+        if pv_validate_single(repo_path, yaml) {
+            passed += 1;
+        } else {
+            let name = yaml
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("contract.yaml");
+            failed_names.push(name.to_string());
         }
     }
+    build_pv_comply_result(passed, failed_names)
+}
 
+fn is_binding_yaml(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()) == Some("binding.yaml")
+}
+
+fn build_pv_comply_result(passed: usize, failed_names: Vec<String>) -> StageResult {
     let total = passed + failed_names.len();
-    let mut metrics = BTreeMap::new();
-    metrics.insert("contracts_validated".to_string(), json!(total));
-    metrics.insert("contracts_passed".to_string(), json!(passed));
-    metrics.insert("validation_mode".to_string(), json!("schema_validate_all"));
-
     if !failed_names.is_empty() {
         return StageResult::failed(
             format!(
@@ -193,11 +203,23 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
             "pv_validate_failed",
         );
     }
-
+    let metrics = BTreeMap::from([
+        ("contracts_validated".to_string(), json!(total)),
+        ("contracts_passed".to_string(), json!(passed)),
+        ("validation_mode".to_string(), json!("schema_validate_all")),
+    ]);
     StageResult::measured(
         format!("{passed}/{total} contract YAML(s) passed pv validate (schema validation)"),
         metrics,
     )
+}
+
+fn pv_validate_single(repo_path: &Path, yaml: &Path) -> bool {
+    Command::new("pv")
+        .args(["validate", &yaml.to_string_lossy()])
+        .current_dir(repo_path)
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 fn list_contract_yamls(dir: &Path) -> Vec<PathBuf> {

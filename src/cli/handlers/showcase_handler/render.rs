@@ -27,20 +27,22 @@ pub fn escape_html(input: &str) -> String {
 #[must_use]
 pub fn render_terminal_summary(receipt: &ShowcaseReceipt, canonical_sha256: &str) -> String {
     let gate = summarize_core_stages(receipt);
-    let mut out = String::new();
-    out.push_str("PMAT REPO SHOWCASE\n");
-    out.push_str(&format!(
-        "Target: {} | HEAD: {} | Receipt: {}\n",
+    let mut out = format!(
+        "PMAT REPO SHOWCASE\nTarget: {} | HEAD: {} | Receipt: {}\nCore Stages: {}/5 measured, {} not_measured, {} failed\n------------------------------------------------------------------------\n",
         receipt.target_name,
         short_sha(&receipt.repo_head_sha),
-        short_sha(canonical_sha256)
-    ));
-    out.push_str(&format!(
-        "Core Stages: {}/5 measured, {} not_measured, {} failed\n",
-        gate.measured, gate.not_measured, gate.failed
-    ));
-    out.push_str("------------------------------------------------------------------------\n");
+        short_sha(canonical_sha256),
+        gate.measured,
+        gate.not_measured,
+        gate.failed
+    );
+    append_terminal_stages(&mut out, receipt);
+    append_terminal_tools(&mut out, receipt);
+    append_terminal_graph(&mut out, receipt);
+    out
+}
 
+fn append_terminal_stages(out: &mut String, receipt: &ShowcaseReceipt) {
     for (stage_id, res) in &receipt.stages {
         let badge = status_badge(res.status);
         out.push_str(&format!(
@@ -55,25 +57,28 @@ pub fn render_terminal_summary(receipt: &ShowcaseReceipt, canonical_sha256: &str
             out.push_str(&format!("               artifact_kind: {kind}\n"));
         }
     }
+}
 
-    if !receipt.external_tools.is_empty() {
-        out.push_str("------------------------------------------------------------------------\n");
-        out.push_str("External Tools:\n");
-        for (name, tool) in &receipt.external_tools {
-            let ver = tool.version.as_deref().unwrap_or("absent");
-            out.push_str(&format!("  {name:<10} [{}] {ver}\n", tool.status.as_str()));
-        }
+fn append_terminal_tools(out: &mut String, receipt: &ShowcaseReceipt) {
+    if receipt.external_tools.is_empty() {
+        return;
     }
+    out.push_str("------------------------------------------------------------------------\nExternal Tools:\n");
+    for (name, tool) in &receipt.external_tools {
+        let ver = tool.version.as_deref().unwrap_or("absent");
+        out.push_str(&format!("  {name:<10} [{}] {ver}\n", tool.status.as_str()));
+    }
+}
 
-    if let Some(graph_viz) = &receipt.graph_terminal {
-        out.push_str("------------------------------------------------------------------------\n");
-        out.push_str("Dependency Graph (aprender-graph + aprender-viz):\n");
-        out.push_str(graph_viz);
-        if !graph_viz.ends_with('\n') {
-            out.push('\n');
-        }
+fn append_terminal_graph(out: &mut String, receipt: &ShowcaseReceipt) {
+    let Some(graph_viz) = &receipt.graph_terminal else {
+        return;
+    };
+    out.push_str("------------------------------------------------------------------------\nDependency Graph (aprender-graph + aprender-viz):\n");
+    out.push_str(graph_viz);
+    if !graph_viz.ends_with('\n') {
+        out.push('\n');
     }
-    out
 }
 
 /// Render a deterministic Markdown report (`showcase.md`) purely from `&ShowcaseReceipt`.

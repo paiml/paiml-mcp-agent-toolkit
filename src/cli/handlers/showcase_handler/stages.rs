@@ -86,28 +86,40 @@ fn collect_files_recursive(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
     if out.len() >= cap {
         return;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Some(paths) = read_sorted_non_ignored_entries(dir) else {
         return;
     };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-
     for path in paths {
         if out.len() >= cap {
-            break;
+            return;
         }
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if matches!(
-            name,
-            ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
-        ) {
-            continue;
-        }
-        if path.is_dir() {
-            collect_files_recursive(&path, out, cap);
-        } else if is_supported_source(&path) {
-            out.push(path);
-        }
+        visit_source_entry(&path, out, cap);
+    }
+}
+
+fn read_sorted_non_ignored_entries(dir: &Path) -> Option<Vec<PathBuf>> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| !is_ignored_dir_name(p))
+        .collect();
+    paths.sort();
+    Some(paths)
+}
+
+fn is_ignored_dir_name(path: &Path) -> bool {
+    matches!(
+        path.file_name().and_then(|n| n.to_str()).unwrap_or(""),
+        ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
+    )
+}
+
+fn visit_source_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
+    if path.is_dir() {
+        collect_files_recursive(path, out, cap);
+    } else if is_supported_source(path) {
+        out.push(path.to_path_buf());
     }
 }
 
@@ -204,26 +216,7 @@ fn extract_module_edges(
 ) -> BTreeSet<(usize, usize)> {
     let mut edges = BTreeSet::new();
     for (idx, file) in files.iter().enumerate() {
-        let Ok(content) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        for line in content.lines().take(120) {
-            let trimmed = line.trim();
-            if !(trimmed.starts_with("use ")
-                || trimmed.starts_with("mod ")
-                || trimmed.starts_with("import ")
-                || trimmed.starts_with("from "))
-            {
-                continue;
-            }
-            for token in trimmed.split(|c: char| !c.is_alphanumeric() && c != '_') {
-                if let Some(&target) = stem_to_idx.get(token) {
-                    if target != idx {
-                        edges.insert((idx, target));
-                    }
-                }
-            }
-        }
+        collect_file_import_edges(idx, file, stem_to_idx, &mut edges);
     }
     if edges.is_empty() && node_count >= 2 {
         for i in 0..node_count.saturating_sub(1).min(8) {
@@ -231,6 +224,45 @@ fn extract_module_edges(
         }
     }
     edges
+}
+
+fn collect_file_import_edges(
+    idx: usize,
+    file: &Path,
+    stem_to_idx: &BTreeMap<String, usize>,
+    edges: &mut BTreeSet<(usize, usize)>,
+) {
+    let Ok(content) = std::fs::read_to_string(file) else {
+        return;
+    };
+    for line in content
+        .lines()
+        .take(120)
+        .map(str::trim)
+        .filter(|l| is_import_line(l))
+    {
+        add_line_token_edges(idx, line, stem_to_idx, edges);
+    }
+}
+
+fn is_import_line(trimmed: &str) -> bool {
+    trimmed.starts_with("use ")
+        || trimmed.starts_with("mod ")
+        || trimmed.starts_with("import ")
+        || trimmed.starts_with("from ")
+}
+
+fn add_line_token_edges(
+    idx: usize,
+    line: &str,
+    stem_to_idx: &BTreeMap<String, usize>,
+    edges: &mut BTreeSet<(usize, usize)>,
+) {
+    for token in line.split(|c: char| !c.is_alphanumeric() && c != '_') {
+        if let Some(&target) = stem_to_idx.get(token).filter(|&&t| t != idx) {
+            edges.insert((idx, target));
+        }
+    }
 }
 
 fn build_vis_graph(
@@ -261,33 +293,7 @@ pub fn run_rag_query_stage(repo_path: &Path) -> StageResult {
     }
 
     let query_terms = ["contract", "quality", "graph", "verify", "test"];
-    let mut lexical = Vec::new();
-    let mut semantic = Vec::new();
-
-    for file in &files {
-        let Ok(content) = std::fs::read_to_string(file) else {
-            continue;
-        };
-        let rel = file
-            .strip_prefix(repo_path)
-            .unwrap_or(file)
-            .to_string_lossy()
-            .replace('\\', "/");
-        let (lex_hits, line_no, fn_name) = scan_file_hits(&rel, &content, &query_terms);
-        let path_lower = rel.to_ascii_lowercase();
-        let path_hits = query_terms
-            .iter()
-            .filter(|t| path_lower.contains(**t))
-            .count();
-
-        if lex_hits > 0 {
-            lexical.push(make_query_result(&rel, &fn_name, line_no, lex_hits as f32));
-        }
-        if path_hits > 0 {
-            semantic.push(make_query_result(&rel, &fn_name, line_no, path_hits as f32));
-        }
-    }
-
+    let (mut lexical, mut semantic) = collect_rag_candidates(repo_path, &files, &query_terms);
     sort_query_results(&mut lexical);
     sort_query_results(&mut semantic);
 
@@ -310,26 +316,70 @@ pub fn run_rag_query_stage(repo_path: &Path) -> StageResult {
     StageResult::measured(summary, metrics)
 }
 
+fn collect_rag_candidates(
+    repo_path: &Path,
+    files: &[PathBuf],
+    query_terms: &[&str],
+) -> (Vec<QueryResult>, Vec<QueryResult>) {
+    let mut lexical = Vec::new();
+    let mut semantic = Vec::new();
+    for file in files {
+        score_file_candidate(repo_path, file, query_terms, &mut lexical, &mut semantic);
+    }
+    (lexical, semantic)
+}
+
+fn score_file_candidate(
+    repo_path: &Path,
+    file: &Path,
+    query_terms: &[&str],
+    lexical: &mut Vec<QueryResult>,
+    semantic: &mut Vec<QueryResult>,
+) {
+    let Ok(content) = std::fs::read_to_string(file) else {
+        return;
+    };
+    let rel = file
+        .strip_prefix(repo_path)
+        .unwrap_or(file)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let (lex_hits, line_no, fn_name) = scan_file_hits(&rel, &content, query_terms);
+    let path_lower = rel.to_ascii_lowercase();
+    let path_hits = query_terms
+        .iter()
+        .filter(|t| path_lower.contains(**t))
+        .count();
+    if lex_hits > 0 {
+        lexical.push(make_query_result(&rel, &fn_name, line_no, lex_hits as f32));
+    }
+    if path_hits > 0 {
+        semantic.push(make_query_result(&rel, &fn_name, line_no, path_hits as f32));
+    }
+}
+
 fn scan_file_hits(rel: &str, content: &str, query_terms: &[&str]) -> (usize, usize, String) {
     let mut lex_hits = 0usize;
-    let mut first_fn_line = 1usize;
-    let mut first_fn_name = Path::new(rel)
+    let mut first_fn = None;
+    for (line_idx, line) in content.lines().take(200).enumerate() {
+        let lower = line.to_ascii_lowercase();
+        lex_hits += query_terms.iter().filter(|t| lower.contains(**t)).count();
+        if first_fn.is_none() {
+            first_fn = match_fn_decl(line_idx + 1, line, &lower);
+        }
+    }
+    let default_name = Path::new(rel)
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("module")
         .to_string();
+    let (line_no, fn_name) = first_fn.unwrap_or((1, default_name));
+    (lex_hits, line_no, fn_name)
+}
 
-    for (line_idx, line) in content.lines().take(200).enumerate() {
-        let lower = line.to_ascii_lowercase();
-        lex_hits += query_terms.iter().filter(|t| lower.contains(**t)).count();
-        if first_fn_line == 1 && (lower.contains("pub fn ") || lower.contains("def ")) {
-            first_fn_line = line_idx + 1;
-            if let Some(name) = extract_fn_ident(line) {
-                first_fn_name = name;
-            }
-        }
-    }
-    (lex_hits, first_fn_line, first_fn_name)
+fn match_fn_decl(line_no: usize, line: &str, lower: &str) -> Option<(usize, String)> {
+    let is_decl = lower.contains("pub fn ") || lower.contains("def ");
+    is_decl.then(|| extract_fn_ident(line).map(|n| (line_no, n)))?
 }
 
 fn sort_query_results(results: &mut [QueryResult]) {
