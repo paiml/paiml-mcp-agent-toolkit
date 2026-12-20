@@ -255,3 +255,25 @@ fn warns_closed_on_non_mapping_jobs_and_non_array_matrix_key_with_include() {
         r_mat.message
     );
 }
+
+#[test]
+fn warns_on_from_json_prefix_multi_expr_and_missing_runs_on() {
+    let dir = mk_repo(
+        "ci.yml",
+        "name: ci\non: [push]\njobs:\n  pfx_in:\n    runs-on: ${{ 'build-box-01' fromJSON('[\"ci\"]') }}\n  multi:\n    runs-on: ${{ 'build-box-01' }} ${{ fromJSON('[\"ci\"]') }}\n  no_ro:\n    steps: []\n",
+    );
+    let res = check_cb2163_runner_capabilities(dir.path());
+    assert_eq!(res.status, CheckStatus::Warn, "{}", res.message);
+    assert_eq!(res.severity, Severity::Warning, "{}", res.message);
+    for needle in [
+        "job 'pfx_in' uses non-literal/non-array fromJSON",
+        "job 'multi' has literal text around fromJSON",
+        "job 'no_ro' missing runs-on",
+    ] {
+        assert!(
+            res.message.contains(needle),
+            "missing {needle}: {}",
+            res.message
+        );
+    }
+}

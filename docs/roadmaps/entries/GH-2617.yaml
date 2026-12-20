@@ -2,7 +2,7 @@
   github_issue: 2617
   item_type: task
   title: "feat(comply): add CB-2163 check for capability-only self-hosted runner labels"
-  status: planned
+  status: inprogress
   priority: medium
   assigned_to: null
   created: "2026-12-20T02:46:16.657050589+00:00"

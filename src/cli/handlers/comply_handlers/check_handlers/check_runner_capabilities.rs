@@ -8,8 +8,8 @@ const NAME: &str = "CB-2163: Capability-Only Self-Hosted Runner Labels";
 const ALLOWED: &str = "self-hosted linux macos windows x64 arm64 ci release gpu docker";
 const HOSTED: &str = "ubuntu-latest ubuntu-24.04 ubuntu-24.04-arm ubuntu-22.04 ubuntu-22.04-arm ubuntu-20.04 windows-latest windows-2025 windows-2022 windows-2019 windows-11-arm macos-latest macos-15 macos-15-intel macos-14 macos-14-large macos-13 macos-13-large";
 fn expr(s: &str) -> Option<&str> {
-    let t = s.trim();
-    t.strip_prefix("${{")?.strip_suffix("}}").map(str::trim)
+    let t = s.trim().strip_prefix("${{")?.strip_suffix("}}")?.trim();
+    (!t.contains("}}")).then_some(t)
 }
 fn check_label_list(loc: &str, labels: &[String], h: &mut Vec<String>) {
     let has = |l: &str, s: &str| l.split(' ').any(|x| x.eq_ignore_ascii_case(s));
@@ -33,7 +33,11 @@ fn check_val_labels(loc: &str, v: &Value, h: &mut Vec<String>) {
     }
 }
 fn parse_from_json_branch(b: &str) -> Option<Vec<String>> {
-    let a = b.rsplit_once("fromJSON(")?.1.strip_suffix(')')?.trim();
+    let (pfx, rest) = b.rsplit_once("fromJSON(")?;
+    if !(pfx.trim().is_empty() || pfx.trim_end().ends_with("&&")) {
+        return None;
+    }
+    let a = rest.strip_suffix(')')?.trim();
     let q = a.chars().next().filter(|&c| c == '\'' || c == '"')?;
     serde_json::from_str(a.strip_prefix(q)?.strip_suffix(q)?).ok()
 }
@@ -104,6 +108,8 @@ fn scan_doc(file: &str, doc: &Value, hits: &mut Vec<String>) {
             check_runs_on(&loc, ro, job.pointer("/strategy/matrix"), hits);
         } else if job.get("uses").is_some() {
             hits.push(format!("{loc} delegates via reusable uses:"));
+        } else {
+            hits.push(format!("{loc} missing runs-on"));
         }
     }
 }
