@@ -37,6 +37,10 @@ pub struct ShowcaseArgs {
     pub strict_all: bool,
     pub self_test: bool,
     pub json: bool,
+    pub webgpu: bool,
+    pub serve: Option<PathBuf>,
+    pub port: u16,
+    pub export_mp4: Option<PathBuf>,
 }
 
 /// Execute all showcase stages and return the complete `ShowcaseBundle`.
@@ -128,12 +132,85 @@ pub fn write_showcase_artifacts(bundle: &ShowcaseBundle, out_dir: &Path) -> Resu
     Ok(())
 }
 
+/// Export deterministic 3D `graph.pmat-graph.bin`, `showcase-insights.json`,
+/// static SVG poster `index.html`, and live WebGPU/Canvas2D explorer (#2632).
+pub fn write_webgpu_3d_artifacts(
+    bundle: &ShowcaseBundle,
+    repo_path: &Path,
+    out_dir: &Path,
+) -> Result<()> {
+    use crate::services::showcase_graph_bin::{encode_graph_bin, render_static_svg_poster};
+    use crate::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total;
+
+    std::fs::create_dir_all(out_dir)?;
+    let (files, total_repo_files) = stages::collect_source_files_ranked(repo_path, 160);
+    let graph = build_real_codebase_graph_3d_with_total(repo_path, &files, total_repo_files);
+
+    let mut sha_bytes = [0u8; 32];
+    for (i, chunk) in bundle
+        .canonical_sha256
+        .as_bytes()
+        .chunks(2)
+        .take(32)
+        .enumerate()
+    {
+        if let Ok(hex) = std::str::from_utf8(chunk) {
+            sha_bytes[i] = u8::from_str_radix(hex, 16).unwrap_or(0);
+        }
+    }
+
+    let bin = encode_graph_bin(sha_bytes, &graph.nodes_gpu, &graph.edges_gpu, &graph.labels)?;
+    std::fs::write(out_dir.join("graph.pmat-graph.bin"), bin)?;
+    std::fs::write(
+        out_dir.join("showcase-insights.json"),
+        serde_json::to_string_pretty(&graph)?,
+    )?;
+
+    let sha_short = bundle
+        .canonical_sha256
+        .get(..12)
+        .unwrap_or(&bundle.canonical_sha256);
+    let svg_poster = render_static_svg_poster(
+        &bundle.receipt.target_name,
+        graph.total_files,
+        graph.total_edges,
+        sha_short,
+    );
+    crate::services::showcase_webgpu_bundle::write_webgpu_explorer_files(
+        out_dir,
+        &bundle.receipt.target_name,
+        &svg_poster,
+    )?;
+    Ok(())
+}
+
+/// Export an actionable 1920x1080 60fps 60-second H.264/AVC MP4 repo tour (`#2632`).
+pub fn export_showcase_mp4(repo_path: &Path, mp4_path: &Path) -> Result<()> {
+    use crate::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total;
+    use crate::services::showcase_mp4::{export_actionable_tour_mp4, TOUR_TOTAL_FRAMES};
+
+    let (files, total_repo_files) = stages::collect_source_files_ranked(repo_path, 160);
+    let graph = build_real_codebase_graph_3d_with_total(repo_path, &files, total_repo_files);
+    export_actionable_tour_mp4(mp4_path, &graph, TOUR_TOTAL_FRAMES)
+}
+
 /// Top-level CLI handler for `pmat showcase`.
 pub async fn handle_showcase(args: ShowcaseArgs) -> Result<()> {
+    if let Some(serve_dir) = &args.serve {
+        return crate::services::showcase_graph_bin::serve_showcase_loopback(serve_dir, args.port);
+    }
+
     let bundle = execute_showcase(&args)?;
 
     if let Some(out_dir) = &args.out {
         write_showcase_artifacts(&bundle, out_dir)?;
+        if args.webgpu {
+            write_webgpu_3d_artifacts(&bundle, &args.path, out_dir)?;
+        }
+    }
+
+    if let Some(mp4_path) = &args.export_mp4 {
+        export_showcase_mp4(&args.path, mp4_path)?;
     }
 
     if args.json {

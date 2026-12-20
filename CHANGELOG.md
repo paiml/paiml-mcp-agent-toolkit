@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.71.0] - 2026-12-20
+
+### Added
+
+- **webgpu / wasm / showcase (`#2632`)**: added 3D graph codebase explorer to `pmat showcase --webgpu` and hardened loopback static server `pmat showcase --serve DIR [--port 8787]` bound to `contracts/webgpu-showcase-3d-v1.yaml`:
+  - Deterministic `PMATGR3D` v1 binary exporter (`src/services/showcase_graph_bin.rs`, `NodeGpu` 32B stride / 4B WGSL alignment / zero `f16`, `EdgeGpu` 8B, bounds-checked decoder validating edge endpoints, float finiteness, and zero trailing bytes).
+  - Hardened `127.0.0.1` loopback-only server (`src/services/showcase_serve.rs`: 5s timeout, 8 KiB header cap, `GET` + `Host` loopback validation, canonical symlink containment, `X-Content-Type-Options: nosniff`, `application/wasm` MIME).
+  - Standalone zero-unsafe `crates/pmat-showcase-wasm` (`#![forbid(unsafe_code)]`, pinned `wasm-bindgen = "=0.2.118"`, `wasm-opt -Oz` `74 KB` raw / `32 KB` gzipped embedded in `src/services/showcase_webgpu_bundle.rs`): shared `Camera3D::view_proj`, `node_sphere_radius`, `raycast_node`, `WGSL_SPHERE_SHADER` + `WGSL_EDGE_SHADER` with active filter/selection uniforms, `1,024`-entry `LogRing` JSON export, 3-tier WebGPU (`depth24plus` + `device.lost` canvas replacement) -> Canvas2D 3D painter-sort -> `<= 4 KB` static SVG poster (`file://`-safe), and `probador`-validated FSM playbook (`playbooks/showcase-webgpu-e2e.yaml`).
+
 ## [3.70.0] - 2026-12-20
 
 ### Added

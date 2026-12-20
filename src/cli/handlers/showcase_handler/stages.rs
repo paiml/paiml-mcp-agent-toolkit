@@ -72,14 +72,89 @@ fn probe_single_tool(bin: &str) -> ToolVersion {
     }
 }
 
-/// Deterministically collect up to `max_files` source files sorted lexicographically.
+/// Deterministically collect up to `max_files` primary source files, ranked
+/// across the ENTIRE repository (non-test files first, then largest LOC/bytes)
+/// so large repos never truncate alphabetically at `src/a*`.
+///
+/// Returns `(selected_files, true_total_repo_files)`.
+#[must_use]
+pub fn collect_source_files_ranked(repo_path: &Path, max_files: usize) -> (Vec<PathBuf>, usize) {
+    let mut files = Vec::new();
+    let primary_roots = ["src", "crates", "lib", "pkg", "app"];
+    for root in primary_roots {
+        let candidate = repo_path.join(root);
+        if candidate.is_dir() {
+            collect_files_recursive(&candidate, &mut files, 250_000);
+        }
+    }
+    if files.is_empty() {
+        collect_files_recursive(repo_path, &mut files, 250_000);
+    }
+    files.sort();
+    files.dedup();
+    let total_repo_files = files.len();
+    if files.len() > max_files {
+        files.sort_by(|a, b| {
+            let a_test = is_test_source_path(a);
+            let b_test = is_test_source_path(b);
+            let a_gen = is_generated_or_vendored_file(a);
+            let b_gen = is_generated_or_vendored_file(b);
+            let a_hub = is_workspace_hub_file(a);
+            let b_hub = is_workspace_hub_file(b);
+            let a_len = a.metadata().map(|m| m.len()).unwrap_or(0);
+            let b_len = b.metadata().map(|m| m.len()).unwrap_or(0);
+            a_test
+                .cmp(&b_test)
+                .then_with(|| a_gen.cmp(&b_gen))
+                .then_with(|| b_hub.cmp(&a_hub))
+                .then_with(|| b_len.cmp(&a_len))
+                .then_with(|| a.cmp(b))
+        });
+        // Reserve ~15% slots for healthy small product files so A..F baseline is always visible (H6)
+        let baseline_slots = (max_files / 7).min(files.len() / 4);
+        let head_slots = max_files.saturating_sub(baseline_slots);
+        let mut selected: Vec<PathBuf> = files.iter().take(head_slots).cloned().collect();
+        let healthy_tail: Vec<PathBuf> = files
+            .iter()
+            .skip(head_slots)
+            .filter(|p| !is_test_source_path(p) && !is_generated_or_vendored_file(p))
+            .rev()
+            .take(baseline_slots)
+            .cloned()
+            .collect();
+        selected.extend(healthy_tail);
+        selected.sort();
+        selected.dedup();
+        files = selected;
+    }
+    (files, total_repo_files)
+}
+
+/// Deterministically collect up to `max_files` primary source files.
 #[must_use]
 pub fn collect_source_files(repo_path: &Path, max_files: usize) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    collect_files_recursive(repo_path, &mut files, max_files * 2);
-    files.sort();
-    files.truncate(max_files);
-    files
+    collect_source_files_ranked(repo_path, max_files).0
+}
+
+fn is_test_source_path(path: &Path) -> bool {
+    let s = path.to_string_lossy().to_ascii_lowercase();
+    let fname = s.rsplit('/').next().unwrap_or(&s);
+    let stem = fname.rsplit_once('.').map_or(fname, |(b, _)| b);
+    s.contains("/tests/")
+        || fname == "tests.rs"
+        || fname.starts_with("test_")
+        || fname.starts_with("tests_")
+        || fname.contains("_test_")
+        || fname.contains("_tests_")
+        || fname.contains("proptest")
+        || stem.ends_with("_test")
+        || stem.ends_with("_tests")
+        || stem
+            .trim_end_matches(|c: char| c.is_ascii_digit())
+            .ends_with("_tests")
+        || fname.ends_with(".test.ts")
+        || fname.ends_with(".spec.ts")
+        || fname.contains("_spec.")
 }
 
 fn collect_files_recursive(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
@@ -108,11 +183,45 @@ fn read_sorted_non_ignored_entries(dir: &Path) -> Option<Vec<PathBuf>> {
     Some(paths)
 }
 
-fn is_ignored_dir_name(path: &Path) -> bool {
+fn is_workspace_hub_file(path: &Path) -> bool {
     matches!(
         path.file_name().and_then(|n| n.to_str()).unwrap_or(""),
-        ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
+        "lib.rs" | "mod.rs" | "main.rs"
     )
+}
+
+/// Detect generated or vendored source files by path pattern or header marker (#2641).
+pub(crate) fn is_generated_or_vendored_file(path: &Path) -> bool {
+    let s = path.to_string_lossy().to_ascii_lowercase();
+    let fname = s.rsplit('/').next().unwrap_or(&s);
+    if fname.starts_with("generated_")
+        || fname.contains(".generated.")
+        || fname.ends_with(".min.js")
+        || fname.ends_with(".min.css")
+        || fname.ends_with(".pb.rs")
+        || s.contains("/vendor/")
+        || s.contains("/vendored/")
+        || s.contains("/third_party/")
+    {
+        return true;
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_ascii_lowercase();
+    head.contains("@generated")
+        || head.contains("auto-generated")
+        || head.contains("do not edit")
+        || head.contains("generated by ")
+}
+
+fn is_ignored_dir_name(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    name.starts_with('.')
+        || matches!(
+            name,
+            "target" | "node_modules" | "dist" | "build" | "vendor" | "worktrees"
+        )
 }
 
 fn visit_source_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
@@ -130,11 +239,11 @@ fn is_supported_source(path: &Path) -> bool {
     )
 }
 
-/// Stage 1 (`graph_viz`): build deterministic module graph, run `trueno_graph::pagerank`
-/// + `louvain`, and render top nodes via `aprender-viz` (`VisGraph::render_terminal`).
+/// Stage 1 (`graph_viz`): build deterministic module graph via `build_real_codebase_graph_3d_with_total`
+/// so receipt metrics and `showcase-insights.json` agree 100% identically.
 #[must_use]
 pub fn run_graph_viz_stage(repo_path: &Path) -> (StageResult, Option<String>) {
-    let files = collect_source_files(repo_path, 160);
+    let (files, total_repo_files) = collect_source_files_ranked(repo_path, 160);
     if files.is_empty() {
         return (
             StageResult::not_measured("no source files discovered", "no_source_files"),
@@ -142,51 +251,51 @@ pub fn run_graph_viz_stage(repo_path: &Path) -> (StageResult, Option<String>) {
         );
     }
 
-    let (names, stem_to_idx) = index_file_stems(repo_path, &files);
-    let edges = extract_module_edges(&files, &stem_to_idx, names.len());
-
-    let mut csr = trueno_graph::CsrGraph::new();
-    for &(u, v) in &edges {
-        let _ = csr.add_edge(
-            trueno_graph::NodeId(u as u32),
-            trueno_graph::NodeId(v as u32),
-            1.0,
-        );
-    }
-
-    let ranks = trueno_graph::pagerank(&csr, 20, 1e-6).unwrap_or_default();
-    let communities = trueno_graph::louvain(&csr)
-        .map(|r| r.communities.len())
-        .unwrap_or(1);
-
-    let mut ranked: Vec<(usize, f32)> = (0..names.len())
-        .map(|i| (i, ranks.get(i).copied().unwrap_or(0.0)))
+    let graph = crate::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total(
+        repo_path,
+        &files,
+        total_repo_files,
+    );
+    let edges: BTreeSet<(usize, usize)> = graph
+        .edges
+        .iter()
+        .map(|&[u, v]| (u as usize, v as usize))
+        .collect();
+    let mut ranked: Vec<(usize, f32)> = graph
+        .nodes_insights
+        .iter()
+        .map(|n| (n.id, n.pagerank))
         .collect();
     ranked.sort_by(|a, b| {
         b.1.total_cmp(&a.1)
-            .then_with(|| names[a.0].cmp(&names[b.0]))
+            .then_with(|| graph.labels[a.0].cmp(&graph.labels[b.0]))
     });
 
     let top_k: Vec<(usize, f32)> = ranked.into_iter().take(10).collect();
-    let terminal_viz = build_vis_graph(&names, &top_k, &edges)
+    let terminal_viz = build_vis_graph(&graph.labels, &top_k, &edges)
         .render_terminal(&RenderConfig::default())
         .ok();
     let top_node = top_k
         .first()
-        .map(|(i, _)| names[*i].clone())
+        .map(|(i, _)| graph.labels[*i].clone())
         .unwrap_or_default();
 
     let mut metrics = BTreeMap::new();
-    metrics.insert("nodes".to_string(), json!(names.len()));
-    metrics.insert("edges".to_string(), json!(edges.len()));
-    metrics.insert("communities".to_string(), json!(communities));
+    metrics.insert("nodes".to_string(), json!(graph.total_files));
+    metrics.insert(
+        "total_repo_files".to_string(),
+        json!(graph.total_repo_files),
+    );
+    metrics.insert("edges".to_string(), json!(graph.total_edges));
+    metrics.insert("communities".to_string(), json!(graph.community_count));
     metrics.insert("top_pagerank_node".to_string(), json!(top_node));
 
     let summary = format!(
-        "{} nodes, {} edges, {} Louvain communities (top: {})",
-        names.len(),
-        edges.len(),
-        communities,
+        "{}/{} nodes, {} edges, {} Louvain communities (top: {})",
+        graph.total_files,
+        graph.total_repo_files,
+        graph.total_edges,
+        graph.community_count,
         top_node
     );
     (StageResult::measured(summary, metrics), terminal_viz)

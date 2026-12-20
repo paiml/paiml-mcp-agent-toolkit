@@ -30,6 +30,24 @@ equations:
       - "Zero measured stages or any failed stage always fails the showcase gate"
       - "Fixture .wasm artifacts are only permitted under --self-test and explicitly labeled fixture"
       - "Pure-function HTML output contains zero <script> tags and zero external CDN links"
+  webgpu_bundle_write:
+    formula: "all_exist(out_dir, [index.html, boot.js, pmat_showcase_wasm.js, pmat_showcase_wasm_bg.wasm])"
+    domain: "Any writable output directory, target_name, and valid SVG poster"
+    codomain: "Result<()>"
+    invariants:
+      - "Decompressed embedded WASM starts with \\0asm magic"
+  loopback_server_bound:
+    formula: "bind_addr.ip() == 127.0.0.1 && reject(Host != loopback) && reject(method not in {GET, HEAD})"
+    domain: "Served showcase directory and loopback port"
+    codomain: "Result<()>"
+    invariants:
+      - "Never binds 0.0.0.0; rejects path traversal with 400 and over-long URIs with 414"
+  real_graph_metrics:
+    formula: "total_repo_files >= total_files && all_files_exist(nodes_insights) && fan_in_matches_edges(edges)"
+    domain: "Repository root, ranked source file slice, and pre-truncation total_repo_files"
+    codomain: "CodebaseGraph3d"
+    invariants:
+      - "Edges resolve by module path, never by cross-directory basename collisions"
 
 proof_obligations:
   - type: invariant

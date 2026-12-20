@@ -555,3 +555,28 @@ bindings:
   function: evaluate_showcase_gate
   module_path: pmat::cli::handlers::showcase_handler::receipt::evaluate_showcase_gate
   status: implemented
+# WebGPU 3D Graph Showcase (v3.71.0, #2632)
+- contract: webgpu-showcase-3d-v1.yaml
+  equation: deterministic_3d_graph_binary_layout
+  source_file: src/services/showcase_graph_bin.rs
+  function: encode_graph_bin
+  module_path: pmat::services::showcase_graph_bin::encode_graph_bin
+  status: implemented
+- contract: repo-showcase-v1.yaml
+  equation: real_graph_metrics
+  source_file: src/services/showcase_graph_metrics.rs
+  function: build_real_codebase_graph_3d_with_total
+  module_path: pmat::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total
+  status: implemented
+- contract: repo-showcase-v1.yaml
+  equation: loopback_server_bound
+  source_file: src/services/showcase_serve.rs
+  function: serve_showcase_loopback
+  module_path: pmat::services::showcase_serve::serve_showcase_loopback
+  status: implemented
+- contract: repo-showcase-v1.yaml
+  equation: webgpu_bundle_write
+  source_file: src/services/showcase_webgpu_bundle.rs
+  function: write_webgpu_explorer_files
+  module_path: pmat::services::showcase_webgpu_bundle::write_webgpu_explorer_files
+  status: implemented

@@ -1854,6 +1854,18 @@ pub enum Commands {
         /// Emit full JSON bundle (receipt + canonical_sha256 + separate timings) to stdout
         #[arg(long)]
         json: bool,
+        /// Export 3D graph binary (graph.pmat-graph.bin) and WebGPU/Canvas2D/SVG explorer into --out DIR (#2632)
+        #[arg(long)]
+        webgpu: bool,
+        /// Serve an exported showcase directory over 127.0.0.1 loopback with application/wasm MIME (#2632)
+        #[arg(long)]
+        serve: Option<PathBuf>,
+        /// Port for --serve (loopback 127.0.0.1 only, default 8787)
+        #[arg(long, default_value_t = 8787)]
+        port: u16,
+        /// Export a deterministic 1080p 60fps 60-second H.264/AVC MP4 repo-tour video (#2632)
+        #[arg(long)]
+        export_mp4: Option<PathBuf>,
     },
 
     /// Analyze and suggest semantic file splits using Louvain community detection

@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.70.0"
+version = "3.71.0"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -733,6 +733,11 @@ path = "tests/unit/core.rs"
 required-features = []
 
 [[test]]
+name = "showcase_webgpu_e2e"
+path = "tests/showcase_webgpu_e2e.rs"
+required-features = []
+
+[[test]]
 name = "services_integration"
 path = "tests/integration/services.rs"
 required-features = ["integration-tests"]
@@ -1096,6 +1101,7 @@ lto = "thin"
 # selecting by name is correct regardless of how many members exist.
 [workspace]
 resolver = "2"
+members = [".", "crates/pmat-showcase-wasm"]
 
 [[test]]
 name = "hook_debt_scope_e2e"

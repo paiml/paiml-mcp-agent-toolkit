@@ -129,10 +129,12 @@ fn read_sorted_wasm_entries(dir: &Path) -> Option<Vec<PathBuf>> {
 }
 
 fn is_ignored_wasm_dir(path: &Path) -> bool {
-    matches!(
-        path.file_name().and_then(|n| n.to_str()).unwrap_or(""),
-        ".git" | "target" | "node_modules" | ".pmat-cache" | "dist" | "build"
-    )
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    name.starts_with('.')
+        || matches!(
+            name,
+            "target" | "node_modules" | "dist" | "build" | "vendor" | "worktrees"
+        )
 }
 
 fn visit_wasm_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
@@ -171,8 +173,13 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
 
 fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResult {
     let mut passed = 0usize;
+    let mut skipped_non_contracts = 0usize;
     let mut failed_names = Vec::new();
-    for yaml in yaml_files.iter().filter(|p| !is_binding_yaml(p)) {
+    for yaml in yaml_files {
+        if is_non_contract_yaml(yaml) {
+            skipped_non_contracts += 1;
+            continue;
+        }
         if pv_validate_single(repo_path, yaml) {
             passed += 1;
         } else {
@@ -183,14 +190,34 @@ fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResu
             failed_names.push(name.to_string());
         }
     }
-    build_pv_comply_result(passed, failed_names)
+    build_pv_comply_result(passed, skipped_non_contracts, failed_names)
 }
 
-fn is_binding_yaml(path: &Path) -> bool {
-    path.file_name().and_then(|n| n.to_str()) == Some("binding.yaml")
+/// Skip non-contract metadata/ontology YAML files (`binding.yaml`, `ontology.yaml`,
+/// `schema: ont-sigma-v1`, or files without a top-level `metadata:` block) (#2639).
+pub(crate) fn is_non_contract_yaml(path: &Path) -> bool {
+    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if matches!(fname, "binding.yaml" | "ontology.yaml") {
+        return true;
+    }
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let head: Vec<&str> = content.lines().take(40).collect();
+    if head
+        .iter()
+        .any(|l| l.trim().starts_with("schema: ont-sigma-v1"))
+    {
+        return true;
+    }
+    !content.lines().any(|l| l.starts_with("metadata:"))
 }
 
-fn build_pv_comply_result(passed: usize, failed_names: Vec<String>) -> StageResult {
+fn build_pv_comply_result(
+    passed: usize,
+    skipped_non_contracts: usize,
+    failed_names: Vec<String>,
+) -> StageResult {
     let total = passed + failed_names.len();
     if !failed_names.is_empty() {
         return StageResult::failed(
@@ -206,10 +233,16 @@ fn build_pv_comply_result(passed: usize, failed_names: Vec<String>) -> StageResu
     let metrics = BTreeMap::from([
         ("contracts_validated".to_string(), json!(total)),
         ("contracts_passed".to_string(), json!(passed)),
+        (
+            "skipped_non_contracts".to_string(),
+            json!(skipped_non_contracts),
+        ),
         ("validation_mode".to_string(), json!("schema_validate_all")),
     ]);
     StageResult::measured(
-        format!("{passed}/{total} contract YAML(s) passed pv validate (schema validation)"),
+        format!(
+            "{passed}/{total} contract YAML(s) passed pv validate ({skipped_non_contracts} non-contract YAML skipped)"
+        ),
         metrics,
     )
 }
