@@ -733,6 +733,11 @@ path = "tests/unit/core.rs"
 required-features = []
 
 [[test]]
+name = "showcase_webgpu_e2e"
+path = "tests/showcase_webgpu_e2e.rs"
+required-features = []
+
+[[test]]
 name = "services_integration"
 path = "tests/integration/services.rs"
 required-features = ["integration-tests"]

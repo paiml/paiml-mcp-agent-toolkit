@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PMAT 3D Codebase Audit — {{TITLE}}</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #020617; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.6rem 1rem; background: #0f172a; border-bottom: 1px solid #1e293b; }
+header h1 { margin: 0; font-size: 0.95rem; color: #f8fafc; }
+.pill { padding: 0.18rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: #1e293b; color: #38bdf8; }
+.pill-debt { background: #450a0a; color: #fca5a5; }
+.controls { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; padding: 0.5rem 1rem; background: #0b1220; border-bottom: 1px solid #1e293b; font-size: 0.78rem; }
+label { display: inline-flex; align-items: center; gap: 0.35rem; }
+button, select, input[type="search"] { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 4px; padding: 0.25rem 0.55rem; font: inherit; }
+button { cursor: pointer; }
+button:hover { border-color: #38bdf8; }
+.workspace { display: flex; flex: 1; min-height: 0; }
+#stage { position: relative; flex: 1; min-width: 0; background: #020617; }
+#poster-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 4; background: #020617; }
+#poster-wrap svg { max-width: 720px; width: 100%; height: auto; }
+#canvas-host { position: absolute; inset: 0; }
+#graph-3d { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#graph-3d:active { cursor: grabbing; }
+#hud-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+aside { width: 380px; max-width: 42vw; min-width: 0; background: #0b1220; border-left: 1px solid #1e293b; display: flex; flex-direction: column; overflow: hidden; }
+.panel-head { padding: 0.65rem 0.85rem; border-bottom: 1px solid #1e293b; display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.panel-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0.65rem 0.85rem; display: flex; flex-direction: column; gap: 0.65rem; min-width: 0; }
+.rag-row { display: flex; gap: 0.35rem; min-width: 0; max-width: 100%; }
+.rag-row input[type="search"] { flex: 1 1 0; min-width: 0; }
+.rag-row select { flex: 0 0 auto; width: 72px; min-width: 0; }
+.rag-row button { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 720px) { .workspace { flex-direction: column; } aside { width: 100%; max-width: 100%; border-left: none; border-top: 1px solid #1e293b; max-height: 48vh; } }
+.card { background: #0f172a; border: 1px solid #1e293b; border-left: 4px solid #38bdf8; border-radius: 6px; padding: 0.55rem 0.7rem; cursor: pointer; }
+.card:hover { border-color: #38bdf8; }
+.card.grade-F { border-left-color: #ef4444; }
+.card.grade-D { border-left-color: #f97316; }
+.card.grade-C { border-left-color: #f59e0b; }
+.card.grade-B { border-left-color: #38bdf8; }
+.card.grade-A { border-left-color: #34d399; }
+.card.active { outline: 2px solid #fde047; }
+.card-title { font-size: 0.78rem; font-weight: 700; color: #f8fafc; word-break: break-all; }
+.card-meta { font-size: 0.72rem; color: #94a3b8; margin-top: 0.25rem; }
+.card-action { font-size: 0.72rem; color: #34d399; margin-top: 0.3rem; }
+.cmd-box { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.45rem; background: #020617; border: 1px solid #334155; border-radius: 4px; padding: 0.35rem 0.5rem; font-size: 0.72rem; }
+.cmd-box code { flex: 1; overflow-x: auto; color: #fde047; }
+.chip-list { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+.chip { font-size: 0.68rem; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 4px; padding: 0.12rem 0.38rem; cursor: pointer; }
+.chip:hover { border-color: #38bdf8; color: #f8fafc; }
+#log-drawer { display: none; max-height: 150px; overflow: auto; background: #020617; border-top: 1px solid #1e293b; padding: 0.5rem 1rem; font-size: 0.72rem; white-space: pre-wrap; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, .card:focus-visible, #graph-3d:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PMAT 3D Audit &mdash; {{TITLE}}</h1>
+  <span id="tier-badge" class="pill">tier: svg</span>
+  <span id="stats-badge" class="pill">files: -</span>
+  <span id="debt-badge" class="pill pill-debt">debt hotspots: -</span>
+  <span id="proof-badge" class="pill" style="border-color:#34d399;color:#34d399">proven: -</span>
+  <span id="fps-badge" class="pill">cpu: - ms</span>
+  <output id="sr-status" aria-live="polite" style="font-size:0.72rem;color:#94a3b8"></output>
+  <a href="showcase.html" style="margin-left:auto;color:#38bdf8;font-size:0.78rem">Static Report</a>
+</header>
+<div class="controls">
+  <label>Color
+    <select id="color-mode">
+      <option value="tdg" selected>TDG Risk (Red=Debt)</option>
+      <option value="community">Louvain Community</option>
+      <option value="churn">Code Churn (Commits)</option>
+      <option value="satd">SATD Debt (TODO/FIXME)</option>
+      <option value="dup">Duplicate Code (%)</option>
+      <option value="loc">Large Files (LOC)</option>
+      <option value="complexity">Cyclomatic Complexity</option>
+      <option value="proof">Proof / Contract (Lean=Gold)</option>
+    </select>
+  </label>
+  <label>Proof
+    <select id="proof-filter">
+      <option value="all" selected>All Files</option>
+      <option value="contract">Contract Bound</option>
+      <option value="lean">Lean Proven</option>
+      <option value="unproven">Unproven Only</option>
+    </select>
+  </label>
+  <label>TDG <input id="tdg-slider" type="range" min="0" max="4" value="0" aria-valuetext="All (A-F)"><span id="tdg-val">All (A-F)</span></label>
+  <label>Min Churn <input id="churn-slider" type="range" min="0" max="50" value="0" aria-valuetext="0 commits"><span id="churn-val">0</span></label>
+  <label>Min SATD <input id="satd-slider" type="range" min="0" max="20" value="0" aria-valuetext="0"><span id="satd-val">0</span></label>
+  <label>Min Dup % <input id="dup-slider" type="range" min="0" max="100" value="0" aria-valuetext="0%"><span id="dup-val">0%</span></label>
+  <label>Min LOC <input id="loc-slider" type="range" min="0" max="2000" value="0" step="25" aria-valuetext="0 LOC"><span id="loc-val">0</span></label>
+  <label>Min Cyc <input id="cyc-slider" type="range" min="0" max="100" value="0" aria-valuetext="0"><span id="cyc-val">0</span></label>
+  <label>Min PR <input id="pr-slider" type="range" min="0" max="100" value="0" aria-valuetext="0.000"><span id="pr-val">0.000</span></label>
+  <button id="btn-clear-filters" type="button">Clear Filters</button>
+  <button id="btn-reset" type="button">Reset Camera</button>
+  <button id="btn-tour" type="button">Play 60s 3D Tour</button>
+  <button id="btn-export-mp4" data-mp4-export-trigger type="button" style="border-color:#38bdf8;color:#38bdf8;font-weight:700">Export 1080p60 MP4</button>
+  <button id="btn-cancel-mp4" data-mp4-cancel type="button" style="display:none;border-color:#ef4444;color:#fca5a5">Cancel</button>
+  <progress id="mp4-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3600" aria-valuenow="0" max="3600" value="0" style="display:none;width:110px"></progress>
+  <button id="btn-logs" type="button">Logs</button>
+  <button id="btn-export-logs" type="button">Export JSON Log</button>
+</div>
+<main class="workspace">
+  <div id="stage">
+    <div id="poster-wrap">{{SVG_POSTER}}</div>
+    <div id="canvas-host"><canvas id="graph-3d" tabindex="0" role="img" aria-label="3D Codebase Dependency and Debt Graph" width="1280" height="720"></canvas></div>
+    <canvas id="hud-overlay" width="1280" height="720"></canvas>
+  </div>
+  <aside aria-label="Actionable Refactoring Queue">
+    <div class="panel-head">
+      <div class="rag-row">
+        <input id="search-node" type="search" placeholder="Real-time pmat query (e.g. satd, lean, contract, cli)..." aria-label="Real-time RAG and pmat query search in 3D graph">
+        <select id="rag-hops" aria-label="Graph query expansion hops">
+          <option value="0">0-hop</option>
+          <option value="1" selected>1-hop</option>
+          <option value="2">2-hop</option>
+        </select>
+        <button id="btn-rag-query" type="button" style="border-color:#34d399;color:#34d399;font-weight:700">Query</button>
+      </div>
+      <div id="rag-presets" class="chip-list" style="margin-top:0">
+        <button type="button" class="chip" data-rag-preset="satd">satd</button>
+        <button type="button" class="chip" data-rag-preset="complexity">complexity</button>
+        <button type="button" class="chip" data-rag-preset="lean">lean</button>
+        <button type="button" class="chip" data-rag-preset="contract">contract</button>
+        <button type="button" class="chip" data-rag-preset="cli">cli</button>
+        <button type="button" class="chip" data-rag-preset="tdg">tdg</button>
+      </div>
+      <div id="inspector" class="card" style="cursor:default">
+        <div class="card-title">Select a 3D node or hotspot below</div>
+        <div class="card-meta">Click any file to inspect its blast radius (callers/callees) and copy its exact pmat fix command.</div>
+      </div>
+    </div>
+    <div id="action-queue" class="panel-body"></div>
+  </aside>
+</main>
+<pre id="log-drawer"></pre>
+<script type="module" src="./boot.js"></script>
+</body>
+</html>

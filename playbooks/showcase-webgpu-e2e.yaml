@@ -33,19 +33,43 @@ machine:
 
     interactive_3d:
       id: "interactive_3d"
-      description: "3D orbit/pan/zoom, raycast node inspection, and TDG/PageRank sliders exercised"
+      description: "3D orbit/pan/zoom, raycast node inspection, and 7 multi-metric sliders (TDG, Churn, SATD, Dup %, LOC, Cyc, PR)"
       invariants:
         - description: "Selected node matches exact 3D ray-sphere hit and pixel buffer changed after orbit"
           condition: "pixels_changed_after_orbit == true && picked_node_valid == true"
           severity: error
 
+    rag_subgraph_filtered:
+      id: "rag_subgraph_filtered"
+      description: "Real-time pmat query / aprender-rag RRF search with 0/1/2-hop graph expansion"
+      invariants:
+        - description: "0-hop <= 1-hop <= 2-hop subgraph nodes and visibleIds equals subgraph_nodes"
+          condition: "rag_hits >= 1 && visible_count == subgraph_node_count"
+          severity: error
+
+    proof_filtered:
+      id: "proof_filtered"
+      description: "Contract & Lean 4 proof coverage filter (All, Contract Bound, Lean Proven, Unproven)"
+      invariants:
+        - description: "All contract names match strict identifier regex and visibleIds matches proof filter"
+          condition: "garbage_contracts == 0 && contract_bound_count >= 1"
+          severity: error
+
+    mp4_exported:
+      id: "mp4_exported"
+      description: "True 60fps 1080p60 60.000s (3,600 unique frames) walkthrough MP4 exported with graph-bound ETag"
+      invariants:
+        - description: "MP4 has 3600 unique frames, 1:1 SAR, 0 freeze intervals, < 10 MB, and matching ETag"
+          condition: "mp4_frames == 3600 && mp4_freeze_hits == 0 && mp4_etag_matches_graph == true"
+          severity: error
+
     logs_exported:
       id: "logs_exported"
-      description: "1,024-entry instrumentation LogRing exported as valid JSON with 0 console/HTTP errors"
+      description: "Merged session-event + WASM LogRing exported as valid JSON with 0 console/HTTP errors"
       final_state: true
       invariants:
-        - description: "Exported log JSON parses cleanly and console/HTTP errors equal 0"
-          condition: "console_errors == 0 && http_4xx_5xx == 0 && log_json_valid == true"
+        - description: "Exported log JSON retains startup boot event after 60s tour and console/HTTP errors equal 0"
+          condition: "console_errors == 0 && http_4xx_5xx == 0 && log_json_valid == true && boot_event_retained == true"
           severity: error
 
   transitions:
@@ -74,8 +98,23 @@ machine:
       to: "interactive_3d"
       event: "camera3d.orbit_pan_zoom_pick_and_filter"
 
-    - id: "export_instrumentation_logs"
+    - id: "run_rag_query_subgraph"
       from: "interactive_3d"
+      to: "rag_subgraph_filtered"
+      event: "api.query_rrf_hops"
+
+    - id: "filter_contract_lean_proofs"
+      from: "rag_subgraph_filtered"
+      to: "proof_filtered"
+      event: "ui.proof_filter_and_color"
+
+    - id: "export_1080p60_mp4"
+      from: "proof_filtered"
+      to: "mp4_exported"
+      event: "api.export_mp4_etag"
+
+    - id: "export_instrumentation_logs"
+      from: "mp4_exported"
       to: "logs_exported"
       event: "ui.export_logs_json"
 

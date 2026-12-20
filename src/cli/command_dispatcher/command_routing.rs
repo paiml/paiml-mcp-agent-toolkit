@@ -464,35 +464,34 @@ impl CommandDispatcher {
     }
 }
 
+fn print_all_explanations() {
+    println!("Available checks and metrics:\n");
+    for (domain, checks) in crate::explain::list_all() {
+        println!("{domain}:");
+        for e in checks {
+            println!("  {:<10} {}", e.id, e.name);
+        }
+        println!();
+    }
+    println!("Usage: pmat explain <ID>  (e.g., pmat explain CB-1210)");
+}
+
 /// Handle `pmat explain <PATTERN>` — look up check/metric explanations.
 fn handle_explain(pattern: Option<&str>) {
-    match pattern {
-        Some(pat) => {
-            let results = crate::explain::lookup(pat);
-            if results.is_empty() {
-                // A registered-ID miss and a typo are different failures; the
-                // one message used to claim both were "no such check".
-                eprintln!("{}", crate::explain::miss_message(pat));
-                std::process::exit(1);
-            }
-            for (i, e) in results.iter().enumerate() {
-                if i > 0 {
-                    println!();
-                }
-                print!("{}", crate::explain::format_explanation(e));
-            }
+    let Some(pat) = pattern else {
+        print_all_explanations();
+        return;
+    };
+    let results = crate::explain::lookup(pat);
+    if results.is_empty() {
+        eprintln!("{}", crate::explain::miss_message(pat));
+        std::process::exit(1);
+    }
+    for (i, e) in results.iter().enumerate() {
+        if i > 0 {
+            println!();
         }
-        None => {
-            println!("Available checks and metrics:\n");
-            for (domain, checks) in crate::explain::list_all() {
-                println!("{domain}:");
-                for e in checks {
-                    println!("  {:<10} {}", e.id, e.name);
-                }
-                println!();
-            }
-            println!("Usage: pmat explain <ID>  (e.g., pmat explain CB-1210)");
-        }
+        print!("{}", crate::explain::format_explanation(e));
     }
 }
 

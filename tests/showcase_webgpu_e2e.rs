@@ -1,0 +1,232 @@
+//! End-to-end integration & regression tests for PMAT 3D Repo Showcase (#2632, #2639-#2643):
+//! - Real module-path dependency graph, comment-only SATD, contract/Lean proof indexing
+//! - #2639: `pv_comply` skips non-contract `contracts/ontology.yaml` (`ont-sigma-v1`)
+//! - #2640: `wasm_budgets` & source walkers ignore `.claude/worktrees/` and hidden dot-dirs
+//! - #2641: `top_actions` demotes generated/vendored files (`generated_*.rs`, `*.min.js`, `@generated`)
+//! - #2642: `boot.js` 3-tier `webgpu -> webgl2 -> canvas2d` fallback + diagnostics
+//! - #2643: Rust workspace cross-crate `crates/<crate>/src/...` + `use <crate>::...` edge resolution
+//! - `probar` / `probador` playbook schema integrity (`playbooks/showcase-webgpu-e2e.yaml`)
+
+use pmat::cli::handlers::showcase_handler::receipt::{StageStatus, ToolVersion};
+use pmat::cli::handlers::showcase_handler::stages::collect_source_files_ranked;
+use pmat::cli::handlers::showcase_handler::stages_verify::{
+    run_pv_comply_stage, run_wasm_budgets_stage,
+};
+use pmat::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total;
+use pmat::services::showcase_serve::{mime_type_for_path, safe_resolve_static_path};
+use pmat::services::showcase_webgpu_bundle::write_webgpu_explorer_files;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+#[test]
+fn test_showcase_real_graph_contracts_and_satd_e2e() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    std::fs::create_dir_all(root.join("src/core")).expect("mkdir src/core");
+    std::fs::create_dir_all(root.join("contracts/lean")).expect("mkdir contracts/lean");
+
+    let hub = root.join("src/core/hub.rs");
+    let caller = root.join("src/core/caller.rs");
+    std::fs::write(
+        &hub,
+        "#[provable_contracts_macros::contract(\"demo-v1\", equation = \"eq1\")]\n\
+         pub fn core_hub() -> usize { 1 }\n\
+         // Real comment TODO: clean up\n\
+         #[cfg(test)]\nmod tests {\n// TODO: ignored inside cfg(test)\n}\n",
+    )
+    .expect("write hub");
+    std::fs::write(
+        &caller,
+        "use crate::core::hub;\n\
+         pub fn run() -> usize { let _s = \"TODO: string literal ignored\"; hub::core_hub() }\n",
+    )
+    .expect("write caller");
+    std::fs::write(
+        root.join("contracts/demo-v1.yaml"),
+        "metadata:\n  lean_theorem: Theorems.Demo\nsource: src/core/hub.rs\n",
+    )
+    .expect("write contract yaml");
+    std::fs::write(
+        root.join("contracts/lean/Demo.lean"),
+        "theorem demo_ok : True := trivial\n",
+    )
+    .expect("write lean");
+
+    let graph = build_real_codebase_graph_3d_with_total(root, &[hub, caller], 42);
+    assert_eq!(graph.total_files, 2);
+    assert_eq!(graph.total_repo_files, 42);
+    assert_eq!(graph.total_edges, 1);
+    assert_eq!(graph.edge_count, 1);
+    assert_eq!(graph.contract_bound_count, 1);
+    assert_eq!(graph.lean_proven_count, 1);
+
+    let hub_node = graph
+        .nodes_insights
+        .iter()
+        .find(|n| n.path == "src/core/hub.rs")
+        .expect("hub node");
+    assert_eq!(hub_node.satd, 1, "only non-test comment TODO counts");
+    assert!(hub_node.contract_bound);
+    assert!(hub_node.lean_proven);
+    assert!(hub_node.contracts.iter().any(|c| c == "demo-v1"));
+
+    let caller_node = graph
+        .nodes_insights
+        .iter()
+        .find(|n| n.path == "src/core/caller.rs")
+        .expect("caller node");
+    assert_eq!(caller_node.satd, 0, "string literal TODO must not count");
+    assert!(!caller_node.is_test);
+
+    let out_dir = root.join("bundle");
+    std::fs::create_dir_all(&out_dir).expect("mkdir bundle");
+    write_webgpu_explorer_files(&out_dir, &graph.target_name, "<svg></svg>").expect("write bundle");
+    let html = std::fs::read_to_string(out_dir.join("index.html")).expect("read index.html");
+    let boot = std::fs::read_to_string(out_dir.join("boot.js")).expect("read boot.js");
+    assert!(html.contains("boot.js"));
+    assert!(boot.contains("window.__pmatShowcase"));
+    assert!(boot.contains("buildMergedLogsJson"));
+    // #2642: WebGL2 middle tier + explicit WebGPU fallback diagnostics
+    assert!(boot.contains("initWebGl2"));
+    assert!(boot.contains("webgpu_fallback_reason"));
+    assert!(out_dir.join("pmat_showcase_wasm_bg.wasm").is_file());
+    assert!(out_dir.join("pmat_showcase_wasm.js").is_file());
+}
+
+#[test]
+fn test_issue_2639_pv_comply_skips_non_contract_ontology_yaml() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let contracts = tmp.path().join("contracts");
+    std::fs::create_dir_all(&contracts).expect("mkdir contracts");
+    std::fs::write(
+        contracts.join("ontology.yaml"),
+        "schema: ont-sigma-v1\nversion: 1\nentities: []\n",
+    )
+    .expect("write ontology.yaml");
+    std::fs::write(
+        contracts.join("custom-schema.yaml"),
+        "schema: ont-sigma-v1\nnodes: []\n",
+    )
+    .expect("write custom-schema.yaml");
+
+    let mut tools = BTreeMap::new();
+    tools.insert(
+        "pv".to_string(),
+        ToolVersion {
+            status: StageStatus::Measured,
+            version: Some("pv 0.1.0".to_string()),
+            reason: None,
+        },
+    );
+    let res = run_pv_comply_stage(tmp.path(), &tools);
+    assert_eq!(
+        res.status,
+        StageStatus::Measured,
+        "ontology.yaml must not fail pv_comply: {res:?}"
+    );
+    assert_eq!(
+        res.metrics
+            .get("skipped_non_contracts")
+            .and_then(|v| v.as_u64()),
+        Some(2)
+    );
+}
+
+#[test]
+fn test_issue_2640_wasm_budgets_ignores_claude_worktrees() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let wt = tmp.path().join(".claude/worktrees/5843-feeder/pkg");
+    std::fs::create_dir_all(&wt).expect("mkdir worktree");
+    std::fs::write(
+        wt.join("stale.wasm"),
+        &[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00],
+    )
+    .expect("write hidden wasm");
+
+    let res = run_wasm_budgets_stage(tmp.path(), false);
+    assert_eq!(
+        res.status,
+        StageStatus::NotMeasured,
+        "hidden .claude/worktrees/*.wasm must be ignored: {res:?}"
+    );
+}
+
+#[test]
+fn test_issue_2641_and_2643_generated_demoted_and_workspace_edges_resolved() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    std::fs::create_dir_all(root.join("crates/alpha-core/src")).expect("mkdir alpha");
+    std::fs::create_dir_all(root.join("crates/beta-cli/src")).expect("mkdir beta");
+
+    let alpha_lib = root.join("crates/alpha-core/src/lib.rs");
+    let alpha_math = root.join("crates/alpha-core/src/math.rs");
+    let alpha_gen = root.join("crates/alpha-core/src/generated_contracts.rs");
+    let beta_main = root.join("crates/beta-cli/src/main.rs");
+
+    std::fs::write(&alpha_math, "pub fn add(a: i32, b: i32) -> i32 { a + b }\n").expect("write");
+    std::fs::write(
+        &alpha_lib,
+        "pub mod math;\nuse crate::math;\npub fn run() -> i32 { math::add(1, 2) }\n",
+    )
+    .expect("write");
+    // Huge generated file that would otherwise dominate top_actions (#2641)
+    let mut big_gen = String::from("// @generated DO NOT EDIT\n");
+    for i in 0..300 {
+        big_gen.push_str(&format!(
+            "pub fn g_{i}(x: i32) -> i32 {{ if x > 0 {{ x }} else {{ 0 }} }}\n"
+        ));
+    }
+    std::fs::write(&alpha_gen, big_gen).expect("write gen");
+    // Cross-crate import from beta-cli -> alpha-core (#2643)
+    std::fs::write(
+        &beta_main,
+        "use alpha_core::math;\nfn main() { let _ = math::add(1, 2); }\n",
+    )
+    .expect("write beta");
+
+    let (ranked_files, total) = collect_source_files_ranked(root, 160);
+    assert_eq!(total, 4);
+
+    let graph = build_real_codebase_graph_3d_with_total(root, &ranked_files, total);
+    assert!(
+        graph.total_edges >= 2,
+        "must resolve both intra-crate (alpha_lib -> alpha_math) and cross-crate (beta_main -> alpha_math) edges; got {}",
+        graph.total_edges
+    );
+    let top_path = &graph.nodes_insights[graph.top_actions[0]].path;
+    assert!(
+        !top_path.contains("generated_contracts.rs"),
+        "generated_contracts.rs must be demoted below hand-written files in top_actions; got {top_path}"
+    );
+}
+
+#[test]
+fn test_showcase_serve_security_helpers_e2e() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    assert_eq!(mime_type_for_path(Path::new("x.wasm")), "application/wasm");
+    assert_eq!(mime_type_for_path(Path::new("x.mp4")), "video/mp4");
+    assert!(safe_resolve_static_path(tmp.path(), "/index.html").is_some());
+    assert!(safe_resolve_static_path(tmp.path(), "/../etc/passwd").is_none());
+    assert!(safe_resolve_static_path(tmp.path(), "/%2e%2e/secret").is_none());
+    assert!(safe_resolve_static_path(tmp.path(), "/a\\b").is_none());
+}
+
+#[test]
+fn test_probar_playbook_has_required_states_and_invariants() {
+    let playbook = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("playbooks/showcase-webgpu-e2e.yaml"),
+    )
+    .expect("read probar playbook");
+    for required in [
+        "rag_subgraph_filtered",
+        "proof_filtered",
+        "mp4_exported",
+        "logs_exported",
+        "boot_event_retained == true",
+    ] {
+        assert!(
+            playbook.contains(required),
+            "playbooks/showcase-webgpu-e2e.yaml missing {required}"
+        );
+    }
+}

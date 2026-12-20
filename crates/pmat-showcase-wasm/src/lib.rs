@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderTier {
     WebGpu,
+    WebGl2,
     Canvas2d,
     StaticSvg,
 }
@@ -23,6 +24,7 @@ impl RenderTier {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::WebGpu => "webgpu",
+            Self::WebGl2 => "webgl2",
             Self::Canvas2d => "canvas2d",
             Self::StaticSvg => "svg",
         }
@@ -50,6 +52,7 @@ impl ShowcaseExplorer3d {
     pub fn new(initial_tier: &str) -> Self {
         let tier = match initial_tier {
             "webgpu" => RenderTier::WebGpu,
+            "webgl2" => RenderTier::WebGl2,
             "canvas2d" => RenderTier::Canvas2d,
             _ => RenderTier::StaticSvg,
         };
@@ -253,7 +256,13 @@ impl ShowcaseExplorer3d {
 
     /// Load a `PMATGR3D` v1 binary buffer (`graph.pmat-graph.bin`) with strict bounds checking.
     pub fn load_graph_bin(&mut self, buf: &[u8], ts_ms: u64) -> Result<usize, JsValue> {
-        let (nodes, edges) = parse_pmatgr3d(buf).map_err(|e| JsValue::from_str(&e))?;
+        self.load_graph_bin_native(buf, ts_ms)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// Native (non-JS) `PMATGR3D` loader for full host-side unit & `probar` coverage.
+    pub fn load_graph_bin_native(&mut self, buf: &[u8], ts_ms: u64) -> Result<usize, String> {
+        let (nodes, edges) = parse_pmatgr3d(buf)?;
         let count = nodes.len();
         self.nodes = nodes;
         self.edges = edges;
@@ -300,22 +309,21 @@ impl ShowcaseExplorer3d {
     }
 }
 
-fn parse_pmatgr3d(buf: &[u8]) -> Result<(Vec<Node3d>, Vec<(u32, u32)>), String> {
-    if buf.len() < 60 {
-        return Err("PMATGR3D buffer truncated".into());
-    }
-    if &buf[..8] != b"PMATGR3D" {
-        return Err("invalid PMATGR3D magic".into());
-    }
-    let version = rd_u32(buf, 8)?;
-    if version != 1 {
-        return Err(format!("unsupported PMATGR3D version {version}"));
-    }
-    let node_count = rd_u32(buf, 44)? as usize;
-    let edge_count = rd_u32(buf, 48)? as usize;
-    let strings_off = rd_u32(buf, 52)? as usize;
-    let strings_len = rd_u32(buf, 56)? as usize;
+struct GraphHeader {
+    node_count: usize,
+    edge_count: usize,
+    nodes_end: usize,
+    strings_off: usize,
+    strings_end: usize,
+}
 
+fn checked_graph_bounds(
+    buf_len: usize,
+    node_count: usize,
+    edge_count: usize,
+    strings_off: usize,
+    strings_len: usize,
+) -> Result<(usize, usize), String> {
     let nodes_end = 60usize
         .checked_add(node_count.checked_mul(32).ok_or("overflow")?)
         .ok_or("overflow")?;
@@ -323,40 +331,68 @@ fn parse_pmatgr3d(buf: &[u8]) -> Result<(Vec<Node3d>, Vec<(u32, u32)>), String> 
         .checked_add(edge_count.checked_mul(8).ok_or("overflow")?)
         .ok_or("overflow")?;
     let strings_end = strings_off.checked_add(strings_len).ok_or("overflow")?;
-    if edges_end > buf.len() || strings_off < edges_end || strings_end > buf.len() {
+    if edges_end > buf_len || strings_off < edges_end || strings_end > buf_len {
         return Err("PMATGR3D section bounds invalid".into());
     }
-    let strs = &buf[strings_off..strings_end];
-    let mut nodes = Vec::with_capacity(node_count);
-    for i in 0..node_count {
-        let base = 60 + i * 32;
-        let pos = [
-            rd_f32(buf, base)?,
-            rd_f32(buf, base + 4)?,
-            rd_f32(buf, base + 8)?,
-        ];
-        let pagerank = rd_f32(buf, base + 12)?;
-        let meta = rd_u32(buf, base + 16)?;
-        let lo = rd_u32(buf, base + 24)? as usize;
-        let ll = rd_u32(buf, base + 28)? as usize;
-        let le = lo.checked_add(ll).ok_or("label overflow")?;
-        if le > strs.len() {
-            return Err("label out of bounds".into());
-        }
-        let label = std::str::from_utf8(&strs[lo..le])
-            .map_err(|_| "invalid utf8")?
-            .to_string();
-        nodes.push(Node3d {
-            pos,
-            pagerank,
-            tdg_grade: (meta & 0xff) as u8,
-            community_id: ((meta >> 8) & 0xffff) as u16,
-            label,
-        });
+    Ok((nodes_end, strings_end))
+}
+
+fn parse_pmatgr3d_header(buf: &[u8]) -> Result<GraphHeader, String> {
+    if buf.len() < 60 || &buf[..8] != b"PMATGR3D" {
+        return Err("invalid PMATGR3D header".into());
     }
-    let mut edges = Vec::with_capacity(edge_count);
-    for i in 0..edge_count {
-        let base = nodes_end + i * 8;
+    if rd_u32(buf, 8)? != 1 {
+        return Err("unsupported PMATGR3D version".into());
+    }
+    let node_count = rd_u32(buf, 44)? as usize;
+    let edge_count = rd_u32(buf, 48)? as usize;
+    let strings_off = rd_u32(buf, 52)? as usize;
+    let strings_len = rd_u32(buf, 56)? as usize;
+    let (nodes_end, strings_end) =
+        checked_graph_bounds(buf.len(), node_count, edge_count, strings_off, strings_len)?;
+    Ok(GraphHeader {
+        node_count,
+        edge_count,
+        nodes_end,
+        strings_off,
+        strings_end,
+    })
+}
+
+fn parse_single_node(buf: &[u8], base: usize, strs: &[u8]) -> Result<Node3d, String> {
+    let pos = [
+        rd_f32(buf, base)?,
+        rd_f32(buf, base + 4)?,
+        rd_f32(buf, base + 8)?,
+    ];
+    let pagerank = rd_f32(buf, base + 12)?;
+    let meta = rd_u32(buf, base + 16)?;
+    let lo = rd_u32(buf, base + 24)? as usize;
+    let ll = rd_u32(buf, base + 28)? as usize;
+    let le = lo.checked_add(ll).ok_or("label overflow")?;
+    let slice = strs.get(lo..le).ok_or("label out of bounds")?;
+    let label = std::str::from_utf8(slice)
+        .map_err(|_| "invalid utf8")?
+        .to_string();
+    Ok(Node3d {
+        pos,
+        pagerank,
+        tdg_grade: (meta & 0xff) as u8,
+        community_id: ((meta >> 8) & 0xffff) as u16,
+        label,
+    })
+}
+
+fn parse_pmatgr3d(buf: &[u8]) -> Result<(Vec<Node3d>, Vec<(u32, u32)>), String> {
+    let hdr = parse_pmatgr3d_header(buf)?;
+    let strs = &buf[hdr.strings_off..hdr.strings_end];
+    let mut nodes = Vec::with_capacity(hdr.node_count);
+    for i in 0..hdr.node_count {
+        nodes.push(parse_single_node(buf, 60 + i * 32, strs)?);
+    }
+    let mut edges = Vec::with_capacity(hdr.edge_count);
+    for i in 0..hdr.edge_count {
+        let base = hdr.nodes_end + i * 8;
         edges.push((rd_u32(buf, base)?, rd_u32(buf, base + 4)?));
     }
     Ok((nodes, edges))

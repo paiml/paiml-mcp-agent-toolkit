@@ -230,8 +230,11 @@ pub mod quality_gates;
 pub mod real_world_enhanced_naming_test;
 pub mod repo_score; // Repository health scoring system
 pub mod rust_project_score; // Rust Project Score v1.1 (evidence-based quality scoring)
+pub mod showcase_font; // #2632: 5x7 bitmap font for 1080p60 MP4 HUD (v3.71.0)
 pub mod showcase_graph_bin; // #2632: 3D graph binary exporter (v3.71.0)
+pub mod showcase_graph_metrics; // #2632: real codebase 3D metrics & actionable queue (v3.71.0)
 pub mod showcase_mp4; // #2632: deterministic 1080p60 60s MP4 repo-tour exporter (v3.71.0)
+pub mod showcase_proof_metrics; // #2632: contract/Lean proof index, git churn & duplicate ratios (v3.71.0)
 pub mod showcase_serve; // #2632: hardened loopback-only --serve (v3.71.0)
 pub mod showcase_webgpu_bundle; // #2632: embedded 3D WebGPU/Canvas2D WASM bundle (v3.71.0)
 pub mod similarity; // Advanced similarity and entropy detection

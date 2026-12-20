@@ -132,55 +132,19 @@ pub fn write_showcase_artifacts(bundle: &ShowcaseBundle, out_dir: &Path) -> Resu
     Ok(())
 }
 
-/// Export deterministic 3D `graph.pmat-graph.bin`, static SVG poster `index.html`,
-/// and 2-line generated `boot.js` for `pmat showcase --webgpu` (#2632).
+/// Export deterministic 3D `graph.pmat-graph.bin`, `showcase-insights.json`,
+/// static SVG poster `index.html`, and live WebGPU/Canvas2D explorer (#2632).
 pub fn write_webgpu_3d_artifacts(
     bundle: &ShowcaseBundle,
     repo_path: &Path,
     out_dir: &Path,
 ) -> Result<()> {
-    use crate::services::showcase_graph_bin::{
-        compute_deterministic_3d_layout, encode_graph_bin, pack_churn_complexity, pack_node_meta,
-        render_static_svg_poster, EdgeGpu, NodeGpu,
-    };
+    use crate::services::showcase_graph_bin::{encode_graph_bin, render_static_svg_poster};
+    use crate::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total;
 
     std::fs::create_dir_all(out_dir)?;
-    let files = stages::collect_source_files(repo_path, 160);
-    let labels: Vec<String> = if files.is_empty() {
-        vec!["root".to_string()]
-    } else {
-        files
-            .iter()
-            .map(|f| {
-                f.strip_prefix(repo_path)
-                    .unwrap_or(f)
-                    .to_string_lossy()
-                    .replace('\\', "/")
-            })
-            .collect()
-    };
-
-    let communities: Vec<u16> = (0..labels.len()).map(|i| (i % 6) as u16).collect();
-    let raw_edges: Vec<(u32, u32)> = (0..labels.len().saturating_sub(1))
-        .map(|i| (i as u32, (i + 1) as u32))
-        .collect();
-    let positions = compute_deterministic_3d_layout(&communities, &raw_edges);
-    let nodes: Vec<NodeGpu> = positions
-        .iter()
-        .enumerate()
-        .map(|(i, p)| NodeGpu {
-            pos: *p,
-            pagerank: 1.0 / (labels.len().max(1) as f32),
-            packed_meta: pack_node_meta(b'A', communities[i], 0),
-            churn_u16_complexity_u16: pack_churn_complexity(0, 1),
-            label_off: 0,
-            label_len: 0,
-        })
-        .collect();
-    let edges: Vec<EdgeGpu> = raw_edges
-        .iter()
-        .map(|&(src, dst)| EdgeGpu { src, dst })
-        .collect();
+    let (files, total_repo_files) = stages::collect_source_files_ranked(repo_path, 160);
+    let graph = build_real_codebase_graph_3d_with_total(repo_path, &files, total_repo_files);
 
     let mut sha_bytes = [0u8; 32];
     for (i, chunk) in bundle
@@ -195,8 +159,12 @@ pub fn write_webgpu_3d_artifacts(
         }
     }
 
-    let bin = encode_graph_bin(sha_bytes, &nodes, &edges, &labels)?;
+    let bin = encode_graph_bin(sha_bytes, &graph.nodes_gpu, &graph.edges_gpu, &graph.labels)?;
     std::fs::write(out_dir.join("graph.pmat-graph.bin"), bin)?;
+    std::fs::write(
+        out_dir.join("showcase-insights.json"),
+        serde_json::to_string_pretty(&graph)?,
+    )?;
 
     let sha_short = bundle
         .canonical_sha256
@@ -204,8 +172,8 @@ pub fn write_webgpu_3d_artifacts(
         .unwrap_or(&bundle.canonical_sha256);
     let svg_poster = render_static_svg_poster(
         &bundle.receipt.target_name,
-        nodes.len(),
-        edges.len(),
+        graph.total_files,
+        graph.total_edges,
         sha_short,
     );
     crate::services::showcase_webgpu_bundle::write_webgpu_explorer_files(
@@ -216,38 +184,14 @@ pub fn write_webgpu_3d_artifacts(
     Ok(())
 }
 
-/// Export a guaranteed 1920x1080 60fps 60-second H.264/AVC MP4 repo tour (`#2632`).
+/// Export an actionable 1920x1080 60fps 60-second H.264/AVC MP4 repo tour (`#2632`).
 pub fn export_showcase_mp4(repo_path: &Path, mp4_path: &Path) -> Result<()> {
-    use crate::services::showcase_graph_bin::{
-        compute_deterministic_3d_layout, pack_churn_complexity, pack_node_meta, EdgeGpu, NodeGpu,
-    };
-    use crate::services::showcase_mp4::{export_repo_tour_mp4, TOUR_TOTAL_FRAMES};
+    use crate::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total;
+    use crate::services::showcase_mp4::{export_actionable_tour_mp4, TOUR_TOTAL_FRAMES};
 
-    let files = stages::collect_source_files(repo_path, 160);
-    let n = files.len().max(1);
-    let communities: Vec<u16> = (0..n).map(|i| (i % 6) as u16).collect();
-    let raw_edges: Vec<(u32, u32)> = (0..n.saturating_sub(1))
-        .map(|i| (i as u32, (i + 1) as u32))
-        .collect();
-    let positions = compute_deterministic_3d_layout(&communities, &raw_edges);
-    let nodes: Vec<NodeGpu> = positions
-        .iter()
-        .enumerate()
-        .map(|(i, p)| NodeGpu {
-            pos: *p,
-            pagerank: (n - i) as f32 / (n as f32 * 2.0),
-            packed_meta: pack_node_meta(b'A' + (i % 5) as u8, communities[i], 0),
-            churn_u16_complexity_u16: pack_churn_complexity(0, 1),
-            label_off: 0,
-            label_len: 0,
-        })
-        .collect();
-    let edges: Vec<EdgeGpu> = raw_edges
-        .iter()
-        .map(|&(src, dst)| EdgeGpu { src, dst })
-        .collect();
-
-    export_repo_tour_mp4(mp4_path, &nodes, &edges, TOUR_TOTAL_FRAMES)
+    let (files, total_repo_files) = stages::collect_source_files_ranked(repo_path, 160);
+    let graph = build_real_codebase_graph_3d_with_total(repo_path, &files, total_repo_files);
+    export_actionable_tour_mp4(mp4_path, &graph, TOUR_TOTAL_FRAMES)
 }
 
 /// Top-level CLI handler for `pmat showcase`.
