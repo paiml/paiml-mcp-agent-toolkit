@@ -16,14 +16,19 @@ use std::time::Duration;
 /// Exact MIME type for loopback `pmat showcase --serve`.
 #[must_use]
 pub fn mime_type_for_path(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()) {
-        Some("wasm") => "application/wasm",
-        Some("js" | "mjs") => "text/javascript; charset=utf-8",
-        Some("html") => "text/html; charset=utf-8",
-        Some("json") => "application/json; charset=utf-8",
-        Some("svg") => "image/svg+xml",
-        _ => "application/octet-stream",
-    }
+    const TABLE: [(&str, &str); 6] = [
+        ("wasm", "application/wasm"),
+        ("js", "text/javascript; charset=utf-8"),
+        ("mjs", "text/javascript; charset=utf-8"),
+        ("html", "text/html; charset=utf-8"),
+        ("json", "application/json; charset=utf-8"),
+        ("svg", "image/svg+xml"),
+    ];
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    TABLE
+        .iter()
+        .find(|&&(k, _)| k == ext)
+        .map_or("application/octet-stream", |&(_, v)| v)
 }
 
 /// Resolve a request URI path strictly inside `root_dir` (prevents `..` path traversal).

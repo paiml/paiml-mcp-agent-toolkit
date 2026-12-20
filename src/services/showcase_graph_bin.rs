@@ -230,13 +230,7 @@ struct GraphBinHeader {
 }
 
 fn parse_graph_header(buf: &[u8]) -> Result<GraphBinHeader> {
-    if buf.len() < GRAPH_BIN_HEADER_LEN || buf[..8] != GRAPH_BIN_MAGIC {
-        bail!("invalid or truncated PMATGR3D header");
-    }
-    let version = read_u32(buf, 8)?;
-    if version != GRAPH_BIN_VERSION {
-        bail!("unsupported PMATGR3D version {version}");
-    }
+    validate_graph_magic_and_version(buf)?;
     let mut sha = [0u8; 32];
     sha.copy_from_slice(&buf[12..44]);
     let node_count = read_u32(buf, 44)? as usize;
@@ -259,6 +253,17 @@ fn parse_graph_header(buf: &[u8]) -> Result<GraphBinHeader> {
         strings_off,
         strings_end,
     })
+}
+
+fn validate_graph_magic_and_version(buf: &[u8]) -> Result<()> {
+    if buf.len() < GRAPH_BIN_HEADER_LEN || buf[..8] != GRAPH_BIN_MAGIC {
+        bail!("invalid or truncated PMATGR3D header");
+    }
+    let version = read_u32(buf, 8)?;
+    if version != GRAPH_BIN_VERSION {
+        bail!("unsupported PMATGR3D version {version}");
+    }
+    Ok(())
 }
 
 fn checked_section_end(start: usize, count: usize, stride: usize) -> Result<usize> {
@@ -371,18 +376,13 @@ pub fn render_static_svg_poster(
 }
 
 fn escape_svg_bounded(s: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for ch in s.chars().take(max_chars) {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+    let clipped: String = s.chars().take(max_chars).collect();
+    clipped
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 #[cfg(test)]
