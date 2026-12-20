@@ -356,6 +356,9 @@ impl CommandDispatcher {
                 strict_all,
                 self_test,
                 json,
+                webgpu,
+                serve,
+                port,
             } => {
                 handlers::showcase_handler::handle_showcase(
                     handlers::showcase_handler::ShowcaseArgs {
@@ -365,6 +368,9 @@ impl CommandDispatcher {
                         strict_all,
                         self_test,
                         json,
+                        webgpu,
+                        serve,
+                        port,
                     },
                 )
                 .await

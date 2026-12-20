@@ -1,0 +1,90 @@
+version: "1.0"
+name: "WebGPU 3D Graph Showcase State Machine"
+description: "Verifies 3D graph codebase exploration, WebGPU/Canvas2D/SVG tiers, orbit/pan/zoom/pick, sliders, device.lost fallback, and log export (#2632)"
+
+machine:
+  id: "showcase_webgpu_3d"
+  initial: "static_poster"
+
+  states:
+    static_poster:
+      id: "static_poster"
+      description: "Default-visible static SVG poster rendered (file:// safe, zero hand-written JS)"
+      invariants:
+        - description: "Static SVG poster <= 4096 bytes and instructs pmat showcase --serve"
+          condition: "svg_poster_visible == true && svg_bytes <= 4096"
+          severity: error
+
+    webgpu_ready:
+      id: "webgpu_ready"
+      description: "WebGPU 3D SDF sphere + edge pipeline active with depth24plus and 0 validation errors"
+      invariants:
+        - description: "Active tier is webgpu with zero validation errors"
+          condition: "active_tier == 'webgpu' && validation_errors == 0"
+          severity: error
+
+    canvas2d_fallback:
+      id: "canvas2d_fallback"
+      description: "Canvas2D 3D painter-sort fallback active (forced or after device.lost canvas replacement)"
+      invariants:
+        - description: "Active tier is canvas2d using shared Camera3D projection"
+          condition: "active_tier == 'canvas2d'"
+          severity: error
+
+    interactive_3d:
+      id: "interactive_3d"
+      description: "3D orbit/pan/zoom, raycast node inspection, and TDG/PageRank sliders exercised"
+      invariants:
+        - description: "Selected node matches exact 3D ray-sphere hit and pixel buffer changed after orbit"
+          condition: "pixels_changed_after_orbit == true && picked_node_valid == true"
+          severity: error
+
+    logs_exported:
+      id: "logs_exported"
+      description: "1,024-entry instrumentation LogRing exported as valid JSON with 0 console/HTTP errors"
+      final_state: true
+      invariants:
+        - description: "Exported log JSON parses cleanly and console/HTTP errors equal 0"
+          condition: "console_errors == 0 && http_4xx_5xx == 0 && log_json_valid == true"
+          severity: error
+
+  transitions:
+    - id: "boot_webgpu"
+      from: "static_poster"
+      to: "webgpu_ready"
+      event: "wasm.init_webgpu"
+
+    - id: "boot_canvas2d"
+      from: "static_poster"
+      to: "canvas2d_fallback"
+      event: "wasm.init_canvas2d_forced"
+
+    - id: "handle_device_lost"
+      from: "webgpu_ready"
+      to: "canvas2d_fallback"
+      event: "webgpu.device_lost_replace_canvas"
+
+    - id: "explore_3d_webgpu"
+      from: "webgpu_ready"
+      to: "interactive_3d"
+      event: "camera3d.orbit_pan_zoom_pick_and_filter"
+
+    - id: "explore_3d_canvas2d"
+      from: "canvas2d_fallback"
+      to: "interactive_3d"
+      event: "camera3d.orbit_pan_zoom_pick_and_filter"
+
+    - id: "export_instrumentation_logs"
+      from: "interactive_3d"
+      to: "logs_exported"
+      event: "ui.export_logs_json"
+
+  forbidden:
+    - from: "static_poster"
+      to: "interactive_3d"
+      reason: "3D interaction requires WebGPU or Canvas2D tier initialization first"
+
+performance:
+  max_transition_time_ms: 1000
+  max_total_time_ms: 15000
+  complexity_class: "O(n)"

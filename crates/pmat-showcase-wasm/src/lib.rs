@@ -1,0 +1,259 @@
+//! `pmat-showcase-wasm` — Zero-unsafe 3D WebGPU / Canvas2D codebase graph explorer (#2632).
+
+#![forbid(unsafe_code)]
+
+pub mod scene3d;
+
+use scene3d::{raycast_node, Camera3D, LogRing, Node3d, WGSL_SPHERE_SHADER};
+use wasm_bindgen::prelude::*;
+
+/// Active rendering tier reported to telemetry and `probar` dual-tier assertions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderTier {
+    WebGpu,
+    Canvas2d,
+    StaticSvg,
+}
+
+impl RenderTier {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WebGpu => "webgpu",
+            Self::Canvas2d => "canvas2d",
+            Self::StaticSvg => "svg",
+        }
+    }
+}
+
+/// Interactive 3D codebase graph controller exported to the generated 2-line WASM loader.
+#[wasm_bindgen]
+pub struct ShowcaseExplorer3d {
+    camera: Camera3D,
+    nodes: Vec<Node3d>,
+    edges: Vec<(u32, u32)>,
+    tier: RenderTier,
+    min_pagerank: f32,
+    min_tdg_grade: u8,
+    selected_node: Option<usize>,
+    logs: LogRing,
+}
+
+#[wasm_bindgen]
+impl ShowcaseExplorer3d {
+    /// Construct a new explorer with a default camera and empty scene.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(initial_tier: &str) -> Self {
+        let tier = match initial_tier {
+            "webgpu" => RenderTier::WebGpu,
+            "canvas2d" => RenderTier::Canvas2d,
+            _ => RenderTier::StaticSvg,
+        };
+        let mut logs = LogRing::new();
+        logs.push(
+            0,
+            "info",
+            "init",
+            format!("initialized tier={}", tier.as_str()),
+        );
+        Self {
+            camera: Camera3D::default(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            tier,
+            min_pagerank: 0.0,
+            min_tdg_grade: b'F',
+            selected_node: None,
+            logs,
+        }
+    }
+
+    /// Return active rendering tier (`"webgpu"`, `"canvas2d"`, or `"svg"`).
+    #[must_use]
+    pub fn active_tier(&self) -> String {
+        self.tier.as_str().to_string()
+    }
+
+    /// Return the embedded WGSL 3D SDF sphere shader source.
+    #[must_use]
+    pub fn wgsl_sphere_shader() -> String {
+        WGSL_SPHERE_SHADER.to_string()
+    }
+
+    /// Handle WebGPU `device.lost` by transitioning cleanly to Canvas2D tier.
+    pub fn on_device_lost(&mut self, ts_ms: u64, reason: &str) {
+        self.tier = RenderTier::Canvas2d;
+        self.logs.push(
+            ts_ms,
+            "warn",
+            "webgpu",
+            format!("device.lost ({reason}); canvas replaced -> canvas2d fallback"),
+        );
+    }
+
+    /// Orbit the 3D camera.
+    pub fn orbit(&mut self, delta_yaw: f32, delta_pitch: f32, ts_ms: u64) {
+        self.camera.orbit(delta_yaw, delta_pitch);
+        self.logs.push(ts_ms, "debug", "camera", "orbit");
+    }
+
+    /// Pan the 3D camera.
+    pub fn pan(&mut self, dx: f32, dy: f32, ts_ms: u64) {
+        self.camera.pan(dx, dy);
+        self.logs.push(ts_ms, "debug", "camera", "pan");
+    }
+
+    /// Zoom the 3D camera.
+    pub fn zoom(&mut self, factor: f32, ts_ms: u64) {
+        self.camera.zoom(factor);
+        self.logs.push(ts_ms, "debug", "camera", "zoom");
+    }
+
+    /// Reset 3D camera to default orbit view.
+    pub fn reset_camera(&mut self, ts_ms: u64) {
+        self.camera = Camera3D::default();
+        self.logs.push(ts_ms, "info", "camera", "reset");
+    }
+
+    /// Update the PageRank threshold slider.
+    pub fn set_min_pagerank(&mut self, value: f32, ts_ms: u64) {
+        self.min_pagerank = value.clamp(0.0, 1.0);
+        self.logs.push(
+            ts_ms,
+            "info",
+            "filter",
+            format!("min_pagerank={:.3}", self.min_pagerank),
+        );
+    }
+
+    /// Update the TDG grade floor slider (`A`=65 .. `F`=70).
+    pub fn set_min_tdg_grade(&mut self, grade_ascii: u8, ts_ms: u64) {
+        self.min_tdg_grade = grade_ascii.clamp(b'A', b'F');
+        self.logs.push(
+            ts_ms,
+            "info",
+            "filter",
+            format!("min_tdg_grade={}", self.min_tdg_grade as char),
+        );
+    }
+
+    /// Load a `PMATGR3D` v1 binary buffer (`graph.pmat-graph.bin`) with strict bounds checking.
+    pub fn load_graph_bin(&mut self, buf: &[u8], ts_ms: u64) -> Result<usize, JsValue> {
+        let (nodes, edges) = parse_pmatgr3d(buf).map_err(|e| JsValue::from_str(&e))?;
+        let count = nodes.len();
+        self.nodes = nodes;
+        self.edges = edges;
+        self.selected_node = None;
+        self.logs.push(
+            ts_ms,
+            "info",
+            "loader",
+            format!("loaded PMATGR3D: {count} nodes, {} edges", self.edges.len()),
+        );
+        Ok(count)
+    }
+
+    /// Pick a 3D node via shared CPU ray-sphere hit-testing (returns `-1` if none).
+    pub fn pick_node(&mut self, sx: f32, sy: f32, width: f32, height: f32, ts_ms: u64) -> i32 {
+        let hit = raycast_node(&self.camera, sx, sy, width, height, &self.nodes, 0.18);
+        self.selected_node = hit;
+        if let Some(idx) = hit {
+            self.logs.push(
+                ts_ms,
+                "info",
+                "pick",
+                format!("selected node {idx}: {}", self.nodes[idx].label),
+            );
+            idx as i32
+        } else {
+            -1
+        }
+    }
+
+    /// Count currently visible nodes under active TDG + PageRank filters.
+    #[must_use]
+    pub fn visible_node_count(&self) -> usize {
+        self.nodes
+            .iter()
+            .filter(|n| n.pagerank >= self.min_pagerank && n.tdg_grade <= self.min_tdg_grade)
+            .count()
+    }
+
+    /// Export the 1,024-entry instrumentation log ring buffer as JSON.
+    #[must_use]
+    pub fn export_logs_json(&self) -> String {
+        self.logs.export_json()
+    }
+}
+
+fn parse_pmatgr3d(buf: &[u8]) -> Result<(Vec<Node3d>, Vec<(u32, u32)>), String> {
+    if buf.len() < 60 {
+        return Err("PMATGR3D buffer truncated".into());
+    }
+    if &buf[..8] != b"PMATGR3D" {
+        return Err("invalid PMATGR3D magic".into());
+    }
+    let version = rd_u32(buf, 8)?;
+    if version != 1 {
+        return Err(format!("unsupported PMATGR3D version {version}"));
+    }
+    let node_count = rd_u32(buf, 44)? as usize;
+    let edge_count = rd_u32(buf, 48)? as usize;
+    let strings_off = rd_u32(buf, 52)? as usize;
+    let strings_len = rd_u32(buf, 56)? as usize;
+
+    let nodes_end = 60usize
+        .checked_add(node_count.checked_mul(32).ok_or("overflow")?)
+        .ok_or("overflow")?;
+    let edges_end = nodes_end
+        .checked_add(edge_count.checked_mul(8).ok_or("overflow")?)
+        .ok_or("overflow")?;
+    let strings_end = strings_off.checked_add(strings_len).ok_or("overflow")?;
+    if edges_end > buf.len() || strings_off < edges_end || strings_end > buf.len() {
+        return Err("PMATGR3D section bounds invalid".into());
+    }
+    let strs = &buf[strings_off..strings_end];
+    let mut nodes = Vec::with_capacity(node_count);
+    for i in 0..node_count {
+        let base = 60 + i * 32;
+        let pos = [
+            rd_f32(buf, base)?,
+            rd_f32(buf, base + 4)?,
+            rd_f32(buf, base + 8)?,
+        ];
+        let pagerank = rd_f32(buf, base + 12)?;
+        let meta = rd_u32(buf, base + 16)?;
+        let lo = rd_u32(buf, base + 24)? as usize;
+        let ll = rd_u32(buf, base + 28)? as usize;
+        let le = lo.checked_add(ll).ok_or("label overflow")?;
+        if le > strs.len() {
+            return Err("label out of bounds".into());
+        }
+        let label = std::str::from_utf8(&strs[lo..le])
+            .map_err(|_| "invalid utf8")?
+            .to_string();
+        nodes.push(Node3d {
+            pos,
+            pagerank,
+            tdg_grade: (meta & 0xff) as u8,
+            community_id: ((meta >> 8) & 0xffff) as u16,
+            label,
+        });
+    }
+    let mut edges = Vec::with_capacity(edge_count);
+    for i in 0..edge_count {
+        let base = nodes_end + i * 8;
+        edges.push((rd_u32(buf, base)?, rd_u32(buf, base + 4)?));
+    }
+    Ok((nodes, edges))
+}
+
+fn rd_u32(buf: &[u8], off: usize) -> Result<u32, String> {
+    let s = buf.get(off..off + 4).ok_or("unexpected EOF")?;
+    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+fn rd_f32(buf: &[u8], off: usize) -> Result<f32, String> {
+    Ok(f32::from_bits(rd_u32(buf, off)?))
+}

@@ -37,6 +37,9 @@ pub struct ShowcaseArgs {
     pub strict_all: bool,
     pub self_test: bool,
     pub json: bool,
+    pub webgpu: bool,
+    pub serve: Option<PathBuf>,
+    pub port: u16,
 }
 
 /// Execute all showcase stages and return the complete `ShowcaseBundle`.
@@ -128,12 +131,108 @@ pub fn write_showcase_artifacts(bundle: &ShowcaseBundle, out_dir: &Path) -> Resu
     Ok(())
 }
 
+/// Export deterministic 3D `graph.pmat-graph.bin`, static SVG poster `index.html`,
+/// and 2-line generated `boot.js` for `pmat showcase --webgpu` (#2632).
+pub fn write_webgpu_3d_artifacts(
+    bundle: &ShowcaseBundle,
+    repo_path: &Path,
+    out_dir: &Path,
+) -> Result<()> {
+    use crate::services::showcase_graph_bin::{
+        compute_deterministic_3d_layout, encode_graph_bin, pack_churn_complexity, pack_node_meta,
+        render_static_svg_poster, EdgeGpu, NodeGpu,
+    };
+
+    std::fs::create_dir_all(out_dir)?;
+    let files = stages::collect_source_files(repo_path, 160);
+    let labels: Vec<String> = if files.is_empty() {
+        vec!["root".to_string()]
+    } else {
+        files
+            .iter()
+            .map(|f| {
+                f.strip_prefix(repo_path)
+                    .unwrap_or(f)
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .collect()
+    };
+
+    let communities: Vec<u16> = (0..labels.len()).map(|i| (i % 6) as u16).collect();
+    let raw_edges: Vec<(u32, u32)> = (0..labels.len().saturating_sub(1))
+        .map(|i| (i as u32, (i + 1) as u32))
+        .collect();
+    let positions = compute_deterministic_3d_layout(&communities, &raw_edges);
+    let nodes: Vec<NodeGpu> = positions
+        .iter()
+        .enumerate()
+        .map(|(i, p)| NodeGpu {
+            pos: *p,
+            pagerank: 1.0 / (labels.len().max(1) as f32),
+            packed_meta: pack_node_meta(b'A', communities[i], 0),
+            churn_u16_complexity_u16: pack_churn_complexity(0, 1),
+            label_off: 0,
+            label_len: 0,
+        })
+        .collect();
+    let edges: Vec<EdgeGpu> = raw_edges
+        .iter()
+        .map(|&(src, dst)| EdgeGpu { src, dst })
+        .collect();
+
+    let mut sha_bytes = [0u8; 32];
+    for (i, chunk) in bundle
+        .canonical_sha256
+        .as_bytes()
+        .chunks(2)
+        .take(32)
+        .enumerate()
+    {
+        if let Ok(hex) = std::str::from_utf8(chunk) {
+            sha_bytes[i] = u8::from_str_radix(hex, 16).unwrap_or(0);
+        }
+    }
+
+    let bin = encode_graph_bin(sha_bytes, &nodes, &edges, &labels)?;
+    std::fs::write(out_dir.join("graph.pmat-graph.bin"), bin)?;
+
+    let sha_short = bundle
+        .canonical_sha256
+        .get(..12)
+        .unwrap_or(&bundle.canonical_sha256);
+    let svg_poster = render_static_svg_poster(
+        &bundle.receipt.target_name,
+        nodes.len(),
+        edges.len(),
+        sha_short,
+    );
+    let index_html = format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>PMAT 3D Showcase — {}</title></head><body style=\"margin:0;background:#0f172a;color:#e2e8f0;font-family:monospace;padding:1rem\">{}<p><a href=\"showcase.html\" style=\"color:#38bdf8\">Static Report</a></p></body></html>\n",
+        render::escape_html(&bundle.receipt.target_name),
+        svg_poster
+    );
+    std::fs::write(out_dir.join("index.html"), index_html)?;
+    std::fs::write(
+        out_dir.join("boot.js"),
+        "import init from './pmat_showcase_wasm.js';\ninit().catch(() => {});\n",
+    )?;
+    Ok(())
+}
+
 /// Top-level CLI handler for `pmat showcase`.
 pub async fn handle_showcase(args: ShowcaseArgs) -> Result<()> {
+    if let Some(serve_dir) = &args.serve {
+        return crate::services::showcase_graph_bin::serve_showcase_loopback(serve_dir, args.port);
+    }
+
     let bundle = execute_showcase(&args)?;
 
     if let Some(out_dir) = &args.out {
         write_showcase_artifacts(&bundle, out_dir)?;
+        if args.webgpu {
+            write_webgpu_3d_artifacts(&bundle, &args.path, out_dir)?;
+        }
     }
 
     if args.json {

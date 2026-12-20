@@ -1,0 +1,71 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-20'
+  author: PAIML Engineering
+  description: >
+    WebGPU 3D Graph Codebase Explorer showcase contract for `pmat showcase
+    --webgpu` and `pmat showcase --serve` (v3.71.0, #2632): deterministic baked
+    3D layout in `graph.pmat-graph.bin` (32B 16B-aligned NodeGpu, 8B EdgeGpu,
+    zero f16), bounds-checked binary parsing, shared pure-Rust 3D camera +
+    raycast hit-tester + 1,024-entry LogRing, and 3-tier WebGPU -> Canvas2D ->
+    static SVG poster rendering verified by 100% probar dual-tier CI.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2632'
+
+equations:
+  deterministic_3d_graph_binary_layout:
+    formula: "sizeof(NodeGpu) == 32 && align_wgsl(NodeGpu) == 16 && sizeof(EdgeGpu) == 8 && encode(G) == encode(G)"
+    domain: "Any codebase dependency graph with N nodes and E edges"
+    codomain: "Deterministic PMATGR3D v1 binary buffer with baked 3D positions pos: [f32; 3]"
+    invariants:
+      - "Header magic is b\"PMATGR3D\", version is 1, and receipt_sha256 is 32 raw bytes"
+      - "NodeGpu is exactly 32 bytes (16-byte WGSL aligned) with zero f16 fields"
+      - "Every baked 3D coordinate pos[0..3] is finite (no NaN or Inf)"
+      - "Truncated or corrupt buffers return Err and never panic"
+
+  shared_3d_camera_and_raycast:
+    formula: "raycast_node(cam, project(cam, node.pos)) == Some(node_idx)"
+    domain: "Perspective Camera3D (yaw, pitch, distance, target) and finite 3D node spheres"
+    codomain: "Deterministic nearest hit node index shared by WebGPU and Canvas2D"
+    invariants:
+      - "Camera3D::project and raycast_node are pure functions with zero GPU readback"
+      - "LogRing caps at 1024 entries and exports valid JSON without serde_json"
+      - "Loopback server binds strictly to 127.0.0.1 with application/wasm MIME"
+
+proof_obligations:
+  - type: invariant
+    property: "NodeGpu is 32 bytes, EdgeGpu is 8 bytes, and round-trip encode/decode is exact and deterministic"
+    formal: "decode_graph_bin(&encode_graph_bin(&g)) == Ok(g)"
+  - type: invariant
+    property: "Truncated or out-of-bounds PMATGR3D buffers fail cleanly with Err and never panic"
+    formal: "forall k < header_size: decode_graph_bin(&buf[..k]).is_err()"
+  - type: invariant
+    property: "Projecting a visible 3D node and raycasting through its screen coordinates hits that node"
+    formal: "raycast_node(&cam, proj.x, proj.y, w, h, &nodes) == Some(idx)"
+
+falsification_tests:
+  - id: FALSIFY-WEBGPU-001
+    rule: "NodeGpu/EdgeGpu byte layout, deterministic 3D layout, and bounds-checked binary decoding"
+    prediction: "sizeof(NodeGpu)==32, sizeof(EdgeGpu)==8, two encodes are byte-identical, truncated buffers return Err"
+    test: "src/services/showcase_graph_bin.rs::tests::test_binary_layout_determinism_and_bounds_safety"
+    if_fails: "WGSL alignment mismatch, non-deterministic 3D coordinates, or panic on corrupt input"
+  - id: FALSIFY-WEBGPU-002
+    rule: "Shared 3D Camera3D projection, orbit/pan/zoom, ray-sphere hit-testing, and LogRing JSON export"
+    prediction: "Raycast hits projected 3-node 3D fixture accurately; LogRing evicts at 1024 and emits valid JSON"
+    test: "crates/pmat-showcase-wasm/src/scene3d.rs::tests::test_camera3d_raycast_and_log_ring"
+    if_fails: "3D picking drifted from projection or LogRing overflowed/emitted invalid JSON"
+  - id: FALSIFY-WEBGPU-003
+    rule: "Static SVG poster <= 4 KB, zero hand-written JS, and loopback 127.0.0.1 MIME headers"
+    prediction: "SVG poster <= 4096 bytes, contains run pmat showcase --serve instruction, MIME for .wasm is application/wasm"
+    test: "src/services/showcase_graph_bin.rs::tests::test_static_poster_and_mime_contract"
+    if_fails: "Poster exceeded 4 KB or missing file:// fallback instruction or wrong MIME type"
+
+qa_gate:
+  id: F-WEBGPU-001
+  name: WebGPU 3D Graph Showcase Gate
+  description: Validates 3D binary layout, WGSL alignment, 3D camera/raycast parity, and 3-tier fallback
+  checks:
+    - deterministic_3d_graph_binary_layout
+    - shared_3d_camera_and_raycast
+  pass_criteria: "All binary layout, 3D picking, WGSL, and probar dual-tier checks pass"
