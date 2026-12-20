@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 const NAME: &str = "CB-2163: Capability-Only Self-Hosted Runner Labels";
 const ALLOWED: &str = "self-hosted linux macos windows x64 arm64 ci release gpu docker";
-const HOSTED: &str = "ubuntu-latest ubuntu-24.04 ubuntu-24.04-arm ubuntu-22.04 ubuntu-20.04 windows-latest windows-2025 windows-2022 windows-2019 macos-latest macos-15 macos-15-intel macos-14 macos-13";
+const HOSTED: &str = "ubuntu-latest ubuntu-24.04 ubuntu-24.04-arm ubuntu-22.04 ubuntu-22.04-arm ubuntu-20.04 windows-latest windows-2025 windows-2022 windows-2019 windows-11-arm macos-latest macos-15 macos-15-intel macos-14 macos-14-large macos-13 macos-13-large";
 fn expr(s: &str) -> Option<&str> {
     let t = s.trim();
     t.strip_prefix("${{")?.strip_suffix("}}").map(str::trim)
@@ -94,7 +94,9 @@ fn scan_doc(file: &str, doc: &Value, hits: &mut Vec<String>) {
     let jobs = doc.get("jobs").and_then(Value::as_object);
     for (k, job) in jobs.into_iter().flatten() {
         let loc = format!("{file}: job '{k}'");
-        if let Some(ro) = job.get("runs-on") {
+        if !job.is_object() {
+            hits.push(format!("{loc} is not a mapping"));
+        } else if let Some(ro) = job.get("runs-on") {
             check_runs_on(&loc, ro, job.pointer("/strategy/matrix"), hits);
         } else if job.get("uses").is_some() {
             hits.push(format!("{loc} delegates via reusable uses:"));
@@ -121,28 +123,23 @@ fn workflow_files(root: &Path) -> Result<Option<Vec<(String, PathBuf)>>, String>
     files.sort();
     Ok((!files.is_empty()).then_some(files))
 }
-fn verdict(n: usize, hits: &[String]) -> ComplianceCheck {
-    let ok = hits.is_empty();
-    let s = hits.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
-    let message = if ok {
-        format!("{n} workflows pass")
-    } else {
-        format!("{} hit(s): {s}", hits.len())
+fn verdict(n: usize, h: &[String]) -> ComplianceCheck {
+    let s = h.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
+    let (status, severity, message) = match h.is_empty() {
+        true => (S::Pass, V::Info, format!("{n} workflows pass")),
+        false => (S::Warn, V::Warning, format!("{} hit(s): {s}", h.len())),
     };
     ComplianceCheck {
         name: NAME.into(),
-        status: if ok { S::Pass } else { S::Warn },
+        status,
         message,
-        severity: if ok { V::Info } else { V::Warning },
+        severity,
     }
 }
 fn scan_file(name: &str, path: &Path, hits: &mut Vec<String>) {
     let rel = format!(".github/workflows/{name}");
-    let parse = |t: String| {
-        let q = t.replace("${{", "\"${{").replace("}}", "}}\"");
-        yml(&t).or_else(|_| yml(&q)).ok()
-    };
-    match std::fs::read_to_string(path).ok().and_then(parse) {
+    let q = |t: String| yml(&t).or_else(|_| yml(&t.replace("${{", "\"${{").replace("}}", "}}\"")));
+    match std::fs::read_to_string(path).ok().and_then(|t| q(t).ok()) {
         Some(doc) => scan_doc(&rel, &doc, hits),
         None => hits.push(format!("{rel}: cannot read or parse workflow YAML")),
     }

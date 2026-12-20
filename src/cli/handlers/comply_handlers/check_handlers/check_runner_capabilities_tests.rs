@@ -1,4 +1,4 @@
-use super::{check_cb2163_runner_capabilities, S as CheckStatus};
+use super::{check_cb2163_runner_capabilities, S as CheckStatus, V as Severity};
 
 fn mk_repo(wf_name: &str, body: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -33,7 +33,7 @@ fn skips_when_no_workflows_exist() {
 fn passes_for_capability_hosted_and_ignores_dotfiles_and_non_yaml() {
     let dir = mk_repo(
         "ci.yml",
-        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-2025]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('[\"ubuntu-latest\"]') || fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { labels: [ci] }\n",
+        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, ubuntu-24.04-arm, ubuntu-22.04-arm, macos-latest, macos-15-intel, macos-14-large, macos-13-large, windows-2025, windows-11-arm]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('[\"ubuntu-latest\"]') || fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { labels: [ci] }\n",
     );
     let wf = dir.path().join(".github/workflows");
     std::fs::write(
@@ -194,5 +194,29 @@ fn warns_closed_on_unparseable_workflow_yaml() {
     let dir = mk_repo("bad.yml", "jobs:\n  broken: [unclosed\n");
     let res = check_cb2163_runner_capabilities(dir.path());
     assert_eq!(res.status, CheckStatus::Warn, "{}", res.message);
+    assert_eq!(res.severity, Severity::Warning, "{}", res.message);
     assert!(res.message.contains("bad.yml"), "{}", res.message);
+}
+
+#[test]
+fn warns_on_dynamic_expr_and_non_mapping_job() {
+    let dir = mk_repo(
+        "ci.yml",
+        "name: ci\non: [push]\njobs:\n  dyn_var:\n    runs-on: ${{ vars.POOL }}\n  dyn_pfx:\n    runs-on: prefix-${{ matrix.os }}\n  dyn_nomat:\n    runs-on: ${{ matrix.os }}\n  non_map:\n    - runs-on: build-box-01\n",
+    );
+    let res = check_cb2163_runner_capabilities(dir.path());
+    assert_eq!(res.status, CheckStatus::Warn, "{}", res.message);
+    assert_eq!(res.severity, Severity::Warning, "{}", res.message);
+    for needle in [
+        "job 'dyn_var' uses dynamic expression in runs-on",
+        "job 'dyn_pfx' uses dynamic expression in runs-on",
+        "job 'dyn_nomat' uses dynamic expression in runs-on",
+        "job 'non_map' is not a mapping",
+    ] {
+        assert!(
+            res.message.contains(needle),
+            "missing {needle}: {}",
+            res.message
+        );
+    }
 }
