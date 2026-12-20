@@ -88,7 +88,9 @@ mod runner_smells_tests {
         assert_eq!(warn, ["RS-03"]);
         assert!(checks.iter().all(|c| c.status != CheckStatus::Fail));
         assert!(
-            checks[2].message.starts_with("1 hit(s): ./.github/workflows/ci.yml:"),
+            checks[2]
+                .message
+                .starts_with("1 hit(s): ./.github/workflows/ci.yml:"),
             "{}",
             checks[2].message
         );
@@ -105,7 +107,8 @@ mod runner_smells_tests {
         dir
     }
 
-    const PR_JOB: &str = "on: pull_request\njobs:\n  a:\n    runs-on: self-hosted\n    steps:\n      - run: ls\n";
+    const PR_JOB: &str =
+        "on: pull_request\njobs:\n  a:\n    runs-on: self-hosted\n    steps:\n      - run: ls\n";
 
     #[test]
     fn a_crlf_workflow_has_no_job_lines_exactly_as_in_the_script() {
@@ -138,7 +141,12 @@ mod runner_smells_tests {
     #[test]
     fn a_dotfile_workflow_is_skipped_as_the_shell_glob_skips_it() {
         let pr = b"on: pull_request\n" as &[u8];
-        let dir = repo_with(&[("w1.yml", pr), ("w2.yml", pr), ("w3.yml", pr), (".wip.yml", pr)]);
+        let dir = repo_with(&[
+            ("w1.yml", pr),
+            ("w2.yml", pr),
+            ("w3.yml", pr),
+            (".wip.yml", pr),
+        ]);
         let found = rs_scan(dir.path()).expect("scanned");
         assert!(found.iter().all(|f| !f.file.contains(".wip")), "{found:?}");
         assert!(found.iter().all(|f| f.rule != "RS-10"), "{found:?}");
@@ -171,7 +179,10 @@ mod runner_smells_tests {
     #[test]
     fn an_unreadable_workflow_is_not_measured_and_every_rule_skips() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = repo_with(&[("ci.yml", PR_JOB.as_bytes()), ("locked.yml", PR_JOB.as_bytes())]);
+        let dir = repo_with(&[
+            ("ci.yml", PR_JOB.as_bytes()),
+            ("locked.yml", PR_JOB.as_bytes()),
+        ]);
         let locked = dir.path().join(".github/workflows/locked.yml");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("chmod");
         if std::fs::read(&locked).is_ok() {
@@ -184,7 +195,9 @@ mod runner_smells_tests {
         );
         let checks = check_runner_smells(dir.path());
         assert_eq!(checks.len(), 12);
-        assert!(checks.iter().all(|c| c.status == CheckStatus::Skip && c.message == why));
+        assert!(checks
+            .iter()
+            .all(|c| c.status == CheckStatus::Skip && c.message == why));
     }
 
     #[test]
@@ -247,7 +260,10 @@ mod runner_smells_tests {
         let found = scan_one(text);
         let rs05: Vec<&String> = found.iter().filter(|l| l.starts_with("RS-05")).collect();
         assert_eq!(rs05.len(), 1);
-        assert!(rs05[0].starts_with("RS-05\t./.github/workflows/w.yml:2\t"), "{rs05:?}");
+        assert!(
+            rs05[0].starts_with("RS-05\t./.github/workflows/w.yml:2\t"),
+            "{rs05:?}"
+        );
     }
 
     #[test]
@@ -323,5 +339,20 @@ mod runner_smells_tests {
                 .iter()
                 .any(|l| l.starts_with("RS-12"))
         );
+    }
+
+    #[test]
+    fn rs07_accepts_ci_capability_label_but_rejects_heavy_and_hyphenated_ci_labels() {
+        let on = |ro: &str| {
+            format!("on: push\njobs:\n  gate:\n    runs-on: {ro}\n    timeout-minutes: 5\n    steps:\n      - run: echo ok\n")
+        };
+        let has_rs07 = |ro: &str| scan_one(&on(ro)).iter().any(|l| l.starts_with("RS-07"));
+        assert!(!has_rs07("[self-hosted, Linux, X64, ci]"));
+        assert!(!has_rs07(
+            "${{ github.event_name == 'pull_request' && fromJSON('[\"ubuntu-latest\"]') || fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"ci\"]') }}"
+        ));
+        assert!(has_rs07("[self-hosted, clean-room]"));
+        assert!(has_rs07("[self-hosted, ci-privileged]"));
+        assert!(has_rs07("[self-hosted, my-ci]"));
     }
 }
