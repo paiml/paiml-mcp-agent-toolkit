@@ -599,12 +599,11 @@ mod tests {
     fn local_aprender_calibration_beats_baseline_on_temporal_split() {
         let (train, test) = synthetic_temporal_split();
         let outcome = calibrate_local_model(&train, valid_ctx()).expect("calibrate");
-        let calibrated = match outcome {
-            CalibrationOutcome::Calibrated(m) => m,
-            CalibrationOutcome::Prior { reason, .. } => {
-                panic!("expected Calibrated, got {reason:?}")
-            }
-        };
+        assert!(
+            matches!(outcome, CalibrationOutcome::Calibrated(_)),
+            "expected Calibrated outcome"
+        );
+        let calibrated = outcome.into_model();
         assert!(calibrated.provenance.starts_with("local_aprender_lr_"));
 
         let model_scored: Vec<(f64, usize, bool)> = test
