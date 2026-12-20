@@ -268,9 +268,19 @@ jobs:
       # request without a commit here. 0.63.0 is the version the gate was
       # verified against; bump it deliberately and re-run the gate locally.
       - name: Install pv (provable-contracts CLI)
-        run: cargo install aprender-contracts-cli --version 0.63.0 --locked
+        run: cargo install aprender-contracts-cli --version 0.82.0 --locked
+      - name: L2/L3 — self-tested planted-failure differential pv verifier (#2628)
+        run: bash scripts/pv-obligation-diff-check.sh
       - name: L2/L3 — every contract validates and its obligations are visible to pv
         run: python3 scripts/pv-obligation-gate.py
+      - name: LAB — probador playbook YAML schema validation (#2629)
+        continue-on-error: true
+        run: |
+          if command -v probador >/dev/null 2>&1; then
+            bash scripts/probador-playbook-check.sh
+          else
+            echo "probador not installed on runner — skipping LAB playbook schema check"
+          fi
 
       # ── Ladder gate: activates CB-1205/1206/1308/1330/1614/1618/1619 at once.
       #

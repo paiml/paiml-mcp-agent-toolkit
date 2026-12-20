@@ -80,3 +80,30 @@ falsification:
 verification:
   local: "INSTALL_DIR=/tmp/pmat-smoke bash scripts/install.sh v${VERSION} && /tmp/pmat-smoke/pmat --version"
   ci: ".github/workflows/binary-release.yml"
+
+falsification_tests:
+  - id: FALSIFY-PMAT_INSTALL_V1-001
+    rule: "DOWNLOAD_URL still references 'paiml-mcp-agent-toolkit-' prefix"
+    prediction: "Condition must not hold (reject_push)"
+    test: "INSTALL_DIR=/tmp/pmat-smoke bash scripts/install.sh v${VERSION} && /tmp/pmat-smoke/pmat --version"
+    if_fails: "DOWNLOAD_URL still references 'paiml-mcp-agent-toolkit-' prefix"
+  - id: FALSIFY-PMAT_INSTALL_V1-002
+    rule: "Linux platform detection returns a -gnu target instead of -musl"
+    prediction: "Condition must not hold (reject_push)"
+    test: "INSTALL_DIR=/tmp/pmat-smoke bash scripts/install.sh v${VERSION} && /tmp/pmat-smoke/pmat --version"
+    if_fails: "Linux platform detection returns a -gnu target instead of -musl"
+  - id: FALSIFY-PMAT_INSTALL_V1-003
+    rule: "tar extraction fails to flatten subdirectory (binary not at $TMP_DIR/pmat)"
+    prediction: "Condition must not hold (reject_push)"
+    test: "INSTALL_DIR=/tmp/pmat-smoke bash scripts/install.sh v${VERSION} && /tmp/pmat-smoke/pmat --version"
+    if_fails: "tar extraction fails to flatten subdirectory (binary not at $TMP_DIR/pmat)"
+  - id: FALSIFY-PMAT_INSTALL_V1-004
+    rule: "INSTALL_DIR env var is overwritten by unconditional assignment"
+    prediction: "Condition must not hold (reject_push)"
+    test: "INSTALL_DIR=/tmp/pmat-smoke bash scripts/install.sh v${VERSION} && /tmp/pmat-smoke/pmat --version"
+    if_fails: "INSTALL_DIR env var is overwritten by unconditional assignment"
+  - id: FALSIFY-PMAT_INSTALL_V1-005
+    rule: "Smoke test `INSTALL_DIR=/tmp/x bash install.sh v${VERSION}` exits non-zero"
+    prediction: "Condition must not hold (reject_push)"
+    test: "INSTALL_DIR=/tmp/pmat-smoke bash scripts/install.sh v${VERSION} && /tmp/pmat-smoke/pmat --version"
+    if_fails: "Smoke test `INSTALL_DIR=/tmp/x bash install.sh v${VERSION}` exits non-zero"

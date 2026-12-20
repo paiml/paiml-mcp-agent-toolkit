@@ -14,10 +14,11 @@ fn textgrid_pilot_renders_pmat_version_and_quality_gate_frame() {
     let stdout = String::from_utf8(ver_out.stdout).expect("utf8 stdout");
     let lines: Vec<&str> = stdout.lines().collect();
 
+    let expected = format!("pmat {}", env!("CARGO_PKG_VERSION"));
     let frame = TuiFrame::from_lines(&lines);
     assert!(
-        frame.contains("pmat 3.60.0"),
-        "TuiFrame must capture pmat 3.60.0 version banner, got:\n{stdout}"
+        frame.contains(&expected),
+        "TuiFrame must capture {expected} version banner, got:\n{stdout}"
     );
 
     let grid = TextGrid::new(80, 24);

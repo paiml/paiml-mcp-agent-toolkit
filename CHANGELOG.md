@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.68.0] - 2026-12-20
+
+### Added / Fixed
+
+- **ci / pv (`#2628`, `#2629`)**: upgraded CI `aprender-contracts-cli` (`pv`) from `0.63.0` to `0.82.0` (`--locked`), mirrored legacy `falsification:` entries to `falsification_tests:` on 11 contracts so `57/57` contracts pass `pv validate` (`SCHEMA-026` clean), added self-testing anti-vacuity `scripts/pv-obligation-diff-check.sh`, emitted `contracts/lean/discharge-summary.json` (`L4 (model-proved)`) directly from `lake build` in CI, and published `docs/status/contracts-ladder-census.md`.
+- **testing / probador (`#2629`)**: fixed hardcoded `pmat 3.60.0` version string in `tests/textgrid_pilot.rs` (`env!("CARGO_PKG_VERSION")`), updated `scripts/dogfood/pmat-dogfood-runner.sh` to detect `aprender-test-lib`, and added self-testing `scripts/probador-playbook-check.sh` (validating all 5 `playbooks/*.yaml` schemas with a planted-invalid-playbook red control and `>= 5` count floor, wired as a LAB step in `quality-gate.yml`).
+
 ## [3.67.0] - 2026-12-20
 
 ### Added

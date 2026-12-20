@@ -42,3 +42,20 @@ falsification:
 verification:
   local: "cargo test --lib binary_release_upload_never_replaces_a_published_asset"
   ci: ".github/workflows/ci.yml"
+
+falsification_tests:
+  - id: FALSIFY-RELEASE_ASSETS_IMMUTABLE_V1-001
+    rule: "binary-release.yml contains --clobber"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test --lib binary_release_upload_never_replaces_a_published_asset"
+    if_fails: "binary-release.yml contains --clobber"
+  - id: FALSIFY-RELEASE_ASSETS_IMMUTABLE_V1-002
+    rule: "With ARCHIVE already on the release, the step calls gh release upload with ARCHIVE"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test --lib binary_release_upload_never_replaces_a_published_asset"
+    if_fails: "With ARCHIVE already on the release, the step calls gh release upload with ARCHIVE"
+  - id: FALSIFY-RELEASE_ASSETS_IMMUTABLE_V1-003
+    rule: "With ARCHIVE on the release and no checksum, the uploaded checksum is that of the rebuilt archive"
+    prediction: "Condition must not hold (reject_push)"
+    test: "cargo test --lib binary_release_upload_never_replaces_a_published_asset"
+    if_fails: "With ARCHIVE on the release and no checksum, the uploaded checksum is that of the rebuilt archive"

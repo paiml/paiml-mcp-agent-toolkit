@@ -40,3 +40,25 @@ falsification:
   - condition: "Chapter claims O(1) but query latency >500ms on cached index"
     severity: P2
     action: investigate_perf
+
+falsification_tests:
+  - id: FALSIFY-PMAT_BOOK_CH35_V1-001
+    rule: "pmat query 'test' --limit 1 exits non-zero"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "pmat query 'test' --limit 1 exits non-zero"
+  - id: FALSIFY-PMAT_BOOK_CH35_V1-002
+    rule: "Chapter documents --flag that doesn't exist in pmat query --help"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "Chapter documents --flag that doesn't exist in pmat query --help"
+  - id: FALSIFY-PMAT_BOOK_CH35_V1-003
+    rule: "Chapter omits PV: contract enrichment (new in v3.12)"
+    prediction: "Condition must not hold (add_section)"
+    if_fails: "Chapter omits PV: contract enrichment (new in v3.12)"
+  - id: FALSIFY-PMAT_BOOK_CH35_V1-004
+    rule: "Example query output doesn't show TDG grade"
+    prediction: "Condition must not hold (update_examples)"
+    if_fails: "Example query output doesn't show TDG grade"
+  - id: FALSIFY-PMAT_BOOK_CH35_V1-005
+    rule: "Chapter claims O(1) but query latency >500ms on cached index"
+    prediction: "Condition must not hold (investigate_perf)"
+    if_fails: "Chapter claims O(1) but query latency >500ms on cached index"

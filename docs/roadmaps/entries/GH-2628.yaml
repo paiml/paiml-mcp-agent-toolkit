@@ -2,7 +2,7 @@
   github_issue: 2628
   item_type: task
   title: "ci(pv): upgrade aprender-contracts-cli 0.63.0 -> 0.82.0 with differential proof & lake build L4 summary"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-20T09:40:16.495200111+00:00"

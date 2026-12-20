@@ -59,3 +59,21 @@ falsification:
   - condition: "A v1 (pre-MACS) receipt fails ledger verify after upgrade"
     severity: P1
     action: block_release
+
+falsification_tests:
+  - id: FALSIFY-MACS_PROVENANCE_V1-001
+    rule: "A receipt with schema_version=2 lacks `agent` yet CB-1651 passes"
+    prediction: "Condition must not hold (reject_push)"
+    if_fails: "A receipt with schema_version=2 lacks `agent` yet CB-1651 passes"
+  - id: FALSIFY-MACS_PROVENANCE_V1-002
+    rule: "Two serializations of the same receipt differ in bytes"
+    prediction: "Condition must not hold (reject_push)"
+    if_fails: "Two serializations of the same receipt differ in bytes"
+  - id: FALSIFY-MACS_PROVENANCE_V1-003
+    rule: "`pmat work complete` succeeds while an unacked Refusal event exists"
+    prediction: "Condition must not hold (reject_push)"
+    if_fails: "`pmat work complete` succeeds while an unacked Refusal event exists"
+  - id: FALSIFY-MACS_PROVENANCE_V1-004
+    rule: "A v1 (pre-MACS) receipt fails ledger verify after upgrade"
+    prediction: "Condition must not hold (block_release)"
+    if_fails: "A v1 (pre-MACS) receipt fails ledger verify after upgrade"

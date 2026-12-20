@@ -35,3 +35,21 @@ falsification:
   - condition: "Chapter claims metric name not in .pmat-metrics.toml"
     severity: P1
     action: fix_claim
+
+falsification_tests:
+  - id: FALSIFY-PMAT_BOOK_CH07_V1-001
+    rule: "Pre-commit hook takes >45ms on cached metrics"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "Pre-commit hook takes >45ms on cached metrics"
+  - id: FALSIFY-PMAT_BOOK_CH07_V1-002
+    rule: "Chapter references .pmat-metrics.toml thresholds that don't match actual file"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "Chapter references .pmat-metrics.toml thresholds that don't match actual file"
+  - id: FALSIFY-PMAT_BOOK_CH07_V1-003
+    rule: "make lint exits non-zero"
+    prediction: "Condition must not hold (reject_chapter)"
+    if_fails: "make lint exits non-zero"
+  - id: FALSIFY-PMAT_BOOK_CH07_V1-004
+    rule: "Chapter claims metric name not in .pmat-metrics.toml"
+    prediction: "Condition must not hold (fix_claim)"
+    if_fails: "Chapter claims metric name not in .pmat-metrics.toml"

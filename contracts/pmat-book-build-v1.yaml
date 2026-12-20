@@ -69,3 +69,30 @@ falsification:
 verification:
   local: "make validate-book"
   ci: ".github/workflows/book.yml"
+
+falsification_tests:
+  - id: FALSIFY-PMAT_BOOK_BUILD_V1-001
+    rule: "mdbook build exits non-zero"
+    prediction: "Condition must not hold (reject_push)"
+    test: "make validate-book"
+    if_fails: "mdbook build exits non-zero"
+  - id: FALSIFY-PMAT_BOOK_BUILD_V1-002
+    rule: "SUMMARY.md references nonexistent .md file"
+    prediction: "Condition must not hold (reject_push)"
+    test: "make validate-book"
+    if_fails: "SUMMARY.md references nonexistent .md file"
+  - id: FALSIFY-PMAT_BOOK_BUILD_V1-003
+    rule: "Critical chapter (5, 7, 13, 14) fails validate-book"
+    prediction: "Condition must not hold (reject_push)"
+    test: "make validate-book"
+    if_fails: "Critical chapter (5, 7, 13, 14) fails validate-book"
+  - id: FALSIFY-PMAT_BOOK_BUILD_V1-004
+    rule: "Chapter contains pmat command that exits non-zero"
+    prediction: "Condition must not hold (fix_example)"
+    test: "make validate-book"
+    if_fails: "Chapter contains pmat command that exits non-zero"
+  - id: FALSIFY-PMAT_BOOK_BUILD_V1-005
+    rule: "SUMMARY.md contains stub-only chapter (< 50 words)"
+    prediction: "Condition must not hold (delete_or_expand)"
+    test: "make validate-book"
+    if_fails: "SUMMARY.md contains stub-only chapter (< 50 words)"
