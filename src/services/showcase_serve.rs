@@ -110,23 +110,29 @@ fn parse_request_head(stream: &TcpStream) -> Result<(String, String, bool)> {
     let mut reader = BufReader::new(&mut limited);
     let mut req_line = String::new();
     reader.read_line(&mut req_line)?;
+    let host_ok = read_loopback_host_header(&mut reader, req_line.len())?;
+    let mut parts = req_line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("/").to_string();
+    Ok((method, path, host_ok))
+}
+
+fn read_loopback_host_header(reader: &mut impl BufRead, initial_bytes: usize) -> Result<bool> {
     let mut host_ok = false;
-    let mut total_bytes = req_line.len();
-    loop {
-        let mut hdr = String::new();
+    let mut total_bytes = initial_bytes;
+    let mut hdr = String::new();
+    while total_bytes <= 4096 {
+        hdr.clear();
         let n = reader.read_line(&mut hdr)?;
         total_bytes += n;
-        if n == 0 || hdr == "\r\n" || hdr == "\n" || total_bytes > 4096 {
+        if n == 0 || hdr == "\r\n" || hdr == "\n" {
             break;
         }
         if let Some(val) = hdr.to_ascii_lowercase().strip_prefix("host:") {
             host_ok = is_loopback_host(val);
         }
     }
-    let mut parts = req_line.split_whitespace();
-    let method = parts.next().unwrap_or("").to_string();
-    let path = parts.next().unwrap_or("/").to_string();
-    Ok((method, path, host_ok))
+    Ok(host_ok)
 }
 
 fn write_empty_status(stream: &mut TcpStream, status: &str) -> Result<()> {
