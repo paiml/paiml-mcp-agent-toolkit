@@ -9301,3 +9301,13 @@ roadmap:
   - p0
   - hotfix
   notes: "FS-2026-PMAT done: deadline #2161, index reuse #2164, mem caps #2170"
+- id: GH-2617
+  github_issue: 2617
+  item_type: task
+  title: "Add CB-2163 comply check for capability-only self-hosted runner labels"
+  status: inprogress
+  priority: high
+  created: "2026-12-20T01:28:00Z"
+  updated: "2026-12-20T02:06:00Z"
+  acceptance_criteria:
+  - "CB-2163 flags non-capability host or pool labels in self-hosted runs-on"
