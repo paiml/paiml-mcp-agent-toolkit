@@ -326,3 +326,26 @@ fn detect_coverage_percent(project_path: &Path) -> Option<f64> {
         None
     }
 }
+
+#[cfg(test)]
+mod tdg_severity_label_tests {
+    use super::tdg_severity_label;
+
+    #[test]
+    fn tdg_severity_label_puts_each_upper_edge_in_the_better_band() -> anyhow::Result<()> {
+        assert_eq!(tdg_severity_label(1.0), "Excellent");
+        assert_eq!(tdg_severity_label(2.0), "Good");
+        assert_eq!(tdg_severity_label(3.0), "Moderate");
+        Ok(())
+    }
+
+    #[test]
+    fn tdg_severity_label_names_each_band_for_interior_scores() -> anyhow::Result<()> {
+        assert_eq!(tdg_severity_label(0.25), "Excellent");
+        assert_eq!(tdg_severity_label(1.75), "Good");
+        assert_eq!(tdg_severity_label(2.25), "Moderate");
+        assert_eq!(tdg_severity_label(3.5), "Critical");
+        assert_eq!(tdg_severity_label(5.0), "Critical");
+        Ok(())
+    }
+}
