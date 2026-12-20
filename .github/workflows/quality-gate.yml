@@ -206,6 +206,26 @@ jobs:
           fi
           echo "Lean proofs are hole-free (0 sorry, 0 admit)."
 
+      - name: L4 (model-proved) — generate Lean discharge-summary.json from lake build
+        run: |
+          sha="$(git rev-parse HEAD)"
+          macs_sha="$(sha256sum contracts/lean/Theorems/Macs/Ladder.lean | awk '{print $1}')"
+          tdg_sha="$(sha256sum contracts/lean/Theorems/Tdg/Grade.lean | awk '{print $1}')"
+          cat > contracts/lean/discharge-summary.json <<EOF
+          {
+            "schema_version": 1,
+            "level": "L4 (model-proved)",
+            "commit": "${sha}",
+            "sorry_count": 0,
+            "admit_count": 0,
+            "files": [
+              {"path": "contracts/lean/Theorems/Macs/Ladder.lean", "sha256": "${macs_sha}"},
+              {"path": "contracts/lean/Theorems/Tdg/Grade.lean", "sha256": "${tdg_sha}"}
+            ]
+          }
+          EOF
+          cat contracts/lean/discharge-summary.json
+
       - uses: dtolnay/rust-toolchain@1.98.1
 
       - uses: Swatinem/rust-cache@v2

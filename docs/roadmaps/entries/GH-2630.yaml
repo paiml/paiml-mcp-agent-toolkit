@@ -1,0 +1,17 @@
+- id: GH-2630
+  github_issue: 2630
+  item_type: task
+  title: "refactor(graph): route LouvainDetector to trueno_graph::louvain with parity & size receipts"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T09:40:16.495200111+00:00"
+  updated: "2026-12-20T09:40:16.495200111+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.69.0 — Sovereign Louvain
