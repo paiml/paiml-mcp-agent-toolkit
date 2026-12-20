@@ -37,58 +37,7 @@ pub fn evaluate_diff_signals(added: &[AddedLine]) -> Vec<Signal> {
     check_smell_dead_code(added, &mut out);
     check_smell_duplication(added, &mut out);
     check_smell_force_unwrap(added, &mut out);
-    check_embedded_decision_model(added, &mut out);
     out
-}
-
-/// Embedded aprender::classification::LogisticRegression LAB risk signal (#2599).
-fn check_embedded_decision_model(added: &[AddedLine], out: &mut Vec<Signal>) {
-    use crate::services::embedded_decision_model::{
-        infer_decision, load_baked_prior, DecisionFeatures,
-    };
-    let Ok(model) = load_baked_prior() else {
-        return;
-    };
-    let mut by_file: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-    for line in added {
-        if is_exempt_path(&line.file) {
-            continue;
-        }
-        let entry = by_file.entry(line.file.as_str()).or_insert((0, 0));
-        entry.0 += 1;
-        let t = line.text.trim();
-        if t.starts_with("if ")
-            || t.starts_with("match ")
-            || t.starts_with("for ")
-            || t.starts_with("while ")
-        {
-            entry.1 += 1;
-        }
-    }
-    for (file, (added_lines, branches)) in by_file {
-        let denom = (added_lines.max(50)) as f64;
-        let decision = infer_decision(
-            &model,
-            DecisionFeatures {
-                relative_churn: (added_lines as f64) / denom,
-                bug_recency: 0.0,
-                complexity_density: (branches as f64 * 100.0) / denom,
-            },
-        );
-        if decision.high_risk {
-            out.push(Signal {
-                id: "embedded-decision-model",
-                value: format!("{}bps ({:.3})", decision.probability_bps, decision.probability),
-                threshold: "6000bps (0.600)".to_string(),
-                state: "LAB",
-                file: file.to_string(),
-                message: format!(
-                    "embedded LogisticRegression prior flagged elevated defect risk ({}; provenance={})",
-                    decision.probability_bps, decision.provenance
-                ),
-            });
-        }
-    }
 }
 
 /// Evaluate budget-bounded coverage and mutation signals (#2339).
@@ -551,6 +500,18 @@ mod tests {
         assert!(
             !signals.iter().any(|s| s.id == "smell-force-unwrap"),
             "{signals:?}"
+        );
+    }
+
+    #[test]
+    fn diff_only_signals_do_not_fabricate_embedded_decision_model_without_git_history() {
+        let lines: Vec<AddedLine> = (1..=60)
+            .map(|n| add("src/hot.rs", n, "if a > b { return; }"))
+            .collect();
+        let signals = evaluate_diff_signals(&lines);
+        assert!(
+            !signals.iter().any(|s| s.id == "embedded-decision-model"),
+            "diff-only review must not emit embedded-decision-model with fabricated bug_recency=0.0 (#2622)"
         );
     }
 }
