@@ -361,8 +361,9 @@ fn rs06(file: &str, text: &str) -> Vec<RsFinding> {
 }
 
 fn rs07(file: &str, text: &str) -> Vec<RsFinding> {
-    static RE: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| rs_re(r"gate-light|inputs\.|matrix\.|vars\."));
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        rs_re(r#"gate-light|"ci"|[\[, ]ci([,\] ]|$)|inputs\.|matrix\.|vars\."#)
+    });
     rs_jobs(text)
         .into_iter()
         .filter(|j| j.id == "gate" && !j.reusable && !RE.is_match(&j.runs_on))
