@@ -686,6 +686,8 @@ const GROUP_IDS_RUST_PERF: &[RuleDecl] = &[
     ("cb-2160", "Release Profile Optimization Hygiene"),
     ("cb-2162", "Actionable Duplicate Majors & Dual-TLS Hygiene"),
 ];
+const GROUP_IDS_RUNNER_CAPABILITIES: &[RuleDecl] =
+    &[("cb-2163", "Capability-Only Self-Hosted Runner Labels")];
 // 200 distinct ids across 26 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
@@ -942,6 +944,19 @@ fn compliance_check_groups<'a>(
             "rust-perf",
             GROUP_IDS_RUST_PERF,
             Box::new(move || build_rust_perf_checks(project_path, comply_config)),
+        ),
+        (
+            "runner-capabilities",
+            GROUP_IDS_RUNNER_CAPABILITIES,
+            Box::new(move || {
+                vec![filter_check_by_config(
+                    super::check_runner_capabilities::check_cb2163_runner_capabilities(
+                        project_path,
+                    ),
+                    "cb-2163",
+                    comply_config,
+                )]
+            }),
         ),
     ];
     groups
