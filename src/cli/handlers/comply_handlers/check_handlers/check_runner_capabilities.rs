@@ -9,19 +9,37 @@ const ALLOWED: &str = "self-hosted linux macos windows x64 arm64 ci release gpu 
 
 fn strip_comment(line: &str) -> &str {
     let (mut sq, mut dq, b) = (false, false, line.as_bytes());
-    let cut = b.iter().enumerate().position(|(i, &c)| {
-        if c == b'\'' && !dq {
-            sq = !sq;
-        } else if c == b'"' && !sq {
-            dq = !dq;
-        }
-        c == b'#' && !sq && !dq && (i == 0 || b[i - 1].is_ascii_whitespace())
-    });
-    cut.map_or(line, |i| &line[..i])
+    b.iter()
+        .enumerate()
+        .position(|(i, &c)| {
+            sq ^= c == b'\'' && !dq;
+            dq ^= c == b'"' && !sq;
+            c == b'#' && !sq && !dq && (i == 0 || b[i - 1].is_ascii_whitespace())
+        })
+        .map_or(line, |i| &line[..i])
+}
+
+fn tokens(s: &str) -> Vec<String> {
+    s.split(['[', ']', '{', '}', ',', '\n', '\r'])
+        .map(|x| x.trim_matches([' ', '\t', '-', '"', '\'']))
+        .filter(|x| !x.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn check_buf(file: &str, job: &str, line: usize, raw: &str, hits: &mut Vec<String>) {
-    let (mut sets, mut rest) = (Vec::new(), raw);
+    let loc = format!("{file}:{line}: job '{job}'");
+    let flag = |labels: Vec<String>, hits: &mut Vec<String>| {
+        for l in labels {
+            if !ALLOWED.split(' ').any(|a| a.eq_ignore_ascii_case(&l)) {
+                hits.push(format!("{loc} uses non-capability label '{l}'"));
+            }
+        }
+    };
+    if let Some(pos) = raw.find("labels:") {
+        return flag(tokens(&raw[pos + 7..]), hits);
+    }
+    let (mut sets, mut rest, mut cleaned, mut rem) = (Vec::new(), raw, String::new(), raw);
     while let Some(pos) = rest.find("fromJSON(") {
         rest = rest[pos + 9..].trim_start();
         let Some(q) = rest.chars().next().filter(|&c| c == '\'' || c == '"') else {
@@ -33,39 +51,26 @@ fn check_buf(file: &str, job: &str, line: usize, raw: &str, hits: &mut Vec<Strin
         }
         rest = &rest[2 + end..];
     }
-    let (mut cleaned, mut rem) = (String::new(), raw);
     while let Some(s) = rem.find("${{") {
         cleaned.push_str(&rem[..s]);
         rem = rem[s + 3..].find("}}").map_or("", |e| &rem[s + 5 + e..]);
     }
     cleaned.push_str(rem);
-    let stat: Vec<String> = cleaned
-        .split(['[', ']', ',', '\n', '\r'])
-        .map(|s| s.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '"' | '\'')))
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .collect();
-    if !stat.is_empty() {
-        sets.push(stat);
+    let stat = tokens(&cleaned);
+    let has_sh = |v: &[String]| v.iter().any(|l| l.eq_ignore_ascii_case("self-hosted"));
+    if has_sh(&stat) && raw.contains("${{") && !raw.contains("fromJSON(") {
+        hits.push(format!("{loc} uses dynamic expression in runs-on"));
     }
-    for labels in sets {
-        if !labels.iter().any(|l| l.eq_ignore_ascii_case("self-hosted")) {
-            continue;
-        }
-        for l in labels.into_iter().filter(|l| {
-            !ALLOWED
-                .split_whitespace()
-                .any(|a| a.eq_ignore_ascii_case(l))
-        }) {
-            hits.push(format!(
-                "{file}:{line}: job '{job}' uses non-capability runner label '{l}'"
-            ));
+    sets.push(stat);
+    for v in sets {
+        if has_sh(&v) {
+            flag(v, hits);
         }
     }
 }
 
 fn scan_workflow(file: &str, text: &str, hits: &mut Vec<String>) {
-    let (mut in_jobs, mut in_ro, mut ro_line) = (false, false, 0usize);
+    let (mut in_jobs, mut in_ro, mut in_mat, mut ro_line) = (false, false, false, 0usize);
     let (mut job, mut buf) = (String::new(), String::new());
     for (idx, raw) in text.split('\n').enumerate() {
         let line = strip_comment(raw);
@@ -78,20 +83,23 @@ fn scan_workflow(file: &str, text: &str, hits: &mut Vec<String>) {
         let is_job = in_jobs && ind == 2 && t.ends_with(':');
         if in_ro && (ind == 0 || is_job || is_ro || (ind <= 4 && !t.starts_with('-'))) {
             check_buf(file, &job, ro_line, &buf, hits);
-            in_ro = false;
-            buf.clear();
+            (in_ro, buf) = (false, String::new());
         }
-        if ind == 0 {
-            in_jobs = t == "jobs:";
-        } else if is_job {
-            job = t.trim_end_matches(':').into();
-        } else if is_ro {
-            in_ro = true;
-            ro_line = idx + 1;
-            buf.push_str(t[8..].trim());
-        } else if in_ro {
-            buf.push('\n');
-            buf.push_str(t);
+        match (ind, is_job, is_ro) {
+            (0, _, _) => (in_jobs, in_mat) = (t == "jobs:", false),
+            (_, true, _) => (job, in_mat) = (t.trim_end_matches(':').into(), false),
+            (_, _, true) => {
+                (in_ro, in_mat, ro_line) = (true, false, idx + 1);
+                buf.push_str(t[8..].trim());
+            }
+            (6, _, _) if in_jobs && t == "matrix:" => in_mat = true,
+            _ if in_mat && ind <= 6 => in_mat = false,
+            _ if in_mat && t.to_ascii_lowercase().contains("self-hosted") => {
+                let v = t.split_once(':').map_or(t, |(_, v)| v);
+                check_buf(file, &job, idx + 1, v, hits);
+            }
+            _ if in_ro => buf.push_str(&format!("\n{t}")),
+            _ => {}
         }
     }
     if in_ro {
@@ -114,46 +122,39 @@ pub(crate) fn check_cb2163_runner_capabilities(project_path: &Path) -> Complianc
         return skip_check(NAME, "No .github/workflows/*.{yml,yaml} files");
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
-
     let mut hits = Vec::new();
     for (name, path) in &files {
+        let rel = format!(".github/workflows/{name}");
         let Ok(b) = std::fs::read(path) else {
-            return skip_check(
-                NAME,
-                &format!("not_measured: cannot read .github/workflows/{name}"),
-            );
+            return skip_check(NAME, &format!("not_measured: cannot read {rel}"));
         };
-        scan_workflow(
-            &format!(".github/workflows/{name}"),
-            &String::from_utf8_lossy(&b),
-            &mut hits,
-        );
+        scan_workflow(&rel, &String::from_utf8_lossy(&b), &mut hits);
     }
-    let (status, severity, message) = if hits.is_empty() {
-        let m = format!(
-            "All self-hosted runs-on jobs use capability labels only ({} workflow(s) scanned)",
+    let ok = hits.is_empty();
+    let n = hits.len();
+    let message = if ok {
+        format!(
+            "All self-hosted runs-on jobs use capability labels ({} workflows)",
             files.len()
-        );
-        (CheckStatus::Pass, Severity::Info, m)
+        )
     } else {
         let shown = hits.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
-        let n = hits.len();
         let tail = if n > 8 {
             format!(" (+{} more)", n - 8)
         } else {
             String::new()
         };
-        (
-            CheckStatus::Fail,
-            Severity::Error,
-            format!("{n} hit(s): {shown}{tail}"),
-        )
+        format!("{n} hit(s): {shown}{tail}")
     };
     ComplianceCheck {
         name: NAME.into(),
-        status,
+        status: if ok {
+            CheckStatus::Pass
+        } else {
+            CheckStatus::Fail
+        },
         message,
-        severity,
+        severity: if ok { Severity::Info } else { Severity::Error },
     }
 }
 

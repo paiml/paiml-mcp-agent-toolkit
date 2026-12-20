@@ -948,7 +948,15 @@ fn compliance_check_groups<'a>(
         (
             "runner-capabilities",
             GROUP_IDS_RUNNER_CAPABILITIES,
-            Box::new(move || build_runner_capability_checks(project_path, comply_config)),
+            Box::new(move || {
+                vec![filter_check_by_config(
+                    super::check_runner_capabilities::check_cb2163_runner_capabilities(
+                        project_path,
+                    ),
+                    "cb-2163",
+                    comply_config,
+                )]
+            }),
         ),
     ];
     groups
@@ -2231,18 +2239,6 @@ fn build_rust_perf_checks(
         .zip(IDS)
         .map(|(check, id)| filter_check_by_config(check, id, comply_config))
         .collect()
-}
-
-/// CB-2163: Capability-only self-hosted runner label check.
-fn build_runner_capability_checks(
-    project_path: &Path,
-    comply_config: &crate::models::comply_config::ComplyConfig,
-) -> Vec<ComplianceCheck> {
-    vec![filter_check_by_config(
-        super::check_runner_capabilities::check_cb2163_runner_capabilities(project_path),
-        "cb-2163",
-        comply_config,
-    )]
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
