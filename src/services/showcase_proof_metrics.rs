@@ -57,11 +57,10 @@ impl ContractProofIndex {
             self.lean_contracts.insert(stem.clone());
         }
         for tok in content.split(|c: char| {
-            c.is_whitespace() || matches!(c, '"' | '\'' | '`' | ',' | ';' | '(' | ')')
+            c.is_whitespace() || matches!(c, '"' | '\'' | '`' | ',' | ';' | '(' | ')' | '[' | ']')
         }) {
             let clean = tok.split("::").next().unwrap_or(tok);
-            if (clean.starts_with("src/") || clean.starts_with("crates/")) && clean.ends_with(".rs")
-            {
+            if is_contract_source_ref(clean) {
                 let list = self.file_to_contracts.entry(clean.to_string()).or_default();
                 if !list.contains(&stem) {
                     list.push(stem.clone());
@@ -102,21 +101,48 @@ impl ContractProofIndex {
     ) -> (bool, bool, Vec<String>) {
         let mut contracts: Vec<String> = inline.to_vec();
         if let Some(yaml_list) = self.file_to_contracts.get(rel_path) {
-            for c in yaml_list {
-                if !contracts.contains(c) {
-                    contracts.push(c.clone());
-                }
-            }
+            extend_unique(&mut contracts, yaml_list);
         }
+        self.collect_prefix_contracts(rel_path, &mut contracts);
         let contract_bound = !contracts.is_empty();
-        let path_low = rel_path.to_ascii_lowercase();
-        let lean_by_contract = contracts.iter().any(|c| self.lean_contracts.contains(c));
-        let lean_by_topic = self.lean_topics.iter().any(|t| {
-            path_low.contains(&format!("/{t}/")) || path_low.ends_with(&format!("/{t}.rs"))
-        });
-        let lean_proven = lean_by_contract || (contract_bound && lean_by_topic);
+        let lean_proven = self.is_lean_proven(rel_path, &contracts, contract_bound);
         (contract_bound, lean_proven, contracts)
     }
+
+    fn collect_prefix_contracts(&self, rel_path: &str, out: &mut Vec<String>) {
+        for (ref_path, yaml_list) in &self.file_to_contracts {
+            if ref_path.ends_with('/') && rel_path.starts_with(ref_path.as_str()) {
+                extend_unique(out, yaml_list);
+            }
+        }
+    }
+
+    fn is_lean_proven(&self, rel_path: &str, contracts: &[String], contract_bound: bool) -> bool {
+        if contracts.iter().any(|c| self.lean_contracts.contains(c)) {
+            return true;
+        }
+        if !contract_bound {
+            return false;
+        }
+        let path_low = rel_path.to_ascii_lowercase();
+        self.lean_topics.iter().any(|t| {
+            path_low.contains(&format!("/{t}/")) || path_low.ends_with(&format!("/{t}.rs"))
+        })
+    }
+}
+
+fn extend_unique(dst: &mut Vec<String>, src: &[String]) {
+    for c in src {
+        if !dst.contains(c) {
+            dst.push(c.clone());
+        }
+    }
+}
+
+fn is_contract_source_ref(clean: &str) -> bool {
+    const ROOTS: &[&str] = &["src/", "crates/", "machines/", "scripts/", "lib/"];
+    const EXTS: &[&str] = &[".rs", ".sh", ".bash", ".py", ".ts", "/"];
+    ROOTS.iter().any(|r| clean.starts_with(r)) && EXTS.iter().any(|e| clean.ends_with(e))
 }
 
 /// Collect real per-file commit churn counts from the last 500 git commits.

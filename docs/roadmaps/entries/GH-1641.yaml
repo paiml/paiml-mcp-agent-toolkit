@@ -1,12 +1,12 @@
 - id: GH-1641
   github_issue: 1641
   item_type: task
-  title: 'TRAIN A (3.44.0): comply and goal-mode gates (CB-1655, CB-2111, fork-PR, macros)'
-  status: planned
+  title: "TRAIN A (3.44.0): comply and goal-mode gates (CB-1655, CB-2111, fork-PR, macros)"
+  status: completed
   priority: medium
   assigned_to: null
-  created: 2026-11-09T12:40:20.197348363+00:00
-  updated: 2026-12-18T04:05:53.239134177+00:00
+  created: "2026-11-09T12:40:20.197348363+00:00"
+  updated: "2026-12-20T19:33:03.100416+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

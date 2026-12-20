@@ -230,3 +230,92 @@ fn test_probar_playbook_has_required_states_and_invariants() {
         );
     }
 }
+
+#[test]
+fn test_issue_2647_wasm_budgets_ignores_makefile_wasm_text() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    std::fs::write(tmp.path().join("Makefile.wasm"), "all:\n\tcargo build\n")
+        .expect("write Makefile.wasm");
+    let res = run_wasm_budgets_stage(tmp.path(), false);
+    assert_eq!(
+        res.status,
+        StageStatus::NotMeasured,
+        "text Makefile.wasm without \\0asm magic must be ignored: {res:?}"
+    );
+}
+
+#[test]
+fn test_issues_2648_2649_2650_2651_2652_fleet_showcase_hardening() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    // #2648: nested git worktree must be ignored
+    let nested_wt = root.join("src/wt-nested");
+    std::fs::create_dir_all(&nested_wt).expect("mkdir nested wt");
+    std::fs::write(
+        nested_wt.join(".git"),
+        "gitdir: ../.git/worktrees/wt-nested",
+    )
+    .expect("gitfile");
+    std::fs::write(nested_wt.join("leaked.rs"), "pub fn leaked() {}\n").expect("leaked");
+    // #2649 + #2650: small src/ stub triggers secondary scripts/machines .sh discovery + contract binding
+    std::fs::create_dir_all(root.join("src")).expect("mkdir src");
+    std::fs::write(root.join("src/lib.rs"), "pub fn ok() {}\n").expect("lib");
+    std::fs::create_dir_all(root.join("machines/clean-room")).expect("mkdir machines");
+    std::fs::write(
+        root.join("machines/clean-room/gate.sh"),
+        "#!/usr/bin/env bash\nset -euo pipefail\necho ok\n",
+    )
+    .expect("gate.sh");
+    std::fs::create_dir_all(root.join("contracts")).expect("mkdir contracts");
+    std::fs::write(
+        root.join("contracts/infra-gate-v1.yaml"),
+        "references:\n  - machines/clean-room/gate.sh\n",
+    )
+    .expect("contract yaml");
+    // #2651: *_generated.rs demoted below hand-written code
+    let big_gen: String = (0..180)
+        .map(|i| format!("pub const K{i}: u32 = {i};\n"))
+        .collect();
+    std::fs::write(root.join("src/table_generated.rs"), big_gen).expect("table_generated");
+    // #2652: integration tests excluded from top_actions
+    std::fs::create_dir_all(root.join("src/tests")).expect("mkdir src/tests");
+    let big_test: String = (0..180)
+        .map(|i| format!("fn t{i}() {{ if true {{}} }}\n"))
+        .collect();
+    std::fs::write(root.join("src/tests/e2e_big.rs"), big_test).expect("e2e_big");
+
+    let (ranked, total) = collect_source_files_ranked(root, 160);
+    let graph = build_real_codebase_graph_3d_with_total(root, &ranked, total);
+    assert!(
+        !graph
+            .nodes_insights
+            .iter()
+            .any(|n| n.path.contains("wt-nested")),
+        "#2648: nested git worktree must be excluded"
+    );
+    let gate_node = graph
+        .nodes_insights
+        .iter()
+        .find(|n| n.path == "machines/clean-room/gate.sh")
+        .expect("#2649: machines/clean-room/gate.sh must be discovered");
+    assert!(
+        gate_node.contract_bound,
+        "#2650: shell script referenced in contracts/*.yaml must be contract_bound"
+    );
+    let gen_node = graph
+        .nodes_insights
+        .iter()
+        .find(|n| n.path == "src/table_generated.rs")
+        .expect("table_generated present");
+    assert!(
+        gen_node.is_generated,
+        "#2651: *_generated.rs must set is_generated=true"
+    );
+    assert!(
+        !graph
+            .top_actions
+            .iter()
+            .any(|&i| graph.nodes_insights[i].path.contains("/tests/")),
+        "#2652: integration tests must not appear in top_actions"
+    );
+}
