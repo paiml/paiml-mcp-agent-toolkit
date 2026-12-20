@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.65.0] - 2026-12-20
+
+### Fixed / Hygiene
+
+- **dogfood (deps)**: updated yanked `pin-project-lite v0.2.17 -> v0.2.19` in `Cargo.lock`, eliminating the crates.io publish yanked-dependency warning (#2597).
+- **dogfood (CB-1226 census)**: ran `pmat comply check --actionability-report` across all mature (`>= 90` days) `CB-*` rules — `0` mature rules exceed `10%` `suppression_rate`, `0` demotion candidates; zero test-code unwrap/panic churn (`unwrap_calls_shipped_code == 0`, fable52 Guardrail #10) (#2597).
+
 ## [3.64.0] - 2026-12-19
 
 ### Performance
