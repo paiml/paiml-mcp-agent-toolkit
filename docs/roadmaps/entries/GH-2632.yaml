@@ -1,0 +1,17 @@
+- id: GH-2632
+  github_issue: 2632
+  item_type: task
+  title: "feat(showcase,wasm): 3D WebGPU codebase explorer, loopback --serve & 100% probar dual-tier suite (v3.71.0)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T09:40:16.495200111+00:00"
+  updated: "2026-12-20T09:40:16.495200111+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.71.0 — WebGPU Showcase

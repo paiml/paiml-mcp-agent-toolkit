@@ -1,0 +1,17 @@
+- id: GH-2629
+  github_issue: 2629
+  item_type: task
+  title: "test(probador,pv): triage pv 0.82.0 contracts, wire probador playbook CI, fix textgrid_pilot & dogfood runner"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T09:40:16.495200111+00:00"
+  updated: "2026-12-20T09:40:16.495200111+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.68.0 — Pv Probador
