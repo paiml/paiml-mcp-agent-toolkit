@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.66.0] - 2026-12-20
+
+### Added
+
+- **ml / review**: add contract-first (`contracts/ml-decision-model-v1.yaml`) embedded hybrid `aprender::classification::LogisticRegression` decision model (`src/services/embedded_decision_model.rs`, `< 2 KB` baked prior + optional `< 2s` local calibration on `<= 3` winsorized `log1p` features when `>= 100` commits & `>= 25` strict fix commits, pure-Rust deterministic sigmoid with `probability: f32` + `probability_bps: u16`, exact additive log-odds explainability, JSON `null` on shallow/empty repos per `#657`), integrated into `pmat review` as a non-blocking LAB signal (`embedded-decision-model`) (#2599).
+
+### Removed
+
+- **ml**: delete 5 unreferenced `src/services/ml_quality_scorer*.rs` files and dead coverage test (`-1,343` lines) while preserving `analyze complexity --ml` explicit refusal (#2599).
+
 ## [3.65.0] - 2026-12-20
 
 ### Fixed / Hygiene
