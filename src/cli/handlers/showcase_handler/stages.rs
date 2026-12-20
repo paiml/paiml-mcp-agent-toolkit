@@ -79,64 +79,78 @@ fn probe_single_tool(bin: &str) -> ToolVersion {
 /// Returns `(selected_files, true_total_repo_files)`.
 #[must_use]
 pub fn collect_source_files_ranked(repo_path: &Path, max_files: usize) -> (Vec<PathBuf>, usize) {
-    let mut files = Vec::new();
-    let primary_roots = ["src", "crates", "lib", "pkg", "app"];
-    for root in primary_roots {
-        let candidate = repo_path.join(root);
-        if candidate.is_dir() {
-            collect_files_recursive(&candidate, &mut files, 250_000);
-        }
+    let mut files = discover_candidate_files(repo_path);
+    let total_repo_files = files.len();
+    if files.len() > max_files {
+        files = select_ranked_slice(files, max_files);
     }
+    (files, total_repo_files)
+}
+
+fn discover_candidate_files(repo_path: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    collect_roots(
+        repo_path,
+        &["src", "crates", "lib", "pkg", "app"],
+        &mut files,
+    );
     if files.len() < 10 {
-        let secondary_roots = ["scripts", "tools", "bin", "machines", "ansible"];
-        for root in secondary_roots {
-            let candidate = repo_path.join(root);
-            if candidate.is_dir() {
-                collect_files_recursive(&candidate, &mut files, 250_000);
-            }
-        }
+        collect_roots(
+            repo_path,
+            &["scripts", "tools", "bin", "machines", "ansible"],
+            &mut files,
+        );
     }
     if files.is_empty() {
         collect_files_recursive(repo_path, &mut files, 250_000);
     }
     files.sort();
     files.dedup();
-    let total_repo_files = files.len();
-    if files.len() > max_files {
-        files.sort_by(|a, b| {
-            let a_test = is_test_source_path(a);
-            let b_test = is_test_source_path(b);
-            let a_gen = is_generated_or_vendored_file(a);
-            let b_gen = is_generated_or_vendored_file(b);
-            let a_hub = is_workspace_hub_file(a);
-            let b_hub = is_workspace_hub_file(b);
-            let a_len = a.metadata().map(|m| m.len()).unwrap_or(0);
-            let b_len = b.metadata().map(|m| m.len()).unwrap_or(0);
-            a_test
-                .cmp(&b_test)
-                .then_with(|| a_gen.cmp(&b_gen))
-                .then_with(|| b_hub.cmp(&a_hub))
-                .then_with(|| b_len.cmp(&a_len))
-                .then_with(|| a.cmp(b))
-        });
-        // Reserve ~15% slots for healthy small product files so A..F baseline is always visible (H6)
-        let baseline_slots = (max_files / 7).min(files.len() / 4);
-        let head_slots = max_files.saturating_sub(baseline_slots);
-        let mut selected: Vec<PathBuf> = files.iter().take(head_slots).cloned().collect();
-        let healthy_tail: Vec<PathBuf> = files
-            .iter()
-            .skip(head_slots)
-            .filter(|p| !is_test_source_path(p) && !is_generated_or_vendored_file(p))
-            .rev()
-            .take(baseline_slots)
-            .cloned()
-            .collect();
-        selected.extend(healthy_tail);
-        selected.sort();
-        selected.dedup();
-        files = selected;
+    files
+}
+
+fn collect_roots(repo_path: &Path, roots: &[&str], files: &mut Vec<PathBuf>) {
+    for root in roots {
+        let candidate = repo_path.join(root);
+        if candidate.is_dir() {
+            collect_files_recursive(&candidate, files, 250_000);
+        }
     }
-    (files, total_repo_files)
+}
+
+fn select_ranked_slice(mut files: Vec<PathBuf>, max_files: usize) -> Vec<PathBuf> {
+    files.sort_by(|a, b| {
+        let a_test = is_test_source_path(a);
+        let b_test = is_test_source_path(b);
+        let a_gen = is_generated_or_vendored_file(a);
+        let b_gen = is_generated_or_vendored_file(b);
+        let a_hub = is_workspace_hub_file(a);
+        let b_hub = is_workspace_hub_file(b);
+        let a_len = a.metadata().map(|m| m.len()).unwrap_or(0);
+        let b_len = b.metadata().map(|m| m.len()).unwrap_or(0);
+        a_test
+            .cmp(&b_test)
+            .then_with(|| a_gen.cmp(&b_gen))
+            .then_with(|| b_hub.cmp(&a_hub))
+            .then_with(|| b_len.cmp(&a_len))
+            .then_with(|| a.cmp(b))
+    });
+    // Reserve ~15% slots for healthy small product files so A..F baseline is always visible (H6)
+    let baseline_slots = (max_files / 7).min(files.len() / 4);
+    let head_slots = max_files.saturating_sub(baseline_slots);
+    let mut selected: Vec<PathBuf> = files.iter().take(head_slots).cloned().collect();
+    let healthy_tail: Vec<PathBuf> = files
+        .iter()
+        .skip(head_slots)
+        .filter(|p| !is_test_source_path(p) && !is_generated_or_vendored_file(p))
+        .rev()
+        .take(baseline_slots)
+        .cloned()
+        .collect();
+    selected.extend(healthy_tail);
+    selected.sort();
+    selected.dedup();
+    selected
 }
 
 /// Deterministically collect up to `max_files` primary source files.
