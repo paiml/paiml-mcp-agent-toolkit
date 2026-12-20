@@ -1863,6 +1863,9 @@ pub enum Commands {
         /// Port for --serve (loopback 127.0.0.1 only, default 8787)
         #[arg(long, default_value_t = 8787)]
         port: u16,
+        /// Export a deterministic 1080p 60fps 60-second H.264/AVC MP4 repo-tour video (#2632)
+        #[arg(long)]
+        export_mp4: Option<PathBuf>,
     },
 
     /// Analyze and suggest semantic file splits using Louvain community detection

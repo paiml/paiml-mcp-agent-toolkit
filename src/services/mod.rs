@@ -231,6 +231,7 @@ pub mod real_world_enhanced_naming_test;
 pub mod repo_score; // Repository health scoring system
 pub mod rust_project_score; // Rust Project Score v1.1 (evidence-based quality scoring)
 pub mod showcase_graph_bin; // #2632: 3D graph binary exporter (v3.71.0)
+pub mod showcase_mp4; // #2632: deterministic 1080p60 60s MP4 repo-tour exporter (v3.71.0)
 pub mod showcase_serve; // #2632: hardened loopback-only --serve (v3.71.0)
 pub mod showcase_webgpu_bundle; // #2632: embedded 3D WebGPU/Canvas2D WASM bundle (v3.71.0)
 pub mod similarity; // Advanced similarity and entropy detection

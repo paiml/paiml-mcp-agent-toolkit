@@ -40,6 +40,7 @@ pub struct ShowcaseArgs {
     pub webgpu: bool,
     pub serve: Option<PathBuf>,
     pub port: u16,
+    pub export_mp4: Option<PathBuf>,
 }
 
 /// Execute all showcase stages and return the complete `ShowcaseBundle`.
@@ -215,6 +216,40 @@ pub fn write_webgpu_3d_artifacts(
     Ok(())
 }
 
+/// Export a guaranteed 1920x1080 60fps 60-second H.264/AVC MP4 repo tour (`#2632`).
+pub fn export_showcase_mp4(repo_path: &Path, mp4_path: &Path) -> Result<()> {
+    use crate::services::showcase_graph_bin::{
+        compute_deterministic_3d_layout, pack_churn_complexity, pack_node_meta, EdgeGpu, NodeGpu,
+    };
+    use crate::services::showcase_mp4::{export_repo_tour_mp4, TOUR_TOTAL_FRAMES};
+
+    let files = stages::collect_source_files(repo_path, 160);
+    let n = files.len().max(1);
+    let communities: Vec<u16> = (0..n).map(|i| (i % 6) as u16).collect();
+    let raw_edges: Vec<(u32, u32)> = (0..n.saturating_sub(1))
+        .map(|i| (i as u32, (i + 1) as u32))
+        .collect();
+    let positions = compute_deterministic_3d_layout(&communities, &raw_edges);
+    let nodes: Vec<NodeGpu> = positions
+        .iter()
+        .enumerate()
+        .map(|(i, p)| NodeGpu {
+            pos: *p,
+            pagerank: (n - i) as f32 / (n as f32 * 2.0),
+            packed_meta: pack_node_meta(b'A' + (i % 5) as u8, communities[i], 0),
+            churn_u16_complexity_u16: pack_churn_complexity(0, 1),
+            label_off: 0,
+            label_len: 0,
+        })
+        .collect();
+    let edges: Vec<EdgeGpu> = raw_edges
+        .iter()
+        .map(|&(src, dst)| EdgeGpu { src, dst })
+        .collect();
+
+    export_repo_tour_mp4(mp4_path, &nodes, &edges, TOUR_TOTAL_FRAMES)
+}
+
 /// Top-level CLI handler for `pmat showcase`.
 pub async fn handle_showcase(args: ShowcaseArgs) -> Result<()> {
     if let Some(serve_dir) = &args.serve {
@@ -228,6 +263,10 @@ pub async fn handle_showcase(args: ShowcaseArgs) -> Result<()> {
         if args.webgpu {
             write_webgpu_3d_artifacts(&bundle, &args.path, out_dir)?;
         }
+    }
+
+    if let Some(mp4_path) = &args.export_mp4 {
+        export_showcase_mp4(&args.path, mp4_path)?;
     }
 
     if args.json {

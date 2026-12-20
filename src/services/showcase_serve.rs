@@ -86,6 +86,9 @@ fn handle_http_connection(mut stream: TcpStream, canon_root: &Path) -> Result<()
     if method != "GET" || !host_ok {
         return write_empty_status(&mut stream, "403 Forbidden");
     }
+    if req_path == "/favicon.ico" {
+        return write_empty_status(&mut stream, "204 No Content");
+    }
     let Some(candidate) = safe_resolve_static_path(canon_root, &req_path) else {
         return write_empty_status(&mut stream, "400 Bad Request");
     };
@@ -99,7 +102,7 @@ fn handle_http_connection(mut stream: TcpStream, canon_root: &Path) -> Result<()
         Ok(body) => {
             let mime = mime_type_for_path(&canon_file);
             let header = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nX-Content-Type-Options: nosniff\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
                 body.len()
             );
             stream.write_all(header.as_bytes())?;

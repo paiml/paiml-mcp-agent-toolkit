@@ -359,6 +359,7 @@ impl CommandDispatcher {
                 webgpu,
                 serve,
                 port,
+                export_mp4,
             } => {
                 handlers::showcase_handler::handle_showcase(
                     handlers::showcase_handler::ShowcaseArgs {
@@ -371,6 +372,7 @@ impl CommandDispatcher {
                         webgpu,
                         serve,
                         port,
+                        export_mp4,
                     },
                 )
                 .await
