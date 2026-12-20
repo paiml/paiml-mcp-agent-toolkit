@@ -54,7 +54,13 @@ fn test_render_tier_strings_and_device_lost_fallback() {
     let mut ex = ShowcaseExplorer3d::new("webgpu");
     assert_eq!(ex.active_tier(), "webgpu");
     ex.on_device_lost(42, "adapter lost");
+    assert_eq!(ex.active_tier(), "webgl2");
+    ex.on_device_lost(43, "webgl2 lost");
     assert_eq!(ex.active_tier(), "canvas2d");
+    ex.on_device_lost(44, "canvas2d lost");
+    assert_eq!(ex.active_tier(), "svg");
+    ex.on_device_lost(45, "terminal");
+    assert_eq!(ex.active_tier(), "svg");
     assert_eq!(
         ShowcaseExplorer3d::new("canvas2d").active_tier(),
         "canvas2d"
@@ -160,13 +166,7 @@ fn test_scene3d_camera_raycast_and_log_ring() {
     let r = node_sphere_radius(0.14, 0.5);
     assert!(r >= 0.14);
 
-    let nodes = vec![Node3d {
-        pos: [0.0, 0.0, 0.0],
-        pagerank: 0.5,
-        tdg_grade: b'A',
-        community_id: 1,
-        label: "src/lib.rs".to_string(),
-    }];
+    let nodes = vec![Node3d::new([0.0, 0.0, 0.0], 0.5, b'A', 1, "src/lib.rs")];
     let hit = raycast_node(&cam, 640.0, 360.0, 1280.0, 720.0, &nodes, 0.25);
     assert!(hit.is_some());
 

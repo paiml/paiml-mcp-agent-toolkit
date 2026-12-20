@@ -372,6 +372,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "aprender-present-scene3d"
+version = "0.82.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15c8b3ddacc6a1934510f21f1c974514732f4a2ce9d9b03c744f075297d4e47e"
+
+[[package]]
 name = "aprender-quant"
 version = "0.80.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4506,7 +4512,7 @@ dependencies = [
 
 [[package]]
 name = "pmat"
-version = "3.71.0"
+version = "3.72.0"
 dependencies = [
  "actix",
  "actix-rt",
@@ -4519,6 +4525,7 @@ dependencies = [
  "aprender-db",
  "aprender-graph",
  "aprender-present-core",
+ "aprender-present-scene3d",
  "aprender-rag",
  "aprender-test-lib",
  "aprender-update",
@@ -4628,6 +4635,7 @@ dependencies = [
 name = "pmat-showcase-wasm"
 version = "0.1.0"
 dependencies = [
+ "aprender-present-scene3d",
  "wasm-bindgen",
 ]
 

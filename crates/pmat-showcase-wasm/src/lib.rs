@@ -1,37 +1,19 @@
-//! `pmat-showcase-wasm` — Zero-unsafe 3D WebGPU / Canvas2D codebase graph explorer (#2632).
+//! `pmat-showcase-wasm` — Zero-unsafe 3D WebGPU / WebGL2 / Canvas2D codebase graph explorer (#2632).
+//!
+//! Powered by the sovereign zero-dependency `aprender-present-scene3d` crate.
 
 #![forbid(unsafe_code)]
 
-pub mod scene3d;
+pub use presentar_scene3d as scene3d;
+pub use presentar_scene3d::RenderTier;
 
-use scene3d::{
-    node_sphere_radius, raycast_node, Camera3D, LogRing, Node3d, WGSL_EDGE_SHADER,
-    WGSL_SPHERE_SHADER,
+use presentar_scene3d::{
+    decode_pmatgr3d, next_tier, node_sphere_radius, raycast_node, Camera3D, LogRing, Node3d,
+    TierFailure, WGSL_EDGE_SHADER, WGSL_SPHERE_SHADER,
 };
 use wasm_bindgen::prelude::*;
 
-/// Active rendering tier reported to telemetry and `probar` dual-tier assertions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RenderTier {
-    WebGpu,
-    WebGl2,
-    Canvas2d,
-    StaticSvg,
-}
-
-impl RenderTier {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::WebGpu => "webgpu",
-            Self::WebGl2 => "webgl2",
-            Self::Canvas2d => "canvas2d",
-            Self::StaticSvg => "svg",
-        }
-    }
-}
-
-/// Interactive 3D codebase graph controller exported to the generated 2-line WASM loader.
+/// Interactive 3D codebase graph controller exported to the generated WASM loader.
 #[wasm_bindgen]
 pub struct ShowcaseExplorer3d {
     camera: Camera3D,
@@ -75,7 +57,7 @@ impl ShowcaseExplorer3d {
         }
     }
 
-    /// Return active rendering tier (`"webgpu"`, `"canvas2d"`, or `"svg"`).
+    /// Return active rendering tier (`"webgpu"`, `"webgl2"`, `"canvas2d"`, or `"svg"`).
     #[must_use]
     pub fn active_tier(&self) -> String {
         self.tier.as_str().to_string()
@@ -93,7 +75,7 @@ impl ShowcaseExplorer3d {
         WGSL_EDGE_SHADER.to_string()
     }
 
-    /// Return column-major 16-float `view_proj` matrix for WebGPU `Uniforms`.
+    /// Return column-major 16-float `view_proj` matrix for WebGPU/WebGL2 uniforms.
     #[must_use]
     pub fn view_proj_flat(&self, aspect: f32) -> Vec<f32> {
         let m = self.camera.view_proj(aspect);
@@ -104,7 +86,7 @@ impl ShowcaseExplorer3d {
         out
     }
 
-    /// Return `[right.x, right.y, right.z, up.x, up.y, up.z]` for WebGPU billboard uniforms.
+    /// Return `[right.x, right.y, right.z, up.x, up.y, up.z]` for GPU billboard uniforms.
     #[must_use]
     pub fn camera_right_up(&self) -> Vec<f32> {
         let (r, u, _) = self.camera.basis();
@@ -142,7 +124,6 @@ impl ShowcaseExplorer3d {
                 ));
             }
         }
-        // Painter's sort: farthest depth first.
         items.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut out = Vec::with_capacity(items.len() * 7);
         for (_, rec) in items {
@@ -197,14 +178,15 @@ impl ShowcaseExplorer3d {
         )
     }
 
-    /// Handle WebGPU `device.lost` by transitioning cleanly to Canvas2D tier.
+    /// Handle GPU `device.lost` via monotone `next_tier` (`WebGpu -> WebGl2 -> Canvas2d -> StaticSvg`).
     pub fn on_device_lost(&mut self, ts_ms: u64, reason: &str) {
-        self.tier = RenderTier::Canvas2d;
+        let (next, code) = next_tier(self.tier, TierFailure::DeviceLost);
+        self.tier = next;
         self.logs.push(
             ts_ms,
             "warn",
-            "webgpu",
-            format!("device.lost ({reason}); canvas replaced -> canvas2d fallback"),
+            "gpu",
+            format!("device.lost ({reason}); {code} -> {}", self.tier.as_str()),
         );
     }
 
@@ -228,7 +210,7 @@ impl ShowcaseExplorer3d {
 
     /// Reset 3D camera to default orbit view.
     pub fn reset_camera(&mut self, ts_ms: u64) {
-        self.camera = Camera3D::default();
+        self.camera.reset();
         self.logs.push(ts_ms, "info", "camera", "reset");
     }
 
@@ -260,12 +242,25 @@ impl ShowcaseExplorer3d {
             .map_err(|e| JsValue::from_str(&e))
     }
 
-    /// Native (non-JS) `PMATGR3D` loader for full host-side unit & `probar` coverage.
+    /// Native (non-JS) `PMATGR3D` loader backed by `aprender-present-scene3d::decode_pmatgr3d`.
     pub fn load_graph_bin_native(&mut self, buf: &[u8], ts_ms: u64) -> Result<usize, String> {
-        let (nodes, edges) = parse_pmatgr3d(buf)?;
-        let count = nodes.len();
-        self.nodes = nodes;
-        self.edges = edges;
+        let decoded = decode_pmatgr3d(buf).map_err(|e| e.to_string())?;
+        let count = decoded.nodes.len();
+        self.nodes = decoded
+            .nodes
+            .into_iter()
+            .zip(decoded.labels)
+            .map(|(n, label)| {
+                Node3d::new(
+                    n.pos,
+                    n.pagerank,
+                    (n.packed_meta & 0xff) as u8,
+                    ((n.packed_meta >> 8) & 0xffff) as u16,
+                    label,
+                )
+            })
+            .collect();
+        self.edges = decoded.edges.into_iter().map(|e| (e.src, e.dst)).collect();
         self.selected_node = None;
         self.logs.push(
             ts_ms,
@@ -307,102 +302,4 @@ impl ShowcaseExplorer3d {
     pub fn export_logs_json(&self) -> String {
         self.logs.export_json()
     }
-}
-
-struct GraphHeader {
-    node_count: usize,
-    edge_count: usize,
-    nodes_end: usize,
-    strings_off: usize,
-    strings_end: usize,
-}
-
-fn checked_graph_bounds(
-    buf_len: usize,
-    node_count: usize,
-    edge_count: usize,
-    strings_off: usize,
-    strings_len: usize,
-) -> Result<(usize, usize), String> {
-    let nodes_end = 60usize
-        .checked_add(node_count.checked_mul(32).ok_or("overflow")?)
-        .ok_or("overflow")?;
-    let edges_end = nodes_end
-        .checked_add(edge_count.checked_mul(8).ok_or("overflow")?)
-        .ok_or("overflow")?;
-    let strings_end = strings_off.checked_add(strings_len).ok_or("overflow")?;
-    if edges_end > buf_len || strings_off < edges_end || strings_end > buf_len {
-        return Err("PMATGR3D section bounds invalid".into());
-    }
-    Ok((nodes_end, strings_end))
-}
-
-fn parse_pmatgr3d_header(buf: &[u8]) -> Result<GraphHeader, String> {
-    if buf.len() < 60 || &buf[..8] != b"PMATGR3D" {
-        return Err("invalid PMATGR3D header".into());
-    }
-    if rd_u32(buf, 8)? != 1 {
-        return Err("unsupported PMATGR3D version".into());
-    }
-    let node_count = rd_u32(buf, 44)? as usize;
-    let edge_count = rd_u32(buf, 48)? as usize;
-    let strings_off = rd_u32(buf, 52)? as usize;
-    let strings_len = rd_u32(buf, 56)? as usize;
-    let (nodes_end, strings_end) =
-        checked_graph_bounds(buf.len(), node_count, edge_count, strings_off, strings_len)?;
-    Ok(GraphHeader {
-        node_count,
-        edge_count,
-        nodes_end,
-        strings_off,
-        strings_end,
-    })
-}
-
-fn parse_single_node(buf: &[u8], base: usize, strs: &[u8]) -> Result<Node3d, String> {
-    let pos = [
-        rd_f32(buf, base)?,
-        rd_f32(buf, base + 4)?,
-        rd_f32(buf, base + 8)?,
-    ];
-    let pagerank = rd_f32(buf, base + 12)?;
-    let meta = rd_u32(buf, base + 16)?;
-    let lo = rd_u32(buf, base + 24)? as usize;
-    let ll = rd_u32(buf, base + 28)? as usize;
-    let le = lo.checked_add(ll).ok_or("label overflow")?;
-    let slice = strs.get(lo..le).ok_or("label out of bounds")?;
-    let label = std::str::from_utf8(slice)
-        .map_err(|_| "invalid utf8")?
-        .to_string();
-    Ok(Node3d {
-        pos,
-        pagerank,
-        tdg_grade: (meta & 0xff) as u8,
-        community_id: ((meta >> 8) & 0xffff) as u16,
-        label,
-    })
-}
-
-fn parse_pmatgr3d(buf: &[u8]) -> Result<(Vec<Node3d>, Vec<(u32, u32)>), String> {
-    let hdr = parse_pmatgr3d_header(buf)?;
-    let strs = &buf[hdr.strings_off..hdr.strings_end];
-    let mut nodes = Vec::with_capacity(hdr.node_count);
-    for i in 0..hdr.node_count {
-        nodes.push(parse_single_node(buf, 60 + i * 32, strs)?);
-    }
-    let mut edges = Vec::with_capacity(hdr.edge_count);
-    for i in 0..hdr.edge_count {
-        let base = hdr.nodes_end + i * 8;
-        edges.push((rd_u32(buf, base)?, rd_u32(buf, base + 4)?));
-    }
-    Ok((nodes, edges))
-}
-
-fn rd_u32(buf: &[u8], off: usize) -> Result<u32, String> {
-    let s = buf.get(off..off + 4).ok_or("unexpected EOF")?;
-    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-}
-
-fn rd_f32(buf: &[u8], off: usize) -> Result<f32, String> {
-    Ok(f32::from_bits(rd_u32(buf, off)?))
 }

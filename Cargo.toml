@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.71.0"
+version = "3.72.0"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -365,6 +365,7 @@ warp = { version = "0.4", optional = true, features = ["server"] }  # 0.4 gates 
 # Benefits: Jidoka verification gates, zero-allocation rendering, 95% coverage
 # presentar-terminal = { version = "0.3.0", path = "../../presentar/crates/presentar-terminal", optional = true }  # Not yet on crates.io
 aprender-present-core = { version = "0.80", optional = true }
+aprender-present-scene3d = "=0.82.0"
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 crossterm = { version = "0.29", optional = true }
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
@@ -972,6 +973,7 @@ ignored = [
     "aprender-db",                # [lib] name = "trueno_db"
     "aprender-graph",             # [lib] name = "trueno_graph"
     "aprender-present-core",      # [lib] name = "presentar_core"
+    "aprender-present-scene3d",   # [lib] name = "presentar_scene3d"
     "aprender-viz",               # [lib] name = "trueno_viz"
     "aprender-zram-core",         # [lib] name = "trueno_zram_core"
 ]
