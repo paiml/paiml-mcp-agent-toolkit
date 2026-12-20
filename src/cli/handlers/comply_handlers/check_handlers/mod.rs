@@ -27,6 +27,7 @@ pub(crate) mod check_macs;
 pub(crate) mod check_mono_spec;
 pub(crate) mod check_provable_contracts;
 pub(crate) mod check_review_audit;
+pub(crate) mod check_runner_capabilities;
 pub(crate) mod check_rust_perf;
 pub(crate) mod check_sovereign;
 pub(crate) mod check_tarantula_faults;
