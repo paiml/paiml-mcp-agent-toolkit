@@ -1,0 +1,16 @@
+- id: GH-2642
+  github_issue: 2642
+  item_type: task
+  title: "bug(showcase): boot.js silently catches WebGPU init errors and drops straight to canvas2d (no WebGL2 tier or diagnostics)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T15:57:12.420877910+00:00"
+  updated: "2026-12-20T15:57:12.420877910+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
