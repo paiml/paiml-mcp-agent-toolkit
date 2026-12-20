@@ -21,7 +21,7 @@ fn skips_when_no_workflows_exist() {
 fn passes_for_capability_and_hosted_labels() {
     let dir = mk_repo(
         "ci.yml",
-        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  dyn:\n    runs-on: ${{ fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { group: default, labels: [ci] }\n",
+        "name: ci\non: [push]\njobs:\n  build:\n    runs-on: [self-hosted, Linux, X64, ci] # host-01\n  rel:\n    runs-on: [self-hosted, release]\n  accel:\n    runs-on: [self-hosted, gpu]\n  arm:\n    runs-on: [self-hosted, arm64]\n  apple:\n    runs-on: [self-hosted, macos]\n  win:\n    runs-on: [self-hosted, windows, x64, ci]\n  cont:\n    runs-on: [self-hosted, ci, docker]\n  hosted:\n    runs-on: ubuntu-latest\n  hosted_mat:\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    runs-on: ${{ matrix.os }}\n  dyn:\n    runs-on: ${{ fromJSON('[\"self-hosted\",\"ci\"]') }}\n  grp:\n    runs-on: { group: default, labels: [ci] }\n",
     );
     let res = check_cb2163_runner_capabilities(dir.path());
     assert_eq!(res.status, CheckStatus::Pass, "{}", res.message);
@@ -51,30 +51,48 @@ fn fails_on_multiline_sequence_pool_label() {
 }
 
 #[test]
-fn fails_on_from_json_pool_label() {
+fn fails_on_from_json_pool_label_and_non_literal() {
     let dir = mk_repo(
         "ci.yml",
-        "name: ci\non: [push]\njobs:\n  gate:\n    runs-on: ${{ fromJSON('[\"self-hosted\",\"special-pool\"]') }}\n",
+        "name: ci\non: [push]\njobs:\n  gate:\n    runs-on: ${{ fromJSON('[\"self-hosted\",\"special-pool\"]') }}\n  dyn:\n    runs-on: ${{ fromJSON(vars.RUNNER_POOL) }}\n",
     );
     let res = check_cb2163_runner_capabilities(dir.path());
     assert_eq!(res.status, CheckStatus::Fail);
     assert!(res.message.contains("special-pool"), "{}", res.message);
+    assert!(
+        res.message.contains("non-literal fromJSON"),
+        "{}",
+        res.message
+    );
 }
 
 #[test]
 fn fails_on_matrix_and_dynamic_self_hosted_expr() {
     let dir = mk_repo(
         "ci.yml",
-        "name: ci\non: [push]\njobs:\n  mat:\n    strategy:\n      matrix:\n        runner:\n          - [self-hosted, build-box-01]\n    runs-on: ${{ matrix.runner }}\n  dyn:\n    runs-on: [self-hosted, ${{ matrix.host }}]\n",
+        "name: ci\non: [push]\njobs:\n  mat:\n    strategy:\n      matrix:\n        runner:\n          - [self-hosted, build-box-01]\n    runs-on: ${{ matrix.runner }}\n  mat_scalar:\n    strategy:\n      matrix:\n        runner: [scalar-box-02]\n    runs-on: ${{ matrix.runner }}\n  dyn:\n    runs-on: [self-hosted, ${{ matrix.host }}]\n",
     );
     let res = check_cb2163_runner_capabilities(dir.path());
     assert_eq!(res.status, CheckStatus::Fail);
     assert!(res.message.contains("build-box-01"), "{}", res.message);
+    assert!(res.message.contains("scalar-box-02"), "{}", res.message);
     assert!(
         res.message.contains("dynamic expression"),
         "{}",
         res.message
     );
+}
+
+#[test]
+fn fails_on_plain_string_and_list_without_self_hosted() {
+    let dir = mk_repo(
+        "ci.yml",
+        "name: ci\non: [push]\njobs:\n  scalar:\n    runs-on: build-box-01\n  no_sh:\n    runs-on: [linux, build-box-02]\n",
+    );
+    let res = check_cb2163_runner_capabilities(dir.path());
+    assert_eq!(res.status, CheckStatus::Fail);
+    assert!(res.message.contains("build-box-01"), "{}", res.message);
+    assert!(res.message.contains("build-box-02"), "{}", res.message);
 }
 
 #[test]

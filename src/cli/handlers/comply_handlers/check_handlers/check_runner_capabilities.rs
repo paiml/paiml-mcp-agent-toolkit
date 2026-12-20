@@ -7,9 +7,26 @@ use std::path::{Path, PathBuf};
 
 const NAME: &str = "CB-2163: Capability-Only Self-Hosted Runner Labels";
 const ALLOWED: &str = "self-hosted linux macos windows x64 arm64 ci release gpu docker";
-
-fn check_label_list(loc: &str, labels: &[String], require_sh: bool, hits: &mut Vec<String>) {
-    if require_sh && !labels.iter().any(|l| l.eq_ignore_ascii_case("self-hosted")) {
+fn is_hosted(s: &str) -> bool {
+    let l = s.to_ascii_lowercase();
+    l.starts_with("ubuntu-") || l.starts_with("windows-") || l.starts_with("macos-")
+}
+fn mkey(s: &str) -> Option<&str> {
+    s.trim()
+        .strip_prefix("${{")?
+        .strip_suffix("}}")?
+        .trim()
+        .strip_prefix("matrix.")
+}
+fn seq_strings(val: &Value) -> Vec<String> {
+    match val {
+        Value::String(s) => vec![s.clone()],
+        Value::Array(a) => a.iter().filter_map(Value::as_str).map(Into::into).collect(),
+        _ => Vec::new(),
+    }
+}
+fn check_label_list(loc: &str, labels: &[String], hits: &mut Vec<String>) {
+    if labels.is_empty() || labels.iter().all(|l| is_hosted(l)) {
         return;
     }
     for l in labels {
@@ -20,55 +37,46 @@ fn check_label_list(loc: &str, labels: &[String], require_sh: bool, hits: &mut V
         }
     }
 }
-
 fn check_from_json(loc: &str, mut rest: &str, hits: &mut Vec<String>) {
     while let Some(pos) = rest.find("fromJSON(") {
         rest = rest[pos + 9..].trim_start();
         let Some(q) = rest.chars().next().filter(|&c| c == '\'' || c == '"') else {
+            hits.push(format!("{loc} uses non-literal fromJSON in runs-on"));
             continue;
         };
         let Some(end) = rest[1..].find(q) else { break };
         if let Ok(arr) = serde_json::from_str::<Vec<String>>(&rest[1..1 + end]) {
-            check_label_list(loc, &arr, true, hits);
+            check_label_list(loc, &arr, hits);
         }
         rest = &rest[2 + end..];
     }
 }
-
-fn seq_strings(val: &Value) -> Vec<String> {
-    match val {
-        Value::String(s) => vec![s.clone()],
-        Value::Array(seq) => seq
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect(),
-        _ => Vec::new(),
+fn check_runs_on_str(loc: &str, s: &str, mat: Option<&Value>, hits: &mut Vec<String>) {
+    if s.contains("fromJSON(") {
+        check_from_json(loc, s, hits);
+    } else if s.contains("${{") {
+        if let Some(seq) = mkey(s).and_then(|k| mat?.get(k)).and_then(Value::as_array) {
+            seq.iter()
+                .for_each(|i| check_label_list(loc, &seq_strings(i), hits));
+        } else {
+            hits.push(format!("{loc} uses dynamic expression in runs-on"));
+        }
+    } else {
+        check_label_list(loc, &[s.to_string()], hits);
     }
 }
-
-fn check_runs_on(loc: &str, val: &Value, hits: &mut Vec<String>) {
+fn check_runs_on(loc: &str, val: &Value, mat: Option<&Value>, hits: &mut Vec<String>) {
     match val {
-        Value::String(s) => check_from_json(loc, s, hits),
-        Value::Array(_) => check_label_list(loc, &seq_strings(val), true, hits),
+        Value::String(s) => check_runs_on_str(loc, s, mat, hits),
+        Value::Array(_) => check_label_list(loc, &seq_strings(val), hits),
         Value::Object(m) => {
-            if let Some(labels) = m.get("labels") {
-                check_label_list(loc, &seq_strings(labels), false, hits);
+            if let Some(l) = m.get("labels") {
+                check_label_list(loc, &seq_strings(l), hits);
             }
         }
         _ => {}
     }
 }
-
-fn check_matrix(loc: &str, val: &Value, hits: &mut Vec<String>) {
-    if let Value::Array(seq) = val {
-        check_label_list(loc, &seq_strings(val), true, hits);
-        seq.iter().for_each(|item| check_matrix(loc, item, hits));
-    } else if let Value::Object(m) = val {
-        m.values().for_each(|v| check_matrix(loc, v, hits));
-    }
-}
-
 fn scan_doc(file: &str, doc: &Value, hits: &mut Vec<String>) {
     let Some(jobs) = doc.get("jobs").and_then(Value::as_object) else {
         return;
@@ -76,19 +84,20 @@ fn scan_doc(file: &str, doc: &Value, hits: &mut Vec<String>) {
     for (k, job) in jobs {
         let loc = format!("{file}: job '{k}'");
         if let Some(ro) = job.get("runs-on") {
-            check_runs_on(&loc, ro, hits);
-        }
-        if let Some(mat) = job.get("strategy").and_then(|s| s.get("matrix")) {
-            check_matrix(&loc, mat, hits);
+            check_runs_on(
+                &loc,
+                ro,
+                job.get("strategy").and_then(|s| s.get("matrix")),
+                hits,
+            );
         }
     }
 }
-
 fn workflow_files(root: &Path) -> Result<Vec<(String, PathBuf)>, ComplianceCheck> {
-    let Ok(entries) = std::fs::read_dir(root.join(".github/workflows")) else {
+    let Ok(rd) = std::fs::read_dir(root.join(".github/workflows")) else {
         return Err(skip_check(NAME, "No .github/workflows directory present"));
     };
-    let mut files: Vec<_> = entries
+    let mut files: Vec<_> = rd
         .filter_map(Result::ok)
         .filter(|e| e.path().is_file())
         .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
@@ -100,19 +109,17 @@ fn workflow_files(root: &Path) -> Result<Vec<(String, PathBuf)>, ComplianceCheck
     files.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(files)
 }
-
 fn build_verdict(n_files: usize, hits: &[String]) -> ComplianceCheck {
-    let ok = hits.is_empty();
-    let n = hits.len();
-    let message = if ok {
+    let (ok, n) = (hits.is_empty(), hits.len());
+    let tail = if n > 8 {
+        format!(" (+{} more)", n - 8)
+    } else {
+        String::new()
+    };
+    let shown = hits.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
+    let msg = if ok {
         format!("All self-hosted runs-on jobs use capability labels ({n_files} workflows)")
     } else {
-        let shown = hits.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
-        let tail = if n > 8 {
-            format!(" (+{} more)", n - 8)
-        } else {
-            String::new()
-        };
         format!("{n} hit(s): {shown}{tail}")
     };
     ComplianceCheck {
@@ -122,11 +129,10 @@ fn build_verdict(n_files: usize, hits: &[String]) -> ComplianceCheck {
         } else {
             CheckStatus::Fail
         },
-        message,
+        message: msg,
         severity: if ok { Severity::Info } else { Severity::Error },
     }
 }
-
 /// `CB-2163`: Verify all self-hosted workflow `runs-on` labels are portable capabilities.
 pub(crate) fn check_cb2163_runner_capabilities(project_path: &Path) -> ComplianceCheck {
     let files = match workflow_files(project_path) {
@@ -152,7 +158,6 @@ pub(crate) fn check_cb2163_runner_capabilities(project_path: &Path) -> Complianc
     }
     build_verdict(files.len(), &hits)
 }
-
 #[cfg(test)]
 #[path = "check_runner_capabilities_tests.rs"]
 mod tests;
