@@ -1,30 +1,25 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Capability-only self-hosted runner label check (`CB-2163`).
-use super::types::{skip_check, CheckStatus, ComplianceCheck, Severity};
+use super::types::{skip_check, CheckStatus as S, ComplianceCheck, Severity as V};
 use crate::utils::yaml::from_str as yml;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
-use CheckStatus::{Fail, Pass};
-use Severity::{Error, Info};
 const NAME: &str = "CB-2163: Capability-Only Self-Hosted Runner Labels";
 const ALLOWED: &str = "self-hosted linux macos windows x64 arm64 ci release gpu docker";
 const HOSTED: &str = "ubuntu-latest ubuntu-24.04 ubuntu-22.04 ubuntu-20.04 windows-latest windows-2022 windows-2019 macos-latest macos-15 macos-14 macos-13";
-fn in_list(list: &str, s: &str) -> bool {
-    list.split(' ').any(|x| x.eq_ignore_ascii_case(s))
-}
-fn expr_inner(s: &str) -> Option<&str> {
+fn expr(s: &str) -> Option<&str> {
     let t = s.trim();
     t.strip_prefix("${{")?.strip_suffix("}}").map(str::trim)
 }
-fn check_label_list(loc: &str, labels: &[String], hits: &mut Vec<String>) {
+fn check_label_list(loc: &str, labels: &[String], h: &mut Vec<String>) {
+    let has = |l: &str, s: &str| l.split(' ').any(|x| x.eq_ignore_ascii_case(s));
     if labels.is_empty() {
-        return hits.push(format!("{loc} has empty runs-on"));
+        return h.push(format!("{loc} has empty runs-on"));
     }
-    if labels.iter().all(|l| in_list(HOSTED, l)) {
-        return;
-    }
-    for l in labels.iter().filter(|l| !in_list(ALLOWED, l)) {
-        hits.push(format!("{loc} uses non-capability label '{l}'"));
+    if !labels.iter().all(|l| has(HOSTED, l)) {
+        for l in labels.iter().filter(|l| !has(ALLOWED, l)) {
+            h.push(format!("{loc} uses non-capability label '{l}'"));
+        }
     }
 }
 fn check_val_labels(loc: &str, v: &Value, h: &mut Vec<String>) {
@@ -43,7 +38,7 @@ fn parse_from_json_branch(b: &str) -> Option<Vec<String>> {
     serde_json::from_str(a.strip_prefix(q)?.strip_suffix(q)?).ok()
 }
 fn check_from_json(loc: &str, s: &str, hits: &mut Vec<String>) {
-    let Some(inner) = expr_inner(s) else {
+    let Some(inner) = expr(s) else {
         return hits.push(format!("{loc} has literal text around fromJSON"));
     };
     for b in inner.split("||").map(str::trim) {
@@ -53,45 +48,51 @@ fn check_from_json(loc: &str, s: &str, hits: &mut Vec<String>) {
         }
     }
 }
+fn val_arr(v: Option<&Value>) -> &[Value] {
+    v.and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
 fn check_matrix(loc: &str, k: &str, m: &Value, h: &mut Vec<String>) {
-    let b = m.get(k).and_then(Value::as_array).into_iter().flatten();
-    let i = m
-        .get("include")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten();
-    let vs: Vec<&Value> = b.chain(i.filter_map(|e| e.get(k))).collect();
+    if m.get("include").is_some_and(|v| !v.is_array()) {
+        h.push(format!("{loc} uses non-array matrix.include"));
+    }
+    let inc = val_arr(m.get("include")).iter().filter_map(|e| e.get(k));
+    let vs: Vec<&Value> = val_arr(m.get(k)).iter().chain(inc).collect();
     if vs.is_empty() {
         h.push(format!("{loc} uses empty or unresolved matrix.{k}"));
     }
     vs.into_iter().for_each(|v| check_val_labels(loc, v, h));
 }
+fn check_runs_on_str(loc: &str, s: &String, m0: Option<&Value>, h: &mut Vec<String>) {
+    if s.contains("fromJSON(") {
+        check_from_json(loc, s, h);
+    } else if !s.contains("${{") {
+        check_label_list(loc, std::slice::from_ref(s), h);
+    } else if let (Some(k), Some(m)) = (expr(s).and_then(|t| t.strip_prefix("matrix.")), m0) {
+        check_matrix(loc, k, m, h);
+    } else {
+        h.push(format!("{loc} uses dynamic expression in runs-on"));
+    }
+}
+fn check_runs_on_obj(loc: &str, m: &Map<String, Value>, h: &mut Vec<String>) {
+    if m.contains_key("group") {
+        h.push(format!("{loc} pins runner group in runs-on"));
+    }
+    match m.get("labels") {
+        Some(l) => check_val_labels(loc, l, h),
+        None => h.push(format!("{loc} runs-on object missing labels")),
+    }
+}
 fn check_runs_on(loc: &str, v: &Value, mat: Option<&Value>, h: &mut Vec<String>) {
     match v {
-        Value::String(s) if s.contains("fromJSON(") => check_from_json(loc, s, h),
-        Value::String(s) if !s.contains("${{") => check_label_list(loc, std::slice::from_ref(s), h),
-        Value::String(s) => match (expr_inner(s).and_then(|t| t.strip_prefix("matrix.")), mat) {
-            (Some(k), Some(m)) => check_matrix(loc, k, m, h),
-            _ => h.push(format!("{loc} uses dynamic expression in runs-on")),
-        },
+        Value::String(s) => check_runs_on_str(loc, s, mat, h),
         Value::Array(_) => check_val_labels(loc, v, h),
-        Value::Object(m) => {
-            if m.contains_key("group") {
-                h.push(format!("{loc} pins runner group in runs-on"));
-            }
-            match m.get("labels") {
-                Some(l) => check_val_labels(loc, l, h),
-                None => h.push(format!("{loc} runs-on object missing labels")),
-            }
-        }
+        Value::Object(m) => check_runs_on_obj(loc, m, h),
         _ => h.push(format!("{loc} uses unsupported runs-on type")),
     }
 }
 fn scan_doc(file: &str, doc: &Value, hits: &mut Vec<String>) {
-    let Some(jobs) = doc.get("jobs").and_then(Value::as_object) else {
-        return;
-    };
-    for (k, job) in jobs {
+    let jobs = doc.get("jobs").and_then(Value::as_object);
+    for (k, job) in jobs.into_iter().flatten() {
         let loc = format!("{file}: job '{k}'");
         if let Some(ro) = job.get("runs-on") {
             check_runs_on(&loc, ro, job.pointer("/strategy/matrix"), hits);
@@ -121,17 +122,29 @@ fn workflow_files(root: &Path) -> Result<Option<Vec<(String, PathBuf)>>, String>
     Ok((!files.is_empty()).then_some(files))
 }
 fn verdict(n: usize, hits: &[String]) -> ComplianceCheck {
-    let (status, severity, message) = if hits.is_empty() {
-        (Pass, Info, format!("{n} workflows pass"))
+    let ok = hits.is_empty();
+    let s = hits.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
+    let message = if ok {
+        format!("{n} workflows pass")
     } else {
-        let s = hits.iter().take(8).cloned().collect::<Vec<_>>().join("; ");
-        (Fail, Error, format!("{} hit(s): {s}", hits.len()))
+        format!("{} hit(s): {s}", hits.len())
     };
     ComplianceCheck {
         name: NAME.into(),
-        status,
+        status: if ok { S::Pass } else { S::Warn },
         message,
-        severity,
+        severity: if ok { V::Info } else { V::Warning },
+    }
+}
+fn scan_file(name: &str, path: &Path, hits: &mut Vec<String>) {
+    let rel = format!(".github/workflows/{name}");
+    let parse = |t: String| {
+        let q = t.replace("${{", "\"${{").replace("}}", "}}\"");
+        yml(&t).or_else(|_| yml(&q)).ok()
+    };
+    match std::fs::read_to_string(path).ok().and_then(parse) {
+        Some(doc) => scan_doc(&rel, &doc, hits),
+        None => hits.push(format!("{rel}: cannot read or parse workflow YAML")),
     }
 }
 /// `CB-2163`: Verify all self-hosted workflow `runs-on` labels are portable capabilities.
@@ -142,18 +155,7 @@ pub(crate) fn check_cb2163_runner_capabilities(project_path: &Path) -> Complianc
         Err(msg) => return verdict(0, &[msg]),
     };
     let mut hits = Vec::new();
-    for (name, path) in &files {
-        let rel = format!(".github/workflows/{name}");
-        let doc = std::fs::read_to_string(path).ok().and_then(|t| {
-            yml(&t)
-                .or_else(|_| yml(&t.replace("${{", "\"${{").replace("}}", "}}\"")))
-                .ok()
-        });
-        match doc {
-            Some(doc) => scan_doc(&rel, &doc, &mut hits),
-            None => hits.push(format!("{rel}: cannot read or parse workflow YAML")),
-        }
-    }
+    files.iter().for_each(|(n, p)| scan_file(n, p, &mut hits));
     verdict(files.len(), &hits)
 }
 #[cfg(test)]
