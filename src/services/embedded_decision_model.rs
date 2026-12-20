@@ -11,11 +11,18 @@
 //! - Returns `None` (JSON `null`, per #657) on shallow, non-git, empty, expired, non-finite,
 //!   or negative inputs.
 
+use crate::services::jit_defect_signals::{
+    analyze_git_jit_file_map, bug_recency_score, fetch_chronological_commits,
+    is_strict_bugfix_commit, relative_churn, FileJitRisk, ParsedGitCommit, MIN_LOC_FLOOR,
+};
 use anyhow::{anyhow, Result};
 use aprender::classification::LogisticRegression;
 use aprender::primitives::Matrix;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Command;
 use std::sync::OnceLock;
 
 /// Preserved high-risk threshold re-exported from `defect_prediction_facade` (#685).
@@ -86,6 +93,7 @@ pub enum PriorFallbackReason {
     SingleClassLabels,
     NonFiniteObservations,
     CoefficientShapeMismatch,
+    ValidationLogLossNotImproved,
 }
 
 /// Explicit calibration outcome distinguishing locally fitted models from prior fallbacks.
@@ -186,6 +194,10 @@ fn parse_baked_prior() -> Result<EmbeddedLogisticModel, String> {
 }
 
 /// Load the schema-validated `< 2 KB` baked prior model (cached in a `OnceLock`).
+#[provable_contracts_macros::contract(
+    "ml-decision-model-v1.yaml",
+    equation = "deterministic_logistic_inference"
+)]
 pub fn load_baked_prior() -> Result<EmbeddedLogisticModel> {
     match CACHED_BAKED_PRIOR.get_or_init(parse_baked_prior) {
         Ok(model) => Ok(model.clone()),
@@ -230,6 +242,10 @@ pub fn deterministic_sigmoid(z: f64) -> f64 {
 
 /// Evaluate the logistic model on `features`, returning `None` (JSON `null`) on
 /// shallow, non-git, empty, expired, non-finite, or negative inputs (`#657`).
+#[provable_contracts_macros::contract(
+    "ml-decision-model-v1.yaml",
+    equation = "deterministic_logistic_inference"
+)]
 #[must_use]
 pub fn decide_with_context(
     model: &EmbeddedLogisticModel,
@@ -244,6 +260,10 @@ pub fn decide_with_context(
 
 /// Pure deterministic inference with exact additive log-odds explanations.
 /// Returns `None` if any feature, weight, intercept, or logit is non-finite or negative.
+#[provable_contracts_macros::contract(
+    "ml-decision-model-v1.yaml",
+    equation = "deterministic_logistic_inference"
+)]
 #[must_use]
 pub fn infer_decision(
     model: &EmbeddedLogisticModel,
@@ -342,23 +362,31 @@ fn prior_fallback(reason: PriorFallbackReason) -> Result<CalibrationOutcome> {
     })
 }
 
-/// Locally calibrate an `aprender::classification::LogisticRegression` model on
-/// `<= 3` winsorized `log1p` features when `ctx` and `observations` meet the
-/// `(!is_expired, >=100 commits, >=25 actual positive labels)` gate.
-pub fn calibrate_local_model(
-    observations: &[LabeledObservation],
-    ctx: RepoDecisionContext,
+fn mean_log_loss(model: &EmbeddedLogisticModel, obs: &[LabeledObservation]) -> f64 {
+    let sum: f64 = obs
+        .iter()
+        .filter_map(|o| {
+            let d = infer_decision(model, o.features)?;
+            let p = f64::from(d.probability).clamp(1e-7, 1.0 - 1e-7);
+            let y = if o.is_bugfix { 1.0 } else { 0.0 };
+            Some(-(y * p.ln() + (1.0 - y) * (1.0 - p).ln()))
+        })
+        .sum();
+    sum / (obs.len().max(1) as f64)
+}
+
+fn fit_aprender_logreg(
+    train: &[LabeledObservation],
+    total_n: usize,
+    total_pos: usize,
 ) -> Result<CalibrationOutcome> {
-    let pos = observations.iter().filter(|o| o.is_bugfix).count();
-    let neg = observations.len().saturating_sub(pos);
-    if let Some(reason) = check_calibration_gate(ctx, pos, neg) {
-        return prior_fallback(reason);
-    }
-    let Some((flat, labels)) = encode_observations(observations) else {
+    let Some((flat, labels)) = encode_observations(train) else {
         return prior_fallback(PriorFallbackReason::NonFiniteObservations);
     };
-    let n = observations.len();
-    let x = Matrix::from_vec(n, 3, flat)
+    if !labels.contains(&1) || !labels.contains(&0) {
+        return prior_fallback(PriorFallbackReason::SingleClassLabels);
+    }
+    let x = Matrix::from_vec(train.len(), 3, flat)
         .map_err(|e| anyhow!("Failed to construct calibration Matrix: {e}"))?;
     let mut lr = LogisticRegression::new()
         .with_learning_rate(0.15)
@@ -375,8 +403,40 @@ pub fn calibrate_local_model(
         features: EXPECTED_FEATURES.map(str::to_string),
         weights: [f64::from(*w0), f64::from(*w1), f64::from(*w2)],
         intercept: f64::from(lr.intercept()),
-        provenance: format!("local_aprender_lr_n{n}_pos{pos}"),
+        provenance: format!("local_aprender_lr_n{total_n}_pos{total_pos}"),
     }))
+}
+
+/// Locally calibrate an `aprender::classification::LogisticRegression` model on
+/// `<= 3` winsorized `log1p` features when `ctx` and `observations` meet the
+/// `(!is_expired, >=100 commits, >=25 actual positive labels)` gate, promoting
+/// ONLY when held-out chronological 70/30 validation log-loss beats the baked prior.
+#[provable_contracts_macros::contract(
+    "ml-decision-model-v1.yaml",
+    equation = "deterministic_logistic_inference"
+)]
+pub fn calibrate_local_model(
+    observations: &[LabeledObservation],
+    ctx: RepoDecisionContext,
+) -> Result<CalibrationOutcome> {
+    let pos = observations.iter().filter(|o| o.is_bugfix).count();
+    let neg = observations.len().saturating_sub(pos);
+    if let Some(reason) = check_calibration_gate(ctx, pos, neg) {
+        return prior_fallback(reason);
+    }
+    let split = ((observations.len() * 7) / 10).max(1);
+    let (train, val) = observations.split_at(split);
+    let outcome = fit_aprender_logreg(train, observations.len(), pos)?;
+    let CalibrationOutcome::Calibrated(candidate) = outcome else {
+        return Ok(outcome);
+    };
+    if !val.is_empty() {
+        let prior = load_baked_prior()?;
+        if mean_log_loss(&candidate, val) >= mean_log_loss(&prior, val) {
+            return prior_fallback(PriorFallbackReason::ValidationLogLossNotImproved);
+        }
+    }
+    Ok(CalibrationOutcome::Calibrated(candidate))
 }
 
 fn count_bugs_within_budget(ranked: &[(f64, usize, bool)], budget: usize) -> usize {
@@ -395,6 +455,10 @@ fn count_bugs_within_budget(ranked: &[(f64, usize, bool)], budget: usize) -> usi
 
 /// Compute effort-aware `recall@20%LOC` (proportion of defects found within 20% inspected LOC).
 /// Drops non-finite scores, ranks by score descending, and breaks ties by LOC ascending.
+#[provable_contracts_macros::contract(
+    "ml-decision-model-v1.yaml",
+    equation = "deterministic_logistic_inference"
+)]
 #[must_use]
 pub fn recall_at_20pct_loc(scored: &[(f64, usize, bool)]) -> f64 {
     let valid: Vec<(f64, usize, bool)> = scored
@@ -414,6 +478,205 @@ pub fn recall_at_20pct_loc(scored: &[(f64, usize, bool)]) -> f64 {
         other => other,
     });
     count_bugs_within_budget(&ranked, budget) as f64 / total_bugs as f64
+}
+
+/// Repository-wide snapshot produced by the shared feature extractor (used identically
+/// by `pmat review`, `analyze defect-prediction`, and local calibration).
+#[derive(Debug, Clone)]
+pub struct RepoDecisionSnapshot {
+    pub ctx: RepoDecisionContext,
+    pub file_map: HashMap<String, FileJitRisk>,
+    pub observations: Vec<LabeledObservation>,
+}
+
+fn is_branch_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "if" | "elif" | "match" | "switch" | "case" | "for" | "while" | "loop" | "catch"
+    )
+}
+
+fn count_line_decision_points(trimmed: &str) -> usize {
+    if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with('#') {
+        return 0;
+    }
+    let kw = trimmed
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|w| is_branch_keyword(w))
+        .count();
+    let ops = trimmed.matches("&&").count()
+        + trimmed.matches("||").count()
+        + trimmed.matches('?').count();
+    kw + ops
+}
+
+/// Shared canonical complexity density (decision points per 100 non-blank code lines)
+/// used identically by training/calibration, `pmat review`, and `analyze defect-prediction`.
+#[must_use]
+pub fn complexity_density_for_source(source: &str) -> f64 {
+    let mut code_lines = 0usize;
+    let mut decisions = 0usize;
+    for line in source.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with("//") || t.starts_with('#') {
+            continue;
+        }
+        code_lines += 1;
+        decisions += count_line_decision_points(t);
+    }
+    let denom = code_lines.max(50) as f64;
+    (decisions as f64 * 100.0) / denom
+}
+
+fn git_flag_true(repo_dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo_dir)
+        .args(args)
+        .output()
+        .ok()
+        .is_some_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "true")
+}
+
+/// Inspect repository git context (`is_git_repo`, `is_shallow`) without fabricating history.
+#[must_use]
+pub fn inspect_repo_context(
+    repo_dir: &Path,
+    commits_analyzed: usize,
+    strict_fix_commits: usize,
+) -> RepoDecisionContext {
+    let is_git_repo = git_flag_true(repo_dir, &["rev-parse", "--is-inside-work-tree"]);
+    let is_shallow =
+        is_git_repo && git_flag_true(repo_dir, &["rev-parse", "--is-shallow-repository"]);
+    RepoDecisionContext {
+        is_git_repo,
+        is_shallow,
+        commit_count: commits_analyzed,
+        strict_fix_commits,
+        is_expired: false,
+    }
+}
+
+/// Extract canonical 3-feature vector for a file from its `FileJitRisk` and on-disk source.
+#[must_use]
+pub fn extract_file_decision_features(
+    repo_dir: &Path,
+    jit_file: &FileJitRisk,
+) -> Option<DecisionFeatures> {
+    let source = std::fs::read_to_string(repo_dir.join(&jit_file.file)).ok()?;
+    Some(DecisionFeatures {
+        relative_churn: jit_file.relative_churn,
+        bug_recency: jit_file.bug_recency,
+        complexity_density: complexity_density_for_source(&source),
+    })
+}
+
+#[derive(Default)]
+struct FileWindowHistory {
+    touches: Vec<(i64, usize, usize, bool)>,
+}
+
+fn prior_window_features(
+    history: &FileWindowHistory,
+    commit_ts: i64,
+    window_days: u32,
+    loc: usize,
+    density: f64,
+) -> DecisionFeatures {
+    let window_secs = i64::from(window_days) * 86_400;
+    let window_f = f64::from(window_days);
+    let mut added = 0usize;
+    let mut deleted = 0usize;
+    let mut fix_ages = Vec::new();
+    for &(ts, la, ld, is_fix) in &history.touches {
+        let dt = commit_ts - ts;
+        if dt > 0 && dt <= window_secs {
+            added += la;
+            deleted += ld;
+            if is_fix {
+                fix_ages.push((dt as f64) / 86_400.0);
+            }
+        }
+    }
+    DecisionFeatures {
+        relative_churn: relative_churn(added, deleted, loc),
+        bug_recency: bug_recency_score(&fix_ages, window_f),
+        complexity_density: density,
+    }
+}
+
+/// Build strictly chronological `(commit, file)` observations where each observation's
+/// `(relative_churn, bug_recency)` uses ONLY prior commits within `window_days` before
+/// that commit's timestamp — zero same-window or future label leakage (#2623, #2624).
+#[must_use]
+pub fn build_chronological_observations(
+    repo_dir: &Path,
+    commits: &[ParsedGitCommit],
+    window_days: u32,
+) -> Vec<LabeledObservation> {
+    let mut density_cache: HashMap<String, Option<(usize, f64)>> = HashMap::new();
+    let mut history_map: HashMap<String, FileWindowHistory> = HashMap::new();
+    let mut observations = Vec::new();
+    for c in commits {
+        let is_fix = is_strict_bugfix_commit(&c.subject, c.files.len());
+        for (file, la, ld) in &c.files {
+            let cached = *density_cache.entry(file.clone()).or_insert_with(|| {
+                let s = std::fs::read_to_string(repo_dir.join(file)).ok()?;
+                Some((
+                    s.lines().count().max(MIN_LOC_FLOOR),
+                    complexity_density_for_source(&s),
+                ))
+            });
+            let Some((loc, density)) = cached else {
+                continue;
+            };
+            let hist = history_map.entry(file.clone()).or_default();
+            let features = prior_window_features(hist, c.timestamp, window_days, loc, density);
+            observations.push(LabeledObservation {
+                features,
+                loc,
+                is_bugfix: is_fix,
+            });
+            hist.touches.push((c.timestamp, *la, *ld, is_fix));
+        }
+    }
+    observations
+}
+
+/// Collect canonical git-history context, per-file JIT metrics, and leakage-free
+/// chronological observations for `repo_dir` over `window_days`.
+#[must_use]
+pub fn collect_repo_decision_snapshot(repo_dir: &Path, window_days: u32) -> RepoDecisionSnapshot {
+    if !git_flag_true(repo_dir, &["rev-parse", "--is-inside-work-tree"]) {
+        return RepoDecisionSnapshot {
+            ctx: RepoDecisionContext {
+                is_git_repo: false,
+                is_shallow: false,
+                commit_count: 0,
+                strict_fix_commits: 0,
+                is_expired: false,
+            },
+            file_map: HashMap::new(),
+            observations: Vec::new(),
+        };
+    }
+    let Ok((commits_count, fixes, file_map)) = analyze_git_jit_file_map(repo_dir, window_days)
+    else {
+        return RepoDecisionSnapshot {
+            ctx: inspect_repo_context(repo_dir, 0, 0),
+            file_map: HashMap::new(),
+            observations: Vec::new(),
+        };
+    };
+    let ctx = inspect_repo_context(repo_dir, commits_count, fixes);
+    let observations = fetch_chronological_commits(repo_dir, window_days)
+        .map(|commits| build_chronological_observations(repo_dir, &commits, window_days))
+        .unwrap_or_default();
+    RepoDecisionSnapshot {
+        ctx,
+        file_map,
+        observations,
+    }
 }
 
 #[cfg(test)]
@@ -577,28 +840,85 @@ mod tests {
         assert!((recall_at_20pct_loc(&a) - recall_at_20pct_loc(&b)).abs() < 1e-12);
     }
 
-    fn synthetic_temporal_split() -> (Vec<LabeledObservation>, Vec<LabeledObservation>) {
-        let obs: Vec<LabeledObservation> = (0..160)
+    fn next_unit(state: &mut u64) -> f64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        ((*state >> 11) as f64) / ((1u64 << 53) as f64)
+    }
+
+    fn noisy_temporal_split() -> (Vec<LabeledObservation>, Vec<LabeledObservation>) {
+        let mut rng = 0x5EED_CAFE_1234_5678u64;
+        let obs: Vec<LabeledObservation> = (0..240)
             .map(|i| {
-                let is_bug = i % 4 == 0;
+                let drift = (i as f64) * 0.002;
+                let rc = (next_unit(&mut rng).powi(2) * 8.0 + drift).min(10.0);
+                let br = (next_unit(&mut rng).powi(3) * 15.0 + drift).min(20.0);
+                let cd = (next_unit(&mut rng).powi(2) * 30.0).min(50.0);
+                let noise = (next_unit(&mut rng) - 0.5) * 0.8;
+                let true_logit =
+                    -3.0 - 0.8 * rc.ln_1p() + 2.4 * br.ln_1p() + 0.9 * cd.ln_1p() + noise;
+                let is_bug = next_unit(&mut rng) < deterministic_sigmoid(true_logit);
+                let loc = 50 + ((next_unit(&mut rng) * 1450.0) as usize);
                 LabeledObservation {
                     features: DecisionFeatures {
-                        relative_churn: if is_bug { 0.8 } else { 4.5 },
-                        bug_recency: if is_bug { 5.0 } else { 0.1 },
-                        complexity_density: if is_bug { 12.0 } else { 1.0 },
+                        relative_churn: rc,
+                        bug_recency: br,
+                        complexity_density: cd,
                     },
-                    loc: 100,
+                    loc,
                     is_bugfix: is_bug,
                 }
             })
             .collect();
-        (obs[..120].to_vec(), obs[120..].to_vec())
+        (obs[..168].to_vec(), obs[168..].to_vec())
+    }
+
+    fn log_loss_and_brier(
+        model: &EmbeddedLogisticModel,
+        test: &[LabeledObservation],
+    ) -> (f64, f64) {
+        let (ll, brier) = test.iter().fold((0.0, 0.0), |(la, ba), o| {
+            let d = infer_decision(model, o.features).expect("finite");
+            let p = f64::from(d.probability).clamp(1e-7, 1.0 - 1e-7);
+            let y = if o.is_bugfix { 1.0 } else { 0.0 };
+            (
+                la - (y * p.ln() + (1.0 - y) * (1.0 - p).ln()),
+                ba + (p - y).powi(2),
+            )
+        });
+        let n = test.len().max(1) as f64;
+        (ll / n, brier / n)
+    }
+
+    #[test]
+    fn monotonicity_bounds_and_additivity_hold_across_seeded_inputs() {
+        let model = load_baked_prior().expect("prior");
+        let mut rng = 0xA1B2_C3D4_E5F6_0708u64;
+        for _ in 0..100 {
+            let base = DecisionFeatures {
+                relative_churn: next_unit(&mut rng) * 8.0,
+                bug_recency: next_unit(&mut rng) * 16.0,
+                complexity_density: next_unit(&mut rng) * 40.0,
+            };
+            let d0 = infer_decision(&model, base).expect("finite");
+            assert!((0.0..=1.0).contains(&d0.probability) && d0.probability_bps <= 10_000);
+            let sum_d: f64 = d0.contributions.iter().map(|c| c.log_odds_delta).sum();
+            assert!(((d0.intercept + sum_d) - d0.logit).abs() < 1e-12);
+            let bumped = DecisionFeatures {
+                bug_recency: (base.bug_recency + 1.0).min(20.0),
+                ..base
+            };
+            assert!(infer_decision(&model, bumped).expect("finite").logit >= d0.logit);
+        }
     }
 
     #[test]
     fn local_aprender_calibration_beats_baseline_on_temporal_split() {
-        let (train, test) = synthetic_temporal_split();
+        let (train, test) = noisy_temporal_split();
+        let t0 = std::time::Instant::now();
         let outcome = calibrate_local_model(&train, valid_ctx()).expect("calibrate");
+        assert!(t0.elapsed().as_millis() < 2000, "exceeded 2s budget");
         assert!(
             matches!(outcome, CalibrationOutcome::Calibrated(_)),
             "expected Calibrated outcome"
@@ -606,7 +926,18 @@ mod tests {
         let calibrated = outcome.into_model();
         assert!(calibrated.provenance.starts_with("local_aprender_lr_"));
 
-        let model_scored: Vec<(f64, usize, bool)> = test
+        let (ll, brier) = log_loss_and_brier(&calibrated, &test);
+        let (ll_prior, _) = log_loss_and_brier(&load_baked_prior().expect("prior"), &test);
+        assert!(
+            ll < 0.55 && brier < 0.20,
+            "poor calibration: ll={ll}, brier={brier}"
+        );
+        assert!(
+            ll < ll_prior,
+            "calibrated ll ({ll}) must beat prior ({ll_prior})"
+        );
+
+        let score_model: Vec<(f64, usize, bool)> = test
             .iter()
             .map(|o| {
                 (
@@ -618,16 +949,15 @@ mod tests {
                 )
             })
             .collect();
-        let churn_baseline: Vec<(f64, usize, bool)> = test
+        let score_churn: Vec<(f64, usize, bool)> = test
             .iter()
             .map(|o| (o.features.relative_churn, o.loc, o.is_bugfix))
             .collect();
-
-        let r_model = recall_at_20pct_loc(&model_scored);
-        let r_churn = recall_at_20pct_loc(&churn_baseline);
+        let r_model = recall_at_20pct_loc(&score_model);
+        let r_churn = recall_at_20pct_loc(&score_churn);
         assert!(
-            r_model > r_churn,
-            "calibrated recall@20%LOC ({r_model}) must beat churn ({r_churn})"
+            r_model >= r_churn + 0.05,
+            "calibrated recall@20%LOC ({r_model}) must beat churn ({r_churn}) by >=0.05"
         );
     }
 }

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.67.0] - 2026-12-20
+
+### Added
+
+- **ml / review / defect-prediction (`#2623`)**: wired the canonical shared feature extractor (`jit_defect_signals::analyze_git_jit_file_map` + `complexity_density_for_source`) into both repo-aware `pmat review` (`evaluate_repo_decision_signals`, with fire/no-fire/`not_measured` tests) and `analyze defect-prediction` (`DefectPredictionFacade`, attaching `embedded_decision` and `embedded_model_provenance`, returning JSON `null` on shallow/non-git repos); bound all 5 core functions in `contracts/binding.yaml` with `#[contract]` attributes.
+- **ml / eval (`#2624`)**: added leakage-free chronological prior-window observation builder (`build_chronological_observations`), internal chronological 70/30 holdout log-loss self-gating inside `calibrate_local_model` (`PriorFallbackReason::ValidationLogLossNotImproved`), reproducible evaluator (`examples/eval_embedded_decision_model.rs`), and committed empirical receipt (`docs/benchmarks/embedded-decision-model-eval-v1.json`) across 3 public non-pmat repos (`paiml/aprender`: 1,879 commits, `prior_fallback:ValidationLogLossNotImproved`, `log_loss 0.550`; `paiml/bashrs`: 556 commits, `calibrated`, `recall@20%LOC 0.194` vs prior `0.171` and churn `0.194`, `log_loss 0.679` vs prior `0.649`; `paiml/depyler`: 15 commits, `prior_fallback:InsufficientCommits`; `ManualUp` leads raw probability on `recall@20%LOC` across all 3 repos, so the signal remains `LAB` and the baked prior stays honestly labeled `hand_set_prior_v1_uncalibrated`); replaced `FALSIFY-MLDM-002` with a seeded noisy overlapping temporal split with log-loss/Brier bounds and added seeded monotonicity/bounds/additivity tests.
+
 ## [3.66.1] - 2026-12-20
 
 ### Fixed

@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.66.1"
+version = "3.67.0"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -802,6 +802,10 @@ path = "examples/scaffold_agent_course_project.rs"
 [[example]]
 name = "similarity_demo"
 path = "examples/similarity_demo.rs"
+
+[[example]]
+name = "eval_embedded_decision_model"
+path = "examples/eval_embedded_decision_model.rs"
 
 [[example]]
 name = "context_analysis_demo"

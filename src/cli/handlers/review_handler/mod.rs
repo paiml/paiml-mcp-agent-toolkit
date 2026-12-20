@@ -828,6 +828,11 @@ fn attach_test_strength_signals(
             .extend(signals::evaluate_test_strength_signals(
                 dir, added, deadline,
             ));
+        report
+            .signals
+            .extend(signals::evaluate_repo_decision_signals(
+                dir, added, deadline,
+            ));
     }
 }
 

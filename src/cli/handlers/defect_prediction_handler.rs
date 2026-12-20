@@ -500,7 +500,9 @@ mod tests {
                     changed_lines_in_window: churn_score.map(|_| 40),
                 },
                 contributing_factors: vec!["Long file (800 lines)".to_string()],
+                embedded_decision: None,
             }],
+            embedded_model_provenance: None,
             summary: "Test summary".to_string(),
             recommendations: vec!["Test recommendation".to_string()],
         }

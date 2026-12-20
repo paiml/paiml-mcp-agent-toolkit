@@ -1,18 +1,22 @@
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   kind: pattern
   created: '2026-12-19'
   author: PAIML Engineering
   description: >
     Embedded aprender::classification::LogisticRegression defect-risk
     decision model (< 2 KB baked prior + optional <2s local calibration on
-    <= 3 winsorized log1p features). v3.66.1 ships the validated library
-    module with an explicitly labeled hand_set_prior_v1_uncalibrated prior;
-    repo-aware pmat review and analyze defect-prediction CLI wiring land in
-    v3.67.0 (#2599, #2622, #2623, #2624).
+    <= 3 winsorized log1p features). Wired via shared jit_defect_signals +
+    complexity_density_for_source extractor into repo-aware pmat review (LAB)
+    and analyze defect-prediction, with reproducible non-pmat temporal-split
+    evaluation receipt in docs/benchmarks/embedded-decision-model-eval-v1.json
+    (signal remains LAB while raw probability ranking trails ManualUp on
+    recall@20%LOC) (#2599, #2622, #2623, #2624).
   references:
     - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2599'
     - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2622'
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2623'
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2624'
 
 equations:
   deterministic_logistic_inference:
@@ -38,8 +42,8 @@ proof_obligations:
     property: "Shallow, non-git, empty, expired, non-finite, or negative inputs yield None (JSON null)"
     formal: "is_shallow || !is_git_repo || commit_count == 0 || is_expired || !finite(x) || x < 0 ==> decide(ctx, x).is_none()"
   - type: invariant
-    property: "Local aprender LogisticRegression calibration beats churn/ManualUp baseline on temporal split recall@20%LOC"
-    formal: "recall_at_20pct_loc(calibrated) >= recall_at_20pct_loc(churn_baseline)"
+    property: "Local calibration promotes only when held-out chronological 70/30 validation log-loss beats the baked prior"
+    formal: "Calibrated(m) ==> val_log_loss(m) < val_log_loss(prior)"
 
 falsification_tests:
   - id: FALSIFY-MLDM-001

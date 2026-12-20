@@ -518,3 +518,27 @@ bindings:
   function: infer_decision
   module_path: pmat::services::embedded_decision_model::infer_decision
   status: implemented
+- contract: ml-decision-model-v1.yaml
+  equation: deterministic_logistic_inference
+  source_file: src/services/embedded_decision_model.rs
+  function: decide_with_context
+  module_path: pmat::services::embedded_decision_model::decide_with_context
+  status: implemented
+- contract: ml-decision-model-v1.yaml
+  equation: deterministic_logistic_inference
+  source_file: src/services/embedded_decision_model.rs
+  function: calibrate_local_model
+  module_path: pmat::services::embedded_decision_model::calibrate_local_model
+  status: implemented
+- contract: ml-decision-model-v1.yaml
+  equation: deterministic_logistic_inference
+  source_file: src/services/embedded_decision_model.rs
+  function: load_baked_prior
+  module_path: pmat::services::embedded_decision_model::load_baked_prior
+  status: implemented
+- contract: ml-decision-model-v1.yaml
+  equation: deterministic_logistic_inference
+  source_file: src/services/embedded_decision_model.rs
+  function: recall_at_20pct_loc
+  module_path: pmat::services::embedded_decision_model::recall_at_20pct_loc
+  status: implemented
