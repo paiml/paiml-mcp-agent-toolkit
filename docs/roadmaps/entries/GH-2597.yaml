@@ -2,7 +2,7 @@
   github_issue: 2597
   item_type: task
   title: "[v3.65.0] Dogfood 3: Tighten unwrap/panic ratchets, prune deps & calibrate >10% FP comply rules"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-19T18:25:35.048233644+00:00"
