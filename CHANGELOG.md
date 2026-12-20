@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.70.0] - 2026-12-20
+
+### Added
+
+- **cli / showcase (`#2631`)**: added default-build top-level `pmat showcase [PATH] [--out DIR] [--falsify] [--strict-all] [--self-test] [--json]` bound to `contracts/repo-showcase-v1.yaml` (`0` new crate dependencies):
+  - Canonical deterministic `ShowcaseReceipt` (host-path-free `external_tools`, wall-clock `timings` strictly outside the SHA-256-hashed body).
+  - 5 offline sovereign stages (`graph_viz` via `trueno_graph::pagerank` + `louvain` + `aprender-viz` `VisGraph::render_terminal`, `rag_query` via `aprender-rag` RRF hybrid fusion, `wasm_budgets` via `budgets.rs` + `determinism.rs` with fixture-only `--self-test`, `pv_comply` validating all `contracts/*.yaml`, and `mcp_parity` running real stdio `pmat --mode mcp` JSON-RPC `initialize` protocol + version parity).
+  - Anti-vacuity floor (`>= 3` core stages measured, `0` failed; `--strict-all` requires `0` `not_measured`), opt-in isolated real-analyzer `--falsify`, pure-function terminal / Markdown / zero-JS static HTML renderers, and E2E `probar` (`TuiFrame` + `TextGrid`) verification (`tests/showcase_cli.rs`).
+
 ## [3.69.0] - 2026-12-20
 
 ### Changed
