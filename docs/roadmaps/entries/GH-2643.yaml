@@ -2,11 +2,11 @@
   github_issue: 2643
   item_type: task
   title: "bug(showcase): graph_viz monorepo sampling yields 16 edges / 145 isolated communities (fan_in=0) on large Rust workspaces"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-20T15:57:12.420877910+00:00"
-  updated: "2026-12-20T15:57:12.420877910+00:00"
+  updated: "2026-12-20T17:19:16.335800525+00:00"
   spec: null
   acceptance_criteria: []
   phases: []

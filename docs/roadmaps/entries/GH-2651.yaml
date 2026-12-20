@@ -1,0 +1,16 @@
+- id: GH-2651
+  github_issue: 2651
+  item_type: task
+  title: "bug(showcase): is_generated misses *_generated.rs suffix (floods whisper.apr top_actions)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T17:19:16.335800525+00:00"
+  updated: "2026-12-20T17:19:16.335800525+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

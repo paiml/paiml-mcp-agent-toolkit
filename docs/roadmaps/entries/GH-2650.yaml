@@ -1,0 +1,16 @@
+- id: GH-2650
+  github_issue: 2650
+  item_type: task
+  title: "bug(showcase): ContractProofIndex reports contract_bound_count=0 on bashrs (19 contracts), ruchy (2), and infra (57)"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-20T17:19:16.335800525+00:00"
+  updated: "2026-12-20T17:19:16.335800525+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

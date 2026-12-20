@@ -251,14 +251,17 @@ fn push_chapter_drawtext(
 }
 
 fn build_ffmpeg_vf_graph(graph: &CodebaseGraph3d, total_frames: u32) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let user_sans = format!("{home}/.local/share/fonts/inter/Inter-Regular.ttf");
+    let user_mono = format!("{home}/.local/share/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf");
     let sans = find_ttf_font(&[
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-        "/home/noah/.local/share/fonts/inter/Inter-Regular.ttf",
+        &user_sans,
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     ]);
     let mono = find_ttf_font(&[
-        "/home/noah/.local/share/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf",
+        &user_mono,
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
     ]);
