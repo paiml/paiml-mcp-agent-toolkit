@@ -79,55 +79,78 @@ fn probe_single_tool(bin: &str) -> ToolVersion {
 /// Returns `(selected_files, true_total_repo_files)`.
 #[must_use]
 pub fn collect_source_files_ranked(repo_path: &Path, max_files: usize) -> (Vec<PathBuf>, usize) {
+    let mut files = discover_candidate_files(repo_path);
+    let total_repo_files = files.len();
+    if files.len() > max_files {
+        files = select_ranked_slice(files, max_files);
+    }
+    (files, total_repo_files)
+}
+
+fn discover_candidate_files(repo_path: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    let primary_roots = ["src", "crates", "lib", "pkg", "app"];
-    for root in primary_roots {
-        let candidate = repo_path.join(root);
-        if candidate.is_dir() {
-            collect_files_recursive(&candidate, &mut files, 250_000);
-        }
+    collect_roots(
+        repo_path,
+        &["src", "crates", "lib", "pkg", "app"],
+        &mut files,
+    );
+    if files.len() < 10 {
+        collect_roots(
+            repo_path,
+            &["scripts", "tools", "bin", "machines", "ansible"],
+            &mut files,
+        );
     }
     if files.is_empty() {
         collect_files_recursive(repo_path, &mut files, 250_000);
     }
     files.sort();
     files.dedup();
-    let total_repo_files = files.len();
-    if files.len() > max_files {
-        files.sort_by(|a, b| {
-            let a_test = is_test_source_path(a);
-            let b_test = is_test_source_path(b);
-            let a_gen = is_generated_or_vendored_file(a);
-            let b_gen = is_generated_or_vendored_file(b);
-            let a_hub = is_workspace_hub_file(a);
-            let b_hub = is_workspace_hub_file(b);
-            let a_len = a.metadata().map(|m| m.len()).unwrap_or(0);
-            let b_len = b.metadata().map(|m| m.len()).unwrap_or(0);
-            a_test
-                .cmp(&b_test)
-                .then_with(|| a_gen.cmp(&b_gen))
-                .then_with(|| b_hub.cmp(&a_hub))
-                .then_with(|| b_len.cmp(&a_len))
-                .then_with(|| a.cmp(b))
-        });
-        // Reserve ~15% slots for healthy small product files so A..F baseline is always visible (H6)
-        let baseline_slots = (max_files / 7).min(files.len() / 4);
-        let head_slots = max_files.saturating_sub(baseline_slots);
-        let mut selected: Vec<PathBuf> = files.iter().take(head_slots).cloned().collect();
-        let healthy_tail: Vec<PathBuf> = files
-            .iter()
-            .skip(head_slots)
-            .filter(|p| !is_test_source_path(p) && !is_generated_or_vendored_file(p))
-            .rev()
-            .take(baseline_slots)
-            .cloned()
-            .collect();
-        selected.extend(healthy_tail);
-        selected.sort();
-        selected.dedup();
-        files = selected;
+    files
+}
+
+fn collect_roots(repo_path: &Path, roots: &[&str], files: &mut Vec<PathBuf>) {
+    for root in roots {
+        let candidate = repo_path.join(root);
+        if candidate.is_dir() {
+            collect_files_recursive(&candidate, files, 250_000);
+        }
     }
-    (files, total_repo_files)
+}
+
+fn select_ranked_slice(mut files: Vec<PathBuf>, max_files: usize) -> Vec<PathBuf> {
+    files.sort_by(|a, b| {
+        let a_test = is_test_source_path(a);
+        let b_test = is_test_source_path(b);
+        let a_gen = is_generated_or_vendored_file(a);
+        let b_gen = is_generated_or_vendored_file(b);
+        let a_hub = is_workspace_hub_file(a);
+        let b_hub = is_workspace_hub_file(b);
+        let a_len = a.metadata().map(|m| m.len()).unwrap_or(0);
+        let b_len = b.metadata().map(|m| m.len()).unwrap_or(0);
+        a_test
+            .cmp(&b_test)
+            .then_with(|| a_gen.cmp(&b_gen))
+            .then_with(|| b_hub.cmp(&a_hub))
+            .then_with(|| b_len.cmp(&a_len))
+            .then_with(|| a.cmp(b))
+    });
+    // Reserve ~15% slots for healthy small product files so A..F baseline is always visible (H6)
+    let baseline_slots = (max_files / 7).min(files.len() / 4);
+    let head_slots = max_files.saturating_sub(baseline_slots);
+    let mut selected: Vec<PathBuf> = files.iter().take(head_slots).cloned().collect();
+    let healthy_tail: Vec<PathBuf> = files
+        .iter()
+        .skip(head_slots)
+        .filter(|p| !is_test_source_path(p) && !is_generated_or_vendored_file(p))
+        .rev()
+        .take(baseline_slots)
+        .cloned()
+        .collect();
+    selected.extend(healthy_tail);
+    selected.sort();
+    selected.dedup();
+    selected
 }
 
 /// Deterministically collect up to `max_files` primary source files.
@@ -190,29 +213,40 @@ fn is_workspace_hub_file(path: &Path) -> bool {
     )
 }
 
-/// Detect generated or vendored source files by path pattern or header marker (#2641).
+/// Detect generated or vendored source files by path pattern or header marker (#2641, #2651).
 pub(crate) fn is_generated_or_vendored_file(path: &Path) -> bool {
     let s = path.to_string_lossy().to_ascii_lowercase();
-    let fname = s.rsplit('/').next().unwrap_or(&s);
-    if fname.starts_with("generated_")
-        || fname.contains(".generated.")
-        || fname.ends_with(".min.js")
-        || fname.ends_with(".min.css")
-        || fname.ends_with(".pb.rs")
-        || s.contains("/vendor/")
-        || s.contains("/vendored/")
-        || s.contains("/third_party/")
-    {
+    if is_generated_path_name(&s) {
         return true;
     }
+    has_generated_file_header(path)
+}
+
+fn is_generated_path_name(s: &str) -> bool {
+    const DIRS: &[&str] = &["/vendor/", "/vendored/", "/third_party/"];
+    const EXTS: &[&str] = &[".min.js", ".min.css", ".pb.rs"];
+    const STEMS: &[&str] = &["_generated", "_gen"];
+    let fname = s.rsplit('/').next().unwrap_or(s);
+    let stem = fname.rsplit_once('.').map_or(fname, |(b, _)| b);
+    fname.starts_with("generated_")
+        || fname.contains(".generated.")
+        || STEMS.iter().any(|x| stem.ends_with(x))
+        || EXTS.iter().any(|x| fname.ends_with(x))
+        || DIRS.iter().any(|x| s.contains(x))
+}
+
+fn has_generated_file_header(path: &Path) -> bool {
+    const MARKERS: &[&str] = &[
+        "@generated",
+        "auto-generated",
+        "do not edit",
+        "generated by ",
+    ];
     let Ok(bytes) = std::fs::read(path) else {
         return false;
     };
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).to_ascii_lowercase();
-    head.contains("@generated")
-        || head.contains("auto-generated")
-        || head.contains("do not edit")
-        || head.contains("generated by ")
+    MARKERS.iter().any(|m| head.contains(m))
 }
 
 fn is_ignored_dir_name(path: &Path) -> bool {
@@ -226,6 +260,9 @@ fn is_ignored_dir_name(path: &Path) -> bool {
 
 fn visit_source_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
     if path.is_dir() {
+        if path.join(".git").exists() {
+            return;
+        }
         collect_files_recursive(path, out, cap);
     } else if is_supported_source(path) {
         out.push(path.to_path_buf());
@@ -235,7 +272,7 @@ fn visit_source_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
 fn is_supported_source(path: &Path) -> bool {
     matches!(
         path.extension().and_then(|e| e.to_str()),
-        Some("rs" | "py" | "ts" | "tsx" | "js" | "go" | "c" | "cpp" | "h")
+        Some("rs" | "py" | "ts" | "tsx" | "js" | "go" | "c" | "cpp" | "h" | "sh" | "bash")
     )
 }
 

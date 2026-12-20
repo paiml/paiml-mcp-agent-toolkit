@@ -139,10 +139,24 @@ fn is_ignored_wasm_dir(path: &Path) -> bool {
 
 fn visit_wasm_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
     if path.is_dir() {
+        if path.join(".git").exists() {
+            return;
+        }
         collect_wasm_files(path, out, cap);
-    } else if path.extension().and_then(|e| e.to_str()) == Some("wasm") {
+    } else if path.extension().and_then(|e| e.to_str()) == Some("wasm")
+        && has_wasm_magic_header(path)
+    {
         out.push(path.to_path_buf());
     }
+}
+
+fn has_wasm_magic_header(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    f.read_exact(&mut magic).is_ok() && magic == [0x00, 0x61, 0x73, 0x6d]
 }
 
 /// Stage 4 (`pv_comply`): validate ALL `contracts/*.yaml` schemas with `pv validate`.
