@@ -283,9 +283,9 @@ mod onboarding_scoring_coverage_tests {
         let intro_tuts = onboarding
             .tutorials
             .get_tutorials_for_phase(&OnboardingPhase::Introduction);
-        if let Some(first) = intro_tuts.first() {
-            session.completed_tutorials.push(first.id.clone());
-        }
+        session
+            .completed_tutorials
+            .extend(intro_tuts.iter().take(1).map(|t| t.id.clone()));
         session.progress.tutorials_completed = 5;
         session.progress.tutorials_total = 10;
         session.progress.exercises_completed = 10;

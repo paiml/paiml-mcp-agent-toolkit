@@ -205,30 +205,30 @@ impl AlertManager {
             .map(|(id, _)| id.clone())
             .collect();
 
-        for alert_id in alerts_to_resolve {
-            if let Some(mut alert) = active.remove(&alert_id) {
-                alert.state = AlertState::Resolved;
-                alert.resolved_at = Some(SystemTime::now());
+        for mut alert in alerts_to_resolve
+            .into_iter()
+            .filter_map(|id| active.remove(&id))
+        {
+            let resolved = SystemTime::now();
+            alert.state = AlertState::Resolved;
+            alert.resolved_at = Some(resolved);
 
-                // Update statistics
-                let mut stats = self.statistics.write().await;
-                stats.total_resolved += 1;
+            // Update statistics
+            let mut stats = self.statistics.write().await;
+            stats.total_resolved += 1;
 
-                if let (Some(resolved), triggered) = (alert.resolved_at, alert.triggered_at) {
-                    let duration = resolved
-                        .duration_since(triggered)
-                        .unwrap_or(Duration::ZERO)
-                        .as_millis() as f64;
+            let duration = resolved
+                .duration_since(alert.triggered_at)
+                .unwrap_or(Duration::ZERO)
+                .as_millis() as f64;
 
-                    // Update mean time to resolve (simple moving average)
-                    stats.mean_time_to_resolve_ms = (stats.mean_time_to_resolve_ms
-                        * (stats.total_resolved - 1) as f64
-                        + duration)
-                        / stats.total_resolved as f64;
-                }
+            // Update mean time to resolve (simple moving average)
+            stats.mean_time_to_resolve_ms = (stats.mean_time_to_resolve_ms
+                * (stats.total_resolved - 1) as f64
+                + duration)
+                / stats.total_resolved as f64;
 
-                self.add_to_history(alert).await;
-            }
+            self.add_to_history(alert).await;
         }
 
         Ok(())
@@ -404,41 +404,74 @@ mod alerts_manager_coverage_tests {
         let crits = mgr.get_alerts_by_severity(AlertSeverity::Critical).await;
         assert_eq!(crits.len(), active.len());
 
-        // Acknowledge first, silence second (if present)
+        // Acknowledge first, silence second
         mgr.acknowledge_alert(&active[0].id, "alice".into(), Some("on it".into()))
             .await
             .expect("ack");
-        if let Some(second) = active.get(1) {
-            mgr.silence_alert(&second.id, Duration::from_secs(60))
-                .await
-                .expect("silence");
-        }
+        mgr.silence_alert(&active[1].id, Duration::from_secs(60))
+            .await
+            .expect("silence");
 
         // Auto-resolve by updating metric to non-triggering value + history eviction (max_history_size = 1)
         mgr.update_metric("tdg".into(), 5.0).await.expect("eq");
         mgr.update_metric("tdg".into(), 1.0).await.expect("low");
 
-        // Cooldown suppression: add rule with long cooldown, trigger -> resolve -> re-trigger within cooldown
-        mgr.add_rule(make_rule(
-            "cool",
-            AlertCondition::GreaterThan,
-            5.0,
-            Duration::from_secs(3600),
-        ))
-        .await
-        .expect("add cool");
-        mgr.update_metric("tdg".into(), 20.0).await.expect("trig");
-        mgr.update_metric("tdg".into(), 1.0).await.expect("resolve");
-        mgr.update_metric("tdg".into(), 20.0)
-            .await
-            .expect("cooldown skip");
-
-        // Remove rule resolves its active alerts
+        // Remove rule resolves its active alerts; evaluate unknown metric covers None branch
         mgr.remove_rule("r0").await.expect("remove r0");
+        mgr.evaluate_rules_for_metric("unknown_metric")
+            .await
+            .expect("unknown");
 
         let stats = mgr.get_statistics().await;
         assert!(stats.total_triggered > 0);
         let exported = mgr.export_config().await;
         assert!(!exported.rules.is_empty());
+
+        // Dedicated manager for cooldown suppression (hit + pass) and enable_auto_resolve=false
+        let cool_mgr = AlertManager::new(AlertManagerConfig {
+            max_active_alerts: 10,
+            max_history_size: 10,
+            default_cooldown: Duration::ZERO,
+            evaluation_interval: Duration::from_secs(1),
+            enable_auto_resolve: true,
+            silence_duplicate_alerts: true,
+        });
+        cool_mgr
+            .add_rule(make_rule(
+                "cool",
+                AlertCondition::GreaterThan,
+                5.0,
+                Duration::from_secs(3600),
+            ))
+            .await
+            .expect("add cool");
+        cool_mgr.update_metric("tdg".into(), 20.0).await.expect("t1");
+        cool_mgr.update_metric("tdg".into(), 1.0).await.expect("res1");
+        cool_mgr
+            .update_metric("tdg".into(), 20.0)
+            .await
+            .expect("in cooldown");
+
+        let no_resolve_mgr = AlertManager::new(AlertManagerConfig {
+            max_active_alerts: 10,
+            max_history_size: 10,
+            default_cooldown: Duration::ZERO,
+            evaluation_interval: Duration::from_secs(1),
+            enable_auto_resolve: false,
+            silence_duplicate_alerts: false,
+        });
+        no_resolve_mgr
+            .add_rule(make_rule(
+                "nr",
+                AlertCondition::GreaterThan,
+                5.0,
+                Duration::ZERO,
+            ))
+            .await
+            .expect("add nr");
+        no_resolve_mgr
+            .update_metric("tdg".into(), 1.0)
+            .await
+            .expect("no auto resolve");
     }
 }
