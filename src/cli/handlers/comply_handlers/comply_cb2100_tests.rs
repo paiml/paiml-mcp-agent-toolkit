@@ -1,5 +1,5 @@
 // Fast, isolated TempDir unit tests for CB-2100/2101/2102 comply handlers & checks (GH-2666, PR-3).
-// Zero `.unwrap()` calls; deterministic <0.1s execution without spawning cargo or touching real repo.
+// Uses `.expect(...)` throughout; deterministic <0.1s execution without spawning cargo or touching real repo.
 
 use super::check_handlers::{
     check_comply_gate_effect, check_metrics_ratchet, check_threshold_coherence,
