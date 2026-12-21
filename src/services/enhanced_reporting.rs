@@ -396,6 +396,13 @@ mod tests {
                 threshold: None,
             },
         );
+        report.sections.push(ReportSection {
+            title: "Empty Metrics".into(),
+            section_type: SectionType::CodeSmells,
+            content: serde_json::json!({}),
+            metrics: HashMap::new(),
+            findings: vec![],
+        });
 
         for fmt in [
             ReportFormat::Json,
@@ -504,6 +511,21 @@ mod tests {
             svc.assess_overall_risk(&crit_risk),
             RiskLevel::Critical
         ));
+        let _ = svc
+            .generate_report(
+                ReportConfig {
+                    project_path: PathBuf::from("/tmp/crit"),
+                    output_format: ReportFormat::Markdown,
+                    include_visualizations: false,
+                    include_executive_summary: true,
+                    include_recommendations: true,
+                    confidence_threshold: 80,
+                    output_path: None,
+                },
+                crit_risk,
+            )
+            .await
+            .expect("crit report");
 
         // Format an empty report with no sections/recommendations/findings
         let bare = AnalysisResults {
