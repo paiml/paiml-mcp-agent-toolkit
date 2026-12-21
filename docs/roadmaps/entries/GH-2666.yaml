@@ -1,0 +1,18 @@
+- id: GH-2666
+  github_issue: 2666
+  item_type: task
+  title: "feat(v3.74.0): contract-first redesign of 0%-cov and worst 1-49% files to 100% coverage (Wave 1)"
+  status: in_progress
+  priority: high
+  assigned_to: null
+  created: "2026-12-21T11:05:00+00:00"
+  updated: "2026-12-21T11:05:00+00:00"
+  spec: null
+  acceptance_criteria:
+    - "PR-0: scripts/coverage-file-gate.sh (--self-test, anti-vacuity) and cfg(coverage) fix for review_claims_large_input_under_200ms"
+    - "PR-1..PR-8: All 110 0%-cov files and top 50 worst 1-49% files pruned (if unreachable) or redesigned contract-first (YAML + provable_contracts_macros + Lean 4) to 100.0% line coverage verified on intel"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

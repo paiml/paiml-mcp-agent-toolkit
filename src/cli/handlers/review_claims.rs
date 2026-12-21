@@ -2467,7 +2467,11 @@ rename to src/new_name.rs
         // The test binary runs many tests in parallel, so wall time also counts
         // time this thread was descheduled. Where `/proc/thread-self/schedstat`
         // reads, the thread's on-CPU time is measured instead; otherwise wall time.
-        let limit = std::time::Duration::from_millis(200);
+        #[cfg(coverage)]
+        const LIMIT_MS: u64 = 600;
+        #[cfg(not(coverage))]
+        const LIMIT_MS: u64 = 200;
+        let limit = std::time::Duration::from_millis(LIMIT_MS);
         let mut best = std::time::Duration::MAX;
         let mut cpu_only = true;
         let mut mismatches = Vec::new();
