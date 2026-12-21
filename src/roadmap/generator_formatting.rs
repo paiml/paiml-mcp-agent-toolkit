@@ -227,3 +227,78 @@ impl RoadmapTodoGenerator {
         output
     }
 }
+
+#[cfg(test)]
+mod generator_formatting_coverage_tests {
+    use super::*;
+    use crate::roadmap::{Complexity, Priority};
+
+    #[tokio::test]
+    async fn test_roadmap_todo_generator_formatting_and_async_generation() {
+        let gen = RoadmapTodoGenerator::new(QualityGateConfig {
+            complexity_max: 15,
+            coverage_min: 85,
+            documentation_required: true,
+            satd_tolerance: 0,
+            lint_compliance: true,
+        });
+
+        let sprint = Sprint {
+            version: "v1.0.0".into(),
+            title: "Sprint 1".into(),
+            start_date: chrono::Utc::now(),
+            end_date: chrono::Utc::now(),
+            priority: Priority::P0,
+            tasks: vec![
+                Task {
+                    id: "PMAT-1".into(),
+                    description: "Implement parser".into(),
+                    status: TaskStatus::InProgress,
+                    complexity: Complexity::Medium,
+                    priority: Priority::P0,
+                    assignee: None,
+                    started_at: None,
+                    completed_at: None,
+                },
+                Task {
+                    id: "PMAT-2".into(),
+                    description: "Already done".into(),
+                    status: TaskStatus::Completed,
+                    complexity: Complexity::Low,
+                    priority: Priority::P1,
+                    assignee: None,
+                    started_at: None,
+                    completed_at: None,
+                },
+            ],
+            definition_of_done: vec![],
+            quality_gates: vec![],
+        };
+
+        let mut todos = gen.generate_sprint_todos(&sprint).await.expect("sprint todos");
+        assert!(!todos.is_empty());
+        // Ensure implementation_spec and dependencies branches are both covered
+        todos[0].implementation_spec = "src/lib.rs".into();
+        todos[0].dependencies = vec!["PMAT-0".into()];
+
+        let md1 = gen.format_todos_as_markdown(&todos);
+        assert!(md1.contains("# Quality-Enforced Todo List"));
+        let md2 = gen.export_todos_markdown(&todos);
+        assert!(md2.contains("# Sprint Todos (PDMT Generated)"));
+        assert!(md2.contains("**Dependencies:**"));
+
+        // Also cover documentation_required=false and lint_compliance=false
+        let gen_min = RoadmapTodoGenerator::new(QualityGateConfig {
+            complexity_max: 20,
+            coverage_min: 80,
+            documentation_required: false,
+            satd_tolerance: 1,
+            lint_compliance: false,
+        });
+        let min_todos = gen_min
+            .generate_task_todos(&sprint.tasks[0])
+            .await
+            .expect("min todos");
+        assert!(!min_todos.is_empty());
+    }
+}

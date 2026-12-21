@@ -146,3 +146,6 @@ include!("tutorial_library.rs");
 #[cfg(all(test, pmat_broken_tests))]
 #[path = "tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod onboarding_scoring_tests;

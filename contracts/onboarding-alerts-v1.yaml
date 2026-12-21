@@ -1,0 +1,66 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-21'
+  author: PAIML Engineering
+  description: >
+    Contract-first specification for TDG AlertManager, TeamOnboarding scoring,
+    and Roadmap quality validation / todo generation (GH-2666, Wave 1 PR-5).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2666'
+
+equations:
+  engagement_score_bounded:
+    formula: "0 <= calculate_engagement_score(completed, total, ex, imp) <= 100"
+    domain: "Onboarding progress counters (tutorials_completed, tutorials_total, exercises, improvements)"
+    codomain: "f64 in [0.0, 100.0]"
+    invariants:
+      - "Zero tutorials_total never divides by zero (tutorial_ratio == 0.0)"
+      - "Engagement score is always clamped to [0.0, 100.0]"
+    lean_theorem: Theorems.Quality.OnboardingAlerts.EngagementScore_Bounded_100
+
+  phase_progress_bounded:
+    formula: "completed <= total ==> 0 <= phase_progress(completed, total) <= 100"
+    domain: "Completed and total tutorial counts in current onboarding phase"
+    codomain: "f64 in [0.0, 100.0]"
+    invariants:
+      - "Empty phase tutorial list (total == 0) returns 0.0 (never divides by zero)"
+      - "When completed <= total, percentage is bounded in [0, 100]"
+    lean_theorem: Theorems.Quality.OnboardingAlerts.PhaseProgress_Bounded_100
+
+  alert_history_bounded:
+    formula: "add_to_history(history, alert, max_size).len <= max_size"
+    domain: "Alert history deque and max_history_size cap"
+    codomain: "Bounded history deque"
+    invariants:
+      - "History length never exceeds max_history_size after eviction"
+    lean_theorem: Theorems.Quality.OnboardingAlerts.AlertHistory_Bounded
+
+  onboarding_phase_terminal:
+    formula: "next_phase(ProductionReady) == ProductionReady"
+    domain: "OnboardingPhase state machine"
+    codomain: "OnboardingPhase"
+    invariants:
+      - "ProductionReady is an absorbing terminal state"
+      - "Every phase reaches ProductionReady within 6 transitions"
+    lean_theorem: Theorems.Quality.OnboardingAlerts.Phase_Reaches_Terminal
+
+proof_obligations:
+  - type: invariant
+    property: "Engagement score and phase progress never divide by zero and stay in [0, 100]"
+    formal: "0.0 <= score && score <= 100.0"
+  - type: invariant
+    property: "ProductionReady is a fixed point of next_phase"
+    formal: "next_phase(ProductionReady) == ProductionReady"
+
+falsification_tests:
+  - id: FALSIFY-ONB-001
+    rule: "Zero tutorials_total and empty phase tutorials never produce NaN or Inf"
+    prediction: "calculate_engagement_score(0/0).is_finite() and calculate_phase_progress(empty) == 0.0"
+    test: "src/unified_quality/onboarding/onboarding_scoring_tests.rs::test_onboarding_relevance_and_zero_guards"
+    if_fails: "Division by zero in onboarding scoring"
+  - id: FALSIFY-ONB-002
+    rule: "AlertManager history never exceeds max_history_size"
+    prediction: "After resolving N > max_history_size alerts, history.len() <= max_history_size"
+    test: "src/tdg/alerts_manager.rs::alerts_manager_coverage_tests::test_alert_manager_lifecycle_and_conditions"
+    if_fails: "Unbounded alert history growth"

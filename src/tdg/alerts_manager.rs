@@ -56,17 +56,19 @@ impl AlertManager {
     /// Update metric value for evaluation
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn update_metric(&self, metric_name: String, value: f64) -> Result<()> {
-        let mut metrics = self.metric_values.write().await;
-        metrics.insert(
-            metric_name.clone(),
-            MetricValue {
-                value,
-                timestamp: SystemTime::now(),
-                tags: HashMap::new(),
-            },
-        );
+        {
+            let mut metrics = self.metric_values.write().await;
+            metrics.insert(
+                metric_name.clone(),
+                MetricValue {
+                    value,
+                    timestamp: SystemTime::now(),
+                    tags: HashMap::new(),
+                },
+            );
+        }
 
-        // Trigger evaluation for rules using this metric
+        // Trigger evaluation for rules using this metric (write lock released to avoid RwLock self-deadlock)
         self.evaluate_rules_for_metric(&metric_name).await?;
 
         Ok(())
@@ -203,30 +205,30 @@ impl AlertManager {
             .map(|(id, _)| id.clone())
             .collect();
 
-        for alert_id in alerts_to_resolve {
-            if let Some(mut alert) = active.remove(&alert_id) {
-                alert.state = AlertState::Resolved;
-                alert.resolved_at = Some(SystemTime::now());
+        for mut alert in alerts_to_resolve
+            .into_iter()
+            .filter_map(|id| active.remove(&id))
+        {
+            let resolved = SystemTime::now();
+            alert.state = AlertState::Resolved;
+            alert.resolved_at = Some(resolved);
 
-                // Update statistics
-                let mut stats = self.statistics.write().await;
-                stats.total_resolved += 1;
+            // Update statistics
+            let mut stats = self.statistics.write().await;
+            stats.total_resolved += 1;
 
-                if let (Some(resolved), triggered) = (alert.resolved_at, alert.triggered_at) {
-                    let duration = resolved
-                        .duration_since(triggered)
-                        .unwrap_or(Duration::ZERO)
-                        .as_millis() as f64;
+            let duration = resolved
+                .duration_since(alert.triggered_at)
+                .unwrap_or(Duration::ZERO)
+                .as_millis() as f64;
 
-                    // Update mean time to resolve (simple moving average)
-                    stats.mean_time_to_resolve_ms = (stats.mean_time_to_resolve_ms
-                        * (stats.total_resolved - 1) as f64
-                        + duration)
-                        / stats.total_resolved as f64;
-                }
+            // Update mean time to resolve (simple moving average)
+            stats.mean_time_to_resolve_ms = (stats.mean_time_to_resolve_ms
+                * (stats.total_resolved - 1) as f64
+                + duration)
+                / stats.total_resolved as f64;
 
-                self.add_to_history(alert).await;
-            }
+            self.add_to_history(alert).await;
         }
 
         Ok(())
@@ -292,6 +294,7 @@ impl AlertManager {
     }
 
     /// Add alert to history
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "alert_history_bounded")]
     async fn add_to_history(&self, alert: Alert) {
         let mut history = self.alert_history.write().await;
         history.push_back(alert);
@@ -335,5 +338,142 @@ impl AlertManager {
             rules: rules.values().cloned().collect(),
             config: self.config.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod alerts_manager_coverage_tests {
+    use super::*;
+
+    fn make_rule(id: &str, cond: AlertCondition, threshold: f64, cooldown: Duration) -> AlertRule {
+        AlertRule {
+            id: id.into(),
+            name: format!("Rule {id}"),
+            description: "desc".into(),
+            metric: "tdg".into(),
+            condition: cond,
+            threshold,
+            duration: Duration::from_secs(0),
+            severity: AlertSeverity::Critical,
+            enabled: true,
+            notification_channels: vec![],
+            cooldown_period: cooldown,
+            metadata: HashMap::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_alert_manager_lifecycle_and_conditions() {
+        let cfg = AlertManagerConfig {
+            max_active_alerts: 10,
+            max_history_size: 1,
+            default_cooldown: Duration::from_secs(0),
+            evaluation_interval: Duration::from_secs(1),
+            enable_auto_resolve: true,
+            silence_duplicate_alerts: true,
+        };
+        let mgr = AlertManager::new(cfg);
+
+        // Cover all 8 AlertCondition arms
+        for (i, cond) in [
+            AlertCondition::GreaterThan,
+            AlertCondition::LessThan,
+            AlertCondition::Equal,
+            AlertCondition::NotEqual,
+            AlertCondition::GreaterThanOrEqual,
+            AlertCondition::LessThanOrEqual,
+            AlertCondition::RateOfChange,
+            AlertCondition::Anomaly,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            mgr.add_rule(make_rule(&format!("r{i}"), cond, 5.0, Duration::ZERO))
+                .await
+                .expect("add rule");
+        }
+
+        // Trigger alerts, then duplicate silence, then acknowledge, silence, auto-resolve, cooldown
+        mgr.update_metric("tdg".into(), 10.0).await.expect("high");
+        mgr.update_metric("tdg".into(), 10.0)
+            .await
+            .expect("dup silenced");
+
+        let active = mgr.get_active_alerts().await;
+        assert!(!active.is_empty());
+        let crits = mgr.get_alerts_by_severity(AlertSeverity::Critical).await;
+        assert_eq!(crits.len(), active.len());
+
+        // Acknowledge first, silence second
+        mgr.acknowledge_alert(&active[0].id, "alice".into(), Some("on it".into()))
+            .await
+            .expect("ack");
+        mgr.silence_alert(&active[1].id, Duration::from_secs(60))
+            .await
+            .expect("silence");
+
+        // Auto-resolve by updating metric to non-triggering value + history eviction (max_history_size = 1)
+        mgr.update_metric("tdg".into(), 5.0).await.expect("eq");
+        mgr.update_metric("tdg".into(), 1.0).await.expect("low");
+
+        // Remove rule resolves its active alerts; evaluate unknown metric covers None branch
+        mgr.remove_rule("r0").await.expect("remove r0");
+        mgr.evaluate_rules_for_metric("unknown_metric")
+            .await
+            .expect("unknown");
+
+        let stats = mgr.get_statistics().await;
+        assert!(stats.total_triggered > 0);
+        let exported = mgr.export_config().await;
+        assert!(!exported.rules.is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_alert_manager_cooldown_and_no_auto_resolve() {
+        let cool_mgr = AlertManager::new(AlertManagerConfig {
+            max_active_alerts: 10,
+            max_history_size: 10,
+            default_cooldown: Duration::ZERO,
+            evaluation_interval: Duration::from_secs(1),
+            enable_auto_resolve: true,
+            silence_duplicate_alerts: true,
+        });
+        cool_mgr
+            .add_rule(make_rule(
+                "cool",
+                AlertCondition::GreaterThan,
+                5.0,
+                Duration::from_secs(3600),
+            ))
+            .await
+            .expect("add cool");
+        cool_mgr.update_metric("tdg".into(), 20.0).await.expect("t1");
+        cool_mgr.update_metric("tdg".into(), 1.0).await.expect("res1");
+        cool_mgr
+            .update_metric("tdg".into(), 20.0)
+            .await
+            .expect("in cooldown");
+
+        let no_resolve_mgr = AlertManager::new(AlertManagerConfig {
+            max_active_alerts: 10,
+            max_history_size: 10,
+            default_cooldown: Duration::ZERO,
+            evaluation_interval: Duration::from_secs(1),
+            enable_auto_resolve: false,
+            silence_duplicate_alerts: false,
+        });
+        no_resolve_mgr
+            .add_rule(make_rule(
+                "nr",
+                AlertCondition::GreaterThan,
+                5.0,
+                Duration::ZERO,
+            ))
+            .await
+            .expect("add nr");
+        no_resolve_mgr
+            .update_metric("tdg".into(), 1.0)
+            .await
+            .expect("no auto resolve");
     }
 }

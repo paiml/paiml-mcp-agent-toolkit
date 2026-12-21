@@ -50,9 +50,14 @@ impl TeamOnboarding {
     }
 
     /// Calculate engagement score
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "engagement_score_bounded")]
     fn calculate_engagement_score(&self, session: &OnboardingSession) -> f64 {
-        let tutorial_ratio = f64::from(session.progress.tutorials_completed)
-            / f64::from(session.progress.tutorials_total);
+        let tutorial_ratio = if session.progress.tutorials_total == 0 {
+            0.0
+        } else {
+            f64::from(session.progress.tutorials_completed)
+                / f64::from(session.progress.tutorials_total)
+        };
 
         let exercise_bonus = (f64::from(session.progress.exercises_completed) * 0.1).min(0.3);
         let improvement_bonus = (f64::from(session.progress.quality_improvements) * 0.05).min(0.2);
@@ -61,10 +66,14 @@ impl TeamOnboarding {
     }
 
     /// Calculate current phase progress
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "phase_progress_bounded")]
     fn calculate_phase_progress(&self, session: &OnboardingSession) -> f64 {
         let phase_tutorials = self
             .tutorials
             .get_tutorials_for_phase(&session.current_phase);
+        if phase_tutorials.is_empty() {
+            return 0.0;
+        }
         let completed_in_phase = phase_tutorials
             .iter()
             .filter(|t| session.completed_tutorials.contains(&t.id))
@@ -108,6 +117,7 @@ impl TeamOnboarding {
     }
 
     /// Get next phase in progression
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "onboarding_phase_terminal")]
     fn next_phase(&self, current: &OnboardingPhase) -> OnboardingPhase {
         match current {
             OnboardingPhase::Introduction => OnboardingPhase::MonitoringSetup,
@@ -123,13 +133,12 @@ impl TeamOnboarding {
     /// Get recommended quality mode for phase
     fn recommended_quality_mode(&self, phase: &OnboardingPhase) -> QualityMode {
         match phase {
-            OnboardingPhase::Introduction => QualityMode::Observe,
-            OnboardingPhase::MonitoringSetup => QualityMode::Observe,
+            OnboardingPhase::Introduction | OnboardingPhase::MonitoringSetup => QualityMode::Observe,
             OnboardingPhase::MetricsLearning => QualityMode::Advise,
             OnboardingPhase::EnforcementConfig => QualityMode::Guide,
-            OnboardingPhase::AutomationSetup => QualityMode::Enforce,
-            OnboardingPhase::AdvancedFeatures => QualityMode::Enforce,
-            OnboardingPhase::ProductionReady => QualityMode::Enforce,
+            OnboardingPhase::AutomationSetup
+            | OnboardingPhase::AdvancedFeatures
+            | OnboardingPhase::ProductionReady => QualityMode::Enforce,
         }
     }
 }
