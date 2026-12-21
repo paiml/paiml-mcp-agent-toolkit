@@ -242,6 +242,20 @@ mod onboarding_scoring_coverage_tests {
             &make_prefs(LearningStyle::Practical, ExperienceLevel::Senior),
         );
         assert!(r4 > 0.5);
+        // Cover false branches of Practical (<=2 exercises), Theoretical (non-doc), Junior (>30 min)
+        assert_eq!(
+            onboarding.calculate_relevance(
+                &tut_doc,
+                &make_prefs(LearningStyle::Practical, ExperienceLevel::Junior),
+            ),
+            0.0
+        );
+        assert!(
+            onboarding.calculate_relevance(
+                &tut_prac,
+                &make_prefs(LearningStyle::Theoretical, ExperienceLevel::Senior),
+            ) >= 0.3
+        );
 
         // Zero-denominator guards (tutorials_total == 0, empty phase tutorials)
         let mut session = OnboardingSession {

@@ -56,17 +56,19 @@ impl AlertManager {
     /// Update metric value for evaluation
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn update_metric(&self, metric_name: String, value: f64) -> Result<()> {
-        let mut metrics = self.metric_values.write().await;
-        metrics.insert(
-            metric_name.clone(),
-            MetricValue {
-                value,
-                timestamp: SystemTime::now(),
-                tags: HashMap::new(),
-            },
-        );
+        {
+            let mut metrics = self.metric_values.write().await;
+            metrics.insert(
+                metric_name.clone(),
+                MetricValue {
+                    value,
+                    timestamp: SystemTime::now(),
+                    tags: HashMap::new(),
+                },
+            );
+        }
 
-        // Trigger evaluation for rules using this metric
+        // Trigger evaluation for rules using this metric (write lock released to avoid RwLock self-deadlock)
         self.evaluate_rules_for_metric(&metric_name).await?;
 
         Ok(())

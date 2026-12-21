@@ -201,13 +201,11 @@ impl TaskQualityGate {
 fn parse_coverage_percentage(output: &str) -> Option<f64> {
     // Look for pattern like "Coverage: 85.5%"
     for line in output.lines() {
-        if line.contains("Coverage:") {
-            if let Some(pos) = line.find(':') {
-                let rest = &line.get(pos + 1..).unwrap_or_default().trim();
-                if let Some(percent_pos) = rest.find('%') {
-                    let num_str = &rest.get(..percent_pos).unwrap_or_default().trim();
-                    return num_str.parse().ok();
-                }
+        if let Some((_, rest)) = line.split_once("Coverage:") {
+            let rest = rest.trim();
+            if let Some(percent_pos) = rest.find('%') {
+                let num_str = rest.get(..percent_pos).unwrap_or_default().trim();
+                return num_str.parse().ok();
             }
         }
     }
