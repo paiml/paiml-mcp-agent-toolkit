@@ -396,7 +396,9 @@ mod tests {
         assert!(!lf.passed && lf.explanation.contains("2 error(s)"));
         assert!(!check_lint_invariant(dir.path(), &lint_c, &|_, _, _| io_err()).passed);
 
-        assert!(check_compiles_invariant(dir.path(), &comp_c, &|_, _, _| ok_outcome("", "")).passed);
+        assert!(
+            check_compiles_invariant(dir.path(), &comp_c, &|_, _, _| ok_outcome("", "")).passed
+        );
         assert!(!check_compiles_invariant(dir.path(), &comp_c, &|_, _, _| fail_outcome("")).passed);
         assert!(!check_compiles_invariant(dir.path(), &comp_c, &|_, _, _| io_err()).passed);
     }
