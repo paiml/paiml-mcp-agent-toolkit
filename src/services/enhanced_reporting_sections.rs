@@ -52,7 +52,11 @@ impl EnhancedReportingService {
         metrics.insert(
             "average_cyclomatic".to_string(),
             MetricValue {
-                value: f64::from(complexity.total_cyclomatic) / complexity.functions as f64,
+                value: if complexity.functions > 0 {
+                    f64::from(complexity.total_cyclomatic) / complexity.functions as f64
+                } else {
+                    0.0
+                },
                 unit: "CC/function".to_string(),
                 trend: Trend::Unknown,
                 threshold: Some(10.0),

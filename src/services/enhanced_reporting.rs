@@ -4,7 +4,6 @@
 //! Provides a unified reporting framework that consolidates multiple analysis
 //! outputs into comprehensive, multi-format reports with visualizations.
 
-#![cfg_attr(coverage_nightly, coverage(off))]
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -311,5 +310,231 @@ mod tests {
         let back: Location = serde_json::from_str(&json).unwrap();
         assert!(back.line.is_none());
         assert!(back.column.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_enhanced_reporting_full_pipeline_all_formats() {
+        let svc = EnhancedReportingService::new().expect("service");
+        let cfg = ReportConfig {
+            project_path: PathBuf::from("/tmp/demo-repo"),
+            output_format: ReportFormat::Markdown,
+            include_visualizations: true,
+            include_executive_summary: true,
+            include_recommendations: true,
+            confidence_threshold: 80,
+            output_path: None,
+        };
+
+        // 1. Rich analysis results hitting all sections, findings, recommendations, visualizations
+        let rich = AnalysisResults {
+            total_duration: std::time::Duration::from_secs(2),
+            analyzed_files: 12,
+            total_lines: 1000,
+            complexity_analysis: Some(ComplexityAnalysis {
+                total_cyclomatic: 400,
+                total_cognitive: 500,
+                functions: 10,
+                max_cyclomatic: 35,
+                high_complexity_functions: 4,
+                distribution: vec![2, 2, 2, 2, 2],
+            }),
+            dead_code_analysis: Some(DeadCodeAnalysis {
+                dead_lines: 200,
+                dead_functions: 15,
+                dead_code_percentage: 20.0,
+            }),
+            duplication_analysis: Some(DuplicationAnalysis {
+                duplicated_lines: 200,
+                duplicate_blocks: 25,
+                duplication_percentage: 20.0,
+            }),
+            tdg_analysis: Some(TdgAnalysis {
+                average_tdg: 8.0,
+                max_tdg: 10.0,
+                high_tdg_files: 3,
+            }),
+            big_o_analysis: Some(BigOAnalysis {
+                analyzed_functions: 10,
+                high_complexity_count: 2,
+                complexity_distribution: HashMap::new(),
+            }),
+        };
+        let mut report = svc
+            .generate_report(cfg.clone(), rich)
+            .await
+            .expect("rich report");
+        assert_eq!(report.sections.len(), 5);
+        assert_eq!(report.visualizations.len(), 3);
+        assert_eq!(report.recommendations.len(), 2);
+        assert!(report.executive_summary.overall_health_score >= 30.0);
+
+        // Cover all Priority arms in format_as_markdown + threshold=None arm
+        report.recommendations.push(Recommendation {
+            priority: Priority::Critical,
+            category: "Sec".into(),
+            title: "Crit".into(),
+            description: "d".into(),
+            expected_impact: "i".into(),
+            effort: EffortLevel::Hard,
+            related_findings: vec![],
+        });
+        report.recommendations.push(Recommendation {
+            priority: Priority::Low,
+            category: "Style".into(),
+            title: "Low".into(),
+            description: "d".into(),
+            expected_impact: "i".into(),
+            effort: EffortLevel::Trivial,
+            related_findings: vec![],
+        });
+        report.sections[0].metrics.insert(
+            "no_thresh".into(),
+            MetricValue {
+                value: 1.0,
+                unit: "u".into(),
+                trend: Trend::Stable,
+                threshold: None,
+            },
+        );
+
+        for fmt in [
+            ReportFormat::Json,
+            ReportFormat::Markdown,
+            ReportFormat::Html,
+            ReportFormat::Pdf,
+            ReportFormat::Dashboard,
+        ] {
+            let rendered = svc.format_report(&report, fmt).await.expect("format");
+            assert!(!rendered.is_empty());
+        }
+
+        // 2. Empty / zero-denominator / low-complexity / no-viz branches + all RiskLevel thresholds
+        let empty = AnalysisResults {
+            total_duration: std::time::Duration::from_secs(0),
+            analyzed_files: 0,
+            total_lines: 0,
+            complexity_analysis: Some(ComplexityAnalysis {
+                total_cyclomatic: 0,
+                total_cognitive: 0,
+                functions: 0,
+                max_cyclomatic: 5,
+                high_complexity_functions: 0,
+                distribution: vec![],
+            }),
+            dead_code_analysis: None,
+            duplication_analysis: None,
+            tdg_analysis: Some(TdgAnalysis {
+                average_tdg: 1.0,
+                max_tdg: 1.5,
+                high_tdg_files: 0,
+            }),
+            big_o_analysis: None,
+        };
+        let cfg_noviz = ReportConfig {
+            include_visualizations: false,
+            ..cfg
+        };
+        let r_empty = svc
+            .generate_report(cfg_noviz, empty)
+            .await
+            .expect("empty report");
+        assert!(r_empty.visualizations.is_empty());
+        assert!((r_empty.executive_summary.overall_health_score - 100.0).abs() < 1e-6);
+        assert!(matches!(
+            r_empty.executive_summary.risk_assessment,
+            RiskLevel::Low
+        ));
+
+        // RiskLevel::Medium (60..80), High (40..60), Critical (<40)
+        let med = AnalysisResults {
+            total_duration: std::time::Duration::from_secs(1),
+            analyzed_files: 1,
+            total_lines: 100,
+            complexity_analysis: Some(ComplexityAnalysis {
+                total_cyclomatic: 300,
+                total_cognitive: 0,
+                functions: 10,
+                max_cyclomatic: 10,
+                high_complexity_functions: 0,
+                distribution: vec![],
+            }),
+            dead_code_analysis: Some(DeadCodeAnalysis {
+                dead_lines: 10,
+                dead_functions: 1,
+                dead_code_percentage: 10.0,
+            }),
+            duplication_analysis: None,
+            tdg_analysis: None,
+            big_o_analysis: None,
+        };
+        assert!(matches!(svc.assess_overall_risk(&med), RiskLevel::Medium));
+
+        let high_risk = AnalysisResults {
+            duplication_analysis: Some(DuplicationAnalysis {
+                duplicated_lines: 15,
+                duplicate_blocks: 1,
+                duplication_percentage: 15.0,
+            }),
+            tdg_analysis: Some(TdgAnalysis {
+                average_tdg: 5.0,
+                max_tdg: 5.0,
+                high_tdg_files: 1,
+            }),
+            ..med
+        };
+        assert!(matches!(
+            svc.assess_overall_risk(&high_risk),
+            RiskLevel::High
+        ));
+
+        let crit_risk = AnalysisResults {
+            dead_code_analysis: Some(DeadCodeAnalysis {
+                dead_lines: 50,
+                dead_functions: 1,
+                dead_code_percentage: 50.0,
+            }),
+            tdg_analysis: Some(TdgAnalysis {
+                average_tdg: 9.0,
+                max_tdg: 9.0,
+                high_tdg_files: 1,
+            }),
+            ..high_risk
+        };
+        assert!(matches!(
+            svc.assess_overall_risk(&crit_risk),
+            RiskLevel::Critical
+        ));
+
+        // Format an empty report with no sections/recommendations/findings
+        let bare = AnalysisResults {
+            total_duration: std::time::Duration::from_secs(0),
+            analyzed_files: 0,
+            total_lines: 0,
+            complexity_analysis: None,
+            dead_code_analysis: None,
+            duplication_analysis: None,
+            tdg_analysis: None,
+            big_o_analysis: None,
+        };
+        let r_bare = svc
+            .generate_report(
+                ReportConfig {
+                    project_path: PathBuf::from("/tmp/bare"),
+                    output_format: ReportFormat::Markdown,
+                    include_visualizations: true,
+                    include_executive_summary: true,
+                    include_recommendations: true,
+                    confidence_threshold: 80,
+                    output_path: None,
+                },
+                bare,
+            )
+            .await
+            .expect("bare");
+        assert!(!svc
+            .format_report(&r_bare, ReportFormat::Markdown)
+            .await
+            .expect("md")
+            .is_empty());
     }
 }
