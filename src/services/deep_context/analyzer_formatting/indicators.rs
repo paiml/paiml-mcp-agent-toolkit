@@ -3,7 +3,10 @@
 use super::{DeepContextAnalyzer, NodeAnnotations};
 
 impl DeepContextAnalyzer {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    #[provable_contracts_macros::contract(
+        "reporting-v1.yaml",
+        equation = "indicator_threshold_partition"
+    )]
     pub(crate) fn collect_node_annotations(&self, annotations: &NodeAnnotations) -> Vec<String> {
         let mut result = Vec::new();
 
@@ -133,6 +136,107 @@ impl DeepContextAnalyzer {
             "O(n\u{b3})" => "\u{1f6a8}",             // Cubic - danger
             "O(2\u{207f})" | "O(n!)" => "\u{1f4a5}", // Exponential/Factorial - critical
             _ => "\u{2753}",                         // Unknown
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::deep_context::DeepContextConfig;
+
+    #[test]
+    fn test_collect_node_annotations_all_thresholds_and_emojis() {
+        let analyzer = DeepContextAnalyzer::new(DeepContextConfig::default());
+
+        // Empty annotations -> empty vec
+        let empty = NodeAnnotations {
+            defect_score: None,
+            complexity_score: None,
+            cognitive_complexity: None,
+            churn_score: None,
+            dead_code_items: 0,
+            satd_items: 0,
+            centrality: None,
+            test_coverage: None,
+            big_o_complexity: None,
+            memory_complexity: None,
+            duplication_score: None,
+        };
+        assert!(analyzer.collect_node_annotations(&empty).is_empty());
+
+        // High thresholds
+        let high = NodeAnnotations {
+            defect_score: Some(0.9),
+            complexity_score: None,
+            cognitive_complexity: Some(40),
+            churn_score: Some(0.9),
+            dead_code_items: 2,
+            satd_items: 3,
+            centrality: None,
+            test_coverage: Some(0.3),
+            big_o_complexity: Some("O(1)".into()),
+            memory_complexity: Some("O(1)".into()),
+            duplication_score: Some(0.5),
+        };
+        let high_out = analyzer.collect_node_annotations(&high);
+        assert_eq!(high_out.len(), 9);
+
+        // Medium thresholds
+        let med = NodeAnnotations {
+            defect_score: Some(0.5),
+            complexity_score: None,
+            cognitive_complexity: Some(20),
+            churn_score: Some(0.6),
+            dead_code_items: 0,
+            satd_items: 0,
+            centrality: None,
+            test_coverage: Some(0.65),
+            big_o_complexity: Some("O(n)".into()),
+            memory_complexity: Some("O(n)".into()),
+            duplication_score: Some(0.2),
+        };
+        let med_out = analyzer.collect_node_annotations(&med);
+        assert_eq!(med_out.len(), 7);
+
+        // Low / below-threshold branches
+        let low = NodeAnnotations {
+            defect_score: Some(0.1),
+            complexity_score: None,
+            cognitive_complexity: Some(5),
+            churn_score: Some(0.3),
+            dead_code_items: 0,
+            satd_items: 0,
+            centrality: None,
+            test_coverage: Some(0.95),
+            big_o_complexity: Some("O(log n)".into()),
+            memory_complexity: Some("O(log n)".into()),
+            duplication_score: Some(0.05),
+        };
+        assert_eq!(analyzer.collect_node_annotations(&low).len(), 4);
+
+        let zero_churn = NodeAnnotations {
+            churn_score: Some(0.05),
+            ..empty
+        };
+        assert!(analyzer.collect_node_annotations(&zero_churn).is_empty());
+
+        // All remaining memory & Big-O emoji arms
+        let mut buf = Vec::new();
+        for mem in ["O(n log n)", "O(n\u{b2})", "O(2^n)"] {
+            analyzer.add_memory_complexity_indicator(&mut buf, mem);
+        }
+        assert_eq!(buf.len(), 3);
+
+        for big_o in [
+            "O(n log n)",
+            "O(n\u{b2})",
+            "O(n\u{b3})",
+            "O(2\u{207f})",
+            "O(n!)",
+            "O(?)",
+        ] {
+            assert!(!analyzer.get_big_o_emoji(big_o).is_empty());
         }
     }
 }

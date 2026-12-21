@@ -1,0 +1,59 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-21'
+  author: PAIML Engineering
+  description: >
+    Contract-first specification for enhanced reporting and deep-context
+    formatting services (GH-2666, Wave 1 PR-7): bounded non-NaN health scoring,
+    monotonic risk-level classification, and deterministic indicator formatting.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2666'
+
+equations:
+  health_score_bounded:
+    formula: "0 <= calculate_health_score(results) <= 100 && !is_nan(score)"
+    domain: "Any AnalysisResults including zero functions or zero total lines"
+    codomain: "f64 in [0.0, 100.0]"
+    invariants:
+      - "Complexity penalty capped at 20, dead-code at 15, duplication at 15, TDG at 20"
+      - "Zero functions or zero total_lines never produces NaN or infinity"
+      - "Empty analysis results produce exact score 100.0"
+    lean_theorem: Theorems.Reporting.HealthScore.HealthScore_Bounded_100
+
+  risk_level_monotonic:
+    formula: "s1 <= s2 ==> risk_rank(assess_risk(s2)) <= risk_rank(assess_risk(s1))"
+    domain: "Any health scores s1, s2 in [0, 100]"
+    codomain: "RiskLevel in {Low, Medium, High, Critical}"
+    invariants:
+      - "Higher health score never yields a worse risk level"
+      - "Thresholds partition [0, 100] at 40, 60, and 80"
+    lean_theorem: Theorems.Reporting.HealthScore.RiskLevel_Monotonic
+
+  indicator_threshold_partition:
+    formula: "forall x, indicator(x) is deterministic and total over finite floats"
+    domain: "NodeAnnotations (defect, complexity, coverage, churn, memory, duplication)"
+    codomain: "Vec<String>"
+    invariants:
+      - "Coverage < 0.5 -> alarm, < 0.8 -> warning, >= 0.8 -> check"
+      - "All indicator helpers are pure functions with zero I/O"
+
+proof_obligations:
+  - type: invariant
+    property: "Health score is always finite and bounded in [0, 100]"
+    formal: "0.0 <= calculate_health_score(r) <= 100.0 && !score.is_nan()"
+  - type: invariant
+    property: "Risk level is monotonically non-increasing in health score"
+    formal: "s1 <= s2 ==> risk_rank(s2) <= risk_rank(s1)"
+
+falsification_tests:
+  - id: FALSIFY-REPORT-001
+    rule: "Zero functions and zero total_lines produce 100.0 (never NaN) and all 5 formats render cleanly"
+    prediction: "calculate_health_score returns 100.0 for empty results and RiskLevel partitions [0,100]"
+    test: "src/services/enhanced_reporting.rs::tests::test_enhanced_reporting_full_pipeline_all_formats"
+    if_fails: "Division-by-zero NaN or broken risk-level threshold"
+  - id: FALSIFY-REPORT-002
+    rule: "Node indicator thresholds emit deterministic badges across all severity bands"
+    prediction: "collect_node_annotations covers all defect, complexity, coverage, churn, memory, and duplication arms"
+    test: "src/services/deep_context/analyzer_formatting/indicators.rs::tests::test_collect_node_annotations_all_thresholds_and_emojis"
+    if_fails: "Indicator threshold drift or missing emoji arm"

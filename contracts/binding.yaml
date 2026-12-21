@@ -605,6 +605,25 @@ bindings:
   function: parse_lcov_coverage_percent
   module_path: pmat::cli::handlers::work_handlers::parse_lcov_coverage_percent
   status: implemented
+# Enhanced Reporting & Context Formatting (v3.74.0, #2666)
+- contract: reporting-v1.yaml
+  equation: health_score_bounded
+  source_file: src/services/enhanced_reporting_generation.rs
+  function: calculate_health_score
+  module_path: pmat::services::enhanced_reporting::EnhancedReportingService::calculate_health_score
+  status: implemented
+- contract: reporting-v1.yaml
+  equation: risk_level_monotonic
+  source_file: src/services/enhanced_reporting_generation.rs
+  function: assess_overall_risk
+  module_path: pmat::services::enhanced_reporting::EnhancedReportingService::assess_overall_risk
+  status: implemented
+- contract: reporting-v1.yaml
+  equation: indicator_threshold_partition
+  source_file: src/services/deep_context/analyzer_formatting/indicators.rs
+  function: collect_node_annotations
+  module_path: pmat::services::deep_context::DeepContextAnalyzer::collect_node_annotations
+  status: implemented
 # QA Work Handler Contract-First Redesign (v3.74.0, #2666)
 - contract: qa-validation-v1.yaml
   equation: overall_score_bounded

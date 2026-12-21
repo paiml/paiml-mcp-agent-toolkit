@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-406 orphaned (126656 lines, 6268 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
+401 orphaned (124878 lines, 6186 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
@@ -192,11 +192,6 @@ same change; do not edit counts by hand.
 | `src/services/defect_report_service/defect_report_tests_part2.rs` | quarantined-#1023 | 29 | 432 |
 | `src/services/defect_report_service/defect_report_tests_part3.rs` | quarantined-#1023 | 25 | 435 |
 | `src/services/defect_report_service/tests.rs` | quarantined-#1023 | 15 | 464 |
-| `src/services/enhanced_reporting_tests.rs` | pending-#1017 | 0 | 7 |
-| `src/services/enhanced_reporting_tests/part1.rs` | pending-#1017 | 14 | 430 |
-| `src/services/enhanced_reporting_tests/part2.rs` | pending-#1017 | 25 | 450 |
-| `src/services/enhanced_reporting_tests/part3.rs` | pending-#1017 | 33 | 450 |
-| `src/services/enhanced_reporting_tests/part4.rs` | pending-#1017 | 10 | 441 |
 | `src/services/github_issues_client.rs` | pending-#1017 | 0 | 362 |
 | `src/services/github_issues_tests.rs` | pending-#1017 | 7 | 80 |
 | `src/services/lang_analyzer_tests_part1.rs` | pending-#1017 | 21 | 499 |

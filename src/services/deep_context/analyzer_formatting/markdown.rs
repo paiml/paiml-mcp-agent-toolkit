@@ -155,3 +155,193 @@ impl DeepContextAnalyzer {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
+    use crate::models::project_meta::{BuildInfo, ProjectOverview};
+    use crate::services::complexity::{ComplexityReport, ComplexitySummary};
+    use crate::services::deep_context::{
+        AnnotatedNode, DeepContextConfig, EnhancedFileContext, Impact, NodeAnnotations, NodeType,
+        Priority,
+    };
+    use std::path::PathBuf;
+
+    #[test]
+    fn test_markdown_formatters_empty_and_populated() {
+        let analyzer = DeepContextAnalyzer::new(DeepContextConfig::default());
+        let mut out = String::new();
+
+        // Empty/None branches
+        analyzer
+            .append_project_overview(&mut out, &None)
+            .expect("ok");
+        analyzer
+            .append_project_overview(
+                &mut out,
+                &Some(ProjectOverview {
+                    compressed_description: String::new(),
+                    key_features: vec![],
+                    architecture_summary: None,
+                    api_summary: None,
+                }),
+            )
+            .expect("ok");
+        analyzer.append_build_info(&mut out, &None).expect("ok");
+        analyzer
+            .append_build_info(
+                &mut out,
+                &Some(BuildInfo {
+                    toolchain: "rust".into(),
+                    targets: vec![],
+                    dependencies: vec![],
+                    primary_command: None,
+                }),
+            )
+            .expect("ok");
+        analyzer
+            .append_analysis_results(&mut out, &AnalysisResults::default())
+            .expect("ok");
+        analyzer.append_recommendations(&mut out, &[]).expect("ok");
+    }
+
+    #[test]
+    fn test_markdown_formatters_populated() {
+        let analyzer = DeepContextAnalyzer::new(DeepContextConfig::default());
+        let mut out = String::new();
+
+        // Populated branches
+        let overview = ProjectOverview {
+            compressed_description: "A toolkit".into(),
+            key_features: vec!["Fast".into(), "Safe".into()],
+            architecture_summary: Some("Layered".into()),
+            api_summary: None,
+        };
+        analyzer
+            .append_project_overview(&mut out, &Some(overview))
+            .expect("ok");
+
+        let build = BuildInfo {
+            toolchain: "cargo".into(),
+            targets: vec!["pmat".into()],
+            dependencies: vec!["tokio".into()],
+            primary_command: Some("cargo build".into()),
+        };
+        analyzer
+            .append_build_info(&mut out, &Some(build))
+            .expect("ok");
+
+        let scorecard = QualityScorecard {
+            overall_health: Some(92.5),
+            complexity_score: Some(88.0),
+            maintainability_index: Some(91.0),
+            modularity_score: Some(85.0),
+            test_coverage: Some(90.0),
+            technical_debt_hours: Some(4.5),
+        };
+        analyzer
+            .append_quality_scorecard(&mut out, &scorecard)
+            .expect("ok");
+
+        let tree = AnnotatedFileTree {
+            root: AnnotatedNode {
+                name: "root".into(),
+                path: PathBuf::from("."),
+                node_type: NodeType::Directory,
+                children: vec![],
+                annotations: NodeAnnotations::default(),
+            },
+            total_files: 10,
+            total_size_bytes: 2048,
+        };
+        analyzer
+            .append_project_structure(&mut out, &tree)
+            .expect("ok");
+
+        let analyses = AnalysisResults {
+            ast_contexts: vec![EnhancedFileContext {
+                base: crate::services::context::FileContext {
+                    path: "src/lib.rs".into(),
+                    language: "rust".into(),
+                    items: vec![],
+                    complexity_metrics: None,
+                },
+                complexity_metrics: None,
+                churn_metrics: None,
+                defects: crate::services::deep_context::DefectAnnotations {
+                    dead_code: None,
+                    technical_debt: vec![],
+                    complexity_violations: vec![],
+                    tdg_score: None,
+                },
+                symbol_id: "sym1".into(),
+            }],
+            complexity_report: Some(ComplexityReport {
+                summary: ComplexitySummary {
+                    total_files: 1,
+                    total_functions: 3,
+                    median_cyclomatic: 2.0,
+                    median_cognitive: 1.0,
+                    max_cyclomatic: 4,
+                    max_cognitive: 3,
+                    p90_cyclomatic: 4,
+                    p90_cognitive: 3,
+                    technical_debt_hours: 0.0,
+                },
+                violations: vec![],
+                hotspots: vec![],
+                files: vec![],
+            }),
+            churn_analysis: Some(CodeChurnAnalysis {
+                generated_at: chrono::Utc::now(),
+                period_days: 30,
+                repository_root: PathBuf::from("."),
+                files: vec![FileChurnMetrics {
+                    path: PathBuf::from("src/lib.rs"),
+                    relative_path: "src/lib.rs".into(),
+                    commit_count: 2,
+                    unique_authors: vec!["a".into()],
+                    additions: 10,
+                    deletions: 2,
+                    churn_score: 0.2,
+                    last_modified: chrono::Utc::now(),
+                    first_seen: chrono::Utc::now(),
+                }],
+                summary: ChurnSummary {
+                    total_commits: 2,
+                    total_files_changed: 1,
+                    hotspot_files: vec![],
+                    stable_files: vec![],
+                    author_contributions: std::collections::BTreeMap::new(),
+                    mean_churn_score: 0.2,
+                    variance_churn_score: 0.0,
+                    stddev_churn_score: 0.0,
+                },
+            }),
+            ..AnalysisResults::default()
+        };
+        analyzer
+            .append_analysis_results(&mut out, &analyses)
+            .expect("ok");
+
+        let recs = vec![PrioritizedRecommendation {
+            title: "Simplify parser".into(),
+            description: "Split into smaller helpers".into(),
+            priority: Priority::High,
+            estimated_effort: std::time::Duration::from_secs(3600),
+            impact: Impact::High,
+            prerequisites: vec![],
+        }];
+        analyzer
+            .append_recommendations(&mut out, &recs)
+            .expect("ok");
+
+        assert!(out.contains("## Project Overview"));
+        assert!(out.contains("## Build System"));
+        assert!(out.contains("## Quality Scorecard"));
+        assert!(out.contains("## Project Structure"));
+        assert!(out.contains("## Analysis Results"));
+        assert!(out.contains("## Recommendations"));
+    }
+}
