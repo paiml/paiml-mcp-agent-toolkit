@@ -293,3 +293,83 @@ impl CodeIntelligence {
         futures
     }
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod code_intelligence_analysis_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_analyze_comprehensive_populates_dag_and_hits_cache() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).expect("mkdir src");
+        std::fs::write(
+            src_dir.join("lib.rs"),
+            r#"
+pub mod inner {
+    pub fn helper() -> usize { 1 }
+}
+
+pub struct Widget {
+    pub id: u32,
+    pub label: String,
+}
+
+pub trait Renderable {
+    fn render(&self) -> String;
+}
+
+pub enum Mode {
+    Fast,
+    Accurate,
+}
+
+pub fn entry() -> usize {
+    inner::helper()
+}
+"#,
+        )
+        .expect("write lib.rs");
+
+        let intelligence = CodeIntelligence::new();
+        let req = AnalysisRequest {
+            project_path: dir.path().to_string_lossy().to_string(),
+            analysis_types: vec![
+                AnalysisType::DependencyGraph,
+                AnalysisType::DeadCodeAnalysis,
+                AnalysisType::DuplicateDetection,
+            ],
+            include_patterns: vec!["*.rs".to_string()],
+            exclude_patterns: vec![],
+            max_depth: Some(5),
+            parallel: true,
+        };
+
+        let first = intelligence
+            .analyze_comprehensive(req.clone())
+            .await
+            .expect("cold analysis succeeds");
+        assert!(first.dependency_graph.is_some());
+
+        let dag = intelligence.dag.read().await;
+        assert!(
+            !dag.nodes.is_empty(),
+            "analyze_project must populate unified AST DAG nodes"
+        );
+        assert!(
+            dag.generation.load(std::sync::atomic::Ordering::Relaxed) >= 1,
+            "generation counter must increment"
+        );
+        drop(dag);
+
+        let second = intelligence
+            .analyze_comprehensive(req)
+            .await
+            .expect("warm cache lookup succeeds");
+        assert_eq!(
+            first.timestamp, second.timestamp,
+            "second call with identical request must return cached report"
+        );
+    }
+}

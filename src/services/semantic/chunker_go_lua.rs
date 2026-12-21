@@ -194,26 +194,27 @@ fn extract_lua_function_name(node: &Node, source: &str) -> Option<String> {
     None
 }
 
-/// Find the first identifier child in a Lua variable_list or assignment node
+/// Find the first identifier descendant in a Lua variable_list or assignment node
 fn find_lua_var_name(node: Node, source: &str) -> Option<String> {
+    if node.kind() == "identifier" {
+        return Some(source[node.byte_range()].to_string());
+    }
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
-        if child.kind() == "identifier" {
-            return Some(source[child.byte_range()].to_string());
+        if let Some(name) = find_lua_var_name(child, source) {
+            return Some(name);
         }
     }
     None
 }
 
-/// Check if a node or its children contain a function_definition
+/// Check if a node or any descendant contains a function_definition
 fn has_function_definition(node: Node) -> bool {
     if node.kind() == "function_definition" {
         return true;
     }
     let mut cursor = node.walk();
-    let found = node
-        .children(&mut cursor)
-        .any(|c| c.kind() == "function_definition");
+    let found = node.children(&mut cursor).any(has_function_definition);
     found
 }
 
@@ -240,5 +241,104 @@ fn extract_lua_variable_function(node: Node, source: &str, chunks: &mut Vec<Code
             );
             return; // Only extract one function per variable_declaration
         }
+    }
+}
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod chunker_go_lua_tests {
+    use super::*;
+
+    #[cfg(feature = "go-ast")]
+    #[test]
+    fn test_chunk_go_file_functions_methods_and_types() {
+        let go_src = r#"package demo
+
+// Add sums two integers.
+func Add(a int, b int) int {
+    return a + b
+}
+
+// Counter holds a running total.
+type Counter struct {
+    n int
+}
+
+func (c *Counter) Inc() {
+    c.n++
+}
+
+type Incrementer interface {
+    Inc()
+}
+"#;
+        let chunks = chunk_go_file(go_src).expect("valid Go source should parse");
+        let names: Vec<(&str, ChunkType)> = chunks
+            .iter()
+            .map(|c| (c.chunk_name.as_str(), c.chunk_type))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("Add", ChunkType::Function),
+                ("Counter", ChunkType::Class),
+                ("Inc", ChunkType::Function),
+                ("Incrementer", ChunkType::Class),
+            ]
+        );
+        assert!(chunks.iter().all(|c| c.language == "go"));
+        assert!(chunks.iter().all(|c| !c.content_checksum.is_empty()));
+        assert!(chunks[0].content.contains("Add sums two integers"));
+        assert!(chunks[1].content.contains("Counter holds a running total"));
+    }
+
+    #[cfg(feature = "go-ast")]
+    #[test]
+    fn test_chunk_go_file_empty_returns_empty() {
+        let chunks = chunk_go_file("package empty\n").expect("empty package parses");
+        assert!(chunks.is_empty());
+    }
+
+    #[cfg(feature = "lua-ast")]
+    #[test]
+    fn test_chunk_lua_file_all_declaration_forms() {
+        let lua_src = r#"-- Top-level greeting
+function greet(name)
+    return "hi " .. name
+end
+
+function M.init(cfg)
+    return cfg
+end
+
+function M:run(x)
+    return x + 1
+end
+
+-- Local helper
+local function helper(a)
+    return a * 2
+end
+
+local callback = function(v)
+    return v
+end
+
+local plain_value = 42
+"#;
+        let chunks = chunk_lua_file(lua_src).expect("valid Lua source should parse");
+        let names: Vec<&str> = chunks.iter().map(|c| c.chunk_name.as_str()).collect();
+        assert_eq!(names, vec!["greet", "M.init", "M:run", "helper", "callback"]);
+        assert!(chunks.iter().all(|c| c.language == "lua"));
+        assert!(chunks.iter().all(|c| c.chunk_type == ChunkType::Function));
+        assert!(chunks.iter().all(|c| c.start_line >= 1 && c.end_line >= c.start_line));
+        assert!(chunks.iter().all(|c| !c.content_checksum.is_empty()));
+    }
+
+    #[cfg(feature = "lua-ast")]
+    #[test]
+    fn test_chunk_lua_file_empty_returns_empty() {
+        let chunks = chunk_lua_file("-- just a comment\nlocal x = 1\n").expect("lua parses");
+        assert!(chunks.is_empty());
     }
 }
