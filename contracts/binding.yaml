@@ -674,3 +674,28 @@ bindings:
   function: apply_results_filtering
   module_path: pmat::cli::analysis_utilities::apply_results_filtering
   status: implemented
+# Onboarding & Alerts Contract-First Redesign (v3.74.0, #2666)
+- contract: onboarding-alerts-v1.yaml
+  equation: engagement_score_bounded
+  source_file: src/unified_quality/onboarding/onboarding_scoring.rs
+  function: calculate_engagement_score
+  module_path: pmat::unified_quality::onboarding::TeamOnboarding::calculate_engagement_score
+  status: implemented
+- contract: onboarding-alerts-v1.yaml
+  equation: phase_progress_bounded
+  source_file: src/unified_quality/onboarding/onboarding_scoring.rs
+  function: calculate_phase_progress
+  module_path: pmat::unified_quality::onboarding::TeamOnboarding::calculate_phase_progress
+  status: implemented
+- contract: onboarding-alerts-v1.yaml
+  equation: alert_history_bounded
+  source_file: src/tdg/alerts_manager.rs
+  function: add_to_history
+  module_path: pmat::tdg::alerts::AlertManager::add_to_history
+  status: implemented
+- contract: onboarding-alerts-v1.yaml
+  equation: onboarding_phase_terminal
+  source_file: src/unified_quality/onboarding/onboarding_scoring.rs
+  function: next_phase
+  module_path: pmat::unified_quality::onboarding::TeamOnboarding::next_phase
+  status: implemented

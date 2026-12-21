@@ -50,9 +50,14 @@ impl TeamOnboarding {
     }
 
     /// Calculate engagement score
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "engagement_score_bounded")]
     fn calculate_engagement_score(&self, session: &OnboardingSession) -> f64 {
-        let tutorial_ratio = f64::from(session.progress.tutorials_completed)
-            / f64::from(session.progress.tutorials_total);
+        let tutorial_ratio = if session.progress.tutorials_total == 0 {
+            0.0
+        } else {
+            f64::from(session.progress.tutorials_completed)
+                / f64::from(session.progress.tutorials_total)
+        };
 
         let exercise_bonus = (f64::from(session.progress.exercises_completed) * 0.1).min(0.3);
         let improvement_bonus = (f64::from(session.progress.quality_improvements) * 0.05).min(0.2);
@@ -61,10 +66,14 @@ impl TeamOnboarding {
     }
 
     /// Calculate current phase progress
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "phase_progress_bounded")]
     fn calculate_phase_progress(&self, session: &OnboardingSession) -> f64 {
         let phase_tutorials = self
             .tutorials
             .get_tutorials_for_phase(&session.current_phase);
+        if phase_tutorials.is_empty() {
+            return 0.0;
+        }
         let completed_in_phase = phase_tutorials
             .iter()
             .filter(|t| session.completed_tutorials.contains(&t.id))
@@ -108,6 +117,7 @@ impl TeamOnboarding {
     }
 
     /// Get next phase in progression
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "onboarding_phase_terminal")]
     fn next_phase(&self, current: &OnboardingPhase) -> OnboardingPhase {
         match current {
             OnboardingPhase::Introduction => OnboardingPhase::MonitoringSetup,
@@ -131,5 +141,157 @@ impl TeamOnboarding {
             OnboardingPhase::AdvancedFeatures => QualityMode::Enforce,
             OnboardingPhase::ProductionReady => QualityMode::Enforce,
         }
+    }
+}
+
+#[cfg(test)]
+mod onboarding_scoring_coverage_tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    fn make_tutorial(id: &str, desc: &str, duration: u32, exercises: usize, doc: bool) -> Tutorial {
+        let ex: Vec<Exercise> = (0..exercises)
+            .map(|i| Exercise {
+                id: format!("ex-{i}"),
+                instructions: "do it".into(),
+                starting_code: HashMap::new(),
+                expected_outcome: "pass".into(),
+                validation: ExerciseValidation::Manual,
+                hints: vec![],
+            })
+            .collect();
+        Tutorial {
+            id: id.into(),
+            name: id.into(),
+            description: desc.into(),
+            phase: OnboardingPhase::Introduction,
+            duration_minutes: duration,
+            content: if doc {
+                TutorialContent::Documentation {
+                    markdown: "# doc".into(),
+                    examples: vec![],
+                }
+            } else {
+                TutorialContent::Interactive {
+                    steps: vec![],
+                    commands: vec![],
+                }
+            },
+            exercises: ex,
+            success_criteria: vec![],
+        }
+    }
+
+    fn make_prefs(style: LearningStyle, exp: ExperienceLevel) -> TeamPreferences {
+        TeamPreferences {
+            languages: vec!["rust".into()],
+            learning_style: style,
+            team_info: TeamInfo {
+                size: 4,
+                experience_level: exp,
+                project_type: ProjectType::WebApplication,
+                ci_cd_platform: None,
+            },
+            notifications: NotificationPreferences {
+                daily_updates: false,
+                weekly_summaries: false,
+                achievements: true,
+                channels: vec![],
+            },
+        }
+    }
+
+    #[test]
+    fn test_onboarding_scoring_all_branches_and_zero_guards() {
+        let onboarding = TeamOnboarding::new(OnboardingConfig::default());
+        let tut_prac = make_tutorial("t1", "Learn Rust fast", 20, 3, false);
+        let tut_doc = make_tutorial("t2", "Theory guide", 45, 0, true);
+
+        // calculate_relevance: Practical+Junior, Theoretical+Senior, Mixed+Mid
+        let r1 = onboarding.calculate_relevance(
+            &tut_prac,
+            &make_prefs(LearningStyle::Practical, ExperienceLevel::Junior),
+        );
+        assert!(r1 > 0.5 && r1 <= 1.0);
+        let r2 = onboarding.calculate_relevance(
+            &tut_doc,
+            &make_prefs(LearningStyle::Theoretical, ExperienceLevel::Senior),
+        );
+        assert!(r2 >= 0.2);
+        let r3 = onboarding.calculate_relevance(
+            &tut_prac,
+            &make_prefs(LearningStyle::Balanced, ExperienceLevel::Intermediate),
+        );
+        assert!(r3 > 0.0);
+        let r4 = onboarding.calculate_relevance(
+            &tut_prac,
+            &make_prefs(LearningStyle::Practical, ExperienceLevel::Senior),
+        );
+        assert!(r4 > 0.5);
+
+        // Zero-denominator guards (tutorials_total == 0, empty phase tutorials)
+        let mut session = OnboardingSession {
+            team_id: "team-1".into(),
+            current_phase: OnboardingPhase::ProductionReady,
+            started_at: SystemTime::now(),
+            completed_tutorials: vec![],
+            completed_exercises: vec![],
+            progress: OnboardingProgress {
+                tutorials_completed: 0,
+                tutorials_total: 0,
+                exercises_completed: 0,
+                quality_improvements: 0,
+                engagement_score: 0.0,
+                days_active: 1,
+                estimated_completion_days: 7,
+            },
+            preferences: make_prefs(LearningStyle::Practical, ExperienceLevel::Junior),
+            metrics: OnboardingMetrics {
+                initial_quality: None,
+                current_quality: None,
+                violations_resolved: 0,
+                time_spent_minutes: 0,
+                satisfaction_ratings: vec![],
+            },
+        };
+        assert_eq!(onboarding.calculate_engagement_score(&session), 0.0);
+        assert_eq!(onboarding.calculate_phase_progress(&session), 0.0);
+        assert!(onboarding.calculate_achievements(&session).is_empty());
+
+        // Populated engagement, phase progress, and all 3 achievements
+        session.current_phase = OnboardingPhase::Introduction;
+        let intro_tuts = onboarding
+            .tutorials
+            .get_tutorials_for_phase(&OnboardingPhase::Introduction);
+        if let Some(first) = intro_tuts.first() {
+            session.completed_tutorials.push(first.id.clone());
+        }
+        session.progress.tutorials_completed = 5;
+        session.progress.tutorials_total = 10;
+        session.progress.exercises_completed = 10;
+        session.progress.quality_improvements = 4;
+        session.progress.engagement_score = 95.0;
+        assert!(onboarding.calculate_engagement_score(&session) > 50.0);
+        assert!(onboarding.calculate_phase_progress(&session) >= 0.0);
+        assert_eq!(onboarding.calculate_achievements(&session).len(), 3);
+
+        // next_phase & recommended_quality_mode across all 7 phases
+        let all_phases = [
+            OnboardingPhase::Introduction,
+            OnboardingPhase::MonitoringSetup,
+            OnboardingPhase::MetricsLearning,
+            OnboardingPhase::EnforcementConfig,
+            OnboardingPhase::AutomationSetup,
+            OnboardingPhase::AdvancedFeatures,
+            OnboardingPhase::ProductionReady,
+        ];
+        for p in &all_phases {
+            let _ = onboarding.next_phase(p);
+            let _ = onboarding.recommended_quality_mode(p);
+        }
+        assert_eq!(
+            onboarding.next_phase(&OnboardingPhase::ProductionReady),
+            OnboardingPhase::ProductionReady
+        );
     }
 }

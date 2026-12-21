@@ -292,6 +292,7 @@ impl AlertManager {
     }
 
     /// Add alert to history
+    #[provable_contracts_macros::contract("onboarding-alerts-v1.yaml", equation = "alert_history_bounded")]
     async fn add_to_history(&self, alert: Alert) {
         let mut history = self.alert_history.write().await;
         history.push_back(alert);
@@ -335,5 +336,107 @@ impl AlertManager {
             rules: rules.values().cloned().collect(),
             config: self.config.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod alerts_manager_coverage_tests {
+    use super::*;
+
+    fn make_rule(id: &str, cond: AlertCondition, threshold: f64, cooldown: Duration) -> AlertRule {
+        AlertRule {
+            id: id.into(),
+            name: format!("Rule {id}"),
+            description: "desc".into(),
+            metric: "tdg".into(),
+            condition: cond,
+            threshold,
+            duration: Duration::from_secs(0),
+            severity: AlertSeverity::Critical,
+            enabled: true,
+            notification_channels: vec![],
+            cooldown_period: cooldown,
+            metadata: HashMap::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_alert_manager_lifecycle_and_conditions() {
+        let cfg = AlertManagerConfig {
+            max_active_alerts: 10,
+            max_history_size: 1,
+            default_cooldown: Duration::from_secs(0),
+            evaluation_interval: Duration::from_secs(1),
+            enable_auto_resolve: true,
+            silence_duplicate_alerts: true,
+        };
+        let mgr = AlertManager::new(cfg);
+
+        // Cover all 8 AlertCondition arms
+        for (i, cond) in [
+            AlertCondition::GreaterThan,
+            AlertCondition::LessThan,
+            AlertCondition::Equal,
+            AlertCondition::NotEqual,
+            AlertCondition::GreaterThanOrEqual,
+            AlertCondition::LessThanOrEqual,
+            AlertCondition::RateOfChange,
+            AlertCondition::Anomaly,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            mgr.add_rule(make_rule(&format!("r{i}"), cond, 5.0, Duration::ZERO))
+                .await
+                .expect("add rule");
+        }
+
+        // Trigger alerts, then duplicate silence, then acknowledge, silence, auto-resolve, cooldown
+        mgr.update_metric("tdg".into(), 10.0).await.expect("high");
+        mgr.update_metric("tdg".into(), 10.0)
+            .await
+            .expect("dup silenced");
+
+        let active = mgr.get_active_alerts().await;
+        assert!(!active.is_empty());
+        let crits = mgr.get_alerts_by_severity(AlertSeverity::Critical).await;
+        assert_eq!(crits.len(), active.len());
+
+        // Acknowledge first, silence second (if present)
+        mgr.acknowledge_alert(&active[0].id, "alice".into(), Some("on it".into()))
+            .await
+            .expect("ack");
+        if let Some(second) = active.get(1) {
+            mgr.silence_alert(&second.id, Duration::from_secs(60))
+                .await
+                .expect("silence");
+        }
+
+        // Auto-resolve by updating metric to non-triggering value + history eviction (max_history_size = 1)
+        mgr.update_metric("tdg".into(), 5.0).await.expect("eq");
+        mgr.update_metric("tdg".into(), 1.0).await.expect("low");
+
+        // Cooldown suppression: add rule with long cooldown, trigger -> resolve -> re-trigger within cooldown
+        mgr.add_rule(make_rule(
+            "cool",
+            AlertCondition::GreaterThan,
+            5.0,
+            Duration::from_secs(3600),
+        ))
+        .await
+        .expect("add cool");
+        mgr.update_metric("tdg".into(), 20.0).await.expect("trig");
+        mgr.update_metric("tdg".into(), 1.0).await.expect("resolve");
+        mgr.update_metric("tdg".into(), 20.0)
+            .await
+            .expect("cooldown skip");
+
+        // Remove rule resolves its active alerts
+        mgr.remove_rule("r0").await.expect("remove r0");
+
+        let stats = mgr.get_statistics().await;
+        assert!(stats.total_triggered > 0);
+        let exported = mgr.export_config().await;
+        assert!(!exported.rules.is_empty());
     }
 }

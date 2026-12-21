@@ -1,6 +1,19 @@
 // TaskQualityGate async validation methods and coverage parsing
 // Included from quality.rs - no `use` imports or `#!` attributes
 
+/// Injectable subprocess runner for deterministic testing of `TaskQualityGate`.
+trait RoadmapCmdRunner: Sync {
+    fn run(&self, program: &str, args: &[&str]) -> std::io::Result<std::process::Output>;
+}
+
+struct SystemRoadmapCmdRunner;
+
+impl RoadmapCmdRunner for SystemRoadmapCmdRunner {
+    fn run(&self, program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+        std::process::Command::new(program).args(args).output()
+    }
+}
+
 impl TaskQualityGate {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -23,16 +36,20 @@ impl TaskQualityGate {
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn validate(&self) -> Result<QualityReport> {
+        self.validate_with_runner(&SystemRoadmapCmdRunner).await
+    }
+
+    async fn validate_with_runner(&self, runner: &dyn RoadmapCmdRunner) -> Result<QualityReport> {
         let mut report = QualityReport::new(&self.task_id);
 
         for check in &self.checks {
             let result = match check {
-                QualityCheck::Complexity(max) => self.check_complexity(*max).await?,
-                QualityCheck::TestCoverage(min) => self.check_coverage(*min).await?,
-                QualityCheck::Documentation => self.check_documentation().await?,
-                QualityCheck::NoSatd => self.check_satd().await?,
-                QualityCheck::LintCompliance => self.check_lint().await?,
-                QualityCheck::RoadmapUpdated => self.check_roadmap_status().await?,
+                QualityCheck::Complexity(max) => self.check_complexity(*max, runner).await?,
+                QualityCheck::TestCoverage(min) => self.check_coverage(*min, runner).await?,
+                QualityCheck::Documentation => self.check_documentation(runner).await?,
+                QualityCheck::NoSatd => self.check_satd(runner).await?,
+                QualityCheck::LintCompliance => self.check_lint(runner).await?,
+                QualityCheck::RoadmapUpdated => self.check_roadmap_status(runner).await?,
             };
 
             report.add_check_result(check.clone(), result);
@@ -41,18 +58,19 @@ impl TaskQualityGate {
         Ok(report)
     }
 
-    async fn check_complexity(&self, max: u32) -> Result<CheckResult> {
-        // Run complexity analysis
-        let output = std::process::Command::new("pmat")
-            .args([
+    async fn check_complexity(&self, max: u32, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
+        let max_s = max.to_string();
+        let output = runner.run(
+            "pmat",
+            &[
                 "analyze",
                 "complexity",
                 "--max-cyclomatic",
-                &max.to_string(),
+                &max_s,
                 "--format",
                 "json",
-            ])
-            .output()?;
+            ],
+        )?;
 
         let passed = output.status.success();
         let message = if passed {
@@ -69,13 +87,9 @@ impl TaskQualityGate {
         })
     }
 
-    async fn check_coverage(&self, min: u8) -> Result<CheckResult> {
-        // Run coverage check
-        let output = std::process::Command::new("cargo")
-            .args(["llvm-cov", "report", "--summary-only"])
-            .output()?;
+    async fn check_coverage(&self, min: u8, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
+        let output = runner.run("cargo", &["llvm-cov", "report", "--summary-only"])?;
 
-        // Parse coverage percentage from output
         let stdout = String::from_utf8_lossy(&output.stdout);
         let coverage = parse_coverage_percentage(&stdout).unwrap_or(0.0);
 
@@ -94,11 +108,8 @@ impl TaskQualityGate {
         })
     }
 
-    async fn check_documentation(&self) -> Result<CheckResult> {
-        // Check if documentation has been updated
-        let output = std::process::Command::new("git")
-            .args(["diff", "--name-only", "HEAD~1", "HEAD"])
-            .output()?;
+    async fn check_documentation(&self, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
+        let output = runner.run("git", &["diff", "--name-only", "HEAD~1", "HEAD"])?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let docs_updated = stdout
@@ -120,11 +131,8 @@ impl TaskQualityGate {
         })
     }
 
-    async fn check_satd(&self) -> Result<CheckResult> {
-        // Run SATD check
-        let output = std::process::Command::new("pmat")
-            .args(["analyze", "satd", "--strict", "--format", "json"])
-            .output()?;
+    async fn check_satd(&self, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
+        let output = runner.run("pmat", &["analyze", "satd", "--strict", "--format", "json"])?;
 
         let passed = output.status.success() || self.config.satd_tolerance > 0;
         let message = if passed {
@@ -141,7 +149,7 @@ impl TaskQualityGate {
         })
     }
 
-    async fn check_lint(&self) -> Result<CheckResult> {
+    async fn check_lint(&self, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
         if !self.config.lint_compliance {
             return Ok(CheckResult {
                 check: QualityCheck::LintCompliance,
@@ -151,8 +159,7 @@ impl TaskQualityGate {
             });
         }
 
-        // Run lint check
-        let output = std::process::Command::new("make").args(["lint"]).output()?;
+        let output = runner.run("make", &["lint"])?;
 
         let passed = output.status.success();
         let message = if passed {
@@ -169,11 +176,8 @@ impl TaskQualityGate {
         })
     }
 
-    async fn check_roadmap_status(&self) -> Result<CheckResult> {
-        // Check if roadmap has been updated
-        let output = std::process::Command::new("git")
-            .args(["diff", "--name-only", "HEAD~1", "HEAD"])
-            .output()?;
+    async fn check_roadmap_status(&self, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
+        let output = runner.run("git", &["diff", "--name-only", "HEAD~1", "HEAD"])?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let roadmap_updated = stdout.lines().any(|line| line.contains("roadmap.md"));
@@ -208,4 +212,80 @@ fn parse_coverage_percentage(output: &str) -> Option<f64> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod quality_validation_coverage_tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{ExitStatus, Output};
+
+    struct MockRoadmapRunner {
+        code: i32,
+        stdout: &'static str,
+    }
+
+    impl RoadmapCmdRunner for MockRoadmapRunner {
+        fn run(&self, _program: &str, _args: &[&str]) -> std::io::Result<Output> {
+            Ok(Output {
+                status: ExitStatus::from_raw(self.code << 8),
+                stdout: self.stdout.as_bytes().to_vec(),
+                stderr: b"err".to_vec(),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn test_task_quality_gate_all_checks_pass_and_fail() {
+        // Real runner with fast builtin `true` + empty-checks validate()
+        assert!(SystemRoadmapCmdRunner.run("true", &[]).expect("true").status.success());
+        let mut empty_gate = TaskQualityGate::new("T-0", QualityGateConfig::default());
+        empty_gate.checks.clear();
+        let _ = empty_gate.validate().await.expect("empty validate");
+
+        // All 6 check types passing
+        let mut gate = TaskQualityGate::new(
+            "T-1",
+            QualityGateConfig {
+                complexity_max: 20,
+                coverage_min: 80,
+                documentation_required: true,
+                satd_tolerance: 0,
+                lint_compliance: true,
+            },
+        );
+        gate.checks.push(QualityCheck::TestCoverage(80));
+        let pass_runner = MockRoadmapRunner {
+            code: 0,
+            stdout: "Coverage: 92.5%\ndocs/roadmap.md\n",
+        };
+        let pass_rep = gate.validate_with_runner(&pass_runner).await.expect("pass");
+        assert!(pass_rep.passed);
+
+        // All 6 check types failing
+        let fail_runner = MockRoadmapRunner {
+            code: 1,
+            stdout: "src/lib.rs\n",
+        };
+        let fail_rep = gate.validate_with_runner(&fail_runner).await.expect("fail");
+        assert!(!fail_rep.passed);
+
+        // Lint skipped + docs optional
+        let opt_gate = TaskQualityGate::new(
+            "T-2",
+            QualityGateConfig {
+                complexity_max: 20,
+                coverage_min: 80,
+                documentation_required: false,
+                satd_tolerance: 1,
+                lint_compliance: false,
+            },
+        );
+        let _ = opt_gate.validate_with_runner(&fail_runner).await.expect("opt");
+
+        // parse_coverage_percentage edge cases
+        assert_eq!(parse_coverage_percentage("Coverage: 85.5%\n"), Some(85.5));
+        assert_eq!(parse_coverage_percentage("Coverage: no-pct\n"), None);
+        assert_eq!(parse_coverage_percentage("nothing"), None);
+    }
 }
