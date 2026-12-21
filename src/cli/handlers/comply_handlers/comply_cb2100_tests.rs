@@ -274,10 +274,21 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
 
     assert!(handle_ledger(dir.path(), false, None).is_err());
     let custom_out = dir.path().join("out/ledger.md");
-    handle_ledger(dir.path(), true, Some(&custom_out)).expect("write custom");
+    handle_ledger(dir.path(), false, Some(&custom_out)).expect("write via output");
+    // Missing ledger branch in check_comply_gate_effect
+    let mut min_cfg = ComplyConfig::default();
+    min_cfg.checks.clear();
+    let _ = check_comply_gate_effect(dir.path(), &min_cfg);
     handle_ledger(dir.path(), true, None).expect("write default");
     handle_ledger(dir.path(), false, None).expect("up to date");
-    let _ = check_comply_gate_effect(dir.path(), &cfg);
+    // Passing CB-2100 check with up-to-date ledger -> hits gate_effect_pass_message
+    let pass_chk = check_comply_gate_effect(dir.path(), &min_cfg);
+    assert_eq!(
+        pass_chk.status,
+        CheckStatus::Pass,
+        "msg={}",
+        pass_chk.message
+    );
 
     let ledger_path = dir
         .path()
