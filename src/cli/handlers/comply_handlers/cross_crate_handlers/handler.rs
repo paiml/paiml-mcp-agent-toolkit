@@ -182,3 +182,92 @@ fn enforce_strict(report: &CrossCrateReport, strict: bool, workspace_path: &Path
         None => {}
     }
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod cross_crate_handler_wave2_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_handle_cross_crate_insufficient_crates_prints_help() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        handle_cross_crate(
+            tmp.path(),
+            None,
+            0.8,
+            30,
+            None,
+            ComplyOutputFormat::Text,
+            None,
+            false,
+            false,
+        )
+        .await
+        .expect("less than 2 crates returns Ok with help");
+    }
+
+    #[tokio::test]
+    async fn test_handle_cross_crate_two_crates_all_formats_and_baseline() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let c1 = tmp.path().join("crate_a");
+        let c2 = tmp.path().join("crate_b");
+        std::fs::create_dir_all(c1.join("src")).expect("mkdir c1");
+        std::fs::create_dir_all(c2.join("src")).expect("mkdir c2");
+        std::fs::write(
+            c1.join("Cargo.toml"),
+            "[package]\nname = \"crate_a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .expect("write c1 Cargo.toml");
+        std::fs::write(
+            c1.join("src/lib.rs"),
+            "pub fn alpha(x: i32) -> i32 { x + 1 }\n",
+        )
+        .expect("write c1 lib.rs");
+        std::fs::write(
+            c2.join("Cargo.toml"),
+            "[package]\nname = \"crate_b\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .expect("write c2 Cargo.toml");
+        std::fs::write(
+            c2.join("src/lib.rs"),
+            "pub fn beta(y: i32) -> i32 { y * 2 }\n",
+        )
+        .expect("write c2 lib.rs");
+
+        let explicit = vec![c1, c2];
+        let out_file = tmp.path().join("report.json");
+
+        // JSON to file + save_baseline
+        handle_cross_crate(
+            tmp.path(),
+            Some(&explicit),
+            0.85,
+            30,
+            None,
+            ComplyOutputFormat::Json,
+            Some(&out_file),
+            false,
+            true,
+        )
+        .await
+        .expect("cross crate json + baseline succeeds");
+        assert!(out_file.exists());
+
+        // Text and Markdown to stdout + strict with 0 findings (must not exit)
+        for fmt in [ComplyOutputFormat::Text, ComplyOutputFormat::Markdown] {
+            handle_cross_crate(
+                tmp.path(),
+                Some(&explicit),
+                0.85,
+                30,
+                Some("cc001,cc002,cc003,cc004,cc005"),
+                fmt,
+                None,
+                true,
+                false,
+            )
+            .await
+            .expect("cross crate text/markdown succeeds");
+        }
+    }
+}

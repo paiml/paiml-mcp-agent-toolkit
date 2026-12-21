@@ -312,3 +312,93 @@ async fn create_refactoring_summary(
         total_coverage_increased,
     })
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod output_handler_formatting_wave2_tests {
+    use super::*;
+
+    fn make_context(format: RefactorAutoOutputFormat) -> RefactorContext {
+        RefactorContext {
+            config: RefactorConfig {
+                project_path: PathBuf::from("/tmp/demo-project"),
+                mode: RefactorMode::ProjectWide,
+                quality_profile: QualityProfile::default(),
+                patterns: PatternConfig {
+                    root_path: PathBuf::from("/tmp/demo-project"),
+                    ignore_file: None,
+                    patterns: vec![],
+                    include_patterns: vec![],
+                    exclude_patterns: vec![],
+                    ignore_file_path: None,
+                    file_extensions: vec!["rs".to_string()],
+                },
+                output: OutputConfig {
+                    format,
+                    dry_run: true,
+                    max_iterations: 3,
+                    verbose: false,
+                },
+            },
+            ignore_patterns: vec![],
+            source_files: vec![],
+            start_time: std::time::Instant::now(),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_format_and_output_results_all_three_formats_and_summary() {
+        let iterations = vec![IterationResult {
+            iteration_number: 1,
+            successful_requests: vec![],
+            failed_requests: vec![],
+            iteration_duration: std::time::Duration::from_millis(25),
+            quality_improvement: QualityImprovement {
+                complexity_reduced: 4,
+                violations_fixed: 2,
+                satd_resolved: 1,
+                coverage_increased: 3.5,
+                overall_score: 12.5,
+            },
+        }];
+
+        let passing = ValidationResult {
+            overall_success: true,
+            compilation_passed: true,
+            tests_passed: true,
+            quality_improved: true,
+            issues_found: vec![],
+        };
+        let failing = ValidationResult {
+            overall_success: false,
+            compilation_passed: false,
+            tests_passed: false,
+            quality_improved: false,
+            issues_found: vec!["clippy warning in demo.rs".to_string()],
+        };
+
+        for fmt in [
+            RefactorAutoOutputFormat::Json,
+            RefactorAutoOutputFormat::Detailed,
+            RefactorAutoOutputFormat::Summary,
+        ] {
+            let ctx = make_context(fmt);
+            format_and_output_results(&iterations, &passing, &ctx)
+                .await
+                .expect("passing format succeeds");
+            format_and_output_results(&iterations, &failing, &ctx)
+                .await
+                .expect("failing format succeeds");
+        }
+
+        let ctx = make_context(RefactorAutoOutputFormat::Json);
+        let summary = create_refactoring_summary(&iterations, &passing, &ctx)
+            .await
+            .expect("summary succeeds");
+        assert_eq!(summary.total_complexity_reduced, 4);
+        assert_eq!(summary.total_violations_fixed, 2);
+        assert_eq!(summary.total_satd_resolved, 1);
+        assert!((summary.total_coverage_increased - 3.5).abs() < f64::EPSILON);
+        assert!((summary.total_quality_score - 12.5).abs() < f64::EPSILON);
+    }
+}
