@@ -98,37 +98,33 @@ impl EnhancedReportingService {
     fn calculate_health_score(&self, results: &AnalysisResults) -> f64 {
         let mut score = 100.0;
 
-        // Deduct points for various issues (guarding against zero denominators)
-        if let Some(complexity) = &results.complexity_analysis {
-            if complexity.functions > 0 {
-                let avg_complexity =
-                    f64::from(complexity.total_cyclomatic) / complexity.functions as f64;
-                if avg_complexity > 10.0 {
-                    score -= (avg_complexity - 10.0).min(20.0);
-                }
-            }
+        score -= Self::complexity_penalty(results.complexity_analysis.as_ref());
+        if let Some(dead_code) = &results.dead_code_analysis {
+            score -= Self::line_ratio_penalty(dead_code.dead_lines, results.total_lines);
         }
-
-        if results.total_lines > 0 {
-            if let Some(dead_code) = &results.dead_code_analysis {
-                let dead_code_ratio = dead_code.dead_lines as f64 / results.total_lines as f64;
-                score -= (dead_code_ratio * 100.0).min(15.0);
-            }
-
-            if let Some(duplication) = &results.duplication_analysis {
-                let duplication_ratio =
-                    duplication.duplicated_lines as f64 / results.total_lines as f64;
-                score -= (duplication_ratio * 100.0).min(15.0);
-            }
+        if let Some(duplication) = &results.duplication_analysis {
+            score -= Self::line_ratio_penalty(duplication.duplicated_lines, results.total_lines);
         }
-
         if let Some(tdg) = &results.tdg_analysis {
-            if tdg.average_tdg > 3.0 {
-                score -= ((tdg.average_tdg - 3.0) * 5.0).min(20.0);
-            }
+            score -= ((tdg.average_tdg - 3.0).max(0.0) * 5.0).min(20.0);
         }
 
         score.clamp(0.0, 100.0)
+    }
+
+    fn complexity_penalty(complexity: Option<&ComplexityAnalysis>) -> f64 {
+        let Some(c) = complexity.filter(|c| c.functions > 0) else {
+            return 0.0;
+        };
+        let avg = f64::from(c.total_cyclomatic) / c.functions as f64;
+        (avg - 10.0).clamp(0.0, 20.0)
+    }
+
+    fn line_ratio_penalty(lines: usize, total_lines: usize) -> f64 {
+        if total_lines == 0 {
+            return 0.0;
+        }
+        ((lines as f64 / total_lines as f64) * 100.0).min(15.0)
     }
 
     /// Count issues by severity
