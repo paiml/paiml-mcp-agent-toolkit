@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.75.0] - 2026-12-21
+
+### Added
+
+- **`CB-1227` Same-Lock Re-Entrant Self-Deadlock & `CB-1228` AST Float Division-by-Zero LAB Detectors (`#2678`, PR `#2679`)**:
+  - Added `contracts/deadlock-divzero-safety-v1.yaml` (`pv validate` 0 errors, 0 warnings), 4 L5 Lean 4 theorems in `contracts/lean/Theorems/Comply/DeadlockDivZero.lean` (`SameLock_Conflict_Table`, `LockScope_Drop_Clears`, `DivGuard_Lattice_Sound`, `DivGuard_MaxOne_Positive`; `lake build` 17/17 modules green), and 4 `status: implemented` bindings in `contracts/binding.yaml`.
+  - Added `CB-1227` (`src/cli/handlers/comply_cb_detect/same_lock_deadlock.rs`, LAB `Severity::Warning`): AST intra-`impl` same-field lock self-deadlock detector hardened via adversarial `claude-fable-5-2` review (zero-arg lock matching, `try_*` skip, cycle-safe depth-3 expansion, sync/async/scrutinee temporaries, block-scope drops & `drop(g)`, closure/`async move` exclusion).
+  - Added `CB-1228` (`src/cli/handlers/comply_cb_detect/float_div_zero.rs`, LAB `Severity::Warning`): `syn` AST unguarded `.len()`/`.count()` + local alias division-by-zero detector with `.max(1)`/`.clamp(1, ..)`, early-return, `&&`/`||` short-circuit, threshold (`< k`, `> k`, `<= k`), loop-invariant, and vacuous `.iter().all(...)` guard recognition.
+- **Wave 2 Contract-First Coverage & Dead-Code Elimination (`#2680`, PRs `#2681`–`#2685`)**:
+  - **PR-0 (`#2681`)**: Deleted 26 provably dead files (`-3,949` LOC, `~829` missed lines, `9` zero-coverage files) including the dead duplicate CLI dispatcher `src/cli/command_structure/` (18 files), dead `src/contracts/cli_impl*` & `cli_mapping.rs` (4 files), and 4 ignored `unimplemented!()` stub test files; banked `CB-200` TDG ratchet `1654 -> 1647` (`-7` sub-A definitions).
+  - **PR-1 (`#2682`)**: Covered `chunker_go_lua.rs`, `code_intelligence_engine_analysis.rs` (`0%`-cov eliminated), and `polyglot_analyzer_dependencies.rs`.
+  - **PR-2 (`#2683`)**: Covered `hybrid_search_engine.rs`, `tdg_tools_analysis.rs`, `tdg_handlers/viz.rs`, and `tdg_handlers/subcommands.rs` (3 `0%`-cov files eliminated).
+  - **PR-3 (`#2684`)**: Covered `tdg_handlers/baseline.rs`, `cross_crate_handlers/handler.rs` (`0%`-cov eliminated), and `output_handler_formatting.rs`.
+  - **PR-4 (`#2685`)**: Covered `complexity_handlers/output.rs`, `roadmap_handler_commands.rs`, `roadmap/commands/commands_tasks.rs`, and `analysis_handlers/reachability_route.rs` (3 `0%`-cov files eliminated).
+
+### Fixed
+
+- **Real `parking_lot::Mutex` Self-Deadlock in `LibsqlBackend::get_stats()` (`#2679`)**: Found by `CB-1227` on its first self-scan (100% precision, 0 false positives). Scoped `self.db.lock()` before calling `self.size_on_disk()` (which re-acquires `self.db.lock()` for `:memory:` databases) and un-ignored `test_libsql_backend_clear` (previously `#[ignore] // Slow test - takes >60s`; now passes in `0.00s`). `CB-1227` reports 0 violations across `pmat`.
+- **5 Real `0.0 / 0.0 -> NaN` Bugs (`#2679`)**: Found by `CB-1228` and fixed in `tracker_reporting.rs`, `proof_annotation_formatter/mod.rs`, `work_contract_violations.rs`, `dogfooding_engine_generators.rs`, and `git_history_annotations.rs`.
+- **Lua Variable-Function Chunker Bug (`#2682`)**: Fixed `find_lua_var_name` and `has_function_definition` in `chunker_go_lua.rs` to recurse through `variable_list` / `expression_list` so `local f = function() ... end` is extracted.
+
 ## [3.74.0] - 2026-12-21
 
 ### Added
