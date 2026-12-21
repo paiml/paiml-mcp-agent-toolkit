@@ -642,4 +642,122 @@ mod baseline_tests {
         let found = find_baseline_files(tmp.path());
         assert!(found.is_empty(), "invalid content must be dropped");
     }
+
+    #[tokio::test]
+    async fn test_baseline_create_compare_list_update_lifecycle() {
+        use crate::cli::commands::BaselineCommand;
+        use crate::cli::TdgOutputFormat;
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let proj = tmp.path().join("proj");
+        std::fs::create_dir_all(&proj).expect("mkdir proj");
+        std::fs::write(
+            proj.join("lib.rs"),
+            "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+        )
+        .expect("write lib.rs");
+
+        let baseline_path = tmp.path().join("v1-baseline.json");
+        let analyzer = TdgAnalyzer::new().expect("analyzer");
+        let cfg = super::super::TdgCommandConfig {
+            path: proj.clone(),
+            command: None,
+            format: TdgOutputFormat::Table,
+            config: None,
+            quiet: false,
+            include_components: false,
+            min_grade: None,
+            output: None,
+            with_git_context: false,
+            explain: false,
+            threshold: 10,
+            baseline: None,
+            viz: false,
+            viz_theme: "default".to_string(),
+        };
+
+        // Create baseline
+        handle_baseline_command(
+            BaselineCommand::Create {
+                path: proj.clone(),
+                output: baseline_path.clone(),
+                with_git_context: false,
+                name: Some("v1".to_string()),
+            },
+            &analyzer,
+            &cfg,
+        )
+        .await
+        .expect("create baseline succeeds");
+        assert!(baseline_path.exists());
+        assert_eq!(
+            existing_baseline_name(&baseline_path).as_deref(),
+            Some("v1")
+        );
+
+        // Compare baseline in Table, Json, and Sarif formats
+        for fmt in [
+            TdgOutputFormat::Table,
+            TdgOutputFormat::Json,
+            TdgOutputFormat::Sarif,
+        ] {
+            handle_baseline_command(
+                BaselineCommand::Compare {
+                    baseline: baseline_path.clone(),
+                    path: proj.clone(),
+                    format: fmt,
+                    fail_on_regression: false,
+                },
+                &analyzer,
+                &cfg,
+            )
+            .await
+            .expect("compare baseline succeeds");
+        }
+
+        // List baselines (non-empty) in Table, Json, Sarif + empty dir in Json
+        for fmt in [
+            TdgOutputFormat::Table,
+            TdgOutputFormat::Json,
+            TdgOutputFormat::Sarif,
+        ] {
+            handle_baseline_command(
+                BaselineCommand::List {
+                    path: tmp.path().to_path_buf(),
+                    format: fmt,
+                },
+                &analyzer,
+                &cfg,
+            )
+            .await
+            .expect("list baselines succeeds");
+        }
+        let empty_dir = tempfile::tempdir().expect("empty tempdir");
+        list_baselines(empty_dir.path(), TdgOutputFormat::Json)
+            .await
+            .expect("empty list json succeeds");
+
+        // Update baseline preserves name label
+        handle_baseline_command(
+            BaselineCommand::Update {
+                baseline: baseline_path.clone(),
+                path: proj.clone(),
+                with_git_context: false,
+            },
+            &analyzer,
+            &cfg,
+        )
+        .await
+        .expect("update baseline succeeds");
+        assert_eq!(
+            existing_baseline_name(&baseline_path).as_deref(),
+            Some("v1")
+        );
+
+        // Progress & skip helpers in both quiet and verbose modes
+        print_progress_dot(false);
+        print_progress_dot(true);
+        print_skipped_file(false, &proj.join("lib.rs"), &anyhow::anyhow!("skip"));
+        print_skipped_file(true, &proj.join("lib.rs"), &anyhow::anyhow!("skip"));
+    }
 }
