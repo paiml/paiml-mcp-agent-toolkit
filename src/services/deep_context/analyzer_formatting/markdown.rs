@@ -204,6 +204,12 @@ mod tests {
             .append_analysis_results(&mut out, &AnalysisResults::default())
             .expect("ok");
         analyzer.append_recommendations(&mut out, &[]).expect("ok");
+    }
+
+    #[test]
+    fn test_markdown_formatters_populated() {
+        let analyzer = DeepContextAnalyzer::new(DeepContextConfig::default());
+        let mut out = String::new();
 
         // Populated branches
         let overview = ProjectOverview {
