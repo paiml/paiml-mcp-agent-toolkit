@@ -20,7 +20,8 @@ use std::path::Path;
 
 use super::check_best_practices::{
     check_agent_context_adoption, check_cb1220_ownership_hygiene,
-    check_cb1221_modularity_violations, check_concurrency_error_safety_with_config,
+    check_cb1221_modularity_violations, check_cb1227_same_lock_deadlock_with_config,
+    check_cb1228_float_div_zero_with_config, check_concurrency_error_safety_with_config,
     check_contracts_folder_hygiene, check_custom_scores, check_doc_contract_drift_with_config,
     check_lean_best_practices_with_config, check_lua_best_practices_with_config,
     check_markdown_best_practices_with_config, check_model_quality_with_config,
@@ -460,6 +461,11 @@ const GROUP_IDS_PROVABLE_CONTRACTS: &[RuleDecl] = &[
     ("cb-1222", "Concurrency & Error Safety (LAB)"),
     ("cb-1225", "Doc-Contract Drift (LAB)"),
     ("cb-1226", "Rule Suppression-Rate Actionability (LAB)"),
+    ("cb-1227", "Same-Lock Re-Entrant Self-Deadlock (LAB)"),
+    (
+        "cb-1228",
+        "Unguarded Collection-Length Division-by-Zero (LAB)",
+    ),
     ("cb-2118", "contracts-armed-gates-monotone"),
 ];
 const GROUP_IDS_CONTRACT_SURFACES: &[RuleDecl] = &[

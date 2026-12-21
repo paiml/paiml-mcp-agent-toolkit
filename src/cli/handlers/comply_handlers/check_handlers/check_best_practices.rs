@@ -1054,6 +1054,40 @@ pub(crate) fn check_doc_contract_drift_with_config(
     )
 }
 
+/// CB-1227: Same-Lock Re-Entrant Self-Deadlock Detection (LAB, #2678)
+pub(crate) fn check_cb1227_same_lock_deadlock_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    let detectors = [(
+        "CB-1227",
+        comply_cb_detect::detect_cb1227_same_lock_deadlocks(project_path),
+    )];
+    aggregate_violations(
+        "CB-1227: Same-Lock Re-Entrant Self-Deadlock (LAB)",
+        &detectors,
+        comply_config,
+        false,
+    )
+}
+
+/// CB-1228: Unguarded Collection-Length Division-by-Zero Detection (LAB, #2678)
+pub(crate) fn check_cb1228_float_div_zero_with_config(
+    project_path: &Path,
+    comply_config: Option<&ComplyConfig>,
+) -> ComplianceCheck {
+    let detectors = [(
+        "CB-1228",
+        comply_cb_detect::detect_cb1228_float_div_zero(project_path),
+    )];
+    aggregate_violations(
+        "CB-1228: Unguarded Collection-Length Division-by-Zero (LAB)",
+        &detectors,
+        comply_config,
+        false,
+    )
+}
+
 #[cfg(test)]
 mod check_best_practices_tests {
     //! Covers pure-compute helpers in check_best_practices.rs (69 uncov on

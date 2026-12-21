@@ -1,0 +1,20 @@
+- id: GH-2678
+  github_issue: 2678
+  item_type: task
+  title: "feat(comply): CB-1227 Same-Lock Self-Deadlock & CB-1228 AST Float Division-by-Zero (LAB)"
+  status: in_progress
+  priority: high
+  assigned_to: null
+  created: "2026-12-21T15:05:00+00:00"
+  updated: "2026-12-21T15:05:00+00:00"
+  spec: null
+  acceptance_criteria:
+    - "CB-1227 (LAB): AST intra-impl same-field lock self-deadlock detector hardened per fable52 audit"
+    - "CB-1228 (LAB): AST float division-by-zero detector for .len()/.count() provenance hardened per fable52 audit"
+    - "Contract + Lean 4 decision-kernel proofs (deadlock-divzero-safety-v1.yaml + DeadlockDivZero.lean)"
+    - "Measure and triage findings across pmat src/ and fix every real self-deadlock and div-by-zero bug"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

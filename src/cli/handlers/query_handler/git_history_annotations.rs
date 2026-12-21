@@ -97,8 +97,8 @@ fn annotate_file_functions(
     }
     // No functions means no grade. Reporting "A" for a file nothing was
     // measured in is the "empty means clean" failure, not an annotation.
-    annot.tdg_grade = if worst_grade.is_empty() { None } else { Some(worst_grade) };
-    annot.avg_complexity = Some(total_complexity / funcs.len() as f32);
+    annot.tdg_grade = (!worst_grade.is_empty()).then_some(worst_grade);
+    annot.avg_complexity = (!funcs.is_empty()).then(|| total_complexity / funcs.len() as f32);
     annot.max_pagerank = Some(max_pr);
     annot.fault_count = total_faults;
     annot

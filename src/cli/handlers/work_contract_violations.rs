@@ -107,6 +107,11 @@ impl CommandTiming {
     }
 
     fn recompute_stats(&mut self) {
+        if self.durations.is_empty() {
+            self.mean_ms = 0.0;
+            self.std_dev_ms = 0.0;
+            return;
+        }
         let n = self.durations.len() as f64;
         self.mean_ms = self.durations.iter().sum::<u64>() as f64 / n;
         let variance = self

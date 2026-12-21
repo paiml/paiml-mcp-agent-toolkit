@@ -139,7 +139,7 @@ impl DogfoodingEngine {
             .map(|ctx| ctx.max_complexity)
             .collect();
         let total_files = complexities.len();
-        let avg_complexity: f64 = f64::from(complexities.iter().sum::<u32>()) / total_files as f64;
+        let avg_complexity: f64 = f64::from(complexities.iter().sum::<u32>()) / total_files.max(1) as f64;
         let median_complexity = if total_files > 0 {
             complexities[total_files / 2]
         } else {

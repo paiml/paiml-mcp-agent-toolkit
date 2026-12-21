@@ -1,0 +1,70 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-21'
+  author: PAIML Engineering
+  description: >
+    Contract-first specification for the decision kernels of CB-1227
+    (Same-Lock Self-Deadlock, LAB) and CB-1228 (AST Float Division-by-Zero,
+    LAB). Formal theorems verify the finite-state lock-conflict lattice and
+    guard-dominance decision kernel; AST extraction fidelity is verified via
+    planted red/green falsification tests.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2666'
+
+equations:
+  same_lock_conflict_soundness:
+    formula: "conflicts(Write, _) == true && conflicts(Mutex, Mutex) == true && conflicts(Read, Write) == true && conflicts(Read, Read) == false"
+    domain: "Pair of (held: LockKind, callee: LockKind) on the same self.<field>"
+    codomain: "bool (whether re-acquisition deadlocks)"
+    invariants:
+      - "Holding a Write guard and acquiring Read or Write on the same field always conflicts"
+      - "Holding a Mutex guard and acquiring Mutex on the same field always conflicts"
+      - "Holding a Read guard and acquiring Write on the same field always conflicts"
+      - "Different fields never conflict under single-lock self-deadlock"
+    lean_theorem: Theorems.Comply.DeadlockDivZero.SameLock_Conflict_Table
+
+  lock_scope_release_soundness:
+    formula: "release_guard(held, g) removes g so subsequent acquisition of g.field does not conflict"
+    domain: "Live guard map and released guard name (via drop(g) or nested block exit)"
+    codomain: "Updated live guard map"
+    invariants:
+      - "Explicit drop(g) or exiting a nested block clears g from the live guard set"
+    lean_theorem: Theorems.Comply.DeadlockDivZero.LockScope_Drop_Clears
+
+  divzero_guard_lattice:
+    formula: "is_guarded(g) ==> safe_denom(g)"
+    domain: "Denominator zero-guard classification (MaxOne, PositiveCheck, NonZeroCheck, EarlyReturnZero, LoopInvariant)"
+    codomain: "bool"
+    invariants:
+      - "Unguarded denominator is rejected"
+      - "Every recognized guard variant establishes a strictly positive or non-zero denominator"
+    lean_theorem: Theorems.Comply.DeadlockDivZero.DivGuard_Lattice_Sound
+
+  max_one_strictly_positive:
+    formula: "forall n : Nat, max(n, 1) >= 1"
+    domain: "Non-negative integer count/length n"
+    codomain: "Nat >= 1"
+    invariants:
+      - "Clamping any count with .max(1) produces a strictly positive denominator"
+    lean_theorem: Theorems.Comply.DeadlockDivZero.DivGuard_MaxOne_Positive
+
+proof_obligations:
+  - type: invariant
+    property: "Lock-conflict decision kernel flags Write->any, Mutex->Mutex, and Read->Write on the same field"
+    formal: "same_lock_conflicts(Write, k) == true && same_lock_conflicts(Mutex, Mutex) == true && same_lock_conflicts(Read, Write) == true"
+  - type: invariant
+    property: "DivGuard lattice only marks a denominator safe when a recognized non-zero guard is present"
+    formal: "is_denom_guarded(DivGuard::None) == false"
+
+falsification_tests:
+  - id: FALSIFY-DLZ-001
+    rule: "Planted AlertManager::update_metric RwLock self-deadlock triggers CB-1227; scoped drop clears it"
+    prediction: "detect_cb1227_in_source returns 1 violation before scope-drop and 0 after"
+    test: "src/cli/handlers/comply_cb_detect/same_lock_deadlock.rs::tests::cb1227_planted_alert_manager_deadlock_red_green"
+    if_fails: "CB-1227 missed the exact Wave 1 RwLock self-deadlock or failed on scoped drop"
+  - id: FALSIFY-DLZ-002
+    rule: "Planted Wave 1 .len() alias and integer-to-float div-by-zero sites trigger CB-1228; zero-guards clear them"
+    prediction: "detect_cb1228_in_source flags unguarded .len() alias & count-field divisions and passes guarded forms"
+    test: "src/cli/handlers/comply_cb_detect/float_div_zero.rs::tests::cb1228_planted_wave1_divzero_red_green"
+    if_fails: "CB-1228 missed Wave 1 div-by-zero patterns or false-positived on guarded denominators"

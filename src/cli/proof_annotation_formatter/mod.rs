@@ -184,29 +184,40 @@ pub fn format_provability_summary(
         .filter(|s| s.provability_score < 0.5)
         .count();
 
+    let pct = |n: usize| -> f64 {
+        if total_functions > 0 {
+            (n as f64 / total_functions as f64) * 100.0
+        } else {
+            0.0
+        }
+    };
+
     writeln!(output, "## Provability Analysis Summary\n")?;
     writeln!(output, "**Total Functions**: {total_functions}")?;
     writeln!(
         output,
         "**High Provability (≥80%)**: {} ({:.1}%)",
         high_provability,
-        (high_provability as f64 / total_functions as f64) * 100.0
+        pct(high_provability)
     )?;
     writeln!(
         output,
         "**Medium Provability (50-79%)**: {} ({:.1}%)",
         medium_provability,
-        (medium_provability as f64 / total_functions as f64) * 100.0
+        pct(medium_provability)
     )?;
     writeln!(
         output,
         "**Low Provability (<50%)**: {} ({:.1}%)",
         low_provability,
-        (low_provability as f64 / total_functions as f64) * 100.0
+        pct(low_provability)
     )?;
 
-    let avg_score =
-        summaries.iter().map(|s| s.provability_score).sum::<f64>() / total_functions as f64;
+    let avg_score = if total_functions > 0 {
+        summaries.iter().map(|s| s.provability_score).sum::<f64>() / total_functions as f64
+    } else {
+        0.0
+    };
     writeln!(output, "**Average Score**: {:.1}%\n", avg_score * 100.0)?;
 
     Ok(())

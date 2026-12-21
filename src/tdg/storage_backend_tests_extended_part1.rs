@@ -100,7 +100,6 @@
     }
 
     #[test]
-    #[ignore] // Slow test - takes >60s
     fn test_libsql_backend_clear() {
         let backend = LibsqlBackend::new_temporary().unwrap();
 

@@ -699,3 +699,28 @@ bindings:
   function: next_phase
   module_path: pmat::unified_quality::onboarding::TeamOnboarding::next_phase
   status: implemented
+# CB-1227 & CB-1228 Decision Kernel Contracts (LAB)
+- contract: deadlock-divzero-safety-v1.yaml
+  equation: same_lock_conflict_soundness
+  source_file: src/cli/handlers/comply_cb_detect/same_lock_deadlock.rs
+  function: same_lock_conflicts
+  module_path: pmat::cli::handlers::comply_cb_detect::same_lock_deadlock::same_lock_conflicts
+  status: implemented
+- contract: deadlock-divzero-safety-v1.yaml
+  equation: lock_scope_release_soundness
+  source_file: src/cli/handlers/comply_cb_detect/same_lock_deadlock.rs
+  function: release_guard_from_scope
+  module_path: pmat::cli::handlers::comply_cb_detect::same_lock_deadlock::release_guard_from_scope
+  status: implemented
+- contract: deadlock-divzero-safety-v1.yaml
+  equation: divzero_guard_lattice
+  source_file: src/cli/handlers/comply_cb_detect/float_div_zero.rs
+  function: is_denom_guarded
+  module_path: pmat::cli::handlers::comply_cb_detect::float_div_zero::is_denom_guarded
+  status: implemented
+- contract: deadlock-divzero-safety-v1.yaml
+  equation: max_one_nonzero
+  source_file: src/cli/handlers/comply_cb_detect/float_div_zero.rs
+  function: is_max_one_guard
+  module_path: pmat::cli::handlers::comply_cb_detect::float_div_zero::is_max_one_guard
+  status: implemented
