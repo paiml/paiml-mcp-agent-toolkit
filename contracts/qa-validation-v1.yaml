@@ -1,0 +1,72 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-21'
+  author: PAIML Engineering
+  description: >
+    Contract-first specification for `pmat qa-work` validation, epic summary,
+    and Popperian specification falsifiability scoring redesigned under
+    Functional Core / Imperative Shell with 100% line coverage (GH-2666, PR-3b).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2666'
+
+equations:
+  overall_score_bounded:
+    formula: "passed <= total && total > 0 ==> 0 <= 100 * passed / total <= 100"
+    domain: "Category pass/total item counts across QA validation categories"
+    codomain: "f64 in [0.0, 100.0]"
+    invariants:
+      - "Empty category map (total == 0) returns 0.0 (never divides by zero)"
+      - "When passed <= total, percentage is bounded in [0, 100]"
+    lean_theorem: Theorems.Comply.QaGate.OverallScore_Bounded_100
+
+  strict_pass_threshold:
+    formula: "determine_pass(score, strict) <==> (score >= 80 && !strict) || score >= 95"
+    domain: "Overall percentage score in [0, 100] and strict-mode boolean"
+    codomain: "bool"
+    invariants:
+      - "Strict mode requires score >= 95"
+      - "Non-strict mode requires score >= 80"
+      - "Strict pass implies non-strict pass"
+    lean_theorem: Theorems.Comply.QaGate.StrictPass_Implies_NonStrictPass
+
+  falsifiability_gateway_soundness:
+    formula: "gateway_passed(score, threshold, proven) <==> score >= threshold && proven > 0"
+    domain: "Falsifiability category score, gateway threshold, and proven claim count"
+    codomain: "bool"
+    invariants:
+      - "Zero proven claims never satisfies the Falsifiability gateway"
+      - "Score below threshold never satisfies the Falsifiability gateway"
+    lean_theorem: Theorems.Comply.QaGate.Gateway_Requires_Proven
+
+  claim_credit_conservation:
+    formula: "proven_credit(s) + manual_credit(s) <= 1 && (manual_credit(s) == 1 ==> proven_credit(s) == 0)"
+    domain: "Spec claim ValidationStatus"
+    codomain: "(u32, u32) pair (proven_credit, manual_credit)"
+    invariants:
+      - "Only Proven claims earn proven credit"
+      - "ManualRequired claims earn zero proven credit"
+    lean_theorem: Theorems.Comply.QaGate.ClaimCredit_Conservation
+
+proof_obligations:
+  - type: invariant
+    property: "Overall QA score never divides by zero and stays within [0, 100]"
+    formal: "passed <= total ==> 0.0 <= calculate_overall_score(cats) <= 100.0"
+  - type: invariant
+    property: "Falsifiability gateway fails whenever proven == 0"
+    formal: "falsifiability_gateway_passed(score, thresh, 0) == false"
+  - type: invariant
+    property: "Strict pass implies non-strict pass"
+    formal: "determine_pass(score, true) ==> determine_pass(score, false)"
+
+falsification_tests:
+  - id: FALSIFY-QA-001
+    rule: "Zero total items yields 0.0 score and strict pass implies non-strict pass"
+    prediction: "calculate_overall_score(empty) == 0.0; determine_pass(94.9, true) == false; determine_pass(95.0, true) == true"
+    test: "src/cli/handlers/qa_work_handler/mod.rs::inline_tests::test_qa_validation_all_formats_and_runner_branches"
+    if_fails: "Division by zero or pass threshold regression"
+  - id: FALSIFY-QA-002
+    rule: "Manual claims earn 0 proven credit and gateway fails with 0 proven claims"
+    prediction: "claim_credit(ManualRequired) == (0, 1) and falsifiability_gateway_passed(25.0, 15, 0) == false"
+    test: "src/cli/handlers/qa_work_handler/impl_spec.rs::impl_spec_scoring_tests::test_gateway_fails_without_a_proven_claim"
+    if_fails: "Unverified claims inflated Popperian gateway score"
