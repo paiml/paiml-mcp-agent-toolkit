@@ -32,9 +32,7 @@ fn handle_ledger(project_path: &Path, write: bool, output: Option<&Path>) -> Res
     let destination = output.map(Path::to_path_buf);
     if write || destination.is_some() {
         let target = destination.unwrap_or_else(|| project_path.join(ledger::LEDGER_PATH));
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
-        }
+        fs::create_dir_all(target.parent().unwrap_or(project_path))?;
         fs::write(&target, &rendered)?;
         println!("Wrote {}", target.display());
         return Ok(());

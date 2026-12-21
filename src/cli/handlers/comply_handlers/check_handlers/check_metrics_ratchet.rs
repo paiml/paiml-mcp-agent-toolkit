@@ -107,8 +107,7 @@ fn ratchet_pass_message(
             format!(
                 "{}={}/{}",
                 m.metric,
-                m.observed
-                    .map_or_else(|| "?".to_string(), |v| v.to_string()),
+                m.observed.unwrap_or(0),
                 m.baseline
             )
         })
