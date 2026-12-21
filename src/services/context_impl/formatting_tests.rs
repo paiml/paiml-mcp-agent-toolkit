@@ -361,12 +361,20 @@ mod formatting_coverage_tests {
 
         let full = ProjectContext {
             project_type: "rust".into(),
-            files: vec![FileContext {
-                path: "src/lib.rs".into(),
-                language: "rust".into(),
-                items: sample_items(),
-                complexity_metrics: None,
-            }],
+            files: vec![
+                FileContext {
+                    path: "src/empty.rs".into(),
+                    language: "rust".into(),
+                    items: vec![],
+                    complexity_metrics: None,
+                },
+                FileContext {
+                    path: "src/lib.rs".into(),
+                    language: "rust".into(),
+                    items: sample_items(),
+                    complexity_metrics: None,
+                },
+            ],
             summary: ProjectSummary {
                 total_files: 1,
                 total_functions: 2,
@@ -460,6 +468,12 @@ mod formatting_coverage_tests {
         let md_min = format_deep_context_as_markdown(&minimal);
         assert!(md_min.contains("# Deep Project Context"));
         assert!(!md_min.contains("**Test Coverage**"));
+
+        let no_churn = DeepContext {
+            analyses: AnalysisResults::default(),
+            ..minimal
+        };
+        assert!(!format_deep_context_as_markdown(&no_churn).contains("### Code Churn Analysis"));
 
         // Fully populated analyses
         let full = DeepContext {
