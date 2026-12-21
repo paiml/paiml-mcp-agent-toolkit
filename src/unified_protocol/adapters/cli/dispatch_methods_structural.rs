@@ -213,6 +213,8 @@ impl CliAdapter {
                 cache_dir,
                 force_refresh,
                 top_files,
+                patch_only: _,
+                lcov: _,
             } => {
                 let resolved = project_path.as_deref().unwrap_or(path);
                 Self::decode_analyze_incremental_coverage(

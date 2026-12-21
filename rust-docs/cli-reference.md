@@ -1613,6 +1613,14 @@ Telemetry and system monitoring
 pmat telemetry --help
 ```
 
+### `showcase`
+
+Generate a self-contained repository quality showcase, 3D WebGPU/WebGL2 graph explorer, and MP4 walkthrough
+
+```bash
+pmat showcase --help
+```
+
 ### `test`
 
 Performance testing per SPECIFICATION.md Section 30
