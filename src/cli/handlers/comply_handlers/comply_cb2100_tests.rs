@@ -78,6 +78,9 @@ band = 2
 includes_test_files = false
 command = "echo 5"
 description = "demo"
+
+[coherence]
+threshold_sections = []
 "#
     );
     std::fs::write(dir.path().join(".pmat-ratchet.toml"), &passing_toml).expect("write");
@@ -100,7 +103,7 @@ description = "demo"
             "\n[metric.m{i}]\nbaseline = 1\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"echo 99\"\ndescription = \"d\"\n"
         ));
     }
-    failing.push_str("\n[metric.broken]\nbaseline = 1\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"false\"\ndescription = \"d\"\n");
+    failing.push_str("\n[metric.broken]\nbaseline = 1\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"false\"\ndescription = \"d\"\n\n[coherence]\nthreshold_sections = []\n");
     std::fs::write(dir.path().join(".pmat-ratchet.toml"), failing).expect("write");
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Fail);
     assert!(handle_ratchet(dir.path(), false).is_err());
@@ -251,8 +254,13 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
     )
     .expect("write");
     std::fs::write(
+        dir.path().join(".github/required-status-checks.txt"),
+        "gate\n",
+    )
+    .expect("write");
+    std::fs::write(
         dir.path().join(".pmat.yaml"),
-        "comply:\n  required_checks:\n    - gate\n",
+        "comply:\n  checks:\n    cb-050:\n      severity: error\n",
     )
     .expect("write");
 
