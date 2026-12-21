@@ -372,6 +372,11 @@ mod score_gate_tests {
             direction: wc::TrendDirection::Declining,
         };
         print_trend_text(&drift_trend);
+        let stable_trend = wc::QualityTrend {
+            drift_detected: false,
+            ..drift_trend.clone()
+        };
+        print_trend_text(&stable_trend);
 
         let contract = wc::WorkContract::new("T-1".into(), "abc".into());
         let score = wc::ContractScore {
