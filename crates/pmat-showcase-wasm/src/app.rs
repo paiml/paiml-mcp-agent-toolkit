@@ -256,10 +256,8 @@ fn render_queue(st: &Rc<RefCell<AppState>>, query: &str) {
     }
 }
 
-fn bind_controls(st: &Rc<RefCell<AppState>>) {
-    let doc = st.borrow().doc.clone();
-    // Color mode & proof filter
-    if let Some(el) = el_by_id(&doc, "color-mode") {
+fn bind_select_controls(st: &Rc<RefCell<AppState>>, doc: &Document) {
+    if let Some(el) = el_by_id(doc, "color-mode") {
         let st_c = Rc::clone(st);
         let cb = Closure::<dyn FnMut()>::new(move || {
             let mut s = st_c.borrow_mut();
@@ -273,7 +271,7 @@ fn bind_controls(st: &Rc<RefCell<AppState>>) {
         let _ = el.add_event_listener_with_callback("change", cb.as_ref().unchecked_ref());
         cb.forget();
     }
-    if let Some(el) = el_by_id(&doc, "proof-filter") {
+    if let Some(el) = el_by_id(doc, "proof-filter") {
         let st_c = Rc::clone(st);
         let cb = Closure::<dyn FnMut()>::new(move || {
             {
@@ -290,8 +288,10 @@ fn bind_controls(st: &Rc<RefCell<AppState>>) {
         let _ = el.add_event_listener_with_callback("change", cb.as_ref().unchecked_ref());
         cb.forget();
     }
-    // TDG slider
-    if let Some(el) = el_by_id(&doc, "tdg-slider") {
+}
+
+fn bind_slider_and_buttons(st: &Rc<RefCell<AppState>>, doc: &Document) {
+    if let Some(el) = el_by_id(doc, "tdg-slider") {
         let st_c = Rc::clone(st);
         let cb = Closure::<dyn FnMut()>::new(move || {
             {
@@ -312,8 +312,7 @@ fn bind_controls(st: &Rc<RefCell<AppState>>) {
         let _ = el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref());
         cb.forget();
     }
-    // Clear filters & Reset camera
-    if let Some(el) = el_by_id(&doc, "btn-clear-filters") {
+    if let Some(el) = el_by_id(doc, "btn-clear-filters") {
         let st_c = Rc::clone(st);
         let cb = Closure::<dyn FnMut()>::new(move || {
             {
@@ -330,7 +329,7 @@ fn bind_controls(st: &Rc<RefCell<AppState>>) {
         let _ = el.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
         cb.forget();
     }
-    if let Some(el) = el_by_id(&doc, "btn-reset") {
+    if let Some(el) = el_by_id(doc, "btn-reset") {
         let st_c = Rc::clone(st);
         let cb = Closure::<dyn FnMut()>::new(move || {
             let mut s = st_c.borrow_mut();
@@ -340,8 +339,7 @@ fn bind_controls(st: &Rc<RefCell<AppState>>) {
         let _ = el.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
         cb.forget();
     }
-    // Live search input
-    if let Some(el) = el_by_id(&doc, "search-node") {
+    if let Some(el) = el_by_id(doc, "search-node") {
         let st_c = Rc::clone(st);
         let cb = Closure::<dyn FnMut()>::new(move || {
             let q = el_by_id(&st_c.borrow().doc, "search-node")
@@ -353,6 +351,12 @@ fn bind_controls(st: &Rc<RefCell<AppState>>) {
         let _ = el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref());
         cb.forget();
     }
+}
+
+fn bind_controls(st: &Rc<RefCell<AppState>>) {
+    let doc = st.borrow().doc.clone();
+    bind_select_controls(st, &doc);
+    bind_slider_and_buttons(st, &doc);
     // Pointer orbit & wheel zoom
     let canvas = st.borrow().canvas.clone();
     let dragging = Rc::new(RefCell::new((false, 0.0_f64, 0.0_f64)));

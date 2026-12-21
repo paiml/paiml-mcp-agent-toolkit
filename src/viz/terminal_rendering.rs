@@ -1,11 +1,40 @@
 // terminal_rendering.rs - Visualizable impl for VisGraph (zero-dep force-directed rendering)
 // Included by terminal.rs - NO use imports, NO #! inner attributes
 
-fn layout_force_2d(
-    n: usize,
-    edges: &[(usize, usize)],
-    iterations: usize,
-) -> Vec<(f32, f32)> {
+fn accumulate_repulsion(pos: &[(f32, f32)], k: f32, disp: &mut [(f32, f32)]) {
+    let n = pos.len();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let (dx, dy) = (pos[i].0 - pos[j].0, pos[i].1 - pos[j].1);
+            let dist = dx.hypot(dy).max(0.001);
+            let force = (k * k) / dist;
+            let (fx, fy) = ((dx / dist) * force, (dy / dist) * force);
+            disp[i].0 += fx;
+            disp[i].1 += fy;
+            disp[j].0 -= fx;
+            disp[j].1 -= fy;
+        }
+    }
+}
+
+fn accumulate_attraction(pos: &[(f32, f32)], edges: &[(usize, usize)], k: f32, disp: &mut [(f32, f32)]) {
+    let n = pos.len();
+    for &(u, v) in edges {
+        if u >= n || v >= n {
+            continue;
+        }
+        let (dx, dy) = (pos[u].0 - pos[v].0, pos[u].1 - pos[v].1);
+        let dist = dx.hypot(dy).max(0.001);
+        let force = (dist * dist) / k;
+        let (fx, fy) = ((dx / dist) * force, (dy / dist) * force);
+        disp[u].0 -= fx;
+        disp[u].1 -= fy;
+        disp[v].0 += fx;
+        disp[v].1 += fy;
+    }
+}
+
+fn layout_force_2d(n: usize, edges: &[(usize, usize)], iterations: usize) -> Vec<(f32, f32)> {
     let mut pos: Vec<(f32, f32)> = (0..n)
         .map(|i| {
             let angle = std::f32::consts::TAU * (i as f32) / (n.max(1) as f32);
@@ -17,36 +46,10 @@ fn layout_force_2d(
     for step in 0..iters {
         let temp = 0.1 * (1.0 - (step as f32) / (iters.max(1) as f32));
         let mut disp = vec![(0.0_f32, 0.0_f32); n];
+        accumulate_repulsion(&pos, k, &mut disp);
+        accumulate_attraction(&pos, edges, k, &mut disp);
         for i in 0..n {
-            for j in (i + 1)..n {
-                let dx = pos[i].0 - pos[j].0;
-                let dy = pos[i].1 - pos[j].1;
-                let dist = (dx * dx + dy * dy).sqrt().max(0.001);
-                let force = (k * k) / dist;
-                let fx = (dx / dist) * force;
-                let fy = (dy / dist) * force;
-                disp[i].0 += fx;
-                disp[i].1 += fy;
-                disp[j].0 -= fx;
-                disp[j].1 -= fy;
-            }
-        }
-        for &(u, v) in edges {
-            if u < n && v < n {
-                let dx = pos[u].0 - pos[v].0;
-                let dy = pos[u].1 - pos[v].1;
-                let dist = (dx * dx + dy * dy).sqrt().max(0.001);
-                let force = (dist * dist) / k;
-                let fx = (dx / dist) * force;
-                let fy = (dy / dist) * force;
-                disp[u].0 -= fx;
-                disp[u].1 -= fy;
-                disp[v].0 += fx;
-                disp[v].1 += fy;
-            }
-        }
-        for i in 0..n {
-            let d = (disp[i].0 * disp[i].0 + disp[i].1 * disp[i].1).sqrt().max(0.001);
+            let d = disp[i].0.hypot(disp[i].1).max(0.001);
             let mv = d.min(temp);
             pos[i].0 = (pos[i].0 + (disp[i].0 / d) * mv).clamp(0.04, 0.96);
             pos[i].1 = (pos[i].1 + (disp[i].1 / d) * mv).clamp(0.06, 0.94);
@@ -55,55 +58,75 @@ fn layout_force_2d(
     pos
 }
 
+fn plot_edge_line(
+    grid: &mut [Vec<char>],
+    colors: &mut [Vec<Option<Rgba>>],
+    p0: (isize, isize),
+    p1: (isize, isize),
+    glyph: char,
+    edge_c: Rgba,
+) {
+    let (h, w) = (grid.len(), grid[0].len());
+    let steps = (p1.0 - p0.0).abs().max((p1.1 - p0.1).abs()).max(1);
+    for s in 1..steps {
+        let x = (p0.0 + (p1.0 - p0.0) * s / steps) as usize;
+        let y = (p0.1 + (p1.1 - p0.1) * s / steps) as usize;
+        if y < h && x < w && grid[y][x] == ' ' {
+            grid[y][x] = glyph;
+            colors[y][x] = Some(edge_c);
+        }
+    }
+}
+
+fn encode_terminal_grid(grid: &[Vec<char>], colors: &[Vec<Option<Rgba>>], mode: TerminalMode) -> String {
+    let (h, w) = (grid.len(), grid[0].len());
+    let mut out = String::with_capacity(w * h + h);
+    for y in 0..h {
+        for x in 0..w {
+            if mode == TerminalMode::AnsiTrueColor {
+                if let Some(c) = colors[y][x] {
+                    out.push_str(&format!("\x1b[38;2;{};{};{}m{}\x1b[0m", c.r, c.g, c.b, grid[y][x]));
+                    continue;
+                }
+            }
+            out.push(grid[y][x]);
+        }
+        out.push('\n');
+    }
+    out
+}
+
 impl Visualizable for VisGraph {
     fn render_terminal(&self, config: &RenderConfig) -> Result<String> {
         if self.nodes.is_empty() {
             return Ok("(empty graph)\n".to_string());
         }
-
-        let mut indexed: Vec<(usize, f32)> = self
-            .criticality
-            .iter()
-            .enumerate()
-            .map(|(i, &c)| (i, c))
-            .collect();
-        indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let mut indexed: Vec<(usize, f32)> = self.criticality.iter().copied().enumerate().collect();
+        indexed.sort_by(|a, b| b.1.total_cmp(&a.1));
         let visible: Vec<usize> = indexed.into_iter().take(config.max_nodes).map(|(i, _)| i).collect();
-        let mut remap = std::collections::HashMap::with_capacity(visible.len());
-        for (new_i, &old_i) in visible.iter().enumerate() {
-            remap.insert(old_i, new_i);
-        }
+        let remap: std::collections::HashMap<usize, usize> =
+            visible.iter().enumerate().map(|(ni, &oi)| (oi, ni)).collect();
         let local_edges: Vec<(usize, usize)> = self
             .edges
             .iter()
             .filter_map(|&(u, v)| Some((*remap.get(&u)?, *remap.get(&v)?)))
             .collect();
 
-        let w = (config.width as usize).clamp(20, 240);
-        let h = (config.height as usize).clamp(8, 80);
+        let (w, h) = ((config.width as usize).clamp(20, 240), (config.height as usize).clamp(8, 80));
         let coords = layout_force_2d(visible.len(), &local_edges, config.iterations);
         let mut grid = vec![vec![' '; w]; h];
         let mut colors: Vec<Vec<Option<Rgba>>> = vec![vec![None; w]; h];
+        let edge_glyph = if config.mode == TerminalMode::Ascii { '.' } else { '·' };
         let edge_c = config.theme.edge_color();
 
         for &(u, v) in &local_edges {
-            let (x0, y0) = ((coords[u].0 * (w - 1) as f32) as isize, (coords[u].1 * (h - 1) as f32) as isize);
-            let (x1, y1) = ((coords[v].0 * (w - 1) as f32) as isize, (coords[v].1 * (h - 1) as f32) as isize);
-            let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
-            for s in 1..steps {
-                let x = (x0 + (x1 - x0) * s / steps) as usize;
-                let y = (y0 + (y1 - y0) * s / steps) as usize;
-                if y < h && x < w && grid[y][x] == ' ' {
-                    grid[y][x] = if config.mode == TerminalMode::Ascii { '.' } else { '·' };
-                    colors[y][x] = Some(edge_c);
-                }
-            }
+            let p0 = ((coords[u].0 * (w - 1) as f32) as isize, (coords[u].1 * (h - 1) as f32) as isize);
+            let p1 = ((coords[v].0 * (w - 1) as f32) as isize, (coords[v].1 * (h - 1) as f32) as isize);
+            plot_edge_line(&mut grid, &mut colors, p0, p1, edge_glyph, edge_c);
         }
-
-        for (local_i, &old_i) in visible.iter().enumerate() {
-            let x = (coords[local_i].0 * (w - 1) as f32) as usize;
-            let y = (coords[local_i].1 * (h - 1) as f32) as usize;
-            let crit = self.criticality[old_i] >= config.critical_threshold;
+        for (li, &oi) in visible.iter().enumerate() {
+            let (x, y) = ((coords[li].0 * (w - 1) as f32) as usize, (coords[li].1 * (h - 1) as f32) as usize);
+            let crit = self.criticality[oi] >= config.critical_threshold;
             let glyph = match (config.mode, crit) {
                 (TerminalMode::Ascii, true) => '#',
                 (TerminalMode::Ascii, false) => 'o',
@@ -116,21 +139,7 @@ impl Visualizable for VisGraph {
                 colors[y][x] = Some(c);
             }
         }
-
-        let mut out = String::with_capacity(w * h + h);
-        for y in 0..h {
-            for x in 0..w {
-                if config.mode == TerminalMode::AnsiTrueColor {
-                    if let Some(c) = colors[y][x] {
-                        out.push_str(&format!("\x1b[38;2;{};{};{}m{}\x1b[0m", c.r, c.g, c.b, grid[y][x]));
-                        continue;
-                    }
-                }
-                out.push(grid[y][x]);
-            }
-            out.push('\n');
-        }
-        Ok(out)
+        Ok(encode_terminal_grid(&grid, &colors, config.mode))
     }
 
     fn node_count(&self) -> usize {

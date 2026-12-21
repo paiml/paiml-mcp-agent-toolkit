@@ -191,13 +191,7 @@ include!("cli_deep_context.rs");
 include!("cli_handler_stubs.rs");
 
 // Import tests in test configuration
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod language_detection_tests;
 
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod analysis_utilities_property_tests;
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

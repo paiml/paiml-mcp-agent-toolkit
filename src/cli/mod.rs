@@ -372,3 +372,11 @@ pub fn write_fatal_error<W: std::io::Write>(mut w: W, error: &anyhow::Error) {
 }
 
 include!("cli_runtime.rs");
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod language_detection_tests;
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod analysis_utilities_property_tests;

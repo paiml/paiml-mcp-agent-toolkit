@@ -28,9 +28,6 @@ set -uo pipefail
 
 # The client API that can close an issue if called: <file>:<function>. Uncalled today (E1, D5).
 DEFINITIONS=(
-  "src/services/github_client.rs:update_issue"
-  "src/services/github_client.rs:close_issue"
-  "src/services/github_client.rs:reopen_issue"
   "src/services/github_issues_client.rs:update_issue"   # orphan file: not compiled (docs/status/orphan-files-ledger.md)
 )
 
@@ -176,21 +173,6 @@ gate() {
 fixture() {
   local d="$1"
   mkdir -p "$d/src/services" "$d/scripts"
-  cat > "$d/src/services/github_client.rs" <<'RS'
-pub struct GitHubClient;
-impl GitHubClient {
-    pub async fn update_issue(&self, n: u64, state: Option<&str>) -> Result<(), ()> {
-        let _ = (n, state == Some("closed"));
-        Ok(())
-    }
-    pub async fn close_issue(&self, n: u64) -> Result<(), ()> {
-        self.update_issue(n, Some("closed")).await
-    }
-    pub async fn reopen_issue(&self, n: u64) -> Result<(), ()> {
-        self.update_issue(n, Some("open")).await
-    }
-}
-RS
   cat > "$d/src/services/github_issues_client.rs" <<'RS'
 pub async fn update_issue(n: u64) -> u64 {
     n
@@ -229,7 +211,7 @@ plant_arm() {
     issue-state-enum) printf 'pub fn finish() {\n    let _ = req.state(octocrab::models::IssueState::Closed);\n}\n' >> "$d/src/lib.rs" ;;
     script) printf 'gh issue close 7\n' >> "$d/scripts/ok.sh" ;;
     rust-const) printf 'const ADVICE: &str = "gh issue close 7";\n' > "$d/src/advice.rs" ;;
-    definition-renamed) sed -i 's/fn close_issue/fn shut_issue/' "$d/src/services/github_client.rs" ;;
+    definition-renamed) sed -i 's/fn update_issue/fn shut_issue/' "$d/src/services/github_issues_client.rs" ;;
     *) echo "issue-closure-gate: unknown self-test arm '$name'" >&2; return 2 ;;
   esac
 }
@@ -261,7 +243,7 @@ self_test() {
   arm issue-state-enum    1 'CALL SITE src/lib.rs:.* finish'
   arm script              1 'TEXT HIT scripts/ok.sh'
   arm rust-const          1 'TEXT HIT src/advice.rs'
-  arm definition-renamed  1 'DEFINITION GONE\|BLIND: definition src/services/github_client.rs:close_issue'
+  arm definition-renamed  1 'DEFINITION GONE\|BLIND: definition src/services/github_issues_client.rs:update_issue'
   arm vacuous             1 'VACUOUS: 0 Rust files'
   case "${base:-}" in
     "${TMPDIR:-/tmp}"/tmp.*|/tmp/tmp.*) [ -d "$base" ] && rm -rf -- "${base:?}" ;;

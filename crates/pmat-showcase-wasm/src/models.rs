@@ -179,14 +179,18 @@ pub fn tdg_debt_rank(grade: &str) -> u8 {
 /// Hex color for a TDG letter grade.
 #[must_use]
 pub fn tdg_color_hex(grade: &str) -> &'static str {
-    match grade.as_bytes().first().copied().unwrap_or(b'B') {
-        b'A' => "#34d399",
-        b'B' => "#38bdf8",
-        b'C' => "#f59e0b",
-        b'D' => "#f97316",
-        b'F' => "#ef4444",
-        _ => "#38bdf8",
-    }
+    const TABLE: [(u8, &str); 5] = [
+        (b'A', "#34d399"),
+        (b'B', "#38bdf8"),
+        (b'C', "#f59e0b"),
+        (b'D', "#f97316"),
+        (b'F', "#ef4444"),
+    ];
+    let b = grade.as_bytes().first().copied().unwrap_or(b'B');
+    TABLE
+        .iter()
+        .find(|&&(k, _)| k == b)
+        .map_or("#38bdf8", |&(_, v)| v)
 }
 
 /// Threshold-based traffic-light hex color.
@@ -203,6 +207,16 @@ pub fn tier_color_by_thresholds(val: f32, high: f32, mid: f32, low: f32) -> &'st
     }
 }
 
+fn proof_color_hex(ins: &NodeInsightWasm) -> &'static str {
+    if ins.lean_proven {
+        "#fde047"
+    } else if ins.contract_bound {
+        "#34d399"
+    } else {
+        "#475569"
+    }
+}
+
 /// Compute node fill hex color according to the active `color_mode`.
 #[must_use]
 pub fn metric_color_hex(filter: &FilterState, ins: &NodeInsightWasm, comm_id: u16) -> &'static str {
@@ -216,15 +230,7 @@ pub fn metric_color_hex(filter: &FilterState, ins: &NodeInsightWasm, comm_id: u1
         "dup" => tier_color_by_thresholds(ins.dup_pct, 20.0, 8.0, 2.0),
         "loc" => tier_color_by_thresholds(ins.loc as f32, 600.0, 300.0, 150.0),
         "complexity" => tier_color_by_thresholds(ins.complexity as f32, 30.0, 15.0, 5.0),
-        "proof" => {
-            if ins.lean_proven {
-                "#fde047"
-            } else if ins.contract_bound {
-                "#34d399"
-            } else {
-                "#475569"
-            }
-        }
+        "proof" => proof_color_hex(ins),
         _ => tdg_color_hex(&ins.tdg_grade),
     }
 }
@@ -240,17 +246,7 @@ pub fn matches_proof_filter(proof_filter: &str, ins: &NodeInsightWasm) -> bool {
     }
 }
 
-/// True if `ins` passes all active filters in `filter`.
-#[must_use]
-pub fn is_node_visible(filter: &FilterState, ins: &NodeInsightWasm) -> bool {
-    if let Some(ref sub) = filter.rag_subgraph {
-        if !sub.contains(&ins.id) {
-            return false;
-        }
-    }
-    if !matches_proof_filter(&filter.proof_filter, ins) {
-        return false;
-    }
+fn passes_numeric_thresholds(filter: &FilterState, ins: &NodeInsightWasm) -> bool {
     tdg_debt_rank(&ins.tdg_grade) >= filter.min_debt_rank
         && ins.pagerank >= filter.min_pr
         && ins.churn >= filter.min_churn
@@ -258,6 +254,18 @@ pub fn is_node_visible(filter: &FilterState, ins: &NodeInsightWasm) -> bool {
         && ins.dup_pct >= filter.min_dup
         && ins.loc >= filter.min_loc
         && ins.complexity >= filter.min_cyc
+}
+
+/// True if `ins` passes all active filters in `filter`.
+#[must_use]
+pub fn is_node_visible(filter: &FilterState, ins: &NodeInsightWasm) -> bool {
+    let in_rag = filter
+        .rag_subgraph
+        .as_ref()
+        .map_or(true, |sub| sub.contains(&ins.id));
+    in_rag
+        && matches_proof_filter(&filter.proof_filter, ins)
+        && passes_numeric_thresholds(filter, ins)
 }
 
 /// Convert `#rrggbb` hex into normalized `[r, g, b]` floats in `[0.0, 1.0]`.

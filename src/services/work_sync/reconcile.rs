@@ -438,8 +438,4 @@ pub fn apply_to_roadmap(roadmap: &mut Roadmap, actions: &[Action], now: DateTime
     count
 }
 
-#[cfg(test)]
-mod tests;
 
-#[cfg(test)]
-mod linkage_tests;

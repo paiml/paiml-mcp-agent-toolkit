@@ -329,3 +329,9 @@ pub fn is_open(item: &RoadmapItem) -> bool {
 }
 
 include!("reconcile.rs");
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod linkage_tests;

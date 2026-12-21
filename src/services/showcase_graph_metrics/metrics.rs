@@ -68,6 +68,26 @@ pub(crate) fn is_test_path(rel: &str) -> bool {
             .any(|s| stem.ends_with(s) || stem_no_digits.ends_with(s))
 }
 
+fn record_line_metrics(
+    t: &str,
+    cyc: &mut u32,
+    satd: &mut u32,
+    symbols: &mut Vec<String>,
+    inline_contracts: &mut Vec<String>,
+) {
+    *satd += u32::from(is_satd_comment_line(t));
+    *cyc += count_branch_tokens(t);
+    if symbols.len() < 16 {
+        if let Some(sym) = extract_symbol_name(t).filter(|s| !symbols.contains(s)) {
+            symbols.push(sym);
+        }
+    }
+    if let Some(cname) = extract_inline_contract_macro(t).filter(|c| !inline_contracts.contains(c))
+    {
+        inline_contracts.push(cname);
+    }
+}
+
 /// Single-pass line scanner for LOC, branch complexity, SATD, symbols, and inline contracts.
 pub(crate) fn measure_content_metrics(content: &str) -> (u32, u32, u32, Vec<String>, Vec<String>) {
     if content.is_empty() {
@@ -78,25 +98,13 @@ pub(crate) fn measure_content_metrics(content: &str) -> (u32, u32, u32, Vec<Stri
     let mut in_cfg_test = false;
     for t in content.lines().map(str::trim).filter(|l| !l.is_empty()) {
         in_cfg_test |= t.starts_with("#[cfg(test)]");
-        let is_comment_or_attr =
+        if in_cfg_test {
+            continue;
+        }
+        let non_code =
             t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') || t.starts_with("#[");
-        if !in_cfg_test && !is_comment_or_attr {
-            loc += 1;
-        }
-        if !in_cfg_test {
-            satd += u32::from(is_satd_comment_line(t));
-            cyc += count_branch_tokens(t);
-            if symbols.len() < 16 {
-                if let Some(sym) = extract_symbol_name(t).filter(|s| !symbols.contains(s)) {
-                    symbols.push(sym);
-                }
-            }
-            if let Some(cname) =
-                extract_inline_contract_macro(t).filter(|c| !inline_contracts.contains(c))
-            {
-                inline_contracts.push(cname);
-            }
-        }
+        loc += u32::from(!non_code);
+        record_line_metrics(t, &mut cyc, &mut satd, &mut symbols, &mut inline_contracts);
     }
     (loc.max(1), cyc, satd, symbols, inline_contracts)
 }

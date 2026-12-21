@@ -119,6 +119,73 @@ pub fn init_webgl2(gl: WebGl2RenderingContext) -> Result<WebGl2State, String> {
     })
 }
 
+fn draw_webgl2_edges(st: &WebGl2State, edges: &[f32], w: f32, h: f32) {
+    if edges.len() < 4 {
+        return;
+    }
+    let gl = &st.gl;
+    gl.use_program(Some(&st.edge_prog));
+    let u_res = gl.get_uniform_location(&st.edge_prog, "u_res");
+    gl.uniform2f(u_res.as_ref(), w, h);
+    gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&st.edge_buf));
+    let arr = js_sys::Float32Array::from(edges);
+    gl.buffer_data_with_array_buffer_view(
+        WebGl2RenderingContext::ARRAY_BUFFER,
+        &arr,
+        WebGl2RenderingContext::DYNAMIC_DRAW,
+    );
+    let loc = gl.get_attrib_location(&st.edge_prog, "a_pos");
+    if loc >= 0 {
+        gl.enable_vertex_attrib_array(loc as u32);
+        gl.vertex_attrib_pointer_with_i32(
+            loc as u32,
+            2,
+            WebGl2RenderingContext::FLOAT,
+            false,
+            0,
+            0,
+        );
+        gl.draw_arrays(WebGl2RenderingContext::LINES, 0, (edges.len() / 2) as i32);
+    }
+}
+
+fn draw_webgl2_nodes(st: &WebGl2State, packed: &[f32], w: f32, h: f32) {
+    if packed.is_empty() {
+        return;
+    }
+    let gl = &st.gl;
+    gl.use_program(Some(&st.node_prog));
+    let u_res = gl.get_uniform_location(&st.node_prog, "u_res");
+    gl.uniform2f(u_res.as_ref(), w, h);
+    gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&st.node_buf));
+    let arr = js_sys::Float32Array::from(packed);
+    gl.buffer_data_with_array_buffer_view(
+        WebGl2RenderingContext::ARRAY_BUFFER,
+        &arr,
+        WebGl2RenderingContext::DYNAMIC_DRAW,
+    );
+    for (name, size, off) in [
+        ("a_pos", 2, 0),
+        ("a_size", 1, 8),
+        ("a_color", 3, 12),
+        ("a_sel", 1, 24),
+    ] {
+        let loc = gl.get_attrib_location(&st.node_prog, name);
+        if loc >= 0 {
+            gl.enable_vertex_attrib_array(loc as u32);
+            gl.vertex_attrib_pointer_with_i32(
+                loc as u32,
+                size,
+                WebGl2RenderingContext::FLOAT,
+                false,
+                28,
+                off,
+            );
+        }
+    }
+    gl.draw_arrays(WebGl2RenderingContext::POINTS, 0, (packed.len() / 7) as i32);
+}
+
 /// Draw the 3D projected graph using WebGL2 lit-sphere point sprites.
 pub fn draw_webgl2(
     st: &WebGl2State,
@@ -139,32 +206,7 @@ pub fn draw_webgl2(
         WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA,
     );
 
-    let edges = explorer.project_edges_2d(w, h);
-    if edges.len() >= 4 {
-        gl.use_program(Some(&st.edge_prog));
-        let u_res = gl.get_uniform_location(&st.edge_prog, "u_res");
-        gl.uniform2f(u_res.as_ref(), w, h);
-        gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&st.edge_buf));
-        let arr = js_sys::Float32Array::from(edges.as_slice());
-        gl.buffer_data_with_array_buffer_view(
-            WebGl2RenderingContext::ARRAY_BUFFER,
-            &arr,
-            WebGl2RenderingContext::DYNAMIC_DRAW,
-        );
-        let loc = gl.get_attrib_location(&st.edge_prog, "a_pos");
-        if loc >= 0 {
-            gl.enable_vertex_attrib_array(loc as u32);
-            gl.vertex_attrib_pointer_with_i32(
-                loc as u32,
-                2,
-                WebGl2RenderingContext::FLOAT,
-                false,
-                0,
-                0,
-            );
-            gl.draw_arrays(WebGl2RenderingContext::LINES, 0, (edges.len() / 2) as i32);
-        }
-    }
+    draw_webgl2_edges(st, &explorer.project_edges_2d(w, h), w, h);
 
     let nodes = explorer.project_nodes_2d(w, h);
     let mut packed: Vec<f32> = Vec::with_capacity(nodes.len());
@@ -178,48 +220,18 @@ pub fn draw_webgl2(
         }
         let rgb = hex_to_rgb01(metric_color_hex(filter, ins, chunk[4] as u16));
         let is_sel = if sel_idx == Some(idx) { 1.0 } else { 0.0 };
+        let scale = if is_sel > 0.5 { 1.35 } else { 1.0 };
         packed.extend_from_slice(&[
             chunk[0],
             chunk[1],
-            chunk[3] * if is_sel > 0.5 { 1.35 } else { 1.0 },
+            chunk[3] * scale,
             rgb[0],
             rgb[1],
             rgb[2],
             is_sel,
         ]);
     }
-    if !packed.is_empty() {
-        gl.use_program(Some(&st.node_prog));
-        let u_res = gl.get_uniform_location(&st.node_prog, "u_res");
-        gl.uniform2f(u_res.as_ref(), w, h);
-        gl.bind_buffer(WebGl2RenderingContext::ARRAY_BUFFER, Some(&st.node_buf));
-        let arr = js_sys::Float32Array::from(packed.as_slice());
-        gl.buffer_data_with_array_buffer_view(
-            WebGl2RenderingContext::ARRAY_BUFFER,
-            &arr,
-            WebGl2RenderingContext::DYNAMIC_DRAW,
-        );
-        for (name, size, off) in [
-            ("a_pos", 2, 0),
-            ("a_size", 1, 8),
-            ("a_color", 3, 12),
-            ("a_sel", 1, 24),
-        ] {
-            let loc = gl.get_attrib_location(&st.node_prog, name);
-            if loc >= 0 {
-                gl.enable_vertex_attrib_array(loc as u32);
-                gl.vertex_attrib_pointer_with_i32(
-                    loc as u32,
-                    size,
-                    WebGl2RenderingContext::FLOAT,
-                    false,
-                    28,
-                    off,
-                );
-            }
-        }
-        gl.draw_arrays(WebGl2RenderingContext::POINTS, 0, (packed.len() / 7) as i32);
-    }
+    draw_webgl2_nodes(st, &packed, w, h);
 }
 
 /// Draw the 3D projected graph onto a 2D `<canvas>` fallback context.
@@ -277,6 +289,35 @@ pub fn draw_canvas2d(
     }
 }
 
+fn try_place_label(
+    hud: &CanvasRenderingContext2d,
+    label: &str,
+    pos: [f32; 3],
+    bounds: [f32; 2],
+    is_sel: bool,
+    placed: &mut Vec<[f32; 4]>,
+) -> bool {
+    let tw = (label.len() as f32) * 6.8 + 10.0;
+    let (bx, by) = (pos[0] + pos[2] + 5.0, pos[1] - 9.0);
+    if bx < 4.0 || bx + tw > bounds[0] - 4.0 || by < 4.0 || by + 18.0 > bounds[1] - 4.0 {
+        return false;
+    }
+    let rect = [bx, by, bx + tw, by + 18.0];
+    if !is_sel && placed.iter().any(|&p| rects_overlap(p, rect)) {
+        return false;
+    }
+    placed.push(rect);
+    hud.set_fill_style_str(if is_sel {
+        "rgba(253, 224, 71, 0.92)"
+    } else {
+        "rgba(15, 23, 42, 0.82)"
+    });
+    hud.fill_rect(f64::from(bx), f64::from(by), f64::from(tw), 18.0);
+    hud.set_fill_style_str(if is_sel { "#020617" } else { "#f8fafc" });
+    let _ = hud.fill_text(label, f64::from(bx + 5.0), f64::from(by + 13.0));
+    true
+}
+
 /// Draw non-overlapping floating HUD labels over the 3D scene and return screen coords.
 pub fn draw_hud_labels(
     hud: &CanvasRenderingContext2d,
@@ -312,26 +353,9 @@ pub fn draw_hud_labels(
         } else {
             &ins.short_name
         };
-        let tw = (label.len() as f32) * 6.8 + 10.0;
-        let bx = sx + r + 5.0;
-        let by = sy - 9.0;
-        if bx < 4.0 || bx + tw > w - 4.0 || by < 4.0 || by + 18.0 > h - 4.0 {
-            continue;
+        if try_place_label(hud, label, [sx, sy, r], [w, h], is_sel, &mut placed) {
+            labels.push(label.to_string());
         }
-        let rect = [bx, by, bx + tw, by + 18.0];
-        if !is_sel && placed.iter().any(|&p| rects_overlap(p, rect)) {
-            continue;
-        }
-        placed.push(rect);
-        labels.push(label.to_string());
-        hud.set_fill_style_str(if is_sel {
-            "rgba(253, 224, 71, 0.92)"
-        } else {
-            "rgba(15, 23, 42, 0.82)"
-        });
-        hud.fill_rect(f64::from(bx), f64::from(by), f64::from(tw), 18.0);
-        hud.set_fill_style_str(if is_sel { "#020617" } else { "#f8fafc" });
-        let _ = hud.fill_text(label, f64::from(bx + 5.0), f64::from(by + 13.0));
     }
     let _ = JsValue::UNDEFINED;
     (labels, coords)
