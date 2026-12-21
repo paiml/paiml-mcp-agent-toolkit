@@ -58,10 +58,11 @@ fn test_ratchet_handler_and_check_all_branches() {
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Skip);
     assert!(handle_ratchet(dir.path(), false).is_err());
 
-    // 2. Invalid TOML -> Fail in check, Err in handler
+    // 2. Invalid TOML -> Fail in check, Err in handler (both check and lower paths)
     std::fs::write(dir.path().join(".pmat-ratchet.toml"), "not valid = [toml").expect("write");
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Fail);
     assert!(handle_ratchet(dir.path(), false).is_err());
+    assert!(handle_ratchet(dir.path(), true).is_err());
 
     // 3. Valid passing ratchet (observed 5 <= baseline 10 -> lowerable, then nothing to lower)
     let passing_toml = format!(
@@ -246,16 +247,12 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
         CheckStatus::Fail
     );
 
-    // 3. Repo defining CB rules + required checks in .pmat.yaml -> handle_ledger missing, write, up-to-date, drifted
+    // 3. Empty handler_dir -> required::resolve Err, then ledger::render Err
     let handler_dir = dir
         .path()
         .join("src/cli/handlers/comply_handlers/check_handlers");
     std::fs::create_dir_all(&handler_dir).expect("mkdir");
-    std::fs::write(
-        handler_dir.join("check_builders_demo.rs"),
-        "pub fn check_demo() { let _ = \"CB-050: Demo\"; filter_check_by_config(\"cb-050\", x); }\n",
-    )
-    .expect("write");
+    assert!(handle_ledger(dir.path(), false, None).is_err());
     std::fs::write(
         dir.path().join(".github/workflows/ci.yml"),
         "name: CI\non: push\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: comply\n        run: pmat comply check --strict\n",
@@ -266,23 +263,39 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
         "gate\n",
     )
     .expect("write");
+    assert!(handle_ledger(dir.path(), false, None).is_err());
+    assert_eq!(
+        check_comply_gate_effect(dir.path(), &cfg).status,
+        CheckStatus::Fail
+    );
+
+    // 4. Repo defining CB rules + required checks in .pmat.yaml -> handle_ledger missing, write, up-to-date, drifted
+    std::fs::write(
+        handler_dir.join("check_builders_demo.rs"),
+        "pub fn check_demo() { let _ = \"CB-050: Demo\"; filter_check_by_config(\"cb-050\", x); }\n",
+    )
+    .expect("write");
     std::fs::write(
         dir.path().join(".pmat.yaml"),
         "comply:\n  checks:\n    cb-050:\n      severity: error\n",
     )
     .expect("write");
 
+    let loaded_cfg = crate::models::comply_config::PmatYamlConfig::load(dir.path())
+        .expect("load yaml")
+        .comply;
     assert!(handle_ledger(dir.path(), false, None).is_err());
     let custom_out = dir.path().join("out/ledger.md");
     handle_ledger(dir.path(), false, Some(&custom_out)).expect("write via output");
     // Missing ledger branch in check_comply_gate_effect
-    let mut min_cfg = ComplyConfig::default();
-    min_cfg.checks.clear();
-    let _ = check_comply_gate_effect(dir.path(), &min_cfg);
+    assert_eq!(
+        check_comply_gate_effect(dir.path(), &loaded_cfg).status,
+        CheckStatus::Fail
+    );
     handle_ledger(dir.path(), true, None).expect("write default");
     handle_ledger(dir.path(), false, None).expect("up to date");
     // Passing CB-2100 check with up-to-date ledger -> hits gate_effect_pass_message
-    let pass_chk = check_comply_gate_effect(dir.path(), &min_cfg);
+    let pass_chk = check_comply_gate_effect(dir.path(), &loaded_cfg);
     assert_eq!(
         pass_chk.status,
         CheckStatus::Pass,
