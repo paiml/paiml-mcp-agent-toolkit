@@ -530,6 +530,11 @@ const ALLOWED_CONSTANTS: &[(&str, &str, &str)] = &[
         "results.not_applicable[].len",
         "disclosure list: 0 for any corpus that is a cargo crate; it moves only for a path with no Cargo.toml, which neither corpus is",
     ),
+    (
+        "quality-gate",
+        "caught[].len",
+        "caught-panic disclosure ledger (#2582): 0 whenever no panics occurred during either corpus run; moves only on an internal panic",
+    ),
     // ── CRUX-04 (PMAT-648): `analyze dead-code`'s cache disclosure ──
     //
     // `cache.hit` says whether THIS run replayed an entry keyed on this exact

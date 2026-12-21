@@ -263,6 +263,7 @@ impl CliAdapter {
                 output,
                 perf,
                 top_files,
+                jit: _,
             } => {
                 let resolved = project_path.as_ref().unwrap_or(path);
                 Self::decode_analyze_defect_prediction(

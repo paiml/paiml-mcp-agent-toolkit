@@ -2,7 +2,9 @@
 //! `wasm_budgets`, `pv_comply`, `mcp_parity`, and opt-in isolated `--falsify`.
 
 use super::receipt::{StageResult, StageStatus, ToolVersion};
+#[cfg(feature = "wasm-ast")]
 use crate::services::wasm::budgets::{analyze_wasm_budgets, HostImportPolicy};
+#[cfg(feature = "wasm-ast")]
 use crate::services::wasm::determinism::analyze_determinism;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -45,6 +47,7 @@ pub fn run_wasm_budgets_stage(repo_path: &Path, self_test: bool) -> StageResult 
     StageResult::not_measured("no .wasm artifacts found in target", "no_wasm_artifacts")
 }
 
+#[cfg(feature = "wasm-ast")]
 fn evaluate_wasm_bytes(bytes: &[u8], label: &str, artifact_kind: Option<String>) -> StageResult {
     let policy = HostImportPolicy::default();
     let budget = match analyze_wasm_budgets(bytes, &policy, 5) {
@@ -100,6 +103,11 @@ fn evaluate_wasm_bytes(bytes: &[u8], label: &str, artifact_kind: Option<String>)
     );
     res.artifact_kind = artifact_kind;
     res
+}
+
+#[cfg(not(feature = "wasm-ast"))]
+fn evaluate_wasm_bytes(_bytes: &[u8], _label: &str, _artifact_kind: Option<String>) -> StageResult {
+    StageResult::not_measured("wasm-ast feature not enabled", "feature_disabled")
 }
 
 fn collect_wasm_files(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
