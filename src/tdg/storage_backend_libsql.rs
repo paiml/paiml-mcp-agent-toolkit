@@ -189,27 +189,30 @@ impl StorageBackend for LibsqlBackend {
     fn get_stats(&self) -> HashMap<String, String> {
         let mut stats = HashMap::new();
 
-        let db = self.db.lock();
-
-        // Get row count
-        if let Ok(count) =
-            db.query_row::<i64, _, _>("SELECT COUNT(*) FROM tdg_storage", [], |row| row.get(0))
         {
-            stats.insert(STAT_KEY_ENTRIES.to_string(), count.to_string());
+            let db = self.db.lock();
+
+            // Get row count
+            if let Ok(count) =
+                db.query_row::<i64, _, _>("SELECT COUNT(*) FROM tdg_storage", [], |row| row.get(0))
+            {
+                stats.insert(STAT_KEY_ENTRIES.to_string(), count.to_string());
+            }
+
+            // Get page count (SQLite specific)
+            if let Ok(pages) = db.query_row::<i64, _, _>("PRAGMA page_count", [], |row| row.get(0)) {
+                stats.insert("page_count".to_string(), pages.to_string());
+            }
         }
 
-        // Get database size
+        // Release `self.db` lock before calling `self.size_on_disk()`, which
+        // re-acquires `self.db` for `:memory:` backends (CB-1227 self-deadlock).
         if let Ok(size) = self.size_on_disk() {
             stats.insert("size_bytes".to_string(), size.to_string());
         }
 
         // Add database path
         stats.insert("path".to_string(), self.path.display().to_string());
-
-        // Get page count (SQLite specific)
-        if let Ok(pages) = db.query_row::<i64, _, _>("PRAGMA page_count", [], |row| row.get(0)) {
-            stats.insert("page_count".to_string(), pages.to_string());
-        }
 
         stats
     }

@@ -83,24 +83,30 @@ impl RoadmapDashboard {
             .filter(|t| t.status == TaskStatus::InProgress)
             .count();
         let total = sprint.tasks.len();
+        let pct = if total > 0 {
+            (completed as f64 / total as f64) * 100.0
+        } else {
+            0.0
+        };
 
         output.push_str("## Progress\n\n");
         output.push_str(&format!(
-            "- **Completed**: {}/{} ({:.0}%)\n",
-            completed,
-            total,
-            (completed as f64 / total as f64) * 100.0
+            "- **Completed**: {completed}/{total} ({pct:.0}%)\n",
         ));
         output.push_str(&format!("- **In Progress**: {in_progress}\n"));
         output.push_str(&format!(
             "- **Remaining**: {}\n\n",
-            total - completed - in_progress
+            total.saturating_sub(completed + in_progress)
         ));
 
         // Progress bar
         output.push_str("```\n");
         let progress_width = 50;
-        let completed_width = (completed as f64 / total as f64 * progress_width as f64) as usize;
+        let completed_width = if total > 0 {
+            (completed as f64 / total as f64 * progress_width as f64) as usize
+        } else {
+            0
+        };
         output.push('[');
         for i in 0..progress_width {
             if i < completed_width {
@@ -109,10 +115,7 @@ impl RoadmapDashboard {
                 output.push('░');
             }
         }
-        output.push_str(&format!(
-            "] {:.0}%\n",
-            (completed as f64 / total as f64) * 100.0
-        ));
+        output.push_str(&format!("] {pct:.0}%\n"));
         output.push_str("```\n\n");
 
         // Tasks by status
