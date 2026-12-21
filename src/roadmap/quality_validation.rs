@@ -43,19 +43,26 @@ impl TaskQualityGate {
         let mut report = QualityReport::new(&self.task_id);
 
         for check in &self.checks {
-            let result = match check {
-                QualityCheck::Complexity(max) => self.check_complexity(*max, runner).await?,
-                QualityCheck::TestCoverage(min) => self.check_coverage(*min, runner).await?,
-                QualityCheck::Documentation => self.check_documentation(runner).await?,
-                QualityCheck::NoSatd => self.check_satd(runner).await?,
-                QualityCheck::LintCompliance => self.check_lint(runner).await?,
-                QualityCheck::RoadmapUpdated => self.check_roadmap_status(runner).await?,
-            };
-
+            let result = self.run_single_check(check, runner).await?;
             report.add_check_result(check.clone(), result);
         }
 
         Ok(report)
+    }
+
+    async fn run_single_check(
+        &self,
+        check: &QualityCheck,
+        runner: &dyn RoadmapCmdRunner,
+    ) -> Result<CheckResult> {
+        match check {
+            QualityCheck::Complexity(max) => self.check_complexity(*max, runner).await,
+            QualityCheck::TestCoverage(min) => self.check_coverage(*min, runner).await,
+            QualityCheck::Documentation => self.check_documentation(runner).await,
+            QualityCheck::NoSatd => self.check_satd(runner).await,
+            QualityCheck::LintCompliance => self.check_lint(runner).await,
+            QualityCheck::RoadmapUpdated => self.check_roadmap_status(runner).await,
+        }
     }
 
     async fn check_complexity(&self, max: u32, runner: &dyn RoadmapCmdRunner) -> Result<CheckResult> {
