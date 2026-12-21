@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.74.0] - 2026-12-21
+
+### Added
+
+- **Contract-first 100% coverage redesign — Wave 1 (`#2666`, PRs `#2667`–`#2676`)**:
+  - Added zero-dependency `scripts/coverage-file-gate.sh` (`--self-test` 6/6 assertions, anti-vacuity, `bash -n`, `shellcheck -S error`, `bashrs lint` 0-error clean) enforcing per-file line coverage gates on redesigned modules.
+  - Added **5 new domain YAML contracts** (`pv validate` 0 errors, `contracts/binding.yaml` bound via `#[provable_contracts_macros::contract(...)]`) and **21 new universal/inductive Lean 4 theorems** (`lake build` green, 0 proof holes; total 13 Lean 4 modules / 66 theorems):
+    - `contracts/work-handlers-v1.yaml` + `Theorems/Work/Checkpoint.lean` (5 theorems)
+    - `contracts/reporting-v1.yaml` + `Theorems/Reporting/HealthScore.lean` (4 theorems)
+    - `contracts/qa-validation-v1.yaml` + `Theorems/Comply/QaGate.lean` (4 theorems)
+    - `contracts/analysis-utilities-v1.yaml` + `Theorems/Cli/AnalysisUtilities.lean` (4 theorems)
+    - `contracts/onboarding-alerts-v1.yaml` + `Theorems/Quality/OnboardingAlerts.lean` (4 theorems)
+  - Verified full-suite `cargo llvm-cov nextest --lib` on `intel`:
+    - **Line coverage**: `86.57% -> 87.88%` (`+1.31%`, missed lines `44,938 -> 40,751`, `-4,187` missed lines)
+    - **Function coverage**: `86.17% -> 87.19%` (`+1.02%`); **Region coverage**: `86.03% -> 87.21%` (`+1.18%`)
+    - **`0.00%`-coverage files**: `110 -> 79` (`-31` files; missed lines in `0%`-cov files cut `-53.9%` from `5,723 -> 2,639`)
+    - **37 redesigned/covered files** across `work_handlers`, `comply_handlers` (CB-2100/2101/2102), `qa_work_handler`, `analysis_utilities`, `enhanced_reporting`, `deep_context`, `context_impl`, `tdg/alerts_manager`, `unified_quality/onboarding`, `roadmap`, `cli/handlers`, `mcp_server`, and `template_service`.
+
+### Fixed
+
+- **Production `RwLock` self-deadlock (`#2674`)**: scoped `self.metric_values.write().await` in `AlertManager::update_metric` before calling `evaluate_rules_for_metric` (which acquires `self.metric_values.read().await`), eliminating a permanent hang on every metric update.
+- **7 division-by-zero (`NaN`) bugs (`#2669`, `#2672`, `#2674`)**: guarded zero denominators in `EnhancedReportingService::calculate_health_score` (3 sites), `build_complexity_section`, `qa_work_handler::print_task_status`, `TeamOnboarding::calculate_engagement_score`, and `TeamOnboarding::calculate_phase_progress`.
+- **In-process testability (`#2668`, `#2672`, `#2674`)**: introduced injectable `CmdRunner` / `Graphql` / `QaCmdRunner` / `RoadmapCmdRunner` Functional Core / Imperative Shell seams and replaced hard `std::process::exit(1)` calls in `qa_work_handler` (`handle_validate`, `handle_report`) with structured `anyhow::bail!`.
+- **Dead code & ratchet hygiene (`#2668`, `#2669`)**: deleted 5 broken uncompilable orphan test files (`src/services/enhanced_reporting_tests*.rs`, `-1,800` dead lines, `-37` `.unwrap()` calls) and banked `CB-200` baseline `1656 -> 1654` in `.pmat-gates.toml`.
+
 ## [3.73.0] - 2026-12-21
 
 ### Added
