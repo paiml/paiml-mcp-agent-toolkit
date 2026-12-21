@@ -85,24 +85,17 @@ async fn create_auto_commit(
     template: &str,
     summary: &crate::models::refactor::Summary,
 ) -> anyhow::Result<()> {
-    create_auto_commit_in(None, template, summary)
+    create_auto_commit_in(Path::new("."), template, summary)
 }
 
 fn create_auto_commit_in(
-    cwd: Option<&Path>,
+    cwd: &Path,
     template: &str,
     summary: &crate::models::refactor::Summary,
 ) -> anyhow::Result<()> {
     use std::process::Command;
 
-    let run_git = |args: &[&str]| {
-        let mut cmd = Command::new("git");
-        cmd.args(args);
-        if let Some(dir) = cwd {
-            cmd.current_dir(dir);
-        }
-        cmd.status()
-    };
+    let run_git = |args: &[&str]| Command::new("git").args(args).current_dir(cwd).status();
 
     // Stage all changes
     let status = run_git(&["add", "-A"])?;
@@ -191,8 +184,11 @@ mod refactor_handlers_config_coverage_tests {
         assert_eq!(cfg.batch_size, 5);
 
         let empty_json = dir.path().join("empty.json");
-        std::fs::write(&empty_json, "{}").expect("write empty");
+        std::fs::write(&empty_json, "{\"rules\":{}}").expect("write empty");
         let _ = load_refactor_config_json(&empty_json).await.expect("empty");
+        let bare_json = dir.path().join("bare.json");
+        std::fs::write(&bare_json, "{}").expect("write bare");
+        let _ = load_refactor_config_json(&bare_json).await.expect("bare");
 
         // sort_targets_by_priority & discover_refactor_targets
         std::fs::write(dir.path().join("a.rs"), "fn a() {}\n").expect("a.rs");
@@ -223,7 +219,7 @@ mod refactor_handlers_config_coverage_tests {
             satd_removed: 1,
             total_time: std::time::Duration::from_secs(1),
         };
-        assert!(create_auto_commit_in(Some(dir.path()), "refactor {files}", &summary).is_err());
+        assert!(create_auto_commit_in(dir.path(), "refactor {files}", &summary).is_err());
 
         let _ = Command::new("git")
             .args(["init", "-q"])
@@ -238,13 +234,13 @@ mod refactor_handlers_config_coverage_tests {
             .current_dir(dir.path())
             .status();
         create_auto_commit_in(
-            Some(dir.path()),
+            dir.path(),
             "refactor {files} {refactors} {complexity_reduction} {satd_removed}",
             &summary,
         )
         .expect("commit succeeds");
         // Second call on clean tree hits `else { println!("Auto-commit failed"); }`
-        create_auto_commit_in(Some(dir.path()), "refactor {files}", &summary)
+        create_auto_commit_in(dir.path(), "refactor {files}", &summary)
             .expect("clean tree non-fatal");
     }
 }

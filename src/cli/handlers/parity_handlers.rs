@@ -141,7 +141,7 @@ mod parity_handlers_coverage_tests {
         // Write 1 JSONL CaseSpec (with blank line to cover filter)
         std::fs::write(
             &cases_path,
-            "{\"argv\":[\"hello-parity-unique-payload-1234567890\"]}\n\n",
+            "{\"argv\":[\"hello-parity-unique-payload-1234567890\"],\"stdin\":\"\"}\n\n",
         )
         .expect("write cases");
         std::fs::write(&clean_src, "fn main() {}\n").expect("clean");
