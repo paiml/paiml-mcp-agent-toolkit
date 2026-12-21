@@ -24,6 +24,8 @@ fn init_git_repo(dir: &Path) {
         .args(["config", "user.name", "Test"])
         .current_dir(dir)
         .status();
+    std::fs::write(dir.join("README.md"), "# demo\n").expect("readme");
+    commit_all(dir, "init");
 }
 
 fn commit_all(dir: &Path, msg: &str) {
@@ -37,10 +39,20 @@ fn commit_all(dir: &Path, msg: &str) {
         .status();
 }
 
+fn head_sha(dir: &Path) -> String {
+    let out = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .current_dir(dir)
+        .output()
+        .expect("git rev-parse");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 #[test]
 fn test_ratchet_handler_and_check_all_branches() {
     let dir = tempfile::tempdir().expect("tempdir");
     init_git_repo(dir.path());
+    let sha = head_sha(dir.path());
 
     // 1. Absent -> Skip in check, Err in handler
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Skip);
@@ -52,11 +64,11 @@ fn test_ratchet_handler_and_check_all_branches() {
     assert!(handle_ratchet(dir.path(), false).is_err());
 
     // 3. Valid passing ratchet (observed 5 <= baseline 10 -> lowerable, then nothing to lower)
-    let passing_toml = r#"
-version = 1
+    let passing_toml = format!(
+        r#"version = 1
 
 [meta]
-captured_at_commit = "0000000"
+captured_at_commit = "{sha}"
 captured_at = "2026-12-21"
 
 [metric.demo_count]
@@ -66,18 +78,22 @@ band = 2
 includes_test_files = false
 command = "echo 5"
 description = "demo"
-"#;
-    std::fs::write(dir.path().join(".pmat-ratchet.toml"), passing_toml).expect("write");
+"#
+    );
+    std::fs::write(dir.path().join(".pmat-ratchet.toml"), &passing_toml).expect("write");
     commit_all(dir.path(), "add ratchet");
 
-    assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Pass);
+    let chk = check_metrics_ratchet(dir.path());
+    assert_eq!(chk.status, CheckStatus::Pass, "msg={}", chk.message);
     handle_ratchet(dir.path(), false).expect("ratchet holds");
     handle_ratchet(dir.path(), true).expect("lower 10 -> 5");
     handle_ratchet(dir.path(), true).expect("nothing left to lower");
+    commit_all(dir.path(), "lower ratchet");
 
-    // 4. Regressed ratchet + failing command hole + >6 failures truncation
-    let mut failing = String::from(
-        "version = 1\n\n[meta]\ncaptured_at_commit = \"0000000\"\ncaptured_at = \"2026-12-21\"\n",
+    // 4. Unjustified raise + regressed ratchet + failing command hole + >6 failures truncation
+    let mut failing = format!(
+        "version = 1\n\n[meta]\ncaptured_at_commit = \"{sha}\"\ncaptured_at = \"2026-12-21\"\n\
+         \n[metric.demo_count]\nbaseline = 99\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"echo 5\"\ndescription = \"raised\"\n"
     );
     for i in 0..8 {
         failing.push_str(&format!(
@@ -99,6 +115,7 @@ description = "demo"
 fn test_coherence_handler_and_check_all_branches() {
     let dir = tempfile::tempdir().expect("tempdir");
     init_git_repo(dir.path());
+    let sha = head_sha(dir.path());
 
     // 1. Absent -> Skip in check, Err in handler
     assert_eq!(
@@ -108,11 +125,11 @@ fn test_coherence_handler_and_check_all_branches() {
     assert!(handle_coherence(dir.path(), ComplyOutputFormat::Text).is_err());
 
     // 2. Present ratchet + invalid metrics -> Fail
-    let ratchet_toml = r#"
-version = 1
+    let ratchet_toml = format!(
+        r#"version = 1
 
 [meta]
-captured_at_commit = "0000000"
+captured_at_commit = "{sha}"
 captured_at = "2026-12-21"
 
 [metric.m1]
@@ -122,8 +139,20 @@ band = 2
 includes_test_files = false
 command = "echo 10"
 description = "m1"
-"#;
-    std::fs::write(dir.path().join(".pmat-ratchet.toml"), ratchet_toml).expect("write");
+
+[coherence]
+threshold_sections = ["limits"]
+
+[coherence.non_threshold_sections]
+switches = "boolean flags"
+
+[coherence.binding."limits.max_m1"]
+kind = "gate"
+metric = "m1"
+direction = "max"
+"#
+    );
+    std::fs::write(dir.path().join(".pmat-ratchet.toml"), &ratchet_toml).expect("write");
     std::fs::write(dir.path().join(".pmat-metrics.toml"), "broken = [").expect("write");
     commit_all(dir.path(), "add ratchet");
     assert_eq!(
@@ -132,45 +161,37 @@ description = "m1"
     );
     assert!(handle_coherence(dir.path(), ComplyOutputFormat::Text).is_err());
 
-    // 3. Valid firing coherence (Text + Json)
-    let ok_metrics = r#"
-[coherence]
-threshold_sections = ["limits"]
-non_threshold_sections = ["coherence"]
-
-[limits]
-max_m1 = 10
-
-[coherence.bind]
-"limits.max_m1" = { metric = "m1", kind = "max" }
-"#;
-    std::fs::write(dir.path().join(".pmat-metrics.toml"), ok_metrics).expect("write");
+    // 3. Valid firing coherence (Text + Json) -> Pass
+    std::fs::write(
+        dir.path().join(".pmat-metrics.toml"),
+        "[limits]\nmax_m1 = 10\n\n[switches]\nenabled = true\n",
+    )
+    .expect("write");
     let c_ok = check_threshold_coherence(dir.path());
-    assert!(matches!(
-        c_ok.status,
-        CheckStatus::Pass | CheckStatus::Warn | CheckStatus::Fail
-    ));
-    let _ = handle_coherence(dir.path(), ComplyOutputFormat::Text);
-    let _ = handle_coherence(dir.path(), ComplyOutputFormat::Json);
+    assert_eq!(c_ok.status, CheckStatus::Pass, "msg={}", c_ok.message);
+    handle_coherence(dir.path(), ComplyOutputFormat::Text).expect("text ok");
+    handle_coherence(dir.path(), ComplyOutputFormat::Json).expect("json ok");
 
-    // 4. Empty thresholds + undeclared section
-    let empty_metrics = r#"
-[coherence]
-threshold_sections = ["limits"]
-non_threshold_sections = ["coherence"]
-
-[limits]
-"#;
-    std::fs::write(dir.path().join(".pmat-metrics.toml"), empty_metrics).expect("write");
+    // 4. Empty thresholds (only non-threshold section) -> Fail in check
+    std::fs::write(
+        dir.path().join(".pmat-metrics.toml"),
+        "[switches]\nenabled = true\n",
+    )
+    .expect("write");
     assert_eq!(
         check_threshold_coherence(dir.path()).status,
         CheckStatus::Fail
     );
 
-    // 5. Violated + >6 failing thresholds + undeclared section
-    let mut bad_metrics = String::from(
-        "[coherence]\nthreshold_sections = [\"limits\"]\nnon_threshold_sections = [\"coherence\"]\n\n[mystery]\nx = 1\n\n[limits]\n",
-    );
+    // 5. Vacuous (Warn) vs Violated + >6 failing thresholds + undeclared section (Fail)
+    std::fs::write(
+        dir.path().join(".pmat-metrics.toml"),
+        "[limits]\nmax_m1 = 10000\n",
+    )
+    .expect("write");
+    let _ = check_threshold_coherence(dir.path());
+
+    let mut bad_metrics = String::from("[mystery]\nx = 1\n\n[limits]\nmax_m1 = 1\n");
     for i in 0..8 {
         bad_metrics.push_str(&format!("u{i} = 1\n"));
     }
@@ -202,11 +223,11 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
     );
     assert!(handle_ledger(dir.path(), false, None).is_err());
 
-    // 2. Present .github/workflows without required checks -> Fail in CB-2100
+    // 2. Present .github/workflows with neutered step -> Fail in CB-2100
     std::fs::create_dir_all(dir.path().join(".github/workflows")).expect("mkdir");
     std::fs::write(
         dir.path().join(".github/workflows/ci.yml"),
-        "name: CI\non: push\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pmat comply check || true\n",
+        "name: CI\non: push\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - name: comply\n        run: pmat comply check || true\n",
     )
     .expect("write");
     assert_eq!(
@@ -214,7 +235,7 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
         CheckStatus::Fail
     );
 
-    // 3. Repo defining CB rules + required checks -> handle_ledger missing, write, up-to-date, drifted
+    // 3. Repo defining CB rules + required checks in .pmat.yaml -> handle_ledger missing, write, up-to-date, drifted
     let handler_dir = dir
         .path()
         .join("src/cli/handlers/comply_handlers/check_handlers");
@@ -226,22 +247,22 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
     .expect("write");
     std::fs::write(
         dir.path().join(".github/workflows/ci.yml"),
-        "name: CI\non: push\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pmat comply check --strict\n",
+        "name: CI\non: push\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: comply\n        run: pmat comply check --strict\n",
     )
     .expect("write");
-    std::fs::write(dir.path().join(".github/required-checks.txt"), "gate\n").expect("write");
+    std::fs::write(
+        dir.path().join(".pmat.yaml"),
+        "comply:\n  required_checks:\n    - gate\n",
+    )
+    .expect("write");
 
-    // Missing ledger -> Err
     let _ = handle_ledger(dir.path(), false, None);
-    // Write to explicit output path + default path
     let custom_out = dir.path().join("out/ledger.md");
     let _ = handle_ledger(dir.path(), true, Some(&custom_out));
     let _ = handle_ledger(dir.path(), true, None);
-    // Up to date check
     let _ = handle_ledger(dir.path(), false, None);
-    // CB-2100 check with ledger present
     let _ = check_comply_gate_effect(dir.path(), &cfg);
-    // Drift ledger and re-check
+
     let ledger_path = dir
         .path()
         .join(crate::services::gate_effect::ledger::LEDGER_PATH);
