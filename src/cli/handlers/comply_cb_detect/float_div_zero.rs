@@ -110,14 +110,16 @@ fn scan_items(items: &[Item], file: &str, source: &str, out: &mut Vec<CbPatternV
 
 fn scan_item(item: &Item, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
     match item {
-        Item::Fn(f) => {
-            if !has_test_attr(&f.attrs) {
-                check_fn_body(&f.block, file, source, out);
-            }
-        }
+        Item::Fn(f) => scan_non_test_fn(f, file, source, out),
         Item::Impl(imp) => scan_impl_items(imp, file, source, out),
         Item::Mod(m) => scan_mod_items(m, file, source, out),
         _ => {}
+    }
+}
+
+fn scan_non_test_fn(f: &syn::ItemFn, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
+    if !has_test_attr(&f.attrs) {
+        check_fn_body(&f.block, file, source, out);
     }
 }
 

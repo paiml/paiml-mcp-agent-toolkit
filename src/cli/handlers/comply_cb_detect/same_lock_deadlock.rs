@@ -112,13 +112,20 @@ fn collect_impls_in_items(
 
 fn collect_impls_in_item(item: &Item, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
     match item {
-        Item::Impl(item_impl) => {
-            if !has_test_attr(&item_impl.attrs) {
-                analyze_impl_block(item_impl, file, source, out);
-            }
-        }
+        Item::Impl(item_impl) => analyze_non_test_impl(item_impl, file, source, out),
         Item::Mod(item_mod) => collect_impls_in_mod(item_mod, file, source, out),
         _ => {}
+    }
+}
+
+fn analyze_non_test_impl(
+    item_impl: &ItemImpl,
+    file: &str,
+    source: &str,
+    out: &mut Vec<CbPatternViolation>,
+) {
+    if !has_test_attr(&item_impl.attrs) {
+        analyze_impl_block(item_impl, file, source, out);
     }
 }
 
