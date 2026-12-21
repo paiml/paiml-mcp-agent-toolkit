@@ -497,6 +497,14 @@ mod ticket_annotate_tests {
             ..low
         };
         print_annotations_text(&crit);
+
+        let no_score_spec = TicketAnnotations {
+            spec_path: Some(PathBuf::from("docs/unscored.md")),
+            spec_score: None,
+            ..minimal
+        };
+        print_annotations_text(&no_score_spec);
+        print_annotations_markdown(&no_score_spec);
     }
 
     #[tokio::test]
@@ -530,6 +538,25 @@ mod ticket_annotate_tests {
         roadmap.roadmap.push(item);
         let svc = RoadmapService::new(&dir.path().join("docs/roadmaps/roadmap.yaml"));
         svc.save(&roadmap).unwrap();
+
+        // Missing path / default-cwd / empty-related / unparseable-related branches
+        let _ = handle_work_annotate(
+            "__NO_SUCH_TICKET_ID__".into(),
+            None,
+            AnnotateOutputFormat::Text,
+            false,
+            30,
+        )
+        .await;
+        assert_eq!(compute_related_tdg(dir.path(), &[]).await.0, None);
+        assert_eq!(
+            compute_related_tdg(dir.path(), &[PathBuf::from("src/does_not_exist.rs")])
+                .await
+                .0,
+            None
+        );
+        let no_spec_item = RoadmapItem::new("T-NOSPEC".into(), "No spec".into());
+        assert!(find_related_files(&no_spec_item, dir.path()).is_empty());
 
         // Missing spec file branch
         assert!(extract_files_from_spec(Path::new("docs/no_such_spec.md"), dir.path()).is_empty());

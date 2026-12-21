@@ -436,14 +436,8 @@ mod tests {
         ];
         contract.save(dir.path()).unwrap();
 
-        let rec = run_checkpoint_with(dir.path(), "T-2", &|_, prog, _| {
-            if prog == "git" {
-                ok_outcome("cafebabe\n", "")
-            } else {
-                ok_outcome("", "")
-            }
-        })
-        .unwrap();
+        let rec = run_checkpoint_with(dir.path(), "T-2", &|_, _, _| ok_outcome("cafebabe\n", ""))
+            .unwrap();
         assert_eq!(rec.git_sha, "cafebabe");
         assert_eq!(rec.invariant_results.len(), 4);
         assert!(all_invariants_passed(&rec.invariant_results));
