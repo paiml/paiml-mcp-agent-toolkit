@@ -13,6 +13,7 @@ fn make_tdg_score(value: f64, severity: TDGSeverity) -> TDGScore {
             coupling: 0.5,
             domain_risk: 0.3,
             duplication: 0.2,
+            dead_code: 0.0,
         },
         severity,
         percentile: 50.0,
@@ -63,6 +64,7 @@ fn test_tdg_helpers_and_pure_contracts() {
         coupling: 0.1,
         domain_risk: 0.1,
         duplication: 0.1,
+        dead_code: 0.0,
     };
     assert_eq!(identify_primary_factor(&comps), "Frequent Changes");
     assert!(estimate_refactoring_hours(2.0) > 2.0);
