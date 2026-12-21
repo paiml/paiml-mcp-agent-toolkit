@@ -198,7 +198,13 @@ mod tdg_tools_analysis_wave2_tests {
         .expect("write b.rs");
 
         // Single file
-        let single_file = analyze_tdg(&[f1.clone()], Some(1.5), Some(5), Some(true), Some(true))
+        let single_file = analyze_tdg(
+            std::slice::from_ref(&f1),
+            Some(1.5),
+            Some(5),
+            Some(true),
+            Some(true),
+        )
             .await
             .expect("single file tdg");
         assert_eq!(single_file["result_type"], "file");
