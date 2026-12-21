@@ -1,0 +1,48 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-21'
+  author: PAIML Engineering
+  description: >
+    Contract-first specification for `pmat work` handlers (`checkpoint`,
+    `annotate`, `score`) redesigned under Functional Core / Imperative Shell
+    with 100% line coverage (GH-2666, Wave 1 PR-2).
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2666'
+
+equations:
+  checkpoint_all_invariants_conjunction:
+    formula: "all_pass(results) <==> forall r in results, r.passed == true"
+    domain: "List of InvariantResult values evaluated at checkpoint or completion"
+    codomain: "bool"
+    invariants:
+      - "Any single failed invariant forces the conjunction to false"
+      - "Empty invariant list vacuously satisfies the conjunction"
+    lean_theorem: Theorems.Work.Checkpoint.Checkpoint_AllPass_Conjunction
+
+  file_size_violation_soundness:
+    formula: "violations(files, max_lines) == [] <==> forall (_, lines) in files, lines <= max_lines"
+    domain: "List of (path, line_count) pairs and configured max_lines threshold"
+    codomain: "List of violation descriptions"
+    invariants:
+      - "Only files with line_count > max_lines appear in violations"
+      - "Zero violations iff every checked file is <= max_lines"
+    lean_theorem: Theorems.Work.Checkpoint.FileSize_NoViolations_Iff_Bounded
+
+  spec_score_bounded_monotonic:
+    formula: "0 <= calculate_spec_score(components) <= 100"
+    domain: "Specification component counts (issue_refs, examples, criteria, claims, title, tests, citations)"
+    codomain: "f64 in [0.0, 100.0]"
+    invariants:
+      - "Score is always clamped to [0, 100]"
+      - "Increasing any component never decreases the score"
+    lean_theorem: Theorems.Work.Checkpoint.SpecScore_Bounded_100
+
+  lcov_coverage_ratio_bounded:
+    formula: "hit <= found && found > 0 ==> 0 <= 100 * hit / found <= 100"
+    domain: "Non-negative LCOV line counts (LH, LF)"
+    codomain: "Option<f64> in [0.0, 100.0]"
+    invariants:
+      - "Zero lines found yields None (never divides by zero)"
+      - "When hit <= found and found > 0, percentage is bounded in [0, 100]"
+    lean_theorem: Theorems.Work.Checkpoint.Lcov_Pct_Bounded_100

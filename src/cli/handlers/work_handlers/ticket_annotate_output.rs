@@ -1,16 +1,36 @@
-/// Print specification section of text annotations (helper for print_annotations_text)
+/// Format and print specification, TDG, churn, and coverage annotations (`pmat work annotate`).
+fn tdg_color(score: f64) -> crate::cli::colors::Sgr {
+    use crate::cli::colors as c;
+    if score <= 2.0 {
+        c::GREEN
+    } else if score <= 3.5 {
+        c::YELLOW
+    } else {
+        c::RED
+    }
+}
+
+fn pass_fail_badge(passed: bool) -> String {
+    use crate::cli::colors as c;
+    if passed {
+        format!("{}✅{}", c::GREEN, c::RESET)
+    } else {
+        format!("{}❌{}", c::RED, c::RESET)
+    }
+}
+
 fn print_text_spec_section(ann: &TicketAnnotations) {
     use crate::cli::colors as c;
     println!("{}", c::subheader("📋 SPECIFICATION"));
     if let Some(ref spec) = ann.spec_path {
         println!("   {} {}", c::label("Path:"), c::path(&spec.display().to_string()));
         if let Some(score) = ann.spec_score {
-            let status = if score >= 95.0 {
-                format!("{}✅{}", c::GREEN, c::RESET)
-            } else {
-                format!("{}❌{}", c::RED, c::RESET)
-            };
-            println!("   {} {} {}", c::label("Score:"), c::number(&format!("{:.1}/100", score)), status);
+            println!(
+                "   {} {} {}",
+                c::label("Score:"),
+                c::number(&format!("{score:.1}/100")),
+                pass_fail_badge(score >= 95.0)
+            );
         }
     } else {
         println!("   {}", c::warn("No specification linked"));
@@ -18,29 +38,30 @@ fn print_text_spec_section(ann: &TicketAnnotations) {
     println!();
 }
 
-/// Print TDG section of text annotations (helper for print_annotations_text)
 fn print_text_tdg_section(ann: &TicketAnnotations) {
     use crate::cli::colors as c;
     println!("{}", c::subheader("📈 TDG (Technical Debt Gradient)"));
     if let Some(tdg) = ann.avg_tdg {
         let severity = tdg_severity_label(tdg);
-        let sev_color = if tdg <= 2.0 {
-            c::GREEN
-        } else if tdg <= 3.5 {
-            c::YELLOW
-        } else {
-            c::RED
-        };
-        println!("   {} {} ({}{}{})", c::label("Avg Score:"), c::number(&format!("{:.2}/5.0", tdg)), sev_color, severity, c::RESET);
+        let sev_color = tdg_color(tdg);
+        println!(
+            "   {} {} ({}{}{})",
+            c::label("Avg Score:"),
+            c::number(&format!("{tdg:.2}/5.0")),
+            sev_color,
+            severity,
+            c::RESET
+        );
         for ft in &ann.file_tdg_scores {
-            let ft_color = if ft.score <= 2.0 {
-                c::GREEN
-            } else if ft.score <= 3.5 {
-                c::YELLOW
-            } else {
-                c::RED
-            };
-            println!("     {}{:.2}{} [{}] {}", ft_color, ft.score, c::RESET, ft.severity, c::path(&ft.file));
+            let ft_color = tdg_color(ft.score);
+            println!(
+                "     {}{:.2}{} [{}] {}",
+                ft_color,
+                ft.score,
+                c::RESET,
+                ft.severity,
+                c::path(&ft.file)
+            );
         }
     } else {
         println!("   {}", c::dim("Not calculated (no files)"));
@@ -48,7 +69,6 @@ fn print_text_tdg_section(ann: &TicketAnnotations) {
     println!();
 }
 
-/// Print churn section of text annotations (helper for print_annotations_text)
 fn print_text_churn_section(ann: &TicketAnnotations) {
     use crate::cli::colors as c;
     println!("{}", c::subheader("🔄 CHURN ANALYSIS"));
@@ -63,7 +83,6 @@ fn print_text_churn_section(ann: &TicketAnnotations) {
     println!();
 }
 
-/// Print tarantula and coverage sections (helper for print_annotations_text)
 fn print_text_fault_coverage_section(ann: &TicketAnnotations) {
     use crate::cli::colors as c;
     println!("{}", c::subheader("🔴 TARANTULA FAULT DETECTION"));
@@ -78,12 +97,11 @@ fn print_text_fault_coverage_section(ann: &TicketAnnotations) {
 
     println!("{}", c::subheader("📊 COVERAGE"));
     if let Some(cov) = ann.coverage_percent {
-        let status = if cov >= 95.0 {
-            format!("{}✅{}", c::GREEN, c::RESET)
-        } else {
-            format!("{}❌{}", c::RED, c::RESET)
-        };
-        println!("   {} {}", c::number(&format!("{:.1}%", cov)), status);
+        println!(
+            "   {} {}",
+            c::number(&format!("{cov:.1}%")),
+            pass_fail_badge(cov >= 95.0)
+        );
     } else {
         println!("   {}", c::dim("Not available (run coverage analysis)"));
     }
@@ -127,11 +145,11 @@ fn print_annotations_markdown(ann: &TicketAnnotations) {
 
     println!("## Specification");
     if let Some(ref spec) = ann.spec_path {
-        let score_str = ann.spec_score.map(|s| format!("{:.1}/100", s)).unwrap_or_else(|| "N/A".to_string());
+        let score_str = ann.spec_score.map(|s| format!("{s:.1}/100")).unwrap_or_else(|| "N/A".to_string());
         println!("| Metric | Value |");
         println!("|--------|-------|");
         println!("| Path | {} |", spec.display());
-        println!("| Score | {} |", score_str);
+        println!("| Score | {score_str} |");
     } else {
         println!("⚠️ No specification linked\n");
     }
@@ -140,24 +158,27 @@ fn print_annotations_markdown(ann: &TicketAnnotations) {
     println!("| Metric | Value | Status |");
     println!("|--------|-------|--------|");
     println!("| Files | {} | - |", ann.files.len());
-    println!("| TDG (avg) | {} | {} |",
-        ann.avg_tdg.map(|t| format!("{:.2}/5.0", t)).unwrap_or_else(|| "N/A".to_string()),
+    println!(
+        "| TDG (avg) | {} | {} |",
+        ann.avg_tdg.map(|t| format!("{t:.2}/5.0")).unwrap_or_else(|| "N/A".to_string()),
         ann.avg_tdg.map(|t| if t <= 2.0 { "✅" } else { "⚠️" }).unwrap_or("⚠️")
     );
-    println!("| Coverage | {} | {} |",
-        ann.coverage_percent.map(|c| format!("{:.1}%", c)).unwrap_or_else(|| "N/A".to_string()),
+    println!(
+        "| Coverage | {} | {} |",
+        ann.coverage_percent.map(|c| format!("{c:.1}%")).unwrap_or_else(|| "N/A".to_string()),
         ann.coverage_percent.map(|c| if c >= 95.0 { "✅" } else { "❌" }).unwrap_or("⚠️")
     );
-    println!("| Churn | {} | {} |",
+    println!(
+        "| Churn | {} | {} |",
         ann.total_churn.map(|c| c.to_string()).unwrap_or_else(|| "N/A".to_string()),
         if ann.total_churn.map(|c| c < 10).unwrap_or(true) { "✅" } else { "⚠️" }
     );
-    println!("| Repeated Fixes | {} | {} |",
+    println!(
+        "| Repeated Fixes | {} | {} |",
         ann.repeated_fixes.len(),
         if ann.repeated_fixes.is_empty() { "✅" } else { "🔴" }
     );
 
-    // Per-file TDG breakdown
     if !ann.file_tdg_scores.is_empty() {
         println!("\n## TDG Per-File Breakdown");
         println!("| File | Score | Severity |");

@@ -580,3 +580,28 @@ bindings:
   function: write_webgpu_explorer_files
   module_path: pmat::services::showcase_webgpu_bundle::write_webgpu_explorer_files
   status: implemented
+# Work Handlers Contract-First Redesign (v3.74.0, #2666)
+- contract: work-handlers-v1.yaml
+  equation: checkpoint_all_invariants_conjunction
+  source_file: src/cli/handlers/work_handlers/core_handlers/checkpoint.rs
+  function: all_invariants_passed
+  module_path: pmat::cli::handlers::work_handlers::core_handlers::checkpoint::all_invariants_passed
+  status: implemented
+- contract: work-handlers-v1.yaml
+  equation: file_size_violation_soundness
+  source_file: src/cli/handlers/work_handlers/core_handlers/checkpoint.rs
+  function: evaluate_file_size_violations
+  module_path: pmat::cli::handlers::work_handlers::core_handlers::checkpoint::evaluate_file_size_violations
+  status: implemented
+- contract: work-handlers-v1.yaml
+  equation: spec_score_bounded_monotonic
+  source_file: src/cli/handlers/work_handlers/ticket_annotate.rs
+  function: calculate_spec_score_simple
+  module_path: pmat::cli::handlers::work_handlers::calculate_spec_score_simple
+  status: implemented
+- contract: work-handlers-v1.yaml
+  equation: lcov_coverage_ratio_bounded
+  source_file: src/cli/handlers/work_handlers/ticket_annotate.rs
+  function: parse_lcov_coverage_percent
+  module_path: pmat::cli::handlers::work_handlers::parse_lcov_coverage_percent
+  status: implemented
