@@ -39,7 +39,16 @@ fn write_demo_rust_project(dir: &Path) {
         code.push_str(&format!("    if x == {i} {{ acc += {i}; }}\n"));
     }
     code.push_str("    acc\n}\n");
+    // Function with high cognitive complexity (>15) but cyclomatic <= 20 (hits *value <= 20 branch)
+    code.push_str(
+        "pub fn nested_cog(a: bool, b: bool, c: bool, d: bool, e: bool) -> i32 {\n\
+         if a { if b { if c { if d { if e { return 1; } else { return 2; } } } } }\n\
+         if b { if c { if d { if e { return 3; } } } }\n\
+         0\n}\n",
+    );
     std::fs::write(src.join("lib.rs"), code).expect("write lib.rs");
+    // Non-UTF8 .rs file so process_file_for_satd exercises read_to_string Err branch
+    std::fs::write(src.join("non_utf8.rs"), [0xFF_u8, 0xFE, 0x00]).expect("write non_utf8");
     std::fs::write(dir.join("README.txt"), "non-source file\n").expect("write readme");
 }
 
