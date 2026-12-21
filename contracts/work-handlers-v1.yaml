@@ -46,3 +46,23 @@ equations:
       - "Zero lines found yields None (never divides by zero)"
       - "When hit <= found and found > 0, percentage is bounded in [0, 100]"
     lean_theorem: Theorems.Work.Checkpoint.Lcov_Pct_Bounded_100
+
+proof_obligations:
+  - type: invariant
+    property: "Checkpoint conjunction holds iff every invariant passed"
+    formal: "all_invariants_passed(r) <==> r.iter().all(|x| x.passed)"
+  - type: invariant
+    property: "LCOV parser returns None for LF == 0 and bounded [0, 100] otherwise"
+    formal: "parse_lcov_coverage_percent(s).map_or(true, |p| 0.0 <= p && p <= 100.0)"
+
+falsification_tests:
+  - id: FALSIFY-WORK-001
+    rule: "Any single failed invariant fails all_invariants_passed and file-size violations match lines > max"
+    prediction: "all_invariants_passed returns false on [pass, fail]; evaluate_file_size_violations flags only > max"
+    test: "src/cli/handlers/work_handlers/core_handlers/checkpoint.rs::tests::test_pure_predicates_and_violations"
+    if_fails: "Conjunction or file-size threshold violated"
+  - id: FALSIFY-WORK-002
+    rule: "Spec score clamps at 100.0 and LCOV returns None on LF:0"
+    prediction: "calculate_spec_score_simple <= 100.0 and parse_lcov_coverage_percent(LF:0) == None"
+    test: "src/cli/handlers/work_handlers/ticket_annotate.rs::ticket_annotate_tests::test_pure_spec_score_citations_lcov_and_severity"
+    if_fails: "Score overflow or division by zero in LCOV parser"

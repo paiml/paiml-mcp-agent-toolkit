@@ -536,7 +536,7 @@ mod ticket_annotate_tests {
         item.labels = vec!["src/lib.rs".into(), "not-a-file.rs".into()];
         let mut roadmap = Roadmap::default();
         roadmap.roadmap.push(item);
-        let svc = RoadmapService::new(&dir.path().join("docs/roadmaps/roadmap.yaml"));
+        let svc = RoadmapService::new(dir.path().join("docs/roadmaps/roadmap.yaml"));
         svc.save(&roadmap).expect("ok");
 
         // Missing path / default-cwd / empty-related / unparseable-related branches
