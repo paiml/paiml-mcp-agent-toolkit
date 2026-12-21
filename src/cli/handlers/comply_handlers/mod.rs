@@ -63,3 +63,6 @@ mod falsification_tests;
 
 #[cfg(test)]
 mod enforce_hooks_tests;
+
+#[cfg(test)]
+mod comply_cb2100_tests;
