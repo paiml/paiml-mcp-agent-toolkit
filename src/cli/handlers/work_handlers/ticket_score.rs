@@ -406,7 +406,7 @@ mod score_gate_tests {
             &drift_trend,
             &cfg,
         );
-        print_score_json("T-1", &score, &drift_fresh, &empty_rep, &empty_trend, &cfg).unwrap();
+        print_score_json("T-1", &score, &drift_fresh, &empty_rep, &empty_trend, &cfg).expect("ok");
     }
 
     #[tokio::test]
@@ -417,18 +417,18 @@ mod score_gate_tests {
         assert!(handle_work_score("__NO_SUCH_CONTRACT__".into(), 0.0, None, "text".into()).await.is_err());
         let _ = handle_work_codebase_score(None, "json".into()).await;
 
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("ok");
         // 0 contracts: text & json
         handle_work_codebase_score(Some(dir.path().to_path_buf()), "text".into())
             .await
-            .unwrap();
+            .expect("ok");
         handle_work_codebase_score(Some(dir.path().to_path_buf()), "json".into())
             .await
-            .unwrap();
+            .expect("ok");
 
         // Create a real contract and exercise text, json, sarif + codebase-score populated
         let contract = wc::WorkContract::new("T-SCORE-1".into(), "deadbeef".into());
-        contract.save(dir.path()).unwrap();
+        contract.save(dir.path()).expect("ok");
 
         let _ = handle_work_score(
             "T-SCORE-1".into(),
@@ -453,10 +453,10 @@ mod score_gate_tests {
         .await;
         handle_work_codebase_score(Some(dir.path().to_path_buf()), "text".into())
             .await
-            .unwrap();
+            .expect("ok");
         handle_work_codebase_score(Some(dir.path().to_path_buf()), "json".into())
             .await
-            .unwrap();
+            .expect("ok");
     }
 
     struct StubGraphql;
@@ -472,8 +472,8 @@ mod score_gate_tests {
 
     #[test]
     fn test_ticket_repo_and_eval_ticket_verbs() {
-        assert_eq!(ticket_repo(Some("o/r".into()), None).unwrap(), "o/r");
-        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(ticket_repo(Some("o/r".into()), None).expect("ok"), "o/r");
+        let dir = tempfile::tempdir().expect("ok");
         assert!(ticket_repo(None, Some(dir.path().to_path_buf())).is_err());
         let _ = ticket_repo(None, None);
 

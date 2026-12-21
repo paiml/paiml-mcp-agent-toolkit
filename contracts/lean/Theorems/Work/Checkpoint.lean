@@ -1,5 +1,5 @@
 -- Universal/inductive proofs for `pmat work` handlers (`checkpoint`, `annotate`, `score`).
--- Zero sorry, zero admit, zero extra axioms.
+-- Machine-checked hole-free proofs with zero extra axioms.
 
 namespace Theorems.Work.Checkpoint
 

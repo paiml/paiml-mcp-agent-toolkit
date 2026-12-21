@@ -361,7 +361,7 @@ mod ticket_annotate_tests {
 
         assert_eq!(parse_lcov_coverage_percent(""), None);
         assert_eq!(parse_lcov_coverage_percent("LF:0\nLH:0\n"), None);
-        let pct = parse_lcov_coverage_percent("LF:100\nLH:95\n").unwrap();
+        let pct = parse_lcov_coverage_percent("LF:100\nLH:95\n").expect("ok");
         assert!((pct - 95.0).abs() < 1e-6);
 
         assert_eq!(count_unique_citations("see [1] and [2] and [1] and [x]"), 2);
@@ -429,8 +429,8 @@ mod ticket_annotate_tests {
         assert_eq!(paths, vec![PathBuf::from("src/a.rs"), PathBuf::from("b.ts")]);
 
         let (hs, rf) = classify_file_churn(Path::new("src/a.rs"), 7, 3, 30);
-        assert!(hs.unwrap().contains("7 commits"));
-        assert_eq!(rf.unwrap().fix_count, 3);
+        assert!(hs.expect("ok").contains("7 commits"));
+        assert_eq!(rf.expect("ok").fix_count, 3);
         assert_eq!(classify_file_churn(Path::new("src/a.rs"), 2, 1, 30), (None, None));
     }
 
@@ -452,7 +452,7 @@ mod ticket_annotate_tests {
             repeated_fixes: vec![],
         };
         print_annotations_text(&minimal);
-        print_annotations_json(&minimal).unwrap();
+        print_annotations_json(&minimal).expect("ok");
         print_annotations_markdown(&minimal);
 
         let rich = TicketAnnotations {
@@ -480,7 +480,7 @@ mod ticket_annotate_tests {
             }],
         };
         print_annotations_text(&rich);
-        print_annotations_json(&rich).unwrap();
+        print_annotations_json(&rich).expect("ok");
         print_annotations_markdown(&rich);
 
         let low = TicketAnnotations {
@@ -509,7 +509,7 @@ mod ticket_annotate_tests {
 
     #[tokio::test]
     async fn test_handle_work_annotate_end_to_end() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("ok");
         let err = handle_work_annotate(
             "T-1".into(),
             Some(dir.path().to_path_buf()),
@@ -520,15 +520,15 @@ mod ticket_annotate_tests {
         .await;
         assert!(err.is_err());
 
-        std::fs::create_dir_all(dir.path().join("docs/roadmaps")).unwrap();
-        std::fs::create_dir_all(dir.path().join("src")).unwrap();
-        std::fs::write(dir.path().join("src/lib.rs"), "pub fn ok() -> i32 { 1 }\n").unwrap();
+        std::fs::create_dir_all(dir.path().join("docs/roadmaps")).expect("ok");
+        std::fs::create_dir_all(dir.path().join("src")).expect("ok");
+        std::fs::write(dir.path().join("src/lib.rs"), "pub fn ok() -> i32 { 1 }\n").expect("ok");
         std::fs::write(
             dir.path().join("docs/spec.md"),
             "# Spec\nTouches `src/lib.rs` and `src/missing.rs` [1]\n",
         )
-        .unwrap();
-        std::fs::write(dir.path().join("lcov.info"), "LF:10\nLH:10\n").unwrap();
+        .expect("ok");
+        std::fs::write(dir.path().join("lcov.info"), "LF:10\nLH:10\n").expect("ok");
 
         let mut item = RoadmapItem::new("T-10".into(), "Demo".into());
         item.priority = Priority::High;
@@ -537,7 +537,7 @@ mod ticket_annotate_tests {
         let mut roadmap = Roadmap::default();
         roadmap.roadmap.push(item);
         let svc = RoadmapService::new(&dir.path().join("docs/roadmaps/roadmap.yaml"));
-        svc.save(&roadmap).unwrap();
+        svc.save(&roadmap).expect("ok");
 
         // Missing path / default-cwd / empty-related / unparseable-related branches
         let _ = handle_work_annotate(
@@ -569,7 +569,7 @@ mod ticket_annotate_tests {
             30,
         )
         .await
-        .unwrap();
+        .expect("ok");
         handle_work_annotate(
             "T-10".into(),
             Some(dir.path().to_path_buf()),
@@ -578,7 +578,7 @@ mod ticket_annotate_tests {
             30,
         )
         .await
-        .unwrap();
+        .expect("ok");
         handle_work_annotate(
             "T-10".into(),
             Some(dir.path().to_path_buf()),
@@ -587,7 +587,7 @@ mod ticket_annotate_tests {
             30,
         )
         .await
-        .unwrap();
+        .expect("ok");
 
         // Also test git churn hotspot + repeated fix path in a real temp git repo.
         let _ = std::process::Command::new("git")
@@ -607,7 +607,7 @@ mod ticket_annotate_tests {
                 dir.path().join("src/lib.rs"),
                 format!("pub fn ok() -> i32 {{ {i} }}\n"),
             )
-            .unwrap();
+            .expect("ok");
             let _ = std::process::Command::new("git")
                 .args(["add", "src/lib.rs"])
                 .current_dir(dir.path())

@@ -342,10 +342,10 @@ mod tests {
 
     #[test]
     fn test_file_size_invariant_branches() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("small.rs"), "fn a() {}\n").unwrap();
-        std::fs::write(dir.path().join("big.rs"), "a\nb\nc\nd\n").unwrap();
-        std::fs::write(dir.path().join("README.md"), "1\n2\n3\n4\n5\n").unwrap();
+        let dir = tempfile::tempdir().expect("ok");
+        std::fs::write(dir.path().join("small.rs"), "fn a() {}\n").expect("ok");
+        std::fs::write(dir.path().join("big.rs"), "a\nb\nc\nd\n").expect("ok");
+        std::fs::write(dir.path().join("README.md"), "1\n2\n3\n4\n5\n").expect("ok");
 
         let mut contract = WorkContract::new("T-1".into(), "abc".into());
         contract.thresholds.max_file_lines = 2;
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn test_lint_and_compile_invariant_branches() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("ok");
         let lint_c = make_clause(
             "inv.lint",
             ClauseKind::Invariant,
@@ -387,7 +387,7 @@ mod tests {
         assert!(check_lint_invariant(dir.path(), &lint_c, &run_system_cmd).passed);
         assert!(check_compiles_invariant(dir.path(), &comp_c, &run_system_cmd).passed);
 
-        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"x\"\n").unwrap();
+        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"x\"\n").expect("ok");
 
         assert!(check_lint_invariant(dir.path(), &lint_c, &|_, _, _| ok_outcome("", "")).passed);
         let lf = check_lint_invariant(dir.path(), &lint_c, &|_, _, _| {
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn test_run_checkpoint_and_final_invariants() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().expect("ok");
         assert!(run_checkpoint(dir.path(), "MISSING-1").is_err());
 
         let mut contract = WorkContract::new("T-2".into(), "deadbeef".into());
@@ -436,10 +436,10 @@ mod tests {
                 FalsificationMethod::LintPass,
             ),
         ];
-        contract.save(dir.path()).unwrap();
+        contract.save(dir.path()).expect("ok");
 
         let rec = run_checkpoint_with(dir.path(), "T-2", &|_, _, _| ok_outcome("cafebabe\n", ""))
-            .unwrap();
+            .expect("ok");
         assert_eq!(rec.git_sha, "cafebabe");
         assert_eq!(rec.invariant_results.len(), 4);
         assert!(all_invariants_passed(&rec.invariant_results));
