@@ -409,6 +409,8 @@ mod score_gate_tests {
         let missing = PathBuf::from("/pmat-does-not-exist-codebase-score");
         assert!(handle_work_codebase_score(Some(missing.clone()), "json".into()).await.is_err());
         assert!(handle_work_score("NONE".into(), 0.0, Some(missing), "text".into()).await.is_err());
+        assert!(handle_work_score("__NO_SUCH_CONTRACT__".into(), 0.0, None, "text".into()).await.is_err());
+        let _ = handle_work_codebase_score(None, "json".into()).await;
 
         let dir = tempfile::tempdir().unwrap();
         // 0 contracts: text & json
@@ -452,17 +454,43 @@ mod score_gate_tests {
             .unwrap();
     }
 
+    struct StubGraphql;
+    impl crate::services::github_comply::source::Graphql for StubGraphql {
+        fn query(
+            &self,
+            _query: &str,
+            _vars: &[(&str, &str)],
+        ) -> anyhow::Result<serde_json::Value> {
+            anyhow::bail!("offline stub")
+        }
+    }
+
     #[test]
-    fn test_ticket_repo_and_finish_ticket_run_with() {
+    fn test_ticket_repo_and_eval_ticket_verbs() {
         assert_eq!(ticket_repo(Some("o/r".into()), None).unwrap(), "o/r");
         let dir = tempfile::tempdir().unwrap();
         assert!(ticket_repo(None, Some(dir.path().to_path_buf())).is_err());
+        let _ = ticket_repo(None, None);
 
-        let mut exited = None;
-        finish_ticket_run_with(("ok\n".into(), 0), |c| exited = Some(c)).unwrap();
-        assert_eq!(exited, None);
-        finish_ticket_run_with(("err\n".into(), 2), |c| exited = Some(c)).unwrap();
-        assert_eq!(exited, Some(2));
+        let (text_err, code_err) =
+            eval_ticket_score(&StubGraphql, 1, None, false, Some(dir.path().to_path_buf()));
+        assert_eq!(code_err, 2);
+        assert!(text_err.contains("not_measured"));
+
+        let (text_ok, code_ok) = eval_ticket_score(&StubGraphql, 1, Some("o/r".into()), false, None);
+        assert_eq!(code_ok, 2);
+        assert!(text_ok.contains("o/r#1"));
+
+        let settings = crate::services::ticket_quality::findings::Settings::default();
+        let (f_err, fc_err) =
+            eval_ticket_findings(&StubGraphql, None, false, &settings, Some(dir.path().to_path_buf()));
+        assert_eq!(fc_err, 2);
+        assert!(f_err.contains("not_measured"));
+
+        let (f_ok, fc_ok) =
+            eval_ticket_findings(&StubGraphql, Some("o/r".into()), false, &settings, None);
+        assert_eq!(fc_ok, 2);
+        assert!(f_ok.contains("not_measured"));
     }
 }
 
@@ -476,53 +504,34 @@ fn ticket_repo(repo: Option<String>, path: Option<PathBuf>) -> Result<String> {
     }
 }
 
-fn finish_ticket_run_with((text, code): (String, i32), on_nonzero: impl FnOnce(i32)) -> Result<()> {
-    print!("{text}");
-    if code != 0 {
-        on_nonzero(code);
-    }
-    Ok(())
-}
-
-/// Print a ticket-quality run and leave with its exit code.
-fn finish_ticket_run(outcome: (String, i32)) -> Result<()> {
-    finish_ticket_run_with(outcome, |code| std::process::exit(code))
-}
-
-/// `pmat work score --issue N` (FLOW-OWNER-001 §3): the fixed rubric over one ticket.
-pub fn handle_ticket_score(
+/// Pure evaluation for `pmat work score --issue N` over an injectable GraphQL seam.
+pub fn eval_ticket_score(
+    graphql: &dyn crate::services::github_comply::source::Graphql,
     issue: u64,
     repo: Option<String>,
     json: bool,
     path: Option<PathBuf>,
-) -> Result<()> {
-    use crate::services::github_comply::source::GhGraphql;
+) -> (String, i32) {
     use crate::services::ticket_quality::{rubric::PASS_MARK, run};
     let repo = match ticket_repo(repo, path) {
         Ok(repo) => repo,
-        Err(e) => return finish_ticket_run((format!("not_measured: {e:#}\n"), 2)),
+        Err(e) => return (format!("not_measured: {e:#}\n"), 2),
     };
-    finish_ticket_run(run::run_score(&GhGraphql, &repo, issue, PASS_MARK, json))
+    run::run_score(graphql, &repo, issue, PASS_MARK, json)
 }
 
-/// `pmat work findings` (FLOW-OWNER-001 §4): one paged read, no writes.
-pub fn handle_ticket_findings(
+/// Pure evaluation for `pmat work findings` over an injectable GraphQL seam.
+pub fn eval_ticket_findings(
+    graphql: &dyn crate::services::github_comply::source::Graphql,
     repo: Option<String>,
     json: bool,
-    settings: crate::services::ticket_quality::findings::Settings,
+    settings: &crate::services::ticket_quality::findings::Settings,
     path: Option<PathBuf>,
-) -> Result<()> {
-    use crate::services::github_comply::source::GhGraphql;
+) -> (String, i32) {
     use crate::services::ticket_quality::run;
     let repo = match ticket_repo(repo, path) {
         Ok(repo) => repo,
-        Err(e) => return finish_ticket_run((format!("not_measured: {e:#}\n"), 2)),
+        Err(e) => return (format!("not_measured: {e:#}\n"), 2),
     };
-    finish_ticket_run(run::run_findings(
-        &GhGraphql,
-        &repo,
-        &settings,
-        json,
-        chrono::Utc::now(),
-    ))
+    run::run_findings(graphql, &repo, settings, json, chrono::Utc::now())
 }

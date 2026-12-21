@@ -288,7 +288,20 @@ impl CommandDispatcher {
                 json,
                 path,
                 ..
-            } => work_handlers::handle_ticket_score(*issue, repo.clone(), *json, path.clone()),
+            } => {
+                let (text, code) = work_handlers::eval_ticket_score(
+                    &crate::services::github_comply::source::GhGraphql,
+                    *issue,
+                    repo.clone(),
+                    *json,
+                    path.clone(),
+                );
+                print!("{text}");
+                if code != 0 {
+                    std::process::exit(code);
+                }
+                Ok(())
+            }
             WorkCommands::Findings {
                 repo,
                 json,
@@ -297,18 +310,27 @@ impl CommandDispatcher {
                 duplicate_threshold,
                 ticket_cap,
                 path,
-            } => work_handlers::handle_ticket_findings(
-                repo.clone(),
-                *json,
-                crate::services::ticket_quality::findings::Settings {
+            } => {
+                let settings = crate::services::ticket_quality::findings::Settings {
                     pass_mark: *pass_mark,
                     stale_ticket_days: *stale_ticket_days,
                     duplicate_threshold: *duplicate_threshold,
                     ticket_cap: *ticket_cap,
                     ..Default::default()
-                },
-                path.clone(),
-            ),
+                };
+                let (text, code) = work_handlers::eval_ticket_findings(
+                    &crate::services::github_comply::source::GhGraphql,
+                    repo.clone(),
+                    *json,
+                    &settings,
+                    path.clone(),
+                );
+                print!("{text}");
+                if code != 0 {
+                    std::process::exit(code);
+                }
+                Ok(())
+            }
             WorkCommands::Score {
                 id,
                 min_score,

@@ -384,8 +384,8 @@ mod tests {
             FalsificationMethod::ManifestIntegrity,
         );
 
-        assert!(check_lint_invariant(dir.path(), &lint_c, &|_, _, _| io_err()).passed);
-        assert!(check_compiles_invariant(dir.path(), &comp_c, &|_, _, _| io_err()).passed);
+        assert!(check_lint_invariant(dir.path(), &lint_c, &run_system_cmd).passed);
+        assert!(check_compiles_invariant(dir.path(), &comp_c, &run_system_cmd).passed);
 
         std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"x\"\n").unwrap();
 
