@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-406 orphaned (126656 lines, 6268 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
+401 orphaned (124878 lines, 6186 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|

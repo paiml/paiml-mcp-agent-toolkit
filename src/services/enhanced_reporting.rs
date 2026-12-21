@@ -414,6 +414,20 @@ mod tests {
             let rendered = svc.format_report(&report, fmt).await.expect("format");
             assert!(!rendered.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn test_enhanced_reporting_risk_and_empty_branches() {
+        let svc = EnhancedReportingService::new().expect("service");
+        let cfg = ReportConfig {
+            project_path: PathBuf::from("/tmp/demo-repo"),
+            output_format: ReportFormat::Markdown,
+            include_visualizations: true,
+            include_executive_summary: true,
+            include_recommendations: true,
+            confidence_threshold: 80,
+            output_path: None,
+        };
 
         // 2. Empty / zero-denominator / low-complexity / no-viz branches + all RiskLevel thresholds
         let empty = AnalysisResults {
