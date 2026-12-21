@@ -604,6 +604,7 @@ bindings:
   source_file: src/cli/handlers/work_handlers/ticket_annotate.rs
   function: parse_lcov_coverage_percent
   module_path: pmat::cli::handlers::work_handlers::parse_lcov_coverage_percent
+  status: implemented
 # Enhanced Reporting & Context Formatting (v3.74.0, #2666)
 - contract: reporting-v1.yaml
   equation: health_score_bounded
