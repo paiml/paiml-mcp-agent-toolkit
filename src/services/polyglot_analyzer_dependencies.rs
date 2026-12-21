@@ -520,4 +520,128 @@ mod polyglot_dependencies_tests {
             DependencyType::ProcessCommunication
         ));
     }
+
+    // ── async cross-language integration detectors (TempDir) ────────────────
+
+    fn dummy_lang_info(name: &str) -> LanguageInfo {
+        LanguageInfo {
+            name: name.to_string(),
+            file_count: 2,
+            line_count: 50,
+            frameworks: vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn test_analyze_rust_python_integration_detects_pyo3_setup_and_artifacts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("Cargo.toml"), "[dependencies]\npyo3 = \"0.22\"\n")
+            .expect("write Cargo.toml");
+        std::fs::write(dir.path().join("setup.py"), "import subprocess # cargo build\n")
+            .expect("write setup.py");
+        std::fs::create_dir_all(dir.path().join("target")).expect("mkdir target");
+        std::fs::create_dir_all(dir.path().join("__pycache__")).expect("mkdir __pycache__");
+
+        let a = make_analyzer();
+        let mut files = Vec::new();
+        let strength = a
+            .analyze_rust_python_integration(dir.path(), &mut files)
+            .await
+            .expect("rust-python analysis succeeds");
+        assert!((strength - 1.0).abs() < f64::EPSILON);
+        assert!(files.iter().any(|f| f.contains("PyO3")));
+        assert!(files.iter().any(|f| f == "setup.py"));
+        assert!(files.iter().any(|f| f == "build artifacts"));
+    }
+
+    #[tokio::test]
+    async fn test_analyze_js_ts_integration_counts_mixed_files_and_skips_node_modules() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("tsconfig.json"), "{}").expect("write tsconfig");
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"devDependencies":{"typescript":"^5.0"}}"#,
+        )
+        .expect("write package.json");
+        std::fs::write(dir.path().join("index.js"), "console.log(1);").expect("write js");
+        std::fs::write(dir.path().join("app.ts"), "export const x: number = 1;").expect("write ts");
+        let nm = dir.path().join("node_modules");
+        std::fs::create_dir_all(&nm).expect("mkdir node_modules");
+        std::fs::write(nm.join("ignored.js"), "module.exports = {};").expect("write ignored");
+
+        let a = make_analyzer();
+        let mut files = Vec::new();
+        let strength = a
+            .analyze_js_ts_integration(dir.path(), &mut files)
+            .await
+            .expect("js-ts analysis succeeds");
+        assert!((strength - 1.0).abs() < f64::EPSILON);
+        assert!(files.iter().any(|f| f == "tsconfig.json"));
+        assert!(files.iter().any(|f| f.contains("1 JS + 1 TS")));
+    }
+
+    #[tokio::test]
+    async fn test_analyze_api_build_and_config_dependencies_end_to_end() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("openapi.yaml"), "openapi: 3.0.0\n").expect("openapi");
+        std::fs::write(dir.path().join("schema.json"), "{}").expect("schema");
+        std::fs::write(dir.path().join("docker-compose.yml"), "services: {}\n").expect("compose");
+        std::fs::write(
+            dir.path().join("Makefile"),
+            "all:\n\tcargo build # rust\n\tpython3 main.py # python\n",
+        )
+        .expect("Makefile");
+        std::fs::write(dir.path().join("config.json"), "{}").expect("config.json");
+        std::fs::write(dir.path().join("Cargo.toml"), "pyo3 = \"0.22\"\n").expect("Cargo.toml");
+
+        let mut langs = HashMap::new();
+        langs.insert("rust".to_string(), dummy_lang_info("rust"));
+        langs.insert("python".to_string(), dummy_lang_info("python"));
+        langs.insert("javascript".to_string(), dummy_lang_info("javascript"));
+
+        let a = make_analyzer();
+        let deps = a
+            .analyze_cross_language_dependencies(dir.path(), &langs)
+            .await
+            .expect("cross-language dependency analysis succeeds");
+        assert!(deps
+            .iter()
+            .any(|d| matches!(d.dependency_type, DependencyType::FFI)));
+        assert!(deps
+            .iter()
+            .any(|d| matches!(d.dependency_type, DependencyType::BuildSystem)));
+        assert!(deps
+            .iter()
+            .any(|d| matches!(d.dependency_type, DependencyType::ConfigurationFile)));
+        assert!(deps
+            .iter()
+            .any(|d| matches!(d.dependency_type, DependencyType::ProcessCommunication)));
+    }
+
+    #[tokio::test]
+    async fn test_analyze_language_pair_returns_none_for_unintegrated_or_empty() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let a = make_analyzer();
+        let none_unrelated = a
+            .analyze_language_pair(dir.path(), "rust", "go")
+            .await
+            .expect("unrelated pair ok");
+        assert!(none_unrelated.is_none());
+
+        let none_empty = a
+            .analyze_language_pair(dir.path(), "rust", "python")
+            .await
+            .expect("empty dir rust-python ok");
+        assert!(none_empty.is_none());
+
+        let single_lang: HashMap<String, LanguageInfo> =
+            [("rust".to_string(), dummy_lang_info("rust"))]
+                .into_iter()
+                .collect();
+        let cfg_deps = a
+            .analyze_configuration_dependencies(dir.path(), &single_lang)
+            .await
+            .expect("single lang config deps ok");
+        assert!(cfg_deps.is_empty());
+    }
 }
