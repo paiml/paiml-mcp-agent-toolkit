@@ -110,7 +110,13 @@ threshold_sections = []
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Fail);
     assert!(handle_ratchet(dir.path(), false).is_err());
 
-    // 5. Deleted committed ratchet -> Fail in check, Err in handler
+    // 5. Non-git dir with .pmat-ratchet.toml -> populates report.holes (line 53)
+    let nogit = tempfile::tempdir().expect("nogit");
+    std::fs::write(nogit.path().join(".pmat-ratchet.toml"), &passing_toml).expect("write");
+    let _ = handle_ratchet(nogit.path(), false);
+    let _ = check_metrics_ratchet(nogit.path());
+
+    // 6. Deleted committed ratchet -> Fail in check, Err in handler
     std::fs::remove_file(dir.path().join(".pmat-ratchet.toml")).expect("rm");
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Fail);
     assert!(handle_ratchet(dir.path(), false).is_err());
@@ -246,7 +252,7 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
         .join("src/cli/handlers/comply_handlers/check_handlers");
     std::fs::create_dir_all(&handler_dir).expect("mkdir");
     std::fs::write(
-        handler_dir.join("check_demo.rs"),
+        handler_dir.join("check_builders_demo.rs"),
         "pub fn check_demo() { let _ = \"CB-050: Demo\"; filter_check_by_config(\"cb-050\", x); }\n",
     )
     .expect("write");
