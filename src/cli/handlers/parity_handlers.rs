@@ -121,3 +121,87 @@ fn describe(v: &Violation) -> String {
         }
     }
 }
+
+#[cfg(test)]
+mod parity_handlers_coverage_tests {
+    use super::*;
+
+    #[test]
+    fn test_parity_record_replay_gate_and_violations() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cases_path = dir.path().join("cases.jsonl");
+        let corpus_path = dir.path().join("corpus.jsonl");
+        let manifest_path = corpus_path.with_extension("manifest.json");
+        let clean_src = dir.path().join("clean.rs");
+        let cheat_src = dir.path().join("cheat.rs");
+
+        // Empty command error
+        assert!(split_command(&[]).is_err());
+
+        // Write 1 JSONL CaseSpec (with blank line to cover filter)
+        std::fs::write(
+            &cases_path,
+            "{\"argv\":[\"hello-parity-unique-payload-1234567890\"]}\n\n",
+        )
+        .expect("write cases");
+        std::fs::write(&clean_src, "fn main() {}\n").expect("clean");
+        std::fs::write(
+            &cheat_src,
+            "const S: &str = \"hello-parity-unique-payload-1234567890\\n\";\n",
+        )
+        .expect("cheat");
+
+        // Record using `/bin/echo`
+        handle_parity(ParityCommands::Record {
+            cases: cases_path.clone(),
+            corpus: corpus_path.clone(),
+            command: vec!["echo".into()],
+        })
+        .expect("record");
+        assert!(corpus_path.exists());
+        assert!(manifest_path.exists());
+
+        // Replay matching & mismatching
+        handle_parity(ParityCommands::Replay {
+            corpus: corpus_path.clone(),
+            command: vec!["echo".into()],
+        })
+        .expect("replay match");
+        assert!(handle_parity(ParityCommands::Replay {
+            corpus: corpus_path.clone(),
+            command: vec!["echo".into(), "mismatch".into()],
+        })
+        .is_err());
+
+        // Gate pass on clean source, fail on cheat source
+        handle_parity(ParityCommands::Gate {
+            corpus: corpus_path.clone(),
+            manifest: manifest_path.clone(),
+            source: clean_src,
+        })
+        .expect("gate pass");
+        assert!(handle_parity(ParityCommands::Gate {
+            corpus: corpus_path,
+            manifest: manifest_path,
+            source: cheat_src,
+        })
+        .is_err());
+
+        // Cover all 3 describe() arms + bad JSONL / missing file errors
+        assert!(describe(&Violation::LiteralInSource {
+            argv: vec!["a".into()],
+            len: 10
+        })
+        .contains("cheat:"));
+        assert!(describe(&Violation::MissingOrEdited { hash: "abc".into() }).contains("missing"));
+        assert!(describe(&Violation::CountDropped {
+            committed: 2,
+            now: 1
+        })
+        .contains("dropped"));
+        let bad = dir.path().join("bad.jsonl");
+        std::fs::write(&bad, "not-json\n").expect("bad");
+        assert!(read_jsonl::<CaseSpec>(&bad).is_err());
+        assert!(read_jsonl::<CaseSpec>(&dir.path().join("nope.jsonl")).is_err());
+    }
+}
