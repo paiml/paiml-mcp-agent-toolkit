@@ -111,3 +111,79 @@ pub(super) async fn handle_viz_mode(
 
     Ok(())
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod tdg_viz_wave2_tests {
+    use super::*;
+    use crate::cli::TdgOutputFormat;
+    use crate::viz::terminal::TerminalTheme;
+
+    #[test]
+    fn test_parse_viz_theme_variants() {
+        assert!(matches!(
+            parse_viz_theme("high-contrast"),
+            TerminalTheme::HighContrast
+        ));
+        assert!(matches!(
+            parse_viz_theme("highcontrast"),
+            TerminalTheme::HighContrast
+        ));
+        assert!(matches!(parse_viz_theme("light"), TerminalTheme::Light));
+        assert!(matches!(
+            parse_viz_theme("colorblind"),
+            TerminalTheme::ColorblindSafe
+        ));
+        assert!(matches!(
+            parse_viz_theme("cb"),
+            TerminalTheme::ColorblindSafe
+        ));
+        assert!(matches!(parse_viz_theme("unknown"), TerminalTheme::Default));
+    }
+
+    #[test]
+    fn test_collect_rust_files_single_and_dir_excludes_target() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let f1 = dir.path().join("lib.rs");
+        std::fs::write(&f1, "pub fn a() {}\n").expect("write lib.rs");
+        let target_dir = dir.path().join("target");
+        std::fs::create_dir_all(&target_dir).expect("mkdir target");
+        std::fs::write(target_dir.join("gen.rs"), "pub fn b() {}\n").expect("write gen.rs");
+
+        assert_eq!(collect_rust_files(&f1), vec![f1.clone()]);
+        let collected = collect_rust_files(dir.path());
+        assert_eq!(collected.len(), 1);
+        assert_eq!(collected[0], f1);
+    }
+
+    #[tokio::test]
+    async fn test_handle_viz_mode_renders_graph_for_tempdir() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("sample.rs"),
+            "pub fn alpha() -> i32 { 1 }\npub fn beta() -> i32 { alpha() + 1 }\n",
+        )
+        .expect("write sample.rs");
+
+        let analyzer = TdgAnalyzer::new().expect("analyzer");
+        let config = TdgCommandConfig {
+            path: dir.path().to_path_buf(),
+            command: None,
+            format: TdgOutputFormat::Table,
+            config: None,
+            quiet: true,
+            include_components: false,
+            min_grade: None,
+            output: None,
+            with_git_context: false,
+            explain: false,
+            threshold: 10,
+            baseline: None,
+            viz: true,
+            viz_theme: "colorblind-safe".to_string(),
+        };
+        handle_viz_mode(&analyzer, &config)
+            .await
+            .expect("handle_viz_mode succeeds");
+    }
+}
