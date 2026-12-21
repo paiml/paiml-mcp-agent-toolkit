@@ -37,3 +37,23 @@ equations:
     invariants:
       - "Coverage < 0.5 -> alarm, < 0.8 -> warning, >= 0.8 -> check"
       - "All indicator helpers are pure functions with zero I/O"
+
+proof_obligations:
+  - type: invariant
+    property: "Health score is always finite and bounded in [0, 100]"
+    formal: "0.0 <= calculate_health_score(r) <= 100.0 && !score.is_nan()"
+  - type: invariant
+    property: "Risk level is monotonically non-increasing in health score"
+    formal: "s1 <= s2 ==> risk_rank(s2) <= risk_rank(s1)"
+
+falsification_tests:
+  - id: FALSIFY-REPORT-001
+    rule: "Zero functions and zero total_lines produce 100.0 (never NaN) and all 5 formats render cleanly"
+    prediction: "calculate_health_score returns 100.0 for empty results and RiskLevel partitions [0,100]"
+    test: "src/services/enhanced_reporting.rs::tests::test_enhanced_reporting_full_pipeline_all_formats"
+    if_fails: "Division-by-zero NaN or broken risk-level threshold"
+  - id: FALSIFY-REPORT-002
+    rule: "Node indicator thresholds emit deterministic badges across all severity bands"
+    prediction: "collect_node_annotations covers all defect, complexity, coverage, churn, memory, and duplication arms"
+    test: "src/services/deep_context/analyzer_formatting/indicators.rs::tests::test_collect_node_annotations_all_thresholds_and_emojis"
+    if_fails: "Indicator threshold drift or missing emoji arm"
