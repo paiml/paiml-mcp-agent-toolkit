@@ -175,3 +175,59 @@ pub async fn compare_tdg(
         }))
     }))
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod tdg_tools_analysis_wave2_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_analyze_tdg_empty_single_project_multi_and_compare() {
+        // Empty paths must fail
+        let empty = analyze_tdg(&[], None, None, None, None).await;
+        assert!(empty.is_err());
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let f1 = dir.path().join("a.rs");
+        let f2 = dir.path().join("b.rs");
+        std::fs::write(&f1, "pub fn alpha(x: i32) -> i32 { x + 1 }\n").expect("write a.rs");
+        std::fs::write(
+            &f2,
+            "pub fn beta(x: i32) -> i32 { if x > 0 { x * 2 } else { -x } }\n",
+        )
+        .expect("write b.rs");
+
+        // Single file
+        let single_file = analyze_tdg(
+            std::slice::from_ref(&f1),
+            Some(1.5),
+            Some(5),
+            Some(true),
+            Some(true),
+        )
+            .await
+            .expect("single file tdg");
+        assert_eq!(single_file["result_type"], "file");
+        assert_eq!(single_file["status"], "completed");
+
+        // Single directory (project)
+        let single_dir = analyze_tdg(&[dir.path().to_path_buf()], None, None, None, Some(false))
+            .await
+            .expect("project tdg");
+        assert_eq!(single_dir["result_type"], "project");
+        assert!(single_dir["results"]["total_files"].as_u64().unwrap_or(0) >= 2);
+
+        // Multiple paths (file + dir)
+        let multi = analyze_tdg(&[f1.clone(), dir.path().to_path_buf()], None, None, None, None)
+            .await
+            .expect("multi-path tdg");
+        assert_eq!(multi["result_type"], "multi_path");
+
+        // Compare two files
+        let cmp = compare_tdg(&f1, &f2, Some(true))
+            .await
+            .expect("compare tdg");
+        assert_eq!(cmp["result_type"], "comparison");
+        assert_eq!(cmp["status"], "completed");
+    }
+}

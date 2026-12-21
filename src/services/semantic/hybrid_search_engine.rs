@@ -398,3 +398,143 @@ impl HybridSearchEngine {
         }
     }
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod hybrid_search_engine_wave2_tests {
+    use super::*;
+
+    #[test]
+    fn test_detect_language_extract_chunk_pattern_and_truncate() {
+        assert_eq!(HybridSearchEngine::detect_language("a.rs"), "rust");
+        assert_eq!(HybridSearchEngine::detect_language("a.ts"), "typescript");
+        assert_eq!(HybridSearchEngine::detect_language("a.tsx"), "typescript");
+        assert_eq!(HybridSearchEngine::detect_language("a.py"), "python");
+        assert_eq!(HybridSearchEngine::detect_language("a.go"), "go");
+        assert_eq!(HybridSearchEngine::detect_language("a.c"), "c");
+        assert_eq!(HybridSearchEngine::detect_language("a.h"), "c");
+        assert_eq!(HybridSearchEngine::detect_language("a.cpp"), "cpp");
+        assert_eq!(HybridSearchEngine::detect_language("a.cu"), "cpp");
+        assert_eq!(HybridSearchEngine::detect_language("a.txt"), "unknown");
+
+        assert_eq!(
+            HybridSearchEngine::extract_chunk_name("fn compute_sum(a: i32)"),
+            "fn"
+        );
+        assert_eq!(HybridSearchEngine::extract_chunk_name("!!! ???"), "unknown");
+
+        assert!(HybridSearchEngine::matches_pattern("src/main.rs", "*.rs"));
+        assert!(!HybridSearchEngine::matches_pattern("src/main.py", "*.rs"));
+        assert!(HybridSearchEngine::matches_pattern("src/main.rs", "main"));
+
+        assert_eq!(HybridSearchEngine::truncate("short", 10), "short");
+        assert_eq!(HybridSearchEngine::truncate("abcdefghij", 4), "abcd...");
+    }
+
+    #[tokio::test]
+    async fn test_hybrid_search_engine_modes_filters_and_merge() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("vec.db");
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).expect("mkdir src");
+        std::fs::write(
+            src_dir.join("alpha.rs"),
+            "pub fn unique_wave2_alpha_token() -> i32 { 42 }\n",
+        )
+        .expect("write alpha.rs");
+        std::fs::write(
+            src_dir.join("beta.py"),
+            "def unique_wave2_alpha_token():\n    return 42\n",
+        )
+        .expect("write beta.py");
+
+        let engine = HybridSearchEngine::new(&db_path.to_string_lossy(), &src_dir)
+            .await
+            .expect("engine new");
+        engine
+            .index_directory(&src_dir)
+            .await
+            .expect("index directory");
+
+        // Empty query returns Err
+        let empty_q = HybridSearchQuery {
+            query: "   ".to_string(),
+            mode: HybridSearchMode::Hybrid,
+            keyword_weight: 0.5,
+            vector_weight: 0.5,
+            language_filter: None,
+            file_pattern: None,
+            limit: 5,
+        };
+        assert!(engine.search(&empty_q).await.is_err());
+
+        // KeywordOnly with language filter
+        let kw_q = HybridSearchQuery {
+            query: "unique_wave2_alpha_token".to_string(),
+            mode: HybridSearchMode::KeywordOnly,
+            keyword_weight: 1.0,
+            vector_weight: 0.0,
+            language_filter: Some("rust".to_string()),
+            file_pattern: Some("*.rs".to_string()),
+            limit: 5,
+        };
+        let kw_res = engine.search(&kw_q).await.expect("keyword search");
+        assert!(kw_res.iter().all(|r| r.language == "rust"));
+
+        // VectorOnly
+        let vec_q = HybridSearchQuery {
+            query: "unique_wave2_alpha_token".to_string(),
+            mode: HybridSearchMode::VectorOnly,
+            keyword_weight: 0.0,
+            vector_weight: 1.0,
+            language_filter: None,
+            file_pattern: None,
+            limit: 5,
+        };
+        let _vec_res = engine.search(&vec_q).await.expect("vector search");
+
+        // Hybrid mode
+        let hyb_q = HybridSearchQuery {
+            query: "unique_wave2_alpha_token".to_string(),
+            mode: HybridSearchMode::Hybrid,
+            keyword_weight: 0.5,
+            vector_weight: 0.5,
+            language_filter: None,
+            file_pattern: None,
+            limit: 5,
+        };
+        let _hyb_res = engine.search(&hyb_q).await.expect("hybrid search");
+
+        // Direct merge_results exercising both overlap and disjoint paths
+        let km = vec![KeywordMatch {
+            file_path: "src/alpha.rs".to_string(),
+            line_number: 1,
+            content: "fn alpha() {}".to_string(),
+        }];
+        let sr = vec![
+            SearchResult {
+                file_path: "src/alpha.rs".to_string(),
+                chunk_name: "1".to_string(),
+                chunk_type: "function".to_string(),
+                language: "rust".to_string(),
+                start_line: 1,
+                end_line: 1,
+                similarity_score: 0.9,
+                snippet: "fn alpha() {}".to_string(),
+            },
+            SearchResult {
+                file_path: "src/other.rs".to_string(),
+                chunk_name: "other".to_string(),
+                chunk_type: "function".to_string(),
+                language: "rust".to_string(),
+                start_line: 1,
+                end_line: 3,
+                similarity_score: 0.7,
+                snippet: "fn other() {}".to_string(),
+            },
+        ];
+        let merged = engine.merge_results(km, sr, (0.5, 0.5));
+        assert_eq!(merged.len(), 2);
+        assert!(merged[0].hybrid_score >= merged[1].hybrid_score);
+    }
+}
