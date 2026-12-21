@@ -312,20 +312,23 @@ mod tests {
         assert!(back.column.is_none());
     }
 
-    #[tokio::test]
-    async fn test_enhanced_reporting_full_pipeline_all_formats() {
-        let svc = EnhancedReportingService::new().expect("service");
-        let cfg = ReportConfig {
-            project_path: PathBuf::from("/tmp/demo-repo"),
+    fn sample_report_config(path: &str, include_visualizations: bool) -> ReportConfig {
+        ReportConfig {
+            project_path: PathBuf::from(path),
             output_format: ReportFormat::Markdown,
-            include_visualizations: true,
+            include_visualizations,
             include_executive_summary: true,
             include_recommendations: true,
             confidence_threshold: 80,
             output_path: None,
-        };
+        }
+    }
 
-        // 1. Rich analysis results hitting all sections, findings, recommendations, visualizations
+    #[tokio::test]
+    async fn test_enhanced_reporting_full_pipeline_all_formats() {
+        let svc = EnhancedReportingService::new().expect("service");
+        let cfg = sample_report_config("/tmp/demo-repo", true);
+
         let rich = AnalysisResults {
             total_duration: std::time::Duration::from_secs(2),
             analyzed_files: 12,
@@ -359,16 +362,12 @@ mod tests {
                 complexity_distribution: HashMap::new(),
             }),
         };
-        let mut report = svc
-            .generate_report(cfg.clone(), rich)
-            .await
-            .expect("rich report");
+        let mut report = svc.generate_report(cfg, rich).await.expect("rich report");
         assert_eq!(report.sections.len(), 5);
         assert_eq!(report.visualizations.len(), 3);
         assert_eq!(report.recommendations.len(), 2);
         assert!(report.executive_summary.overall_health_score >= 30.0);
 
-        // Cover all Priority arms in format_as_markdown + threshold=None arm
         report.recommendations.push(Recommendation {
             priority: Priority::Critical,
             category: "Sec".into(),
@@ -417,19 +416,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_enhanced_reporting_risk_and_empty_branches() {
+    async fn test_enhanced_reporting_empty_and_bare_branches() {
         let svc = EnhancedReportingService::new().expect("service");
-        let cfg = ReportConfig {
-            project_path: PathBuf::from("/tmp/demo-repo"),
-            output_format: ReportFormat::Markdown,
-            include_visualizations: true,
-            include_executive_summary: true,
-            include_recommendations: true,
-            confidence_threshold: 80,
-            output_path: None,
-        };
-
-        // 2. Empty / zero-denominator / low-complexity / no-viz branches + all RiskLevel thresholds
         let empty = AnalysisResults {
             total_duration: std::time::Duration::from_secs(0),
             analyzed_files: 0,
@@ -451,12 +439,8 @@ mod tests {
             }),
             big_o_analysis: None,
         };
-        let cfg_noviz = ReportConfig {
-            include_visualizations: false,
-            ..cfg
-        };
         let r_empty = svc
-            .generate_report(cfg_noviz, empty)
+            .generate_report(sample_report_config("/tmp/demo-repo", false), empty)
             .await
             .expect("empty report");
         assert!(r_empty.visualizations.is_empty());
@@ -466,7 +450,30 @@ mod tests {
             RiskLevel::Low
         ));
 
-        // RiskLevel::Medium (60..80), High (40..60), Critical (<40)
+        let bare = AnalysisResults {
+            total_duration: std::time::Duration::from_secs(0),
+            analyzed_files: 0,
+            total_lines: 0,
+            complexity_analysis: None,
+            dead_code_analysis: None,
+            duplication_analysis: None,
+            tdg_analysis: None,
+            big_o_analysis: None,
+        };
+        let r_bare = svc
+            .generate_report(sample_report_config("/tmp/bare", true), bare)
+            .await
+            .expect("bare");
+        assert!(!svc
+            .format_report(&r_bare, ReportFormat::Markdown)
+            .await
+            .expect("md")
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_enhanced_reporting_risk_level_thresholds() {
+        let svc = EnhancedReportingService::new().expect("service");
         let med = AnalysisResults {
             total_duration: std::time::Duration::from_secs(1),
             analyzed_files: 1,
@@ -526,51 +533,8 @@ mod tests {
             RiskLevel::Critical
         ));
         let _ = svc
-            .generate_report(
-                ReportConfig {
-                    project_path: PathBuf::from("/tmp/crit"),
-                    output_format: ReportFormat::Markdown,
-                    include_visualizations: false,
-                    include_executive_summary: true,
-                    include_recommendations: true,
-                    confidence_threshold: 80,
-                    output_path: None,
-                },
-                crit_risk,
-            )
+            .generate_report(sample_report_config("/tmp/crit", false), crit_risk)
             .await
             .expect("crit report");
-
-        // Format an empty report with no sections/recommendations/findings
-        let bare = AnalysisResults {
-            total_duration: std::time::Duration::from_secs(0),
-            analyzed_files: 0,
-            total_lines: 0,
-            complexity_analysis: None,
-            dead_code_analysis: None,
-            duplication_analysis: None,
-            tdg_analysis: None,
-            big_o_analysis: None,
-        };
-        let r_bare = svc
-            .generate_report(
-                ReportConfig {
-                    project_path: PathBuf::from("/tmp/bare"),
-                    output_format: ReportFormat::Markdown,
-                    include_visualizations: true,
-                    include_executive_summary: true,
-                    include_recommendations: true,
-                    confidence_threshold: 80,
-                    output_path: None,
-                },
-                bare,
-            )
-            .await
-            .expect("bare");
-        assert!(!svc
-            .format_report(&r_bare, ReportFormat::Markdown)
-            .await
-            .expect("md")
-            .is_empty());
     }
 }
