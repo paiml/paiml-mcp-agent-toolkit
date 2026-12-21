@@ -73,3 +73,33 @@ include!("context_impl/formatting.rs");
 
 // Unit tests
 include!("context_impl/tests.rs");
+
+#[cfg(test)]
+mod persistent_analysis_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_analyze_project_with_persistent_cache_multi_language() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join(".gitignore"), "ignored.rs\n").expect("gitignore");
+        std::fs::write(dir.path().join("ignored.rs"), "fn skip() {}\n").expect("ignored");
+        std::fs::write(dir.path().join("lib.rs"), "pub fn alpha() -> i32 { 1 }\n").expect("rs");
+        std::fs::write(
+            dir.path().join("app.ts"),
+            "export function f() { return 1; }\n",
+        )
+        .expect("ts");
+        std::fs::write(dir.path().join("app.js"), "function g() { return 2; }\n").expect("js");
+        std::fs::write(dir.path().join("mod.py"), "def h():\n    return 3\n").expect("py");
+        std::fs::write(dir.path().join("main.c"), "int main() { return 0; }\n").expect("c");
+        std::fs::write(dir.path().join("main.cpp"), "int f() { return 0; }\n").expect("cpp");
+        std::fs::write(dir.path().join("notes.txt"), "unsupported\n").expect("txt");
+        std::fs::write(dir.path().join("noext"), "no extension\n").expect("noext");
+
+        let ctx = analyze_project_with_persistent_cache(dir.path(), "rust", None)
+            .await
+            .expect("persistent analysis");
+        assert_eq!(ctx.project_type, "rust");
+        assert!(!ctx.files.is_empty());
+    }
+}
