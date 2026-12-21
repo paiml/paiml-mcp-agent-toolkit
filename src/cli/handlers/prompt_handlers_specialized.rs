@@ -168,3 +168,72 @@ async fn handle_github_issue_prompt(
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod prompt_handlers_specialized_coverage_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_specialized_prompts_all_option_branches() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let out = Some(dir.path().join("out.yaml"));
+        let base = dir.path().join("baseline.json");
+        let rm = dir.path().join("roadmap.yaml");
+
+        // handle_comply_prompt: with and without optional paths
+        handle_comply_prompt("A", Some(&base), Some(&rm), &out)
+            .await
+            .expect("comply with opts");
+        handle_comply_prompt("B+", None, None, &None)
+            .await
+            .expect("comply minimal");
+
+        // handle_book_prompt: with and without title
+        handle_book_prompt(Some("PMAT Book"), "mdbook", 200, 95, &out)
+            .await
+            .expect("book with title");
+        handle_book_prompt(None, "reference", 50, 80, &None)
+            .await
+            .expect("book no title");
+
+        // handle_repo_image_prompt: full options and minimal
+        handle_repo_image_prompt(
+            Some("pmat"),
+            Some("Quality toolkit"),
+            "paiml",
+            Some("Rust"),
+            true,
+            &out,
+        )
+        .await
+        .expect("repo image full");
+        handle_repo_image_prompt(None, None, "paiml", None, false, &None)
+            .await
+            .expect("repo image minimal");
+
+        // handle_github_issue_prompt: URL branch, number + org/repo branch, number minimal branch
+        handle_github_issue_prompt(
+            "https://github.com/paiml/pmat/issues/1",
+            None,
+            None,
+            "cargo test",
+            "cargo build",
+            &out,
+        )
+        .await
+        .expect("issue url");
+        handle_github_issue_prompt(
+            "42",
+            Some("paiml"),
+            Some("pmat"),
+            "cargo test",
+            "cargo build",
+            &None,
+        )
+        .await
+        .expect("issue number full");
+        handle_github_issue_prompt("42", None, None, "cargo test", "cargo build", &None)
+            .await
+            .expect("issue number minimal");
+    }
+}
