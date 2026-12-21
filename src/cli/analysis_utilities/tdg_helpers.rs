@@ -1,7 +1,7 @@
 // TDG helper functions - percentile, primary factor, refactoring estimates, filtering
 
 /// Calculate percentile value from sorted array
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+#[provable_contracts_macros::contract("analysis-utilities-v1.yaml", equation = "percentile_bounds")]
 pub fn percentile(sorted_values: &[f64], p: f64) -> f64 {
     if sorted_values.is_empty() {
         return 0.0;
@@ -49,6 +49,7 @@ fn resolve_file_path(project_path: &Path, file_path: PathBuf) -> PathBuf {
 }
 
 /// Check if score should be included based on filters
+#[provable_contracts_macros::contract("analysis-utilities-v1.yaml", equation = "tdg_filter_soundness")]
 fn should_include_score(
     score: &crate::models::tdg::TDGScore,
     threshold: f64,
@@ -64,6 +65,7 @@ fn should_include_score(
 }
 
 /// Apply sorting and `top_files` limit to results
+#[provable_contracts_macros::contract("analysis-utilities-v1.yaml", equation = "top_files_truncation")]
 fn apply_results_filtering(
     mut results: Vec<(crate::models::tdg::TDGScore, PathBuf)>,
     top_files: usize,

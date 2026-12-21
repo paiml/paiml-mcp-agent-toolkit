@@ -411,3 +411,6 @@ mod churn_tests {
         assert_eq!(out.trim(), "| Contributing Authors | 5 |");
     }
 }
+
+#[cfg(test)]
+mod analysis_utilities_coverage_tests;
