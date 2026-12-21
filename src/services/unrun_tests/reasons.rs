@@ -50,16 +50,6 @@ pub const REASONS: &[(&str, &str)] = &[
          records '+247 lib tests never run'.",
     ),
     (
-        "analytics-gpu,analytics-simd",
-        "ONE of the four tests this gate was built for, and still unrun. \
-         orphan-ledger's stated reason — 'needs GPU hardware; ubuntu-latest has \
-         none' — is measurably wrong about it: the single test behind \
-         `analytics-gpu` asserts that `is_gpu_available()` is FALSE and that the \
-         selector never picks `Backend::Gpu`, so it wants a GPU-LESS runner, which \
-         is exactly what ubuntu-latest is. The real cost is the wgpu + pollster + \
-         aprender-db/gpu compile a leg would add.",
-    ),
-    (
         "csharp-ast",
         "Sprint 46 removed the dependency and kept the flag so the surviving \
          `#[cfg]` guards compile; `csharp-ast` is in neither `default` nor `full`.",
@@ -84,7 +74,6 @@ pub const REASONS: &[(&str, &str)] = &[
          `tui` with it.",
     ),
     ("git-lib", "orphan-ledger has it 'compile-checked only'."),
-    ("github-api", "orphan-ledger has it 'compile-checked only'."),
     (
         "java-ast",
         "Sprint 46 removed the dependency and kept the flag; in neither \
@@ -157,10 +146,6 @@ pub const REASONS: &[(&str, &str)] = &[
         "the feature survives for `pmat org localize`; its dependency did not \
          (aprender-orchestrate 0.41 removed the API). orphan-ledger \
          'compile-checked only'.",
-    ),
-    (
-        "prometheus-metrics",
-        "orphan-ledger has it 'compile-checked only'.",
     ),
     (
         "scala-ast",

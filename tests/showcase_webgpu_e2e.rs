@@ -83,12 +83,12 @@ fn test_showcase_real_graph_contracts_and_satd_e2e() {
     write_webgpu_explorer_files(&out_dir, &graph.target_name, "<svg></svg>").expect("write bundle");
     let html = std::fs::read_to_string(out_dir.join("index.html")).expect("read index.html");
     let boot = std::fs::read_to_string(out_dir.join("boot.js")).expect("read boot.js");
+    let wasm_js =
+        std::fs::read_to_string(out_dir.join("pmat_showcase_wasm.js")).expect("read wasm js");
     assert!(html.contains("boot.js"));
-    assert!(boot.contains("window.__pmatShowcase"));
-    assert!(boot.contains("buildMergedLogsJson"));
-    // #2642: WebGL2 middle tier + explicit WebGPU fallback diagnostics
-    assert!(boot.contains("initWebGl2"));
-    assert!(boot.contains("webgpu_fallback_reason"));
+    // #2663: pure-Rust WASM cockpit powered by aprender-present-{scene3d,core,widgets}
+    assert!(boot.contains("mount_showcase"));
+    assert!(wasm_js.contains("mount_showcase"));
     assert!(out_dir.join("pmat_showcase_wasm_bg.wasm").is_file());
     assert!(out_dir.join("pmat_showcase_wasm.js").is_file());
 }

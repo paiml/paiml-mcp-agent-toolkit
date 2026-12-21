@@ -1,0 +1,16 @@
+- id: GH-2663
+  github_issue: 2663
+  item_type: task
+  title: "feat(v3.73.0): pure-Rust aprender-present 3D WASM, zero viz smells, >=95% coverage, renacer profiling & >=25% perf/dep/size diet"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-21T06:58:12.823407768+00:00"
+  updated: "2026-12-21T06:58:12.823407768+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null

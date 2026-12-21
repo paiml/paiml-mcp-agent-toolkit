@@ -188,3 +188,20 @@ fn punct_glyph(c: u8) -> [u8; 7] {
         .find(|&&(k, _)| k == c)
         .map_or([0x00; 7], |&(_, g)| g)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_draw_text_and_all_glyph_classes() {
+        let mut rgba = vec![0u8; 200 * 40 * 4];
+        draw_text_rgba(&mut rgba, 200, 40, 2, 2, 2, [0xff, 0xaa, 0x11], "Ab0:.-/[]");
+        assert!(rgba.iter().any(|&b| b == 0xff));
+        assert_ne!(glyph_5x7(b'0'), [0; 7]);
+        assert_ne!(glyph_5x7(b'Z'), [0; 7]);
+        assert_ne!(glyph_5x7(b'z'), [0; 7]);
+        assert_ne!(glyph_5x7(b':'), [0; 7]);
+        assert_eq!(glyph_5x7(b' '), [0; 7]);
+    }
+}

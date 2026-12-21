@@ -29,6 +29,15 @@ contract_count: 176
 
 </div>
 
+<p align="center">
+  <img src="docs/images/pmat-showcase-3d.png" alt="PMAT 3D WebGPU/WebGL2 Codebase Visualization powered by pure-Rust aprender-present WASM" width="100%">
+</p>
+
+```bash
+# Explore any repository in 3D (WebGPU / WebGL2 / Canvas2D pure-Rust WASM + live RAG search + 1080p60 MP4 tour)
+pmat showcase --webgpu --out ./showcase && pmat showcase --serve ./showcase
+```
+
 ---
 
 ## Table of Contents

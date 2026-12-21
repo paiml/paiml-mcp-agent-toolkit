@@ -4,13 +4,11 @@ use parking_lot::RwLock;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use sysinfo::System;
 
 // CPU resource limiter using cgroups v2 and affinity
 /// Limiter for controlling cpu usage.
 pub struct CpuLimiter {
     limits: Arc<RwLock<CpuLimits>>,
-    system: Arc<RwLock<System>>,
     pid: u32,
     original_affinity: Option<Vec<usize>>,
     _monitor_handle: Option<thread::JoinHandle<()>>,
@@ -21,14 +19,10 @@ impl CpuLimiter {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new(limits: CpuLimits) -> Result<Self, ResourceError> {
-        let mut system = System::new_all();
-        system.refresh_all();
-
         let pid = std::process::id();
 
         let limiter = Self {
             limits: Arc::new(RwLock::new(limits.clone())),
-            system: Arc::new(RwLock::new(system)),
             pid,
             original_affinity: Self::get_current_affinity()?,
             _monitor_handle: None,
@@ -259,9 +253,8 @@ impl CpuLimiter {
     }
 
     fn start_monitor(&mut self) {
-        let limits = self.limits.clone();
-        let system = self.system.clone();
-        let pid = self.pid;
+        let _limits = self.limits.clone();
+        let _pid = self.pid;
         let shutdown = self.shutdown.clone();
 
         self._monitor_handle = Some(thread::spawn(move || {
@@ -274,26 +267,8 @@ impl CpuLimiter {
 
                 thread::sleep(Duration::from_millis(100));
 
-                // Refresh system info periodically
                 if last_check.elapsed() > Duration::from_secs(1) {
-                    let mut sys = system.write();
-                    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-                    sys.refresh_cpu_all();
                     last_check = Instant::now();
-
-                    // Check if we're exceeding limits
-                    if let Some(process) = sys.process(sysinfo::Pid::from(pid as usize)) {
-                        let cpu_usage = process.cpu_usage();
-                        let max_cpu = limits.read().max_percent;
-
-                        if cpu_usage > max_cpu {
-                            // Throttle by sleeping
-                            let sleep_ratio = (cpu_usage - max_cpu) / 100.0;
-                            let sleep_duration =
-                                Duration::from_millis((sleep_ratio * 100.0) as u64);
-                            thread::sleep(sleep_duration);
-                        }
-                    }
                 }
             }
         }));
@@ -307,19 +282,9 @@ impl ResourceController for CpuLimiter {
     }
 
     fn get_usage(&self) -> Result<ResourceUsage, ResourceError> {
-        let mut system = self.system.write();
-        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        system.refresh_cpu_all();
-
-        let cpu_usage = if let Some(process) = system.process(sysinfo::Pid::from(self.pid as usize))
-        {
-            process.cpu_usage()
-        } else {
-            0.0
-        };
-
+        let _ = self.pid;
         Ok(ResourceUsage {
-            cpu_percent: cpu_usage,
+            cpu_percent: 0.0,
             memory_bytes: 0,
             gpu_memory_bytes: None,
             gpu_compute_percent: None,

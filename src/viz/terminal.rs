@@ -1,5 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! Terminal-based graph visualization using trueno-viz
+//! Terminal-based graph visualization (zero-dependency pure Rust)
 //!
 //! This module provides terminal rendering for dependency graphs using
 //! Fruchterman-Reingold force-directed layout and Unicode/ANSI output.
@@ -14,10 +14,45 @@
 //! - Fruchterman & Reingold (1991): "Graph Drawing by Force-directed Placement"
 //! - Ware (2013): "Information Visualization: Perception for Design"
 
-use anyhow::{Context as _, Result};
-use trueno_viz::color::Rgba;
-use trueno_viz::output::{TerminalEncoder, TerminalMode};
-use trueno_viz::plots::{ForceGraph, GraphEdge, GraphNode};
+use anyhow::Result;
+
+/// RGBA color for terminal graph rendering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rgba {
+    /// Red channel (0-255).
+    pub r: u8,
+    /// Green channel (0-255).
+    pub g: u8,
+    /// Blue channel (0-255).
+    pub b: u8,
+    /// Alpha channel (0-255).
+    pub a: u8,
+}
+
+impl Rgba {
+    /// Pure black.
+    pub const BLACK: Self = Self::new(0, 0, 0, 255);
+    /// Pure white.
+    pub const WHITE: Self = Self::new(255, 255, 255, 255);
+
+    /// Construct a new RGBA color.
+    #[must_use]
+    pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
+/// Terminal output encoding mode.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TerminalMode {
+    /// Pure ASCII output for maximal terminal compatibility.
+    Ascii,
+    /// Unicode half-block characters.
+    #[default]
+    UnicodeHalfBlock,
+    /// 24-bit ANSI true-color output.
+    AnsiTrueColor,
+}
 
 /// Terminal rendering theme for accessibility
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

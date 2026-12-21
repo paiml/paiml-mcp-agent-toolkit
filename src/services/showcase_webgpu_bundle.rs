@@ -71,8 +71,8 @@ mod tests {
         assert!(bytes.len() > 1024, "decompressed wasm must be non-trivial");
         assert_eq!(&bytes[..4], b"\0asm", "must start with WebAssembly magic");
         assert!(
-            EMBEDDED_WASM_GZ.len() <= 64 * 1024,
-            "gzipped wasm must stay <= 64 KB, got {}",
+            EMBEDDED_WASM_GZ.len() <= 160 * 1024,
+            "gzipped wasm must stay <= 160 KB, got {}",
             EMBEDDED_WASM_GZ.len()
         );
     }

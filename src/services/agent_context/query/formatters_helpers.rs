@@ -364,45 +364,7 @@ fn highlight_source(
             ));
         }
     } else {
-        // Syntect writes its own 24-bit escapes, which no `--color` rule can
-        // reach from the outside, so the decision is made here: with colour off
-        // the plain fallback runs instead.
-        #[cfg(feature = "syntax-highlighting")]
-        if crate::cli::colors::colors_enabled() {
-            // Syntect syntax highlighting mode
-            use syntect::easy::HighlightLines;
-            use syntect::highlighting::ThemeSet;
-            use syntect::parsing::SyntaxSet;
-            use syntect::util::{as_24_bit_terminal_escaped, LinesWithEndings};
-
-            let ps = SyntaxSet::load_defaults_newlines();
-            let ts = ThemeSet::load_defaults();
-            let theme = &ts.themes["base16-ocean.dark"];
-
-            let ext = file_path.rsplit('.').next().unwrap_or("rs");
-            let syntax = ps
-                .find_syntax_by_extension(ext)
-                .unwrap_or_else(|| ps.find_syntax_plain_text());
-            let mut h = HighlightLines::new(syntax, theme);
-
-            for line in LinesWithEndings::from(source) {
-                match h.highlight_line(line, &ps) {
-                    Ok(ranges) => output.push_str(&as_24_bit_terminal_escaped(&ranges[..], false)),
-                    Err(_) => output.push_str(line),
-                }
-            }
-            if !source.ends_with('\n') {
-                output.push('\n');
-            }
-            output.push_str(&RESET.to_string());
-        } else {
-            plain_source_lines(source, start_line, output);
-        }
-        #[cfg(not(feature = "syntax-highlighting"))]
-        {
-            // Plain text fallback when syntect is not available
-            let _ = file_path; // Used only by syntax-highlighting feature
-            plain_source_lines(source, start_line, output);
-        }
+        let _ = file_path;
+        plain_source_lines(source, start_line, output);
     }
 }

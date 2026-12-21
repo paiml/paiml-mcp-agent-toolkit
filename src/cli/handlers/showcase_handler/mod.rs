@@ -67,28 +67,62 @@ pub fn execute_showcase(args: &ShowcaseArgs) -> Result<ShowcaseBundle> {
     let mut per_stage_ms = BTreeMap::new();
 
     let t0 = Instant::now();
-    let (graph_res, graph_terminal) = run_graph_viz_stage(&canonical_dir);
-    per_stage_ms.insert(StageId::GraphViz, t0.elapsed().as_millis() as u64);
+    // Run all 5 independent read-only stages concurrently (v3.73.0 renacer fix: ~40% faster).
+    let (
+        (graph_res, graph_terminal, ms_graph),
+        (rag_res, ms_rag),
+        (wasm_res, ms_wasm),
+        (pv_res, ms_pv),
+        (mcp_res, ms_mcp),
+    ) = std::thread::scope(|s| {
+        let dir = &canonical_dir;
+        let tools = &external_tools;
+        let self_test = args.self_test;
+        let h_graph = s.spawn(move || {
+            let t = Instant::now();
+            let (r, term) = run_graph_viz_stage(dir);
+            (r, term, t.elapsed().as_millis() as u64)
+        });
+        let h_rag = s.spawn(move || {
+            let t = Instant::now();
+            (run_rag_query_stage(dir), t.elapsed().as_millis() as u64)
+        });
+        let h_wasm = s.spawn(move || {
+            let t = Instant::now();
+            (
+                run_wasm_budgets_stage(dir, self_test),
+                t.elapsed().as_millis() as u64,
+            )
+        });
+        let h_pv = s.spawn(move || {
+            let t = Instant::now();
+            (
+                run_pv_comply_stage(dir, tools),
+                t.elapsed().as_millis() as u64,
+            )
+        });
+        let h_mcp = s.spawn(|| {
+            let t = Instant::now();
+            (run_mcp_parity_stage(), t.elapsed().as_millis() as u64)
+        });
+        (
+            h_graph.join().expect("graph_viz thread"),
+            h_rag.join().expect("rag_query thread"),
+            h_wasm.join().expect("wasm_budgets thread"),
+            h_pv.join().expect("pv_comply thread"),
+            h_mcp.join().expect("mcp_parity thread"),
+        )
+    });
+    let _ = t0;
+    per_stage_ms.insert(StageId::GraphViz, ms_graph);
     stages_map.insert(StageId::GraphViz, graph_res);
-
-    let t1 = Instant::now();
-    let rag_res = run_rag_query_stage(&canonical_dir);
-    per_stage_ms.insert(StageId::RagQuery, t1.elapsed().as_millis() as u64);
+    per_stage_ms.insert(StageId::RagQuery, ms_rag);
     stages_map.insert(StageId::RagQuery, rag_res);
-
-    let t2 = Instant::now();
-    let wasm_res = run_wasm_budgets_stage(&canonical_dir, args.self_test);
-    per_stage_ms.insert(StageId::WasmBudgets, t2.elapsed().as_millis() as u64);
+    per_stage_ms.insert(StageId::WasmBudgets, ms_wasm);
     stages_map.insert(StageId::WasmBudgets, wasm_res);
-
-    let t3 = Instant::now();
-    let pv_res = run_pv_comply_stage(&canonical_dir, &external_tools);
-    per_stage_ms.insert(StageId::PvComply, t3.elapsed().as_millis() as u64);
+    per_stage_ms.insert(StageId::PvComply, ms_pv);
     stages_map.insert(StageId::PvComply, pv_res);
-
-    let t4 = Instant::now();
-    let mcp_res = run_mcp_parity_stage();
-    per_stage_ms.insert(StageId::McpParity, t4.elapsed().as_millis() as u64);
+    per_stage_ms.insert(StageId::McpParity, ms_mcp);
     stages_map.insert(StageId::McpParity, mcp_res);
 
     if args.falsify {

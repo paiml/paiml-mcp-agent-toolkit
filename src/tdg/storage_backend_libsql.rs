@@ -39,7 +39,7 @@ impl LibsqlBackend {
         conn.execute_batch(
             "PRAGMA busy_timeout = 30000;
              PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;",
+             PRAGMA synchronous = OFF;",
         )?;
 
         // Create table for key-value storage

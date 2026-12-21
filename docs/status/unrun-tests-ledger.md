@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-25283 of 28409 lib tests are executed; 3126 are compiled by no leg.
+25298 of 28394 lib tests are executed; 3096 are compiled by no leg.
 
 ## `<unsatisfiable>` — 2092 test(s)
 
@@ -2632,12 +2632,6 @@ crate::agents_md::tests::test_priority_ordering
 crate::agents_md::tests::test_quality_requirements_default
 crate::agents_md::tests::test_section_type_equality
 
-## `analytics-gpu,analytics-simd` — 1 test(s)
-
-ONE of the four tests this gate was built for, and still unrun. orphan-ledger's stated reason — 'needs GPU hardware; ubuntu-latest has none' — is measurably wrong about it: the single test behind `analytics-gpu` asserts that `is_gpu_available()` is FALSE and that the selector never picks `Backend::Gpu`, so it wants a GPU-LESS runner, which is exactly what ubuntu-latest is. The real cost is the wgpu + pollster + aprender-db/gpu compile a leg would add.
-
-crate::services::analytics_backend::tests::test_gpu_is_reported_unavailable_and_never_selected
-
 ## `csharp-ast` — 7 test(s)
 
 Sprint 46 removed the dependency and kept the flag so the surviving `#[cfg]` guards compile; `csharp-ast` is in neither `default` nor `full`.
@@ -3007,33 +3001,6 @@ crate::services::git_history::commit_parser::tests::test_parse_commits_returns_r
 crate::services::git_history::commit_parser::tests::test_split_message_subject_only
 crate::services::git_history::commit_parser::tests::test_split_message_with_body
 
-## `github-api` — 22 test(s)
-
-orphan-ledger has it 'compile-checked only'.
-
-crate::services::github_client::tests::test_client_can_be_reused
-crate::services::github_client::tests::test_fetch_issue_transport_failure_is_contextualised
-crate::services::github_client::tests::test_format_error_precedes_token_error
-crate::services::github_client::tests::test_github_client_creation_requires_valid_repo_format
-crate::services::github_client::tests::test_github_client_debug
-crate::services::github_client::tests::test_invalid_repo_format_empty
-crate::services::github_client::tests::test_invalid_repo_format_leading_slash
-crate::services::github_client::tests::test_invalid_repo_format_no_slash
-crate::services::github_client::tests::test_invalid_repo_format_trailing_slash
-crate::services::github_client::tests::test_malformed_specs_error_names_spec_and_shape
-crate::services::github_client::tests::test_new_without_token
-crate::services::github_client::tests::test_repo_full_name
-crate::services::github_client::tests::test_repo_full_name_various
-crate::services::github_client::tests::test_repo_with_dots
-crate::services::github_client::tests::test_repo_with_mixed_case
-crate::services::github_client::tests::test_repo_with_numbers
-crate::services::github_client::tests::test_repo_with_underscores
-crate::services::github_client::tests::test_unauthenticated_client_creation
-crate::services::github_client::tests::test_unauthenticated_invalid_format
-crate::services::github_client::tests::test_unauthenticated_too_many_parts
-crate::services::github_client::tests::test_valid_repo_format_unauthenticated
-crate::services::github_client::tests::test_whitespace_in_spec_is_preserved
-
 ## `java-ast` — 10 test(s)
 
 Sprint 46 removed the dependency and kept the flag; in neither `default` nor `full`.
@@ -3240,18 +3207,6 @@ crate::cli::handlers::org_handlers::tests::test_org_commands_enum_structure
 crate::mcp::tools::oip_tools::tests::test_analyze_oip_summary
 crate::mcp::tools::oip_tools::tests::test_generate_defect_aware_prompt
 crate::mcp::tools::oip_tools::tests::test_generate_prevention_prompt
-
-## `prometheus-metrics` — 7 test(s)
-
-orphan-ledger has it 'compile-checked only'.
-
-crate::unified_quality::prometheus_exporter::tests::test_analysis_duration_recording
-crate::unified_quality::prometheus_exporter::tests::test_error_budget_calculation
-crate::unified_quality::prometheus_exporter::tests::test_metrics_registry_creation
-crate::unified_quality::prometheus_exporter::tests::test_prometheus_config_default
-crate::unified_quality::prometheus_exporter::tests::test_prometheus_exporter_creation
-crate::unified_quality::prometheus_exporter::tests::test_quality_event_recording
-crate::unified_quality::prometheus_exporter::tests::test_record_file_metrics
 
 ## `scala-ast` — 7 test(s)
 

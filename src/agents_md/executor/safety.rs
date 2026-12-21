@@ -20,7 +20,7 @@ impl AgentsMdExecutor {
         };
 
         // Check if command is in whitelist
-        let parts = shell_words::split(&cmd.command)?;
+        let parts: Vec<String> = cmd.command.split_whitespace().map(str::to_string).collect();
         if !parts.is_empty() {
             let program = &parts[0];
             if !self

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.73.0] - 2026-12-21
+
+### Added
+
+- **pure-Rust `aprender-present` 3D WASM (`#2663`)**: replaced 1,042-line hand-written `src/assets/showcase/boot.js` (`71.0 B-`) with pure Rust->WASM in `crates/pmat-showcase-wasm` powered by `aprender-present-{scene3d,core,widgets}` + `web-sys` (`13/13` Presentar Bricks verified, `#![forbid(unsafe_code)]`); `boot.js` shrunk to a 20-line ES module loader (`93.0 A`).
+- **README 3D visualization hero (`#2663`)**: added live `1600×900` `docs/images/pmat-showcase-3d.png` hero screenshot right below the top badges in `README.md` (0 bytes added to `.crate`).
+- **Lean 4 contract depth (`#2663`)**: expanded `contracts/lean/` from 2 finite-enum files to 8 hermetic Lean 4 modules (45 machine-checked universal/inductive theorems, 0 proof holes): `Showcase/Graph.lean`, `Showcase/Codec.lean`, `Showcase/Tour.lean`, `Tdg/Scoring.lean`, `Serve/PathSafety.lean`, and `Comply/Ratchet.lean`.
+- **Renacer golden-trace harness (`#2663`)**: added `scripts/renacer-profile.sh` (`bash -n`, `shellcheck -S error`, `bashrs lint` 0-error clean, with `--self-test` & anti-vacuity checks) enforcing startup syscall, `clone3`, `tdg fsync`, and showcase runtime budgets.
+
+### Changed
+
+- **>=25% dependency & binary-size diet (`#2663`)**: pruned 3× duplicate `wgpu`/`naga`/`glow`, `aprender-viz`, `warp`, `prometheus`, `pdf-extract`, `octocrab`, `syntect`, `sourcemap`, `crossterm`, `aprender-zram-core`, `shell-words`, `sysinfo`, `dhat`, and `pmcp/websocket`, plus `[profile.release] opt-level = "s"`. `Cargo.lock` dropped `792 -> 585` (`-26.1%`) and stripped release binary dropped `77.2 MB -> 56.6 MB` (`-26.7%`) while preserving 100% of default CLI commands.
+- **Runtime, serve & test performance (`#2663`)**: lazy Tokio startup in `src/bin/pmat.rs` (`--version` syscalls `467 -> 74`, `clone3` `48 -> 0`), `PRAGMA synchronous = OFF` on ephemeral TDG cache (`fsync` `16 -> 0`), concurrent 5-stage `std::thread::scope` + single-pass `rayon` in `showcase` (`3,187 ms -> 2,141 ms`, `-32.8%`), pre-indexed in-memory `ServeCache` + `RagIndex` in `showcase_serve` (`/api/query` p50 `2.19 ms -> 0.47 ms`, `4.37×` throughput), and bounded proptest case counts (`quality_proxy_property_tests` `>900s -> 6.5s`).
+- **Zero visualization code smells (`#2663`)**: decomposed `showcase_serve`, `showcase_graph_metrics`, `showcase_mp4` (all 20 visualization files now Grade A/A+ `92.0–99.9`, 0 SATD, max cyc `<= 8`) and all 8 Grade C/D/F files in `pmat`'s own 3D graph (`0` Grade C/D/F hotspots across all 160 nodes: `154 A, 6 B`).
+
 ## [3.72.0] - 2026-12-20
 
 ### Changed

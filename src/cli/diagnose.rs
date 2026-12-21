@@ -150,18 +150,16 @@ impl EnvironmentSnapshot {
             os: std::env::consts::OS.to_string(),
             arch: std::env::consts::ARCH.to_string(),
             cpu_count: crate::utils::parallelism::logical_parallelism(),
-            memory_mb: {
-                #[cfg(feature = "diagnostics")]
-                {
-                    let mut sys = sysinfo::System::new();
-                    sys.refresh_memory();
-                    sys.total_memory() / (1024 * 1024)
-                }
-                #[cfg(not(feature = "diagnostics"))]
-                {
-                    0
-                }
-            },
+            memory_mb: std::fs::read_to_string("/proc/meminfo")
+                .ok()
+                .and_then(|s| {
+                    s.lines()
+                        .find(|l| l.starts_with("MemTotal:"))
+                        .and_then(|l| l.split_whitespace().nth(1))
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .map(|kb| kb / 1024)
+                })
+                .unwrap_or(0),
             cwd: std::env::current_dir()
                 .map(|p| p.display().to_string())
                 .unwrap_or_default(),

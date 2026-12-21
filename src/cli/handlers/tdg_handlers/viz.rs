@@ -99,7 +99,7 @@ pub(super) async fn handle_viz_mode(
         width: 120,
         height: 40,
         theme,
-        mode: trueno_viz::output::TerminalMode::AnsiTrueColor,
+        mode: crate::viz::terminal::TerminalMode::AnsiTrueColor,
         iterations: 100,
         critical_threshold: 0.5,
         max_nodes: 50,

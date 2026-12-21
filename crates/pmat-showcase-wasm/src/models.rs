@@ -1,0 +1,392 @@
+//! Pure-Rust data models, color mapping, and filter predicates for the 3D
+//! codebase showcase WASM cockpit (#2663).
+
+#![forbid(unsafe_code)]
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// Palette for Louvain community coloring.
+pub const COMM_COLORS: [&str; 6] = [
+    "#38bdf8", "#34d399", "#f59e0b", "#a78bfa", "#f472b6", "#fb7185",
+];
+
+/// Six guided tour chapters (10s each at 60fps = 60s total).
+pub const CHAPTER_NAMES: [&str; 6] = [
+    "1/6 Overview & TDG Risk Map",
+    "2/6 Top Risk Hotspot Fly-To",
+    "3/6 Blast Radius & Callers",
+    "4/6 TDG Quality Floor Sweep",
+    "5/6 Architectural Spine",
+    "6/6 Action Queue & Receipt",
+];
+
+/// TDG slider step labels and minimum debt rank (0=All, 4=F Only).
+pub const TDG_STEPS: [(&str, u8); 5] = [
+    ("All (A-F)", 0),
+    ("B-F", 1),
+    ("C-F", 2),
+    ("D-F", 3),
+    ("F Only", 4),
+];
+
+/// Per-node insight deserialized from `showcase-insights.json`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NodeInsightWasm {
+    pub id: usize,
+    pub path: String,
+    #[serde(default)]
+    pub short_name: String,
+    #[serde(default)]
+    pub tdg_grade: String,
+    #[serde(default)]
+    pub tdg_score: f32,
+    #[serde(default)]
+    pub tdg_ascii: u8,
+    #[serde(default)]
+    pub loc: u32,
+    #[serde(default)]
+    pub complexity: u32,
+    #[serde(default)]
+    pub satd: u32,
+    #[serde(default)]
+    pub churn: u32,
+    #[serde(default)]
+    pub dup_pct: f32,
+    #[serde(default)]
+    pub fan_in: u32,
+    #[serde(default)]
+    pub fan_out: u32,
+    #[serde(default)]
+    pub pagerank: f32,
+    #[serde(default)]
+    pub community: u16,
+    #[serde(default)]
+    pub risk_score: f32,
+    #[serde(default)]
+    pub pos: [f32; 3],
+    #[serde(default)]
+    pub action_title: String,
+    #[serde(default)]
+    pub action_cmd: String,
+    #[serde(default)]
+    pub symbols: Vec<String>,
+    #[serde(default)]
+    pub contract_bound: bool,
+    #[serde(default)]
+    pub lean_proven: bool,
+    #[serde(default)]
+    pub contracts: Vec<String>,
+}
+
+/// Top-level `showcase-insights.json` payload.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ShowcaseInsights {
+    #[serde(default)]
+    pub target_name: String,
+    #[serde(default)]
+    pub total_files: usize,
+    #[serde(default)]
+    pub total_repo_files: usize,
+    #[serde(default)]
+    pub total_edges: usize,
+    #[serde(default)]
+    pub edge_count: usize,
+    #[serde(default)]
+    pub community_count: usize,
+    #[serde(default)]
+    pub debt_hotspot_count: usize,
+    #[serde(default)]
+    pub contract_bound_count: usize,
+    #[serde(default)]
+    pub lean_proven_count: usize,
+    #[serde(default)]
+    pub nodes_insights: Vec<NodeInsightWasm>,
+    #[serde(default)]
+    pub top_actions: Vec<usize>,
+    #[serde(default)]
+    pub edges: Vec<[u32; 2]>,
+}
+
+/// Active multi-dimensional filter state for the 3D showcase.
+#[derive(Debug, Clone, Default)]
+pub struct FilterState {
+    pub min_pr: f32,
+    pub min_debt_rank: u8,
+    pub min_churn: u32,
+    pub min_satd: u32,
+    pub min_dup: f32,
+    pub min_loc: u32,
+    pub min_cyc: u32,
+    pub proof_filter: String,
+    pub color_mode: String,
+    pub max_repo_churn: u32,
+    pub rag_subgraph: Option<HashSet<usize>>,
+}
+
+impl FilterState {
+    /// Default unfiltered state (all A-F visible, TDG color mode).
+    #[must_use]
+    pub fn initial(max_repo_churn: u32) -> Self {
+        Self {
+            proof_filter: "all".to_string(),
+            color_mode: "tdg".to_string(),
+            max_repo_churn: max_repo_churn.max(10),
+            ..Self::default()
+        }
+    }
+
+    /// True if any numeric, proof, or RAG filter is actively narrowing nodes.
+    #[must_use]
+    pub fn has_active_filters(&self) -> bool {
+        self.min_debt_rank > 0
+            || self.min_churn > 0
+            || self.min_satd > 0
+            || self.min_dup > 0.0
+            || self.min_loc > 0
+            || self.min_cyc > 0
+            || self.min_pr > 0.0
+            || (self.proof_filter != "all" && !self.proof_filter.is_empty())
+            || self.rag_subgraph.is_some()
+    }
+
+    /// Reset all filters back to defaults while preserving `max_repo_churn`.
+    pub fn clear(&mut self) {
+        self.min_pr = 0.0;
+        self.min_debt_rank = 0;
+        self.min_churn = 0;
+        self.min_satd = 0;
+        self.min_dup = 0.0;
+        self.min_loc = 0;
+        self.min_cyc = 0;
+        self.proof_filter = "all".to_string();
+        self.rag_subgraph = None;
+    }
+}
+
+/// Debt severity rank for a TDG letter grade (`A=0 .. F=4`).
+#[must_use]
+pub fn tdg_debt_rank(grade: &str) -> u8 {
+    match grade.as_bytes().first().copied().unwrap_or(b'A') {
+        b'F' => 4,
+        b'D' => 3,
+        b'C' => 2,
+        b'B' => 1,
+        _ => 0,
+    }
+}
+
+/// Hex color for a TDG letter grade.
+#[must_use]
+pub fn tdg_color_hex(grade: &str) -> &'static str {
+    match grade.as_bytes().first().copied().unwrap_or(b'B') {
+        b'A' => "#34d399",
+        b'B' => "#38bdf8",
+        b'C' => "#f59e0b",
+        b'D' => "#f97316",
+        b'F' => "#ef4444",
+        _ => "#38bdf8",
+    }
+}
+
+/// Threshold-based traffic-light hex color.
+#[must_use]
+pub fn tier_color_by_thresholds(val: f32, high: f32, mid: f32, low: f32) -> &'static str {
+    if val >= high {
+        "#ef4444"
+    } else if val >= mid {
+        "#f59e0b"
+    } else if val > low {
+        "#38bdf8"
+    } else {
+        "#34d399"
+    }
+}
+
+/// Compute node fill hex color according to the active `color_mode`.
+#[must_use]
+pub fn metric_color_hex(filter: &FilterState, ins: &NodeInsightWasm, comm_id: u16) -> &'static str {
+    match filter.color_mode.as_str() {
+        "community" => COMM_COLORS[(comm_id as usize) % COMM_COLORS.len()],
+        "churn" => {
+            let max_c = filter.max_repo_churn.max(4) as f32;
+            tier_color_by_thresholds(ins.churn as f32, max_c * 0.6, max_c * 0.25, 0.0)
+        }
+        "satd" => tier_color_by_thresholds(ins.satd as f32, 3.0, 1.0, 0.0),
+        "dup" => tier_color_by_thresholds(ins.dup_pct, 20.0, 8.0, 2.0),
+        "loc" => tier_color_by_thresholds(ins.loc as f32, 600.0, 300.0, 150.0),
+        "complexity" => tier_color_by_thresholds(ins.complexity as f32, 30.0, 15.0, 5.0),
+        "proof" => {
+            if ins.lean_proven {
+                "#fde047"
+            } else if ins.contract_bound {
+                "#34d399"
+            } else {
+                "#475569"
+            }
+        }
+        _ => tdg_color_hex(&ins.tdg_grade),
+    }
+}
+
+/// True if `ins` matches the active proof filter (`all`, `contract`, `lean`, `unproven`).
+#[must_use]
+pub fn matches_proof_filter(proof_filter: &str, ins: &NodeInsightWasm) -> bool {
+    match proof_filter {
+        "contract" => ins.contract_bound,
+        "lean" => ins.lean_proven,
+        "unproven" => !ins.contract_bound && !ins.lean_proven,
+        _ => true,
+    }
+}
+
+/// True if `ins` passes all active filters in `filter`.
+#[must_use]
+pub fn is_node_visible(filter: &FilterState, ins: &NodeInsightWasm) -> bool {
+    if let Some(ref sub) = filter.rag_subgraph {
+        if !sub.contains(&ins.id) {
+            return false;
+        }
+    }
+    if !matches_proof_filter(&filter.proof_filter, ins) {
+        return false;
+    }
+    tdg_debt_rank(&ins.tdg_grade) >= filter.min_debt_rank
+        && ins.pagerank >= filter.min_pr
+        && ins.churn >= filter.min_churn
+        && ins.satd >= filter.min_satd
+        && ins.dup_pct >= filter.min_dup
+        && ins.loc >= filter.min_loc
+        && ins.complexity >= filter.min_cyc
+}
+
+/// Convert `#rrggbb` hex into normalized `[r, g, b]` floats in `[0.0, 1.0]`.
+#[must_use]
+pub fn hex_to_rgb01(hex: &str) -> [f32; 3] {
+    let h = hex.strip_prefix('#').unwrap_or(hex);
+    if h.len() != 6 {
+        return [0.22, 0.74, 0.97];
+    }
+    let v = u32::from_str_radix(h, 16).unwrap_or(0x38bdf8);
+    [
+        ((v >> 16) & 0xff) as f32 / 255.0,
+        ((v >> 8) & 0xff) as f32 / 255.0,
+        (v & 0xff) as f32 / 255.0,
+    ]
+}
+
+/// Axis-aligned bounding-box overlap check for HUD floating labels.
+#[must_use]
+pub fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_node(id: usize, grade: &str, loc: u32, satd: u32, lean: bool) -> NodeInsightWasm {
+        NodeInsightWasm {
+            id,
+            path: format!("src/mod_{id}.rs"),
+            tdg_grade: grade.to_string(),
+            loc,
+            satd,
+            churn: 12,
+            dup_pct: 10.0,
+            complexity: 18,
+            pagerank: 0.25,
+            community: (id % 6) as u16,
+            contract_bound: lean,
+            lean_proven: lean,
+            ..NodeInsightWasm::default()
+        }
+    }
+
+    #[test]
+    fn test_filter_state_defaults_and_clear() {
+        let mut f = FilterState::initial(20);
+        assert!(!f.has_active_filters());
+        f.min_debt_rank = 2;
+        assert!(f.has_active_filters());
+        f.clear();
+        assert!(!f.has_active_filters());
+        assert_eq!(f.proof_filter, "all");
+    }
+
+    #[test]
+    fn test_tdg_rank_and_colors() {
+        assert_eq!(tdg_debt_rank("A"), 0);
+        assert_eq!(tdg_debt_rank("B"), 1);
+        assert_eq!(tdg_debt_rank("C"), 2);
+        assert_eq!(tdg_debt_rank("D"), 3);
+        assert_eq!(tdg_debt_rank("F"), 4);
+        assert_eq!(tdg_color_hex("F"), "#ef4444");
+        assert_eq!(tdg_color_hex("A"), "#34d399");
+        assert_eq!(tdg_color_hex("Z"), "#38bdf8");
+    }
+
+    #[test]
+    fn test_metric_color_modes() {
+        let n = sample_node(0, "F", 700, 4, true);
+        for mode in [
+            "tdg",
+            "community",
+            "churn",
+            "satd",
+            "dup",
+            "loc",
+            "complexity",
+            "proof",
+        ] {
+            let mut f = FilterState::initial(15);
+            f.color_mode = mode.to_string();
+            let c = metric_color_hex(&f, &n, 1);
+            assert!(c.starts_with('#') && c.len() == 7);
+        }
+        let mut f = FilterState::initial(15);
+        f.color_mode = "proof".to_string();
+        assert_eq!(metric_color_hex(&f, &n, 0), "#fde047");
+        let mut n2 = sample_node(1, "A", 100, 0, false);
+        n2.contract_bound = true;
+        assert_eq!(metric_color_hex(&f, &n2, 0), "#34d399");
+        n2.contract_bound = false;
+        assert_eq!(metric_color_hex(&f, &n2, 0), "#475569");
+    }
+
+    #[test]
+    fn test_visibility_and_proof_filters() {
+        let mut f = FilterState::initial(20);
+        let n_lean = sample_node(1, "F", 500, 2, true);
+        let n_unp = sample_node(2, "A", 50, 0, false);
+        assert!(is_node_visible(&f, &n_lean));
+        assert!(is_node_visible(&f, &n_unp));
+
+        f.proof_filter = "lean".to_string();
+        assert!(is_node_visible(&f, &n_lean));
+        assert!(!is_node_visible(&f, &n_unp));
+
+        f.proof_filter = "unproven".to_string();
+        assert!(!is_node_visible(&f, &n_lean));
+        assert!(is_node_visible(&f, &n_unp));
+
+        f.proof_filter = "all".to_string();
+        f.rag_subgraph = Some(HashSet::from([1]));
+        assert!(is_node_visible(&f, &n_lean));
+        assert!(!is_node_visible(&f, &n_unp));
+    }
+
+    #[test]
+    fn test_hex_to_rgb01_and_rects_overlap() {
+        let rgb = hex_to_rgb01("#ff0080");
+        assert!((rgb[0] - 1.0).abs() < 0.01);
+        assert!(rgb[1].abs() < 0.01);
+        assert!((rgb[2] - 0.502).abs() < 0.01);
+        assert_eq!(hex_to_rgb01("bad"), [0.22, 0.74, 0.97]);
+        assert!(rects_overlap(
+            [0.0, 0.0, 10.0, 10.0],
+            [5.0, 5.0, 15.0, 15.0]
+        ));
+        assert!(!rects_overlap([0.0, 0.0, 5.0, 5.0], [6.0, 6.0, 10.0, 10.0]));
+    }
+}
