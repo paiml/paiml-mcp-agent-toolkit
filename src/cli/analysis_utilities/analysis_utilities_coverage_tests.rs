@@ -47,8 +47,6 @@ fn write_demo_rust_project(dir: &Path) {
          0\n}\n",
     );
     std::fs::write(src.join("lib.rs"), code).expect("write lib.rs");
-    // Non-UTF8 .rs file so process_file_for_satd exercises read_to_string Err branch
-    std::fs::write(src.join("non_utf8.rs"), [0xFF_u8, 0xFE, 0x00]).expect("write non_utf8");
     std::fs::write(dir.join("README.txt"), "non-source file\n").expect("write readme");
 }
 
@@ -122,6 +120,9 @@ fn test_tdg_helpers_and_pure_contracts() {
 async fn test_comprehensive_analysis_satd_complexity_and_bail_flags() {
     let dir = tempfile::tempdir().expect("tempdir");
     write_demo_rust_project(dir.path());
+    // Non-UTF8 .rs file so process_file_for_satd exercises read_to_string Err branch
+    std::fs::write(dir.path().join("src/non_utf8.rs"), [0xFF_u8, 0xFE, 0x00])
+        .expect("write non_utf8");
     let out_file = dir.path().join("report.md");
 
     // 1. SATD + complexity + file output + include pattern
