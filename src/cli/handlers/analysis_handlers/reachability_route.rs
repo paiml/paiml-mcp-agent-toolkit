@@ -142,3 +142,68 @@ pub(crate) use entropy_semantic::{
     output_entropy_results,
 };
 
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod reachability_route_wave2_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_route_reachability_empty_dir_fails_and_valid_crate_succeeds() {
+        let empty = tempfile::tempdir().expect("empty tempdir");
+        let err = route_reachability(cli::AnalyzeCommands::Reachability {
+            path: empty.path().to_path_buf(),
+            format: "text".to_string(),
+            fail_on_orphan: false,
+            write_ledger: false,
+            allow_dirty: true,
+            check_ledger: false,
+        })
+        .await;
+        assert!(err.is_err(), "empty dir with no cargo targets must refuse");
+
+        let pkg = tempfile::tempdir().expect("pkg tempdir");
+        std::fs::create_dir_all(pkg.path().join("src")).expect("mkdir src");
+        std::fs::write(
+            pkg.path().join("Cargo.toml"),
+            "[package]\nname = \"mini_reach\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .expect("write Cargo.toml");
+        std::fs::write(pkg.path().join("src/lib.rs"), "pub fn ok() -> i32 { 1 }\n")
+            .expect("write lib.rs");
+
+        for fmt in ["json", "text"] {
+            route_reachability(cli::AnalyzeCommands::Reachability {
+                path: pkg.path().to_path_buf(),
+                format: fmt.to_string(),
+                fail_on_orphan: false,
+                write_ledger: false,
+                allow_dirty: true,
+                check_ledger: false,
+            })
+            .await
+            .expect("valid mini crate reachability succeeds");
+        }
+    }
+
+    #[test]
+    fn test_report_reachability_ledger_drift_all_buckets() {
+        let drift = crate::services::reachability_ledger::Drift {
+            added: vec!["src/new_orphan.rs".to_string()],
+            removed: vec!["src/old_orphan.rs".to_string()],
+            refuted: vec!["src/refuted.rs".to_string()],
+            malformed: vec!["bad line".to_string()],
+            text_differs: true,
+        };
+        report_reachability_ledger_drift(&drift);
+
+        let text_only = crate::services::reachability_ledger::Drift {
+            added: vec![],
+            removed: vec![],
+            refuted: vec![],
+            malformed: vec![],
+            text_differs: true,
+        };
+        report_reachability_ledger_drift(&text_only);
+    }
+}
+

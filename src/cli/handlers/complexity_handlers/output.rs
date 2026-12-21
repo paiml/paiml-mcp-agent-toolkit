@@ -619,4 +619,128 @@ mod satd_formatting_tests {
         // With metrics=false, severity breakdown should not appear
         assert!(!output.contains("By Severity"));
     }
+
+    #[tokio::test]
+    async fn test_format_and_write_output_all_formats_and_satd_outputs() {
+        use crate::cli::language_analyzer::ast_fallback::{Provenance, ProvenanceTally};
+        use crate::cli::{ComplexityOutputFormat, SatdOutputFormat};
+        use crate::services::complexity::{
+            ComplexityMetrics, ComplexityReport, ComplexitySummary, FileComplexityMetrics,
+            FunctionComplexity,
+        };
+        use crate::services::satd_detector::{DebtCategory, Severity, TechnicalDebt};
+        use std::collections::BTreeMap;
+
+        let report = ComplexityReport {
+            summary: ComplexitySummary {
+                total_files: 1,
+                total_functions: 1,
+                median_cyclomatic: 3.0,
+                median_cognitive: 2.0,
+                max_cyclomatic: 3,
+                max_cognitive: 2,
+                p90_cyclomatic: 3,
+                p90_cognitive: 2,
+                technical_debt_hours: 0.5,
+            },
+            violations: vec![],
+            hotspots: vec![],
+            files: vec![FileComplexityMetrics {
+                path: "src/demo.rs".to_string(),
+                total_complexity: ComplexityMetrics::new(3, 2, 1, 10),
+                functions: vec![FunctionComplexity {
+                    name: "demo_fn".to_string(),
+                    line_start: 1,
+                    line_end: 10,
+                    metrics: ComplexityMetrics::new(3, 2, 1, 10),
+                }],
+                classes: vec![],
+            }],
+        };
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let out_json = dir.path().join("complexity.json");
+
+        for (fmt, out_path, with_census) in [
+            (ComplexityOutputFormat::Summary, None, false),
+            (ComplexityOutputFormat::Full, None, false),
+            (ComplexityOutputFormat::Sarif, None, false),
+            (ComplexityOutputFormat::Json, Some(out_json.clone()), true),
+        ] {
+            let mut per_file = BTreeMap::new();
+            per_file.insert("src/demo.rs".to_string(), Provenance::Ast);
+            let listing = ListingDisclosure {
+                top_files: 10,
+                files_listed: 1,
+                files_analyzed: 1,
+                files_discovered: 2,
+                skipped_note: with_census.then(|| SkipCensus {
+                    not_analyzed: 1,
+                    no_analyzer: BTreeMap::from([("md".to_string(), 1)]),
+                    unmeasured_supported: BTreeMap::new(),
+                    excluded_by_ignore: BTreeMap::new(),
+                }),
+                truncated: with_census,
+                provenance: ProvenanceTally {
+                    ast: 1,
+                    heuristic: 0,
+                    heuristic_include_fragment: 0,
+                    heuristic_fallback: 0,
+                    analyzed: 1,
+                },
+                per_file_provenance: per_file,
+            };
+            format_and_write_output(&report, &report.files, fmt, out_path, listing)
+                .await
+                .expect("format_and_write_output succeeds");
+        }
+        let written_json = std::fs::read_to_string(&out_json).expect("read complexity.json");
+        assert!(written_json.contains("analysis_provenance"));
+        assert!(written_json.contains("files_not_analyzed"));
+
+        let mut satd = create_test_satd_result(vec![
+            TechnicalDebt {
+                category: DebtCategory::Defect,
+                severity: Severity::Critical,
+                text: "Fix critical race".to_string(),
+                file: PathBuf::from("src/a.rs"),
+                line: 10,
+                column: 4,
+                context_hash: [0; 16],
+            },
+            TechnicalDebt {
+                category: DebtCategory::Requirement,
+                severity: Severity::Medium,
+                text: "Handle edge|case".to_string(),
+                file: PathBuf::from("src/b.rs"),
+                line: 20,
+                column: 2,
+                context_hash: [1; 16],
+            },
+        ]);
+        satd.summary.by_severity.insert("critical".to_string(), 1);
+        satd.summary.by_severity.insert("medium".to_string(), 1);
+        satd.summary.by_category.insert("Defect".to_string(), 1);
+
+        for fmt in [
+            SatdOutputFormat::Json,
+            SatdOutputFormat::Sarif,
+            SatdOutputFormat::Summary,
+            SatdOutputFormat::Markdown,
+        ] {
+            let rendered = format_satd_output(&satd, fmt, true, false, 30).expect("satd format");
+            assert!(!rendered.is_empty());
+        }
+        let satd_file = dir.path().join("satd.md");
+        write_satd_output("satd content".to_string(), Some(satd_file.clone()))
+            .await
+            .expect("write satd file");
+        assert_eq!(
+            std::fs::read_to_string(&satd_file).expect("read"),
+            "satd content"
+        );
+        write_satd_output("satd stdout".to_string(), None)
+            .await
+            .expect("write satd stdout");
+    }
 }

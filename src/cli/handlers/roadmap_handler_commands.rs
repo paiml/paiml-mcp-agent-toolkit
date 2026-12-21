@@ -237,3 +237,84 @@ async fn generate_missing_ticket_files(
 
     Ok(())
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod roadmap_handler_commands_wave2_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_validate_fix_generate_and_health_roadmap_commands() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let roadmap = dir.path().join("ROADMAP.md");
+        let tickets = dir.path().join("tickets");
+        std::fs::create_dir_all(&tickets).expect("mkdir tickets");
+
+        // Missing roadmap returns Err
+        assert!(validate_roadmap_internal(&roadmap, &tickets).await.is_err());
+
+        std::fs::write(
+            &roadmap,
+            "# Roadmap\n- [ ] TICKET-PMAT-1001: First task\n- [x] TICKET-PMAT-1002: Second task\n- [ ] TICKET-PMAT-1003: Missing ticket\n",
+        )
+        .expect("write roadmap");
+        std::fs::write(
+            tickets.join("TICKET-PMAT-1001.md"),
+            "# TICKET-PMAT-1001\nStatus: GREEN\n",
+        )
+        .expect("write t1");
+        std::fs::write(
+            tickets.join("TICKET-PMAT-1002.md"),
+            "# TICKET-PMAT-1002\nStatus: RED\n",
+        )
+        .expect("write t2");
+
+        let val = validate_roadmap_internal(&roadmap, &tickets)
+            .await
+            .expect("validate roadmap");
+        assert!(!val.valid, "missing ticket 1003 must fail validation");
+        assert!(!val.errors.is_empty());
+        assert!(!val.warnings.is_empty());
+
+        // Generate missing ticket files (dry_run=true then false)
+        let gen_dry = generate_tickets_internal(&roadmap, &tickets, true)
+            .await
+            .expect("dry generate");
+        assert_eq!(gen_dry.generated, vec!["TICKET-PMAT-1003".to_string()]);
+        assert!(!tickets.join("TICKET-PMAT-1003.md").exists());
+
+        let gen_real = generate_tickets_internal(&roadmap, &tickets, false)
+            .await
+            .expect("real generate");
+        assert_eq!(gen_real.generated, vec!["TICKET-PMAT-1003".to_string()]);
+        assert!(tickets.join("TICKET-PMAT-1003.md").exists());
+
+        // Now handle_maintain_roadmap with validate + health + fix (dry_run=false) + default
+        let cfg_all = RoadmapMaintenanceConfig {
+            validate: true,
+            health: true,
+            fix: true,
+            generate_tickets: true,
+            dry_run: false,
+        };
+        handle_maintain_roadmap(
+            roadmap.clone(),
+            tickets.clone(),
+            cfg_all,
+            OutputFormat::Json,
+        )
+        .await
+        .expect("maintain roadmap all actions succeeds");
+
+        let cfg_default = RoadmapMaintenanceConfig {
+            validate: false,
+            health: false,
+            fix: false,
+            generate_tickets: false,
+            dry_run: true,
+        };
+        handle_maintain_roadmap(roadmap, tickets, cfg_default, OutputFormat::Table)
+            .await
+            .expect("maintain roadmap default health succeeds");
+    }
+}
