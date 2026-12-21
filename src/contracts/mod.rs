@@ -4,8 +4,6 @@
 //! Every interface MUST use these exact contracts with no variations.
 
 pub mod adapter;
-pub mod cli_impl;
-pub mod cli_mapping;
 #[cfg(feature = "http-server")]
 pub mod http_impl;
 // pub mod mcp_impl; // Disabled due to pmcp dependency issues

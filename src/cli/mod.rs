@@ -13,7 +13,6 @@ pub mod args;
 pub mod cache_clearing;
 pub mod colors;
 pub mod command_dispatcher;
-pub mod command_structure;
 pub mod command_wire_names;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

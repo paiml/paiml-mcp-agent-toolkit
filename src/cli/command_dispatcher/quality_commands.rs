@@ -180,29 +180,20 @@ mod report_format_passthrough_tests {
     /// `src/mcp_pmcp/tool_manifest.rs`.
     #[test]
     fn test_both_report_dispatchers_route_through_execute_report_command() {
-        for (name, src) in [
-            (
-                "command_dispatcher_scoring.rs",
-                include_str!("command_dispatcher_scoring.rs"),
-            ),
-            (
-                "dispatch_ext_scoring.rs",
-                include_str!("../command_structure/executor/dispatch_ext_scoring.rs"),
-            ),
-        ] {
-            assert!(
-                src.contains("execute_report_command"),
-                "{name} must route Commands::Report through \
-                 CommandDispatcher::execute_report_command, not re-implement the call"
-            );
-            // The trailing `(` matters: it matches the *call*, not the prose in
-            // the comments that explain why the call moved.
-            assert!(
-                !src.contains("handle_generate_report("),
-                "{name} still calls handle_generate_report directly, which makes \
-                 execute_report_command (and #672's format-fidelity pin) production-dead"
-            );
-        }
+        let name = "command_dispatcher_scoring.rs";
+        let src = include_str!("command_dispatcher_scoring.rs");
+        assert!(
+            src.contains("execute_report_command"),
+            "{name} must route Commands::Report through \
+             CommandDispatcher::execute_report_command, not re-implement the call"
+        );
+        // The trailing `(` matters: it matches the *call*, not the prose in
+        // the comments that explain why the call moved.
+        assert!(
+            !src.contains("handle_generate_report("),
+            "{name} still calls handle_generate_report directly, which makes \
+             execute_report_command (and #672's format-fidelity pin) production-dead"
+        );
     }
 
     /// Every `ReportOutputFormat` variant must be representable end to end —
