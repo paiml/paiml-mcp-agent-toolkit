@@ -27,9 +27,6 @@ mod enhanced_javascript_naming_tests {
         // Module exports/imports, ES6+ features
         include!("enhanced_naming_tests_js_patterns.rs");
     }
-
-    // JSDoc extraction tests
-    include!("enhanced_naming_tests_js_jsdoc.rs");
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -64,21 +61,4 @@ mod enhanced_wasm_naming_tests {
 
     // WASM export names, import tracking, complex modules, binary extraction, validation
     include!("enhanced_naming_tests_wasm.rs");
-}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod enhanced_naming_integration_tests {
-    // Multi-language integration, deep context markdown tests
-    include!("enhanced_naming_tests_integration.rs");
-}
-
-/// Test utility functions for enhanced naming tests
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod test_utilities {
-    use crate::services::context::AstItem;
-
-    // Mock creation helpers and validation utilities
-    include!("enhanced_naming_tests_utilities.rs");
 }

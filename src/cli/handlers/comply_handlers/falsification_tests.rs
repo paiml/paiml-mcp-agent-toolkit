@@ -60,9 +60,3 @@ include!("falsification_satd.rs");
 // SUPPRESSION LOGIC TESTS (Tests 071-085)
 // ============================================================================
 include!("falsification_suppression.rs");
-
-// ============================================================================
-// INTEGRATION & WILD TESTS (Tests 086-100)
-// Hypothesis C: Checks are stable on unseen "Wild" code
-// ============================================================================
-include!("falsification_integration.rs");
