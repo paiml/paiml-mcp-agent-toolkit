@@ -133,13 +133,12 @@ impl TeamOnboarding {
     /// Get recommended quality mode for phase
     fn recommended_quality_mode(&self, phase: &OnboardingPhase) -> QualityMode {
         match phase {
-            OnboardingPhase::Introduction => QualityMode::Observe,
-            OnboardingPhase::MonitoringSetup => QualityMode::Observe,
+            OnboardingPhase::Introduction | OnboardingPhase::MonitoringSetup => QualityMode::Observe,
             OnboardingPhase::MetricsLearning => QualityMode::Advise,
             OnboardingPhase::EnforcementConfig => QualityMode::Guide,
-            OnboardingPhase::AutomationSetup => QualityMode::Enforce,
-            OnboardingPhase::AdvancedFeatures => QualityMode::Enforce,
-            OnboardingPhase::ProductionReady => QualityMode::Enforce,
+            OnboardingPhase::AutomationSetup
+            | OnboardingPhase::AdvancedFeatures
+            | OnboardingPhase::ProductionReady => QualityMode::Enforce,
         }
     }
 }
