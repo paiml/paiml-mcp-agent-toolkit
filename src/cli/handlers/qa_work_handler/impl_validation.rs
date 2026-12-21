@@ -48,6 +48,7 @@ async fn handle_validate(
     project_path: &Path,
     strict: bool,
     format: QaOutputFormat,
+    runner: &dyn QaCmdRunner,
 ) -> Result<()> {
     if qa_format_owns_stdout(&format) {
         eprintln!("Running QA validation for task: {}", task_id);
@@ -76,21 +77,21 @@ async fn handle_validate(
         .insert("safety_ethics".into(), safety_ethics);
 
     // Run code quality checks
-    let code_quality = run_code_quality_checks(project_path).await;
+    let code_quality = run_code_quality_checks(project_path, runner).await;
     result
         .categories
         .insert("code_quality".into(), code_quality);
 
     // Run testing checks
-    let testing = run_testing_checks(project_path).await;
+    let testing = run_testing_checks(project_path, runner).await;
     result.categories.insert("testing".into(), testing);
 
     // Run documentation checks
-    let docs = run_documentation_checks(project_path, task_id).await;
+    let docs = run_documentation_checks(project_path, task_id, runner).await;
     result.categories.insert("documentation".into(), docs);
 
     // Run process checks
-    let process = run_process_checks(project_path, task_id).await;
+    let process = run_process_checks(project_path, task_id, runner).await;
     result.categories.insert("process".into(), process);
 
     // Calculate overall score (extracted as pure helper for R5)
@@ -114,10 +115,17 @@ async fn handle_validate(
         QaOutputFormat::Markdown => print_validation_markdown(&result),
     }
 
-    if !result.passed {
-        std::process::exit(1);
-    }
+    ensure_validation_passed(task_id, result.overall_score, result.passed)
+}
 
+fn ensure_validation_passed(task_id: &str, overall_score: f64, passed: bool) -> Result<()> {
+    if !passed {
+        anyhow::bail!(
+            "QA validation failed for {} (score {:.1}%)",
+            task_id,
+            overall_score
+        );
+    }
     Ok(())
 }
 
@@ -179,7 +187,7 @@ pub(crate) fn classify_changelog_for_task(content: &str, task_id: &str) -> Valid
 
 /// Compute overall score as `passed/total * 100`. Returns 0.0 when total == 0
 /// to avoid div-by-zero. Used by handle_validate to summarize categories.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
+#[provable_contracts_macros::contract("qa-validation-v1.yaml", equation = "overall_score_bounded")]
 pub(crate) fn calculate_overall_score(
     categories: &HashMap<String, CategoryResult>,
 ) -> f64 {
@@ -203,7 +211,7 @@ pub(crate) fn calculate_overall_score(
 /// `(score >= 80.0 && !strict) || (score >= 95.0)`. This means strict mode
 /// only kicks in when score is below 80.0; the threshold-95 OR is always
 /// evaluated. Pinned in tests below.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+#[provable_contracts_macros::contract("qa-validation-v1.yaml", equation = "strict_pass_threshold")]
 pub(crate) fn determine_pass(overall_score: f64, strict: bool) -> bool {
     overall_score >= 80.0 && !strict || overall_score >= 95.0
 }
@@ -250,15 +258,16 @@ fn run_safety_ethics_checks() -> CategoryResult {
 }
 
 /// Run code quality validation checks
-async fn run_code_quality_checks(project_path: &Path) -> CategoryResult {
+async fn run_code_quality_checks(project_path: &Path, runner: &dyn QaCmdRunner) -> CategoryResult {
     let mut items = vec![];
 
     // Check complexity via pmat
-    let complexity_result = Command::new("pmat")
-        .args(["analyze", "complexity", "--path"])
-        .arg(project_path)
-        .args(["--format", "json"])
-        .output();
+    let path_str = project_path.to_string_lossy();
+    let complexity_result = runner.run(
+        "pmat",
+        &["analyze", "complexity", "--path", &path_str, "--format", "json"],
+        project_path,
+    );
 
     // Note: complexity check folds Failed→Skipped (parsing not implemented yet)
     let complexity_status = match complexity_result {
@@ -285,10 +294,7 @@ async fn run_code_quality_checks(project_path: &Path) -> CategoryResult {
     });
 
     // Check clippy
-    let clippy_result = Command::new("cargo")
-        .args(["clippy", "--", "-D", "warnings"])
-        .current_dir(project_path)
-        .output();
+    let clippy_result = runner.run("cargo", &["clippy", "--", "-D", "warnings"], project_path);
 
     let clippy_status = classify_command_outcome(clippy_result);
 
@@ -336,14 +342,11 @@ async fn run_code_quality_checks(project_path: &Path) -> CategoryResult {
 }
 
 /// Run testing validation checks
-async fn run_testing_checks(project_path: &Path) -> CategoryResult {
+async fn run_testing_checks(project_path: &Path, runner: &dyn QaCmdRunner) -> CategoryResult {
     let mut items = vec![];
 
     // Run tests
-    let test_result = Command::new("cargo")
-        .args(["test", "--", "--test-threads=1"])
-        .current_dir(project_path)
-        .output();
+    let test_result = runner.run("cargo", &["test", "--", "--test-threads=1"], project_path);
 
     let test_status = classify_command_outcome(test_result);
 
@@ -408,7 +411,11 @@ async fn run_testing_checks(project_path: &Path) -> CategoryResult {
 }
 
 /// Run documentation validation checks
-async fn run_documentation_checks(project_path: &Path, task_id: &str) -> CategoryResult {
+async fn run_documentation_checks(
+    project_path: &Path,
+    task_id: &str,
+    runner: &dyn QaCmdRunner,
+) -> CategoryResult {
     let mut items = vec![];
 
     // Check CHANGELOG
@@ -430,10 +437,7 @@ async fn run_documentation_checks(project_path: &Path, task_id: &str) -> Categor
     });
 
     // Check rustdoc
-    let doc_result = Command::new("cargo")
-        .args(["doc", "--no-deps"])
-        .current_dir(project_path)
-        .output();
+    let doc_result = runner.run("cargo", &["doc", "--no-deps"], project_path);
 
     let doc_status = classify_doc_command_outcome(doc_result);
 
@@ -489,14 +493,15 @@ async fn run_documentation_checks(project_path: &Path, task_id: &str) -> Categor
 }
 
 /// Run process validation checks
-async fn run_process_checks(project_path: &Path, task_id: &str) -> CategoryResult {
+async fn run_process_checks(
+    project_path: &Path,
+    task_id: &str,
+    runner: &dyn QaCmdRunner,
+) -> CategoryResult {
     let mut items = vec![];
 
     // Check git log for ticket references
-    let git_result = Command::new("git")
-        .args(["log", "--oneline", "-10"])
-        .current_dir(project_path)
-        .output();
+    let git_result = runner.run("git", &["log", "--oneline", "-10"], project_path);
 
     let commit_status = match git_result {
         Ok(output) if output.status.success() => {

@@ -605,3 +605,28 @@ bindings:
   function: parse_lcov_coverage_percent
   module_path: pmat::cli::handlers::work_handlers::parse_lcov_coverage_percent
   status: implemented
+# QA Work Handler Contract-First Redesign (v3.74.0, #2666)
+- contract: qa-validation-v1.yaml
+  equation: overall_score_bounded
+  source_file: src/cli/handlers/qa_work_handler/impl_validation.rs
+  function: calculate_overall_score
+  module_path: pmat::cli::handlers::qa_work_handler::calculate_overall_score
+  status: implemented
+- contract: qa-validation-v1.yaml
+  equation: strict_pass_threshold
+  source_file: src/cli/handlers/qa_work_handler/impl_validation.rs
+  function: determine_pass
+  module_path: pmat::cli::handlers::qa_work_handler::determine_pass
+  status: implemented
+- contract: qa-validation-v1.yaml
+  equation: falsifiability_gateway_soundness
+  source_file: src/cli/handlers/qa_work_handler/impl_spec.rs
+  function: falsifiability_gateway_passed
+  module_path: pmat::cli::handlers::qa_work_handler::falsifiability_gateway_passed
+  status: implemented
+- contract: qa-validation-v1.yaml
+  equation: claim_credit_conservation
+  source_file: src/cli/handlers/qa_work_handler/impl_spec.rs
+  function: claim_credit
+  module_path: pmat::cli::handlers::qa_work_handler::claim_credit
+  status: implemented

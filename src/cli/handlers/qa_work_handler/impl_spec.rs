@@ -19,7 +19,11 @@ fn print_task_status(task_id: &str, task_dir: &Path) -> Result<()> {
 
         let checked = all_items.iter().filter(|i| i.checked).count();
         let total = all_items.len();
-        let score = (checked as f64 / total as f64) * 100.0;
+        let score = if total > 0 {
+            (checked as f64 / total as f64) * 100.0
+        } else {
+            0.0
+        };
 
         let status = if checked == total {
             format!("{}Complete{}", c::GREEN, c::RESET)
@@ -46,7 +50,8 @@ fn print_task_status(task_id: &str, task_dir: &Path) -> Result<()> {
 /// whose claims were all unverified scored 100% in every category and the
 /// Falsifiability gateway could never fail. Unverified is not verified: MANUAL is
 /// tallied and reported, but scores nothing.
-fn claim_credit(status: &crate::services::spec_parser::ValidationStatus) -> (u32, u32) {
+#[provable_contracts_macros::contract("qa-validation-v1.yaml", equation = "claim_credit_conservation")]
+pub(crate) fn claim_credit(status: &crate::services::spec_parser::ValidationStatus) -> (u32, u32) {
     use crate::services::spec_parser::ValidationStatus as S;
     match status {
         S::Proven => (1, 0),
@@ -58,7 +63,8 @@ fn claim_credit(status: &crate::services::spec_parser::ValidationStatus) -> (u32
 /// The Falsifiability gateway: the category must clear the threshold *and* contain
 /// at least one claim we actually proved. A gateway satisfied by unverified claims
 /// is not a gateway.
-fn falsifiability_gateway_passed(
+#[provable_contracts_macros::contract("qa-validation-v1.yaml", equation = "falsifiability_gateway_soundness")]
+pub(crate) fn falsifiability_gateway_passed(
     gateway_score: f64,
     gateway_threshold: u32,
     gateway_proven: u32,
@@ -74,15 +80,26 @@ fn falsifiability_gateway_passed(
 /// - C. Testing (20 pts)
 /// - D. Documentation (15 pts)
 /// - E. Integration (15 pts)
-async fn handle_spec(
-    target: &str,
-    project_path: &Path,
+struct SpecOpts<'a> {
+    target: &'a str,
+    project_path: &'a Path,
     full: bool,
     format: QaOutputFormat,
-    output: Option<&Path>,
+    output: Option<&'a Path>,
     threshold: u32,
     gateway_threshold: u32,
-) -> Result<()> {
+}
+
+async fn handle_spec(opts: SpecOpts<'_>, runner: &dyn QaCmdRunner) -> Result<()> {
+    let SpecOpts {
+        target,
+        project_path,
+        full,
+        format,
+        output,
+        threshold,
+        gateway_threshold,
+    } = opts;
     use crate::cli::colors as c;
     use crate::services::spec_parser::{
         ClaimCategory, SpecParser, ValidationStatus as SpecValidationStatus,
@@ -150,7 +167,7 @@ async fn handle_spec(
         let (status, evidence) = if claim.automatable {
             if let Some(ref cmd) = claim.validation_cmd {
                 // Run validation command
-                match run_validation_command(cmd, project_path).await {
+                match run_validation_command(cmd, project_path, runner).await {
                     Ok(output) => {
                         if let Some(ref pattern) = claim.expected_pattern {
                             if output.contains(pattern) {
@@ -182,13 +199,7 @@ async fn handle_spec(
         entry.1 += manual_credit;
 
         // Print result
-        let status_str = match status {
-            SpecValidationStatus::Proven => format!("{}✓ PROVEN{}", c::GREEN, c::RESET),
-            SpecValidationStatus::Falsified => format!("{}✗ FALSIFIED{}", c::RED, c::RESET),
-            SpecValidationStatus::Unfalsified => format!("{}? UNFALSIFIED{}", c::YELLOW, c::RESET),
-            SpecValidationStatus::ManualRequired => format!("{}⚙ MANUAL{}", c::BLUE, c::RESET),
-            SpecValidationStatus::Skipped => format!("{}- SKIPPED{}", c::DIM, c::RESET),
-        };
+        let status_str = format_spec_status(&status);
 
         // Use chars() to avoid Unicode boundary panics (issue #120)
         let truncated: String = claim.text.chars().take(60).collect();
@@ -347,6 +358,18 @@ async fn handle_spec(
     Ok(())
 }
 
+fn format_spec_status(status: &crate::services::spec_parser::ValidationStatus) -> String {
+    use crate::cli::colors as c;
+    use crate::services::spec_parser::ValidationStatus as S;
+    match status {
+        S::Proven => format!("{}✓ PROVEN{}", c::GREEN, c::RESET),
+        S::Falsified => format!("{}✗ FALSIFIED{}", c::RED, c::RESET),
+        S::Unfalsified => format!("{}? UNFALSIFIED{}", c::YELLOW, c::RESET),
+        S::ManualRequired => format!("{}⚙ MANUAL{}", c::BLUE, c::RESET),
+        S::Skipped => format!("{}- SKIPPED{}", c::DIM, c::RESET),
+    }
+}
+
 /// Resolve target to specification file path
 fn resolve_spec_path(target: &str, project_path: &Path) -> Result<PathBuf> {
     // Direct file path
@@ -406,16 +429,17 @@ fn resolve_spec_path(target: &str, project_path: &Path) -> Result<PathBuf> {
 }
 
 /// Run a validation command and capture output
-async fn run_validation_command(cmd: &str, project_path: &Path) -> Result<String> {
+async fn run_validation_command(
+    cmd: &str,
+    project_path: &Path,
+    runner: &dyn QaCmdRunner,
+) -> Result<String> {
     let parts: Vec<&str> = cmd.split_whitespace().collect();
     if parts.is_empty() {
         anyhow::bail!("Empty command");
     }
 
-    let output = Command::new(parts[0])
-        .args(&parts[1..])
-        .current_dir(project_path)
-        .output()?;
+    let output = runner.run(parts[0], &parts[1..], project_path)?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);

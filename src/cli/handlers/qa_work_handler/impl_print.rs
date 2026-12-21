@@ -115,6 +115,7 @@ async fn handle_report(
     with_evidence: bool,
     output: Option<&Path>,
     format: QaOutputFormat,
+    runner: &dyn QaCmdRunner,
 ) -> Result<()> {
     use crate::cli::colors as c;
     // Same defect as `qa-work validate`: this banner used to land on STDOUT
@@ -133,16 +134,19 @@ async fn handle_report(
     categories.insert("safety_ethics".into(), run_safety_ethics_checks());
     categories.insert(
         "code_quality".into(),
-        run_code_quality_checks(project_path).await,
+        run_code_quality_checks(project_path, runner).await,
     );
-    categories.insert("testing".into(), run_testing_checks(project_path).await);
+    categories.insert(
+        "testing".into(),
+        run_testing_checks(project_path, runner).await,
+    );
     categories.insert(
         "documentation".into(),
-        run_documentation_checks(project_path, task_id).await,
+        run_documentation_checks(project_path, task_id, runner).await,
     );
     categories.insert(
         "process".into(),
-        run_process_checks(project_path, task_id).await,
+        run_process_checks(project_path, task_id, runner).await,
     );
 
     let result = build_report_result(task_id, categories);
@@ -213,11 +217,7 @@ async fn handle_report(
 
     // The report is still written/printed first, but a failing audit must not
     // exit 0 while `qa-work validate` exits 1 on the very same score.
-    if !result.passed {
-        std::process::exit(1);
-    }
-
-    Ok(())
+    ensure_validation_passed(task_id, result.overall_score, result.passed)
 }
 
 /// Show QA status summary

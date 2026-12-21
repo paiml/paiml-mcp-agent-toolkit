@@ -8,3 +8,4 @@ import Theorems.Showcase.Tour
 import Theorems.Serve.PathSafety
 import Theorems.Comply.Ratchet
 import Theorems.Work.Checkpoint
+import Theorems.Comply.QaGate

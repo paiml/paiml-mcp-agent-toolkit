@@ -144,9 +144,40 @@ pub enum ValidationStatus {
     Manual,
 }
 
+/// Injectable command runner for deterministic testing of `qa-work` subprocesses.
+pub(crate) trait QaCmdRunner: Sync {
+    fn run(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+    ) -> std::io::Result<std::process::Output>;
+}
+
+/// Real OS subprocess runner.
+pub(crate) struct SystemQaCmdRunner;
+
+impl QaCmdRunner for SystemQaCmdRunner {
+    fn run(
+        &self,
+        program: &str,
+        args: &[&str],
+        cwd: &Path,
+    ) -> std::io::Result<std::process::Output> {
+        Command::new(program).args(args).current_dir(cwd).output()
+    }
+}
+
 /// Handle all qa-work subcommands
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_qa_work_command(command: QaWorkCommands) -> Result<()> {
+    handle_qa_work_command_with_runner(command, &SystemQaCmdRunner).await
+}
+
+async fn handle_qa_work_command_with_runner(
+    command: QaWorkCommands,
+    runner: &dyn QaCmdRunner,
+) -> Result<()> {
     match command {
         QaWorkCommands::GenerateChecklist {
             task_id,
@@ -160,7 +191,7 @@ pub async fn handle_qa_work_command(command: QaWorkCommands) -> Result<()> {
             path,
             strict,
             format,
-        } => handle_validate(&task_id, &path, strict, format).await,
+        } => handle_validate(&task_id, &path, strict, format, runner).await,
 
         QaWorkCommands::Report {
             task_id,
@@ -168,7 +199,17 @@ pub async fn handle_qa_work_command(command: QaWorkCommands) -> Result<()> {
             with_evidence,
             output,
             format,
-        } => handle_report(&task_id, &path, with_evidence, output.as_deref(), format).await,
+        } => {
+            handle_report(
+                &task_id,
+                &path,
+                with_evidence,
+                output.as_deref(),
+                format,
+                runner,
+            )
+            .await
+        }
 
         QaWorkCommands::Summary {
             task_id,
@@ -193,13 +234,16 @@ pub async fn handle_qa_work_command(command: QaWorkCommands) -> Result<()> {
             gateway_threshold,
         } => {
             handle_spec(
-                &target,
-                &path,
-                full,
-                format,
-                output.as_deref(),
-                threshold,
-                gateway_threshold,
+                SpecOpts {
+                    target: &target,
+                    project_path: &path,
+                    full,
+                    format,
+                    output: output.as_deref(),
+                    threshold,
+                    gateway_threshold,
+                },
+                runner,
             )
             .await
         }
@@ -271,3 +315,6 @@ mod tests;
 
 #[cfg(test)]
 mod inline_tests;
+
+#[cfg(test)]
+mod qa_work_coverage_tests;
