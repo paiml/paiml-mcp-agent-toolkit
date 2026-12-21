@@ -404,12 +404,10 @@ fn resolve_spec_path(target: &str, project_path: &Path) -> Result<PathBuf> {
         }
 
         // Search for partial match
-        if let Ok(entries) = std::fs::read_dir(&specs_dir) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_lowercase();
-                if name.contains(&target.to_lowercase()) && name.ends_with(".md") {
-                    return Ok(entry.path());
-                }
+        for entry in std::fs::read_dir(&specs_dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            if name.contains(&target.to_lowercase()) && name.ends_with(".md") {
+                return Ok(entry.path());
             }
         }
     }

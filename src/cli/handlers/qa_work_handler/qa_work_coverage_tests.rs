@@ -271,6 +271,7 @@ async fn test_qa_spec_validation_all_outcomes_and_formats() {
 
 ## Falsifiability
 - The system MUST pass `cargo test` with zero failures
+- The system MUST stay < 10ms latency
 - The system MUST achieve 95% coverage
 
 ## Implementation
@@ -362,4 +363,20 @@ async fn test_qa_spec_validation_all_outcomes_and_formats() {
         }
         assert!(out_file.exists());
     }
+
+    // Also exercise output: None branch in handle_spec
+    dispatch_with_mock(
+        QaWorkCommands::Spec {
+            target: spec_file.to_string_lossy().to_string(),
+            path: dir.path().to_path_buf(),
+            full: false,
+            format: QaOutputFormat::Text,
+            output: None,
+            threshold: 0,
+            gateway_threshold: 0,
+        },
+        &pass_runner,
+    )
+    .await
+    .expect("spec with no output file");
 }
