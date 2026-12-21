@@ -169,15 +169,7 @@ async fn handle_spec(opts: SpecOpts<'_>, runner: &dyn QaCmdRunner) -> Result<()>
                 // Run validation command
                 match run_validation_command(cmd, project_path, runner).await {
                     Ok(output) => {
-                        if let Some(ref pattern) = claim.expected_pattern {
-                            if output.contains(pattern) {
-                                (SpecValidationStatus::Proven, Some(output))
-                            } else {
-                                (SpecValidationStatus::Falsified, Some(output))
-                            }
-                        } else {
-                            (SpecValidationStatus::Proven, Some(output))
-                        }
+                        evaluate_command_output(output, claim.expected_pattern.as_deref())
                     }
                     Err(e) => (
                         SpecValidationStatus::Falsified,
@@ -356,6 +348,17 @@ async fn handle_spec(opts: SpecOpts<'_>, runner: &dyn QaCmdRunner) -> Result<()>
     }
 
     Ok(())
+}
+
+fn evaluate_command_output(
+    output: String,
+    expected_pattern: Option<&str>,
+) -> (crate::services::spec_parser::ValidationStatus, Option<String>) {
+    use crate::services::spec_parser::ValidationStatus as S;
+    match expected_pattern {
+        Some(pattern) if !output.contains(pattern) => (S::Falsified, Some(output)),
+        _ => (S::Proven, Some(output)),
+    }
 }
 
 fn format_spec_status(status: &crate::services::spec_parser::ValidationStatus) -> String {

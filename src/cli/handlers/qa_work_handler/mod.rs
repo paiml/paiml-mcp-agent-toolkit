@@ -171,13 +171,23 @@ impl QaCmdRunner for SystemQaCmdRunner {
 /// Handle all qa-work subcommands
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_qa_work_command(command: QaWorkCommands) -> Result<()> {
-    handle_qa_work_command_with_runner(command, &SystemQaCmdRunner).await
+    handle_qa_work_command_with(
+        command,
+        &SystemQaCmdRunner,
+        crate::cli::handlers::qa_mcp_sweep::handle_mcp_sweep,
+    )
+    .await
 }
 
-async fn handle_qa_work_command_with_runner(
+async fn handle_qa_work_command_with<F, Fut>(
     command: QaWorkCommands,
     runner: &dyn QaCmdRunner,
-) -> Result<()> {
+    run_sweep: F,
+) -> Result<()>
+where
+    F: FnOnce(crate::cli::handlers::qa_mcp_sweep::SweepOpts) -> Fut,
+    Fut: std::future::Future<Output = Result<()>>,
+{
     match command {
         QaWorkCommands::GenerateChecklist {
             task_id,
@@ -258,7 +268,7 @@ async fn handle_qa_work_command_with_runner(
                 crate::cli::commands::QaOutputFormat::Json => SweepFormat::Json,
                 _ => SweepFormat::Text,
             };
-            crate::cli::handlers::qa_mcp_sweep::handle_mcp_sweep(SweepOpts {
+            run_sweep(SweepOpts {
                 concurrency,
                 format: sweep_format,
                 path,

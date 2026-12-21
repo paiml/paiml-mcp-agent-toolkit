@@ -74,6 +74,10 @@ fn write_checklist_file(dir: &Path, task_id: &str, checked_count: usize, total_c
     fs::write(task_dir.join("checklist.yaml"), yaml).expect("write checklist");
 }
 
+async fn dispatch_with_mock(cmd: QaWorkCommands, runner: &dyn QaCmdRunner) -> Result<()> {
+    handle_qa_work_command_with(cmd, runner, |_opts| async { Ok(()) }).await
+}
+
 #[tokio::test]
 async fn test_qa_validation_all_formats_and_runner_branches() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -99,7 +103,7 @@ async fn test_qa_validation_all_formats_and_runner_branches() {
                 .expect("write changelog");
         }
         let runner = MockRunner { mode };
-        let res = handle_qa_work_command_with_runner(
+        let res = dispatch_with_mock(
             QaWorkCommands::Validate {
                 task_id: "TASK-1".into(),
                 path: dir.path().to_path_buf(),
@@ -156,7 +160,7 @@ async fn test_qa_epic_summary_and_generate_examples_all_branches() {
     let runner = MockRunner {
         mode: MockMode::AllPass,
     };
-    handle_qa_work_command_with_runner(
+    dispatch_with_mock(
         QaWorkCommands::GenerateExamples {
             task_id: "TASK-1".into(),
             feature_name: "my-feat".into(),
@@ -197,7 +201,7 @@ async fn test_qa_command_dispatch_checklist_report_summary_and_spec_paths() {
     let runner = MockRunner {
         mode: MockMode::AllPass,
     };
-    assert!(handle_qa_work_command_with_runner(
+    assert!(dispatch_with_mock(
         QaWorkCommands::Report {
             task_id: "TASK-9".into(),
             path: dir.path().to_path_buf(),
@@ -209,7 +213,7 @@ async fn test_qa_command_dispatch_checklist_report_summary_and_spec_paths() {
     )
     .await
     .is_err());
-    handle_qa_work_command_with_runner(
+    dispatch_with_mock(
         QaWorkCommands::Summary {
             task_id: Some("TASK-9".into()),
             path: dir.path().to_path_buf(),
@@ -219,11 +223,24 @@ async fn test_qa_command_dispatch_checklist_report_summary_and_spec_paths() {
     )
     .await
     .expect("summary");
+    for fmt in [QaOutputFormat::Json, QaOutputFormat::Text] {
+        dispatch_with_mock(
+            QaWorkCommands::McpSweep {
+                concurrency: 1,
+                format: fmt,
+                path: dir.path().to_path_buf(),
+            },
+            &runner,
+        )
+        .await
+        .expect("mcp sweep");
+    }
 
     // resolve_spec_path branches: direct .md, project-relative, docs/specifications exact,
-    // hyphen-normalized, partial match, GH-XXX / #XXX, and not-found error
+    // hyphen-normalized, partial match, GH-XXX / #XXX (existing & missing), and not-found error
     let specs_dir = dir.path().join("docs/specifications");
     fs::create_dir_all(&specs_dir).expect("mkdir specs");
+    fs::write(specs_dir.join("notes.txt"), "skip").expect("write");
     let direct = dir.path().join("direct.md");
     fs::write(&direct, "# Direct\n").expect("write");
     assert_eq!(
@@ -241,6 +258,7 @@ async fn test_qa_command_dispatch_checklist_report_summary_and_spec_paths() {
     fs::write(specs_dir.join("gh-42.md"), "# GH42\n").expect("write");
     assert!(resolve_spec_path("GH-42", dir.path()).is_ok());
     assert!(resolve_spec_path("#42", dir.path()).is_ok());
+    assert!(resolve_spec_path("#999", dir.path()).is_err());
     assert!(resolve_spec_path("does-not-exist-xyz", dir.path()).is_err());
 }
 
@@ -248,24 +266,33 @@ async fn test_qa_command_dispatch_checklist_report_summary_and_spec_paths() {
 async fn test_qa_spec_validation_all_outcomes_and_formats() {
     let dir = tempfile::tempdir().expect("tempdir");
     let spec_file = dir.path().join("demo-spec.md");
-    // Craft a spec with falsifiability + implementation + manual + unfalsified claims
+    // Craft a spec with automatable MUST claims (with and without validation_cmd) + manual claims
     let spec_md = r#"# Demo Spec (#42)
 
 ## Falsifiability
-- [ ] Claim 1: `cargo test` must succeed and contain `expected-token`
-- [ ] Claim 2: `echo ok` runs cleanly
+- The system MUST pass `cargo test` with zero failures
+- The system MUST achieve 95% coverage
 
 ## Implementation
 - [ ] Must implement feature cleanly
-- [ ] Coverage >= 95% verified by `cargo llvm-cov`
+- The system SHALL run `pmat analyze complexity`
 
 ## Acceptance Criteria
 - [ ] Works end-to-end
 "#;
     fs::write(&spec_file, spec_md).expect("write spec");
 
-    // format_spec_status covers all 5 variants including Skipped
+    // evaluate_command_output & format_spec_status cover all match arms
     use crate::services::spec_parser::ValidationStatus as S;
+    assert_eq!(
+        evaluate_command_output("ok".into(), Some("ok")).0,
+        S::Proven
+    );
+    assert_eq!(
+        evaluate_command_output("ok".into(), Some("miss")).0,
+        S::Falsified
+    );
+    assert_eq!(evaluate_command_output("ok".into(), None).0, S::Proven);
     for st in [
         S::Proven,
         S::Falsified,
@@ -317,7 +344,7 @@ async fn test_qa_spec_validation_all_outcomes_and_formats() {
     .enumerate()
     {
         let out_file = dir.path().join(format!("spec-out-{idx}.txt"));
-        let _ = handle_qa_work_command_with_runner(
+        let res = dispatch_with_mock(
             QaWorkCommands::Spec {
                 target: spec_file.to_string_lossy().to_string(),
                 path: dir.path().to_path_buf(),
@@ -330,6 +357,9 @@ async fn test_qa_spec_validation_all_outcomes_and_formats() {
             runner,
         )
         .await;
+        if idx == 0 {
+            res.expect("passing spec should return Ok");
+        }
         assert!(out_file.exists());
     }
 }
