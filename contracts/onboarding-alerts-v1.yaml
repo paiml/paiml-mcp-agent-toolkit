@@ -57,7 +57,7 @@ falsification_tests:
   - id: FALSIFY-ONB-001
     rule: "Zero tutorials_total and empty phase tutorials never produce NaN or Inf"
     prediction: "calculate_engagement_score(0/0).is_finite() and calculate_phase_progress(empty) == 0.0"
-    test: "src/unified_quality/onboarding/onboarding_scoring.rs::onboarding_scoring_coverage_tests::test_onboarding_scoring_all_branches_and_zero_guards"
+    test: "src/unified_quality/onboarding/onboarding_scoring_tests.rs::test_onboarding_relevance_and_zero_guards"
     if_fails: "Division by zero in onboarding scoring"
   - id: FALSIFY-ONB-002
     rule: "AlertManager history never exceeds max_history_size"

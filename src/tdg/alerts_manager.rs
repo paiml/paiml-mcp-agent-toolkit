@@ -426,8 +426,10 @@ mod alerts_manager_coverage_tests {
         assert!(stats.total_triggered > 0);
         let exported = mgr.export_config().await;
         assert!(!exported.rules.is_empty());
+    }
 
-        // Dedicated manager for cooldown suppression (hit + pass) and enable_auto_resolve=false
+    #[tokio::test]
+    async fn test_alert_manager_cooldown_and_no_auto_resolve() {
         let cool_mgr = AlertManager::new(AlertManagerConfig {
             max_active_alerts: 10,
             max_history_size: 10,
