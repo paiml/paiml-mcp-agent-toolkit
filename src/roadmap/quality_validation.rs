@@ -260,7 +260,7 @@ mod quality_validation_coverage_tests {
             stdout: "Coverage: 92.5%\ndocs/roadmap.md\n",
         };
         let pass_rep = gate.validate_with_runner(&pass_runner).await.expect("pass");
-        assert!(pass_rep.passed);
+        assert!(pass_rep.passed());
 
         // All 6 check types failing
         let fail_runner = MockRoadmapRunner {
@@ -268,7 +268,7 @@ mod quality_validation_coverage_tests {
             stdout: "src/lib.rs\n",
         };
         let fail_rep = gate.validate_with_runner(&fail_runner).await.expect("fail");
-        assert!(!fail_rep.passed);
+        assert!(!fail_rep.passed());
 
         // Lint skipped + docs optional
         let opt_gate = TaskQualityGate::new(

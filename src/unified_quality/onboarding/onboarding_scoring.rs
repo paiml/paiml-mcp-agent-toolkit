@@ -152,11 +152,11 @@ mod onboarding_scoring_coverage_tests {
     fn make_tutorial(id: &str, desc: &str, duration: u32, exercises: usize, doc: bool) -> Tutorial {
         let ex: Vec<Exercise> = (0..exercises)
             .map(|i| Exercise {
-                id: format!("ex-{i}"),
+                name: format!("ex-{i}"),
                 instructions: "do it".into(),
-                starting_code: HashMap::new(),
+                starting_files: HashMap::new(),
                 expected_outcome: "pass".into(),
-                validation: ExerciseValidation::Manual,
+                validation: vec![],
                 hints: vec![],
             })
             .collect();
@@ -164,18 +164,17 @@ mod onboarding_scoring_coverage_tests {
             id: id.into(),
             name: id.into(),
             description: desc.into(),
-            phase: OnboardingPhase::Introduction,
             duration_minutes: duration,
+            prerequisites: vec![],
+            objectives: vec![],
             content: if doc {
                 TutorialContent::Documentation {
-                    markdown: "# doc".into(),
+                    title: "doc".into(),
+                    content: "# doc".into(),
                     examples: vec![],
                 }
             } else {
-                TutorialContent::Interactive {
-                    steps: vec![],
-                    commands: vec![],
-                }
+                TutorialContent::Walkthrough { steps: vec![] }
             },
             exercises: ex,
             success_criteria: vec![],
@@ -186,24 +185,39 @@ mod onboarding_scoring_coverage_tests {
         TeamPreferences {
             languages: vec!["rust".into()],
             learning_style: style,
+            notifications: NotificationPreference {
+                daily_updates: false,
+                weekly_summaries: false,
+                achievements: true,
+                celebrations: false,
+            },
+            philosophy: QualityPhilosophy::default(),
             team_info: TeamInfo {
                 size: 4,
                 experience_level: exp,
                 project_type: ProjectType::WebApplication,
-                ci_cd_platform: None,
+                quality_maturity: QualityMaturity::Basic,
             },
-            notifications: NotificationPreferences {
-                daily_updates: false,
-                weekly_summaries: false,
+        }
+    }
+
+    fn make_config() -> OnboardingConfig {
+        OnboardingConfig {
+            interactive_mode: true,
+            personalization: true,
+            track_progress: true,
+            gamification: GamificationConfig {
                 achievements: true,
-                channels: vec![],
+                badges: true,
+                leaderboards: false,
+                points: true,
             },
         }
     }
 
     #[test]
     fn test_onboarding_scoring_all_branches_and_zero_guards() {
-        let onboarding = TeamOnboarding::new(OnboardingConfig::default());
+        let onboarding = TeamOnboarding::new(make_config());
         let tut_prac = make_tutorial("t1", "Learn Rust fast", 20, 3, false);
         let tut_doc = make_tutorial("t2", "Theory guide", 45, 0, true);
 
@@ -235,7 +249,7 @@ mod onboarding_scoring_coverage_tests {
             current_phase: OnboardingPhase::ProductionReady,
             started_at: SystemTime::now(),
             completed_tutorials: vec![],
-            completed_exercises: vec![],
+            quality_mode: QualityMode::Observe,
             progress: OnboardingProgress {
                 tutorials_completed: 0,
                 tutorials_total: 0,
@@ -243,16 +257,8 @@ mod onboarding_scoring_coverage_tests {
                 quality_improvements: 0,
                 engagement_score: 0.0,
                 days_active: 1,
-                estimated_completion_days: 7,
             },
             preferences: make_prefs(LearningStyle::Practical, ExperienceLevel::Junior),
-            metrics: OnboardingMetrics {
-                initial_quality: None,
-                current_quality: None,
-                violations_resolved: 0,
-                time_spent_minutes: 0,
-                satisfaction_ratings: vec![],
-            },
         };
         assert_eq!(onboarding.calculate_engagement_score(&session), 0.0);
         assert_eq!(onboarding.calculate_phase_progress(&session), 0.0);
