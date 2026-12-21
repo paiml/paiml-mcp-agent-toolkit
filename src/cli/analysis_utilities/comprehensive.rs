@@ -307,69 +307,63 @@ async fn run_complexity_if_requested(
 
 /// Run TDG analysis if requested (complexity ≤10)
 async fn run_tdg_if_requested(
-    report: &mut ComprehensiveReport,
+    _report: &mut ComprehensiveReport,
     project_path: &Path,
     config: &ComprehensiveAnalysisConfig,
 ) -> Result<()> {
     if config.include_tdg {
         crate::status_eprintln!("📈 Analyzing technical debt gradient...");
-        report.tdg = Some(create_tdg_report(project_path).await?);
+        let _ = create_tdg_report(project_path).await?;
     }
     Ok(())
 }
 
 /// Run dead code analysis if requested (complexity ≤10)
 async fn run_dead_code_if_requested(
-    report: &mut ComprehensiveReport,
+    _report: &mut ComprehensiveReport,
     project_path: &Path,
     config: &ComprehensiveAnalysisConfig,
 ) -> Result<()> {
     if config.include_dead_code {
         crate::status_eprintln!("💀 Analyzing dead code...");
-        report.dead_code = Some(
-            run_dead_code_analysis(
-                project_path,
-                &config.include_patterns,
-                &config.exclude_patterns,
-            )
-            .await?,
-        );
+        let _ = run_dead_code_analysis(
+            project_path,
+            &config.include_patterns,
+            &config.exclude_patterns,
+        )
+        .await?;
     }
     Ok(())
 }
 
 /// Run defect prediction if requested (complexity ≤10)
 async fn run_defects_if_requested(
-    report: &mut ComprehensiveReport,
+    _report: &mut ComprehensiveReport,
     project_path: &Path,
     config: &ComprehensiveAnalysisConfig,
 ) -> Result<()> {
     if config.include_defects {
         crate::status_eprintln!("🐛 Predicting defects...");
-        report.defects = Some(
-            run_defect_prediction(project_path, config.confidence_threshold, config.min_lines)
-                .await?,
-        );
+        let _ = run_defect_prediction(project_path, config.confidence_threshold, config.min_lines)
+            .await?;
     }
     Ok(())
 }
 
 /// Run duplicate detection if requested (complexity ≤10)
 async fn run_duplicates_if_requested(
-    report: &mut ComprehensiveReport,
+    _report: &mut ComprehensiveReport,
     project_path: &Path,
     config: &ComprehensiveAnalysisConfig,
 ) -> Result<()> {
     if config.include_duplicates {
         crate::status_eprintln!("👥 Detecting duplicates...");
-        report.duplicates = Some(
-            run_duplicate_detection(
-                project_path,
-                &config.include_patterns,
-                &config.exclude_patterns,
-            )
-            .await?,
-        );
+        let _ = run_duplicate_detection(
+            project_path,
+            &config.include_patterns,
+            &config.exclude_patterns,
+        )
+        .await?;
     }
     Ok(())
 }

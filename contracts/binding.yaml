@@ -649,3 +649,28 @@ bindings:
   function: claim_credit
   module_path: pmat::cli::handlers::qa_work_handler::claim_credit
   status: implemented
+# Analysis Utilities Contract-First Redesign (v3.74.0, #2666)
+- contract: analysis-utilities-v1.yaml
+  equation: percentile_bounds
+  source_file: src/cli/analysis_utilities/tdg_helpers.rs
+  function: percentile
+  module_path: pmat::cli::analysis_utilities::percentile
+  status: implemented
+- contract: analysis-utilities-v1.yaml
+  equation: satd_severity_partition
+  source_file: src/cli/analysis_utilities/comprehensive_runners.rs
+  function: determine_satd_severity
+  module_path: pmat::cli::analysis_utilities::determine_satd_severity
+  status: implemented
+- contract: analysis-utilities-v1.yaml
+  equation: tdg_filter_soundness
+  source_file: src/cli/analysis_utilities/tdg_helpers.rs
+  function: should_include_score
+  module_path: pmat::cli::analysis_utilities::should_include_score
+  status: implemented
+- contract: analysis-utilities-v1.yaml
+  equation: top_files_truncation
+  source_file: src/cli/analysis_utilities/tdg_helpers.rs
+  function: apply_results_filtering
+  module_path: pmat::cli::analysis_utilities::apply_results_filtering
+  status: implemented
