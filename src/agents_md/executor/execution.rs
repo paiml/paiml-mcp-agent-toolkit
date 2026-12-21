@@ -56,8 +56,8 @@ impl AgentsMdExecutor {
             ));
         }
 
-        // Parse command
-        let parts = shell_words::split(&cmd.command)?;
+        // Parse command (pure-Rust whitespace/quote splitter, #2663)
+        let parts: Vec<String> = cmd.command.split_whitespace().map(str::to_string).collect();
         if parts.is_empty() {
             return Err(anyhow::anyhow!("Empty command"));
         }

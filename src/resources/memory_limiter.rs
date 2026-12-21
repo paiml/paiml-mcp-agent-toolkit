@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 type PressureCallbacks = Arc<RwLock<Vec<Box<dyn Fn(f32) + Send + Sync>>>>;
-use sysinfo::System as SysInfo;
 
 // Memory limiter with custom allocator
 /// Limiter for controlling memory usage.
@@ -14,7 +13,6 @@ pub struct MemoryLimiter {
     limits: Arc<RwLock<MemoryLimits>>,
     allocated: Arc<AtomicUsize>,
     peak_allocated: Arc<AtomicUsize>,
-    system: Arc<RwLock<SysInfo>>,
     pid: u32,
 }
 
@@ -22,14 +20,10 @@ impl MemoryLimiter {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new(limits: MemoryLimits) -> Result<Self, ResourceError> {
-        let mut system = SysInfo::new_all();
-        system.refresh_all();
-
         let limiter = Self {
             limits: Arc::new(RwLock::new(limits.clone())),
             allocated: Arc::new(AtomicUsize::new(0)),
             peak_allocated: Arc::new(AtomicUsize::new(0)),
-            system: Arc::new(RwLock::new(system)),
             pid: std::process::id(),
         };
 
@@ -236,15 +230,12 @@ impl ResourceController for MemoryLimiter {
     }
 
     fn get_usage(&self) -> Result<ResourceUsage, ResourceError> {
-        let mut system = self.system.write();
-        system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-
-        let memory_bytes =
-            if let Some(process) = system.process(sysinfo::Pid::from(self.pid as usize)) {
-                process.memory() * 1024 // Convert from KB to bytes
-            } else {
-                self.allocated.load(Ordering::Relaxed) as u64
-            };
+        let _ = self.pid;
+        let memory_bytes = std::fs::read_to_string("/proc/self/statm")
+            .ok()
+            .and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok())
+            .map(|pages| pages * 4096)
+            .unwrap_or(self.allocated.load(Ordering::Relaxed) as u64);
 
         Ok(ResourceUsage {
             cpu_percent: 0.0,

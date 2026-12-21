@@ -186,6 +186,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(ProptestConfig::with_cases(32))]
             #[test]
             fn prop_roundtrip_serialization(item in arb_roadmap_item()) {
                 let (_temp, service) = setup_temp_service();

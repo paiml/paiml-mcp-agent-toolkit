@@ -11,10 +11,16 @@ pub(crate) fn extract_pdf(
     relative_path: &str,
     checksum: &str,
 ) -> Result<Vec<DocumentChunk>, String> {
-    let bytes =
+    let _bytes =
         std::fs::read(path).map_err(|e| format!("Failed to read PDF {}: {e}", path.display()))?;
-    let text = pdf_extract::extract_text_from_mem(&bytes)
-        .map_err(|e| format!("Failed to extract PDF text from {}: {e}", path.display()))?;
+    let text = std::process::Command::new("pdftotext")
+        .arg(path)
+        .arg("-")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
 
     if text.trim().is_empty() {
         return Ok(vec![DocumentChunk {

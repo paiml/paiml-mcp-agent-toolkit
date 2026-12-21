@@ -59,8 +59,8 @@ fn main() -> Result<()> {
 #[cfg(feature = "viz")]
 fn demo_simple_graph(theme_name: &str) -> Result<()> {
     use pmat::tdg::tdg_graph::TdgGraph;
+    use pmat::viz::terminal::TerminalMode;
     use pmat::viz::terminal::{RenderConfig, Visualizable};
-    use trueno_viz::output::TerminalMode;
 
     println!("1. Simple Dependency Graph");
     println!("--------------------------");
@@ -106,8 +106,8 @@ fn demo_simple_graph(theme_name: &str) -> Result<()> {
 #[cfg(feature = "viz")]
 fn demo_hub_spoke_graph(theme_name: &str) -> Result<()> {
     use pmat::tdg::tdg_graph::TdgGraph;
+    use pmat::viz::terminal::TerminalMode;
     use pmat::viz::terminal::{RenderConfig, Visualizable};
-    use trueno_viz::output::TerminalMode;
 
     println!("2. Hub-and-Spoke Pattern (Critical Function Detection)");
     println!("------------------------------------------------------");
@@ -161,8 +161,8 @@ fn demo_hub_spoke_graph(theme_name: &str) -> Result<()> {
 #[cfg(feature = "viz")]
 fn demo_realistic_graph(theme_name: &str) -> Result<()> {
     use pmat::tdg::tdg_graph::TdgGraph;
+    use pmat::viz::terminal::TerminalMode;
     use pmat::viz::terminal::{RenderConfig, Visualizable};
-    use trueno_viz::output::TerminalMode;
 
     println!("3. Realistic Dependency Graph");
     println!("-----------------------------");

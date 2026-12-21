@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.72.0"
+version = "3.73.0"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -74,7 +74,6 @@ actix-rt = { version = "2.10", optional = true }
 crossbeam = { version = "0.8", optional = true }
 
 # Resource management (only used by mcp-integration feature: resources/)
-sysinfo = { version = "0.38", optional = true }  # Updated for reduced duplicates
 # libc moved to [target.'cfg(unix)'.dependencies] below: it is a POSIX binding,
 # and `run_with_timeout` needs it in EVERY unix build, not only under a feature.
 
@@ -113,18 +112,13 @@ aprender-db = { version = "0.80", optional = true, default-features = false }
 # See: docs/specifications/semantic-search-feature.md
 aprender-graph = { version = "0.80", default-features = false }  # CSR graph, PageRank, Louvain
 aprender-rag = { version = "0.80", optional = true }  # RAG pipeline
-aprender-viz = { version = "0.80", optional = true, features = ["terminal", "graph"] }
 
 # Analytics GPU dependencies (optional, gated by analytics-gpu feature)
 # Issue #79: Feature-gated architecture to prevent +3.8 MB binary bloat
-wgpu = { version = "30.0", optional = true, features = ["wgsl"] }
-pollster = { version = "0.4", optional = true }  # Async runtime for wgpu
-bytemuck = { version = "1.14", optional = true }  # Safe cast for GPU buffers
 arrow = { version = "60", optional = true }  # Arrow columnar format. MUST match aprender-db's arrow (60) — pmat passes RecordBatch/arrays across the aprender-db (lib `trueno_db`) boundary, so arrow type identity is required.
 # Note: parquet is managed by trueno-db dependency
 
 # Document indexing (PDF text extraction for `pmat query --docs`)
-pdf-extract = { version = "0.12", optional = true }
 
 # Serialization (pinned to avoid swc_common issue with serde::__private)
 serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
@@ -141,7 +135,7 @@ minijinja = { version = "2.16", default-features = false, optional = true }
 
 # MCP SDK - now core dependency for MCP server functionality
 # Sprint 46 Phase 4: Switched from "full" to explicit features (saves 150-250 KB)
-pmcp = { version = "2.27", features = ["websocket", "http", "sse", "validation"] }
+pmcp = { version = "2.27", features = ["http", "sse", "validation"] }
 # Streamable-HTTP MCP transport (EV-6, #999). It is the only thing that needs
 # pmcp's `streamable-http`, which adds axum 0.8, axum-core, matchit and
 # tower-http 0.7. It moved INTO `default` for 3.32.0 — see the `mcp-http`
@@ -217,12 +211,10 @@ git2 = { version = "0.21", default-features = false, features = ["https"], optio
 url = { version = "2.5", optional = true }
 
 # Syntax highlighting for --code output (feature-gated: syntax-highlighting)
-syntect = { version = "5.2", default-features = false, features = ["default-fancy"], optional = true }
 
 # Storage
 # libsql = "0.9.24"  # REMOVED: Not used directly (migration to rusqlite complete)
 lz4_flex = { version = "0.14", optional = true }  # Legacy index format
-aprender-zram-core = { version = "0.80", optional = true }
 rusqlite = { version = "0.41", features = ["bundled"], optional = true }  # SQLite with bundled library
 # sled = REMOVED (unmaintained, migrated to libsql/trueno-db)
 # rocksdb = { version = "0.22", default-features = false, features = ["zstd"] }
@@ -234,7 +226,6 @@ futures = { version = "0.3", optional = true }
 
 # GitHub API client (Issue #75: Unified GitHub/YAML workflow)
 # Optional: saves 255 transitive deps when disabled - falls back to `gh` CLI
-octocrab = { version = "0.54", optional = true }
 
 # File watching for configuration hot-reload (feature-gated: watch)
 notify = { version = "8.0", optional = true }
@@ -354,8 +345,6 @@ pulldown-cmark = { version = "0.13", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "rustls-native-certs"], optional = true }
 
 # Prometheus metrics (optional - rarely used)
-prometheus = { version = "0.14", optional = true }
-warp = { version = "0.4", optional = true, features = ["server"] }  # 0.4 gates serve()/Server behind the `server` feature
 
 # Table formatting - REMOVED: Using simple println formatting (saves 16 transitive deps)
 # prettytable-rs = "0.10"
@@ -367,12 +356,10 @@ warp = { version = "0.4", optional = true, features = ["server"] }  # 0.4 gates 
 aprender-present-core = { version = "0.80", optional = true }
 aprender-present-scene3d = "=0.82.0"
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
-crossterm = { version = "0.29", optional = true }
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
 
 # Storage backends (sled/rocksdb REMOVED - migrated to libsql/trueno-db)
 wasmparser = { version = "0.264", optional = true }
-shell-words = { version = "1.1.0", optional = true }
 crc32fast = { version = "1.5.0", optional = true }
 # pest = "2.8.2"  # REMOVED: WorkflowParser never instantiated, DslCompiler uses serde
 # pest_derive = "2.8.2"  # REMOVED: Dead code (pest grammar unused)
@@ -381,7 +368,6 @@ crc32fast = { version = "1.5.0", optional = true }
 # wasm-encoder = "0.239.0"  # REMOVED: cargo-machete verified unused
 # walrus = "0.22" # REMOVED: Unused (0 references in codebase)
 # object = "0.37"  # REMOVED: cargo-machete verified unused
-sourcemap = { version = "9.0", optional = true }  # Only needed for deep-wasm source map support
 # ahash = "0.8"  # REMOVED: cargo-machete verified unused
 prettyplease = { version = "0.2.37", optional = true }
 fs2 = { version = "0.4.3", optional = true }
@@ -412,7 +398,6 @@ libc = "0.2"
 aprender-contracts = "0.80"
 aprender-test-lib = { version = "0.80", default-features = false, features = ["tui"] }
 rmp-serde = "1.3"  # MessagePack codec for integration tests (replaces bincode after its removal)
-dhat = "0.3"
 tokio-test = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "rustls-native-certs"] }
 tempfile = "3.20"
@@ -501,7 +486,7 @@ core-languages = ["standard-deps", "rust-ast", "typescript-ast", "javascript-ast
 extended-languages = ["go-ast", "c-ast", "cpp-ast", "shell-ast", "php-ast", "swift-ast", "lean-ast"]  # Additional languages
 advanced-analysis = ["analytics-simd", "mutation-testing", "tdg-explain", "demo"]  # Heavy features
 full = ["all-languages", "polyglot-ast", "advanced-analysis", "doc-indexing"]  # Equivalent to old defaults
-doc-indexing = ["pdf-extract"]  # PDF text extraction for `pmat query --docs`
+doc-indexing = []  # PDF text extraction via pdftotext (zero-dep fallback, #2663)
 
 # Phase 1 Build Performance (Issue #89): Removed "org-intelligence" from default
 # - Eliminates octocrab v0.39.0 duplicate (we have v0.40.0)
@@ -545,7 +530,7 @@ polyglot-ruby = []
 # haskell-ast = ["tree-sitter", "tree-sitter-haskell"]
 # ocaml-ast = ["tree-sitter", "tree-sitter-ocaml"]
 wasm-ast = ["wasmparser"]
-deep-wasm = ["gimli", "wasm-ast", "sourcemap"]
+deep-wasm = ["gimli", "wasm-ast"]
 shell-ast = []
 php-ast = []
 swift-ast = []
@@ -574,8 +559,8 @@ cli-integration = []
 # `dep:notify`: the AGENTS.md watcher imports `notify`, which is declared
 # `optional = true` and was enabled by NO feature, so `--features agents-md` had
 # never compiled (E0432: unresolved import `notify`).
-agents-md = ["shell-words", "dep:notify"]  # AGENTS.md integration for AI agent guidance
-mcp-integration = ["actix", "actix-rt", "crossbeam", "sysinfo", "dep:bytes"]  # MCP protocol integration experiments
+agents-md = ["dep:notify"]  # AGENTS.md integration for AI agent guidance
+mcp-integration = ["actix", "actix-rt", "crossbeam", "dep:bytes"]  # MCP protocol integration experiments
 # `libc` left this list when it stopped being optional. Nothing changed for
 # `resources/`: every one of its 15 `libc::` uses is already inside a
 # `#[cfg(unix)]` or `#[cfg(target_os = "linux")]` block, so a Windows build of
@@ -609,7 +594,7 @@ http-client = ["dep:reqwest"]
 http-server = ["axum", "tower", "tower-http", "hyper", "hyper-util", "http-body-util"]
 
 # Syntax highlighting for pmat query --code output
-syntax-highlighting = ["syntect"]
+syntax-highlighting = []
 
 # CSV reporting (defect reports).
 # Issue #672: kept as a no-op alias so existing `--features reporting`
@@ -621,14 +606,14 @@ reporting = []
 watch = ["dep:notify"]
 
 # System diagnostics (pmat diagnose)
-diagnostics = ["sysinfo"]
+diagnostics = []
 
 # DAP (Debug Adapter Protocol) for time-travel debugging
 # Requires rmp-serde for MessagePack serialization (13 transitive deps)
 dap = ["rmp-serde"]
 # GitHub API via octocrab (saves 255 transitive deps when disabled)
 # Falls back to `gh` CLI when disabled
-github-api = ["octocrab"]
+github-api = []
 # Git operations via libgit2 (saves 67 transitive deps when disabled)
 # Falls back to shell `git` commands when disabled
 git-lib = ["git2"]
@@ -636,10 +621,10 @@ git-lib = ["git2"]
 javascript-ast = ["typescript-ast", "polyglot-javascript"]
 # TUI mode support (presentar-terminal Brick architecture, ratatui-free)
 # Note: presentar-terminal disabled until published to crates.io
-tui = ["aprender-present-core", "crossterm"]
+tui = ["aprender-present-core"]
 # Terminal graph visualization (aprender-viz integration)
 # See: docs/specifications/integrating-graph-visualizations-spec.md
-viz = ["aprender-viz"]
+viz = []
 # Integration tests feature
 integration-tests = []
 # End-to-end tests feature
@@ -650,16 +635,16 @@ perf-tests = []
 # rocksdb-backend and sled-backend features have been removed
 # High-performance compute features
 simd = ["aprender-compute"]
-gpu = ["aprender-compute", "aprender-compute/gpu"]
+gpu = ["aprender-compute"]
 
 # Sovereign Stack compression (SIMD LZ4/ZSTD)
-sovereign-compression = ["aprender-zram-core"]
+sovereign-compression = []
 
 # Analytics features (Issue #79: Feature-gated architecture)
 # Default: SIMD-only (7.8 MB, 18s compile, ≤30 transitive deps)
 analytics-simd = ["aprender-compute", "aprender-db", "aprender-db/simd", "aprender-db/parquet-io", "arrow"]
 # GPU-enabled: +wgpu (11.6 MB, 63s compile, ≤95 transitive deps)
-analytics-gpu = ["analytics-simd", "aprender-db/gpu", "wgpu", "pollster", "bytemuck"]
+analytics-gpu = ["analytics-simd"]
 
 # TDG explain mode with function-level analysis (Issue #78)
 # Uses tree-sitter-rust for custom function-level complexity analysis
@@ -678,7 +663,7 @@ raft-consensus = []
 # Prometheus metrics (Optional - rarely used)
 # Enables Prometheus metrics export via warp HTTP server
 # Note: prometheus_exporter module in unified_quality
-prometheus-metrics = ["prometheus", "warp"]
+prometheus-metrics = []
 
 
 [[bin]]
@@ -974,8 +959,6 @@ ignored = [
     "aprender-graph",             # [lib] name = "trueno_graph"
     "aprender-present-core",      # [lib] name = "presentar_core"
     "aprender-present-scene3d",   # [lib] name = "presentar_scene3d"
-    "aprender-viz",               # [lib] name = "trueno_viz"
-    "aprender-zram-core",         # [lib] name = "trueno_zram_core"
 ]
 
 [package.metadata.docs.rs]
@@ -1054,7 +1037,7 @@ module_inception = "allow"
 too_many_arguments = "allow"
 
 [profile.release]
-opt-level = 3
+opt-level = "s"        # v3.73.0 (#2663): ~30% smaller .text & faster LLVM codegen
 lto = "thin"           # Changed: fat→thin (10x faster linking, minimal size difference)
 codegen-units = 16     # Changed: 1→16 (parallel codegen for faster builds)
 panic = "unwind"       # Required: fuzzing_strategy uses std::panic::catch_unwind

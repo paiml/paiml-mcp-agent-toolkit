@@ -154,12 +154,25 @@ mod full {
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"))
     }
 
-    #[tokio::main]
     #[allow(unreachable_pub)]
-    pub async fn real_main() {
+    pub fn real_main() {
         let args: Vec<String> = std::env::args().collect();
+        // Fast-path --version / -V with 0 Tokio worker threads (v3.73.0 renacer fix:
+        // eliminates 48x clone3 syscalls on startup).
+        if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
+            println!("pmat {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
         pmat::self_update::run(&args);
-        let exit_code = match run_main().await {
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get().min(4))
+            .unwrap_or(2);
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(workers)
+            .enable_all()
+            .build()
+            .expect("failed to build tokio runtime");
+        let exit_code = match rt.block_on(run_main()) {
             Ok(()) => ExitCode::Success,
             Err(e) => {
                 // NOT `tracing::error!` — MCP-server mode installs

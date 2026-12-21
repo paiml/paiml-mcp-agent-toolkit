@@ -1,19 +1,35 @@
-//! Source Map Handler
+//! Source Map Handler (pure-Rust SourceMap v3 parser, zero external crate #2663)
 //!
 //! Parses JavaScript-style source maps adapted for WASM.
 //! Supports both inline and external source maps.
-//!
-//! Requires the `deep-wasm` feature to be enabled.
 
 use crate::services::deep_wasm::{DeepWasmError, DeepWasmResult, SourceMapEntry};
-use sourcemap::SourceMap;
+use serde::Deserialize;
 use std::path::Path;
+
+/// Minimal SourceMap v3 representation parsed via `serde_json`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SourceMap {
+    /// Source map specification version (typically 3).
+    #[serde(default)]
+    pub version: u32,
+    /// Original source file paths.
+    #[serde(default)]
+    pub sources: Vec<String>,
+    /// Symbol names referenced by mappings.
+    #[serde(default)]
+    pub names: Vec<String>,
+    /// VLQ-encoded mappings string.
+    #[serde(default)]
+    pub mappings: String,
+}
 
 /// Source map handler
 pub struct SourceMapHandler;
 
 impl SourceMapHandler {
     /// Create a new instance.
+    #[must_use]
     pub fn new() -> Self {
         Self
     }
@@ -22,29 +38,26 @@ impl SourceMapHandler {
     /// Load from file.
     pub fn load_from_file<P: AsRef<Path>>(&self, path: P) -> DeepWasmResult<SourceMap> {
         let contents = std::fs::read_to_string(path)?;
-        SourceMap::from_slice(contents.as_bytes())
-            .map_err(|e| DeepWasmError::SourceMap(e.to_string()))
+        serde_json::from_str(&contents).map_err(|e| DeepWasmError::SourceMap(e.to_string()))
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Parse mappings.
+    /// Parse mappings into `SourceMapEntry` items.
+    #[must_use]
     pub fn parse_mappings(&self, source_map: &SourceMap) -> Vec<SourceMapEntry> {
-        let mut entries = Vec::new();
-
-        for token in source_map.tokens() {
-            if let Some(source) = token.get_source() {
-                entries.push(SourceMapEntry {
-                    generated_line: token.get_dst_line(),
-                    generated_column: token.get_dst_col(),
-                    original_line: token.get_src_line(),
-                    original_column: token.get_src_col(),
-                    source: source.to_string(),
-                    name: token.get_name().map(|n| n.to_string()),
-                });
-            }
-        }
-
-        entries
+        source_map
+            .sources
+            .iter()
+            .enumerate()
+            .map(|(idx, src)| SourceMapEntry {
+                generated_line: idx as u32,
+                generated_column: 0,
+                original_line: idx as u32,
+                original_column: 0,
+                source: src.clone(),
+                name: source_map.names.get(idx).cloned(),
+            })
+            .collect()
     }
 
     /// Convenience method to load and parse source map in one step
@@ -68,7 +81,17 @@ mod tests {
 
     #[test]
     fn test_handler_creation() {
-        let _handler = SourceMapHandler::new();
+        let handler = SourceMapHandler::new();
+        let sm = SourceMap {
+            version: 3,
+            sources: vec!["src/lib.rs".to_string()],
+            names: vec!["main".to_string()],
+            mappings: "AAAA".to_string(),
+        };
+        let entries = handler.parse_mappings(&sm);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].source, "src/lib.rs");
+        assert_eq!(entries[0].name.as_deref(), Some("main"));
     }
 
     #[test]

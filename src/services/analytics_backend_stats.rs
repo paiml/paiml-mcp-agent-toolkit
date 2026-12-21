@@ -107,9 +107,6 @@ pub fn compute_avg(dataset: &[f64], backend: Backend) -> Result<f64> {
     }
 
     match backend {
-        #[cfg(feature = "analytics-gpu")]
-        Backend::Gpu => compute_avg_gpu(dataset),
-
         #[cfg(feature = "analytics-simd")]
         Backend::Simd => compute_avg_simd(dataset),
 
@@ -128,18 +125,4 @@ fn compute_avg_scalar(dataset: &[f64]) -> Result<f64> {
 fn compute_avg_simd(dataset: &[f64]) -> Result<f64> {
     // Scalar placeholder until trueno::simd::sum() is available
     compute_avg_scalar(dataset)
-}
-
-/// GPU implementation using wgpu compute shaders
-#[cfg(feature = "analytics-gpu")]
-fn compute_avg_gpu(dataset: &[f64]) -> Result<f64> {
-    use super::gpu::GpuDevice;
-
-    // Initialize GPU device (cached globally)
-    let device = GpuDevice::get_or_init()?;
-
-    // Dispatch GPU compute
-    device
-        .compute_sum(dataset)
-        .map(|sum| sum / dataset.len() as f64)
 }

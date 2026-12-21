@@ -4,6 +4,16 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(target_arch = "wasm32")]
+pub mod app;
+pub mod models;
+#[cfg(target_arch = "wasm32")]
+pub mod render_dom;
+pub mod widgets;
+
+#[cfg(target_arch = "wasm32")]
+pub use app::mount_showcase;
+
 pub use presentar_scene3d as scene3d;
 pub use presentar_scene3d::RenderTier;
 

@@ -545,17 +545,16 @@ fn the_tests_that_do_run_are_not_flagged() {
     );
 }
 
-/// One of the four. The other three were fixed between the defect and this
-/// commit by promoting `mcp-integration` to a real leg; this one was not, and
-/// the gate must keep saying so.
+/// The dead `analytics-gpu` backend and its unrun regression test were removed
+/// in v3.73.0 (#2663), eliminating 3 duplicate `wgpu` dependency stacks.
 #[test]
-fn the_analytics_gpu_test_is_still_unrun_at_head() {
+fn the_dead_analytics_gpu_test_was_removed() {
     let r = this_repo();
     assert!(
-        r.unrun.iter().any(|f| f.path
+        !r.unrun.iter().any(|f| f.path
             == "crate::services::analytics_backend::tests::\
                 test_gpu_is_reported_unavailable_and_never_selected"),
-        "the analytics-gpu regression test is compiled by no leg and must be named"
+        "dead analytics-gpu regression test should no longer appear in unrun list"
     );
 }
 

@@ -2,38 +2,12 @@
 // GitHub integration helpers for work command handlers
 
 use crate::models::roadmap::RoadmapItem;
-#[cfg(feature = "github-api")]
-use crate::services::github_client::GitHubClient;
-#[cfg(not(feature = "github-api"))]
-use anyhow::Context;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::path::PathBuf;
 
 use super::types::GitHubIssueInfo;
 
-/// Fetch GitHub issue details using octocrab (requires github-api feature)
-#[cfg(feature = "github-api")]
-pub(super) async fn fetch_github_issue(repo: &str, issue_num: u64) -> Result<GitHubIssueInfo> {
-    // Try authenticated client first, fall back to unauthenticated
-    let client = match GitHubClient::new(repo) {
-        Ok(c) => c,
-        Err(_) => {
-            // GITHUB_TOKEN not set, try unauthenticated
-            GitHubClient::new_unauthenticated(repo)?
-        }
-    };
-
-    let issue = client.fetch_issue(issue_num).await?;
-    Ok(GitHubIssueInfo {
-        number: issue.number,
-        title: issue.title,
-        body: issue.body,
-        labels: issue.labels.iter().map(|l| l.name.clone()).collect(),
-    })
-}
-
 /// Fetch GitHub issue details using gh CLI (no octocrab dependency)
-#[cfg(not(feature = "github-api"))]
 pub(super) async fn fetch_github_issue(repo: &str, issue_num: u64) -> Result<GitHubIssueInfo> {
     use std::process::Command;
 

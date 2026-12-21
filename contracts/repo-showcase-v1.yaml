@@ -42,12 +42,28 @@ equations:
     codomain: "Result<()>"
     invariants:
       - "Never binds 0.0.0.0; rejects path traversal with 400 and over-long URIs with 414"
+    lean_theorem: Theorems.Serve.PathSafety.PathSafety_Reject_Parent_Anywhere
   real_graph_metrics:
     formula: "total_repo_files >= total_files && all_files_exist(nodes_insights) && fan_in_matches_edges(edges)"
     domain: "Repository root, ranked source file slice, and pre-truncation total_repo_files"
     codomain: "CodebaseGraph3d"
     invariants:
       - "Edges resolve by module path, never by cross-directory basename collisions"
+    lean_theorem: Theorems.Showcase.Graph.Handshaking_In_Eq_Out
+  binary_graph_codec_bounds:
+    formula: "bytes.length >= 16 + n*32 + e*8 => all node and edge offsets in bounds"
+    domain: "Any PMATGR3D v1 payload with n nodes and e edges"
+    codomain: "Result<(Vec<Node3d>, Vec<(u32, u32)>)>"
+    invariants:
+      - "Zero out-of-bounds reads during PMATGR3D decode"
+    lean_theorem: Theorems.Showcase.Codec.Codec_Node_In_Bounds
+  tour_chapter_bounds:
+    formula: "forall frame : Nat, chapterOfFrame(frame) < 6 && monotone(chapterOfFrame)"
+    domain: "Any 60fps tour frame index"
+    codomain: "Chapter index in [0, 5]"
+    invariants:
+      - "Every tour frame maps to a valid chapter index < 6 and never moves backwards"
+    lean_theorem: Theorems.Showcase.Tour.Tour_Chapter_In_Range
 
 proof_obligations:
   - type: invariant

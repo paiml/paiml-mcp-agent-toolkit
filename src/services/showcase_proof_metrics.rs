@@ -1,6 +1,7 @@
 //! Contract/Lean 4 proof indexing, git churn, and rolling-shingle duplicate
 //! code metrics for `pmat showcase --webgpu` (#2632).
 
+use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -171,17 +172,15 @@ pub(crate) fn collect_git_churn(repo_path: &Path) -> BTreeMap<String, u32> {
 /// Compute real duplicate-code percentage (0.0..=100.0) per file via normalized
 /// 4-line rolling shingles across the analyzed source set.
 pub(crate) fn compute_duplicate_ratios(files: &[PathBuf]) -> Vec<f32> {
-    let mut file_lines: Vec<Vec<String>> = Vec::with_capacity(files.len());
+    let file_lines: Vec<Vec<String>> = files.par_iter().map(|f| normalized_code_lines(f)).collect();
     let mut shingle_counts: BTreeMap<u64, u32> = BTreeMap::new();
-    for file in files {
-        let lines = normalized_code_lines(file);
+    for lines in &file_lines {
         for win in lines.windows(4) {
             *shingle_counts.entry(hash_shingle(win)).or_insert(0) += 1;
         }
-        file_lines.push(lines);
     }
     file_lines
-        .iter()
+        .par_iter()
         .map(|lines| file_dup_pct(lines, &shingle_counts))
         .collect()
 }
@@ -222,4 +221,40 @@ fn file_dup_pct(lines: &[String], counts: &BTreeMap<u64, u32>) -> f32 {
     }
     let dup_lines = dup_mask.into_iter().filter(|&b| b).count();
     ((dup_lines as f32 / lines.len() as f32) * 100.0 * 10.0).round() / 10.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_contract_proof_index_and_duplicates() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cdir = dir.path().join("contracts");
+        let ldir = cdir.join("lean/Theorems/Tdg");
+        std::fs::create_dir_all(&ldir).expect("mkdir");
+        std::fs::write(
+            cdir.join("tdg-v1.yaml"),
+            "references:\n  - src/tdg/grade.rs\n  - src/services/\nlean_theorem: Theorems.Tdg.Grade\n",
+        )
+        .expect("yaml");
+        std::fs::write(ldir.join("Grade.lean"), "import Theorems.Tdg.Scoring\n").expect("lean");
+
+        let idx = ContractProofIndex::scan(dir.path());
+        let (cb, lp, names) = idx.resolve_for_file("src/tdg/grade.rs", &[]);
+        assert!(cb && lp && names.contains(&"tdg-v1".to_string()));
+        let (cb2, _, _) = idx.resolve_for_file("src/services/foo.rs", &[]);
+        assert!(cb2);
+        let (cb3, lp3, _) = idx.resolve_for_file("src/other.rs", &[]);
+        assert!(!cb3 && !lp3);
+
+        let f1 = dir.path().join("a.rs");
+        let f2 = dir.path().join("b.rs");
+        let block = "let alpha_value = compute_something(1);\nlet beta_value = compute_something(2);\nlet gamma_value = compute_something(3);\nlet delta_value = compute_something(4);\n";
+        std::fs::write(&f1, block).expect("f1");
+        std::fs::write(&f2, block).expect("f2");
+        let dups = compute_duplicate_ratios(&[f1, f2]);
+        assert!(dups[0] >= 99.0 && dups[1] >= 99.0);
+        assert!(collect_git_churn(dir.path()).is_empty());
+    }
 }

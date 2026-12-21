@@ -187,7 +187,6 @@ fn dependency_policy_sovereign_stack_is_linked_at_one_version() {
         "aprender-db",
         "aprender-graph",
         "aprender-rag",
-        "aprender-viz",
         "aprender-contracts-macros",
     ] {
         let versions = versions_outside_accepted_splits(crate_name);

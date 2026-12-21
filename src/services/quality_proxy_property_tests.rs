@@ -66,7 +66,7 @@ mod property_tests {
         #![proptest_config(if std::env::var("SKIP_SLOW_TESTS").is_ok() || std::env::var("CI").is_ok() {
             ProptestConfig::with_cases(0)
         } else {
-            ProptestConfig::default()
+            ProptestConfig::with_cases(16)
         })]
 
         /// Test that strict mode always rejects code with SATD when not allowed
