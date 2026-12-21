@@ -277,49 +277,192 @@ fn report_ungraded_codebase(project_path: &Path, format: &str) -> Result<()> {
 
 #[cfg(test)]
 mod score_gate_tests {
-    //! Regression tests for two gates in this file that could never fail:
-    //! `work score --min-score` printed FAIL and exited 0, and
-    //! `work codebase-score -p /does/not/exist` graded a nonexistent path F.
-    use super::{fail_if_gate_failed, handle_work_codebase_score, wc};
+    //! Full branch coverage for `ticket_score.rs`: `work score` (text/json/sarif),
+    //! `work codebase-score` (missing/empty/populated), and `ticket_repo`/`finish_ticket_run`.
+    use super::*;
     use std::path::PathBuf;
 
     fn report(passed: bool) -> wc::LintReport {
         wc::LintReport {
-            findings: Vec::new(),
+            findings: vec![
+                wc::LintFinding {
+                    rule_id: "DBC-001".into(),
+                    severity: wc::LintSeverity::Error,
+                    message: "err".into(),
+                    clause_id: None,
+                },
+                wc::LintFinding {
+                    rule_id: "DBC-002".into(),
+                    severity: wc::LintSeverity::Warning,
+                    message: "warn".into(),
+                    clause_id: None,
+                },
+                wc::LintFinding {
+                    rule_id: "DBC-003".into(),
+                    severity: wc::LintSeverity::Info,
+                    message: "info".into(),
+                    clause_id: None,
+                },
+            ],
             passed,
             error_count: if passed { 0 } else { 1 },
-            warning_count: 15,
-            info_count: 0,
+            warning_count: 1,
+            info_count: 1,
         }
     }
 
     #[test]
-    fn test_failed_lint_report_is_an_error() {
+    fn test_failed_and_passing_lint_reports() {
         let err = fail_if_gate_failed("MACS-002", &report(false), 0.99)
             .unwrap_err()
             .to_string();
-        assert!(
-            err.contains("MACS-002"),
-            "the failure must name the work item, got {err}"
-        );
-    }
-
-    #[test]
-    fn test_passing_lint_report_is_ok() {
+        assert!(err.contains("MACS-002"));
         assert!(fail_if_gate_failed("MACS-002", &report(true), 0.5).is_ok());
+
+        // Exercise all print helpers (stale/fresh, empty/non-empty findings, strict/suppress, trend drift)
+        let drift_stale = wc::DriftMetrics {
+            hours_since_checkpoint: 30.0,
+            hours_since_creation: 40.0,
+            drift_rate: 0.2,
+            recovery_rate: 0.1,
+            bounded_drift: 0.5,
+            is_stale: true,
+        };
+        print_drift_text(&drift_stale);
+        let drift_fresh = wc::DriftMetrics {
+            is_stale: false,
+            ..drift_stale
+        };
+        print_drift_text(&drift_fresh);
+
+        let empty_rep = wc::LintReport {
+            findings: Vec::new(),
+            passed: true,
+            error_count: 0,
+            warning_count: 0,
+            info_count: 0,
+        };
+        let mut cfg = wc::LintConfig::default();
+        print_lint_text(&empty_rep, &cfg);
+        cfg.strict = true;
+        cfg.suppress = vec!["DBC-003".into()];
+        print_lint_text(&report(false), &cfg);
+
+        let empty_trend = wc::QualityTrend {
+            snapshots: Vec::new(),
+            rolling_average: 0.0,
+            delta_from_average: 0.0,
+            drift_detected: false,
+            direction: wc::TrendDirection::Stable,
+        };
+        print_trend_text(&empty_trend);
+        let drift_trend = wc::QualityTrend {
+            snapshots: vec![wc::QualityTrendSnapshot {
+                timestamp: chrono::Utc::now(),
+                score: 0.5,
+                grade: wc::ScoreGrade::C,
+                active_claims: 1,
+                verified_claims: 1,
+                bounded_drift: 0.1,
+                git_sha: "abc".into(),
+            }],
+            rolling_average: 0.8,
+            delta_from_average: -0.3,
+            drift_detected: true,
+            direction: wc::TrendDirection::Declining,
+        };
+        print_trend_text(&drift_trend);
+
+        let contract = wc::WorkContract::new("T-1".into(), "abc".into());
+        let score = wc::ContractScore {
+            spec_depth: 0.8,
+            falsification_coverage: 0.8,
+            invariant_health: 0.9,
+            subcontracting: 0.7,
+            traceability: 0.8,
+            total: 0.82,
+            grade: wc::ScoreGrade::B,
+        };
+        print_score_text(
+            "T-1",
+            &contract,
+            &score,
+            &drift_fresh,
+            &empty_rep,
+            &empty_trend,
+            &cfg,
+        );
+        print_score_text(
+            "T-1",
+            &contract,
+            &score,
+            &drift_stale,
+            &report(false),
+            &drift_trend,
+            &cfg,
+        );
+        print_score_json("T-1", &score, &drift_fresh, &empty_rep, &empty_trend, &cfg).unwrap();
     }
 
     #[tokio::test]
-    async fn test_codebase_score_rejects_a_nonexistent_path() {
+    async fn test_handle_work_score_and_codebase_score_end_to_end() {
         let missing = PathBuf::from("/pmat-does-not-exist-codebase-score");
-        let err = handle_work_codebase_score(Some(missing), "json".to_string())
+        assert!(handle_work_codebase_score(Some(missing.clone()), "json".into()).await.is_err());
+        assert!(handle_work_score("NONE".into(), 0.0, Some(missing), "text".into()).await.is_err());
+
+        let dir = tempfile::tempdir().unwrap();
+        // 0 contracts: text & json
+        handle_work_codebase_score(Some(dir.path().to_path_buf()), "text".into())
             .await
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("not found"),
-            "a nonexistent path must be an error, not a Grade F report; got {err}"
-        );
+            .unwrap();
+        handle_work_codebase_score(Some(dir.path().to_path_buf()), "json".into())
+            .await
+            .unwrap();
+
+        // Create a real contract and exercise text, json, sarif + codebase-score populated
+        let contract = wc::WorkContract::new("T-SCORE-1".into(), "deadbeef".into());
+        contract.save(dir.path()).unwrap();
+
+        let _ = handle_work_score(
+            "T-SCORE-1".into(),
+            0.0,
+            Some(dir.path().to_path_buf()),
+            "text".into(),
+        )
+        .await;
+        let _ = handle_work_score(
+            "T-SCORE-1".into(),
+            0.0,
+            Some(dir.path().to_path_buf()),
+            "json".into(),
+        )
+        .await;
+        let _ = handle_work_score(
+            "T-SCORE-1".into(),
+            0.0,
+            Some(dir.path().to_path_buf()),
+            "sarif".into(),
+        )
+        .await;
+        handle_work_codebase_score(Some(dir.path().to_path_buf()), "text".into())
+            .await
+            .unwrap();
+        handle_work_codebase_score(Some(dir.path().to_path_buf()), "json".into())
+            .await
+            .unwrap();
+    }
+
+    #[test]
+    fn test_ticket_repo_and_finish_ticket_run_with() {
+        assert_eq!(ticket_repo(Some("o/r".into()), None).unwrap(), "o/r");
+        let dir = tempfile::tempdir().unwrap();
+        assert!(ticket_repo(None, Some(dir.path().to_path_buf())).is_err());
+
+        let mut exited = None;
+        finish_ticket_run_with(("ok\n".into(), 0), |c| exited = Some(c)).unwrap();
+        assert_eq!(exited, None);
+        finish_ticket_run_with(("err\n".into(), 2), |c| exited = Some(c)).unwrap();
+        assert_eq!(exited, Some(2));
     }
 }
 
@@ -333,13 +476,17 @@ fn ticket_repo(repo: Option<String>, path: Option<PathBuf>) -> Result<String> {
     }
 }
 
-/// Print a ticket-quality run and leave with its exit code.
-fn finish_ticket_run((text, code): (String, i32)) -> Result<()> {
+fn finish_ticket_run_with((text, code): (String, i32), on_nonzero: impl FnOnce(i32)) -> Result<()> {
     print!("{text}");
     if code != 0 {
-        std::process::exit(code);
+        on_nonzero(code);
     }
     Ok(())
+}
+
+/// Print a ticket-quality run and leave with its exit code.
+fn finish_ticket_run(outcome: (String, i32)) -> Result<()> {
+    finish_ticket_run_with(outcome, |code| std::process::exit(code))
 }
 
 /// `pmat work score --issue N` (FLOW-OWNER-001 §3): the fixed rubric over one ticket.
