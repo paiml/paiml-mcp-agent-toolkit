@@ -81,6 +81,8 @@ description = "demo"
 
 [coherence]
 threshold_sections = []
+
+[coherence.non_threshold_sections]
 "#
     );
     std::fs::write(dir.path().join(".pmat-ratchet.toml"), &passing_toml).expect("write");
@@ -103,7 +105,7 @@ threshold_sections = []
             "\n[metric.m{i}]\nbaseline = 1\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"echo 99\"\ndescription = \"d\"\n"
         ));
     }
-    failing.push_str("\n[metric.broken]\nbaseline = 1\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"false\"\ndescription = \"d\"\n\n[coherence]\nthreshold_sections = []\n");
+    failing.push_str("\n[metric.broken]\nbaseline = 1\nunit = \"count\"\nband = 0\nincludes_test_files = false\ncommand = \"false\"\ndescription = \"d\"\n\n[coherence]\nthreshold_sections = []\n\n[coherence.non_threshold_sections]\n");
     std::fs::write(dir.path().join(".pmat-ratchet.toml"), failing).expect("write");
     assert_eq!(check_metrics_ratchet(dir.path()).status, CheckStatus::Fail);
     assert!(handle_ratchet(dir.path(), false).is_err());
@@ -245,7 +247,7 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
     std::fs::create_dir_all(&handler_dir).expect("mkdir");
     std::fs::write(
         handler_dir.join("check_demo.rs"),
-        "pub fn check_demo() { let _ = \"CB-050: Demo\"; }\n",
+        "pub fn check_demo() { let _ = \"CB-050: Demo\"; filter_check_by_config(\"cb-050\", x); }\n",
     )
     .expect("write");
     std::fs::write(
@@ -264,22 +266,31 @@ fn test_ledger_handler_and_gate_effect_check_all_branches() {
     )
     .expect("write");
 
-    let _ = handle_ledger(dir.path(), false, None);
+    assert!(handle_ledger(dir.path(), false, None).is_err());
     let custom_out = dir.path().join("out/ledger.md");
-    let _ = handle_ledger(dir.path(), true, Some(&custom_out));
-    let _ = handle_ledger(dir.path(), true, None);
-    let _ = handle_ledger(dir.path(), false, None);
+    handle_ledger(dir.path(), true, Some(&custom_out)).expect("write custom");
+    handle_ledger(dir.path(), true, None).expect("write default");
+    handle_ledger(dir.path(), false, None).expect("up to date");
     let _ = check_comply_gate_effect(dir.path(), &cfg);
 
     let ledger_path = dir
         .path()
         .join(crate::services::gate_effect::ledger::LEDGER_PATH);
-    if ledger_path.exists() {
-        std::fs::write(&ledger_path, "# stale ledger\n").expect("write stale");
-        assert!(handle_ledger(dir.path(), false, None).is_err());
-        assert_eq!(
-            check_comply_gate_effect(dir.path(), &cfg).status,
-            CheckStatus::Fail
-        );
-    }
+    std::fs::write(&ledger_path, "# stale ledger\n").expect("write stale");
+    assert!(handle_ledger(dir.path(), false, None).is_err());
+    assert_eq!(
+        check_comply_gate_effect(dir.path(), &cfg).status,
+        CheckStatus::Fail
+    );
+
+    // Neutered step under a required context so gate_effect_fail_message covers neutered()
+    std::fs::write(
+        dir.path().join(".github/workflows/ci.yml"),
+        "name: CI\non: push\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - name: comply\n        run: pmat comply check || true\n",
+    )
+    .expect("write");
+    assert_eq!(
+        check_comply_gate_effect(dir.path(), &cfg).status,
+        CheckStatus::Fail
+    );
 }
