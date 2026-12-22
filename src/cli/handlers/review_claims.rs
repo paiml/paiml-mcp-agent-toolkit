@@ -486,8 +486,16 @@ fn header_path(path: &str) -> String {
     path.split('\t').next().unwrap_or(path).to_string()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many patterns this thread has compiled.
+    static PATTERNS_COMPILED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Compile a static pattern once; panics at first use (caught by `review_claims_patterns_all_compile`).
 fn static_regex(pattern: &str) -> Regex {
+    #[cfg(test)]
+    PATTERNS_COMPILED.with(|n| n.set(n.get() + 1));
     Regex::new(pattern).expect("static review_claims regex must compile")
 }
 
@@ -2378,13 +2386,15 @@ rename to src/new_name.rs
 
     #[test]
     fn review_claims_patterns_all_compile() {
-        let patterns: [&LazyLock<Regex>; 15] = [
+        let patterns: [&LazyLock<Regex>; 17] = [
             &CHANGE_VERBS_RE,
             &CLAUSE_BREAKS_RE,
             &LIST_ITEM_RE,
             &BACKTICK_TOKEN_RE,
             &FN_DEF_RE,
             &COUNT_CLAUSE_BREAKS_RE,
+            &COUNT_ITEM_BREAK_RE,
+            &IN_COMMIT_SCOPE_RE,
             &COMMIT_SCOPE_RE,
             &INSERTIONS_RE,
             &DELETIONS_RE,
@@ -2432,7 +2442,7 @@ rename to src/new_name.rs
     }
 
     #[test]
-    fn review_claims_large_input_under_200ms() {
+    fn review_claims_large_input_compiles_no_pattern_again() {
         const BODY_LINES: [&str; 5] = [
             "Updates `src/a.rs`, `src/b.rs`.\n",
             "Changes +4992/-0 overall, 4992 insertions, 0 deletions.\n",
@@ -2462,15 +2472,23 @@ rename to src/new_name.rs
         assert!(diff.len() < MAX_INPUT_BYTES);
         assert!(body.len() < MAX_INPUT_BYTES);
 
+        // The defect this guards compiled the patterns again for every line (#2218).
+        // The first call may compile each pattern it uses; the second must compile none.
+        claim_vs_diff(&body, &diff);
+        let compiled = PATTERNS_COMPILED.with(std::cell::Cell::get);
+        claim_vs_diff(&body, &diff);
+        let again = PATTERNS_COMPILED.with(std::cell::Cell::get) - compiled;
+        assert_eq!(again, 0, "{again} patterns were compiled again");
+
         // Best of five: scheduler noise from parallel tests can inflate a
         // single run, so the minimum is measured and stops early under the limit.
         // The test binary runs many tests in parallel, so wall time also counts
         // time this thread was descheduled. Where `/proc/thread-self/schedstat`
         // reads, the thread's on-CPU time is measured instead; otherwise wall time.
-        #[cfg(coverage)]
-        const LIMIT_MS: u64 = 600;
-        #[cfg(not(coverage))]
-        const LIMIT_MS: u64 = 200;
+        //
+        // The limit is not a speed target. A healthy run takes 0.1 s on a fast machine
+        // and has taken 0.3 s on a busy CI runner; the defect took 51 s (#2218).
+        const LIMIT_MS: u64 = 1000;
         let limit = std::time::Duration::from_millis(LIMIT_MS);
         let mut best = std::time::Duration::MAX;
         let mut cpu_only = true;
@@ -2490,7 +2508,7 @@ rename to src/new_name.rs
         let clock = clock_label(cpu_only);
         let elapsed = best;
         eprintln!(
-            "review_claims_large_input_under_200ms: {:.2} ms best on the {clock} ({} mismatches)",
+            "review_claims large input: {:.2} ms best on the {clock} ({} mismatches)",
             elapsed.as_secs_f64() * 1000.0,
             mismatches.len()
         );
@@ -2498,7 +2516,7 @@ rename to src/new_name.rs
         assert_eq!(mismatches[0].claimed, "src/ghost.rs");
         assert!(
             elapsed < limit,
-            "took {:.2} ms on the {clock} (limit 200 ms)",
+            "took {:.2} ms on the {clock} (limit {LIMIT_MS} ms)",
             elapsed.as_secs_f64() * 1000.0
         );
     }

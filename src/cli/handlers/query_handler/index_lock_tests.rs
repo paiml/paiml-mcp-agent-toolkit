@@ -10,7 +10,12 @@ use std::sync::mpsc;
 use std::time::Duration;
 use tempfile::TempDir;
 
+/// How long a query that rebuilds nothing may take. The defect these tests guard is a
+/// wait on the writer lock that never ends.
 const BOUND: Duration = Duration::from_secs(2);
+/// The same for the one query that rebuilds the index. That is real work, and it has
+/// taken more than two seconds on a busy CI runner.
+const REBUILD_BOUND: Duration = Duration::from_secs(20);
 const MAX_FILES: usize = 1000;
 
 fn source_project() -> (TempDir, PathBuf) {
@@ -89,7 +94,7 @@ fn dead_pid_leftover_lock_file_does_not_hang_query() {
     // A crashed writer leaves a 0-byte index.lock behind; nothing holds its flock.
     std::fs::write(root.join(".pmat/index.lock"), b"").expect("plant the leftover index.lock");
 
-    let out = load_count_within(&root, BOUND)
+    let out = load_count_within(&root, REBUILD_BOUND)
         .expect("query must not hang on a leftover 0-byte index.lock");
     assert!(
         out.is_ok_and(|n| n > 0),
