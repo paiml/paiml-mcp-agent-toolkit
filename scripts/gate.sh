@@ -96,7 +96,7 @@ step    | gate | tests-dont-write-self-test | .github/workflows/ci.yml#traceabil
 # red on PR #1368 (an issue opened with no roadmap row) while `make gate` read green; any clone that can push has a
 # gh token, and the check takes ~7s. No token is a FAIL here, never a skip: an unread GitHub is not an agreeing one.
 cmd     | gate | cb-2113-cb-2115 | ci.yml traceability "the closed loop holds (CB-2113, offline - git and the roadmap file)" and "the roadmap and GitHub agree (CB-2115, push or roadmap-touching change)" | CI sets GH_TOKEN to the workflow token; this uses $GH_TOKEN, else `gh auth token`, and fails without either | token="${GH_TOKEN:-$(gh auth token)}"; [ -n "$token" ]; GH_TOKEN="$token" "$PMAT_BIN" comply check --checks CB-2113,CB-2115
-ci-only | gate | tests-dont-write | ci.yml traceability "the test suite does not write to the repository (pre-release lane)" | trigger: runs on push to master only (the pre-release lane), never on a pull request | -
+ci-only | nightly | tests-dont-write | quality-gate.yml tests-dont-write "the lib suite leaves the whole tree as it found it" | trigger: runs nightly on master and on demand, never on a pull request | -
 ci-only | gate | windows-check | ci.yml windows-check | platform: cargo check --bin pmat on windows-latest | -
 
 # ── docs build (docs.rs environment) — docsrs.yml job build
@@ -114,7 +114,7 @@ cmd     | feature-gate | dependabot-alerts-live | feature-matrix.yml dependabot-
 cmd     | feature-gate | unrun-tests | feature-matrix.yml unrun-tests "every test is executed by some leg, or the ledger says why" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze unrun-tests --executed '' --check-ledger
 cmd     | feature-gate | reachability-ledger | feature-matrix.yml reachability-ledger "the committed orphan-files ledger matches the tree" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze reachability --check-ledger
 ci-only | feature-gate | bundles | feature-matrix.yml bundles | cost: cargo check --lib --tests and --bin once per feature bundle | -
-ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every feature in Cargo.toml, one at a time, in 6 shards | -
+ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every distinct feature build (scripts/feature-build-plan.sh), in 6 shards | -
 ci-only | feature-gate | feature-tests | feature-matrix.yml feature-tests | cost: clippy and the whole lib suite rebuilt once per feature set | -
 ci-only | feature-gate | package-size | feature-matrix.yml package-size | cost: cargo package verifies the tarball with a from-scratch build | -
 ci-only | feature-gate | binary-size | feature-matrix.yml binary-size | cost: a release build of pmat | -

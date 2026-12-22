@@ -2,13 +2,18 @@
   github_issue: 2691
   item_type: task
   title: "Feature Matrix repeats identical builds: 72 features are 48 builds, and pmat --release is built three times"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-22T21:07:24.879386940+00:00"
   updated: "2026-12-22T21:07:24.879386940+00:00"
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+    - "Every feature declared in Cargo.toml is covered by exactly one build, or the plan is refused"
+    - "A feature named in source, read by build.rs, required by a target or enabling a dependency gets a build"
+    - "unrun-tests and reachability-ledger run the binary binary-size built in the same run"
+    - "Every feature-gate leg that existed before still runs and can still fail the gate"
+    - "The tests-dont-write suite runs nightly and on demand, and its self-test on every event"
   phases: []
   subtasks: []
   estimated_effort: null

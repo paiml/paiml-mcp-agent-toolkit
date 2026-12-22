@@ -121,27 +121,20 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          # No feature is exempt any more. `broken-tests` used to be the one
-          # exception — a deliberate non-compiling quarantine that had to be
-          # skipped here by name — and it is no longer a feature at all: #1023
-          # moved it to the cfg flag `pmat_broken_tests`, which `--all-features`
-          # cannot reach. An exemption list that is empty is better than one that
-          # is trusted, so the skip set is gone rather than left holding a name
-          # nothing would match.
-          mapfile -t FEATURES < <(
-            python3 - <<'PY'
-          import re
-          body = re.search(r'^\[features\]\n(.*?)(?=^\[)', open('Cargo.toml').read(), re.S | re.M).group(1)
-          for m in re.finditer(r'^([a-zA-Z0-9_-]+)\s*=', body, re.M):
-              print(m.group(1))
-          PY
-          )
-          total=${#FEATURES[@]}
-          echo "::notice::${total} features discovered; this is shard ${{ matrix.shard }} of 6"
+          # No feature is exempt. scripts/feature-build-plan.sh groups features that
+          # cannot compile differently (no dependency, named nowhere) and refuses to
+          # print a plan that does not cover every feature declared in Cargo.toml exactly once.
+          # One feature per group is compiled: 72 features were 47 different builds.
+          bash scripts/feature-build-plan.sh --self-test || exit 1
+          plan=$(bash scripts/feature-build-plan.sh) || exit 1
+          mapfile -t FEATURES < <(cut -f1 <<< "$plan")
+          total=$(cut -f2 <<< "$plan" | wc -w)
+          echo "::notice::${total} features in ${#FEATURES[@]} distinct builds; this is shard ${{ matrix.shard }} of 6"
           if [ "$total" -lt 40 ]; then
-            echo "::error::only ${total} features parsed from Cargo.toml — the parser is broken, not the crate"
+            echo "::error::only ${total} features read from Cargo.toml — the plan is broken, not the crate"
             exit 1
           fi
+          printf '%s\n' "$plan"
           failed=()
           for i in "${!FEATURES[@]}"; do
             if [ $(( i % 6 )) -ne ${{ matrix.shard }} ]; then continue; fi
@@ -163,7 +156,7 @@ jobs:
             if cargo check --lib --tests --locked --features "$f"; then
               echo "ok $f"
             else
-              echo "::error::feature '$f' does not compile (lib or tests)"
+              echo "::error::feature '$f' does not compile (lib or tests); same build as: $(grep "^$f"$'\t' <<< "$plan" | cut -f2)"
               failed+=("$f")
             fi
             echo "::endgroup::"
@@ -676,6 +669,14 @@ jobs:
           key: binary-size
       - name: cargo build --release --bin pmat
         run: cargo build --release --locked --bin pmat
+      # unrun-tests and reachability-ledger run this same binary instead of each building it again.
+      - name: share the release pmat with the ledger jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmat-release
+          path: target/release/pmat
+          if-no-files-found: error
+          retention-days: 1
       # The test resolves the path from CARGO_TARGET_DIR, else `cargo metadata`.
       # Never a literal `target/release/pmat`: a local `.cargo/config.toml` or a
       # `target` symlink redirects where cargo writes, and the literal then
@@ -712,20 +713,19 @@ jobs:
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: no test behind a feature nothing runs
+    needs: binary-size
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
+      # The binary comes from binary-size in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (binary-size)
+        uses: actions/download-artifact@v4
         with:
-          key: unrun-tests
-      # `cargo run` rather than a hand-written `./target/...` path: a local
-      # `.cargo/config.toml` can redirect CARGO_TARGET_DIR, and a hardcoded path
-      # then validates a STALE binary while reporting success. Cargo knows where
-      # it put the artefact; nothing else reliably does.
-      - name: cargo build --bin pmat
-        run: cargo build --release --locked --bin pmat
+          name: pmat-release
+          path: target/release
+      - run: chmod +x target/release/pmat
       # `--executed ''` declares the one test-running leg that is NOT in this
       # repository: `ci / test` lives in the reusable paiml/.github workflow and
       # runs `cargo test --lib` on default features. Every other leg is derived
@@ -736,7 +736,7 @@ jobs:
       # ledger is a confident wrong answer), a bucket with no recorded reason,
       # a cfg predicate the analysis cannot decide, or a file it cannot parse.
       - name: every test is executed by some leg, or the ledger says why
-        run: cargo run --release --locked --quiet --bin pmat -- analyze unrun-tests --executed '' --check-ledger
+        run: ./target/release/pmat analyze unrun-tests --executed '' --check-ledger
 
 
   # ── CRUX-12 (#1152): the ledger of files no build compiles.
@@ -757,19 +757,21 @@ jobs:
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: every unreachable .rs file is ledgered, and the ledger is current
+    needs: binary-size
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
+      # The binary comes from binary-size in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (binary-size)
+        uses: actions/download-artifact@v4
         with:
-          key: reachability-ledger
-      # `cargo run`, never a hand-written ./target path — see unrun-tests above.
-      - name: cargo build --bin pmat
-        run: cargo build --release --locked --bin pmat
+          name: pmat-release
+          path: target/release
+      - run: chmod +x target/release/pmat
       - name: the committed orphan-files ledger matches the tree
-        run: cargo run --release --locked --quiet --bin pmat -- analyze reachability --check-ledger
+        run: ./target/release/pmat analyze reachability --check-ledger
 
   # ── The falsification gate that had never run.
   #

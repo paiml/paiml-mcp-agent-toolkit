@@ -336,6 +336,24 @@ jobs:
         continue-on-error: true
         run: pmat comply check --failures-only
 
+  # Runs the full lib suite and requires the tree to be unchanged afterwards (PMAT-1329).
+  # It repeats the suite `ci / test` already runs, so it runs once a day and on demand,
+  # not on every push (#2691). Its falsifiers still run on every event, in ci.yml traceability.
+  tests-dont-write:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    name: the test suite does not write to the repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+      - name: the lib suite leaves the whole tree as it found it
+        run: bash scripts/tests-dont-write-control.sh
+
   # AD-01 (docs/specifications/agentic-delivery-pmat.md section 3.5 / 9.1): the
   # version Cargo.toml declares must be tagged, released on GitHub and on
   # crates.io. pmat 3.35.0's release PR merged on 2026-09-02 and none of the

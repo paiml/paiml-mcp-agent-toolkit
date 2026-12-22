@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.75.1] - 2026-12-22
 
+### Changed
+
+- **Feature Matrix compiles each distinct build once (`#2691`)**: the 72 declared features are 47 different builds, and the six `individual` shards now compile one feature per build instead of every feature. `scripts/feature-build-plan.sh` computes the groups and refuses a plan that does not cover every declared feature exactly once. `unrun-tests` and `reachability-ledger` download the release `pmat` that `binary-size` builds instead of building it again. The check that the test suite writes nothing to the repository repeats the whole suite, so it moves from every push to master to the nightly `quality-gate.yml` run; its self-test still runs on every event.
+
 ### Fixed
 
 - **Keyword and hybrid search work without ripgrep (`#2689`)**: when `rg` is not installed, search now uses a built-in scan instead of failing with `Failed to run ripgrep`. The built-in scan skips hidden entries, `target` and `node_modules`; it does not read `.gitignore`.
