@@ -288,6 +288,11 @@ const ALLOWED_NOOPS: &[(&str, &str, &str)] = &[
         "--quiet",
         "emits only the CB-13xx contract findings and the '1 pass, 2 warn, 4 skip' tally on stdout (645B), stderr 0B",
     ),
+    (
+        "quality-gate",
+        "--strict-exits",
+        "acts only when the verdict is COULD_NOT_TELL, and the corpus is a git repository with nothing to recover from. On a non-git directory the exit code goes to 5: tests/strict_exits_falsification.rs::quality_gate_strict_exits_non_git_returns_code_5",
+    ),
     // --- flags that modify another flag ---------------------------------------
     (
         "analyze lint-hotspot",
@@ -635,22 +640,60 @@ fn leaf_commands(root: &str, cwd: &Path, out: &mut Vec<Vec<String>>, depth: usiz
     }
 }
 
+/// Phrases that mean the command wants positional arguments.
+const NEEDS_ARGUMENTS: &[&str] = &[
+    "required arguments were not provided",
+    "requires a value",
+    "the following required",
+    // Hand-written argument checks that clap never sees. `pmat split`
+    // prints "FILE argument is required unless --auto is used" and exits 1;
+    // without this the baseline looks usable and every flag under it gets
+    // blamed for the pre-existing failure.
+    "argument is required",
+    "is required unless",
+];
+
+/// Phrases that mean the baseline stopped before it read any flag.
+const NOT_A_CONTROL: &[(&str, &str)] = &[
+    // Commands that decline their own precondition and then exit 0. These read
+    // as healthy baselines — stdout is non-empty and the exit code is clean —
+    // but the handler returned before it reached anything a flag controls, so
+    // every flag under it compares equal.
+    (
+        "requires at least 2 crates",
+        "single-crate corpus: the command declined before any flag was read",
+    ),
+    (
+        "No TDG history found",
+        "no stored TDG history: the empty-set early return precedes the formatter",
+    ),
+    (
+        "No model files found",
+        "corpus has no model files: the handler returns before --check",
+    ),
+    (
+        "No WebAssembly files found",
+        "corpus has no WebAssembly files",
+    ),
+    // A baseline that died inside an external tool is not a control: the
+    // fixture, not pmat, decided the outcome.
+    (
+        "No rule to make target",
+        "fixture Makefile lacks the target this command shells out to",
+    ),
+    (
+        "could not compile",
+        "fixture does not compile; the command failed before reading its flags",
+    ),
+];
+
 /// Does the baseline invocation tell us the command is unusable as invoked?
 fn baseline_unusable(o: &super::Observable) -> Option<String> {
     if o.timed_out {
         return Some(format!("timed out after {}s", DEFAULT_TIMEOUT.as_secs()));
     }
     let all = format!("{}{}", o.stdout, o.stderr);
-    if all.contains("required arguments were not provided")
-        || all.contains("requires a value")
-        || all.contains("the following required")
-        // Hand-written argument checks that clap never sees. `pmat split`
-        // prints "FILE argument is required unless --auto is used" and exits 1;
-        // without this the baseline looks usable and every flag under it gets
-        // blamed for the pre-existing failure.
-        || all.contains("argument is required")
-        || all.contains("is required unless")
-    {
+    if NEEDS_ARGUMENTS.iter().any(|needle| all.contains(needle)) {
         return Some("needs positional arguments".into());
     }
     // A panicking baseline emits the same panic text no matter which flag is
@@ -670,47 +713,8 @@ fn baseline_unusable(o: &super::Observable) -> Option<String> {
     if all.contains("requires the") && all.contains("' feature") {
         return Some("feature-gated out of this build".into());
     }
-    // Commands that decline their own precondition and then exit 0. These read
-    // as healthy baselines — stdout is non-empty and the exit code is clean —
-    // but the handler returned before it reached anything a flag controls, so
-    // every flag under it compares equal.
-    for (needle, why) in [
-        (
-            "requires at least 2 crates",
-            "single-crate corpus: the command declined before any flag was read",
-        ),
-        (
-            "No TDG history found",
-            "no stored TDG history: the empty-set early return precedes the formatter",
-        ),
-        (
-            "No model files found",
-            "corpus has no model files: the handler returns before --check",
-        ),
-        (
-            "No WebAssembly files found",
-            "corpus has no WebAssembly files",
-        ),
-    ] {
-        if all.contains(needle) {
-            return Some(why.into());
-        }
-    }
-    // A baseline that died inside an external tool is not a control: the
-    // fixture, not pmat, decided the outcome.
-    for (needle, why) in [
-        (
-            "No rule to make target",
-            "fixture Makefile lacks the target this command shells out to",
-        ),
-        (
-            "could not compile",
-            "fixture does not compile; the command failed before reading its flags",
-        ),
-    ] {
-        if all.contains(needle) {
-            return Some(why.into());
-        }
+    if let Some((_, why)) = NOT_A_CONTROL.iter().find(|(n, _)| all.contains(n)) {
+        return Some((*why).into());
     }
     // STRUCTURAL, and deliberately last: a baseline that failed AND rendered
     // nothing is not a control, whatever it printed on stderr.
@@ -772,23 +776,23 @@ fn check_flag(
         }
         &contextual_baseline
     };
-    let baseline_key = baseline.key();
-    let baseline_key = baseline_key.as_str();
 
-    // Enumerated values: two legal values must not agree.
+    // Two different legal values of one option must not agree.
+    let probe_pair = |lo: &str, hi: &str| {
+        let at = |value: &str| {
+            let mut args = refs.clone();
+            args.push(&flag.long);
+            args.push(value);
+            run_with_env(&args, cwd, DEFAULT_TIMEOUT, env)
+        };
+        compare_probes(&at(lo), &at(hi))
+    };
+
     if let Some(values) = &flag.values {
-        if values.len() < 2 {
-            return Verdict::Skipped("single legal value".into());
-        }
-        let mut a = refs.clone();
-        a.push(&flag.long);
-        a.push(&values[0]);
-        let mut b = refs.clone();
-        b.push(&flag.long);
-        b.push(&values[1]);
-        let oa = run_with_env(&a, cwd, DEFAULT_TIMEOUT, env);
-        let ob = run_with_env(&b, cwd, DEFAULT_TIMEOUT, env);
-        return compare_probes(&oa, &ob);
+        return match values.as_slice() {
+            [first, second, ..] => probe_pair(first, second),
+            _ => Verdict::Skipped("single legal value".into()),
+        };
     }
 
     // Numeric options can be probed without knowing the domain: two different
@@ -796,30 +800,26 @@ fn check_flag(
     // among the 49 no-op flags in 3.29.0 and would otherwise be skipped here
     // purely because clap does not enumerate integers.
     if flag.takes_free_value {
-        let Some((lo, hi)) =
-            probe_values(&path_str, &flag.long).or_else(|| numeric_probe_values(&flag.long))
-        else {
-            return Verdict::Skipped("needs a value the harness cannot synthesise".into());
-        };
-        let mut a = refs.clone();
-        a.push(&flag.long);
-        a.push(lo);
-        let mut b = refs.clone();
-        b.push(&flag.long);
-        b.push(hi);
-        let oa = run_with_env(&a, cwd, DEFAULT_TIMEOUT, env);
-        let ob = run_with_env(&b, cwd, DEFAULT_TIMEOUT, env);
-        return compare_probes(&oa, &ob);
+        return probe_values(&path_str, &flag.long)
+            .or_else(|| numeric_probe_values(&flag.long))
+            .map_or_else(
+                || Verdict::Skipped("needs a value the harness cannot synthesise".into()),
+                |(lo, hi)| probe_pair(lo, hi),
+            );
     }
 
     // Boolean switch: presence must change the observable.
     let mut with = refs.clone();
     with.push(&flag.long);
-    let o = run_with_env(&with, cwd, DEFAULT_TIMEOUT, env);
+    judge_switch(baseline, &run_with_env(&with, cwd, DEFAULT_TIMEOUT, env))
+}
+
+/// Judge a boolean switch by the run without it (`baseline`) and the run with it (`o`).
+fn judge_switch(baseline: &super::Observable, o: &super::Observable) -> Verdict {
     if o.timed_out {
         return Verdict::Skipped("timed out".into());
     }
-    if o.key() == baseline_key {
+    if o.key() == baseline.key() {
         return Verdict::NoOp;
     }
     // Output differs only because the flag broke the command.
@@ -889,6 +889,116 @@ fn is_honest_refusal(stderr: &str) -> bool {
         || s.contains("refusing to")
 }
 
+/// Is this no-op listed in `ALLOWED_NOOPS`?
+fn is_allowed_noop(f: &Finding) -> bool {
+    ALLOWED_NOOPS
+        .iter()
+        .any(|(p, fl, _)| *p == f.path && *fl == f.flag)
+}
+
+/// Every verdict for one leaf command: one per flag, or a single `*` when the command is skipped.
+fn sweep_command(path: &[String], cwd: &Path) -> Vec<Finding> {
+    let refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
+    let path_str = path.join(" ");
+    let skipped = |why: String| {
+        vec![Finding {
+            path: path_str.clone(),
+            flag: "*".into(),
+            verdict: Verdict::Skipped(why),
+        }]
+    };
+
+    if let Some((_, why)) = DENY_PATHS.iter().find(|(p, _)| *p == path_str) {
+        return skipped(format!("denied: {why}"));
+    }
+    let Some(help) = help_for(&refs, cwd) else {
+        return skipped("no help output".into());
+    };
+    let (_, flags) = parse_help(&help);
+    if flags.is_empty() {
+        return Vec::new();
+    }
+
+    // Two identical runs: if they disagree, normalisation is insufficient
+    // for this command and every flag verdict under it would be noise.
+    let b1 = run(&refs, cwd, DEFAULT_TIMEOUT);
+    let b2 = run(&refs, cwd, DEFAULT_TIMEOUT);
+    if let Some(reason) = baseline_unusable(&b1) {
+        return skipped(reason);
+    }
+    if b1.key() != b2.key() {
+        return skipped("nondeterministic baseline".into());
+    }
+    flags
+        .iter()
+        .map(|flag| Finding {
+            path: path_str.clone(),
+            flag: flag.long.clone(),
+            verdict: check_flag(path, flag, &b1, cwd),
+        })
+        .collect()
+}
+
+/// List what the sweep leaves out or accepts by design.
+fn write_exceptions(report: &mut String) {
+    let _ = writeln!(report, "DENIED ROOTS (never swept, by design):");
+    for (r, why) in DENY_ROOTS {
+        let _ = writeln!(report, "  {r:<18} {why}");
+    }
+    let _ = writeln!(report, "DENIED PATHS (never swept, by design):");
+    for (p, why) in DENY_PATHS {
+        let _ = writeln!(report, "  {p:<18} {why}");
+    }
+    let _ = writeln!(
+        report,
+        "ALLOWED NO-OPS ({} entries; each names a demonstrated real effect):",
+        ALLOWED_NOOPS.len()
+    );
+    for (p, f, why) in ALLOWED_NOOPS {
+        let _ = writeln!(report, "  pmat {p} {f}\n      {why}");
+    }
+}
+
+/// List the allow-list entries that suppressed nothing.
+fn write_unexercised(report: &mut String, findings: &[Finding]) {
+    // An allow-list entry that no longer suppresses anything is stale: the
+    // flag has either become effective or stopped being checked. Reported
+    // rather than enforced — a command the sweep skips legitimately produces
+    // no verdict for its entries to suppress — but a stale entry is how an
+    // exception outlives the reason for it.
+    let unexercised: Vec<&(&str, &str, &str)> = ALLOWED_NOOPS
+        .iter()
+        .filter(|(p, fl, _)| {
+            !findings
+                .iter()
+                .any(|f| f.path == *p && f.flag == *fl && f.verdict == Verdict::NoOp)
+        })
+        .collect();
+    let _ = writeln!(
+        report,
+        "\n--- ALLOW-LIST ENTRIES NOT EXERCISED ({} of {}; the flag is now effective, or its \
+         command was skipped — re-verify and delete the entry) ---",
+        unexercised.len(),
+        ALLOWED_NOOPS.len()
+    );
+    for (p, fl, _) in &unexercised {
+        let _ = writeln!(report, "  pmat {p} {fl}");
+    }
+}
+
+/// One report section: a title, then a line for each finding.
+fn write_flags(report: &mut String, title: &str, findings: &[&Finding]) {
+    let _ = writeln!(report, "\n--- {title} ---");
+    for f in findings {
+        let note = match &f.verdict {
+            Verdict::Errors { code } => format!("  -> exit {code:?}"),
+            Verdict::Skipped(why) => format!("  [{why}]"),
+            _ => String::new(),
+        };
+        let _ = writeln!(report, "  pmat {} {}{note}", f.path, f.flag);
+    }
+}
+
 #[test]
 #[ignore = "artifact-level sweep: spawns hundreds of processes; run via `make gate-flag-efficacy`"]
 fn flag_efficacy_sweep() {
@@ -921,62 +1031,10 @@ fn flag_efficacy_sweep() {
         commands.len()
     );
 
-    let mut findings: Vec<Finding> = Vec::new();
-    for path in &commands {
-        let refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
-        let path_str = path.join(" ");
-
-        if let Some((_, why)) = DENY_PATHS.iter().find(|(p, _)| *p == path_str) {
-            findings.push(Finding {
-                path: path_str,
-                flag: "*".into(),
-                verdict: Verdict::Skipped(format!("denied: {why}")),
-            });
-            continue;
-        }
-
-        let Some(help) = help_for(&refs, cwd) else {
-            findings.push(Finding {
-                path: path_str,
-                flag: "*".into(),
-                verdict: Verdict::Skipped("no help output".into()),
-            });
-            continue;
-        };
-        let (_, flags) = parse_help(&help);
-        if flags.is_empty() {
-            continue;
-        }
-
-        // Two identical runs: if they disagree, normalisation is insufficient
-        // for this command and every flag verdict under it would be noise.
-        let b1 = run(&refs, cwd, DEFAULT_TIMEOUT);
-        let b2 = run(&refs, cwd, DEFAULT_TIMEOUT);
-        if let Some(reason) = baseline_unusable(&b1) {
-            findings.push(Finding {
-                path: path_str,
-                flag: "*".into(),
-                verdict: Verdict::Skipped(reason),
-            });
-            continue;
-        }
-        if b1.key() != b2.key() {
-            findings.push(Finding {
-                path: path_str,
-                flag: "*".into(),
-                verdict: Verdict::Skipped("nondeterministic baseline".into()),
-            });
-            continue;
-        }
-        for flag in &flags {
-            let verdict = check_flag(path, flag, &b1, cwd);
-            findings.push(Finding {
-                path: path_str.clone(),
-                flag: flag.long.clone(),
-                verdict,
-            });
-        }
-    }
+    let findings: Vec<Finding> = commands
+        .iter()
+        .flat_map(|path| sweep_command(path, cwd))
+        .collect();
 
     // ---- report -----------------------------------------------------------
     let mut report = String::new();
@@ -994,48 +1052,16 @@ fn flag_efficacy_sweep() {
             "NOT SWEPT (core mode; run PMAT_FLAG_SWEEP=all for these): every root outside {CORE_ROOTS:?}"
         );
     }
-    let _ = writeln!(report, "DENIED ROOTS (never swept, by design):");
-    for (r, why) in DENY_ROOTS {
-        let _ = writeln!(report, "  {r:<18} {why}");
-    }
-    let _ = writeln!(report, "DENIED PATHS (never swept, by design):");
-    for (p, why) in DENY_PATHS {
-        let _ = writeln!(report, "  {p:<18} {why}");
-    }
-    let _ = writeln!(
-        report,
-        "ALLOWED NO-OPS ({} entries; each names a demonstrated real effect):",
-        ALLOWED_NOOPS.len()
-    );
-    for (p, f, why) in ALLOWED_NOOPS {
-        let _ = writeln!(report, "  pmat {p} {f}\n      {why}");
-    }
+    write_exceptions(&mut report);
 
-    let noops: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| f.verdict == Verdict::NoOp)
-        .filter(|f| {
-            !ALLOWED_NOOPS
-                .iter()
-                .any(|(p, fl, _)| *p == f.path && *fl == f.flag)
-        })
-        .collect();
-    let errors: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| matches!(f.verdict, Verdict::Errors { .. }))
-        .collect();
-    let effective = findings
-        .iter()
-        .filter(|f| f.verdict == Verdict::Effective)
-        .count();
-    let refuses: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| f.verdict == Verdict::Refuses)
-        .collect();
-    let skipped: Vec<&Finding> = findings
-        .iter()
-        .filter(|f| matches!(f.verdict, Verdict::Skipped(_)))
-        .collect();
+    let of = |wanted: fn(&Finding) -> bool| -> Vec<&Finding> {
+        findings.iter().filter(|f| wanted(f)).collect()
+    };
+    let noops = of(|f| f.verdict == Verdict::NoOp && !is_allowed_noop(f));
+    let errors = of(|f| matches!(f.verdict, Verdict::Errors { .. }));
+    let effective = of(|f| f.verdict == Verdict::Effective).len();
+    let refuses = of(|f| f.verdict == Verdict::Refuses);
+    let skipped = of(|f| matches!(f.verdict, Verdict::Skipped(_)));
 
     let _ = writeln!(
         report,
@@ -1046,56 +1072,19 @@ fn flag_efficacy_sweep() {
         skipped.len()
     );
 
-    // An allow-list entry that no longer suppresses anything is stale: the
-    // flag has either become effective or stopped being checked. Reported
-    // rather than enforced — a command the sweep skips legitimately produces
-    // no verdict for its entries to suppress — but a stale entry is how an
-    // exception outlives the reason for it.
-    let unexercised: Vec<&(&str, &str, &str)> = ALLOWED_NOOPS
-        .iter()
-        .filter(|(p, fl, _)| {
-            !findings
-                .iter()
-                .any(|f| f.path == *p && f.flag == *fl && f.verdict == Verdict::NoOp)
-        })
-        .collect();
-    let _ = writeln!(
-        report,
-        "\n--- ALLOW-LIST ENTRIES NOT EXERCISED ({} of {}; the flag is now effective, or its \
-         command was skipped — re-verify and delete the entry) ---",
-        unexercised.len(),
-        ALLOWED_NOOPS.len()
+    write_unexercised(&mut report, &findings);
+    write_flags(&mut report, "NO-OP (flag parses, changes nothing)", &noops);
+    write_flags(
+        &mut report,
+        "REFUSES HONESTLY (unimplemented, and says so — this is a pass)",
+        &refuses,
     );
-    for (p, fl, _) in &unexercised {
-        let _ = writeln!(report, "  pmat {p} {fl}");
-    }
-
-    let _ = writeln!(report, "\n--- NO-OP (flag parses, changes nothing) ---");
-    for f in &noops {
-        let _ = writeln!(report, "  pmat {} {}", f.path, f.flag);
-    }
-    let _ = writeln!(
-        report,
-        "\n--- REFUSES HONESTLY (unimplemented, and says so — this is a pass) ---"
+    write_flags(
+        &mut report,
+        "ERRORS OUT (flag breaks a working command)",
+        &errors,
     );
-    for f in &refuses {
-        let _ = writeln!(report, "  pmat {} {}", f.path, f.flag);
-    }
-    let _ = writeln!(
-        report,
-        "\n--- ERRORS OUT (flag breaks a working command) ---"
-    );
-    for f in &errors {
-        if let Verdict::Errors { code } = f.verdict {
-            let _ = writeln!(report, "  pmat {} {}  -> exit {:?}", f.path, f.flag, code);
-        }
-    }
-    let _ = writeln!(report, "\n--- SKIPPED (unchecked, not passed) ---");
-    for f in skipped {
-        if let Verdict::Skipped(why) = &f.verdict {
-            let _ = writeln!(report, "  pmat {} {}  [{}]", f.path, f.flag, why);
-        }
-    }
+    write_flags(&mut report, "SKIPPED (unchecked, not passed)", &skipped);
 
     let out_path = std::env::temp_dir().join("pmat-flag-efficacy-report.txt");
     let _ = std::fs::write(&out_path, &report);
@@ -1132,13 +1121,17 @@ fn flag_efficacy_sweep() {
 fn noop_detection_is_load_bearing() {
     let corpus = build_corpus(CorpusSize::Tiny);
     let cwd = corpus.path();
-    let path = vec!["--version".to_string()];
-    let baseline = run(&["--version"], cwd, DEFAULT_TIMEOUT);
+    // A lone `--version` is answered by a fast path in `src/bin/pmat.rs` with one
+    // line; any longer command line reaches clap and prints the long form. The
+    // baseline repeats the flag so that adding it once more changes nothing.
+    let version = ["--version", "--version"];
+    let path: Vec<String> = version.iter().map(ToString::to_string).collect();
+    let baseline = run(&version, cwd, DEFAULT_TIMEOUT);
+    assert!(baseline.succeeded(), "the baseline must run: {baseline:?}");
 
-    // A flag that does not exist cannot be Effective, and repeating an
-    // idempotent invocation must compare equal — proving the comparator
+    // Repeating an idempotent invocation must compare equal: the comparator
     // detects sameness rather than always reporting a difference.
-    let repeat = run(&["--version"], cwd, DEFAULT_TIMEOUT);
+    let repeat = run(&version, cwd, DEFAULT_TIMEOUT);
     assert_eq!(
         baseline.key(),
         repeat.key(),
@@ -1155,6 +1148,22 @@ fn noop_detection_is_load_bearing() {
         verdict,
         Verdict::NoOp,
         "a flag that reproduces the baseline must be classified NoOp"
+    );
+
+    // The negative control: a flag that changes the output is not a NoOp.
+    let list = ["comply", "check", "--list"];
+    let list_path: Vec<String> = list.iter().map(ToString::to_string).collect();
+    let list_baseline = run(&list, cwd, DEFAULT_TIMEOUT);
+    assert!(list_baseline.succeeded(), "must run: {list_baseline:?}");
+    let help = HelpFlag {
+        long: "--help".into(),
+        values: None,
+        takes_free_value: false,
+    };
+    assert_eq!(
+        check_flag(&list_path, &help, &list_baseline, cwd),
+        Verdict::Effective,
+        "a flag that replaces the output must be classified Effective"
     );
 }
 

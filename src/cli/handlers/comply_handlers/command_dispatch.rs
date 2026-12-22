@@ -29,6 +29,10 @@ pub async fn handle_comply_command(command: ComplyCommands) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&report)?);
                 return Ok(());
             }
+            crate::utils::verdict_hygiene::enforce_strict_exit(
+                crate::utils::verdict_hygiene::strict_exits_enabled(),
+                &crate::utils::verdict_hygiene::collect_could_not_tell(&path),
+            )?;
             let result = handle_check(&path, strict, failures_only, format, &checks, github_snapshot.as_deref()).await;
             if !include_project.is_empty() {
                 if let Err(e) = check_file_health_multi(&path, &include_project) {

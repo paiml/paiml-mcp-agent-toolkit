@@ -16,7 +16,7 @@ pub(super) struct CommitMetadata {
 }
 
 /// Minimal issue info for API-agnostic GitHub operations
-/// Works with either octocrab (github-api feature) or gh CLI fallback
+/// Filled from `gh` CLI output
 #[derive(Debug, Clone)]
 pub struct GitHubIssueInfo {
     pub number: u64,

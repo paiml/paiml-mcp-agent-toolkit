@@ -47,6 +47,7 @@ equations:
     codomain: "Nat >= 1"
     invariants:
       - "Clamping any count with .max(1) produces a strictly positive denominator"
+      - "The guard also accepts .max(k) and .clamp(k, hi) for a positive literal k: the result is at least k, so it is strictly positive (the Lean theorem covers k = 1 only)"
     lean_theorem: Theorems.Comply.DeadlockDivZero.DivGuard_MaxOne_Positive
 
 proof_obligations:

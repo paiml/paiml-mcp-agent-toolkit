@@ -41,11 +41,12 @@ pub fn is_denom_guarded(guard: DivGuard) -> bool {
     !matches!(guard, DivGuard::None)
 }
 
-/// Decision kernel: whether an expression applies `.max(1)` / `.max(1.0)` clamping.
+/// Decision kernel: whether an expression is clamped to a positive literal lower
+/// bound, as in `.max(1)`, `.max(1.0)` or `.clamp(1, hi)`.
 #[must_use]
 #[provable_contracts_macros::contract(
     "deadlock-divzero-safety-v1.yaml",
-    equation = "max_one_nonzero"
+    equation = "max_one_strictly_positive"
 )]
 pub fn is_max_one_guard(expr: &Expr) -> bool {
     match expr {

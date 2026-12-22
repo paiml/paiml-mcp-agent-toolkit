@@ -30,17 +30,16 @@
 version = 1
 
 [meta]
-# The parent of the commit that introduces this file. A file cannot contain the
-# hash of the commit that adds it, so the numbers below are the tree AT that
-# commit — i.e. 5794a8350 plus this change. That distinction is not cosmetic:
-# `panic_macro_calls_src` is 788 here and 783 at 5794a8350 itself, because
-# drive_tests.rs adds five `panic!(` calls of its own. Re-derive any figure
+# The parent of the commit that introduced this file: where the baselines were
+# FIRST captured, not where the current ones were measured. Baselines have been
+# lowered (and, with a justification, raised) since; `git log -p` on this file
+# names the commit for each change. Re-derive any figure
 # with the entry's own `command`; do not trust this comment over the command.
 captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 20250
+baseline = 20212
 unit = "count"
 band = 200
 includes_test_files = true
@@ -151,7 +150,7 @@ closed by one token and each verified by mutation on this tree:
 `--force-warn`, not `-W`. `-W` is overridden by an `#[allow]` at the site, so
 adding `#[allow(clippy::unwrap_used)]` above a live `.unwrap()` took the measured
 count from 1 back to 0 — a one-line edit that silently disarms the gate, in a tree
-that already carries 498 `#[allow(` attributes. `--force-warn` cannot be overridden
+that carried 498 `#[allow(` attributes at the time. `--force-warn` cannot be overridden
 by attribute, and reports the same site as 1.
 
 `-D unknown_lints`. Misspell the lint (`clippy::unwrap_useds`) and clippy exits 0
@@ -179,7 +178,7 @@ reports a nonzero number for everything.
 """
 
 [metric.unwrap_calls_src_outside_cfg_test]
-baseline = 9156
+baseline = 9118
 unit = "count"
 band = 100
 includes_test_files = false
@@ -210,7 +209,7 @@ comments after code are not counted.
 """
 
 [metric.orphan_files]
-baseline = 406
+baseline = 401
 unit = "count"
 band = 0
 includes_test_files = true
@@ -245,7 +244,7 @@ the other moves this number up, and up is red.
 """
 
 [metric.panic_macro_calls_src]
-baseline = 781
+baseline = 778
 unit = "count"
 band = 20
 includes_test_files = true
@@ -271,20 +270,20 @@ The same change REMOVED ten `.unwrap()` calls rather than banking them: two on
 a shipped pre-commit-hook path (hook_debt_scope.rs, now a `let ... else` that
 skips instead of aborting a user's commit) and eight in tests (now `.expect()`
 with a reason). unwrap_calls_src_total, unwrap_calls_src_outside_cfg_test and
-unwrap_calls_shipped_code therefore return to their baselines exactly
-(20336, 9177, 0) rather than being raised alongside this one.
+unwrap_calls_shipped_code therefore returned to the baselines of that time
+exactly (20336, 9177, 0) rather than being raised alongside this one.
 """
 description = """
 `panic!(` occurrences across every tracked .rs file under src/. Five of them
 are this change's own: drive_tests.rs fails its match arms with `panic!` so the
 message names what was read instead of asserting a bare boolean. That the
-figure moved 783 -> 788 while the other four metrics did not is the ratchet
-working on its own introduction — the count was re-derived from the command
+figure moved 783 -> 788 at that commit while the other four metrics did not is
+the ratchet working on its own introduction — the count was re-derived from the command
 after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 491
+baseline = 486
 unit = "count"
 band = 20
 includes_test_files = true

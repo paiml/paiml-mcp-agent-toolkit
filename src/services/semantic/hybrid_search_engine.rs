@@ -148,9 +148,9 @@ impl HybridSearchEngine {
         Ok(filtered)
     }
 
-    /// Keyword search using ripgrep
+    /// Keyword search using ripgrep, or the built-in scan when `rg` is not installed
     async fn keyword_search(&self, query: &str, limit: usize) -> Result<Vec<KeywordMatch>, String> {
-        let output = Command::new("rg")
+        let output = match Command::new("rg")
             .arg("--line-number")
             .arg("--no-heading")
             .arg("--max-count")
@@ -158,33 +158,93 @@ impl HybridSearchEngine {
             .arg(query)
             .arg(&self.search_root)
             .output()
-            .map_err(|e| format!("Failed to run ripgrep: {e}"))?;
-
-        if !output.status.success() && !output.stdout.is_empty() {
-            // ripgrep returns exit code 1 when no matches found, which is not an error
-            if output.stdout.is_empty() {
-                return Ok(Vec::new());
+        {
+            Ok(output) => output,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Self::builtin_keyword_search(&self.search_root, query, limit);
             }
-        }
+            Err(e) => return Err(format!("Failed to run ripgrep: {e}")),
+        };
 
-        let stdout = String::from_utf8_lossy(&output.stdout);
+        // No matches is exit code 1 with empty output, which parses to an empty list.
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .take(limit)
+            .filter_map(Self::parse_ripgrep_line)
+            .collect())
+    }
+
+    /// One `path:line_number:content` line of ripgrep output.
+    fn parse_ripgrep_line(line: &str) -> Option<KeywordMatch> {
+        let mut parts = line.splitn(3, ':');
+        let (path, number, content) = (parts.next()?, parts.next()?, parts.next()?);
+        Some(KeywordMatch {
+            file_path: path.to_string(),
+            line_number: number.parse().ok()?,
+            content: content.to_string(),
+        })
+    }
+
+    /// Keyword search without ripgrep: a sorted walk that matches `query` as a regex.
+    ///
+    /// Skips hidden entries, symlinks, special files, `target`, `node_modules` and non-UTF-8 files.
+    /// Unlike ripgrep it does not read `.gitignore`.
+    fn builtin_keyword_search(
+        root: &Path,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<KeywordMatch>, String> {
+        let pattern =
+            regex::Regex::new(query).map_err(|e| format!("Invalid search pattern: {e}"))?;
         let mut matches = Vec::new();
+        let mut pending = vec![root.to_path_buf()];
 
-        for line in stdout.lines().take(limit) {
-            // Format: path:line_number:content
-            let parts: Vec<&str> = line.splitn(3, ':').collect();
-            if parts.len() == 3 {
-                if let Ok(line_num) = parts[1].parse::<usize>() {
-                    matches.push(KeywordMatch {
-                        file_path: parts[0].to_string(),
-                        line_number: line_num,
-                        content: parts[2].to_string(),
-                    });
-                }
+        while let Some(path) = pending.pop() {
+            if matches.len() >= limit {
+                break;
             }
+            if path.is_dir() {
+                pending.extend(Self::searchable_children(&path));
+                continue;
+            }
+            matches.extend(Self::matching_lines(&path, &pattern, limit - matches.len()));
         }
 
         Ok(matches)
+    }
+
+    /// The first `limit` lines of `path` that match; none when it is not readable UTF-8.
+    fn matching_lines(path: &Path, pattern: &regex::Regex, limit: usize) -> Vec<KeywordMatch> {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        text.lines()
+            .enumerate()
+            .filter(|(_, line)| pattern.is_match(line))
+            .take(limit)
+            .map(|(index, line)| KeywordMatch {
+                file_path: path.to_string_lossy().into_owned(),
+                line_number: index + 1,
+                content: line.to_string(),
+            })
+            .collect()
+    }
+
+    /// Entries of `dir` worth searching, in reverse name order so a stack pops them sorted.
+    fn searchable_children(dir: &Path) -> Vec<std::path::PathBuf> {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        let mut children: Vec<_> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir() || t.is_file()))
+            .filter(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                !name.starts_with('.') && name != "target" && name != "node_modules"
+            })
+            .map(|e| e.path())
+            .collect();
+        children.sort_unstable_by(|a, b| b.cmp(a));
+        children
     }
 
     /// Merge keyword and vector results using RRF
@@ -403,6 +463,52 @@ impl HybridSearchEngine {
 #[cfg(test)]
 mod hybrid_search_engine_wave2_tests {
     use super::*;
+
+    #[test]
+    fn parse_ripgrep_line_reads_path_number_and_content() {
+        let m = HybridSearchEngine::parse_ripgrep_line("src/a.rs:12:let x: u8 = 1;")
+            .expect("a complete ripgrep line parses");
+        assert_eq!(m.file_path, "src/a.rs");
+        assert_eq!(m.line_number, 12);
+        assert_eq!(m.content, "let x: u8 = 1;");
+        for bad in ["", "src/a.rs", "src/a.rs:12", "src/a.rs:x:y"] {
+            assert!(HybridSearchEngine::parse_ripgrep_line(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn builtin_keyword_search_finds_sorted_visible_matches() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        for sub in ["a", "target", "node_modules", ".hidden"] {
+            std::fs::create_dir(root.join(sub)).expect("create dir");
+            std::fs::write(root.join(sub).join("f.rs"), "x\nneedle_1\nneedle_2\n")
+                .expect("write file");
+        }
+        std::fs::write(root.join("b.rs"), "needle_3\n").expect("write b.rs");
+        std::fs::write(root.join("c.bin"), [0xff, 0xfe, b'n']).expect("write c.bin");
+
+        let search = |query: &str, limit| {
+            HybridSearchEngine::builtin_keyword_search(root, query, limit).map(|found| {
+                found
+                    .into_iter()
+                    .map(|m| (m.file_path, m.line_number, m.content))
+                    .collect::<Vec<_>>()
+            })
+        };
+        let path = |name: &str| root.join(name).to_string_lossy().into_owned();
+        let all = vec![
+            (path("a/f.rs"), 2, "needle_1".to_string()),
+            (path("a/f.rs"), 3, "needle_2".to_string()),
+            (path("b.rs"), 1, "needle_3".to_string()),
+        ];
+
+        assert_eq!(search(r"needle_\d", 10), Ok(all.clone()));
+        assert_eq!(search(r"needle_\d", 1), Ok(all[..1].to_vec()));
+        assert_eq!(search("absent", 10), Ok(Vec::new()));
+        assert!(search("needle_(", 10).is_err());
+        assert!(HybridSearchEngine::searchable_children(&root.join("missing")).is_empty());
+    }
 
     #[test]
     fn test_detect_language_extract_chunk_pattern_and_truncate() {

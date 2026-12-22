@@ -18,6 +18,7 @@ equations:
     invariants:
       - "COULD_NOT_TELL conditions (non-git dir, not_measured, recovered panic) MUST NOT exit 0 under --strict-exits"
       - "Existing ExitCode::AnalysisError (5) is reused without breaking exit 0/1/3 defaults when --strict-exits is off"
+      - "A command outside the domain refuses --strict-exits with exit code 2 instead of ignoring it"
 
   caught_panic_ledger:
     formula: "catch_unwind(Err(payload)) ==> caught_ledger.contains(site, message)"
@@ -41,6 +42,16 @@ falsification_tests:
     prediction: "pmat quality-gate -p /tmp --strict-exits exits with status 5"
     test: "tests/strict_exits_falsification.rs::quality_gate_strict_exits_non_git_returns_code_5"
     if_fails: "Non-git directory silently exited 0 or wrong exit code under --strict-exits"
+  - id: FALSIFY-VH-003
+    rule: "comply check refuses to exit 0 on a non-git directory under --strict-exits"
+    prediction: "pmat comply check -p <non-git dir> --strict-exits exits with status 5"
+    test: "tests/strict_exits_falsification.rs::comply_check_strict_exits_non_git_returns_code_5"
+    if_fails: "comply check accepted --strict-exits and ignored it"
+  - id: FALSIFY-VH-004
+    rule: "A command that does not implement --strict-exits refuses it"
+    prediction: "pmat analyze satd --strict-exits exits with status 2 and prints no report"
+    test: "tests/strict_exits_falsification.rs::a_command_that_ignores_strict_exits_refuses_it"
+    if_fails: "A caller who asked to fail closed reads exit 0 as a verdict"
   - id: FALSIFY-VH-002
     rule: "Caught panic is recorded in ledger and surfaced in JSON"
     prediction: "run_catching_panic records site+message and enforce_strict_exit returns ExitCode::AnalysisError (5)"

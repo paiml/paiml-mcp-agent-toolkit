@@ -719,7 +719,7 @@ bindings:
   module_path: pmat::cli::handlers::comply_cb_detect::float_div_zero::is_denom_guarded
   status: implemented
 - contract: deadlock-divzero-safety-v1.yaml
-  equation: max_one_nonzero
+  equation: max_one_strictly_positive
   source_file: src/cli/handlers/comply_cb_detect/float_div_zero.rs
   function: is_max_one_guard
   module_path: pmat::cli::handlers::comply_cb_detect::float_div_zero::is_max_one_guard

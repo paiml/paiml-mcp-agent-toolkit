@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.75.0"
+version = "3.75.1"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -202,7 +202,7 @@ rand = { version = "0.10", optional = true }
 getrandom = "0.4"
 rayon = { version = "1.10", optional = true }
 # Optional: saves 67 transitive deps when disabled - falls back to shell `git` commands
-git2 = { version = "0.21", default-features = false, features = ["https"], optional = true }
+git2 = { version = "0.22", default-features = false, features = ["https"], optional = true }
 
 # CLI utilities - REMOVED to save transitive deps
 # dialoguer = "0.12"  # REMOVED: Replaced with simple stdin (saves 14 transitive deps)
@@ -215,6 +215,7 @@ url = { version = "2.5", optional = true }
 # Storage
 # libsql = "0.9.24"  # REMOVED: Not used directly (migration to rusqlite complete)
 lz4_flex = { version = "0.14", optional = true }  # Legacy index format
+aprender-zram-core = { version = "0.80", optional = true }
 rusqlite = { version = "0.41", features = ["bundled"], optional = true }  # SQLite with bundled library
 # sled = REMOVED (unmaintained, migrated to libsql/trueno-db)
 # rocksdb = { version = "0.22", default-features = false, features = ["zstd"] }
@@ -611,8 +612,8 @@ diagnostics = []
 # DAP (Debug Adapter Protocol) for time-travel debugging
 # Requires rmp-serde for MessagePack serialization (13 transitive deps)
 dap = ["rmp-serde"]
-# GitHub API via octocrab (saves 255 transitive deps when disabled)
-# Falls back to `gh` CLI when disabled
+# Enables nothing since octocrab was removed in v3.73.0; kept so existing
+# `--features github-api` installs still resolve. GitHub access uses the `gh` CLI.
 github-api = []
 # Git operations via libgit2 (saves 67 transitive deps when disabled)
 # Falls back to shell `git` commands when disabled
@@ -638,7 +639,7 @@ simd = ["aprender-compute"]
 gpu = ["aprender-compute"]
 
 # Sovereign Stack compression (SIMD LZ4/ZSTD)
-sovereign-compression = []
+sovereign-compression = ["aprender-zram-core"]
 
 # Analytics features (Issue #79: Feature-gated architecture)
 # Default: SIMD-only (7.8 MB, 18s compile, ≤30 transitive deps)
@@ -959,6 +960,7 @@ ignored = [
     "aprender-graph",             # [lib] name = "trueno_graph"
     "aprender-present-core",      # [lib] name = "presentar_core"
     "aprender-present-scene3d",   # [lib] name = "presentar_scene3d"
+    "aprender-zram-core",         # [lib] name = "trueno_zram_core"
 ]
 
 [package.metadata.docs.rs]

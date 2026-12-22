@@ -163,8 +163,9 @@ pub struct Report {
     pub vacuous: Vec<VacuousTest>,
     pub conditional_skips: Vec<ConditionalSkip>,
     /// Uncalled private/`pub(crate)` assertion-bearing functions (`--include-dead-assertions`).
-    #[serde(skip_serializing_if = "Vec::is_empty", default)]
-    pub dead_assertions: Vec<DeadAssertion>,
+    /// `None` when the scan was not requested, which is not the same as finding none.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub dead_assertions: Option<Vec<DeadAssertion>>,
     /// Denominator: `#[test]` functions actually examined.
     pub tests_examined: usize,
     /// Denominator: files actually parsed.
