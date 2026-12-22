@@ -166,31 +166,23 @@ impl HybridSearchEngine {
             Err(e) => return Err(format!("Failed to run ripgrep: {e}")),
         };
 
-        if !output.status.success() && !output.stdout.is_empty() {
-            // ripgrep returns exit code 1 when no matches found, which is not an error
-            if output.stdout.is_empty() {
-                return Ok(Vec::new());
-            }
-        }
+        // No matches is exit code 1 with empty output, which parses to an empty list.
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .take(limit)
+            .filter_map(Self::parse_ripgrep_line)
+            .collect())
+    }
 
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let mut matches = Vec::new();
-
-        for line in stdout.lines().take(limit) {
-            // Format: path:line_number:content
-            let parts: Vec<&str> = line.splitn(3, ':').collect();
-            if parts.len() == 3 {
-                if let Ok(line_num) = parts[1].parse::<usize>() {
-                    matches.push(KeywordMatch {
-                        file_path: parts[0].to_string(),
-                        line_number: line_num,
-                        content: parts[2].to_string(),
-                    });
-                }
-            }
-        }
-
-        Ok(matches)
+    /// One `path:line_number:content` line of ripgrep output.
+    fn parse_ripgrep_line(line: &str) -> Option<KeywordMatch> {
+        let mut parts = line.splitn(3, ':');
+        let (path, number, content) = (parts.next()?, parts.next()?, parts.next()?);
+        Some(KeywordMatch {
+            file_path: path.to_string(),
+            line_number: number.parse().ok()?,
+            content: content.to_string(),
+        })
     }
 
     /// Keyword search without ripgrep: a sorted walk that matches `query` as a regex.
@@ -215,20 +207,25 @@ impl HybridSearchEngine {
                 pending.extend(Self::searchable_children(&path));
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let hits = text.lines().enumerate().filter(|(_, l)| pattern.is_match(l));
-            for (index, line) in hits.take(limit - matches.len()) {
-                matches.push(KeywordMatch {
-                    file_path: path.to_string_lossy().into_owned(),
-                    line_number: index + 1,
-                    content: line.to_string(),
-                });
-            }
+            matches.extend(Self::matching_lines(&path, &pattern, limit - matches.len()));
         }
 
         Ok(matches)
+    }
+
+    /// The first `limit` lines of `path` that match; none when it is not readable UTF-8.
+    fn matching_lines(path: &Path, pattern: &regex::Regex, limit: usize) -> Vec<KeywordMatch> {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        text.lines()
+            .enumerate()
+            .filter(|(_, line)| pattern.is_match(line))
+            .take(limit)
+            .map(|(index, line)| KeywordMatch {
+                file_path: path.to_string_lossy().into_owned(),
+                line_number: index + 1,
+                content: line.to_string(),
+            })
+            .collect()
     }
 
     /// Entries of `dir` worth searching, in reverse name order so a stack pops them sorted.
@@ -466,6 +463,18 @@ impl HybridSearchEngine {
 #[cfg(test)]
 mod hybrid_search_engine_wave2_tests {
     use super::*;
+
+    #[test]
+    fn parse_ripgrep_line_reads_path_number_and_content() {
+        let m = HybridSearchEngine::parse_ripgrep_line("src/a.rs:12:let x: u8 = 1;")
+            .expect("a complete ripgrep line parses");
+        assert_eq!(m.file_path, "src/a.rs");
+        assert_eq!(m.line_number, 12);
+        assert_eq!(m.content, "let x: u8 = 1;");
+        for bad in ["", "src/a.rs", "src/a.rs:12", "src/a.rs:x:y"] {
+            assert!(HybridSearchEngine::parse_ripgrep_line(bad).is_none(), "{bad}");
+        }
+    }
 
     #[test]
     fn builtin_keyword_search_finds_sorted_visible_matches() {

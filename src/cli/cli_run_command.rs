@@ -35,6 +35,8 @@ pub async fn run(server: Arc<StatelessTemplateServer>) -> anyhow::Result<()> {
         return crate::mcp_pmcp::run_stdio_server().await;
     }
 
+    refuse_unsupported_strict_exits(cli.strict_exits, &cli.command)?;
+
     // Restore default POSIX SIGPIPE only for short-lived CLI subcommands,
     // never for MCP server mode or long-running server commands (`serve`, `mcp`, `agent`).
     #[cfg(unix)]
@@ -58,6 +60,43 @@ pub async fn run(server: Arc<StatelessTemplateServer>) -> anyhow::Result<()> {
     }
 
     result
+}
+
+/// Whether `command` reports `COULD_NOT_TELL` under `--strict-exits`.
+fn honours_strict_exits(command: &commands::Commands) -> bool {
+    use commands::{Commands, ComplyCommands};
+    matches!(
+        command,
+        Commands::QualityGate { .. }
+            | Commands::Query { .. }
+            | Commands::Comply {
+                command: None | Some(ComplyCommands::Check { .. })
+            }
+    )
+}
+
+/// Refuse `--strict-exits` on a command that would ignore it.
+///
+/// The flag is global, so clap accepts it everywhere. Ignoring it would let a
+/// caller who asked to fail closed read exit 0 as a verdict (#2689).
+#[provable_contracts_macros::contract(
+    "verdict-hygiene-v1.yaml",
+    equation = "strict_exits_taxonomy"
+)]
+fn refuse_unsupported_strict_exits(
+    strict_exits: bool,
+    command: &commands::Commands,
+) -> anyhow::Result<()> {
+    if !strict_exits || honours_strict_exits(command) {
+        return Ok(());
+    }
+    Err(crate::cli_exit::with_code(
+        crate::cli_exit::ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "this command does not implement --strict-exits; it is supported by \
+             `quality-gate`, `query` and `comply check`"
+        ),
+    ))
 }
 
 /// Apply UX settings from CLI flags (TICKET-PMAT-6006)

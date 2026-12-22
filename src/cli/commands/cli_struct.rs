@@ -95,7 +95,8 @@ pub struct Cli {
     pub color: ColorMode,
 
     /// Fail closed with exit code 5 (AnalysisError) when a verdict is COULD_NOT_TELL
-    /// (non-git directory, not_measured, or recovered internal panic)
+    /// (non-git directory or recovered internal panic). Supported by quality-gate, query and
+    /// comply check; any other command refuses it with exit code 2
     #[arg(long, global = true)]
     pub strict_exits: bool,
 

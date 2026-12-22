@@ -54,3 +54,53 @@ fn quality_gate_json_emits_caught_array() {
         "clean quality-gate JSON output must include empty caught array"
     );
 }
+
+#[test]
+fn comply_check_strict_exits_non_git_returns_code_5() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("lib.rs"), "pub fn ok() -> i32 { 1 }\n").expect("write");
+
+    let output = pmat()
+        .args(["comply", "check", "--strict-exits", "--quiet", "-p"])
+        .arg(dir.path())
+        .output()
+        .expect("spawn pmat comply check --strict-exits");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(5), "stderr={stderr}");
+    assert!(stderr.contains("COULD_NOT_TELL"), "stderr={stderr}");
+}
+
+#[test]
+fn a_command_that_ignores_strict_exits_refuses_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("lib.rs"), "pub fn ok() -> i32 { 1 }\n").expect("write");
+
+    let run = |extra: &[&str]| {
+        pmat()
+            .args(["analyze", "satd", "--path"])
+            .arg(dir.path())
+            .args(extra)
+            .output()
+            .expect("spawn pmat analyze satd")
+    };
+
+    let control = run(&[]);
+    assert!(
+        control.status.success(),
+        "control without the flag must pass: stderr={}",
+        String::from_utf8_lossy(&control.stderr)
+    );
+
+    let output = run(&["--strict-exits"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "stderr={stderr}");
+    assert!(
+        stderr.contains("does not implement --strict-exits"),
+        "stderr={stderr}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "nothing may run before the refusal"
+    );
+}
