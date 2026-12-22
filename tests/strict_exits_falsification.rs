@@ -120,3 +120,31 @@ fn comply_check_reports_without_a_verdict_refuse_strict_exits() {
         assert!(output.stdout.is_empty(), "{report} must print no report");
     }
 }
+
+/// Every `query` mode reports COULD_NOT_TELL, including those that never reach
+/// the search itself.
+#[test]
+fn every_query_mode_strict_exits_non_git_returns_code_5() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("lib.rs"), "pub fn ok() -> i32 { 1 }\n").expect("write");
+    for mode in [
+        "--limit=1",
+        "--asset-contracts",
+        "--contract-gaps",
+        "--contracts",
+        "--raw",
+        "--docs-only",
+        "--coverage-gaps",
+        "--extract-candidates",
+    ] {
+        let output = pmat()
+            .args(["query", "ok", mode, "--strict-exits", "--project-path"])
+            .arg(dir.path())
+            .output()
+            .expect("spawn pmat query");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(5), "{mode}: stderr={stderr}");
+        assert!(stderr.contains("COULD_NOT_TELL"), "{mode}: stderr={stderr}");
+        assert!(output.stdout.is_empty(), "{mode} must print no result");
+    }
+}

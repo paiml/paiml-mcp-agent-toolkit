@@ -396,6 +396,15 @@ impl CommandDispatcher {
         let _deadline_guard =
             QueryDeadlineGuard::arm_with_limits(timeout, max_rss_mb, project_path.clone());
 
+        // #2572: under --strict-exits, refuse COULD_NOT_TELL (non-git directory,
+        // recovered panic) with ExitCode::AnalysisError (5). Checked before the
+        // contract modes branch off: they never reach the same check in
+        // `handle_query` (#2689).
+        crate::utils::verdict_hygiene::enforce_strict_exit(
+            crate::utils::verdict_hygiene::strict_exits_enabled(),
+            &crate::utils::verdict_hygiene::collect_could_not_tell(&project_path),
+        )?;
+
         extend_changed_since(&mut files, &project_path, changed_since.as_deref())?;
         refuse_files_with_contract_modes(&files, contracts, contract_gaps, asset_contracts)?;
         // Delegate to pv query for contract searches
