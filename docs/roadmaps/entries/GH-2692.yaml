@@ -1,0 +1,23 @@
+- id: GH-2692
+  github_issue: 2692
+  item_type: task
+  title: "ci: a failing test makes ci / test and ci / coverage run the whole suite twice (old sovereign-ci pin)"
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: "2026-12-22T09:57:32+00:00"
+  updated: "2026-12-22T21:07:24.879386940+00:00"
+  spec: null
+  acceptance_criteria:
+  - ci.yml, pr-gate.yml and nightly-bench.yml pin the same ref
+  - A test failure fails ci / test and ci / coverage without a second run
+  - >-
+    Container jobs only ask for runners whose architecture the pinned image is
+    published for
+  - ci / gate is green on this repository with the new container image
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.1 — Green Master

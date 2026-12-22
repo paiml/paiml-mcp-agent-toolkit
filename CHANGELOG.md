@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`sovereign-compression` compiles again (`#2689`)**: v3.73.0 removed its `aprender-zram-core` dependency but kept the code that uses it.
 - **`git2` 0.21 to 0.22 (`#2689`)**: fixes RUSTSEC-2026-0706. Only the optional `git-lib` feature uses it.
 - Lowered the metrics-ratchet baselines to the current tree and regenerated the unrun-tests ledger (`#2689`).
+- **CI no longer reruns the whole suite after a test failure (`#2692`)**: the shared `sovereign-ci.yml` pin moves from `fbee3788` to `63b915e`. The old version retried on any failure, so a red `ci / test` and `ci / coverage` ran twice, and a test that passed on the retry left the job green. The image at the new pin is amd64 only, so `ci.yml` and `nightly-bench.yml` now ask for `X64` runners.
 
 ## [3.75.0] - 2026-12-21
 

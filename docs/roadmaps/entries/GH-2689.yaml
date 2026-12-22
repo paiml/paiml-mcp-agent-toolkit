@@ -2,17 +2,19 @@
   github_issue: 2689
   item_type: task
   title: "fix(v3.75.1): make master green and release.yml pass again"
-  status: in_progress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-22T09:08:12+00:00"
-  updated: "2026-12-22T09:08:12+00:00"
+  updated: "2026-12-22T21:07:24.879386940+00:00"
   spec: null
   acceptance_criteria:
-    - "The four lib tests that failed at f9937516a pass"
-    - "Every Feature Matrix leg compiles, including go-ast, github-api and full"
-    - "Keyword search works when ripgrep is not installed"
-    - "v3.75.1 is tagged on a commit whose CI run completed green, and release.yml passes"
+  - The four lib tests that failed at f9937516a pass
+  - Every Feature Matrix leg compiles, including go-ast, github-api and full
+  - Keyword search works when ripgrep is not installed
+  - >-
+    v3.75.1 is tagged on a commit whose CI run completed green, and release.yml
+    passes
   phases: []
   subtasks: []
   estimated_effort: null
