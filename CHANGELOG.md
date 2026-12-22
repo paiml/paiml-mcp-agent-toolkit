@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`analyze vacuous-tests --include-dead-assertions` reports its count even when it finds none (`#2689`)**: JSON output carries `"dead_assertions": []` instead of leaving the field out.
 - **`sovereign-compression` compiles again (`#2689`)**: v3.73.0 removed its `aprender-zram-core` dependency but kept the code that uses it.
 - **`git2` 0.21 to 0.22 (`#2689`)**: fixes RUSTSEC-2026-0706. Only the optional `git-lib` feature uses it.
+- **Two lib tests no longer fail on slow CI runners (`#2702`)**: the test that `review_claims` compiles each pattern only once now counts the patterns instead of timing them, and the query test that rebuilds an index may take 20 s instead of 2 s.
 - Lowered the metrics-ratchet baselines to the current tree and regenerated the unrun-tests ledger (`#2689`).
 
 ## [3.75.0] - 2026-12-21
