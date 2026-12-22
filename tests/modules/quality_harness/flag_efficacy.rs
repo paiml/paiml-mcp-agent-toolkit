@@ -1129,8 +1129,7 @@ fn noop_detection_is_load_bearing() {
     let baseline = run(&version, cwd, DEFAULT_TIMEOUT);
     assert!(baseline.succeeded(), "the baseline must run: {baseline:?}");
 
-    // A flag that does not exist cannot be Effective, and repeating an
-    // idempotent invocation must compare equal — proving the comparator
+    // Repeating an idempotent invocation must compare equal: the comparator
     // detects sameness rather than always reporting a difference.
     let repeat = run(&version, cwd, DEFAULT_TIMEOUT);
     assert_eq!(
@@ -1149,6 +1148,22 @@ fn noop_detection_is_load_bearing() {
         verdict,
         Verdict::NoOp,
         "a flag that reproduces the baseline must be classified NoOp"
+    );
+
+    // The negative control: a flag that changes the output is not a NoOp.
+    let list = ["comply", "check", "--list"];
+    let list_path: Vec<String> = list.iter().map(ToString::to_string).collect();
+    let list_baseline = run(&list, cwd, DEFAULT_TIMEOUT);
+    assert!(list_baseline.succeeded(), "must run: {list_baseline:?}");
+    let help = HelpFlag {
+        long: "--help".into(),
+        values: None,
+        takes_free_value: false,
+    };
+    assert_eq!(
+        check_flag(&list_path, &help, &list_baseline, cwd),
+        Verdict::Effective,
+        "a flag that replaces the output must be classified Effective"
     );
 }
 

@@ -150,7 +150,7 @@ closed by one token and each verified by mutation on this tree:
 `--force-warn`, not `-W`. `-W` is overridden by an `#[allow]` at the site, so
 adding `#[allow(clippy::unwrap_used)]` above a live `.unwrap()` took the measured
 count from 1 back to 0 — a one-line edit that silently disarms the gate, in a tree
-that already carries 498 `#[allow(` attributes. `--force-warn` cannot be overridden
+that carried 498 `#[allow(` attributes at the time. `--force-warn` cannot be overridden
 by attribute, and reports the same site as 1.
 
 `-D unknown_lints`. Misspell the lint (`clippy::unwrap_useds`) and clippy exits 0

@@ -70,7 +70,12 @@ fn honours_strict_exits(command: &commands::Commands) -> bool {
         Commands::QualityGate { .. }
             | Commands::Query { .. }
             | Commands::Comply {
-                command: None | Some(ComplyCommands::Check { .. })
+                command: None
+                    | Some(ComplyCommands::Check {
+                        list: false,
+                        actionability_report: false,
+                        ..
+                    })
             }
     )
 }

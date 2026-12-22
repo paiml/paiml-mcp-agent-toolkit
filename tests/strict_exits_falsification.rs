@@ -104,3 +104,19 @@ fn a_command_that_ignores_strict_exits_refuses_it() {
         "nothing may run before the refusal"
     );
 }
+
+/// The two `comply check` reports that never reach the verdict refuse the flag.
+#[test]
+fn comply_check_reports_without_a_verdict_refuse_strict_exits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for report in ["--list", "--actionability-report"] {
+        let output = pmat()
+            .args(["comply", "check", report, "--strict-exits", "-p"])
+            .arg(dir.path())
+            .output()
+            .expect("spawn pmat comply check");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{report}: stderr={stderr}");
+        assert!(output.stdout.is_empty(), "{report} must print no report");
+    }
+}
