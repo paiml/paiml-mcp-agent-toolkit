@@ -45,7 +45,7 @@ pub fn is_denom_guarded(guard: DivGuard) -> bool {
 #[must_use]
 #[provable_contracts_macros::contract(
     "deadlock-divzero-safety-v1.yaml",
-    equation = "max_one_nonzero"
+    equation = "max_one_strictly_positive"
 )]
 pub fn is_max_one_guard(expr: &Expr) -> bool {
     match expr {

@@ -47,54 +47,7 @@ pub(super) async fn fetch_github_issue(repo: &str, issue_num: u64) -> Result<Git
     })
 }
 
-/// Create GitHub issue from roadmap item using octocrab (requires github-api feature)
-#[cfg(feature = "github-api")]
-pub(super) async fn create_github_issue_from_item(
-    repo: &str,
-    item: &RoadmapItem,
-) -> Result<GitHubIssueInfo> {
-    // Requires authentication
-    let client = GitHubClient::new(repo)?;
-
-    // Build issue body from acceptance criteria
-    let body = if !item.acceptance_criteria.is_empty() {
-        let criteria_md: Vec<String> = item
-            .acceptance_criteria
-            .iter()
-            .map(|c| crate::models::roadmap::format_criterion_checkbox(c))
-            .collect();
-
-        format!(
-            "## Acceptance Criteria\n\n{}\n\n---\n\n*Created via `pmat work start --create-github`*",
-            criteria_md.join("\n")
-        )
-    } else {
-        "*Created via `pmat work start --create-github`*".to_string()
-    };
-
-    let labels = if item.labels.is_empty() {
-        None
-    } else {
-        Some(item.labels.clone())
-    };
-
-    // `item.title`/`body` are free text pmat did not write (a roadmap title,
-    // acceptance-criteria text) and are routinely copied verbatim into PR
-    // bodies and commits later. Neutralise here so an issue never carries a
-    // line that would close something once quoted downstream (PMAT-900001).
-    let title = crate::services::closing_keywords::neutralise(&item.title);
-    let body = crate::services::closing_keywords::neutralise(&body);
-    let issue = client.create_issue(&title, &body, labels).await?;
-    Ok(GitHubIssueInfo {
-        number: issue.number,
-        title: issue.title,
-        body: issue.body,
-        labels: issue.labels.iter().map(|l| l.name.clone()).collect(),
-    })
-}
-
 /// Create GitHub issue from roadmap item using gh CLI (no octocrab dependency)
-#[cfg(not(feature = "github-api"))]
 pub(super) async fn create_github_issue_from_item(
     repo: &str,
     item: &RoadmapItem,

@@ -275,7 +275,7 @@ type Incrementer interface {
         let chunks = chunk_go_file(go_src).expect("valid Go source should parse");
         let names: Vec<(&str, ChunkType)> = chunks
             .iter()
-            .map(|c| (c.chunk_name.as_str(), c.chunk_type))
+            .map(|c| (c.chunk_name.as_str(), c.chunk_type.clone()))
             .collect();
         assert_eq!(
             names,

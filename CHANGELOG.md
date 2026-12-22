@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.75.1] - 2026-12-22
+
+### Fixed
+
+- **Keyword and hybrid search work without ripgrep (`#2689`)**: when `rg` is not installed, search now uses a built-in scan instead of failing with `Failed to run ripgrep`. The built-in scan skips hidden entries, `target` and `node_modules`; it does not read `.gitignore`.
+- **`github-api`, `go-ast`, `full` and the language bundles compile again (`#2689`)**: `github-api` still called the octocrab client that v3.73.0 deleted, and a test moved out of a borrowed `ChunkType`. `github-api` now enables nothing: `pmat work start --create-github` always uses the `gh` CLI.
+- **`is_max_one_guard` is bound to the equation its contract declares (`#2689`)**: `max_one_strictly_positive`, not the undeclared `max_one_nonzero`.
+- Lowered the metrics-ratchet baselines to the current tree and regenerated the unrun-tests ledger (`#2689`).
+
 ## [3.75.0] - 2026-12-21
 
 ### Added

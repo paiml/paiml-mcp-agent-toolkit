@@ -1,7 +1,7 @@
 [package]
 name = "pmat"
 default-run = "pmat"
-version = "3.75.0"
+version = "3.75.1"
 edition = "2021"
 rust-version = "1.91.0"
 authors = ["Pragmatic AI Labs"]
@@ -611,8 +611,8 @@ diagnostics = []
 # DAP (Debug Adapter Protocol) for time-travel debugging
 # Requires rmp-serde for MessagePack serialization (13 transitive deps)
 dap = ["rmp-serde"]
-# GitHub API via octocrab (saves 255 transitive deps when disabled)
-# Falls back to `gh` CLI when disabled
+# Enables nothing since octocrab was removed in v3.73.0; kept so existing
+# `--features github-api` installs still resolve. GitHub access uses the `gh` CLI.
 github-api = []
 # Git operations via libgit2 (saves 67 transitive deps when disabled)
 # Falls back to shell `git` commands when disabled
