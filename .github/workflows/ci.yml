@@ -375,23 +375,14 @@ jobs:
       # for as long as the tests reaching it did not compile; this is what notices
       # the next one. Arm 2 plants a write and requires the checker to see it, so a
       # checker that has stopped looking fails here rather than passing quietly.
-      # PRE-RELEASE LANE ONLY. Arm 1 runs the full `cargo test --lib`, so on a pull
-      # request this would be the suite a second time — exactly the duplication the
-      # 80/20 mandate exists to remove (goal-mode.md §7.3). A push to master is the
-      # thorough lane, and a test that writes to the repository is caught there
-      # before it can reach anyone's desk.
       # The falsifiers first, on EVERY event: a checker that has stopped looking is
       # caught in a second, on a pull request, where someone can fix it.
       - name: the tree-cleanliness checker can still detect a write
         run: bash scripts/tests-dont-write-control.sh --self-test
 
-      # Then the expensive arm, on the PRE-RELEASE lane only. It runs the full
-      # `cargo test --lib`, so on a pull request this would be the suite a second
-      # time — the duplication the 80/20 mandate exists to remove (goal-mode.md
-      # §7.3). A push to master is the thorough lane.
-      - name: the test suite does not write to the repository (pre-release lane)
-        if: github.event_name == 'push'
-        run: bash scripts/tests-dont-write-control.sh
+      # The expensive arm runs the full `cargo test --lib` a second time, so it is not
+      # here: quality-gate.yml job tests-dont-write runs it nightly on master and on
+      # demand (#2691).
       - name: "the closed loop holds (CB-2113, offline - git and the roadmap file)"
         run: ./target/debug/pmat comply check --checks CB-2113
       # CB-2115 judges LIVE repo-wide GitHub state, not this PR's diff, so one closed issue

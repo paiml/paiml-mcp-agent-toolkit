@@ -122,9 +122,8 @@ echo "tests-dont-write-control: arm 2b RED  — compile failure and 0-test runs 
 
 # ── arm 3: the expensive one, LAST ─────────────────────────────────────────────────────────────────────
 # The FULL lib suite, as the criterion says. This is the expensive arm and it is
-# why the step that runs this script is on the pre-release lane (a push to master),
-# not on every pull request: the PR lane is the 80/20 fast lane, and running the
-# suite twice per PR is precisely the waste that mandate exists to remove.
+# why it runs nightly and on demand (quality-gate.yml, job tests-dont-write), not on
+# every pull request or push: `ci / test` already runs the same suite there.
 EXECUTED=0
 SUITE_RC=0
 if [ "$SELF_TEST" = "1" ]; then
