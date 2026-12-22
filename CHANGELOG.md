@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Feature Matrix compiles each distinct build once (`#2691`)**: the 72 declared features are 47 different builds, and the six `individual` shards now compile one feature per build instead of every feature. `scripts/feature-build-plan.sh` computes the groups and refuses a plan that does not cover every declared feature exactly once. `unrun-tests` and `reachability-ledger` download the release `pmat` that `binary-size` builds instead of building it again. The check that the test suite writes nothing to the repository repeats the whole suite, so it moves from every push to master to the nightly `quality-gate.yml` run; its self-test still runs on every event.
+- **Feature Matrix compiles each distinct build once (`#2691`)**: the 72 declared features are 47 different builds, and the six `individual` shards now compile one feature per build instead of every feature. `scripts/feature-build-plan.sh` computes the groups and refuses a plan that does not cover every declared feature exactly once. `unrun-tests` and `reachability-ledger` download the release `pmat` that `binary-size` builds instead of building it again. The check that the test suite writes nothing to the repository repeats the whole suite, so it moves from every push to master to the nightly `quality-gate.yml` run; its self-test still runs on every event. A red nightly opens an issue; no merge gate waits for it.
 
 ### Fixed
 

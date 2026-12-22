@@ -10,7 +10,7 @@
   spec: null
   acceptance_criteria:
     - "Every feature declared in Cargo.toml is covered by exactly one build, or the plan is refused"
-    - "A feature named in source, read by build.rs, required by a target or enabling a dependency gets a build"
+    - "A feature named in source, read by build.rs, required by a target or enabling a dependency gets a build, unless the default features already turn it on"
     - "unrun-tests and reachability-ledger run the binary binary-size built in the same run"
     - "Every feature-gate leg that existed before still runs and can still fail the gate"
     - "The tests-dont-write suite runs nightly and on demand, and its self-test on every event"

@@ -677,6 +677,7 @@ jobs:
           path: target/release/pmat
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
       # The test resolves the path from CARGO_TARGET_DIR, else `cargo metadata`.
       # Never a literal `target/release/pmat`: a local `.cargo/config.toml` or a
       # `target` symlink redirects where cargo writes, and the literal then
@@ -711,7 +712,8 @@ jobs:
   unrun-tests:
     # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    # !cancelled(): still reports when binary-size fails after it shared its pmat.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: no test behind a feature nothing runs
     needs: binary-size
     runs-on: ubuntu-24.04
@@ -755,7 +757,8 @@ jobs:
   reachability-ledger:
     # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    # !cancelled(): still reports when binary-size fails after it shared its pmat.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: every unreachable .rs file is ledgered, and the ledger is current
     needs: binary-size
     runs-on: ubuntu-24.04
