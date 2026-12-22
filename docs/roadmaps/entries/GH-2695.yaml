@@ -1,0 +1,17 @@
+- id: GH-2695
+  github_issue: 2695
+  item_type: task
+  title: "fix(legacy): stack crate lists and install advice use deprecated names"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-22T21:07:24.879386940+00:00"
+  updated: "2026-12-22T21:07:24.879386940+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

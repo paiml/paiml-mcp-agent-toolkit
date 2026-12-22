@@ -2,20 +2,21 @@
   github_issue: 2680
   item_type: task
   title: "feat(v3.75.0): Wave 2 contract-first coverage & dead-code elimination (<= 37,000 missed lines)"
-  status: in_progress
+  status: inprogress
   priority: high
   assigned_to: null
   created: "2026-12-21T16:12:00+00:00"
-  updated: "2026-12-21T16:12:00+00:00"
+  updated: "2026-12-22T21:07:24.879386940+00:00"
   spec: null
   acceptance_criteria:
-    - "PR-0 deletes provably dead duplicate CLI dispatchers and ignored stub test files"
-    - "Absolute missed lines on intel drop from 40,751 to <= 37,000 (~89.0%+)"
-    - "Zero-coverage files drop from 79 to <= 55"
-    - "CB-200 remains <= 1647 across every PR"
-    - "CB-1228 60-row triage ledger completed and true-positive NaN bugs fixed"
+  - PR-0 deletes provably dead duplicate CLI dispatchers and ignored stub test files
+  - Absolute missed lines on intel drop from 40,751 to <= 37,000 (~89.0%+)
+  - Zero-coverage files drop from 79 to <= 55
+  - CB-200 remains <= 1647 across every PR
+  - CB-1228 60-row triage ledger completed and true-positive NaN bugs fixed
   phases: []
   subtasks: []
   estimated_effort: null
   labels: []
   notes: null
+  release: v3.76.0 — Unified Surface
