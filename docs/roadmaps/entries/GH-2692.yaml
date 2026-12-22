@@ -2,7 +2,7 @@
   github_issue: 2692
   item_type: task
   title: "ci: a failing test makes ci / test and ci / coverage run the whole suite twice (old sovereign-ci pin)"
-  status: completed
+  status: inprogress
   priority: medium
   assigned_to: null
   created: "2026-12-22T09:57:32+00:00"
