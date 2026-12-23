@@ -113,6 +113,9 @@ async fn handle_migrate(
         Ok(HookUpdate::Kept) => {
             println!("  {}", c::warn(&format!("Update git hooks - {PRE_COMMIT_KEPT}")));
         }
+        Ok(HookUpdate::NoRepository) => {
+            crate::status_println!("  {}", c::skip("Update git hooks (not a git repository)"));
+        }
         Err(e) => {
             failed += 1;
             println!("  {}", c::fail(&format!("Update git hooks - {e:#}")));
@@ -216,6 +219,9 @@ async fn handle_update(
             Ok(HookUpdate::Kept) => {
                 println!("  {}", c::warn(&format!("Hooks not updated: {PRE_COMMIT_KEPT}")));
             }
+            Ok(HookUpdate::NoRepository) => {
+                println!("  {}", c::warn("Hooks not updated: not a git repository"));
+            }
             Err(e) => println!("  {}", c::fail(&format!("Hooks not updated: {e:#}"))),
         }
     }
@@ -230,7 +236,7 @@ async fn handle_update(
     }
 
     // `--hooks` asks for the hooks, so that one was kept is no success then.
-    if hooks? == HookUpdate::Kept && update_hooks {
+    if matches!(hooks?, HookUpdate::Kept | HookUpdate::NoRepository) && update_hooks {
         anyhow::bail!("the hooks were not updated");
     }
     Ok(())

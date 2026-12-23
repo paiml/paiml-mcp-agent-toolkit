@@ -80,7 +80,6 @@ pub async fn handle_query(
 ) -> anyhow::Result<()> {
     let modes = [coverage_gaps, extract_candidates, suggest_rename, ptx_flow, ptx_diagnostics];
     let has_mode = modes.contains(&true);
-    check_query_text(&query, has_mode)?;
 
     // #2107: reject an unknown --language before any mode dispatches (coverage-gaps
     // and extract-candidates never reach the search wiring).
@@ -280,20 +279,6 @@ pub async fn handle_query(
 
     profile.emit(quiet);
     fail_on_empty_verdict(fail_on_empty, has_hits, &query)
-}
-
-/// `pmat query ""` used to panic; only the modes that list something need no text.
-fn check_query_text(query: &str, has_mode: bool) -> anyhow::Result<()> {
-    if has_mode || !query.is_empty() {
-        return Ok(());
-    }
-    Err(crate::cli_exit::with_code(
-        crate::cli_exit::ExitCode::MisuseError,
-        anyhow::anyhow!(
-            "no query text. Only --coverage-gaps, --extract-candidates, --suggest-rename, \
-             --ptx-flow and --ptx-diagnostics work without one"
-        ),
-    ))
 }
 
 /// Without an index `--literal` and `--regex` scan the files (#2074).
@@ -730,16 +715,15 @@ mod fail_on_empty_special_mode_tests {
         pub fn parse_footer(s: &str) -> usize { s.len() + 2 }\n\
         pub fn parse_trailer(s: &str) -> usize { s.len() + 3 }\n";
 
-    /// `pmat query` and `pmat query --suggest-rename` without a text panicked.
+    /// Browse mode: without a text every function matches. A debug build panicked here.
     #[test]
-    fn a_query_without_a_text_or_a_mode_is_refused() {
-        let dir = project(NO_FUNCTIONS);
-        let refused = run(dir.path(), false, false, false, None).expect_err("no query text");
-        assert_eq!(
-            crate::cli_exit::code_for(&refused),
-            crate::cli_exit::ExitCode::MisuseError
-        );
-        run_with(dir.path(), false, false, true, false, None).expect("a mode needs no text");
+    fn a_query_without_a_text_lists_the_functions() {
+        let dir = project(&[("src/lib.rs", PARSERS)]);
+        run(dir.path(), false, false, true, None).expect("four functions are listed");
+        run_with(dir.path(), false, false, true, false, None).expect("--suggest-rename");
+        let empty = project(NO_FUNCTIONS);
+        let none = run(empty.path(), false, false, true, None).expect_err("nothing to list");
+        assert!(none.to_string().contains("no matches for"), "got {none}");
     }
 
     /// #2225: `--coverage-gaps --fail-on-empty` exits 1 when nothing has a gap.

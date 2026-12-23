@@ -687,6 +687,8 @@ pub(crate) enum HookUpdate {
     UpToDate,
     /// Nothing was written, because of [`PRE_COMMIT_KEPT`].
     Kept,
+    /// Nothing was written: the project is not in a git repository of its own.
+    NoRepository,
 }
 
 /// The hook is the user's, or the stricter one of `pmat comply enforce`.
@@ -701,10 +703,9 @@ pub(crate) async fn update_project_hooks(
     dry_run: bool,
 ) -> anyhow::Result<HookUpdate> {
     use crate::cli::handlers::hooks_command_handlers::{print_install_result, HooksCommand};
-    let hooks_dir = project_path.join(".git/hooks");
-    if !hooks_dir.exists() {
-        return Ok(HookUpdate::UpToDate);
-    }
+    let Some(hooks_dir) = crate::services::hook_files::repository_hooks_dir(project_path) else {
+        return Ok(HookUpdate::NoRepository);
+    };
     let hooks_cmd = HooksCommand::new(hooks_dir.clone(), project_path.join("pmat.toml"));
     let status = hooks_cmd.status().await?;
     match determine_hook_action(&hooks_cmd, &status).await? {

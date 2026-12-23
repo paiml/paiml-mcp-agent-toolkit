@@ -80,6 +80,12 @@ pub(crate) fn repository_hooks_dir(project: &Path) -> Option<PathBuf> {
     git.status.success().then_some(dir)
 }
 
+/// The hook `name` of the repository at `project`, when it has one.
+pub(crate) fn repository_hook(project: &Path, name: &str) -> Option<PathBuf> {
+    let hook = repository_hooks_dir(project)?.join(name);
+    hook.exists().then_some(hook)
+}
+
 /// What [`write_hook`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum HookWrite {

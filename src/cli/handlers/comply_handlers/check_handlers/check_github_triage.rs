@@ -430,8 +430,9 @@ fn hook_enforces_bash_triage(path: &Path) -> bool {
 
 fn scan_bash_triage_hooks(project_path: &Path) -> Vec<String> {
     let mut hits = Vec::new();
-    for rel in [".git/hooks", ".githooks"] {
-        let dir = project_path.join(rel);
+    let hooks_dir = crate::services::hook_files::repository_hooks_dir(project_path);
+    let tracked = project_path.join(".githooks");
+    for dir in hooks_dir.into_iter().chain([tracked]) {
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
