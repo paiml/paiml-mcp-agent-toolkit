@@ -669,9 +669,13 @@ pub async fn quality_gate_compare(baseline: &Path, paths: &[PathBuf]) -> Result<
     let old_baseline = TdgBaseline::load(baseline)?;
 
     // Create new baseline from current state
-    let temp_new_baseline = std::env::temp_dir().join("pmat_baseline_new.json");
-    quality_gate_baseline(paths, Some(&temp_new_baseline)).await?;
-    let new_baseline = TdgBaseline::load(&temp_new_baseline)?;
+    // The scratch file had one fixed name, so two servers could read each other's project.
+    let scratch = std::env::temp_dir().join("pmat_baseline_new.json");
+    let scratch = crate::utils::scratch::scratch_path(&scratch);
+    quality_gate_baseline(paths, Some(&scratch)).await?;
+    let new_baseline = TdgBaseline::load(&scratch)?;
+    std::fs::remove_file(&scratch).ok();
+    let old_baseline = old_baseline.aligned_with(&new_baseline, paths)?;
 
     // Compare baselines
     let comparison = old_baseline.compare(&new_baseline);

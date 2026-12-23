@@ -247,10 +247,27 @@ async fn handle_verify(path: &Path) -> Result<()> {
             c::dim("Run 'pmat test-discovery run' to discover remaining failures")
         );
         anyhow::bail!("{} tests still failing", failed);
-    } else {
-        println!("{}", c::pass("All tests passing or properly ignored!"));
     }
+    check_all_tests_ran(&output.status, &stdout, &stderr)?;
+    println!("{}", c::pass("All tests passing or properly ignored!"));
 
+    Ok(())
+}
+
+/// No failed test is no success when `cargo test` did not finish, or ran nothing: code that
+/// does not compile was "All tests passing or properly ignored!".
+fn check_all_tests_ran(
+    status: &std::process::ExitStatus,
+    stdout: &str,
+    stderr: &str,
+) -> Result<()> {
+    check_runner_actually_ran(status, stdout, stderr)?;
+    if !status.success() {
+        anyhow::bail!("`cargo test` failed ({status}):\n{}", stderr.trim());
+    }
+    if parse_test_summary(stdout, stderr) == (0, 0, 0) {
+        anyhow::bail!("`cargo test` found no tests");
+    }
     Ok(())
 }
 

@@ -42,6 +42,9 @@ pub struct MudaReport {
     /// Maps each Muda category to its top contributing files (up to 5 per category)
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub file_details: HashMap<String, Vec<String>>,
+    /// The wastes there is no measurement for: their numbers above are assumed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_measured: Vec<String>,
 }
 
 /// Muda grade classification
@@ -92,11 +95,22 @@ impl MudaGrade {
 /// is a primary signal of unmaintained code and must not be masked.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn calculate_muda_score(project_path: &Path) -> MudaReport {
-    let overproduction = measure_overproduction(project_path);
-    let waiting = measure_waiting(project_path);
+    let mut not_measured = Vec::new();
+    let mut measured_or = |assumed: f64, waste: &str, score: Option<f64>| {
+        if score.is_none() {
+            not_measured.push(waste.to_string());
+        }
+        score.unwrap_or(assumed)
+    };
+    let overproduction = measured_or(0.0, "Overproduction", measure_overproduction(project_path));
+    let waiting = measured_or(0.0, "Waiting", measure_waiting(project_path));
     let inventory = measure_inventory(project_path);
     let transport = measure_transport(project_path);
-    let over_processing = measure_over_processing(project_path);
+    let over_processing = measured_or(
+        20.0,
+        "Over-processing",
+        measure_over_processing(project_path),
+    );
     let motion = measure_motion(project_path);
     let defects = measure_defects(project_path);
 
@@ -143,6 +157,7 @@ pub fn calculate_muda_score(project_path: &Path) -> MudaReport {
         total_score,
         grade,
         file_details,
+        not_measured,
     }
 }
 

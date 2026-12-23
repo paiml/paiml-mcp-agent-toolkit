@@ -287,3 +287,16 @@ fn test_rescue_all_strategies_produce_diagnosis() {
         assert!(!record.diagnosis.suggested_actions.is_empty(), "Strategy {:?} should have actions", strategy);
     }
 }
+
+/// The advice after a blocked `work complete` named an option that `analyze complexity` refuses.
+#[test]
+fn every_command_in_the_advice_is_accepted() {
+    use RescueStrategy as S;
+    for strategy in [S::FiveWhysAnalysis, S::DeadCodeRemoval, S::SatdResolution, S::ComplexityReduction] {
+        let record = execute_rescue(Path::new("."), "GH-1", "ensure.clean", &strategy);
+        let actions = record.diagnosis.suggested_actions;
+        let run = actions[0].strip_prefix("Run: ").expect("the first action is a command");
+        let refused = crate::cli::readme_commands_tests::refused_commands(&format!("`{run}`"));
+        assert_eq!(refused, Vec::<String>::new());
+    }
+}

@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-401 orphaned (124878 lines, 6186 `#[test]` fns), 75 quarantined (34146 lines, 1920 `#[test]` fns).
+401 orphaned (124879 lines, 6186 `#[test]` fns), 75 quarantined (34144 lines, 1920 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
@@ -59,7 +59,7 @@ same change; do not edit counts by hand.
 | `src/cli/analysis_utilities/tests_core_part3.rs` | quarantined-#1023 | 16 | 491 |
 | `src/cli/analysis_utilities/tests_core_part4.rs` | quarantined-#1023 | 15 | 509 |
 | `src/cli/analysis_utilities/tests_coverage.rs` | quarantined-#1023 | 64 | 494 |
-| `src/cli/analysis_utilities/tests_extreme_tdd.rs` | quarantined-#1023 | 98 | 956 |
+| `src/cli/analysis_utilities/tests_extreme_tdd.rs` | quarantined-#1023 | 98 | 954 |
 | `src/cli/analysis_utilities/tests_markdown.rs` | quarantined-#1023 | 11 | 242 |
 | `src/cli/analysis_utilities/tests_pmatignore.rs` | quarantined-#1023 | 3 | 119 |
 | `src/cli/analysis_utilities/tests_red_bug.rs` | quarantined-#1023 | 4 | 107 |
@@ -294,11 +294,11 @@ same change; do not edit counts by hand.
 | `src/tests/coverage_boost_ast_strategies.rs` | pending-#1017 | 93 | 1005 |
 | `src/tests/coverage_boost_big_o.rs` | pending-#1017 | 27 | 356 |
 | `src/tests/coverage_boost_brick_score.rs` | pending-#1017 | 33 | 336 |
-| `src/tests/coverage_boost_check_handlers.rs` | pending-#1017 | 97 | 1417 |
+| `src/tests/coverage_boost_check_handlers.rs` | pending-#1017 | 97 | 1416 |
 | `src/tests/coverage_boost_check_handlers_compute_brick_build.rs` | pending-#1017 | 11 | 153 |
 | `src/tests/coverage_boost_check_handlers_config_hooks.rs` | pending-#1017 | 19 | 260 |
 | `src/tests/coverage_boost_check_handlers_patterns_cb.rs` | pending-#1017 | 32 | 412 |
-| `src/tests/coverage_boost_check_handlers_project_checks.rs` | pending-#1017 | 17 | 290 |
+| `src/tests/coverage_boost_check_handlers_project_checks.rs` | pending-#1017 | 17 | 289 |
 | `src/tests/coverage_boost_check_handlers_types.rs` | pending-#1017 | 18 | 266 |
 | `src/tests/coverage_boost_chunker.rs` | pending-#1017 | 116 | 1259 |
 | `src/tests/coverage_boost_churn.rs` | pending-#1017 | 23 | 353 |
@@ -319,7 +319,7 @@ same change; do not edit counts by hand.
 | `src/tests/coverage_boost_defect_report_svc.rs` | pending-#1017 | 35 | 505 |
 | `src/tests/coverage_boost_defect_report_svc2.rs` | pending-#1017 | 35 | 548 |
 | `src/tests/coverage_boost_demo.rs` | pending-#1017 | 19 | 207 |
-| `src/tests/coverage_boost_doc_validator.rs` | pending-#1017 | 91 | 1000 |
+| `src/tests/coverage_boost_doc_validator.rs` | pending-#1017 | 91 | 1003 |
 | `src/tests/coverage_boost_enforce.rs` | pending-#1017 | 19 | 284 |
 | `src/tests/coverage_boost_enhanced_reporting.rs` | pending-#1017 | 81 | 760 |
 | `src/tests/coverage_boost_enhanced_reporting2.rs` | pending-#1017 | 31 | 559 |

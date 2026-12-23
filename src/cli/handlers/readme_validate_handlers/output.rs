@@ -10,7 +10,58 @@ use crate::services::hallucination_detector::{ValidationResult, ValidationStatus
 use anyhow::Result;
 use std::path::PathBuf;
 
+fn icon_and_color(status: &ValidationStatus) -> (&'static str, crate::cli::colors::Sgr) {
+    use crate::cli::colors as c;
+    match status {
+        ValidationStatus::Verified => ("✓", c::GREEN),
+        ValidationStatus::Contradiction => ("✗", c::RED),
+        ValidationStatus::Unverified => ("⚠", c::YELLOW),
+        ValidationStatus::NotFound => ("?", c::YELLOW),
+        ValidationStatus::Outdated => ("⏰", c::YELLOW),
+        ValidationStatus::Inconclusive => ("~", c::DIM),
+    }
+}
+
 impl ValidateReadmeCmd {
+    fn print_claim(&self, number: usize, result: &ValidationResult) {
+        use crate::cli::colors as c;
+        let (status_icon, color) = icon_and_color(&result.status);
+
+        println!(
+            "\n  {color}{status_icon}{} Claim {}{}{}: {:?}",
+            c::RESET,
+            c::BOLD_WHITE,
+            number,
+            c::RESET,
+            result.claim.claim_type
+        );
+        println!("     Text: {}\"{}\"{}", c::DIM, result.claim.text, c::RESET);
+        println!(
+            "     Line: {}{}{}",
+            c::CYAN,
+            result.claim.line_number,
+            c::RESET
+        );
+        println!("     Status: {color}{:?}{}", result.status, c::RESET);
+        println!(
+            "     Confidence: {}",
+            c::pct(f64::from(result.confidence) * 100.0, 80.0, 50.0)
+        );
+
+        if let Some(evidence) = &result.evidence {
+            println!("     Evidence: {}{}{}", c::DIM, evidence.content, c::RESET);
+        }
+
+        if self.verbose {
+            println!(
+                "     Entities: {}{:?}{}",
+                c::DIM,
+                result.claim.entities,
+                c::RESET
+            );
+        }
+    }
+
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub(crate) fn print_text_summary(
         &self,
@@ -43,6 +94,9 @@ impl ValidateReadmeCmd {
             unverified,
             c::RESET
         );
+        let total_claims: usize = results.iter().map(|(_, r)| r.len()).sum();
+        let not_checked = total_claims.saturating_sub(verified + contradictions + unverified);
+        println!("  Not checked:      {}{not_checked}{}", c::DIM, c::RESET);
         println!();
 
         for (target, file_results) in results {
@@ -54,54 +108,12 @@ impl ValidateReadmeCmd {
                     continue;
                 }
 
-                let (status_icon, color) = match result.status {
-                    ValidationStatus::Verified => ("✓", c::GREEN),
-                    ValidationStatus::Contradiction => ("✗", c::RED),
-                    ValidationStatus::Unverified => ("⚠", c::YELLOW),
-                    ValidationStatus::NotFound => ("?", c::YELLOW),
-                    ValidationStatus::Outdated => ("⏰", c::YELLOW),
-                    ValidationStatus::Inconclusive => ("~", c::DIM),
-                };
-
-                println!(
-                    "\n  {color}{status_icon}{} Claim {}{}{}: {:?}",
-                    c::RESET,
-                    c::BOLD_WHITE,
-                    idx + 1,
-                    c::RESET,
-                    result.claim.claim_type
-                );
-                println!("     Text: {}\"{}\"{}", c::DIM, result.claim.text, c::RESET);
-                println!(
-                    "     Line: {}{}{}",
-                    c::CYAN,
-                    result.claim.line_number,
-                    c::RESET
-                );
-                println!("     Status: {color}{:?}{}", result.status, c::RESET);
-                println!(
-                    "     Confidence: {}",
-                    c::pct(f64::from(result.confidence) * 100.0, 80.0, 50.0)
-                );
-
-                if let Some(evidence) = &result.evidence {
-                    println!("     Evidence: {}{}{}", c::DIM, evidence.content, c::RESET);
-                }
-
-                if self.verbose {
-                    println!(
-                        "     Entities: {}{:?}{}",
-                        c::DIM,
-                        result.claim.entities,
-                        c::RESET
-                    );
-                }
+                self.print_claim(idx + 1, result);
             }
 
             println!();
         }
 
-        let total_claims: usize = results.iter().map(|(_, r)| r.len()).sum();
         if total_claims == 0 {
             // Zero claims is zero evidence. A checkmark here certifies anything.
             println!(
@@ -112,13 +124,12 @@ impl ValidateReadmeCmd {
                 )
             );
         } else if verified > 0 && contradictions == 0 && unverified == 0 {
-            println!(
-                "{}",
-                c::pass(&format!(
-                    "All {} documentation claims are verified!",
-                    verified
-                ))
-            );
+            let verdict = if not_checked == 0 {
+                format!("All {verified} documentation claims are verified!")
+            } else {
+                format!("{verified} claims are verified, {not_checked} could not be checked")
+            };
+            println!("{}", c::pass(&verdict));
         } else if contradictions > 0 {
             println!(
                 "{}",
@@ -206,12 +217,13 @@ impl ValidateReadmeCmd {
         let output = json!({
             "files_validated": results.len(),
             "total_claims": total_claims,
-            // False when no claim was extracted: nothing was validated, so the
-            // zero contradictions below are the absence of a check, not a pass.
-            "checked": total_claims > 0,
+            // False when no claim was compared with the code: nothing was validated,
+            // so the zero contradictions below are the absence of a check, not a pass.
+            "checked": verified + contradictions + unverified > 0,
             "verified_claims": verified,
             "contradictions": contradictions,
             "unverified_claims": unverified,
+            "not_checked_claims": total_claims - verified - contradictions - unverified,
             "results": results_json,
         });
 
@@ -238,16 +250,17 @@ impl ValidateReadmeCmd {
                 )
             })
             .count();
+        let skipped = results
+            .iter()
+            .flat_map(|(_, r)| r)
+            .filter(|r| matches!(r.status, ValidationStatus::Inconclusive))
+            .count();
+        let counts =
+            format!("tests=\"{total_claims}\" failures=\"{failures}\" skipped=\"{skipped}\"");
 
         println!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        println!(
-            "<testsuites name=\"README Hallucination Detection\" tests=\"{}\" failures=\"{}\">",
-            total_claims, failures
-        );
-        println!(
-            "  <testsuite name=\"Documentation Validation\" tests=\"{}\" failures=\"{}\">",
-            total_claims, failures
-        );
+        println!("<testsuites name=\"README Hallucination Detection\" {counts}>");
+        println!("  <testsuite name=\"Documentation Validation\" {counts}>");
 
         for (target, file_results) in results {
             for (idx, result) in file_results.iter().enumerate() {
@@ -282,6 +295,8 @@ impl ValidateReadmeCmd {
                     }
                     println!("      </failure>");
                     println!("    </testcase>");
+                } else if matches!(result.status, ValidationStatus::Inconclusive) {
+                    println!("><skipped message=\"could not be checked\"/></testcase>");
                 } else {
                     println!(" />");
                 }

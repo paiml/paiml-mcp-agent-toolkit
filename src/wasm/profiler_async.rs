@@ -1,3 +1,8 @@
+/// The first memory of the module, imported or its own.
+pub(super) fn declared_memory(binary: &[u8]) -> Result<Option<wasmparser::MemoryType>> {
+    Ok(super::verifier::module_memories(binary)?.first().copied())
+}
+
 /// Non-blocking profiler using shadow stack instrumentation
 pub struct AsyncProfiler {
     shadow_stacks: Arc<RwLock<Vec<ShadowStack>>>,
@@ -123,30 +128,11 @@ impl AsyncProfiler {
         Ok(functions)
     }
 
-    /// Analyze memory usage patterns
+    /// The declared size of the memory. No memory is 0 pages.
     fn analyze_memory_usage(&self, binary: &[u8]) -> Result<MemoryProfile> {
-        let mut initial_pages = 1;
-        let mut max_pages = None;
-        let mut has_memory = false;
-
-        for payload in wasmparser::Parser::new(0).parse_all(binary) {
-            let payload = payload?;
-
-            if let Payload::MemorySection(reader) = payload {
-                if let Some(memory) = reader.into_iter().next() {
-                    let memory = memory?;
-                    has_memory = true;
-                    initial_pages = memory.initial as u32;
-                    max_pages = memory.maximum.map(|m| m as u32);
-                }
-            }
-        }
-
-        // If no memory section, assume default
-        if !has_memory {
-            initial_pages = 1;
-            max_pages = Some(256); // Default max
-        }
+        let memory = declared_memory(binary)?;
+        let initial_pages = memory.map_or(0, |memory| memory.initial as u32);
+        let max_pages = memory.and_then(|memory| memory.maximum).map(|pages| pages as u32);
 
         Ok(MemoryProfile {
             initial_pages,

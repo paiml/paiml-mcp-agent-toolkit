@@ -225,8 +225,8 @@ fn make_paiml_check(status: CheckStatus, message: String, severity: Severity) ->
     }
 }
 
+/// The local checkouts with changes, and those without. One that git cannot read is in neither.
 fn classify_local_deps(src_dir: &Path, paiml_deps: &[&str]) -> (Vec<String>, Vec<String>) {
-    use std::process::Command;
     let mut dirty = Vec::new();
     let mut clean = Vec::new();
     for dep in paiml_deps {
@@ -234,15 +234,10 @@ fn classify_local_deps(src_dir: &Path, paiml_deps: &[&str]) -> (Vec<String>, Vec
         if !dep_path.exists() {
             continue;
         }
-        let Ok(out) = Command::new("git")
-            .args(["status", "--porcelain"])
-            .current_dir(&dep_path)
-            .output()
-        else {
+        let Some(changes) = crate::services::git_snapshot::uncommitted_changes(&dep_path) else {
             continue;
         };
-        let status = String::from_utf8_lossy(&out.stdout);
-        if status.trim().is_empty() {
+        if changes.is_empty() {
             clean.push(dep.to_string());
         } else {
             dirty.push(dep.to_string());
@@ -636,14 +631,11 @@ mod check_sovereign_tests {
         let tmp = tempfile::tempdir().unwrap();
         // Only one of three deps exists (and it's not a git repo → skipped).
         std::fs::create_dir(tmp.path().join("aprender")).unwrap();
+        let no_repository = tmp.path().join("aprender/.git");
+        std::fs::write(no_repository, "gitdir: /nonexistent\n").expect(".git");
         let (dirty, clean) = classify_local_deps(tmp.path(), &["aprender", "missing1", "missing2"]);
-        // aprender exists but git status errors → either skipped or classified.
-        // missing1/missing2 → skipped (dep_path.exists() false).
-        // So at most 1 entry total.
-        assert!(
-            dirty.len() + clean.len() <= 1,
-            "total classified deps must be ≤ 1 (one exists, others skipped)"
-        );
+        // A `git status` that failed printed nothing, and that counted as clean.
+        assert!(dirty.is_empty() && clean.is_empty(), "{dirty:?} {clean:?}");
     }
 
     // ── check_sovereign_stack_patterns integration: no Cargo.toml ──

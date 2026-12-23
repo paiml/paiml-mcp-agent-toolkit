@@ -987,14 +987,13 @@ pub(crate) fn check_cb1221_modularity_violations(project_path: &Path) -> Complia
     use crate::services::modularity_violations::{
         detect_modularity_violations, DEFAULT_COUPLING_WINDOW_DAYS,
     };
-    let Ok(violations) = detect_modularity_violations(project_path, DEFAULT_COUPLING_WINDOW_DAYS)
-    else {
-        return ComplianceCheck {
-            name: "CB-1221: Evolutionary Modularity Violations".into(),
-            status: CheckStatus::Skip,
-            message: "Skipped: git history unavailable".into(),
-            severity: Severity::Info,
-        };
+    let found = detect_modularity_violations(project_path, DEFAULT_COUPLING_WINDOW_DAYS);
+    let violations = match found {
+        Ok(violations) => violations,
+        Err(error) => {
+            let reason = format!("Not measured: {error}");
+            return skip_check("CB-1221: Evolutionary Modularity Violations", &reason);
+        }
     };
     if violations.is_empty() {
         ComplianceCheck {
@@ -1042,10 +1041,14 @@ pub(crate) fn check_doc_contract_drift_with_config(
     project_path: &Path,
     comply_config: Option<&ComplyConfig>,
 ) -> ComplianceCheck {
-    let detectors = [(
-        "CB-1225",
-        crate::services::patch_coverage_doc_drift::detect_cb1225_doc_contract_drift(project_path),
-    )];
+    let drift = match crate::services::patch_coverage_doc_drift::doc_contract_drift(project_path) {
+        Ok(drift) => drift,
+        Err(error) => {
+            let reason = format!("Not measured: {error}");
+            return skip_check("CB-1225: Doc-Contract Drift (LAB)", &reason);
+        }
+    };
+    let detectors = [("CB-1225", drift)];
     aggregate_violations(
         "CB-1225: Doc-Contract Drift (LAB)",
         &detectors,
@@ -1086,6 +1089,32 @@ pub(crate) fn check_cb1228_float_div_zero_with_config(
         comply_config,
         false,
     )
+}
+
+#[cfg(test)]
+mod not_measured_tests {
+    use super::*;
+
+    /// CB-1221 and CB-1225 passed when git had failed, "Deprecated Features" always.
+    #[test]
+    fn a_check_that_measured_nothing_is_skipped() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // A file in the place of the repository: no parent directory can stand in for it.
+        std::fs::write(dir.path().join(".git"), "gitdir: /nonexistent\n").expect(".git");
+        for check in [
+            check_cb1221_modularity_violations(dir.path()),
+            check_doc_contract_drift_with_config(dir.path(), None),
+        ] {
+            assert_eq!(check.status, CheckStatus::Skip, "{}", check.name);
+            assert!(
+                check.message.starts_with("Not measured: "),
+                "{}",
+                check.message
+            );
+        }
+        let check = crate::cli::handlers::comply_handlers::check_deprecated_features(dir.path());
+        assert_eq!(check.status, CheckStatus::Skip);
+    }
 }
 
 #[cfg(test)]

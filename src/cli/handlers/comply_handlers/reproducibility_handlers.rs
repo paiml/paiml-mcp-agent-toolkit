@@ -233,16 +233,14 @@ struct RenacerBudgets {
     max_duration_ms: Option<f64>,
 }
 
-fn parse_renacer_budgets(toml_content: &str) -> RenacerBudgets {
+fn parse_renacer_budgets(toml_content: &str) -> Result<RenacerBudgets, toml::de::Error> {
     let mut budgets = RenacerBudgets {
         max_spans: None,
         max_duration_ms: None,
     };
-    let Ok(val) = toml::from_str::<toml::Value>(toml_content) else {
-        return budgets;
-    };
+    let val = toml::from_str::<toml::Value>(toml_content)?;
     let Some(assertions) = val.get("assertion").and_then(toml::Value::as_array) else {
-        return budgets;
+        return Ok(budgets);
     };
     for a in assertions {
         let enabled = a
@@ -270,7 +268,7 @@ fn parse_renacer_budgets(toml_content: &str) -> RenacerBudgets {
             }
         }
     }
-    budgets
+    Ok(budgets)
 }
 
 /// Validate a `renacer --format json` trace payload against `renacer.toml` budgets (#2435, F1).
@@ -323,38 +321,61 @@ fn find_renacer_json_traces(project_path: &Path) -> Vec<std::path::PathBuf> {
     traces
 }
 
-/// Check if golden traces are passing (CB-302, #2435 F1).
-/// Returns None if no golden traces configured, Some(true) if passing, Some(false) on drift/empty trace.
+fn read_renacer_budgets(config_path: &Path) -> Result<RenacerBudgets, String> {
+    let text = std::fs::read_to_string(config_path).map_err(|error| error.to_string())?;
+    parse_renacer_budgets(&text).map_err(|error| error.to_string())
+}
+
+/// What is known about a project's golden traces (CB-302, #2435 F1).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum GoldenTraces {
+    /// There is no `renacer.toml`.
+    NotConfigured,
+    /// No JSON trace was recorded, so nothing was compared.
+    NotRecorded,
+    /// This many traces are within the budgets of `renacer.toml`.
+    Valid(usize),
+    /// Why the traces, or `renacer.toml`, are not valid.
+    Broken(String),
+}
+
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn check_golden_trace_drift(project_path: &Path) -> Option<bool> {
+pub(crate) fn golden_traces(project_path: &Path) -> GoldenTraces {
     let config_path = project_path.join("renacer.toml");
     if !config_path.exists() {
-        return None;
+        return GoldenTraces::NotConfigured;
     }
-
-    let baseline_dir = project_path.join("golden_traces").join("baseline");
-    let json_traces = find_renacer_json_traces(project_path);
-
-    if !json_traces.is_empty() {
-        let config_str = std::fs::read_to_string(&config_path).unwrap_or_default();
-        let budgets = parse_renacer_budgets(&config_str);
-        let all_valid = json_traces.iter().all(|path| {
-            std::fs::read_to_string(path)
-                .map(|raw| validate_renacer_json_trace(&raw, &budgets))
-                .unwrap_or(false)
-        });
-        return Some(all_valid);
+    match read_renacer_budgets(&config_path) {
+        Ok(budgets) => compare_traces(project_path, &budgets),
+        Err(error) => GoldenTraces::Broken(format!("cannot read renacer.toml: {error}")),
     }
+}
 
-    if !baseline_dir.exists() {
-        return Some(true);
+fn compare_traces(project_path: &Path, budgets: &RenacerBudgets) -> GoldenTraces {
+    let traces = find_renacer_json_traces(project_path);
+    let broken = traces.iter().find(|path| {
+        let raw = std::fs::read_to_string(path);
+        !raw.is_ok_and(|raw| validate_renacer_json_trace(&raw, budgets))
+    });
+    match (broken, traces.len()) {
+        (Some(path), _) => GoldenTraces::Broken(format!(
+            "{} is empty or over a budget of renacer.toml",
+            path.strip_prefix(project_path).unwrap_or(path).display()
+        )),
+        (None, 0) => GoldenTraces::NotRecorded,
+        (None, valid) => GoldenTraces::Valid(valid),
     }
+}
 
-    if let Ok(entries) = std::fs::read_dir(&baseline_dir) {
-        let trace_count = entries.filter_map(|e| e.ok()).count();
-        Some(trace_count > 0)
-    } else {
-        Some(false)
+/// Check if golden traces are passing (CB-302, #2435 F1).
+/// Returns None if there is no golden trace to check, Some(true) if passing, Some(false) on
+/// drift or an empty trace.
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub fn check_golden_trace_drift(project_path: &Path) -> Option<bool> {
+    match golden_traces(project_path) {
+        GoldenTraces::NotConfigured | GoldenTraces::NotRecorded => None,
+        GoldenTraces::Valid(_) => Some(true),
+        GoldenTraces::Broken(_) => Some(false),
     }
 }
 
@@ -429,11 +450,25 @@ mod tests {
         assert_eq!(result, None);
     }
 
+    /// Without a recorded trace, with a file that is not a trace, and with a `renacer.toml`
+    /// that is not TOML, the check said "Golden traces valid - no drift detected".
     #[test]
-    fn test_golden_trace_drift_with_config() {
-        // This project has renacer.toml
-        let result = check_golden_trace_drift(&PathBuf::from("."));
-        assert!(result.is_some());
+    fn test_golden_traces_that_were_not_compared_are_not_valid() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        std::fs::write(root.join("renacer.toml"), "[golden_traces]\n").expect("renacer.toml");
+        assert_eq!(golden_traces(root), GoldenTraces::NotRecorded);
+        std::fs::create_dir_all(root.join("golden_traces/baseline")).expect("mkdir");
+        std::fs::write(root.join("golden_traces/baseline/timing.stats"), "x").expect("stats");
+        assert_eq!(golden_traces(root), GoldenTraces::NotRecorded);
+        assert_eq!(check_golden_trace_drift(root), None);
+
+        let trace = r#"{"syscalls":[{"name":"read","duration_us":10}]}"#;
+        std::fs::write(root.join("golden_traces/baseline/a.json"), trace).expect("a.json");
+        assert_eq!(golden_traces(root), GoldenTraces::Valid(1));
+        std::fs::write(root.join("renacer.toml"), "[golden_traces\n").expect("renacer.toml");
+        assert!(matches!(golden_traces(root), GoldenTraces::Broken(_)));
+        assert_eq!(check_golden_trace_drift(root), Some(false));
     }
 
     #[test]

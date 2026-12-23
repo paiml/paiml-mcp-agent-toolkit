@@ -1,109 +1,133 @@
-// IncrementalVerifier implementation - module verification and function analysis
+// IncrementalVerifier: the parser's validator, and the fixed offsets of loads and stores
 
 impl IncrementalVerifier {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new() -> Result<Self> {
-        Ok(Self {
-            invariants: InvariantChecker::new(),
-            stack_analyzer: StackAnalyzer::new(),
-        })
+        Ok(Self)
     }
 
-    /// Verify complete WASM module
+    /// Check that the module is valid (types, stack, alignment, indexes) and that no load or
+    /// store has a fixed offset beyond the largest size of its memory. An address that is
+    /// computed at run time is not checked.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn verify_module(&self, binary: &[u8]) -> Result<VerificationResult> {
-        // Parse module and verify each function
-        let parser = wasmparser::Parser::new(0);
-        let mut result = VerificationResult::Safe;
-
-        for payload in parser.parse_all(binary) {
-            let payload = payload?;
-
-            if let wasmparser::Payload::CodeSectionEntry(body) = payload {
-                let func_result = self.verify_function(body)?;
-                if !func_result.is_safe() {
-                    result = func_result;
-                    break;
-                }
+        let bodies = function_bodies(binary)?;
+        let memories = module_memories(binary)?;
+        let sizes: Vec<u64> = memories.iter().map(largest_size).collect();
+        if let Err(error) = wasmparser::validate(binary) {
+            return Ok(VerificationResult::TypeError {
+                expected: "a valid module".to_string(),
+                found: Some(error.to_string()),
+            });
+        }
+        for body in &bodies {
+            if let Some(outside) = access_outside_memory(body, &sizes)? {
+                return Ok(outside);
             }
         }
-
-        Ok(result)
-    }
-
-    /// Verify individual function for memory safety
-    fn verify_function(&self, body: wasmparser::FunctionBody) -> Result<VerificationResult> {
-        let mut stack_types = Vec::new();
-        let memory_size = 65536; // Default 1 page = 64KB
-
-        let reader = body.get_operators_reader()?;
-
-        for op in reader {
-            let operator = op?;
-
-            match operator {
-                Operator::I32Load { memarg } => {
-                    let check = check_i32_load_store(&mut stack_types, &memarg, memory_size, 4);
-                    if let Some(result) = check {
-                        return Ok(result);
-                    }
-                    // Push result type
-                    stack_types.push(ValType::I32);
-                }
-
-                Operator::I32Store { memarg } => {
-                    let check = check_i32_load_store(&mut stack_types, &memarg, memory_size, 4);
-                    if let Some(result) = check {
-                        return Ok(result);
-                    }
-                    // Pop the address (value already popped by check_i32_load_store)
-                    if stack_types.pop() != Some(ValType::I32) {
-                        return Ok(VerificationResult::TypeError {
-                            expected: "i32".to_string(),
-                            found: None,
-                        });
-                    }
-                }
-
-                // Handle other operators
-                _ => {
-                    self.stack_analyzer
-                        .update_stack(&mut stack_types, &operator)?;
-                }
-            }
-        }
-
         Ok(VerificationResult::Safe)
     }
 }
 
-/// Check bounds and pop i32 from stack for load/store operations.
-/// Returns Some(VerificationResult) on error, None on success.
-fn check_i32_load_store(
-    stack_types: &mut Vec<ValType>,
-    memarg: &wasmparser::MemArg,
-    memory_size: usize,
-    access_size: usize,
-) -> Option<VerificationResult> {
-    // Check static offset bounds
-    if memarg.offset as usize > memory_size - access_size {
-        return Some(VerificationResult::OutOfBounds {
-            offset: memarg.offset as usize,
-            size: memory_size,
-        });
+fn function_bodies(binary: &[u8]) -> Result<Vec<FunctionBody<'_>>> {
+    let mut bodies = Vec::new();
+    for payload in Parser::new(0).parse_all(binary) {
+        match payload? {
+            Payload::Version {
+                encoding: Encoding::Component,
+                ..
+            } => bail!("a component cannot be verified, only a module"),
+            Payload::CodeSectionEntry(body) => bodies.push(body),
+            _ => {}
+        }
     }
-
-    // Verify stack has i32 for address
-    if stack_types.pop() != Some(ValType::I32) {
-        return Some(VerificationResult::TypeError {
-            expected: "i32".to_string(),
-            found: None,
-        });
-    }
-
-    None
+    Ok(bodies)
 }
+
+/// The memories of the module in the order of their indexes: the imported ones come first.
+pub(super) fn module_memories(binary: &[u8]) -> Result<Vec<MemoryType>> {
+    let mut memories = Vec::new();
+    for payload in Parser::new(0).parse_all(binary) {
+        match payload? {
+            Payload::ImportSection(imports) => memories.extend(imported_memories(imports)?),
+            Payload::MemorySection(section) => {
+                for memory in section {
+                    memories.push(memory?);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(memories)
+}
+
+fn imported_memories(imports: ImportSectionReader<'_>) -> Result<Vec<MemoryType>> {
+    let mut memories = Vec::new();
+    for import in imports.into_imports() {
+        if let TypeRef::Memory(memory) = import?.ty {
+            memories.push(memory);
+        }
+    }
+    Ok(memories)
+}
+
+/// The declared maximum, or else the whole address space, because the memory can grow.
+fn largest_size(memory: &MemoryType) -> u64 {
+    let address_space = if memory.memory64 { u64::MAX } else { 1 << 32 };
+    let page = 1u64 << memory.page_size_log2.unwrap_or(16);
+    let maximum = memory.maximum.map(|pages| pages.saturating_mul(page));
+    maximum.map_or(address_space, |bytes| bytes.min(address_space))
+}
+
+/// The first load or store that traps for every address, because its fixed offset alone is
+/// outside the memory.
+fn access_outside_memory(
+    body: &FunctionBody<'_>,
+    sizes: &[u64],
+) -> Result<Option<VerificationResult>> {
+    for operator in body.get_operators_reader()? {
+        let Some(access) = memory_access(&operator?) else {
+            continue;
+        };
+        let MemArgTarget::Memory(index) = access.target else {
+            continue;
+        };
+        let size = sizes.get(index as usize).copied().unwrap_or(0);
+        if access.offset.saturating_add(1 << access.max_align) > size {
+            return Ok(Some(VerificationResult::OutOfBounds {
+                offset: access.offset as usize,
+                size: size as usize,
+            }));
+        }
+    }
+    Ok(None)
+}
+
+/// The arm of `memory_access` for one operator: its `memarg`, if it has one.
+macro_rules! find_memarg {
+    () => { None };
+    ((memarg $bound:ident) $($rest:tt)*) => { Some(*$bound) };
+    (($other:ident $bound:ident) $($rest:tt)*) => { find_memarg!($($rest)*) };
+}
+
+/// `memory_access` over the parser's own list of operators, so that a new load or store
+/// cannot be forgotten.
+macro_rules! define_memory_access {
+    ($( @$proposal:ident $op:ident $({ $($arg:ident: $argty:ty),* })? => $visit:ident ($($ann:tt)*) )*) => {
+        /// Where the operator loads from or stores to, if it does.
+        fn memory_access(operator: &Operator<'_>) -> Option<MemArg> {
+            match operator {
+                $( Operator::$op $({ $($arg),* })? => {
+                    $($( let _ = $arg; )*)?
+                    find_memarg!($($(($arg $arg))*)?)
+                } )*
+                _ => None,
+            }
+        }
+    };
+}
+wasmparser::for_each_operator!(define_memory_access);
 
 impl VerificationResult {
     #[must_use]

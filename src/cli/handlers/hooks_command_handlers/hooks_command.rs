@@ -49,6 +49,23 @@ pub(super) fn git_hooks_dir(dir: &Path, envs: &[(&str, &str)]) -> Option<PathBuf
     })
 }
 
+/// The root of the working tree that `dir` is in: git starts the hooks there.
+pub(super) fn working_tree_root(dir: &Path) -> PathBuf {
+    let root = crate::services::git_snapshot::git_command(dir)
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| String::from_utf8(out.stdout).ok());
+    match root
+        .as_deref()
+        .map(|text| text.trim_end_matches(['\n', '\r']))
+    {
+        Some(root) if !root.is_empty() => PathBuf::from(root),
+        _ => dir.to_path_buf(),
+    }
+}
+
 /// Why `hooks install` stops when the pre-commit hook is the user's own.
 pub(super) const FOREIGN_PRE_COMMIT: &str = "Existing pre-commit hook not PMAT-managed. \
      Use --force to replace it; yours is kept as a backup.";
@@ -346,16 +363,24 @@ impl HooksCommand {
     /// Run hooks on files (for CI/CD integration)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn run(&self, all_files: bool, verbose: bool) -> Result<HookRunResult> {
-        use std::process::Command;
+        self.run_in(&std::env::current_dir()?, all_files, verbose)
+    }
 
-        let hook_path = self.hooks_dir.join("pre-commit");
-
-        if !hook_path.exists() {
+    /// [`Self::run`] for the repository that `dir` is in. The hook lists the files relative to
+    /// the folder it starts in, so `--all-files` in a subfolder checked only that folder.
+    pub(super) fn run_in(
+        &self,
+        dir: &Path,
+        all_files: bool,
+        verbose: bool,
+    ) -> Result<HookRunResult> {
+        let hook_path = dir.join(&self.hooks_dir).join("pre-commit");
+        if let Some(output) = self.refusal(&hook_path, all_files)? {
             return Ok(HookRunResult {
                 success: false,
                 checks_passed: 0,
                 checks_failed: 0,
-                output: "Pre-commit hook not installed".to_string(),
+                output,
             });
         }
 
@@ -369,7 +394,11 @@ impl HooksCommand {
         }
 
         // Run the hook script
-        let output = Command::new("bash").arg(&hook_path).output()?;
+        let output = Command::new("bash")
+            .arg(&hook_path)
+            .current_dir(working_tree_root(dir))
+            .env("PMAT_HOOKS_ALL_FILES", if all_files { "1" } else { "0" })
+            .output()?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -377,8 +406,11 @@ impl HooksCommand {
 
         let success = output.status.success();
 
-        // Count passed/failed checks from output
-        let checks_passed = combined_output.matches("✅").count();
+        // Count passed/failed checks from output, without the closing verdict
+        let verdicts = combined_output
+            .matches("✅ All quality gates passed!")
+            .count();
+        let checks_passed = combined_output.matches("✅").count() - verdicts;
         let checks_failed = combined_output.matches("❌").count();
 
         Ok(HookRunResult {
@@ -387,6 +419,25 @@ impl HooksCommand {
             checks_failed,
             output: combined_output,
         })
+    }
+
+    /// Why the hook is not run, if it is not
+    fn refusal(&self, hook_path: &Path, all_files: bool) -> Result<Option<String>> {
+        if !hook_path.exists() {
+            return Ok(Some("Pre-commit hook not installed".to_string()));
+        }
+        // The hook has to know the switch: that of `--tdg-enforcement`, of an older pmat, or your
+        // own, checks what it checks, and `--all-files` said "All files" above that result.
+        if !all_files || fs::read_to_string(hook_path)?.contains("PMAT_HOOKS_ALL_FILES") {
+            return Ok(None);
+        }
+        let advice = if self.is_pmat_managed(hook_path)? {
+            "`pmat hooks refresh` brings it up to date."
+        } else {
+            "It has no mode for that: run it without `--all-files`."
+        };
+        let output = format!("The installed pre-commit hook cannot check all files. {advice}");
+        Ok(Some(output))
     }
 
     /// Install pre-push hook (fast local quality gate).

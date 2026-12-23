@@ -8,10 +8,11 @@ async fn check_single_file_complexity(
     validate_file_exists(&abs_file_path)?;
 
     let mut violations = Vec::new();
+    let max_cognitive = max_cognitive_for_file(project_path, &abs_file_path);
     analyze_file_complexity(
         &abs_file_path,
         file_path,
-        max_complexity_p99,
+        (max_complexity_p99, max_cognitive),
         &mut violations,
     )
     .await?;
@@ -39,42 +40,30 @@ fn validate_file_exists(abs_file_path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Analyze file complexity based on file extension
+/// Analyze the complexity of a file, with the analyzers of the project-wide gate. The limits
+/// are the ones for cyclomatic and for cognitive complexity.
 async fn analyze_file_complexity(
     abs_file_path: &Path,
     original_path: &Path,
-    max_complexity: u32,
+    (max_cyclomatic, max_cognitive): (u32, Option<u32>),
     violations: &mut Vec<QualityViolation>,
 ) -> Result<()> {
-    if let Some(ext) = abs_file_path.extension() {
-        if ext == "rs" {
-            analyze_rust_file_complexity(abs_file_path, original_path, max_complexity, violations)
-                .await?;
-        }
-        // Add support for other languages as needed
-    }
-    Ok(())
-}
-
-/// Analyze Rust file complexity and generate violations
-async fn analyze_rust_file_complexity(
-    abs_file_path: &Path,
-    original_path: &Path,
-    max_complexity: u32,
-    violations: &mut Vec<QualityViolation>,
-) -> Result<()> {
-    use crate::services::ast_rust::analyze_rust_file_with_complexity;
-
-    let metrics = analyze_rust_file_with_complexity(abs_file_path).await?;
+    let metrics = if abs_file_path.extension().is_some_and(|ext| ext == "rs") {
+        crate::services::ast_rust::analyze_rust_file_with_complexity(abs_file_path).await?
+    } else {
+        let content = tokio::fs::read_to_string(abs_file_path).await?;
+        crate::cli::language_analyzer::analyze_file_complexity(abs_file_path, &content).await?
+    };
 
     for func in &metrics.functions {
-        if function_exceeds_complexity_threshold(func, max_complexity) {
+        if function_exceeds_complexity_threshold(func, max_cyclomatic) {
             violations.push(create_complexity_violation(
                 func,
                 original_path,
-                max_complexity,
+                max_cyclomatic,
             ));
         }
+        violations.extend(cognitive_violation(func, original_path, max_cognitive));
     }
 
     Ok(())
@@ -85,7 +74,22 @@ fn function_exceeds_complexity_threshold(
     func: &crate::services::complexity::FunctionComplexity,
     max_complexity: u32,
 ) -> bool {
-    func.metrics.cyclomatic > max_complexity as u16
+    u32::from(func.metrics.cyclomatic) > max_complexity
+}
+
+/// The violation for a function above the limit for cognitive complexity.
+fn cognitive_violation(
+    func: &crate::services::complexity::FunctionComplexity,
+    file_path: &Path,
+    max_cognitive: Option<u32>,
+) -> Option<QualityViolation> {
+    let (cognitive, max) = (func.metrics.cognitive, max_cognitive?);
+    let mut violation = create_complexity_violation(func, file_path, max);
+    violation.message = format!(
+        "Function '{}' has cognitive complexity {cognitive} (max: {max})",
+        func.name
+    );
+    (u32::from(cognitive) > max).then_some(violation)
 }
 
 /// Create complexity violation for a function
@@ -306,8 +310,7 @@ mod quality_gate_part2c_pure_tests {
     #[test]
     fn test_create_complexity_violation_fills_all_fields() {
         let f = make_func("foo_bar", 42);
-        let violation =
-            create_complexity_violation(&f, std::path::Path::new("src/foo.rs"), 10);
+        let violation = create_complexity_violation(&f, std::path::Path::new("src/foo.rs"), 10);
         assert_eq!(violation.check_type, "complexity");
         assert_eq!(violation.severity, "error");
         assert_eq!(violation.file, "src/foo.rs");
@@ -328,32 +331,85 @@ mod quality_gate_part2c_pure_tests {
         assert!(violation.details.is_none());
     }
 
-    // ── analyze_file_complexity early-return on non-rust extensions ──
+    // ── files that are not Rust ──
 
+    /// Only Rust was measured, and a file in any other language passed.
     #[tokio::test]
-    async fn test_analyze_file_complexity_non_rust_extension_is_no_op() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("a.py");
-        std::fs::write(&path, "print(1)").unwrap();
-        let mut violations = Vec::new();
-        // Non-rust extension → early return without touching the analyzer.
-        let res = analyze_file_complexity(&path, std::path::Path::new("a.py"), 10, &mut violations)
-            .await;
-        assert!(res.is_ok());
-        assert!(violations.is_empty());
+    async fn a_file_in_another_language_is_measured() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let python = Path::new("a.py");
+        let branches: String = (0..12)
+            .map(|n| format!("    if a == {n}:\n        return {n}\n"))
+            .collect();
+        std::fs::write(dir.path().join(python), format!("def many(a):\n{branches}")).expect("a.py");
+        let (mut found, mut results) = (Vec::new(), QualityGateResults::default());
+        run_single_file_complexity_check(dir.path(), python, 5, &mut found, &mut results)
+            .await
+            .expect("measured");
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].message.contains("many"), "{found:?}");
+        assert_eq!(results.not_applicable[0].check, "cognitive-complexity");
+    }
+
+    /// `--file` passed a function with a cognitive complexity of 72 that the project-wide gate
+    /// reports.
+    #[tokio::test]
+    async fn the_cognitive_limit_of_the_project_holds_for_one_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let nested = (0..8).rev().fold("x += 1;".to_string(), |body, n| {
+            format!("if a > {n} {{ {body} }}")
+        });
+        let code =
+            format!("pub fn deep(a: u8) -> u8 {{\n    let mut x = 0;\n    {nested}\n    x\n}}\n");
+        for folder in ["src", "tests"] {
+            std::fs::create_dir(dir.path().join(folder)).expect("mkdir");
+            std::fs::write(dir.path().join(folder).join("deep.rs"), &code).expect("deep.rs");
+        }
+        let messages = |file: &'static str| {
+            let project = dir.path().to_path_buf();
+            async move {
+                let found = check_single_file_complexity(&project, Path::new(file), 50).await;
+                let found = found.expect("measured").into_iter();
+                found.map(|v| v.message).collect::<Vec<_>>()
+            }
+        };
+        let found = messages("src/deep.rs").await;
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("cognitive complexity"), "{found:?}");
+        assert!(found[0].ends_with("(max: 25)"), "{found:?}");
+        let none = Vec::<String>::new();
+        assert_eq!(messages("tests/deep.rs").await, none, "as in the project");
+
+        let limits = "[quality]\nmax_cognitive_complexity = 100\n";
+        std::fs::write(dir.path().join("pmat.toml"), limits).expect("pmat.toml");
+        assert_eq!(messages("src/deep.rs").await, none);
     }
 
     #[tokio::test]
-    async fn test_analyze_file_complexity_no_extension_is_no_op() {
-        let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("README");
-        std::fs::write(&path, "hi").unwrap();
-        let mut violations = Vec::new();
-        let res =
-            analyze_file_complexity(&path, std::path::Path::new("README"), 10, &mut violations)
-                .await;
-        assert!(res.is_ok());
+    async fn a_file_that_pmat_cannot_measure_is_not_applicable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let notes = Path::new("notes.txt");
+        std::fs::write(dir.path().join(notes), "hi\n").expect("notes.txt");
+        let (mut violations, mut results) = (Vec::new(), QualityGateResults::default());
+        run_single_file_complexity_check(dir.path(), notes, 5, &mut violations, &mut results)
+            .await
+            .expect("the check reports");
         assert!(violations.is_empty());
+        assert_eq!(
+            results.not_applicable.len(),
+            1,
+            "{:?}",
+            results.not_applicable
+        );
+    }
+
+    /// `--format junit` printed the text summary for a single file.
+    #[test]
+    fn junit_for_a_single_file_is_xml() {
+        let results = QualityGateResults::default();
+        let format = QualityGateOutputFormat::Junit;
+        let xml = format_single_file_output(Path::new("a.rs"), &results, &[], format);
+        assert!(xml.expect("rendered").starts_with("<?xml"));
     }
 
     // ── check_single_file_dead_code on missing file short-circuits ──
@@ -362,7 +418,9 @@ mod quality_gate_part2c_pure_tests {
     async fn test_check_single_file_dead_code_missing_file_returns_empty() {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("nope.rs");
-        let res = check_single_file_dead_code(tmp.path(), &missing).await.unwrap();
+        let res = check_single_file_dead_code(tmp.path(), &missing)
+            .await
+            .unwrap();
         assert!(res.is_empty(), "missing file → 0 violations");
     }
 }

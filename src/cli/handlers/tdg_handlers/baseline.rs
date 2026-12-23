@@ -335,6 +335,7 @@ pub(super) async fn compare_baseline(
 
     // Clean up ephemeral baseline file
     std::fs::remove_file(&temp_output).ok();
+    let old_baseline = old_baseline.aligned_with(&new_baseline, &[current_path.to_path_buf()])?;
 
     // Compare
     decor!(quiet, "\n{}", c::dim("Computing comparison..."));

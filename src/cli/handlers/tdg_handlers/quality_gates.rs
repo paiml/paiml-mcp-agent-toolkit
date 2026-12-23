@@ -249,36 +249,15 @@ pub(super) async fn handle_check_regression(
     max_score_drop: Option<f32>,
     allow_grade_drop: bool,
 ) -> Result<()> {
-    use crate::tdg::{GateConfig, QualityGate, RegressionGate, TdgBaseline};
-
     let quiet = machine_exclusive_stdout(&format);
-
     decor!(quiet, "🔍 Checking for quality regressions...");
 
-    // Load baseline
-    let baseline = TdgBaseline::load(baseline_path)?;
-    decor!(
-        quiet,
-        "   ✅ Loaded baseline: {} files",
-        baseline.summary.total_files
-    );
-
-    // Create current baseline
-    let temp_output = ephemeral_temp_json("pmat-regression-check");
-    create_baseline(analyzer, current_path, &temp_output, false, None, quiet).await?;
-    let current = TdgBaseline::load(&temp_output)?;
-    std::fs::remove_file(&temp_output).ok();
-
-    // Configure gate
-    let mut config = GateConfig::default();
+    let mut config = crate::tdg::GateConfig::default();
     if let Some(drop) = max_score_drop {
         config.max_score_drop = drop;
     }
     config.allow_grade_drop = allow_grade_drop;
-
-    // Run regression gate
-    let gate = RegressionGate::new(config);
-    let result = gate.check(&baseline, &current)?;
+    let result = regression_since(analyzer, baseline_path, current_path, config, quiet).await?;
 
     // Display results
     print_gate_results(&[&result], &format, || {
@@ -293,24 +272,63 @@ pub(super) async fn handle_check_regression(
     Ok(())
 }
 
-/// Run the primary quality gate based on mode
-fn run_primary_gate(
+/// Compare the files under `current_path` with a baseline.
+pub(crate) async fn regression_since(
+    analyzer: &TdgAnalyzer,
+    baseline_path: &Path,
+    current_path: &Path,
+    config: crate::tdg::GateConfig,
+    quiet: bool,
+) -> Result<crate::tdg::GateResult> {
+    use crate::tdg::{QualityGate, RegressionGate, TdgBaseline};
+
+    let baseline = TdgBaseline::load(baseline_path)?;
+    decor!(
+        quiet,
+        "   ✅ Loaded baseline: {} files",
+        baseline.summary.total_files
+    );
+
+    let temp_output = ephemeral_temp_json("pmat-regression-check");
+    create_baseline(analyzer, current_path, &temp_output, false, None, quiet).await?;
+    let current = TdgBaseline::load(&temp_output)?;
+    std::fs::remove_file(&temp_output).ok();
+
+    let baseline = baseline.aligned_with(&current, &[current_path.to_path_buf()])?;
+    RegressionGate::new(config).check(&baseline, &current)
+}
+
+/// The files that `--new-files-only` does not judge; without the flag there are none.
+fn known_files(
     new_files_only: bool,
-    min_grade_str: Option<&str>,
     baseline_path: Option<&PathBuf>,
+    current: &crate::tdg::TdgBaseline,
+    path: &Path,
+) -> Result<Option<crate::tdg::TdgBaseline>> {
+    if !new_files_only {
+        return Ok(None);
+    }
+    let baseline_path = baseline_path
+        .ok_or_else(|| anyhow::anyhow!("Baseline required for --new-files-only mode"))?;
+    crate::tdg::TdgBaseline::load(baseline_path)?
+        .aligned_with(current, &[path.to_path_buf()])
+        .map(Some)
+}
+
+/// Run the primary quality gate: on the files that are not `known`, or on all of them
+fn run_primary_gate(
+    known: Option<&crate::tdg::TdgBaseline>,
+    min_grade_str: Option<&str>,
     current: &crate::tdg::TdgBaseline,
 ) -> Result<crate::tdg::GateResult> {
     use crate::tdg::{GateConfig, MinimumGradeGate, NewFileGate, QualityGate, TdgBaseline};
 
-    if new_files_only {
-        let baseline_path = baseline_path
-            .ok_or_else(|| anyhow::anyhow!("Baseline required for --new-files-only mode"))?;
-        let baseline = TdgBaseline::load(baseline_path)?;
+    if let Some(known) = known {
         let mut config = GateConfig::default();
         if let Some(grade_str) = min_grade_str {
             config.new_file_min_grade = parse_grade(grade_str)?;
         }
-        NewFileGate::new(config).check(&baseline, current)
+        NewFileGate::new(config).check(known, current)
     } else {
         let baseline = TdgBaseline::new(None);
         let mut config = GateConfig::default();
@@ -340,25 +358,19 @@ fn run_primary_gate(
 /// the baseline — the mode could never pass on any real repo. The flag names a
 /// file set, so it must name it for every gate, not just one.
 fn scope_to_new_files(
-    new_files_only: bool,
-    baseline_path: Option<&PathBuf>,
+    known: Option<&crate::tdg::TdgBaseline>,
     current: &crate::tdg::TdgBaseline,
-) -> Result<crate::tdg::TdgBaseline> {
-    use crate::tdg::TdgBaseline;
-
-    if !new_files_only {
-        return Ok(current.clone());
-    }
-    let baseline_path = baseline_path
-        .ok_or_else(|| anyhow::anyhow!("Baseline required for --new-files-only mode"))?;
-    let baseline = TdgBaseline::load(baseline_path)?;
-    let mut scoped = TdgBaseline::new(current.git_context.clone());
+) -> crate::tdg::TdgBaseline {
+    let Some(known) = known else {
+        return current.clone();
+    };
+    let mut scoped = crate::tdg::TdgBaseline::new(current.git_context.clone());
     for (path, entry) in &current.files {
-        if !baseline.files.contains_key(path) {
+        if !known.files.contains_key(path) {
             scoped.add_entry(path.clone(), entry.clone());
         }
     }
-    Ok(scoped)
+    scoped
 }
 
 /// Handle check-quality command (Sprint 66 Phase 2)
@@ -383,7 +395,11 @@ pub(super) async fn handle_check_quality(
     let current = TdgBaseline::load(&temp_output)?;
     std::fs::remove_file(&temp_output).ok();
 
-    let scoped = scope_to_new_files(new_files_only, baseline_path, &current)?;
+    let known = known_files(new_files_only, baseline_path, &current, path)?;
+    if known.is_none() && current.files.is_empty() {
+        return Err(super::nothing_measured(path));
+    }
+    let scoped = scope_to_new_files(known.as_ref(), &current);
 
     let f_grade_result = FGradeGate::with_defaults().check(&TdgBaseline::new(None), &scoped)?;
     // Critical defects are gated on their own flag, not inferred from an F
@@ -391,7 +407,7 @@ pub(super) async fn handle_check_quality(
     // file need not land in the F band — `FGradeGate` alone would miss it.
     let critical_result =
         CriticalDefectGate::with_defaults().check(&TdgBaseline::new(None), &scoped)?;
-    let result = run_primary_gate(new_files_only, min_grade_str, baseline_path, &current)?;
+    let result = run_primary_gate(known.as_ref(), min_grade_str, &current)?;
 
     if matches!(format, crate::cli::TdgOutputFormat::Table) {
         // Human framing around the three tables. Every machine format below
@@ -482,7 +498,7 @@ mod min_grade_flag_tests {
     #[test]
     fn min_grade_f_accepts_a_c_grade_rust_file() {
         let current = baseline_with("src/bad.rs", 73.0, Grade::C);
-        let result = run_primary_gate(false, Some("F"), None, &current).unwrap();
+        let result = run_primary_gate(None, Some("F"), &current).unwrap();
         assert!(
             result.passed,
             "--min-grade F is the loosest threshold there is; a C-grade .rs file must pass it, \
@@ -494,7 +510,7 @@ mod min_grade_flag_tests {
     #[test]
     fn min_grade_a_still_rejects_a_c_grade_rust_file() {
         let current = baseline_with("src/bad.rs", 73.0, Grade::C);
-        let result = run_primary_gate(false, Some("A"), None, &current).unwrap();
+        let result = run_primary_gate(None, Some("A"), &current).unwrap();
         assert!(!result.passed, "--min-grade A must reject a C-grade file");
     }
 
@@ -505,7 +521,7 @@ mod min_grade_flag_tests {
         // below A+ while the gate reported only 42 violations, because the
         // built-in rust=B+ entry kept every A/A-/B+ .rs file out of the count.
         let current = baseline_with("src/good.rs", 93.0, Grade::A);
-        let result = run_primary_gate(false, Some("A+"), None, &current).unwrap();
+        let result = run_primary_gate(None, Some("A+"), &current).unwrap();
         assert!(
             !result.passed && result.violations.len() == 1,
             "an A-grade .rs file is below A+ and must be counted, got: {:?}",
@@ -517,7 +533,7 @@ mod min_grade_flag_tests {
     fn without_min_grade_the_per_language_defaults_still_apply() {
         // Not passing --min-grade leaves the built-in rust=B+ table in place.
         let current = baseline_with("src/bad.rs", 83.0, Grade::B);
-        let result = run_primary_gate(false, None, None, &current).unwrap();
+        let result = run_primary_gate(None, None, &current).unwrap();
         assert!(!result.passed, "rust defaults to B+, so a B file fails");
     }
 }
@@ -583,7 +599,8 @@ mod new_files_only_and_machine_format_tests {
         let mut current = TdgBaseline::new(None);
         current.add_entry(PathBuf::from("./src/lib.rs"), entry(25.2, Grade::F, 3));
 
-        let scoped = scope_to_new_files(true, Some(&baseline_path), &current).unwrap();
+        let known = known_files(true, Some(&baseline_path), &current, dir.path()).unwrap();
+        let scoped = scope_to_new_files(known.as_ref(), &current);
         assert!(
             scoped.files.is_empty(),
             "a file present in the baseline is not new: {:?}",
@@ -618,7 +635,8 @@ mod new_files_only_and_machine_format_tests {
         current.add_entry(PathBuf::from("./src/old.rs"), entry(25.2, Grade::F, 3));
         current.add_entry(PathBuf::from("./src/new.rs"), entry(20.0, Grade::F, 2));
 
-        let scoped = scope_to_new_files(true, Some(&baseline_path), &current).unwrap();
+        let known = known_files(true, Some(&baseline_path), &current, dir.path()).unwrap();
+        let scoped = scope_to_new_files(known.as_ref(), &current);
         assert_eq!(scoped.files.len(), 1);
         assert!(scoped.files.contains_key(&PathBuf::from("./src/new.rs")));
 
@@ -628,12 +646,37 @@ mod new_files_only_and_machine_format_tests {
         assert_eq!(f_grade.violations.len(), 1);
     }
 
+    /// Both gates said "✅ … (0 files)" for a folder without source files.
+    #[tokio::test]
+    async fn a_folder_without_source_files_does_not_pass() {
+        use crate::cli::TdgOutputFormat;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let baseline = write_baseline(dir.path(), &[("./src/lib.rs", 95.0, Grade::A, 0)]);
+        let empty = dir.path().join("empty");
+        std::fs::create_dir(&empty).expect("empty");
+        let analyzer = TdgAnalyzer::new().expect("analyzer");
+        let table = || TdgOutputFormat::Table;
+
+        let quality = handle_check_quality(&analyzer, &empty, None, table(), true, false, None);
+        let new = Some(&baseline);
+        let new_files = handle_check_quality(&analyzer, &empty, None, table(), true, true, new);
+        let regression =
+            handle_check_regression(&analyzer, &baseline, &empty, table(), true, None, false);
+        for refusal in [quality.await, new_files.await, regression.await] {
+            let refusal = refusal.expect_err("nothing was measured");
+            assert_eq!(
+                crate::cli_exit::code_for(&refusal),
+                crate::cli_exit::ExitCode::AnalysisError
+            );
+        }
+    }
+
     /// Without the flag, the gates keep seeing the whole project.
     #[test]
     fn without_the_flag_every_file_is_still_judged() {
         let mut current = TdgBaseline::new(None);
         current.add_entry(PathBuf::from("./src/lib.rs"), entry(25.2, Grade::F, 3));
-        let scoped = scope_to_new_files(false, None, &current).unwrap();
+        let scoped = scope_to_new_files(None, &current);
         assert_eq!(scoped.files.len(), 1);
     }
 

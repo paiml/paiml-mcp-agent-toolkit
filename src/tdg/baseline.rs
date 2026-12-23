@@ -5,7 +5,7 @@
 use super::storage::ComponentScores;
 use super::{Grade, TdgScore};
 use crate::models::git_context::GitContext;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use blake3::Hash as Blake3Hash;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

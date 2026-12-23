@@ -212,6 +212,28 @@ pub fn check_toolchain(profile: &ContractProfile, _project_path: &Path) -> Vec<M
         .collect()
 }
 
+/// §2.4: fail at once when a tool for a claim of the profile is missing.
+fn require_tools(profile: &ContractProfile, project_path: &Path, without: &[String]) -> Result<()> {
+    let mut missing = check_toolchain(profile, project_path);
+    missing.retain(|tool| !without.contains(&tool.claim_id));
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<_> = missing.iter().map(|tool| tool.name.as_str()).collect();
+    let claims: Vec<_> = missing.iter().map(|tool| tool.claim_id.as_str()).collect();
+    anyhow::bail!(
+        "Toolchain precondition failure for {} profile: {} missing tool(s): {}\n\
+         Options:\n\
+         1. Install missing tools\n\
+         2. Downgrade: pmat work start <id> --profile universal\n\
+         3. Exclude: pmat work start <id> --without {}",
+        profile.name(),
+        missing.len(),
+        names.join(", "),
+        claims.join(","),
+    );
+}
+
 /// DbC configuration from .pmat-work/config.toml
 #[derive(Debug, Clone, Default)]
 pub struct DbcConfig {
@@ -274,27 +296,19 @@ impl DbcConfig {
                             .unwrap_or_default();
                         Some(ContractProfile::Custom { claim_ids: claims })
                     }
-                    _ => None,
+                    other => anyhow::bail!(
+                        "[dbc] profile = \"{other}\" is no profile; there is universal, rust, pmat and custom"
+                    ),
                 };
             }
 
             // Threshold overrides
             if let Some(thresholds) = dbc.get("thresholds").and_then(|v| v.as_table()) {
-                if let Some(cov) = thresholds.get("coverage_pct").and_then(|v| v.as_float()) {
-                    config.thresholds.coverage_pct = Some(cov);
-                }
-                if let Some(cx) = thresholds
-                    .get("max_complexity")
-                    .and_then(|v| v.as_integer())
-                {
-                    config.thresholds.max_complexity = Some(cx as u32);
-                }
-                if let Some(fl) = thresholds
-                    .get("max_file_lines")
-                    .and_then(|v| v.as_integer())
-                {
-                    config.thresholds.max_file_lines = Some(fl as usize);
-                }
+                config.thresholds = DbcThresholdOverrides {
+                    coverage_pct: configured_limit(thresholds, "coverage_pct")?,
+                    max_complexity: configured_limit(thresholds, "max_complexity")?.map(|n| n as u32),
+                    max_file_lines: configured_limit(thresholds, "max_file_lines")?.map(|n| n as usize),
+                };
             }
 
             // Rescue config
@@ -313,6 +327,32 @@ impl DbcConfig {
         }
 
         Ok(config)
+    }
+}
+
+/// A limit of `[dbc.thresholds]`. One that is no number was skipped without a word.
+fn configured_limit(thresholds: &toml::Table, name: &str) -> Result<Option<f64>> {
+    let Some(value) = thresholds.get(name) else {
+        return Ok(None);
+    };
+    match value.as_float().or(value.as_integer().map(|n| n as f64)) {
+        Some(limit) if limit >= 0.0 => Ok(Some(limit)),
+        _ => anyhow::bail!("[dbc.thresholds] {name} = {value} is not a limit"),
+    }
+}
+
+impl DbcConfig {
+    /// The limits that `work complete` tests: the defaults, and those of `[dbc.thresholds]`,
+    /// which stood in the contract's clauses only.
+    fn tested_limits(&self) -> ContractThresholds {
+        let defaults = ContractThresholds::default();
+        let own = &self.thresholds;
+        ContractThresholds {
+            min_coverage_pct: own.coverage_pct.unwrap_or(defaults.min_coverage_pct),
+            max_function_complexity: own.max_complexity.unwrap_or(defaults.max_function_complexity),
+            max_file_lines: own.max_file_lines.unwrap_or(defaults.max_file_lines),
+            ..defaults
+        }
     }
 }
 
@@ -371,14 +411,21 @@ pub fn classify_claims(
     (require, ensure, invariant)
 }
 
+/// `--without` takes the id of a claim, or the part of it after the point: `coverage` for
+/// `ensure.coverage`.
+fn names_claim(name: &str, id: &str) -> bool {
+    id == name || id.split_once('.').is_some_and(|(_, short)| short == name)
+}
+
 /// Apply explicit exclusions (--without). Returns (active, excluded).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn apply_exclusions(
     clauses: Vec<ContractClause>,
     without: &[String],
 ) -> (Vec<ContractClause>, Vec<ExcludedClaim>) {
+    let left_out = |id: &str| without.iter().any(|name| names_claim(name, id));
     let (excluded_clauses, active): (Vec<_>, Vec<_>) =
-        clauses.into_iter().partition(|c| without.contains(&c.id));
+        clauses.into_iter().partition(|c| left_out(&c.id));
 
     let excluded = excluded_clauses
         .into_iter()
@@ -390,6 +437,191 @@ pub fn apply_exclusions(
         .collect();
 
     (active, excluded)
+}
+
+/// Refuse a `--without` name that no claim has: it used to be accepted and left nothing out.
+pub(crate) fn check_excluded_ids(project_path: &Path, without: &[String]) -> Result<()> {
+    let config = DbcConfig::load(project_path);
+    let detected = claims_for_profile(&ContractProfile::detect(project_path), &config);
+    let mut known = claims_for_profile(&ContractProfile::Pmat, &config);
+    known.extend(detected);
+    let mut known: Vec<&str> = known.iter().map(|clause| clause.id.as_str()).collect();
+    known.sort_unstable();
+    known.dedup();
+    let is_known = |name: &str| known.iter().any(|id| names_claim(name, id));
+    let unknown = without.iter().find(|name| !is_known(name));
+    if let Some(id) = unknown {
+        anyhow::bail!("--without {id}: there is no such claim. Known: {}", known.join(", "));
+    }
+    Ok(())
+}
+
+/// Refuse settings that pmat cannot use: a broken `.pmat-work/config.toml` or `.dbc-stack.toml`
+/// was replaced by the defaults, and the claims of a good manifest were counted as "checked at
+/// completion", although nothing runs their commands.
+pub(crate) fn check_contract_settings(project_path: &Path, without: &[String]) -> Result<()> {
+    let config = project_path.join(".pmat-work").join("config.toml");
+    if config.exists() {
+        DbcConfig::load_from_path(&config)
+            .with_context(|| format!("cannot use {}", config.display()))
+            .map_err(crate::cli_exit::configuration_error)?;
+    }
+    let ContractProfile::Stack { manifest_path } = ContractProfile::detect(project_path) else {
+        return Ok(());
+    };
+    let read = std::fs::read_to_string(&manifest_path).map_err(anyhow::Error::from);
+    let manifest = read
+        .and_then(|content| StackManifest::parse(&content))
+        .with_context(|| format!("cannot use {}", manifest_path.display()))
+        .map_err(crate::cli_exit::configuration_error)?;
+    let base = manifest.extends.as_deref().unwrap_or("universal");
+    if !matches!(base, "universal" | "rust" | "pmat") {
+        return Err(crate::cli_exit::configuration_error(anyhow::anyhow!(
+            "{}: extends = \"{base}\" is no profile; there is universal, rust and pmat",
+            manifest_path.display()
+        )));
+    }
+    let clauses = manifest.to_contract_clauses();
+    let left_out = |id: &str| without.iter().any(|name| names_claim(name, id));
+    let Some(clause) = clauses.iter().find(|clause| !left_out(&clause.id)) else {
+        return Ok(());
+    };
+    Err(crate::cli_exit::with_code(
+        crate::cli_exit::ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "pmat does not run the commands of .dbc-stack.toml yet, so nothing would test the \
+             claim `{0}`. Leave it out with `--without {0}`, or choose a profile with `--profile`",
+            clause.id
+        ),
+    ))
+}
+
+/// The default claims without those the user left out: with `--without`, or by choosing a
+/// profile that does not have them. A claim stays as long as one clause still asks for it.
+fn chosen_claims(config: &DbcConfig, without: &[String]) -> (Vec<FalsifiableClaim>, Vec<ExcludedClaim>) {
+    let all = claims_for_profile(&ContractProfile::Pmat, config);
+    let profile = config.profile_override.as_ref();
+    let chosen = claims_for_profile(profile.unwrap_or(&ContractProfile::Pmat), config);
+    let (active, excluded) = apply_exclusions(chosen, without);
+
+    let mut claims = WorkContract::default_claims();
+    claims.retain(|claim| {
+        let asks = |clause: &ContractClause| clause.falsification_method == claim.falsification_method;
+        active.iter().any(asks) || !all.iter().any(asks)
+    });
+    name_limits(&mut claims, &config.tested_limits());
+    (claims, excluded)
+}
+
+/// Let the claims name the limits that are tested, and not the defaults.
+fn name_limits(claims: &mut [FalsifiableClaim], limits: &ContractThresholds) {
+    for claim in claims {
+        let (hypothesis, limit) = match claim.falsification_method {
+            FalsificationMethod::AbsoluteCoverage => {
+                let limit = limits.min_coverage_pct;
+                (format!("Total coverage >= {limit}%"), limit)
+            }
+            FalsificationMethod::ComplexityRegression => {
+                let limit = limits.max_function_complexity;
+                (format!("No function exceeds complexity {limit}"), f64::from(limit))
+            }
+            FalsificationMethod::FileSizeRegression => {
+                let limit = limits.max_file_lines;
+                (format!("No file exceeds {limit} lines"), limit as f64)
+            }
+            _ => continue,
+        };
+        claim.hypothesis = hypothesis;
+        claim.evidence_required = EvidenceType::NumericComparison {
+            actual: 0.0,
+            threshold: limit,
+        };
+    }
+}
+
+#[cfg(test)]
+mod chosen_claims_tests {
+    use super::*;
+
+    fn methods(profile: Option<ContractProfile>, without: &[&str]) -> Vec<FalsificationMethod> {
+        let config = DbcConfig {
+            profile_override: profile,
+            ..DbcConfig::default()
+        };
+        let without: Vec<String> = without.iter().map(ToString::to_string).collect();
+        let (claims, excluded) = chosen_claims(&config, &without);
+        assert_eq!(excluded.len(), without.len());
+        claims.into_iter().map(|claim| claim.falsification_method).collect()
+    }
+
+    #[test]
+    fn a_claim_that_was_left_out_is_not_tested() {
+        use FalsificationMethod::{AbsoluteCoverage, ManifestIntegrity};
+        let all = methods(None, &[]);
+        assert_eq!(all.len(), WorkContract::default_claims().len());
+
+        let rest = methods(None, &["ensure.coverage", "invariant.compiles"]);
+        assert!(!rest.contains(&AbsoluteCoverage));
+        assert!(rest.contains(&ManifestIntegrity), "other clauses still ask for it");
+        assert_eq!(rest.len(), all.len() - 1);
+        assert_eq!(methods(None, &["coverage", "ensure.tests_pass"]), rest);
+    }
+
+    /// `work start` showed "No file exceeds 300 lines", and `work complete` tested 500.
+    #[test]
+    fn the_configured_limits_are_the_ones_tested() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let settings = project.path().join(".pmat-work");
+        std::fs::create_dir(&settings).expect("mkdir");
+        let text = "[dbc]\nprofile = \"universal\"\n[dbc.thresholds]\ncoverage_pct = 80\n\
+                    max_complexity = 10\nmax_file_lines = 300\n";
+        std::fs::write(settings.join("config.toml"), text).expect("write");
+
+        let start = |id: &str| WorkContract::with_dbc(id.into(), "abc".into(), project.path(), &[], 1);
+        let mut flat = WorkContract::new("T-2".into(), "abc".into());
+        flat.leave_out(project.path(), &[]);
+        for contract in [start("T-1").expect("contract"), flat] {
+            let tested = &contract.thresholds;
+            assert_eq!(tested.min_coverage_pct, 80.0);
+            assert_eq!(tested.max_function_complexity, 10);
+            assert_eq!(tested.max_file_lines, 300);
+            let file_size = "No file exceeds 300 lines";
+            assert!(contract.claims.iter().any(|claim| claim.hypothesis == file_size));
+        }
+
+        let config = DbcConfig::load(project.path());
+        let (mut claims, defaults) = (WorkContract::default_claims(), WorkContract::default_claims());
+        name_limits(&mut claims, &ContractThresholds::default());
+        let texts = |claims: &[FalsifiableClaim]| -> Vec<String> {
+            claims.iter().map(|claim| claim.hypothesis.clone()).collect()
+        };
+        assert_eq!(texts(&claims), texts(&defaults));
+        name_limits(&mut claims, &config.tested_limits());
+        let texts = texts(&claims);
+        assert!(texts.contains(&"Total coverage >= 80%".to_string()), "{texts:?}");
+        assert!(texts.contains(&"No function exceeds complexity 10".to_string()), "{texts:?}");
+    }
+
+    #[test]
+    fn a_smaller_profile_has_fewer_claims() {
+        use FalsificationMethod::{AbsoluteCoverage, BookValidation, GitHubSync, RegressionGate};
+        let universal = methods(Some(ContractProfile::Universal), &[]);
+        assert!(universal.contains(&GitHubSync));
+        assert!(universal.contains(&RegressionGate), "has its own switch");
+        assert!(!universal.contains(&AbsoluteCoverage));
+        let rust = methods(Some(ContractProfile::Rust), &[]);
+        assert!(rust.contains(&AbsoluteCoverage) && !rust.contains(&BookValidation));
+    }
+
+    #[test]
+    fn an_unknown_id_is_refused() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let check = |id: &str| check_excluded_ids(project.path(), &[id.to_string()]);
+        check("ensure.coverage").expect("known");
+        check("coverage").expect("known by its short name");
+        let refused = check("ensure.speed").expect_err("unknown").to_string();
+        assert!(refused.contains("ensure.coverage"), "{refused}");
+    }
 }
 
 #[cfg(test)]

@@ -92,8 +92,25 @@ The API SHALL be backwards compatible.
         let cmd = parser.extract_validation_command("Run `pmat analyze complexity` to check");
         assert_eq!(cmd, Some("pmat analyze complexity".to_string()));
 
+        // No pmat command fails when the coverage is too low, so none can prove this.
         let cmd = parser.extract_validation_command("Coverage must be at least 95%");
-        assert!(cmd.is_some());
+        assert_eq!(cmd, None);
+    }
+
+    /// "complexity ≤ 3" was proven by a command that ends with 0 whatever it finds.
+    #[test]
+    fn a_complexity_claim_is_tested_with_its_own_limit() {
+        let parser = SpecParser::new();
+        for (claim, limits) in [
+            ("have a complexity ≤ 3", "--max-cyclomatic 3 --max-cognitive 9999"),
+            ("keep the cyclomatic complexity below 11", "--max-cyclomatic 10 --max-cognitive 9999"),
+            ("keep the cognitive complexity <= 15", "--max-cognitive 15 --max-cyclomatic 9999"),
+        ] {
+            let command = format!("pmat analyze complexity {limits} --fail-on-violation");
+            assert_eq!(parser.extract_validation_command(claim), Some(command), "{claim}");
+        }
+        let no_limit = parser.extract_validation_command("reduce the complexity of 3 functions");
+        assert_eq!(no_limit, None);
     }
 
     #[test]

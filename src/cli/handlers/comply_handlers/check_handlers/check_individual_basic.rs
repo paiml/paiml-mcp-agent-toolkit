@@ -281,8 +281,8 @@ pub(crate) fn check_deprecated_features(_project_path: &Path) -> ComplianceCheck
     );
     ComplianceCheck {
         name: "Deprecated Features".into(),
-        status: CheckStatus::Pass,
-        message: "No deprecated features detected".into(),
+        status: CheckStatus::Skip,
+        message: "Not implemented: nothing was checked".into(),
         severity: Severity::Info,
     }
 }

@@ -73,6 +73,16 @@ pub(crate) fn git_command(dir: &Path) -> Command {
     cmd
 }
 
+/// The changes in the working tree of `dir`, as `git status --porcelain` lists them: empty for a
+/// clean tree, `None` when git cannot tell. New files count, too. `status.showUntrackedFiles = no`
+/// in the user's settings hides them, and a tree with new files passed as clean.
+pub(crate) fn uncommitted_changes(dir: &Path) -> Option<String> {
+    let status = ["status", "--porcelain", "-unormal"];
+    let output = git_command(dir).args(status).output().ok()?;
+    let changes = String::from_utf8_lossy(&output.stdout).into_owned();
+    output.status.success().then_some(changes)
+}
+
 /// Run git in `dir`, give it `input`, and return what it prints. A failure is an error.
 fn git(dir: &Path, index: Option<&Path>, args: &[&str], input: &[u8]) -> Result<Vec<u8>> {
     let mut cmd = git_command(dir);
@@ -329,6 +339,26 @@ impl Snapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_file_is_a_change_whatever_the_settings_say() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dir.path();
+        // A file in the place of the repository: no parent directory can stand in for it.
+        std::fs::write(dir.join(".git"), "gitdir: /nonexistent\n").expect(".git");
+        assert_eq!(uncommitted_changes(dir), None);
+        std::fs::remove_file(dir.join(".git")).expect(".git");
+
+        let init = ["init", "-q", "--template="];
+        let hide_new_files = ["config", "status.showUntrackedFiles", "no"];
+        for args in [init, hide_new_files] {
+            let git = git_command(dir).args(args).status().expect("git");
+            assert!(git.success(), "git {args:?}");
+        }
+        assert_eq!(uncommitted_changes(dir).as_deref(), Some(""));
+        std::fs::write(dir.join("new.txt"), "x").expect("new.txt");
+        assert_eq!(uncommitted_changes(dir).as_deref(), Some("?? new.txt\n"));
+    }
 
     #[test]
     fn git_works_in_the_named_folder_and_not_where_a_git_hook_points() {

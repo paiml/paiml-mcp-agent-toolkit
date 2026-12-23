@@ -20,13 +20,16 @@ impl WorkContract {
         // Check coverage against 95% threshold
         if self.baseline_coverage < self.thresholds.min_coverage_pct {
             let ticket_id = format!("DEBT-COV-{}", timestamp);
+            let required = self.thresholds.min_coverage_pct;
             debt_items.push(DebtItem {
                 ticket_id: ticket_id.clone(),
                 category: "coverage".to_string(),
-                description: format!(
-                    "Coverage {:.1}% is below required {:.1}%",
-                    self.baseline_coverage, self.thresholds.min_coverage_pct
-                ),
+                description: if self.baseline_coverage > 0.0 {
+                    let coverage = self.baseline_coverage;
+                    format!("Coverage {coverage:.1}% is below required {required:.1}%")
+                } else {
+                    format!("Coverage was not measured; {required:.1}% is required")
+                },
                 current_value: self.baseline_coverage,
                 required_value: self.thresholds.min_coverage_pct,
             });

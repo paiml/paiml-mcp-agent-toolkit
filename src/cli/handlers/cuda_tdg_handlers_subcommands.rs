@@ -219,7 +219,7 @@ mod validate_tiles_verdict_tests {
             path: PathBuf::from("."),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 0.0,
+            min_score: None,
             fail_on_p0: false,
             simd: false,
             wgpu: false,

@@ -138,8 +138,55 @@ impl TdgBaseline {
     /// Load baseline from JSON file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
-        let json = std::fs::read_to_string(path)?;
-        let baseline = serde_json::from_str(&json)?;
-        Ok(baseline)
+        let path = path.as_ref();
+        let json = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read the baseline {}", path.display()))?;
+        serde_json::from_str(&json)
+            .with_context(|| format!("{} is not a baseline", path.display()))
+    }
+
+    /// This baseline with the keys that the same files have in `current`, measured under `roots`.
+    ///
+    /// Keys are paths as they were typed: `./src/lib.rs` for `--path .` and `/repo/src/lib.rs`
+    /// for `--path /repo`. A comparison of the two matched no file, and so it found that nothing
+    /// had got worse. When there is nothing to compare, that is an error.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn aligned_with(mut self, current: &TdgBaseline, roots: &[PathBuf]) -> Result<Self> {
+        if self.files.is_empty() {
+            return Ok(self);
+        }
+        let real = |path: PathBuf| path.canonicalize().ok();
+        let keys = current.files.keys();
+        let keys: BTreeMap<_, _> = keys
+            .filter_map(|key| Some((real(key.clone())?, key)))
+            .collect();
+        let mut comparable = false;
+        for (path, entry) in std::mem::take(&mut self.files) {
+            if current.files.contains_key(&path) {
+                comparable = true;
+                self.files.insert(path, entry);
+                continue;
+            }
+            let places = roots.iter().map(|root| root.join(&path));
+            let places: Vec<_> = std::iter::once(path.clone())
+                .chain(places)
+                .filter_map(real)
+                .collect();
+            comparable |= !places.is_empty();
+            let key = places.iter().find_map(|place| keys.get(place));
+            let key = key.map_or(path, |key| key.to_path_buf());
+            self.files.insert(key, entry);
+        }
+        if current.files.is_empty() || !comparable {
+            let roots: Vec<_> = roots.iter().map(|root| root.display().to_string()).collect();
+            return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
+                "nothing was compared: {} file(s) under {}, and none of the {} file(s) of the \
+                 baseline is there",
+                current.files.len(),
+                roots.join(", "),
+                self.files.len()
+            )));
+        }
+        Ok(self)
     }
 }

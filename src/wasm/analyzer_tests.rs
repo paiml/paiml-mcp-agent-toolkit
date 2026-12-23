@@ -298,6 +298,19 @@ mod coverage_tests {
         assert_eq!(summary.max_complexity, 2);
     }
 
+    /// "Binary Size" was the size of the code, and "Memory Pages" the number of memories.
+    #[test]
+    fn test_the_summary_has_the_file_size_and_the_pages() {
+        let own = b"\0asm\x01\0\0\0\x05\x03\x01\0\x11";
+        let imported = b"\0asm\x01\0\0\0\x02\x08\x01\x01e\x01m\x02\0\x11";
+        let analyzer = WasmAnalyzer::new().expect("analyzer");
+        for wasm in [&own[..], &imported[..]] {
+            let summary = analyzer.analyze(wasm).expect("a module");
+            assert_eq!(summary.memory_pages, 17);
+            assert_eq!(summary.binary_size, wasm.len());
+        }
+    }
+
     #[test]
     fn test_module_info_clone() {
         let info = ModuleInfo {

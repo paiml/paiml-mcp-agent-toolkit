@@ -63,8 +63,6 @@ impl CudaSimdAnalyzer {
             // Count barriers
             if trimmed.contains("workgroupBarrier") || trimmed.contains("storageBarrier") {
                 barrier_count += 1;
-                analysis.barrier_safety.total_barriers += 1;
-                analysis.barrier_safety.safe_barriers += 1;
             }
 
             // Detect global invocation usage
@@ -249,11 +247,6 @@ impl CudaSimdAnalyzer {
         if analysis.coalescing.total_operations > 0 {
             analysis.coalescing.efficiency = analysis.coalescing.coalesced_operations as f64
                 / analysis.coalescing.total_operations as f64;
-        }
-
-        if analysis.barrier_safety.total_barriers > 0 {
-            analysis.barrier_safety.safety_score = analysis.barrier_safety.safe_barriers as f64
-                / analysis.barrier_safety.total_barriers as f64;
         }
     }
 }

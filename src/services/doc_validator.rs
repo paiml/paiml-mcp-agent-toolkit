@@ -152,6 +152,9 @@ pub struct ValidationSummary {
 // --- Link parsing: extract_links, classify_link, normalize_path ---
 include!("doc_validator_link_parsing.rs");
 
+// --- Anchors: the headings of a Markdown file ---
+include!("doc_validator_anchors.rs");
+
 // --- DocValidator impl: constructor, validation methods, Default ---
 include!("doc_validator_validation.rs");
 

@@ -7,7 +7,8 @@
 /// # Arguments
 ///
 /// * `project_path` - Path to the project directory to analyze
-/// * `max_complexity` - Maximum allowed cyclomatic complexity
+/// * `max_complexity` - Maximum allowed cyclomatic complexity. The limit for cognitive
+///   complexity is the one of the project's `pmat.toml`, or the default.
 ///
 /// # Returns
 ///
@@ -54,7 +55,7 @@
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn check_complexity(
     project_path: &Path,
-    _max_complexity: u32,
+    max_complexity: u32,
 ) -> Result<Vec<QualityViolation>> {
     use crate::services::complexity::aggregate_results_with_thresholds;
 
@@ -65,55 +66,42 @@ pub async fn check_complexity(
         max_cyclomatic,
         max_cognitive,
         source,
+        ..
     } = load_complexity_thresholds(project_path);
 
     // Name the resolved source, so a surprising verdict can be traced to the
     // file that produced it instead of to the shell it was typed in. On stderr:
     // the JSON on stdout has to stay byte-identical across working directories.
+    let given = if max_complexity == max_cyclomatic {
+        ""
+    } else {
+        " (as given)"
+    };
     crate::status_eprintln!(
-        "  ⚙️  Complexity thresholds: cyclomatic {max_cyclomatic}, cognitive {max_cognitive} (from {})",
+        "  ⚙️  Complexity thresholds: cyclomatic {max_complexity}{given}, cognitive {max_cognitive} (from {})",
         source.as_ref().map_or_else(
             || "built-in defaults".to_string(),
             |p| p.display().to_string()
         )
     );
 
-    // Load exclude_paths from .pmat-metrics.toml for filtering generated files
-    let mut exclude_globs = load_exclude_paths(project_path);
-    // Built-in excludes: non-production code where high complexity is expected
-    for pattern in &[
-        "**/examples/**", "**/benches/**", "**/scripts/**",
-        "**/tests/**", "**/*_tests.rs", "**/*_tests_*.rs", "**/*tests_part*.rs",
-        "**/fixtures/**",
-        // Lint rule implementations have inherent pattern-matching complexity
-        "**/comply_cb_detect/**", "**/comply_cb_detect.rs",
-        // Language analysis infrastructure: inherently complex pattern matching
-        "**/dead_code_multi_language.rs",
-        "**/mcp_integration/**",
-        // MCP tool functions: thin dispatch wrappers with many match arms
-        "**/mcp_pmcp/tool_functions/**",
-    ] {
-        if let Ok(p) = glob::Pattern::new(pattern) {
-            exclude_globs.push(p);
-        }
-    }
+    let exclude_globs = complexity_exclude_globs(project_path);
+    let limit = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+    let (max_cyclomatic, max_cognitive) = (limit(max_complexity), limit(max_cognitive));
 
     // Use the existing analyze_project_files function - the ONE implementation
     let file_metrics = analyze_project_files(
         project_path,
         None, // Auto-detect toolchain
         &[],  // Empty include pattern means all files
-        max_cyclomatic as u16,
-        max_cognitive as u16,
+        max_cyclomatic,
+        max_cognitive,
     )
     .await?;
 
     // Check for violations using the same logic as analyze complexity
-    let report = aggregate_results_with_thresholds(
-        file_metrics,
-        Some(max_cyclomatic as u16),
-        Some(max_cognitive as u16),
-    );
+    let report =
+        aggregate_results_with_thresholds(file_metrics, Some(max_cyclomatic), Some(max_cognitive));
 
     // Convert violations to QualityViolation format
     // ONLY count actual violations where complexity exceeds threshold
@@ -126,11 +114,57 @@ pub async fn check_complexity(
     Ok(violations)
 }
 
+/// The files whose complexity the project-wide gate does not judge: `exclude_paths` of
+/// `.pmat-metrics.toml`, and code that is no production code or where complexity is expected.
+fn complexity_exclude_globs(project_path: &Path) -> Vec<glob::Pattern> {
+    let built_in = [
+        "**/examples/**",
+        "**/benches/**",
+        "**/scripts/**",
+        "**/tests/**",
+        "**/*_tests.rs",
+        "**/*_tests_*.rs",
+        "**/*tests_part*.rs",
+        "**/fixtures/**",
+        // Lint rule implementations have inherent pattern-matching complexity
+        "**/comply_cb_detect/**",
+        "**/comply_cb_detect.rs",
+        // Language analysis infrastructure: inherently complex pattern matching
+        "**/dead_code_multi_language.rs",
+        "**/mcp_integration/**",
+        // MCP tool functions: thin dispatch wrappers with many match arms
+        "**/mcp_pmcp/tool_functions/**",
+    ];
+    let mut globs = load_exclude_paths(project_path);
+    globs.extend(
+        built_in
+            .iter()
+            .filter_map(|glob| glob::Pattern::new(glob).ok()),
+    );
+    globs
+}
+
+/// The limit for cognitive complexity in one Rust file: the project's, or none for a file that
+/// the project-wide gate does not judge. In other languages the number is an estimate that
+/// counts flat code as nested (#2722), so one file is not refused for it.
+fn max_cognitive_for_file(project_path: &Path, file: &Path) -> Option<u32> {
+    file.extension().filter(|ext| *ext == "rs")?;
+    let absolute = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let (project, file) = (absolute(project_path), absolute(file));
+    let file = file.strip_prefix(&project).unwrap_or(&file);
+    let excluded = complexity_exclude_globs(project_path)
+        .iter()
+        .any(|glob| glob.matches_path(file));
+    (!excluded).then(|| load_complexity_thresholds(project_path).max_cognitive)
+}
+
 /// The complexity thresholds the gate will enforce, plus where they came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ComplexityThresholds {
     pub(crate) max_cyclomatic: u32,
     pub(crate) max_cognitive: u32,
+    /// Whether the project's `pmat.toml` sets `max_complexity`.
+    pub(crate) cyclomatic_is_set: bool,
     /// `Some(path)` when a `pmat.toml` inside the analysed project supplied at
     /// least one threshold; `None` when the built-in defaults were used. Exposed
     /// so the verdict can say which file produced it.
@@ -177,6 +211,7 @@ pub(crate) fn load_complexity_thresholds(project_path: &Path) -> ComplexityThres
     let mut resolved = ComplexityThresholds {
         max_cyclomatic: defaults.max_complexity,
         max_cognitive: defaults.max_cognitive_complexity,
+        cyclomatic_is_set: false,
         source: None,
     };
 
@@ -207,6 +242,7 @@ pub(crate) fn load_complexity_thresholds(project_path: &Path) -> ComplexityThres
 
     if let Some(v) = read("max_complexity") {
         resolved.max_cyclomatic = v;
+        resolved.cyclomatic_is_set = true;
         resolved.source = Some(config_path.clone());
     }
     if let Some(v) = read("max_cognitive_complexity") {

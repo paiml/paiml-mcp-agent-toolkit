@@ -554,8 +554,8 @@ fn test_check_deprecated_features() {
     let temp_dir = TempDir::new().unwrap();
 
     let check = crate::cli::handlers::comply_handlers::check_deprecated_features(temp_dir.path());
-    assert_eq!(check.status, CheckStatus::Pass);
-    assert!(check.message.contains("No deprecated features"));
+    assert_eq!(check.status, CheckStatus::Skip);
+    assert!(check.message.contains("Not implemented"));
 }
 
 // =============================================================================
@@ -1183,8 +1183,7 @@ fn test_check_golden_trace_drift_with_config() {
     std::fs::write(temp_dir.path().join("renacer.toml"), "[golden_traces]").unwrap();
 
     let check = crate::cli::handlers::comply_handlers::check_golden_trace_drift(temp_dir.path());
-    // Should pass or fail based on golden trace validation
-    assert!(check.status == CheckStatus::Pass || check.status == CheckStatus::Fail);
+    assert_eq!(check.status, CheckStatus::Skip, "no trace was recorded");
 }
 
 // =============================================================================

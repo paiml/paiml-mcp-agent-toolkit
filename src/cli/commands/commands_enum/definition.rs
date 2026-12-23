@@ -669,9 +669,10 @@ pub enum Commands {
         #[arg(long)]
         min_entropy: Option<f64>,
 
-        /// Maximum allowed cyclomatic complexity p99
-        #[arg(long, default_value = "50")]
-        max_complexity_p99: u32,
+        /// Maximum allowed cyclomatic complexity of a function [default:
+        /// `[quality] max_complexity` from pmat.toml, else 30, or 50 with --file]
+        #[arg(long)]
+        max_complexity_p99: Option<u32>,
 
         /// Include provability checks
         #[arg(long)]
@@ -1383,15 +1384,11 @@ pub enum Commands {
         #[arg(long, default_value = "10")]
         threshold: u32,
 
-        /// Baseline git ref (commit/branch/tag) for progress tracking in --explain mode
+        /// [NOT IMPLEMENTED] Refused; `pmat tdg check-regression --baseline FILE` compares
         #[arg(long)]
         baseline: Option<String>,
 
-        /// Use ML-based scoring (aprender LinearRegression)
-        ///
-        /// When enabled, TDG scores are calculated using trained ML models
-        /// instead of heuristic weighted sums. This provides more accurate,
-        /// data-driven scores that can learn from project history.
+        /// [NOT IMPLEMENTED] ML-based scoring; refused, because the scores would be the same
         #[arg(long)]
         ml: bool,
 
@@ -1843,7 +1840,7 @@ pub enum Commands {
         /// Optional output directory for showcase-receipt.json, showcase.md, and zero-JS showcase.html
         #[arg(long)]
         out: Option<PathBuf>,
-        /// Run opt-in isolated CB-1203 contract-binding falsification (never mutates target tree)
+        /// Also check that pmat's own WASM check rejects a corrupt fixture (tests nothing in PATH)
         #[arg(long)]
         falsify: bool,
         /// Fail if any of the 5 core stages is not_measured
@@ -1939,19 +1936,19 @@ pub enum Commands {
         #[arg(short = 'f', long, value_enum, default_value = "terminal")]
         format: CudaTdgOutputFormat,
 
-        /// Minimum score to pass quality gate (0-100)
-        #[arg(long, default_value = "85")]
-        min_score: f64,
+        /// Fail when the score is below this number (0-100)
+        #[arg(long)]
+        min_score: Option<f64>,
 
         /// Fail on P0 (critical) defects
         #[arg(long)]
         fail_on_p0: bool,
 
-        /// Include SIMD analysis (AVX2/AVX-512/NEON)
+        /// Accepted, but changes nothing: SIMD code (AVX2/AVX-512/NEON) is always analyzed
         #[arg(long)]
         simd: bool,
 
-        /// Include WGPU analysis
+        /// Accepted, but changes nothing: WGPU code is always analyzed
         #[arg(long)]
         wgpu: bool,
 

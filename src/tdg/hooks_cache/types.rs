@@ -109,7 +109,9 @@ impl std::fmt::Display for CacheMissReason {
                     new.get(..8).unwrap_or(new)
                 )
             }
-            CacheMissReason::ConfigHashChanged => write!(f, "Config file changed"),
+            CacheMissReason::ConfigHashChanged => {
+                write!(f, "Settings, baseline, hook or --all-files changed")
+            }
             CacheMissReason::CacheStale { age_hours } => {
                 write!(
                     f,

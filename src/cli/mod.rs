@@ -42,7 +42,7 @@ pub mod provability_helpers;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 #[path = "readme_commands_tests.rs"]
-mod readme_commands_tests;
+pub(crate) mod readme_commands_tests;
 pub mod registry;
 pub mod report_paths;
 pub mod semantic_commands;

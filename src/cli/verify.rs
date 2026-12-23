@@ -353,22 +353,12 @@ pub(crate) fn strip_ansi(s: &str) -> String {
         match chars.next() {
             // CSI: `ESC [` … final byte in 0x40..=0x7E.
             Some('[') => {
-                for f in chars.by_ref() {
-                    if ('\x40'..='\x7e').contains(&f) {
-                        break;
-                    }
-                }
+                chars.find(|f| ('\x40'..='\x7e').contains(f));
             }
             // OSC: `ESC ]` … terminated by BEL or `ESC \`.
             Some(']') => {
-                while let Some(f) = chars.next() {
-                    if f == '\x07' {
-                        break;
-                    }
-                    if f == '\x1b' {
-                        let _ = chars.next();
-                        break;
-                    }
+                if chars.find(|f| matches!(f, '\x07' | '\x1b')) == Some('\x1b') {
+                    chars.next();
                 }
             }
             // Any other two-byte escape: drop both bytes.
@@ -413,12 +403,14 @@ fn stage_format(args: &VerifyArgs) -> StageResult {
             "cargo fmt needs a Cargo project; no Cargo.toml in this directory or any parent",
         );
     }
-    if args.fix {
-        let _ = run(cargo().args(["fmt", "--all"]));
-        return StageResult::pass();
-    }
-    let (ok, out) = run(cargo().args(["fmt", "--all", "--", "--check"]));
+    let (ok, out) = format_tree(Path::new("."), args.fix);
     StageResult::ran(ok, Vec::new(), format_detail(&out))
+}
+
+/// Run `cargo fmt` in `dir`: with `fix` it formats, otherwise it only checks.
+fn format_tree(dir: &Path, fix: bool) -> (bool, String) {
+    let check: &[&str] = if fix { &[] } else { &["--", "--check"] };
+    run(cargo().args(["fmt", "--all"]).args(check).current_dir(dir))
 }
 
 /// Failure detail for the format stage.
@@ -852,6 +844,22 @@ fn print_text(report: &VerifyReport) {
             "\n{green}✓ verify passed{reset} ({}ms) — safe to commit",
             report.duration_ms
         ),
+    }
+}
+
+#[cfg(test)]
+mod format_stage_tests {
+    use super::*;
+
+    /// `verify --fix` said that the format stage passed even when `cargo fmt` had failed.
+    #[test]
+    fn a_cargo_fmt_that_failed_did_not_pass() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("Cargo.toml"), "[package\n").expect("Cargo.toml");
+        for fix in [true, false] {
+            let (ok, out) = format_tree(dir.path(), fix);
+            assert!(!ok, "fix={fix}: {out}");
+        }
     }
 }
 

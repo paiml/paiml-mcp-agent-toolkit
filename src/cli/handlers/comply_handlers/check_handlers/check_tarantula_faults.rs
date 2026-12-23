@@ -551,35 +551,13 @@ fn check_bytes_for_local_path(path: &Path, data: &[u8], issues: &mut Vec<String>
     }
 }
 
-/// `CB-2157`: Verify 1:1 mapping from Tarantula rules to executed tempdir falsifiers.
+/// `CB-2157`: each Tarantula rule has a falsifier that runs in a tempdir. The rules and the
+/// falsifiers are pmat's own, so a test of pmat proves it; a project has nothing to pass.
 pub(crate) fn check_cb2157_falsifier_registry() -> ComplianceCheck {
-    const EXPECTED: [&str; 7] = [
-        "cb-2150", "cb-2151", "cb-2152", "cb-2153", "cb-2154", "cb-2155", "cb-2157",
-    ];
-    let missing: Vec<&str> = EXPECTED
-        .iter()
-        .copied()
-        .filter(|id| {
-            !TARANTULA_FALSIFIER_REGISTRY
-                .iter()
-                .any(|(reg_id, test_fn)| reg_id == id && !test_fn.is_empty())
-        })
-        .collect();
-    if missing.is_empty() {
-        pass_check(
-            CB2157_NAME,
-            format!(
-                "{}/{} Tarantula checks mapped 1:1 to tempdir red/green falsifiers",
-                EXPECTED.len(),
-                EXPECTED.len()
-            ),
-        )
-    } else {
-        fail_check(
-            CB2157_NAME,
-            format!("Checks missing tempdir falsifier: {}", missing.join(", ")),
-        )
-    }
+    skip_check(
+        CB2157_NAME,
+        "About pmat's own tests: nothing in this project was checked",
+    )
 }
 
 /// Run all `CB-2150..CB-2155` & `CB-2157` checks for a repository.
@@ -769,6 +747,15 @@ mod tests {
 
     #[test]
     fn cb2157_registry_covers_every_tarantula_rule() {
-        assert_eq!(check_cb2157_falsifier_registry().status, CheckStatus::Pass);
+        const EXPECTED: [&str; 7] = [
+            "cb-2150", "cb-2151", "cb-2152", "cb-2153", "cb-2154", "cb-2155", "cb-2157",
+        ];
+        for id in EXPECTED {
+            let falsifier = TARANTULA_FALSIFIER_REGISTRY
+                .iter()
+                .find(|(rule, _)| *rule == id);
+            assert!(falsifier.is_some_and(|(_, test)| !test.is_empty()), "{id}");
+        }
+        assert_eq!(check_cb2157_falsifier_registry().status, CheckStatus::Skip);
     }
 }

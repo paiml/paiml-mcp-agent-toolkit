@@ -28,6 +28,7 @@ mod tests;
 pub mod types;
 
 // Re-export public API
+pub(crate) use cache::baseline_numbers;
 pub use cache::capture_baseline;
 pub use pre_run_tree::{snapshot_working_tree, TreeSnapshot};
 pub use runner::run_falsification_tests;

@@ -185,19 +185,36 @@ impl FeatureTest for MermaidGeneratorTest {
     }
 
     async fn execute(&self) -> Result<serde_json::Value> {
-        // Test basic mermaid generation capability
-        let test_mermaid = r"graph TD
-    A[Main] --> B[Library]
-    B --> C[Utils]
-";
+        use crate::models::dag::{DependencyGraph, Edge, EdgeType, NodeInfo, NodeType};
+        use crate::services::mermaid_generator::{MermaidGenerator, MermaidOptions};
 
-        // Verify we can process mermaid syntax
-        anyhow::ensure!(test_mermaid.contains("graph TD"), "Missing graph directive");
-        anyhow::ensure!(test_mermaid.contains("-->"), "Missing edge syntax");
+        // The text to check was a constant here: no generator ran.
+        let mut graph = DependencyGraph::new();
+        for name in ["main", "library"] {
+            graph.add_node(NodeInfo {
+                id: name.to_string(),
+                label: name.to_string(),
+                node_type: NodeType::Function,
+                file_path: format!("src/{name}.rs"),
+                line_number: 1,
+                complexity: 1,
+                metadata: Default::default(),
+            });
+        }
+        graph.add_edge(Edge {
+            from: "main".to_string(),
+            to: "library".to_string(),
+            edge_type: EdgeType::Calls,
+            weight: 1,
+        });
+        let diagram = MermaidGenerator::new(MermaidOptions::default()).generate(&graph);
+        for part in ["graph ", "main", "library", "-->"] {
+            anyhow::ensure!(diagram.contains(part), "no '{part}' in the diagram:\n{diagram}");
+        }
 
         Ok(json!({
             "mermaid_syntax_valid": true,
-            "output_size": test_mermaid.len(),
+            "output_size": diagram.len(),
         }))
     }
 }
@@ -400,25 +417,24 @@ impl FeatureTest for GitIntegrationTest {
     }
 
     async fn execute(&self) -> Result<serde_json::Value> {
-        // Git integration test
-
-        // Check if we're in a git repo using std::path
-        let git_dir = std::path::Path::new(".git");
-
-        if !git_dir.exists() {
+        use anyhow::Context;
+        let start = Instant::now();
+        let output = tokio::process::Command::new("git")
+            .args(["rev-parse", "--show-toplevel"])
+            .output()
+            .await
+            .context("cannot run git")?;
+        if !output.status.success() {
             return Ok(json!({
                 "status": "skipped",
                 "reason": "Not in a git repository",
             }));
         }
 
-        let start = Instant::now();
-        // Just verify git directory exists
-        let duration = start.elapsed();
-
         Ok(json!({
             "git_available": true,
-            "query_time_us": duration.as_micros(),
+            "repository": String::from_utf8_lossy(&output.stdout).trim(),
+            "query_time_us": start.elapsed().as_micros(),
         }))
     }
 }

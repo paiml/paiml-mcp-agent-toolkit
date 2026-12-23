@@ -130,7 +130,7 @@ mod repo_score_tests {
         match &system_msg.content {
             PromptContent::Text(text) => {
                 // Default path is "."
-                assert!(text.contains("pmat repo-score ."));
+                assert!(text.contains("pmat repo-score --path ."));
                 // Default format is "text"
                 assert!(text.contains("--format text"));
             }

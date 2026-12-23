@@ -143,6 +143,33 @@ const QUARANTINE_FEATURE: &str = "pmat_broken_tests";
 /// whether the declaration that produced it sits behind [`QUARANTINE_FEATURE`].
 type Edge = (String, bool);
 
+enum Declared<'a> {
+    /// `mod x;`
+    File(&'a str),
+    /// `mod x {` needs no file.
+    Inline,
+}
+
+/// `mod x;` / `pub mod x;` / `pub(crate) mod x;`, or the inline `mod x {`.
+fn module_declaration(line: &str) -> Option<Declared<'_>> {
+    let after_vis = line
+        .strip_prefix("pub(crate) ")
+        .or_else(|| line.strip_prefix("pub(super) "))
+        .or_else(|| line.strip_prefix("pub "))
+        .unwrap_or(line);
+    let Some(name) = after_vis.strip_prefix("mod ")?.strip_suffix(';') else {
+        return Some(Declared::Inline);
+    };
+    let name = name.trim();
+    let is_name = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+    is_name.then_some(Declared::File(name))
+}
+
+/// The text between the first two quotes.
+fn quoted(text: &str) -> Option<String> {
+    text.split('"').nth(1).map(str::to_string)
+}
+
 /// Module declarations in one file: `mod x;`, `#[path = "y.rs"] mod x;`,
 /// `include!("z.rs")`.
 ///
@@ -164,11 +191,7 @@ fn declarations(src: &str) -> (Vec<Edge>, Vec<Edge>) {
         // is extremely common, and matching on a bare `;` suffix silently
         // dropped every such declaration — which orphaned the whole subtree
         // beneath it and produced 2421 false positives on this repo alone.
-        let no_comment = match raw.find("//") {
-            Some(i) => &raw[..i],
-            None => raw,
-        };
-        let line = no_comment.trim();
+        let line = raw.split("//").next().unwrap_or(raw).trim();
         if line.is_empty() {
             continue;
         }
@@ -182,16 +205,12 @@ fn declarations(src: &str) -> (Vec<Edge>, Vec<Edge>) {
         }
         // `#[path = "…"]` applies to the NEXT mod declaration.
         if let Some(rest) = line.strip_prefix("#[path") {
-            if let Some(v) = rest.split('"').nth(1) {
-                pending_path = Some(v.to_string());
-            }
+            pending_path = quoted(rest).or(pending_path);
             continue;
         }
         if let Some(rest) = line.strip_prefix("include!") {
-            if let Some(v) = rest.split('"').nth(1) {
-                paths.push((v.to_string(), pending_quarantine));
-            }
-            pending_quarantine = false;
+            let quarantined = std::mem::take(&mut pending_quarantine);
+            paths.extend(quoted(rest).map(|file| (file, quarantined)));
             continue;
         }
         // This line CONSUMES the pending marker, whatever it turns out to be —
@@ -206,26 +225,11 @@ fn declarations(src: &str) -> (Vec<Edge>, Vec<Edge>) {
         // would leak onto an unrelated `mod` further down and report a live
         // module as quarantined.
         let quarantined = std::mem::take(&mut pending_quarantine);
-        // `mod x;` / `pub mod x;` / `pub(crate) mod x;` — a declaration, not an
-        // inline `mod x {` block, which needs no file.
-        let after_vis = line
-            .strip_prefix("pub(crate) ")
-            .or_else(|| line.strip_prefix("pub(super) "))
-            .or_else(|| line.strip_prefix("pub "))
-            .unwrap_or(line);
-        if let Some(rest) = after_vis.strip_prefix("mod ") {
-            if let Some(name) = rest.strip_suffix(';') {
-                let name = name.trim();
-                if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-                    match pending_path.take() {
-                        Some(p) => paths.push((p, quarantined)),
-                        None => mods.push((name.to_string(), quarantined)),
-                    }
-                }
-            } else {
-                // `mod x {` — inline, no file, but a `#[path]` before it is spent.
-                pending_path = None;
-            }
+        // Every `mod` spends the `#[path]` before it.
+        match module_declaration(line).map(|module| (module, pending_path.take())) {
+            Some((Declared::File(_), Some(path))) => paths.push((path, quarantined)),
+            Some((Declared::File(name), None)) => mods.push((name.to_string(), quarantined)),
+            Some((Declared::Inline, _)) | None => {}
         }
     }
     (mods, paths)
@@ -304,11 +308,12 @@ fn walk(
             .map(|c| root_set.contains(&c))
             .unwrap_or(false);
         let (mods, paths) = declarations(&src);
-        for (name, quarantined) in mods {
-            if quarantined && !follow_quarantined {
-                continue;
-            }
-            match resolve_mod(&file, &name, is_root) {
+        let followed = |quarantined: bool| follow_quarantined || !quarantined;
+        for (name, _) in mods
+            .iter()
+            .filter(|(_, quarantined)| followed(*quarantined))
+        {
+            match resolve_mod(&file, name, is_root) {
                 Some(p) => queue.push_back(p),
                 None => unresolved.push(format!(
                     "{}: mod {name};",
@@ -316,17 +321,14 @@ fn walk(
                 )),
             }
         }
-        for (rel, quarantined) in paths {
-            if quarantined && !follow_quarantined {
-                continue;
-            }
-            if let Some(parent) = file.parent() {
-                let p = parent.join(&rel);
-                if p.is_file() {
-                    queue.push_back(p);
-                }
-            }
-        }
+        let Some(folder) = file.parent() else {
+            continue;
+        };
+        let included = paths
+            .iter()
+            .filter(|(_, quarantined)| followed(*quarantined))
+            .map(|(rel, _)| folder.join(rel));
+        queue.extend(included.filter(|p| p.is_file()));
     }
     (seen, unresolved)
 }
@@ -390,6 +392,17 @@ pub fn discover(project_root: &Path) -> std::io::Result<(Vec<PathBuf>, Vec<PathB
         .args(["metadata", "--no-deps", "--format-version", "1"])
         .current_dir(project_root)
         .output()?;
+    let failed = |command: &str, output: &std::process::Output| {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let reason = stderr.trim();
+        std::io::Error::other(format!(
+            "`{command}` failed, so reachability could not be measured \
+             (this is not a clean result): {reason}"
+        ))
+    };
+    if !meta.status.success() {
+        return Err(failed("cargo metadata", &meta));
+    }
     let json: serde_json::Value = serde_json::from_slice(&meta.stdout).unwrap_or_default();
     let mut roots = Vec::new();
     if let Some(pkgs) = json.get("packages").and_then(|p| p.as_array()) {
@@ -411,6 +424,10 @@ pub fn discover(project_root: &Path) -> std::io::Result<(Vec<PathBuf>, Vec<PathB
         .args(["ls-files", "-z", "--", "*.rs"])
         .current_dir(project_root)
         .output()?;
+    // Without a repository the list was empty: "all 0 tracked .rs file(s) are reachable".
+    if !ls.status.success() {
+        return Err(failed("git ls-files", &ls));
+    }
     let tracked = String::from_utf8_lossy(&ls.stdout)
         .split('\0')
         .filter(|s| !s.is_empty())
@@ -436,6 +453,20 @@ mod tests {
     /// from this const keeps the fixtures honest without weakening the census
     /// with a path exclusion, which is the #923 mistake.
     const Q_ATTR: &str = "#[cfg(all(test, pmat_broken_tests))]";
+
+    #[test]
+    fn a_package_outside_a_repository_is_not_measured() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(discover(dir.path()).is_err(), "there is no Cargo.toml");
+        let manifest =
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n";
+        write(dir.path(), "Cargo.toml", manifest);
+        write(dir.path(), "src/lib.rs", "");
+        // A file in the place of the repository: no parent directory can stand in for it.
+        write(dir.path(), ".git", "gitdir: /nonexistent\n");
+        let error = discover(dir.path()).expect_err("git cannot list the files");
+        assert!(error.to_string().contains("git ls-files"), "{error}");
+    }
 
     fn write(root: &Path, rel: &str, body: &str) {
         let p = root.join(rel);

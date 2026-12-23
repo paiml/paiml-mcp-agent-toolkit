@@ -8,38 +8,19 @@ use std::path::{Path, PathBuf};
 
 use super::types::CommitMetadata;
 
-/// Capture TDG score (O(1) from cache)
-pub(super) async fn capture_tdg_score(project_path: &PathBuf) -> Result<f64> {
-    let metrics_dir = project_path.join(".pmat-metrics");
-    let tdg_file = metrics_dir.join("tdg-score.json");
-
-    if tdg_file.exists() {
-        let content = std::fs::read_to_string(&tdg_file)?;
-        let json: serde_json::Value = serde_json::from_str(&content)?;
-        if let Some(score) = json.get("score").and_then(|v| v.as_f64()) {
-            return Ok(score);
-        }
+/// A recorded score from `.pmat-metrics/`, `None` when there is none: not measured is not 0.0.
+fn read_score(project_path: &Path, file: &str, key: &str) -> Result<Option<f64>> {
+    let file = project_path.join(".pmat-metrics").join(file);
+    if !file.exists() {
+        return Ok(None);
     }
-
-    // Fallback: compute score if cache doesn't exist
-    Ok(0.0)
+    let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+    Ok(json.get(key).and_then(serde_json::Value::as_f64))
 }
 
-/// Capture repo score (O(1) from cache)
-pub(super) async fn capture_repo_score(project_path: &PathBuf) -> Result<f64> {
-    let metrics_dir = project_path.join(".pmat-metrics");
-    let repo_file = metrics_dir.join("repo-score.json");
-
-    if repo_file.exists() {
-        let content = std::fs::read_to_string(&repo_file)?;
-        let json: serde_json::Value = serde_json::from_str(&content)?;
-        if let Some(score) = json.get("score").and_then(|v| v.as_f64()) {
-            return Ok(score);
-        }
-    }
-
-    // Fallback: compute score if cache doesn't exist
-    Ok(0.0)
+/// One `<name>: <score>/100` trailer line, or nothing when the score was not measured.
+fn score_trailer(name: &str, score: Option<f64>) -> String {
+    score.map_or_else(String::new, |score| format!("{name}: {score:.1}/100\n"))
 }
 
 /// The denominator for a `Rust-Score` trailer: the rubric's own total.
@@ -72,17 +53,8 @@ pub(super) fn rust_score_trailer(score: Option<f64>) -> String {
 /// on any real checkout every `pmat work complete` stamped
 /// `Rust-Score: 0.0/134` into the commit message — a score nobody computed,
 /// formatted as if it had been, and indistinguishable from a genuine zero.
-pub(super) async fn capture_rust_project_score(project_path: &PathBuf) -> Result<Option<f64>> {
-    let rust_file = project_path
-        .join(".pmat-metrics")
-        .join("rust-project-score.json");
-
-    if !rust_file.exists() {
-        return Ok(None);
-    }
-    let content = std::fs::read_to_string(&rust_file)?;
-    let json: serde_json::Value = serde_json::from_str(&content)?;
-    Ok(json.get("total_earned").and_then(serde_json::Value::as_f64))
+pub(super) fn capture_rust_project_score(project_path: &Path) -> Result<Option<f64>> {
+    read_score(project_path, "rust-project-score.json", "total_earned")
 }
 
 /// Capture commit metadata (O(1) from .pmat-metrics/ cache)
@@ -101,15 +73,13 @@ pub(super) async fn capture_commit_metadata(
         .to_string();
 
     // Capture scores (O(1) from cache)
-    let tdg_score = capture_tdg_score(project_path).await.unwrap_or(0.0);
-    let repo_score = capture_repo_score(project_path).await.unwrap_or(0.0);
+    let tdg_score = read_score(project_path, "tdg-score.json", "score").unwrap_or(None);
+    let repo_score = read_score(project_path, "repo-score.json", "score").unwrap_or(None);
     // A non-Rust project has no score, and a Rust project with no cached score
     // has no score either. Both are `None` — the trailer is then omitted rather
     // than asserting 0.0.
     let rust_score = if project_path.join("Cargo.toml").exists() {
-        capture_rust_project_score(project_path)
-            .await
-            .unwrap_or(None)
+        capture_rust_project_score(project_path).unwrap_or(None)
     } else {
         None
     };
@@ -177,11 +147,13 @@ pub(super) fn work_complete_commit_message(
     id: &str,
     metadata: &CommitMetadata,
 ) -> String {
-    let rust_score_line = rust_score_trailer(metadata.rust_project_score);
+    let scores = score_trailer("TDG-Score", metadata.tdg_score)
+        + &score_trailer("Repo-Score", metadata.repo_score)
+        + &rust_score_trailer(metadata.rust_project_score);
     let title = crate::services::closing_keywords::neutralise(&item.title);
     format!(
-        "feat: {} (Refs {})\n\nWork-Item: {}\nTDG-Score: {:.1}/100\nRepo-Score: {:.1}/100\n{}Metrics: .pmat-metrics/commit-*-meta.json",
-        title, id, item.id, metadata.tdg_score, metadata.repo_score, rust_score_line
+        "feat: {} (Refs {})\n\nWork-Item: {}\n{}Metrics: .pmat-metrics/commit-*-meta.json",
+        title, id, item.id, scores
     )
 }
 
@@ -361,9 +333,7 @@ mod rust_score_trailer_tests {
     #[tokio::test]
     async fn missing_cache_reads_as_not_measured() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let got = capture_rust_project_score(&dir.path().to_path_buf())
-            .await
-            .expect("read");
+        let got = capture_rust_project_score(dir.path()).expect("read");
         assert_eq!(got, None, "a missing cache is not a score of zero");
     }
 
@@ -378,9 +348,7 @@ mod rust_score_trailer_tests {
             r#"{"total_earned": 236.9}"#,
         )
         .expect("write");
-        let got = capture_rust_project_score(&dir.path().to_path_buf())
-            .await
-            .expect("read");
+        let got = capture_rust_project_score(dir.path()).expect("read");
         assert_eq!(got, Some(236.9));
     }
 }
@@ -406,11 +374,22 @@ mod closing_keyword_tests {
             commit_sha: None,
             work_item_id: "PMAT-1".to_string(),
             prompt: "prompt".to_string(),
-            tdg_score: 90.0,
-            repo_score: 80.0,
+            tdg_score: Some(90.0),
+            repo_score: None,
             rust_project_score: None,
             timestamp: chrono::Utc::now(),
         }
+    }
+
+    /// Each `work complete` wrote `TDG-Score: 0.0/100` and `Repo-Score: 0.0/100`.
+    #[test]
+    fn only_measured_scores_are_in_the_message() {
+        let message = work_complete_commit_message(&item_titled("a"), "PMAT-1", &metadata());
+        assert!(
+            message.contains("\nTDG-Score: 90.0/100\nMetrics:"),
+            "{message}"
+        );
+        assert!(!message.contains("Repo-Score"), "{message}");
     }
 
     #[test]

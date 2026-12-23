@@ -2,7 +2,7 @@
 
 ## Overview
 
-PMAT v2.77.0 introduces comprehensive WebAssembly (WASM) module analysis capabilities, providing quality assurance, security scanning, and performance profiling for WASM binaries. This feature is particularly useful for analyzing WASM notebooks from projects like Ruchy.
+`pmat analyze wasm` reads a WebAssembly module without running it: it counts functions and instructions, checks that the module is valid, and looks for known risky patterns.
 
 ## Quick Start
 
@@ -16,8 +16,8 @@ pmat analyze wasm module.wasm --verify --security --profile
 # Compare against baseline
 pmat analyze wasm module.wasm --baseline reference.wasm
 
-# Export to SARIF for CI/CD
-pmat analyze wasm module.wasm --security --format sarif --output report.sarif
+# Export the findings of the security scan to SARIF for CI/CD
+pmat analyze wasm module.wasm --format sarif --output report.sarif
 ```
 
 ## Features
@@ -28,26 +28,24 @@ The basic WASM analysis provides:
 - **Function Count**: Total number of functions in the module
 - **Instruction Count**: Total instructions across all functions
 - **Binary Size**: Size of the WASM binary
-- **Memory Pages**: Memory allocation requirements
+- **Memory Pages**: Initial size of the first memory
 - **Complexity Metrics**: Maximum cyclomatic complexity
 
 ```bash
 pmat analyze wasm module.wasm --format summary
 ```
 
-### 2. Formal Verification
-
-Enable incremental formal verification to ensure memory safety and type correctness:
+### 2. Verification
 
 ```bash
 pmat analyze wasm module.wasm --verify
 ```
 
-Verification checks:
-- **Memory Bounds**: All memory accesses are within bounds
-- **Type Safety**: Stack operations maintain type consistency
-- **Stack Balance**: Functions maintain proper stack discipline
-- **Integer Overflow**: Arithmetic operations are checked
+`--verify` fails when:
+- the module is not valid by the rules of the WebAssembly specification: types, stack, alignment and indexes of every function;
+- a load or store has a fixed offset beyond the largest size of its memory, so it traps whatever the address is.
+
+It does not check addresses that are computed at run time, and it does not look for integer overflow.
 
 ### 3. Security Scanning
 
@@ -69,22 +67,15 @@ Severity levels:
 - **Medium**: Potential vulnerability
 - **Low**: Best practice violation
 
-### 4. Performance Profiling
-
-Shadow stack profiling for performance analysis:
+### 4. Instruction Mix and Function Sizes
 
 ```bash
 pmat analyze wasm module.wasm --profile
 ```
 
-Profiling metrics:
-- **Instruction Mix**: Distribution of instruction types
-  - Control flow (branches, loops)
-  - Memory operations (loads, stores)
-  - Arithmetic operations
-  - Function calls
-- **Hot Functions**: Functions consuming most execution time
-- **Complexity Hotspots**: High-complexity function identification
+The module is not run, so this says nothing about execution time. It reports:
+- **Instruction Mix**: the share of control flow, memory, arithmetic and call instructions
+- **Largest Functions**: functions with more than 5% of the code (with `--format detailed --verbose` or `--format json`; the JSON field `samples` is the size in bytes)
 
 ### 5. Quality Baselines
 
@@ -94,16 +85,8 @@ Compare WASM modules against baseline versions:
 pmat analyze wasm current.wasm --baseline stable.wasm
 ```
 
-Baseline comparison:
-- **Complexity Regression**: Detect complexity increases
-- **Size Growth**: Monitor binary size changes
-- **Performance Impact**: Identify performance regressions
-- **Memory Usage**: Track memory requirement changes
-
-Multi-anchor system:
-- **Release Baseline**: Stable production version
-- **Preview Baseline**: Beta/preview version
-- **Experimental Baseline**: Development version
+It compares the complexity of the most complex function (an increase of more than 2 fails the
+command) and the binary size (more than 20% is a warning). It does not compare memory, and nothing is run.
 
 ## Output Formats
 
@@ -119,7 +102,7 @@ Binary Size: 65536 bytes
 Memory Pages: 4
 Max Complexity: 15
 
-Verification: ✅ SAFE
+Verification: ✅ SAFE (valid module, no load or store with a fixed offset outside the memory)
 
 Security Vulnerabilities:
   Critical: 0
@@ -141,9 +124,9 @@ pmat analyze wasm module.wasm --format detailed --verbose
 ```
 
 ### SARIF
-Static Analysis Results Interchange Format for CI/CD:
+Static Analysis Results Interchange Format for CI/CD. It holds the findings of the security scan, which always runs with this format:
 ```bash
-pmat analyze wasm module.wasm --security --format sarif --output vulnerabilities.sarif
+pmat analyze wasm module.wasm --format sarif --output vulnerabilities.sarif
 ```
 
 ## Integration Examples
@@ -214,9 +197,8 @@ pmat analyze wasm build/module.wasm --security || exit 1
 # Fail on verification errors
 pmat analyze wasm build/module.wasm --verify || exit 1
 
-# Fail on performance regression
+# Fail when the module got much more complex than the last release
 pmat analyze wasm build/module.wasm \
-  --profile \
   --baseline releases/latest.wasm || exit 1
 ```
 
@@ -232,10 +214,9 @@ pmat analyze wasm module.wasm \
   --output security-audit.md
 ```
 
-### 4. Performance Optimization
-Identify performance bottlenecks:
+### 4. Function Sizes
 ```bash
-# Profile and identify hot functions
+# Functions with more than 10% of the code
 pmat analyze wasm module.wasm \
   --profile \
   --format json | \

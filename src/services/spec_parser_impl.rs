@@ -370,19 +370,39 @@ impl SpecParser {
             }
         }
 
-        // Look for common patterns (case-insensitive)
+        // Look for common patterns (case-insensitive). Only a command that fails when the claim
+        // is false can prove it. pmat has none for coverage.
         let lower = text.to_lowercase();
-        if lower.contains("coverage") && text.contains("95%") {
-            return Some("pmat analyze coverage --format json".to_string());
-        }
-        if lower.contains("complexity") {
-            return Some("pmat analyze complexity --format json".to_string());
+        if let Some(limit) = Self::claimed_complexity(&lower) {
+            // The other kind of complexity is not part of the claim: 9999 switches it off.
+            let (claimed, other) = if lower.contains("cognitive") {
+                ("cognitive", "cyclomatic")
+            } else {
+                ("cyclomatic", "cognitive")
+            };
+            return Some(format!(
+                "pmat analyze complexity --max-{claimed} {limit} --max-{other} 9999 --fail-on-violation"
+            ));
         }
         if lower.contains("test") && lower.contains("pass") {
             return Some("cargo test".to_string());
         }
 
         None
+    }
+
+    /// The highest complexity that a claim allows: 10 for "complexity ≤ 10" and "complexity < 11".
+    fn claimed_complexity(lower: &str) -> Option<u32> {
+        let below = r"<|below|under|less than|lower than";
+        let up_to = r"≤|<=|at most|up to|no more than|not exceed";
+        let claim = format!(r"complexity\b[^\d.;]*?(?:({up_to})|({below}))\s*(\d+)");
+        let caps = Regex::new(&claim).ok()?.captures(lower)?;
+        let limit: u32 = caps[3].parse().ok()?;
+        Some(if caps.get(2).is_some() {
+            limit.saturating_sub(1)
+        } else {
+            limit
+        })
     }
 
     /// Extract code path from text

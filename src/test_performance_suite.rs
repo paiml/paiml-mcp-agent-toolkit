@@ -251,7 +251,16 @@ pub async fn test_memory_usage_patterns() -> Result<()> {
 
 /// Test performance regression detection
 pub async fn test_performance_regression_detection() -> Result<()> {
-    const ITERATIONS: usize = 5;
+    compare_analysis_runs(5).await
+}
+
+/// Analyze the same file `iterations` times: the slowest run may take twice the time of the
+/// fastest. `pmat test --iterations` was printed, and there were always 5.
+pub(crate) async fn compare_analysis_runs(iterations: usize) -> Result<()> {
+    anyhow::ensure!(
+        iterations > 1,
+        "--iterations {iterations}: it takes at least two runs to compare them"
+    );
     let test_lines = 5_000; // Smaller test for multiple iterations
 
     // Create test file
@@ -260,10 +269,10 @@ pub async fn test_performance_regression_detection() -> Result<()> {
     let test_code = generate_test_code(test_lines);
     fs::write(&test_file, &test_code)?;
 
-    let mut durations = Vec::with_capacity(ITERATIONS);
+    let mut durations = Vec::new();
 
     // Run multiple iterations to detect performance variance
-    for _ in 0..ITERATIONS {
+    for _ in 0..iterations {
         let start = Instant::now();
 
         use crate::cli::handlers::complexity_handlers;
@@ -287,28 +296,29 @@ pub async fn test_performance_regression_detection() -> Result<()> {
         durations.push(start.elapsed());
     }
 
-    // Calculate statistics
-    let avg_duration = durations.iter().sum::<Duration>() / ITERATIONS as u32;
-    let max_duration = durations.iter().max().expect("internal error");
-    let min_duration = durations.iter().min().expect("internal error");
+    report_variance(&durations)
+}
 
-    // Performance should be consistent (max ≤ 2x min)
-    let variance_ratio = max_duration.as_millis() as f64 / min_duration.as_millis() as f64;
-    assert!(
-        variance_ratio <= 2.0,
-        "High performance variance: min={}ms, max={}ms, ratio={:.2}",
-        min_duration.as_millis(),
-        max_duration.as_millis(),
-        variance_ratio
+/// Compare the runs. A slow one was an `assert!`, so the command crashed with exit code 101.
+fn report_variance(durations: &[Duration]) -> Result<()> {
+    let (Some(min), Some(max)) = (durations.iter().min(), durations.iter().max()) else {
+        anyhow::bail!("nothing was measured");
+    };
+    let average = durations.iter().sum::<Duration>() / durations.len() as u32;
+    let times = format!(
+        "avg={}ms, min={}ms, max={}ms",
+        average.as_millis(),
+        min.as_millis(),
+        max.as_millis()
     );
-
-    println!(
-        "✅ Performance consistency: avg={}ms, min={}ms, max={}ms",
-        avg_duration.as_millis(),
-        min_duration.as_millis(),
-        max_duration.as_millis()
-    );
-
+    let ratio = max.as_secs_f64() / min.as_secs_f64();
+    if ratio > 2.0 {
+        println!("❌ Performance consistency: {times}");
+        anyhow::bail!(
+            "The slowest run took {ratio:.1} times as long as the fastest one, more than 2.0"
+        );
+    }
+    println!("✅ Performance consistency: {times}");
     Ok(())
 }
 
@@ -391,6 +401,23 @@ mod throughput_verdict_tests {
             report_throughput("Multi-file analysis", 67944.0, 100_000.0, "").is_err(),
             "67944 LOC/s against a 100000 LOC/s target is a failure"
         );
+    }
+
+    /// It was an `assert!`: `pmat test regression` crashed with exit code 101 on a busy machine.
+    #[test]
+    fn test_report_variance_fails_without_a_panic() {
+        let runs = |ms: &[u64]| ms.iter().copied().map(Duration::from_millis).collect::<Vec<_>>();
+        let error = report_variance(&runs(&[223, 635, 300])).expect_err("2.8 times as long");
+        assert!(error.to_string().contains("2.8 times"), "{error}");
+        assert!(report_variance(&runs(&[100, 200])).is_ok());
+        assert!(report_variance(&[]).is_err(), "nothing was measured");
+    }
+
+    /// One run is always as fast as itself, so the check passed without a comparison.
+    #[tokio::test]
+    async fn test_one_run_is_no_comparison() {
+        let error = compare_analysis_runs(1).await.expect_err("one run");
+        assert!(error.to_string().contains("two runs"), "{error}");
     }
 
     #[test]
@@ -480,7 +507,7 @@ pub async fn run_performance_test_suite(config: PerformanceTestConfig) -> Result
 
     if config.enable_regression_tests {
         println!("\n🔍 Regression Tests:");
-        test_performance_regression_detection().await?;
+        compare_analysis_runs(config.test_iterations).await?;
     }
 
     if config.enable_memory_tests {

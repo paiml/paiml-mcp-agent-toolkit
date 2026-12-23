@@ -28,7 +28,8 @@ pub struct CudaTdgCommandConfig {
     pub path: PathBuf,
     pub command: Option<CudaTdgCommand>,
     pub format: CudaTdgOutputFormat,
-    pub min_score: f64,
+    /// The report fails below this score, if there is one.
+    pub min_score: Option<f64>,
     pub fail_on_p0: bool,
     pub simd: bool,
     pub wgpu: bool,
@@ -39,31 +40,54 @@ pub struct CudaTdgCommandConfig {
 /// Main handler for cuda-tdg command
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_cuda_tdg_command(config: CudaTdgCommandConfig) -> Result<()> {
+    let has_limit = config.min_score.is_some() || config.fail_on_p0;
     if let Some(ref cmd) = config.command {
+        if has_limit {
+            return Err(crate::cli_exit::with_code(
+                crate::cli_exit::ExitCode::MisuseError,
+                anyhow!(
+                    "--min-score and --fail-on-p0 do nothing in front of a subcommand. \
+                     Use `pmat cuda-tdg gate --min-score N --fail-on-p0`."
+                ),
+            ));
+        }
         return handle_cuda_tdg_subcommand(cmd, &config).await;
     }
 
-    let analyzer_config = CudaSimdConfig {
-        min_score: config.min_score,
-        fail_on_p0: config.fail_on_p0,
-        analyze_simd: config.simd,
-        analyze_wgpu: config.wgpu,
-        ..Default::default()
-    };
-
-    let analyzer = CudaSimdAnalyzer::with_config(analyzer_config);
+    let analyzer = CudaSimdAnalyzer::with_config(CudaSimdConfig::default());
     let result = analyzer.analyze(&config.path)?;
 
     if report_if_unmeasured(&result, &config)? {
+        if has_limit {
+            return Err(crate::cli_exit::analysis_error(anyhow!(
+                "no analysable source files found under {}, so the limits were not checked",
+                config.path.display()
+            )));
+        }
         return Ok(());
     }
 
     let output = format_result(&result, &config)?;
     write_output(&output, &config)?;
+    check_limits(&result, &config)
+}
 
-    // Quality gate enforcement is only in `pmat cuda-tdg gate` subcommand.
-    // Default report mode prints results without hard-failing.
-
+/// Fail the report when `--min-score` or `--fail-on-p0` is not met. Both were accepted and
+/// then ignored here; only `pmat cuda-tdg gate` failed.
+fn check_limits(result: &CudaSimdTdgResult, config: &CudaTdgCommandConfig) -> Result<()> {
+    let critical = |defect: &&crate::tdg::DetectedDefect| {
+        defect.defect_class.severity == DefectSeverity::P0Critical
+    };
+    let critical = result.defects.iter().filter(critical).count();
+    if config.fail_on_p0 && critical > 0 {
+        return Err(anyhow!("Quality gate failed: {critical} P0 defect(s)"));
+    }
+    let total = result.score.total;
+    if let Some(min) = config.min_score.filter(|min| total < *min) {
+        return Err(anyhow!(
+            "Quality gate failed: the score {total:.1} is below {min:.1}"
+        ));
+    }
     Ok(())
 }
 

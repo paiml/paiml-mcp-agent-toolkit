@@ -313,7 +313,7 @@ async fn gh662_cuda_tdg_reports_unmeasured_for_empty_directory() {
         path: dir.path().to_path_buf(),
         command: None,
         format: CudaTdgOutputFormat::Terminal,
-        min_score: 85.0,
+        min_score: None,
         fail_on_p0: false,
         simd: true,
         wgpu: true,

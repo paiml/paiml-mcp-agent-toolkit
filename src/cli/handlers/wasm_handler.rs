@@ -35,6 +35,9 @@ pub async fn handle_analyze_wasm(
 ) -> Result<()> {
     info!("🔍 Analyzing WASM module: {}", wasm_file.display());
 
+    // SARIF holds nothing but the findings of the scan: without it the report was always clean.
+    let security = security || matches!(format, WasmOutputFormat::Sarif);
+
     // Load and analyze WASM binary
     let binary = load_wasm_file(&wasm_file)?;
     let analysis_result = run_basic_analysis(&binary)?;
@@ -92,7 +95,7 @@ async fn run_verification_if_requested(
         return Ok(None);
     }
 
-    info!("🔒 Running formal verification...");
+    info!("🔒 Checking the module and its memory accesses...");
     let verifier = IncrementalVerifier::new()?;
     Ok(Some(verifier.verify_module(binary)?))
 }
@@ -126,7 +129,7 @@ async fn run_profiling_if_requested(
         return Ok(None);
     }
 
-    info!("📊 Running performance profiling...");
+    info!("📊 Counting instructions and function sizes...");
     let profiler = AsyncProfiler::new();
     Ok(Some(profiler.profile_module(binary).await?))
 }

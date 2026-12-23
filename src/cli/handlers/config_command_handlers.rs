@@ -100,9 +100,20 @@ impl ConfigCommand {
     fn to_env_format(&self, config: &PmatConfig) -> Result<String> {
         let mut env_vars = Vec::new();
 
-        // Hooks configuration
-        env_vars.push("PMAT_HOOKS_ENABLED=true".to_string());
-        env_vars.push("PMAT_HOOKS_AUTO_INSTALL=true".to_string());
+        // Hooks configuration: pmat has no such settings of its own
+        for (name, key) in [
+            ("PMAT_HOOKS_ENABLED", "hooks.enabled"),
+            ("PMAT_HOOKS_AUTO_INSTALL", "hooks.auto_install"),
+            (
+                "PMAT_MAX_SATD_COMMENTS",
+                "hooks.quality_gates.max_satd_comments",
+            ),
+        ] {
+            env_vars.extend(
+                self.value_in_file(key)
+                    .map(|value| format!("{name}={value}")),
+            );
+        }
 
         // Quality gates configuration
         env_vars.push(format!(
@@ -113,13 +124,21 @@ impl ConfigCommand {
             "PMAT_MAX_COGNITIVE_COMPLEXITY={}",
             config.quality.max_cognitive_complexity
         ));
-        env_vars.push("PMAT_MAX_SATD_COMMENTS=5".to_string());
         env_vars.push(format!(
             "PMAT_MIN_TEST_COVERAGE={}",
             config.quality.min_coverage as u32
         ));
 
         Ok(env_vars.join("\n"))
+    }
+
+    /// A value that is in the configuration file but that pmat has no setting for, such as
+    /// `hooks.auto_install`. These were printed as constants, whatever the file said.
+    fn value_in_file(&self, key: &str) -> Option<String> {
+        let text = std::fs::read_to_string(&self.config_path).ok()?;
+        let root: toml::Value = toml::from_str(&text).ok()?;
+        let value = key.split('.').try_fold(&root, |at, part| at.get(part))?;
+        Some(value.as_str().map_or(value.to_string(), str::to_string))
     }
 
     /// Get specific configuration value by dot notation path
@@ -133,7 +152,6 @@ impl ConfigCommand {
         let parts: Vec<&str> = key.split('.').collect();
 
         match parts.as_slice() {
-            ["hooks", "auto_install"] => return Ok("true".to_string()),
             ["hooks", "quality_gates", "max_cyclomatic_complexity"] => {
                 return Ok(config.quality.max_complexity.to_string())
             }
@@ -143,7 +161,11 @@ impl ConfigCommand {
             ["hooks", "quality_gates", "min_test_coverage"] => {
                 return Ok(config.quality.min_coverage.to_string())
             }
-            ["hooks", "documentation", "task_id_pattern"] => return Ok("PMAT-[0-9]{4}".to_string()),
+            ["hooks", ..] => {
+                return self
+                    .value_in_file(key)
+                    .ok_or_else(|| anyhow::anyhow!("Configuration key '{key}' not found"))
+            }
             _ => {}
         }
 
@@ -420,6 +442,30 @@ request_timeout_seconds = 30
             shown.contains("PMAT_MAX_CYCLOMATIC_COMPLEXITY=5"),
             "show() must report the on-disk value, got:\n{shown}"
         );
+    }
+
+    /// `hooks.auto_install` was "true" and the pattern `PMAT-[0-9]{4}` for every project.
+    #[tokio::test]
+    async fn test_hook_settings_come_from_the_file() {
+        let (_temp_dir, config_path) = create_test_config();
+        let config_cmd = ConfigCommand::new(config_path.clone());
+        assert!(config_cmd.get("hooks.auto_install").await.is_err());
+        let shown = config_cmd.show(ConfigFormat::Env).await.expect("env");
+        assert!(!shown.contains("PMAT_HOOKS_"), "{shown}");
+        assert!(!shown.contains("PMAT_MAX_SATD_COMMENTS"), "{shown}");
+
+        let mut text = std::fs::read_to_string(&config_path).expect("pmat.toml");
+        text.push_str("\n[hooks]\nauto_install = false\n");
+        text.push_str("[hooks.documentation]\ntask_id_pattern = \"ABC-[0-9]+\"\n");
+        std::fs::write(&config_path, text).expect("pmat.toml");
+        for (key, value) in [
+            ("hooks.auto_install", "false"),
+            ("hooks.documentation.task_id_pattern", "ABC-[0-9]+"),
+        ] {
+            assert_eq!(config_cmd.get(key).await.expect(key), value);
+        }
+        let shown = config_cmd.show(ConfigFormat::Env).await.expect("env");
+        assert!(shown.contains("PMAT_HOOKS_AUTO_INSTALL=false"), "{shown}");
     }
 
     #[tokio::test]

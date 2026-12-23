@@ -62,25 +62,32 @@ pub struct ClaimResult {
     /// Result of the falsification attempt
     pub result: FalsificationResult,
 
-    /// Is this a blocking failure or just a warning?
+    /// Does the claim stop the completion unless it holds, or does it only warn?
     pub is_blocking: bool,
+}
+
+impl ClaimResult {
+    /// Whether this claim stops the completion: it is a blocking claim, and it was falsified or
+    /// nothing could measure it.
+    #[must_use]
+    pub fn stops_completion(&self) -> bool {
+        self.is_blocking && (self.result.falsified || !self.result.measured)
+    }
 }
 
 impl FalsificationReport {
     /// Check if any blocking failures occurred
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn has_blocking_failures(&self) -> bool {
-        self.claim_results
-            .iter()
-            .any(|r| r.result.falsified && r.is_blocking)
+        self.claim_results.iter().any(ClaimResult::stops_completion)
     }
 
-    /// Get all blocking failures
+    /// Get all claims that stop the completion
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn blocking_failures(&self) -> Vec<&ClaimResult> {
         self.claim_results
             .iter()
-            .filter(|r| r.result.falsified && r.is_blocking)
+            .filter(|r| r.stops_completion())
             .collect()
     }
 

@@ -134,79 +134,62 @@ pub(crate) fn file_age_minutes(path: &Path) -> i64 {
         .unwrap_or(0)
 }
 
-/// Capture baseline metrics for a new work contract
+/// Measure the TDG score, coverage and Rust score a new work contract starts from.
+///
+/// A TDG score or coverage of 0.0 stands for "not measured", as in the contract. `pmat work
+/// start` stored the 0.0 of files that nothing writes, and any score is as good as 0.0.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn capture_baseline(project_path: &Path) -> Result<(f64, f64, Option<f64>)> {
     println!("   \u{1f4ca} Capturing baseline metrics...");
-
-    // Capture TDG score
-    let tdg_score = capture_metric_from_cache(project_path, "tdg-score.json", "score")
-        .await
-        .unwrap_or(0.0);
-
-    // Capture coverage
-    let coverage = capture_coverage_from_cache(project_path)
-        .await
-        .unwrap_or(0.0);
-
-    // Capture Rust project score (if applicable)
-    let rust_score = if project_path.join("Cargo.toml").exists() {
-        Some(
-            capture_metric_from_cache(project_path, "rust-project-score.json", "total_earned")
-                .await
-                .unwrap_or(0.0),
-        )
-    } else {
-        None
+    let tdg = match super::core_checks::measure_tdg_score(project_path).await {
+        Ok(score) => score.unwrap_or(0.0),
+        Err(e) => {
+            println!("      TDG could not be measured: {e:#}");
+            0.0
+        }
     };
+    let coverage = super::core_checks::measured_coverage(project_path).unwrap_or(0.0);
+    let rust_score = read_cached_metric(project_path, "rust-project-score.json")
+        .and_then(|cached| cached.value.get("total_earned")?.as_f64());
 
-    println!("      TDG: {:.1}, Coverage: {:.1}%", tdg_score, coverage);
-    if let Some(rs) = rust_score {
-        println!(
-            "      Rust Score: {rs:.1}/{:.0}",
-            crate::services::rust_project_score::rubric_max_points()
-        );
+    println!("      {}", baseline_numbers(tdg, coverage));
+    if let Some(score) = rust_score {
+        let max = crate::services::rust_project_score::rubric_max_points();
+        println!("      Rust Score: {score:.1}/{max:.0}");
     }
-
-    Ok((tdg_score, coverage, rust_score))
+    Ok((tdg, coverage, rust_score))
 }
 
-/// Capture a metric from the cache
-async fn capture_metric_from_cache(
-    project_path: &Path,
-    filename: &str,
-    field: &str,
-) -> Result<f64> {
-    let metrics_dir = project_path.join(".pmat-metrics");
-    let file_path = metrics_dir.join(filename);
-
-    if file_path.exists() {
-        let content = std::fs::read_to_string(&file_path)?;
-        let json: serde_json::Value = serde_json::from_str(&content)?;
-        if let Some(value) = json.get(field).and_then(|v| v.as_f64()) {
-            return Ok(value);
-        }
-    }
-
-    Ok(0.0)
+/// The measured numbers a contract starts from, as text.
+pub(crate) fn baseline_numbers(tdg: f64, coverage: f64) -> String {
+    let shown = |value: f64, unit: &str| match value {
+        value if value > 0.0 => format!("{value:.1}{unit}"),
+        _ => "not measured".to_string(),
+    };
+    format!(
+        "TDG: {}, Coverage: {}",
+        shown(tdg, ""),
+        shown(coverage, "%")
+    )
 }
 
-/// Capture coverage from trends cache
-async fn capture_coverage_from_cache(project_path: &Path) -> Result<f64> {
-    let coverage_file = project_path.join(".pmat-metrics/trends/test-coverage.json");
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    if coverage_file.exists() {
-        let content = std::fs::read_to_string(&coverage_file)?;
-        let json: serde_json::Value = serde_json::from_str(&content)?;
+    /// `work start` stored the 0.0 of files that nothing writes.
+    #[tokio::test]
+    async fn the_baseline_is_measured_or_says_that_it_is_not() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let baseline = capture_baseline(project.path()).await.expect("baseline");
+        assert_eq!(baseline, (0.0, 0.0, None));
+        let shown = "TDG: not measured, Coverage: not measured";
+        assert_eq!(baseline_numbers(0.0, 0.0), shown);
 
-        if let Some(entries) = json.as_array() {
-            if let Some(latest) = entries.last() {
-                if let Some(coverage) = latest.get("value").and_then(|v| v.as_f64()) {
-                    return Ok(coverage);
-                }
-            }
-        }
+        let code = "pub fn one() -> u8 {\n    1\n}\n";
+        std::fs::write(project.path().join("lib.rs"), code).expect("lib.rs");
+        let (tdg, _, _) = capture_baseline(project.path()).await.expect("baseline");
+        assert!(tdg > 50.0, "{tdg}");
+        assert_eq!(baseline_numbers(97.25, 81.5), "TDG: 97.2, Coverage: 81.5%");
     }
-
-    Ok(0.0)
 }

@@ -34,23 +34,12 @@ fn measure_transport(project_path: &Path) -> f64 {
     ((density - 0.5) / 4.5 * 100.0).clamp(0.0, 100.0)
 }
 
-/// Over-processing waste: cyclomatic complexity
-fn measure_over_processing(project_path: &Path) -> f64 {
-    // Check cached complexity metrics
-    let metrics_path = project_path.join(".pmat/hooks-cache/metrics.json");
-    if let Ok(content) = std::fs::read_to_string(&metrics_path) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            if let Some(max_cc) = json
-                .get("complexity")
-                .and_then(|v| v.get("max_cyclomatic"))
-                .and_then(|v| v.as_f64())
-            {
-                // Scale: <10 = 0 waste, >50 = 100 waste
-                return ((max_cc - 10.0) / 40.0 * 100.0).clamp(0.0, 100.0);
-            }
-        }
-    }
-    20.0 // Default: assume moderate complexity
+/// Over-processing waste: cyclomatic complexity, from the cached metrics
+fn measure_over_processing(project_path: &Path) -> Option<f64> {
+    let json = read_cached(project_path, "hooks-cache/metrics.json")?;
+    let max_cc = json.get("complexity")?.get("max_cyclomatic")?.as_f64()?;
+    // Scale: <10 = 0 waste, >50 = 100 waste
+    Some(((max_cc - 10.0) / 40.0 * 100.0).clamp(0.0, 100.0))
 }
 
 /// Motion waste: dependency sprawl
@@ -157,6 +146,27 @@ fn collect_over_processing_files(project_path: &Path) -> Vec<String> {
         .collect()
 }
 
+fn starts_a_function(line: &str) -> bool {
+    [
+        "fn ",
+        "pub fn ",
+        "async fn ",
+        "pub async fn ",
+        "pub(crate) fn ",
+        "pub(crate) async fn ",
+    ]
+    .iter()
+    .any(|start| line.starts_with(start))
+}
+
+/// How many of `if`, `match`, `for`, `while` and `&&`/`||` the line has, each counted once.
+fn branches_in(line: &str) -> u32 {
+    let keyword = |word: &str| line.starts_with(word) || line.contains(&format!(" {word}"));
+    let keywords = ["if ", "match ", "for ", "while "];
+    let branches = keywords.iter().filter(|word| keyword(word)).count() as u32;
+    branches + u32::from(line.contains("&&") || line.contains("||"))
+}
+
 /// Estimate the maximum cyclomatic complexity of any function in the content.
 /// Uses a lightweight heuristic: counts branching keywords per function.
 fn estimate_max_complexity(content: &str) -> u32 {
@@ -170,14 +180,7 @@ fn estimate_max_complexity(content: &str) -> u32 {
         let trimmed = line.trim();
 
         // Detect function start
-        if (trimmed.starts_with("fn ")
-            || trimmed.starts_with("pub fn ")
-            || trimmed.starts_with("async fn ")
-            || trimmed.starts_with("pub async fn ")
-            || trimmed.starts_with("pub(crate) fn ")
-            || trimmed.starts_with("pub(crate) async fn "))
-            && !in_function
-        {
+        if starts_a_function(trimmed) && !in_function {
             in_function = true;
             current_cc = 1;
             fn_brace_depth = brace_depth;
@@ -201,24 +204,7 @@ fn estimate_max_complexity(content: &str) -> u32 {
 
         // Count complexity contributors inside functions
         if in_function {
-            if trimmed.starts_with("if ")
-                || trimmed.contains(" if ")
-                || trimmed.starts_with("else if ")
-            {
-                current_cc += 1;
-            }
-            if trimmed.starts_with("match ") || trimmed.contains(" match ") {
-                current_cc += 1;
-            }
-            if trimmed.starts_with("for ") || trimmed.contains(" for ") {
-                current_cc += 1;
-            }
-            if trimmed.starts_with("while ") || trimmed.contains(" while ") {
-                current_cc += 1;
-            }
-            if trimmed.contains("&&") || trimmed.contains("||") {
-                current_cc += 1;
-            }
+            current_cc += branches_in(trimmed);
         }
     }
 
@@ -255,8 +241,8 @@ fn collect_defect_files(project_path: &Path) -> Vec<String> {
         })
         .filter_map(|entry| {
             let content = std::fs::read_to_string(entry.path()).ok()?;
-            let stubs = content.matches("todo!()").count()
-                + content.matches("unimplemented!()").count();
+            let stubs =
+                content.matches("todo!()").count() + content.matches("unimplemented!()").count();
             let unwraps = content.matches(".unwrap()").count();
             let total = stubs * 10 + unwraps; // Same weighting as measure_defects
             if total > 0 {

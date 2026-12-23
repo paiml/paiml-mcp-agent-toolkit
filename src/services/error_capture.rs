@@ -219,7 +219,7 @@ pub fn generate_issue_markdown(error: &CapturedError, title: Option<&str>) -> St
 
     // Generated notice
     md.push_str("---\n");
-    md.push_str("*Generated automatically by `pmat bug-report`*\n");
+    md.push_str("*Generated automatically by `pmat maintain bug-report`*\n");
 
     // Return title and body for the gh command
     format!("TITLE: {}\n---\n{}", title, md)
@@ -229,6 +229,16 @@ pub fn generate_issue_markdown(error: &CapturedError, title: Option<&str>) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The report named `pmat bug-report` as the command that wrote it.
+    #[test]
+    fn the_report_names_the_command_that_wrote_it() {
+        let error = CapturedError::new("pmat", &["--version".to_string()], "broken");
+        let report = generate_issue_markdown(&error, None);
+        assert!(report.contains("bug-report"));
+        let refused = crate::cli::readme_commands_tests::refused_commands(&report);
+        assert_eq!(refused, Vec::<String>::new());
+    }
 
     #[test]
     fn test_captured_error_new() {

@@ -22,6 +22,7 @@ pub async fn run_falsification_tests(
     contract: &WorkContract,
 ) -> Result<FalsificationReport> {
     let mut claim_results = Vec::new();
+    let mut unmeasured_let_through = 0;
     let total_claims = contract.claims.len();
 
     println!();
@@ -36,22 +37,13 @@ pub async fn run_falsification_tests(
         println!("[{}/{}] {}", index, total_claims, claim.hypothesis);
         print!("      Falsification: ");
 
-        let (result, is_blocking) = run_single_falsification(project_path, contract, claim).await?;
-
-        let status = if result.falsified {
-            if is_blocking {
-                "FAILED"
-            } else {
-                "WARNING"
-            }
-        } else if result.measured {
-            "PASSED"
-        } else {
-            // Neither corroborated nor falsified: the claim's data source was
-            // absent, so nothing was tested. Printing PASSED here is how a
-            // ladder comes to report full validation having verified nothing.
-            "NOT MEASURED"
-        };
+        let (result, blocks) = run_single_falsification(project_path, contract, claim).await?;
+        // `block_on_unmeasured = false`: such a claim is reported, and stops nothing.
+        let let_through =
+            blocks && not_measured(&result) && !contract.thresholds.block_on_unmeasured;
+        unmeasured_let_through += usize::from(let_through);
+        let is_blocking = blocks && !let_through;
+        let status = claim_status(&result, is_blocking);
 
         println!("{}", result.explanation);
         println!("      Result: {}", status);
@@ -80,7 +72,7 @@ pub async fn run_falsification_tests(
         .count();
     let unmeasured = claim_results
         .iter()
-        .filter(|r| !r.result.falsified && !r.result.measured)
+        .filter(|r| not_measured(&r.result))
         .count();
     let failed = claim_results
         .iter()
@@ -91,27 +83,13 @@ pub async fn run_falsification_tests(
         .filter(|r| r.result.falsified && !r.is_blocking)
         .count();
 
-    // An UNMEASURED always-blocking claim corroborated nothing, so counting the
-    // run as passed overstates what was verified. Previously `all_passed` only
-    // considered `falsified && is_blocking`, which meant a blocking claim whose
-    // tool never ran (no coverage artifact, unreadable analyzer, missing spec)
-    // left the gate green. Gated behind a threshold that defaults to false:
-    // enabling it blocks every repo without a coverage artifact, which is a real
-    // workflow change rather than a bug fix. The count is reported either way.
-    let unmeasured_blocking = claim_results
-        .iter()
-        .filter(|r| !r.result.falsified && !r.result.measured && r.is_blocking)
-        .count();
+    let all_passed = !claim_results.iter().any(ClaimResult::stops_completion);
 
-    let all_passed =
-        failed == 0 && !(contract.thresholds.block_on_unmeasured && unmeasured_blocking > 0);
-
-    // Make the gap loud even when enforcement is off, so nobody reads a green
-    // run as "everything was verified". This is the visibility half of
-    // block_on_unmeasured: the count is always shown, blocking is opt-in.
-    if unmeasured_blocking > 0 && !contract.thresholds.block_on_unmeasured {
+    // Make the gap loud when enforcement is off, so nobody reads a green run as
+    // "everything was verified".
+    if unmeasured_let_through > 0 {
         println!(
-            "      ⚠ {unmeasured_blocking} BLOCKING claim(s) were NOT MEASURED and did not \
+            "      ⚠ {unmeasured_let_through} BLOCKING claim(s) were NOT MEASURED and did not \
              block this run. Set thresholds.block_on_unmeasured = true to enforce."
         );
     }
@@ -125,6 +103,22 @@ pub async fn run_falsification_tests(
         claim_results,
         all_passed,
     })
+}
+
+fn not_measured(result: &FalsificationResult) -> bool {
+    !result.falsified && !result.measured
+}
+
+/// The word for a claim's result. A claim whose data source is absent was not tested: printing
+/// PASSED for it is how a ladder comes to report full validation having verified nothing.
+fn claim_status(result: &FalsificationResult, is_blocking: bool) -> &'static str {
+    match (result.falsified, result.measured, is_blocking) {
+        (true, _, true) => "FAILED",
+        (true, _, false) => "WARNING",
+        (false, true, _) => "PASSED",
+        (false, false, true) => "NOT MEASURED (blocks completion)",
+        (false, false, false) => "NOT MEASURED",
+    }
 }
 
 /// Determine if a falsification method should block completion on failure.
@@ -196,7 +190,9 @@ async fn dispatch_falsification_test(
                 .await
         }
         FalsificationMethod::TdgRegression => {
-            core_checks::test_tdg_regression(project_path, contract.baseline_tdg).await
+            let max_regression = contract.thresholds.max_tdg_regression;
+            core_checks::test_tdg_regression(project_path, contract.baseline_tdg, max_regression)
+                .await
         }
         FalsificationMethod::ComplexityRegression => core_checks::test_complexity_regression(
             project_path,
@@ -319,6 +315,7 @@ fn print_evidence(evidence: &EvidenceType) {
 
 #[cfg(test)]
 mod unmeasured_blocking_tests {
+    use super::*;
     use crate::cli::handlers::work_contract::ContractThresholds;
 
     /// Enforcement is ON by default: a blocking claim that measured nothing
@@ -331,22 +328,39 @@ mod unmeasured_blocking_tests {
         );
     }
 
-    /// The verdict rule itself, stated directly so it cannot drift back to
-    /// `failed == 0`: an unmeasured BLOCKING claim must be able to fail the run
-    /// once enforcement is enabled, and must not when it is not.
-    fn all_passed(failed: usize, unmeasured_blocking: usize, block: bool) -> bool {
-        failed == 0 && !(block && unmeasured_blocking > 0)
-    }
+    /// The option had no effect on `work complete`: its receipt counted falsified claims only.
+    #[tokio::test]
+    async fn an_unmeasured_blocking_claim_stops_the_completion() {
+        use crate::cli::handlers::work_ledger::{FalsificationReceipt, FalsificationTrigger};
 
-    #[test]
-    fn unmeasured_blocking_claim_blocks_only_when_enabled() {
-        // Explicitly disabled per contract: unmeasured no longer blocks.
-        assert!(all_passed(0, 3, false), "opt-out must still be honoured");
-        // Opted in: a blocking claim that measured nothing stops the run.
-        assert!(!all_passed(0, 1, true), "enabled must block on unmeasured");
-        // Unmeasured NON-blocking claims never matter (they are not counted).
-        assert!(all_passed(0, 0, true));
-        // A real falsification still blocks regardless of the flag.
-        assert!(!all_passed(1, 0, false));
+        let project = tempfile::tempdir().expect("tempdir");
+        let mut contract = WorkContract::new("T-1".to_string(), "abc".to_string());
+        let coverage = |claim: &FalsifiableClaim| {
+            claim.falsification_method == FalsificationMethod::AbsoluteCoverage
+        };
+        contract.claims.retain(coverage);
+        let (overrides, ticket) = (vec!["coverage".to_string()], "DEBT-1".to_string());
+
+        for (block, claims, completes) in [
+            (true, None, false),
+            (true, Some(&overrides), true),
+            (false, None, true),
+        ] {
+            contract.thresholds.block_on_unmeasured = block;
+            let report = run_falsification_tests(project.path(), &contract).await;
+            let report = report.expect("report");
+            assert_eq!((report.passed, report.unmeasured), (0, 1));
+            assert_eq!(report.all_passed, !block);
+            assert_eq!(report.blocking_failures().len(), usize::from(block));
+            let receipt = FalsificationReceipt::from_report(
+                &report,
+                "abc".to_string(),
+                "T-1".to_string(),
+                FalsificationTrigger::WorkComplete,
+                claims,
+                Some(&ticket),
+            );
+            assert_eq!(receipt.summary.allows_completion, completes);
+        }
     }
 }

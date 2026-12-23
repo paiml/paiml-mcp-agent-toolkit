@@ -190,8 +190,7 @@ mod coverage_tests {
 
         assert!(result.is_ok());
         let memory = result.unwrap();
-        // Default values when no memory section
-        assert_eq!(memory.initial_pages, 1);
-        assert_eq!(memory.max_pages, Some(256));
+        assert_eq!(memory.initial_pages, 0, "there is no memory");
+        assert_eq!(memory.max_pages, None);
     }
 }

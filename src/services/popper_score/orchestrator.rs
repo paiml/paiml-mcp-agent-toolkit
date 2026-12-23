@@ -190,7 +190,7 @@ impl PopperOrchestrator {
                     RecommendationPriority::Critical,
                     15.0,
                 )
-                .with_command("pmat quality-gate --checks tests,coverage"),
+                .with_command("pmat quality-gate --checks coverage"),
             );
             return recommendations; // No point in other recommendations if gateway fails
         }
@@ -307,6 +307,15 @@ mod tests {
     use super::*;
     use std::fs;
     use tempfile::tempdir;
+
+    /// The first advice of a low score was a check that `quality-gate` does not have.
+    #[test]
+    fn the_recommended_commands_are_accepted() {
+        let advice = PopperOrchestrator::new().generate_recommendations(&PopperScore::new());
+        let command = advice[0].command.as_deref().expect("a command");
+        let refused = crate::cli::readme_commands_tests::refused_commands(&format!("`{command}`"));
+        assert_eq!(refused, Vec::<String>::new());
+    }
 
     #[test]
     fn test_orchestrator_creates_all_scorers() {

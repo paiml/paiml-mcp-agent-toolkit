@@ -118,7 +118,7 @@ async fn handle_enforce(
     format: ComplyOutputFormat,
 ) -> Result<()> {
     let Some(hooks_dir) = crate::services::hook_files::repository_hooks_dir(project_path) else {
-        anyhow::bail!("Not a git repository: {}", project_path.display());
+        anyhow::bail!("Not the root of a git repository: {}", project_path.display());
     };
 
     if disable {

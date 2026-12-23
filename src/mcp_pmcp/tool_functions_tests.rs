@@ -367,8 +367,10 @@ mod coverage_tests {
             "clean project should pass standard quality gate (score={score}, grade={grade})"
         );
         // The original repro: passing grade reported with zero violations
-        // yet passed:false. Pin that violations stay consistent too.
-        assert!(result["violations"].as_array().unwrap().is_empty());
+        // yet passed:false. Pin that violations stay consistent too: what is listed
+        // says what was not measured (there is no Cargo.toml), and blocks nothing.
+        let listed = result["violations"].as_array().unwrap();
+        assert!(listed.iter().all(|v| v["severity"] == "info"), "{listed:?}");
     }
 
     #[tokio::test]

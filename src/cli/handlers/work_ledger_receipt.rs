@@ -85,11 +85,11 @@ impl FalsificationReceipt {
         let failed = report.failed;
         let warnings = report.warnings;
 
-        // Completion allowed if no unoverridden blocking failures
+        // Completion allowed if every blocking claim holds, or was overridden
         let unoverridden_blocking = report
             .claim_results
             .iter()
-            .filter(|cr| cr.result.falsified && cr.is_blocking)
+            .filter(|cr| cr.stops_completion())
             .filter(|cr| {
                 let claim_name = hypothesis_to_claim_id(&cr.hypothesis);
                 !overrides.iter().any(|o| o.claim_id == claim_name)
@@ -250,7 +250,7 @@ fn build_overrides(
 
     claim_results
         .iter()
-        .filter(|cr| cr.result.falsified && cr.is_blocking)
+        .filter(|cr| cr.stops_completion())
         .filter(|cr| {
             let claim_id = hypothesis_to_claim_id(&cr.hypothesis);
             overrides

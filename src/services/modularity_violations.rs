@@ -175,7 +175,7 @@ pub fn detect_modularity_violations(
     window_days: u32,
 ) -> anyhow::Result<Vec<ModularityViolation>> {
     if !crate::utils::verdict_hygiene::is_git_repository(project_path) {
-        return Ok(Vec::new());
+        anyhow::bail!("{} is not in a git repository", project_path.display());
     }
     let head_out = Command::new("git")
         .arg("-C")
@@ -183,7 +183,7 @@ pub fn detect_modularity_violations(
         .args(["log", "-1", "--format=%ct"])
         .output()?;
     if !head_out.status.success() {
-        return Ok(Vec::new());
+        anyhow::bail!("git has no commit to read");
     }
     let head_ts: i64 = String::from_utf8_lossy(&head_out.stdout)
         .trim()
@@ -205,7 +205,8 @@ pub fn detect_modularity_violations(
         ])
         .output()?;
     if !output.status.success() {
-        return Ok(Vec::new());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("`git log` failed: {}", stderr.trim());
     }
     let commits = parse_commit_file_sets(&String::from_utf8_lossy(&output.stdout));
     Ok(mine_violations(project_path, commits))
@@ -385,5 +386,13 @@ mod tests {
             !pairs.contains(&("src/callee.rs", "src/caller.rs")),
             "syntactically linked pair must be excluded, got {pairs:?}"
         );
+    }
+
+    #[test]
+    fn without_history_there_is_an_error_and_no_clean_result() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert!(detect_modularity_violations(dir.path(), 180).is_err());
+        git_run(dir.path(), &["init", "-q", "--template="]);
+        assert!(detect_modularity_violations(dir.path(), 180).is_err());
     }
 }
