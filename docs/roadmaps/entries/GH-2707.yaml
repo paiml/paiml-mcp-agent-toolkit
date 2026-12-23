@@ -1,0 +1,17 @@
+- id: GH-2707
+  github_issue: 2707
+  item_type: bug
+  title: A freed index lock can still look taken, and an outdated serve test hangs CI
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T02:26:00.000000000+00:00"
+  updated: "2026-12-23T02:26:00.000000000+00:00"
+  spec: null
+  acceptance_criteria: []
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.1 — Green Master
