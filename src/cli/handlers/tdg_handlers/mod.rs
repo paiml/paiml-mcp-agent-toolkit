@@ -31,6 +31,7 @@ pub(crate) use display::{display_gate_result_table, format_explain_output, forma
 pub(crate) use formatting::{
     format_comparison, format_tdg_output, format_tdg_score, write_tdg_output,
 };
+pub(crate) use quality_gates::regression_since;
 #[cfg(test)]
 #[allow(unused_imports)]
 pub(crate) use quality_gates::{execute_tdg_analysis, validate_minimum_grade};
@@ -269,9 +270,24 @@ fn truncate_string(s: &str, max_len: usize) -> String {
     }
 }
 
+fn refuse_baseline_option(config: &TdgCommandConfig) -> Result<()> {
+    if config.baseline.is_none() {
+        return Ok(());
+    }
+    Err(crate::cli_exit::with_code(
+        crate::cli_exit::ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "`pmat tdg --baseline REF` is not implemented: nothing is compared.\n\
+             `pmat tdg baseline create --output FILE` records the scores, and\n\
+             `pmat tdg check-regression --baseline FILE` compares with them."
+        ),
+    ))
+}
+
 /// Handle TDG command execution
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_tdg_command(config: TdgCommandConfig) -> Result<()> {
+    refuse_baseline_option(&config)?;
     if should_skip_path(&config) {
         if !config.quiet {
             // GH #716: was a bare `println!`, which put a sentence on stdout
@@ -323,14 +339,18 @@ pub async fn handle_tdg_command(config: TdgCommandConfig) -> Result<()> {
         .as_ref()
         .is_some_and(|p| p.total_files == 0)
     {
-        return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
-            "no gradable source files were found under {}, so no TDG measurement was taken. \
-             This is not a clean result.",
-            analysis.root.display()
-        )));
+        return Err(nothing_measured(&analysis.root));
     }
 
     Ok(())
+}
+
+fn nothing_measured(root: &Path) -> anyhow::Error {
+    crate::cli_exit::analysis_error(anyhow::anyhow!(
+        "no gradable source files were found under {}, so no TDG measurement was taken. \
+         This is not a clean result.",
+        root.display()
+    ))
 }
 
 // Tests extracted to tdg_handlers_tests.rs for file health compliance (CB-040)

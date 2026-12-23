@@ -228,8 +228,8 @@ pub enum WorkCommands {
         #[arg(long)]
         create_github: bool,
 
-        /// DbC contract profile override (universal, rust, pmat)
-        #[arg(long)]
+        /// DbC contract profile override
+        #[arg(long, value_parser = ["universal", "rust", "pmat"])]
         profile: Option<String>,
 
         /// Exclude specific DbC claims (comma-separated, e.g. "ensure.coverage,ensure.supply_chain")

@@ -208,6 +208,7 @@ fn test_stages_on_temp_repo_and_wasm_self_test_fixture() {
     // Isolated --falsify must pass without mutating target dir
     let falsify_res = run_falsify_stage(tmp.path());
     assert_eq!(falsify_res.status, StageStatus::Measured);
+    assert_eq!(falsify_res.artifact_kind.as_deref(), Some("fixture"));
 
     // Artifact writer produces all 3 files
     let out_dir = tmp.path().join("out");

@@ -1798,15 +1798,16 @@ pub enum AnalyzeCommands {
         #[arg(long, short = 'f', value_enum, default_value = "summary")]
         format: WasmOutputFormat,
 
-        /// Run formal verification for memory safety
+        /// Check that the module is valid and that no load or store has a fixed offset
+        /// outside its memory (addresses computed at run time are not checked)
         #[arg(long)]
         verify: bool,
 
-        /// Run security vulnerability scanning
+        /// Run security vulnerability scanning (always on with --format sarif)
         #[arg(long)]
         security: bool,
 
-        /// Run performance profiling
+        /// Report the instruction mix and the largest functions (the module is not run)
         #[arg(long)]
         profile: bool,
 

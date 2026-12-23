@@ -718,7 +718,7 @@ mod coverage_tests {
         fs::create_dir_all(&hooks_dir).unwrap();
         fs::write(
             hooks_dir.join("pre-commit"),
-            "#!/bin/bash\necho 'running all'\nexit 0",
+            "#!/bin/bash\ntest \"$PMAT_HOOKS_ALL_FILES\" = 1",
         )
         .unwrap();
         #[cfg(unix)]

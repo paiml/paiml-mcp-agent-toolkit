@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
-use tokio::time::timeout;
 
 #[derive(Debug, Clone, Serialize, Deserialize, clap::ValueEnum)]
 /// Output format options for diagnostic.
@@ -31,7 +30,7 @@ pub struct DiagnoseArgs {
     #[arg(long)]
     pub skip: Vec<String>,
 
-    /// Maximum time to run diagnostics (in seconds)
+    /// Maximum time for all checks together (in seconds)
     #[arg(long, default_value = "60")]
     pub timeout: u64,
 }

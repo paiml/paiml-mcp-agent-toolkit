@@ -186,7 +186,7 @@ fn test_format_summary_with_profiling() {
 
     assert!(result.is_ok());
     let output = result.unwrap();
-    assert!(output.contains("Performance Profile:"));
+    assert!(output.contains("Instruction Mix (static, nothing was run):"));
     assert!(output.contains("Control Flow:"));
     assert!(output.contains("Memory Ops:"));
 }
@@ -300,7 +300,7 @@ fn test_append_profiling_summary_with_data() {
     let profiling = mock_profiling_report();
     append_profiling_summary(&mut output, Some(&profiling));
 
-    assert!(output.contains("Performance Profile:"));
+    assert!(output.contains("Instruction Mix (static, nothing was run):"));
     assert!(output.contains("Control Flow:"));
     assert!(output.contains("Memory Ops:"));
     assert!(output.contains("Arithmetic:"));

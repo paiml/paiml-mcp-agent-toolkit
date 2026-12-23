@@ -293,6 +293,11 @@ const ALLOWED_NOOPS: &[(&str, &str, &str)] = &[
         "--strict-exits",
         "acts only when the verdict is COULD_NOT_TELL, and the corpus is a git repository with nothing to recover from. On a non-git directory the exit code goes to 5: tests/strict_exits_falsification.rs::quality_gate_strict_exits_non_git_returns_code_5",
     ),
+    (
+        "comply check",
+        "--strict-exits",
+        "acts only when the verdict is COULD_NOT_TELL, as for quality-gate above: tests/strict_exits_falsification.rs::comply_check_strict_exits_non_git_returns_code_5",
+    ),
     // --- flags that modify another flag ---------------------------------------
     (
         "analyze lint-hotspot",
@@ -483,6 +488,9 @@ const PROBE_CONTEXT: &[(&str, &str, &[&str])] = &[
     // design; the coloured renderer is ComplyOutputFormat::Text
     // (migrate_handlers_enforce.rs:140-176).
     ("comply report", "--color", &["--format", "text"]),
+    // `--strict` turns warnings into errors. The corpus fails several checks, so
+    // all of them together exit 1 with and without it; CB-1320 only warns there.
+    ("comply check", "--strict", &["--checks", "CB-1320"]),
     // The threshold's only consumer is the gate, and the gate's only consumer
     // is the threshold: `analyze dead-code` reports 3.8% dead against a default
     // limit of 15%, so neither is observable without the other.
@@ -1505,6 +1513,11 @@ fn probe_context_is_declared_for_flags_that_modify_another_flag() {
         Some(("1.0", "50")),
         "0.1 vs 0.9 sit entirely below the corpus's 3.8% dead-code density"
     );
+    assert_eq!(
+        probe_context("comply check", "--strict"),
+        ["--checks", "CB-1320"],
+        "without it the corpus fails other checks, and the exit code is always 1"
+    );
     assert!(
         probe_context("analyze complexity", "--top-files").is_empty(),
         "flags with no declared context must be probed bare"
@@ -1514,6 +1527,20 @@ fn probe_context_is_declared_for_flags_that_modify_another_flag() {
         Some(("1", "1000")),
         "a line-count probe must span whole files, not a handful of items"
     );
+}
+
+/// `comply check` was judged only when its groups happened to finish in the same order twice.
+#[test]
+fn the_order_of_progress_lines_is_no_difference() {
+    let run = |first: &str, second: &str| super::Observable {
+        code: Some(0),
+        stdout: "report".into(),
+        stderr: format!("  [1/2] {first} 9 checks\n  [2/2] {second} 9 checks\n"),
+        timed_out: false,
+    };
+    let (one, two) = ("language", "ratchet");
+    assert_eq!(run(one, two).key(), run(two, one).key());
+    assert_ne!(run(one, two).key(), run(one, one).key());
 }
 
 /// Two probes that agree *and* both failed prove nothing about the option.

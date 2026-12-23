@@ -257,41 +257,82 @@ fn run_safety_ethics_checks() -> CategoryResult {
     }
 }
 
+/// The functions over the limits of B1 and B2, as `pmat analyze complexity` reports them.
+fn complexity_violations(
+    project_path: &Path,
+    runner: &dyn QaCmdRunner,
+) -> Result<Vec<serde_json::Value>> {
+    let path = project_path.to_string_lossy();
+    let args = [
+        ["analyze", "complexity"],
+        ["--path", &path],
+        ["--format", "json"],
+        ["--max-cyclomatic", "10"],
+        ["--max-cognitive", "15"],
+    ]
+    .concat();
+    let output = runner.run("pmat", &args, project_path)?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("{}", stderr.trim());
+    }
+    let mut report: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    match report["violations"].take() {
+        serde_json::Value::Array(violations) => Ok(violations),
+        _ => anyhow::bail!("the report has no list of violations"),
+    }
+}
+
+/// One complexity limit. It was `Passed` as soon as `pmat analyze complexity` had run.
+fn complexity_item(
+    id: &str,
+    kind: &str,
+    limit: u32,
+    violations: &Result<Vec<serde_json::Value>>,
+) -> ValidationItem {
+    let rule = format!("{}-complexity", kind.to_lowercase());
+    let over = violations.as_ref().map(|violations| {
+        let mut over: Vec<(u64, &str)> = violations
+            .iter()
+            .filter(|violation| violation["rule"] == rule.as_str())
+            .map(|v| (v["value"].as_u64().unwrap_or(0), v["function"].as_str().unwrap_or("?")))
+            .collect();
+        over.sort_unstable_by(|a, b| b.cmp(a));
+        over
+    });
+    let (status, value, evidence) = match over {
+        Ok(over) => match over.first() {
+            None => (ValidationStatus::Passed, None, None),
+            Some((worst, function)) => (
+                ValidationStatus::Failed,
+                Some(worst.to_string()),
+                Some(format!("{} function(s) above {limit}, worst: {function}", over.len())),
+            ),
+        },
+        Err(e) => (
+            ValidationStatus::Skipped,
+            None,
+            Some(format!("not measured: {e:#}")),
+        ),
+    };
+    ValidationItem {
+        id: id.into(),
+        description: format!("{kind} complexity <= {limit}"),
+        status,
+        value,
+        threshold: Some(limit.to_string()),
+        evidence,
+    }
+}
+
 /// Run code quality validation checks
 async fn run_code_quality_checks(project_path: &Path, runner: &dyn QaCmdRunner) -> CategoryResult {
     let mut items = vec![];
 
     // Check complexity via pmat
-    let path_str = project_path.to_string_lossy();
-    let complexity_result = runner.run(
-        "pmat",
-        &["analyze", "complexity", "--path", &path_str, "--format", "json"],
-        project_path,
-    );
-
-    // Note: complexity check folds Failed→Skipped (parsing not implemented yet)
-    let complexity_status = match complexity_result {
-        Ok(output) if output.status.success() => ValidationStatus::Passed,
-        _ => ValidationStatus::Skipped,
-    };
-
-    items.push(ValidationItem {
-        id: "B1".into(),
-        description: "Cyclomatic complexity <= 10".into(),
-        status: complexity_status.clone(),
-        value: None,
-        threshold: Some("10".into()),
-        evidence: None,
-    });
-
-    items.push(ValidationItem {
-        id: "B2".into(),
-        description: "Cognitive complexity <= 15".into(),
-        status: complexity_status,
-        value: None,
-        threshold: Some("15".into()),
-        evidence: None,
-    });
+    let complexity = complexity_violations(project_path, runner);
+    items.push(complexity_item("B1", "Cyclomatic", 10, &complexity));
+    items.push(complexity_item("B2", "Cognitive", 15, &complexity));
 
     // Check clippy
     let clippy_result = runner.run("cargo", &["clippy", "--", "-D", "warnings"], project_path);

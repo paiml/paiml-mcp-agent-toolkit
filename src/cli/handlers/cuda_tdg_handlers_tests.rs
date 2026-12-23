@@ -12,7 +12,7 @@ mod tests {
             path: PathBuf::from("."),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 85.0,
+            min_score: Some(85.0),
             fail_on_p0: true,
             simd: true,
             wgpu: true,
@@ -20,7 +20,7 @@ mod tests {
             quiet: false,
         };
 
-        assert_eq!(config.min_score, 85.0);
+        assert_eq!(config.min_score, Some(85.0));
         assert!(config.fail_on_p0);
     }
 }
@@ -157,7 +157,7 @@ mod coverage_tests {
             path: PathBuf::from("."),
             command: None,
             format,
-            min_score: 85.0,
+            min_score: None,
             fail_on_p0: true,
             simd: true,
             wgpu: true,
@@ -576,7 +576,7 @@ mod coverage_tests {
             path: PathBuf::from("."),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 85.0,
+            min_score: None,
             fail_on_p0: true,
             simd: true,
             wgpu: true,
@@ -596,7 +596,7 @@ mod coverage_tests {
             path: PathBuf::from("."),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 85.0,
+            min_score: None,
             fail_on_p0: true,
             simd: true,
             wgpu: true,
@@ -885,7 +885,7 @@ mod coverage_tests {
             path: temp_dir.path().to_path_buf(),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 0.0, // Low threshold to pass
+            min_score: None,
             fail_on_p0: false,
             simd: true,
             wgpu: true,
@@ -899,23 +899,57 @@ mod coverage_tests {
 
     #[tokio::test]
     async fn test_handle_cuda_tdg_command_quality_gate_failure() {
-        // Default report mode (command: None) should NOT hard-fail on score.
-        // Quality gate enforcement is only in `pmat cuda-tdg gate` subcommand.
+        // The report was printed, and the limits were ignored.
         let temp_dir = TempDir::new().unwrap();
-        let config = CudaTdgCommandConfig {
+        let config = |min_score, fail_on_p0| CudaTdgCommandConfig {
             path: temp_dir.path().to_path_buf(),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 100.0, // High threshold — but default mode doesn't enforce
-            fail_on_p0: false,
+            min_score,
+            fail_on_p0,
             simd: true,
             wgpu: true,
             output: None,
             quiet: false,
         };
+        let unmeasured = handle_cuda_tdg_command(config(Some(1.0), false)).await;
+        assert!(
+            unmeasured.is_err(),
+            "there is no file, so there is no score"
+        );
 
-        let result = handle_cuda_tdg_command(config).await;
-        assert!(result.is_ok(), "default report mode should not hard-fail");
+        let kernel = "__global__ void add(float *a) { a[0] += 1.0f; }\n";
+        fs::write(temp_dir.path().join("a.cu"), kernel).expect("kernel");
+        assert!(handle_cuda_tdg_command(config(None, false)).await.is_ok());
+        assert!(handle_cuda_tdg_command(config(Some(0.0), false))
+            .await
+            .is_ok());
+        let low = handle_cuda_tdg_command(config(Some(100.1), false)).await;
+        assert!(low.unwrap_err().to_string().contains("below 100.1"));
+
+        let mut score = config(Some(1.0), false);
+        score.command = Some(CudaTdgCommand::Score {
+            path: None,
+            breakdown: false,
+        });
+        assert!(handle_cuda_tdg_command(score).await.is_err());
+    }
+
+    #[test]
+    fn test_fail_on_p0_fails_on_a_p0_defect() {
+        let mut config = create_config_with_format(CudaTdgOutputFormat::Terminal);
+        config.min_score = None;
+        let mut result = create_mock_result_with_defects(Path::new("."));
+        result
+            .defects
+            .retain(|defect| defect.defect_class.severity == DefectSeverity::P0Critical);
+        assert!(!result.defects.is_empty(), "the mock has a P0 defect");
+        assert!(check_limits(&result, &config).is_err());
+        config.fail_on_p0 = false;
+        assert!(check_limits(&result, &config).is_ok());
+        config.fail_on_p0 = true;
+        result.defects.clear();
+        assert!(check_limits(&result, &config).is_ok());
     }
 
     // Tests for handle_cuda_tdg_subcommand
@@ -1419,7 +1453,7 @@ mod top_level_path_is_honoured_tests {
             path,
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 85.0,
+            min_score: None,
             fail_on_p0: false,
             simd: true,
             wgpu: true,

@@ -114,7 +114,7 @@ async fn handle_migrate(
             println!("  {}", c::warn(&format!("Update git hooks - {PRE_COMMIT_KEPT}")));
         }
         Ok(HookUpdate::NoRepository) => {
-            crate::status_println!("  {}", c::skip("Update git hooks (not a git repository)"));
+            crate::status_println!("  {}", c::skip("Update git hooks (not the root of a git repository)"));
         }
         Err(e) => {
             failed += 1;
@@ -220,7 +220,7 @@ async fn handle_update(
                 println!("  {}", c::warn(&format!("Hooks not updated: {PRE_COMMIT_KEPT}")));
             }
             Ok(HookUpdate::NoRepository) => {
-                println!("  {}", c::warn("Hooks not updated: not a git repository"));
+                println!("  {}", c::warn("Hooks not updated: this is not the root of a git repository"));
             }
             Err(e) => println!("  {}", c::fail(&format!("Hooks not updated: {e:#}"))),
         }

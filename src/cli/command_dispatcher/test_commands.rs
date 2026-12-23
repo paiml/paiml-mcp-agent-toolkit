@@ -104,7 +104,7 @@ impl CommandDispatcher {
     ) -> anyhow::Result<()> {
         if config.enable_regression_tests {
             println!("Running regression tests...");
-            crate::test_performance::test_performance_regression_detection().await?;
+            crate::test_performance::compare_analysis_runs(config.test_iterations).await?;
             println!("Regression tests passed!");
         }
         Ok(())
@@ -168,9 +168,9 @@ impl CommandDispatcher {
         // Check if integration test exists
         use std::path::Path;
         if !Path::new("tests/integration.rs").exists() {
-            println!("No separate integration test file found");
-            println!("Integration tests are embedded in unit tests");
-            return Ok(());
+            return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
+                "there is no tests/integration.rs here, so no integration test was run"
+            )));
         }
 
         // Run integration tests via cargo if they exist
@@ -280,6 +280,24 @@ mod test_config_selection_tests {
             config.enable_memory_tests,
             "Performance selected no memory tests"
         );
+    }
+
+    /// Without a test to run it was a success, and `-o` wrote "Status: PASSED".
+    #[tokio::test]
+    async fn test_no_integration_test_is_not_a_pass() {
+        let result = CommandDispatcher::execute_integration_tests().await;
+        let error = result.expect_err("pmat has no tests/integration.rs");
+        assert_eq!(
+            crate::cli_exit::code_for(&error),
+            crate::cli_exit::ExitCode::AnalysisError
+        );
+    }
+
+    #[tokio::test]
+    async fn test_the_iterations_are_the_ones_that_were_asked_for() {
+        assert!(crate::test_performance::compare_analysis_runs(0)
+            .await
+            .is_err());
     }
 
     #[test]

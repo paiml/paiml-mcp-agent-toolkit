@@ -64,7 +64,8 @@ fn commit_msg_hook() -> String {
 /// Install commit-msg hook in git repository. Fails when the user has their own: it is kept.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn install_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
-    let hooks_dir = repository_hooks_dir(project_path).context("Not a git repository")?;
+    let hooks_dir =
+        repository_hooks_dir(project_path).context("Not the root of a git repository")?;
     fs::create_dir_all(&hooks_dir).context("Failed to create the hooks directory")?;
 
     let hook_path = hooks_dir.join("commit-msg");

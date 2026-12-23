@@ -92,7 +92,7 @@ export PMAT_PRECOMMIT_EXCLUDE_DIRS="${{PMAT_PRECOMMIT_EXCLUDE_DIRS:-.claude/work
     /// Generate the cargo fmt --check gate for Rust projects
     fn generate_format_check() -> &'static str {
         r#"# 0. Format check (Rust only — cargo fmt --check on staged .rs files)
-STAGED_RS=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' 2>/dev/null)
+STAGED_RS=$(_pmat_files '*.rs')
 if [ -n "$STAGED_RS" ] && command -v cargo &> /dev/null && [ -f Cargo.toml ]; then
     echo -n "  Format check... "
     # --all matches the pre-push gate. Without it only the current package is
@@ -236,6 +236,29 @@ fi
 
 echo "📊 Running quality gate checks..."
 
+# How many checks found something, or could not run, without refusing the commit.
+PMAT_OPEN_FINDINGS=0
+
+# The files to check: the staged ones, or with `pmat hooks run --all-files` all tracked ones.
+_pmat_files() {
+    if [ "${PMAT_HOOKS_ALL_FILES:-0}" = "1" ]; then
+        git ls-files -- "$@" 2>/dev/null | _pmat_filter_excluded
+    else
+        git diff --cached --name-only --diff-filter=ACMR -- "$@" 2>/dev/null
+    fi
+}
+
+# A check that pmat could not make has not passed: a warning, and a refusal under [hooks] strict.
+_pmat_not_measured() {
+    echo "⚠️  not measured"
+    printf '%s\n' "$1" | sed '/^[[:space:]]*$/d; s/^/    /' | head -n 10
+    PMAT_OPEN_FINDINGS=$((PMAT_OPEN_FINDINGS + 1))
+    if [ "${PMAT_HOOKS_STRICT:-0}" = "1" ]; then
+        echo "  [hooks] strict is on: commit refused."
+        exit 1
+    fi
+}
+
 # GH-301: helper that strips PMAT_PRECOMMIT_EXCLUDE_DIRS prefixes from a stream
 # of git-tracked paths. Never call `find` here — `find` traverses .gitignore'd
 # paths (like .claude/worktrees/*) which blows up pre-commit time on monorepos
@@ -318,11 +341,12 @@ fi
 # therefore chosen PER FILE inside the loop, not once for the run. Widening the
 # scope to another language means teaching hook_debt_scope.rs to measure it,
 # not passing the flag and hoping.
-STAGED_SRC=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' '*.py' '*.ts' '*.tsx' '*.js' '*.jsx' '*.go' '*.c' '*.cpp' '*.lua' '*.php' '*.swift' '*.kt' '*.kts' 2>/dev/null)
+STAGED_SRC=$(_pmat_files '*.rs' '*.py' '*.ts' '*.tsx' '*.js' '*.jsx' '*.go' '*.c' '*.cpp' '*.lua' '*.php' '*.swift' '*.kt' '*.kts')
 if [ -n "$STAGED_SRC" ]; then
     echo -n "  Complexity check... "
     COMPLEXITY_FAILED=0
     COMPLEXITY_DETAILS=""
+    COMPLEXITY_NOT_MEASURED=""
     # `while read` over a here-string, not `for F in $VAR`. Word splitting an
     # unquoted variable also splits on SPACES, so a staged path containing one
     # became two nonexistent paths and its complexity went unchecked (#1020).
@@ -351,7 +375,12 @@ if [ -n "$STAGED_SRC" ]; then
                 *.rs) SCOPE_FLAG="--diff-scope" ;;
                 *)    SCOPE_FLAG="" ;;
             esac
-            FILE_OUTPUT=$(NO_COLOR=1 pmat analyze complexity --file "$SRC_FILE" $SCOPE_FLAG --max-cyclomatic $PMAT_MAX_CYCLOMATIC_COMPLEXITY --max-cognitive $PMAT_MAX_COGNITIVE_COMPLEXITY 2>&1 | sed "s/$(printf '\\033')\[[0-9;]*m//g")
+            # Nothing is staged when all files are checked, so there is no diff to judge.
+            if [ "${PMAT_HOOKS_ALL_FILES:-0}" = "1" ]; then SCOPE_FLAG=""; fi
+            # pipefail: the status is pmat's, not sed's. Without it a file that does not
+            # parse, or a pmat that crashed, was a pass.
+            FILE_STATUS=0
+            FILE_OUTPUT=$(set -o pipefail; NO_COLOR=1 pmat analyze complexity --file "$SRC_FILE" $SCOPE_FLAG --max-cyclomatic $PMAT_MAX_CYCLOMATIC_COMPLEXITY --max-cognitive $PMAT_MAX_COGNITIVE_COMPLEXITY 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g") || FILE_STATUS=$?
             if echo "$FILE_OUTPUT" | grep -qE 'Errors: *[1-9]'; then
                 COMPLEXITY_FAILED=1
                 # #1033: name the OFFENDER, not just the file.
@@ -378,11 +407,15 @@ if [ -n "$STAGED_SRC" ]; then
                     # filename and let the reader conclude the file is the cause.
                     COMPLEXITY_DETAILS="${COMPLEXITY_DETAILS}    (offender not reported by this pmat build; run: pmat analyze complexity --file ${SRC_FILE})"$'\n'
                 fi
+            elif [ "$FILE_STATUS" -ne 0 ]; then
+                COMPLEXITY_NOT_MEASURED="${COMPLEXITY_NOT_MEASURED}${SRC_FILE}: $(printf '%s' "$FILE_OUTPUT" | tail -n 1)"$'\n'
             fi
         fi
     done <<< "$STAGED_SRC"
-    if [ "$COMPLEXITY_FAILED" -eq 0 ]; then
+    if [ "$COMPLEXITY_FAILED" -eq 0 ] && [ -z "$COMPLEXITY_NOT_MEASURED" ]; then
         echo "✅"
+    elif [ "$COMPLEXITY_FAILED" -eq 0 ]; then
+        _pmat_not_measured "$COMPLEXITY_NOT_MEASURED"
     else
         echo "❌"
         echo "Issues Found:"
@@ -397,6 +430,10 @@ if [ -n "$STAGED_SRC" ]; then
             exit 1
         fi
         echo "  (warning only: CI enforces complexity at the gate)"
+        PMAT_OPEN_FINDINGS=$((PMAT_OPEN_FINDINGS + 1))
+        if [ -n "$COMPLEXITY_NOT_MEASURED" ]; then
+            _pmat_not_measured "$COMPLEXITY_NOT_MEASURED"
+        fi
     fi
 else
     echo "  Complexity check... ⏭️  (no source files staged)"
@@ -412,10 +449,12 @@ echo -n "  SATD check... "
 # SATD markers reported "(0 SATD comments)".
 # sed rather than a PCRE grep: PCRE support is GNU-only, and this hook also
 # runs on macOS (BSD grep) where it fails and would silently restore the zero.
-SATD_OUTPUT=$(pmat analyze satd 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g")
+SATD_STATUS=0
+SATD_OUTPUT=$(set -o pipefail; pmat analyze satd 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g") || SATD_STATUS=$?
 SATD_COUNT=$(printf '%s' "$SATD_OUTPUT" | sed -n 's/.*Total violations:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)
-[ -n "$SATD_COUNT" ] || SATD_COUNT=0
-if [ "$SATD_COUNT" -le "$PMAT_MAX_SATD_COMMENTS" ] 2>/dev/null; then
+if [ "$SATD_STATUS" -ne 0 ] || [ -z "$SATD_COUNT" ]; then
+    _pmat_not_measured "$(printf '%s' "$SATD_OUTPUT" | tail -n 3)"
+elif [ "$SATD_COUNT" -le "$PMAT_MAX_SATD_COMMENTS" ] 2>/dev/null; then
     echo "✅ ($SATD_COUNT SATD comments)"
 elif [ "${PMAT_HOOKS_STRICT:-0}" = "1" ]; then
     # AD-03: under [hooks] strict this is a refusal. It used to warn and fall
@@ -425,6 +464,7 @@ elif [ "${PMAT_HOOKS_STRICT:-0}" = "1" ]; then
     exit 1
 else
     echo "⚠️  ($SATD_COUNT SATD comments, threshold: $PMAT_MAX_SATD_COMMENTS)"
+    PMAT_OPEN_FINDINGS=$((PMAT_OPEN_FINDINGS + 1))
 fi
 
 # 4. Documentation synchronization (only if docs structure exists)
@@ -442,7 +482,11 @@ fi
 #    empty "$1" and never ran.
 
 echo ""
-echo "✅ All quality gates passed!"
+if [ "$PMAT_OPEN_FINDINGS" -eq 0 ]; then
+    echo "✅ All quality gates passed!"
+else
+    echo "⚠️  Not refused, but $PMAT_OPEN_FINDINGS check(s) above found something or could not run."
+fi
 echo ""
 
 # Success

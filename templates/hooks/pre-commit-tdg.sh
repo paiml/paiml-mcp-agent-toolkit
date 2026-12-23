@@ -6,7 +6,7 @@
 #
 # This hook enforces quality gates before allowing commits:
 # - Checks for quality regressions against baseline
-# - Enforces minimum quality grades for new/modified files
+# - Enforces a minimum quality grade for new files
 # - Blocks commits that violate configured thresholds
 #
 # Configuration: .pmat/tdg-rules.toml
@@ -117,84 +117,88 @@ if [ ! -f "${BASELINE_PATH}" ]; then
     exit 1
 fi
 
+# Checks that found something, or could not run, and did not stop the commit
+OPEN=0
+
+# judge PASSED FINDING BLOCK COMMAND...: run a pmat check and say what came out.
+# pmat exits with 0 when it finds something, unless a --fail-on flag asks for the
+# verdict. So the flag is always there, and MODE and BLOCK decide here whether a
+# finding stops the commit. A check that could not run never counts as passed.
+judge() {
+    local passed="$1" finding="$2" block="$3" output status=0
+    shift 3
+    output=$("$@" 2>&1) || status=$?
+    echo "${output}"
+    if [ "${status}" -eq 0 ]; then
+        echo -e "${GREEN}✅ ${passed}${NC}"
+        return 0
+    fi
+    case "${output}" in
+        *"${finding}"*) ;;
+        *)
+            finding="pmat could not check this (exit code ${status})"
+            block="true"
+            ;;
+    esac
+    if [ "${MODE}" = "warning" ] || [ "${block}" != "true" ]; then
+        OPEN=$((OPEN + 1))
+        echo -e "${YELLOW}⚠️  ${finding} - commit allowed${NC}"
+        return 0
+    fi
+    echo -e "${RED}❌ ${finding} - commit blocked${NC}"
+    return 1
+}
+
 # Run regression check
 echo ""
 echo -e "${BLUE}📊 Checking for quality regressions...${NC}"
 
-# Execute regression check
-# Build command with conditional flags
-REGRESSION_FLAGS="--baseline ${BASELINE_PATH} --path . --format table"
+REGRESSION_FLAGS="--baseline ${BASELINE_PATH} --path . --format table --fail-on-regression"
 if [ -n "${MAX_SCORE_DROP}" ]; then
     REGRESSION_FLAGS="${REGRESSION_FLAGS} --max-score-drop ${MAX_SCORE_DROP}"
 fi
 if [ "${ALLOW_GRADE_DROP}" = "true" ]; then
     REGRESSION_FLAGS="${REGRESSION_FLAGS} --allow-grade-drop"
 fi
-if [ "${BLOCK_ON_REGRESSION}" = "true" ] && [ "${MODE}" = "strict" ]; then
-    REGRESSION_FLAGS="${REGRESSION_FLAGS} --fail-on-regression"
-fi
 
 # shellcheck disable=SC2086 (intentional word splitting for flags)
-if pmat tdg check-regression ${REGRESSION_FLAGS}; then
-    echo -e "${GREEN}✅ No quality regressions detected${NC}"
-else
-    REGRESSION_EXIT=$?
+judge "No quality regressions detected" "Quality regression detected" "${BLOCK_ON_REGRESSION}" \
+    pmat tdg check-regression ${REGRESSION_FLAGS} || {
+    echo ""
+    echo "To fix:"
+    echo "  1. Review quality issues above"
+    echo "  2. Improve code quality to meet standards"
+    echo "  3. Or update baseline if changes are intentional:"
+    echo "     pmat tdg baseline update --baseline \"${BASELINE_PATH}\""
+    echo ""
+    echo "To bypass (NOT RECOMMENDED):"
+    echo "  git commit --no-verify"
+    exit 1
+}
 
-    if [ "${MODE}" = "warning" ]; then
-        echo -e "${YELLOW}⚠️  Quality regression detected (warning mode)${NC}"
-        echo "   Commit allowed but please review quality issues"
-    else
-        echo -e "${RED}❌ Quality regression detected - commit blocked${NC}"
-        echo ""
-        echo "To fix:"
-        echo "  1. Review quality issues above"
-        echo "  2. Improve code quality to meet standards"
-        echo "  3. Or update baseline if changes are intentional:"
-        echo "     pmat tdg baseline update --output \"${BASELINE_PATH}\""
-        echo ""
-        echo "To bypass (NOT RECOMMENDED):"
-        echo "  git commit --no-verify"
-        exit "${REGRESSION_EXIT}"
-    fi
-fi
-
-# Run quality check for new/modified files
+# Run the quality check for new files; the regression check covers the changed ones
 echo ""
-echo -e "${BLUE}📋 Checking quality of new/modified files...${NC}"
+echo -e "${BLUE}📋 Checking quality of new files...${NC}"
 
-# Execute quality check
-# Build command with conditional flags
-QUALITY_FLAGS="--path . --format table --new-files-only --baseline ${BASELINE_PATH}"
+QUALITY_FLAGS="--path . --format table --new-files-only --baseline ${BASELINE_PATH} --fail-on-violation"
 if [ -n "${MIN_GRADE}" ]; then
     QUALITY_FLAGS="${QUALITY_FLAGS} --min-grade ${MIN_GRADE}"
 fi
-if [ "${BLOCK_ON_NEW_FILES}" = "true" ] && [ "${MODE}" = "strict" ]; then
-    QUALITY_FLAGS="${QUALITY_FLAGS} --fail-on-violation"
-fi
 
 # shellcheck disable=SC2086 (intentional word splitting for flags)
-if pmat tdg check-quality ${QUALITY_FLAGS}; then
-    echo -e "${GREEN}✅ All new/modified files meet quality standards${NC}"
-else
-    QUALITY_EXIT=$?
-
-    if [ "${MODE}" = "warning" ]; then
-        echo -e "${YELLOW}⚠️  Quality violations detected (warning mode)${NC}"
-        echo "   Commit allowed but please improve code quality"
-    else
-        echo -e "${RED}❌ Quality violations detected - commit blocked${NC}"
-        echo ""
-        echo "New/modified files must meet minimum grade: ${MIN_GRADE}"
-        echo ""
-        echo "To fix:"
-        echo "  1. Improve code quality for files listed above"
-        echo "  2. Reduce complexity, add documentation, remove duplication"
-        echo ""
-        echo "To bypass (NOT RECOMMENDED):"
-        echo "  git commit --no-verify"
-        exit "${QUALITY_EXIT}"
-    fi
-fi
+judge "All new files meet quality standards" "Quality violations detected" "${BLOCK_ON_NEW_FILES}" \
+    pmat tdg check-quality ${QUALITY_FLAGS} || {
+    echo ""
+    echo "New files must meet minimum grade: ${MIN_GRADE}"
+    echo ""
+    echo "To fix:"
+    echo "  1. Improve code quality for files listed above"
+    echo "  2. Reduce complexity, add documentation, remove duplication"
+    echo ""
+    echo "To bypass (NOT RECOMMENDED):"
+    echo "  git commit --no-verify"
+    exit 1
+}
 
 # File health check (CB-040: max-lines enforcement)
 # O(1) design: only checks staged .rs files, no index needed
@@ -212,8 +216,8 @@ if [ -n "$STAGED_RS_FILES" ]; then
 
         LINE_COUNT=$(wc -l < "$file")
 
-        # Check if file is new (not yet tracked)
-        if ! git ls-files --error-unmatch "$file" > /dev/null 2>&1; then
+        # Check if file is new (the last commit does not have it; a staged file is always tracked)
+        if ! git cat-file -e "HEAD:$file" 2> /dev/null; then
             # New file: hard block at >500 lines
             if [ "$LINE_COUNT" -gt 500 ]; then
                 echo -e "${RED}❌ New file exceeds 500 lines: $file ($LINE_COUNT lines)${NC}"
@@ -257,56 +261,56 @@ fi
 echo ""
 echo -e "${BLUE}🔍 Running bashrs linting on staged files...${NC}"
 
-# Check if bashrs is installed
-if ! command -v bashrs &> /dev/null; then
-    echo -e "${YELLOW}⚠️  bashrs not found - skipping shell linting${NC}"
+STAGED_SHELL_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(sh|bash)$|^Makefile$' || true)
+
+if [ -z "$STAGED_SHELL_FILES" ]; then
+    echo "   No bash/Makefile files staged"
+elif ! command -v bashrs &> /dev/null; then
+    OPEN=$((OPEN + 1))
+    echo -e "${YELLOW}⚠️  bashrs not found - the staged shell files are not checked${NC}"
     echo "   Install bashrs: cargo install bashrs"
 else
-    # Get staged bash/Makefile files
-    STAGED_SHELL_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(sh|bash)$|^Makefile$' || true)
-
-    if [ -n "$STAGED_SHELL_FILES" ]; then
-        BASHRS_FAILED=0
-        for file in $STAGED_SHELL_FILES; do
-            if [ -f "$file" ]; then
-                echo "   Linting: $file"
-                if ! bashrs lint "$file" 2>&1 | grep -q "0 error(s)"; then
-                    # bashrs found errors - block commit
-                    echo -e "${RED}❌ bashrs found errors in $file${NC}"
-                    BASHRS_FAILED=1
+    BASHRS_FAILED=0
+    for file in $STAGED_SHELL_FILES; do
+        if [ -f "$file" ]; then
+            echo "   Linting: $file"
+            if ! bashrs lint "$file" 2>&1 | grep -qE '(^|[^0-9])0 error\(s\)'; then
+                # bashrs found errors - block commit
+                echo -e "${RED}❌ bashrs found errors in $file${NC}"
+                BASHRS_FAILED=1
+            else
+                # Check for warnings (allowed but displayed)
+                WARNING_COUNT=$(bashrs lint "$file" 2>&1 | grep -o '[0-9]* warning(s)' | grep -o '[0-9]*' | head -1)
+                if [ -n "$WARNING_COUNT" ] && [ "$WARNING_COUNT" -gt 0 ]; then
+                    echo -e "${YELLOW}   ⚠️  $WARNING_COUNT warning(s) (commit allowed)${NC}"
                 else
-                    # Check for warnings (allowed but displayed)
-                    WARNING_COUNT=$(bashrs lint "$file" 2>&1 | grep -o '[0-9]* warning(s)' | grep -o '[0-9]*' | head -1)
-                    if [ -n "$WARNING_COUNT" ] && [ "$WARNING_COUNT" -gt 0 ]; then
-                        echo -e "${YELLOW}   ⚠️  $WARNING_COUNT warning(s) (commit allowed)${NC}"
-                    else
-                        echo -e "   ✅ No issues"
-                    fi
+                    echo -e "   ✅ No issues"
                 fi
             fi
-        done
-
-        if [ $BASHRS_FAILED -eq 1 ]; then
-            echo -e "${RED}❌ bashrs linting failed - commit blocked${NC}"
-            echo ""
-            echo "To fix:"
-            echo "  1. Review bashrs errors above"
-            echo "  2. Fix shell script issues"
-            echo ""
-            echo "To bypass (NOT RECOMMENDED):"
-            echo "  git commit --no-verify"
-            exit 1
         fi
+    done
 
-        echo -e "${GREEN}✅ bashrs linting passed${NC}"
-    else
-        echo "   No bash/Makefile files staged"
+    if [ $BASHRS_FAILED -eq 1 ]; then
+        echo -e "${RED}❌ bashrs linting failed - commit blocked${NC}"
+        echo ""
+        echo "To fix:"
+        echo "  1. Review bashrs errors above"
+        echo "  2. Fix shell script issues"
+        echo ""
+        echo "To bypass (NOT RECOMMENDED):"
+        echo "  git commit --no-verify"
+        exit 1
     fi
+
+    echo -e "${GREEN}✅ bashrs linting passed${NC}"
 fi
 
-# All checks passed
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo -e "${GREEN}✅ All quality gates passed (TDG + bashrs)${NC}"
+if [ "${OPEN}" -eq 0 ]; then
+    echo -e "${GREEN}✅ All quality gates passed (TDG + bashrs)${NC}"
+else
+    echo -e "${YELLOW}⚠️  Commit allowed, but ${OPEN} check(s) above found something or could not run${NC}"
+fi
 echo ""
 
 exit 0

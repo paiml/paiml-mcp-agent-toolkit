@@ -809,6 +809,32 @@ async fn test_deep_context_test_execute() {
 }
 
 #[tokio::test]
+async fn test_no_time_is_a_failure_and_a_skip_is_not_a_pass() {
+    let args = DiagnoseArgs {
+        format: DiagnosticFormat::Json,
+        only: vec!["output.mermaid".to_string()],
+        skip: vec![],
+        timeout: 60,
+    };
+    let summary = |report: DiagnosticReport| report.summary;
+    let passed = summary(SelfDiagnostic::new().run_diagnostic(&args).await);
+    assert_eq!((passed.passed, passed.total), (1, 1));
+    assert!(exit_status(&passed).is_ok());
+
+    let skipped = status_of(&serde_json::json!({"status": "skipped", "reason": "no git"}));
+    assert!(matches!(skipped, FeatureStatus::Skipped(reason) if reason == "no git"));
+    let failed = DiagnosticSummary {
+        failed: 1,
+        all_passed: false,
+        ..passed
+    };
+    let error = exit_status(&failed)
+        .expect_err("a check failed")
+        .to_string();
+    assert_eq!(error, "1 of 1 checks did not pass");
+}
+
+#[tokio::test]
 async fn test_git_integration_test_name() {
     let test = GitIntegrationTest;
     assert_eq!(test.name(), "integration.git");

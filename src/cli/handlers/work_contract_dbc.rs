@@ -294,6 +294,8 @@ impl std::fmt::Display for SubcontractingViolation {
     }
 }
 
+impl std::error::Error for SubcontractingViolation {}
+
 /// Checkpoint record — captures invariant evaluation at a point in time (DbC §8.2)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckpointRecord {

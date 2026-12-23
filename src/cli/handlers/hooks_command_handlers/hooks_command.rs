@@ -359,6 +359,20 @@ impl HooksCommand {
             });
         }
 
+        // The hook has to know the switch: one of an older pmat, or your own, checks what it
+        // checks, and `--all-files` said "All files" above the result for the staged ones.
+        let knows_all_files = fs::read_to_string(&hook_path)?.contains("PMAT_HOOKS_ALL_FILES");
+        if all_files && !knows_all_files {
+            return Ok(HookRunResult {
+                success: false,
+                checks_passed: 0,
+                checks_failed: 0,
+                output: "The installed pre-commit hook cannot check all files. \
+                         `pmat hooks refresh` brings a hook of an older pmat up to date."
+                    .to_string(),
+            });
+        }
+
         if verbose {
             println!("🔍 Running pre-commit hooks...");
             if all_files {
@@ -369,7 +383,10 @@ impl HooksCommand {
         }
 
         // Run the hook script
-        let output = Command::new("bash").arg(&hook_path).output()?;
+        let output = Command::new("bash")
+            .arg(&hook_path)
+            .env("PMAT_HOOKS_ALL_FILES", if all_files { "1" } else { "0" })
+            .output()?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -377,8 +394,11 @@ impl HooksCommand {
 
         let success = output.status.success();
 
-        // Count passed/failed checks from output
-        let checks_passed = combined_output.matches("✅").count();
+        // Count passed/failed checks from output, without the closing verdict
+        let verdicts = combined_output
+            .matches("✅ All quality gates passed!")
+            .count();
+        let checks_passed = combined_output.matches("✅").count() - verdicts;
         let checks_failed = combined_output.matches("❌").count();
 
         Ok(HookRunResult {

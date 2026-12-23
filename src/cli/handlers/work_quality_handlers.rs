@@ -6,9 +6,10 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use crate::cli::colors as c;
+use crate::services::git_test_filter::{self, ChangedModules};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use std::time::Duration;
 
@@ -99,40 +100,64 @@ pub(crate) fn gate_output(
         })
 }
 
-/// Run git-aware tests for changed modules.
+/// The `cargo` arguments that test the changed modules.
+fn changed_module_test_args(project_path: &Path, changed: &ChangedModules) -> Vec<String> {
+    let mut args = git_test_filter::build_test_command(&changed.modules)
+        .unwrap_or_else(|| vec!["test".into(), "--lib".into()]);
+    // `cargo test --lib` is an error in a package that has only a program.
+    let source = project_path.join("src");
+    if source.join("main.rs").exists() && !source.join("lib.rs").exists() {
+        args.retain(|arg| arg != "--lib");
+    }
+    if changed.in_member {
+        args.insert(1, "--workspace".into());
+    }
+    args.insert(1, "--quiet".into());
+    args
+}
+
+/// At most 60 characters. The empty name is the root module, which means the whole crate.
+fn short_module_list(modules: &[String]) -> String {
+    if modules.iter().any(String::is_empty) {
+        return "all".to_string();
+    }
+    let list = modules.join(", ");
+    match list.get(..60) {
+        Some(start) if list.len() > 60 => format!("{start}..."),
+        _ => list,
+    }
+}
+
+/// Run git-aware tests for the modules that changed since the commit `since`, or since the
+/// last commit when there is no such commit.
 /// Returns true if tests passed or were skipped.
-fn run_changed_module_tests(project_path: &PathBuf) -> Result<bool> {
+fn run_changed_module_tests(project_path: &Path, since: &str) -> Result<bool> {
     use std::process::Command;
 
     println!("   {}", c::dim("Running tests..."));
-    let modules =
-        crate::services::git_test_filter::extract_test_modules_from_changed_files(project_path)?;
+    let since = if git_test_filter::has_commit(project_path, since) {
+        since
+    } else {
+        "HEAD"
+    };
+    let changed = git_test_filter::changed_modules(project_path, since)?;
 
-    if modules.is_empty() {
-        println!("      {}", c::skip("No Rust files changed, skipping tests"));
+    if changed.modules.is_empty() {
+        let since = since.get(..12).unwrap_or(since);
+        let message = format!("No Rust files changed since {since}, so no tests were run");
+        println!("      {}", c::skip(&message));
         return Ok(true);
     }
 
-    let module_list = modules.join(", ");
-    let display = if module_list.len() > 60 {
-        format!("{}...", module_list.get(..60).unwrap_or(&module_list))
-    } else {
-        module_list
-    };
     println!(
         "      {} {}",
         c::label("Testing changed modules:"),
-        c::path(&display)
+        c::path(&short_module_list(&changed.modules))
     );
 
-    let test_cmd = crate::services::git_test_filter::build_test_command(&modules)
-        .unwrap_or_else(|| vec!["test".into(), "--lib".into(), "--quiet".into()]);
-
+    let args = changed_module_test_args(project_path, &changed);
     let outcome = gate_step(
-        Command::new("cargo")
-            .args(&test_cmd)
-            .arg("--quiet")
-            .current_dir(project_path),
+        Command::new("cargo").args(args).current_dir(project_path),
         "Tests",
     )?;
     match outcome {
@@ -300,7 +325,12 @@ fn run_clippy_check(project_path: &PathBuf) -> Result<bool> {
 /// Returns Ok(true) if all gates pass, Ok(false) if any fail, or Err on execution failure.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn run_quality_gates(project_path: &PathBuf) -> Result<bool> {
-    let tests_ok = run_changed_module_tests(project_path)?;
+    run_quality_gates_since(project_path, "HEAD").await
+}
+
+/// The same, with the tests of everything that changed since the commit `since`.
+pub(crate) async fn run_quality_gates_since(project_path: &PathBuf, since: &str) -> Result<bool> {
+    let tests_ok = run_changed_module_tests(project_path, since)?;
     let rust_ok = run_rust_project_checks(project_path)?;
     let traces_ok = run_golden_trace_validation(project_path)?;
     let clippy_ok = run_clippy_check(project_path)?;

@@ -161,14 +161,15 @@ pub(super) fn print_blocked_result(
     id: &str,
 ) {
     println!(
-        "{}❌ FALSIFICATION RESULT: BLOCKED{} ({} failure(s), {} warning(s))",
+        "{}❌ FALSIFICATION RESULT: BLOCKED{} ({} failure(s), {} not measured, {} warning(s))",
         c::BOLD_RED,
         c::RESET,
         c::number(&report.failed.to_string()),
+        c::number(&report.unmeasured.to_string()),
         c::number(&report.warnings.to_string())
     );
     println!();
-    println!("{}", c::subheader("Failures (must fix):"));
+    println!("{}", c::subheader("Must be fixed or measured:"));
     for failure in unoverrideable {
         println!(
             "  - [{}] {}{}{}: {}",

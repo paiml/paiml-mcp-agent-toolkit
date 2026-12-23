@@ -3,28 +3,18 @@
 
 /// GH-292: Read max_transitive override from `.pmat-gates.toml [dependency_health]`
 /// or `.pmat.yaml comply.thresholds.max_transitive`. Gates file wins when both exist.
-fn load_dependency_max_transitive() -> Option<usize> {
-    if let Some(v) = load_dependency_max_transitive_from_gates() {
-        return Some(v);
-    }
-    load_dependency_max_transitive_from_yaml()
-}
-
-fn load_dependency_max_transitive_from_gates() -> Option<usize> {
-    let path = std::path::Path::new(".pmat-gates.toml");
-    let content = std::fs::read_to_string(path).ok()?;
-    let table: toml::Table = content.parse().ok()?;
-    table
-        .get("dependency_health")
-        .and_then(|dh| dh.get("max_transitive"))
-        .and_then(|v| v.as_integer())
-        .map(|v| v as usize)
-}
-
-fn load_dependency_max_transitive_from_yaml() -> Option<usize> {
-    let cwd = std::env::current_dir().ok()?;
-    let cfg = crate::models::comply_config::PmatYamlConfig::load(&cwd).ok()?;
-    cfg.comply.thresholds.max_transitive
+fn load_dependency_max_transitive(project_path: &Path) -> Option<usize> {
+    let from_gates = || {
+        let content = fs::read_to_string(project_path.join(".pmat-gates.toml")).ok()?;
+        let table: toml::Table = content.parse().ok()?;
+        let limit = table.get("dependency_health")?.get("max_transitive")?;
+        usize::try_from(limit.as_integer()?).ok()
+    };
+    let from_yaml = || {
+        let config = crate::models::comply_config::PmatYamlConfig::load(project_path).ok()?;
+        config.comply.thresholds.max_transitive
+    };
+    from_gates().or_else(from_yaml)
 }
 
 /// Build a CB-081-A threshold violation if dependency counts exceed the given
@@ -97,14 +87,13 @@ fn check_dependency_count_violations(
     feature_gated_pct: f64,
     duplicate_crates: &[DuplicateCrate],
     trend: &Option<DependencyTrend>,
-    transitive_count: usize,
+    config_max: Option<usize>,
     sovereign_count: usize,
 ) -> Vec<CbPatternViolation> {
     let mut violations = Vec::new();
 
     // CB-081-A: Count thresholds -- sovereign stack adjustment
-    // GH-292: Read max_transitive override from .pmat-gates.toml [dependency_health]
-    let config_max = load_dependency_max_transitive();
+    // GH-292: `config_max` is the project's own limit, if it has one
     let sovereign_allowance = sovereign_count.min(5) * 50;
     let trans_error_max = config_max.unwrap_or(250) + sovereign_allowance;
     let trans_warn_max = config_max.map(|m| m.saturating_sub(50)).unwrap_or(200) + sovereign_allowance;
@@ -147,7 +136,7 @@ fn check_dependency_count_violations(
     }
 
     // CB-081-E: Trend regression
-    check_trend_regression_violation(cargo_toml, trend, transitive_count, &mut violations);
+    check_trend_regression_violation(cargo_toml, trend, effective_transitive, &mut violations);
 
     violations
 }
@@ -238,11 +227,22 @@ pub fn detect_cb081_dependency_count(project_path: &Path) -> DependencyCountRepo
     let sovereign_bonus = std::cmp::min(sovereign_crates.len() as u8, 5);
 
     // CB-081-E: Load trend data
-    let trend = load_dependency_trend(project_path);
+    let measured = MeasuredDependencies {
+        direct_count,
+        transitive_count: effective_transitive,
+        production_only: prod_transitive_count.is_some(),
+        timestamp: chrono::Utc::now().to_rfc3339(),
+    };
+    let trend = load_dependency_trend(project_path, &measured);
+    let config_max = load_dependency_max_transitive(project_path);
 
     // Calculate base score using production-only transitive count (sovereign-adjusted)
-    let mut score =
-        calculate_dependency_score(direct_count, effective_transitive, sovereign_crates.len());
+    let mut score = calculate_dependency_score(
+        direct_count,
+        effective_transitive,
+        sovereign_crates.len(),
+        config_max,
+    );
 
     // Apply bonuses (capped at 5 total)
     if feature_gated_pct >= 50.0 && score < 5 {
@@ -258,12 +258,12 @@ pub fn detect_cb081_dependency_count(project_path: &Path) -> DependencyCountRepo
         feature_gated_pct,
         &duplicate_crates,
         &trend,
-        transitive_count,
+        config_max,
         sovereign_crates.len(),
     );
 
     // Save current metrics for future trend tracking (use effective count)
-    let _ = save_dependency_metrics(project_path, direct_count, effective_transitive);
+    let _ = save_dependency_metrics(project_path, &measured);
 
     DependencyCountReport {
         direct_count,
@@ -323,6 +323,26 @@ fn process_dependency_line(trimmed: &str, sovereign_found: &mut Vec<String>) -> 
     (is_direct, is_feature_gated)
 }
 
+/// GH-294: workspace members declare dependencies like `aprender-simulate` that are not in
+/// the `[workspace.dependencies]` section of the root.
+fn sovereign_crates_of_members(project_dir: &Path) -> Vec<String> {
+    let names = |line: &str, crate_name: &str| {
+        line.trim()
+            .strip_prefix(crate_name)
+            .is_some_and(|rest| rest.starts_with([' ', '=', '.']))
+    };
+    let members = fs::read_dir(project_dir.join("crates")).into_iter().flatten();
+    members
+        .flatten()
+        .filter_map(|member| fs::read_to_string(member.path().join("Cargo.toml")).ok())
+        .flat_map(|manifest| {
+            let named = |crate_name: &&&str| manifest.lines().any(|line| names(line, crate_name));
+            let found = SOVEREIGN_CRATES.iter().filter(named);
+            found.map(ToString::to_string).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Analyze Cargo.toml for dependencies, feature gating, and sovereign crates
 pub(super) fn analyze_cargo_toml(cargo_toml_path: &Path) -> (usize, usize, Vec<String>) {
     let content = match fs::read_to_string(cargo_toml_path) {
@@ -365,33 +385,10 @@ pub(super) fn analyze_cargo_toml(cargo_toml_path: &Path) -> (usize, usize, Vec<S
         }
     }
 
-    // GH-294: Also scan workspace member Cargo.toml files for sovereign deps.
-    // Workspace members declare deps like `aprender-simulate` or `aprender-contracts-macros`
-    // that aren't in the root [workspace.dependencies] section.
     if let Some(project_dir) = cargo_toml_path.parent() {
-        let crates_dir = project_dir.join("crates");
-        if crates_dir.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(&crates_dir) {
-                for entry in entries.flatten() {
-                    let member_toml = entry.path().join("Cargo.toml");
-                    if member_toml.exists() {
-                        if let Ok(member_content) = std::fs::read_to_string(&member_toml) {
-                            for line in member_content.lines() {
-                                let t = line.trim();
-                                for crate_name in SOVEREIGN_CRATES {
-                                    if t.starts_with(crate_name)
-                                        && (t.chars().nth(crate_name.len()) == Some(' ')
-                                            || t.chars().nth(crate_name.len()) == Some('=')
-                                            || t.chars().nth(crate_name.len()) == Some('.'))
-                                        && !sovereign_found.contains(&crate_name.to_string())
-                                    {
-                                        sovereign_found.push(crate_name.to_string());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+        for crate_name in sovereign_crates_of_members(project_dir) {
+            if !sovereign_found.contains(&crate_name) {
+                sovereign_found.push(crate_name);
             }
         }
     }
@@ -406,10 +403,11 @@ pub(super) fn calculate_dependency_score(
     direct: usize,
     transitive: usize,
     sovereign_count: usize,
+    config_max: Option<usize>,
 ) -> u8 {
     let bonus = sovereign_count.min(5) * 50;
     // GH-292: Scale thresholds if max_transitive override is set
-    let config_max = load_dependency_max_transitive().unwrap_or(250);
+    let config_max = config_max.unwrap_or(250);
     let scale = config_max as f64 / 250.0;
     let t5 = (100.0 * scale) as usize + bonus;
     let t4 = (150.0 * scale) as usize + bonus;
@@ -428,29 +426,37 @@ pub(super) fn calculate_dependency_score(
     }
 }
 
-/// CB-081-E: Load previous dependency metrics for trend tracking.
+/// What one run counted, for the comparison in the next one.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct MeasuredDependencies {
+    direct_count: usize,
+    transitive_count: usize,
+    /// `cargo tree` left out the packages that only tests need. When it could not run, the
+    /// count is that of `Cargo.lock`, and the two cannot be compared.
+    #[serde(default)]
+    production_only: bool,
+    timestamp: String,
+}
+
+/// CB-081-E: The change since the previous run. It was always 0, so the check for dependency
+/// creep could not fail.
 ///
 /// The trend log lives outside the audited project — see [`cb081_state_dir`].
-pub(super) fn load_dependency_trend(project_path: &Path) -> Option<DependencyTrend> {
+pub(super) fn load_dependency_trend(
+    project_path: &Path,
+    current: &MeasuredDependencies,
+) -> Option<DependencyTrend> {
     let metrics_path = cb081_state_dir(project_path).join("dependencies.json");
-
     let content = fs::read_to_string(&metrics_path).ok()?;
-
-    #[derive(serde::Deserialize)]
-     // Fields used for JSON deserialization structure matching
-    struct PreviousMetrics {
-        direct_count: usize,
-        transitive_count: usize,
-        timestamp: String,
+    let previous: MeasuredDependencies = serde_json::from_str(&content).ok()?;
+    if previous.production_only != current.production_only {
+        return None;
     }
-
-    let prev: PreviousMetrics = serde_json::from_str(&content).ok()?;
-
-    // Return trend with previous timestamp - deltas calculated elsewhere
+    let delta = |now: usize, before: usize| now as i32 - before as i32;
     Some(DependencyTrend {
-        direct_delta: 0,
-        transitive_delta: 0,
-        previous_timestamp: prev.timestamp,
+        direct_delta: delta(current.direct_count, previous.direct_count),
+        transitive_delta: delta(current.transitive_count, previous.transitive_count),
+        previous_timestamp: previous.timestamp,
     })
 }
 
@@ -461,54 +467,10 @@ pub(super) fn load_dependency_trend(project_path: &Path) -> Option<DependencyTre
 /// directory instead — see [`cb081_state_dir`].
 pub(super) fn save_dependency_metrics(
     project_path: &Path,
-    direct: usize,
-    transitive: usize,
+    current: &MeasuredDependencies,
 ) -> std::io::Result<()> {
     let metrics_dir = cb081_state_dir(project_path);
     fs::create_dir_all(&metrics_dir)?;
-
-    let metrics_path = metrics_dir.join("dependencies.json");
-
-    // Load previous metrics to calculate deltas
-    let previous = if metrics_path.exists() {
-        fs::read_to_string(&metrics_path)
-            .ok()
-            .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
-    } else {
-        None
-    };
-
-    let timestamp = chrono::Utc::now().to_rfc3339();
-
-    let metrics = serde_json::json!({
-        "direct_count": direct,
-        "transitive_count": transitive,
-        "timestamp": timestamp,
-        "previous": previous,
-    });
-
-    fs::write(&metrics_path, serde_json::to_string_pretty(&metrics)?)
-}
-
-/// Recalculate trend deltas with current counts
- // Reserved for future trend comparison feature
-pub(super) fn calculate_trend_deltas(
-    project_path: &Path,
-    current_direct: usize,
-    current_transitive: usize,
-) -> Option<DependencyTrend> {
-    let metrics_path = cb081_state_dir(project_path).join("dependencies.json");
-
-    let content = fs::read_to_string(&metrics_path).ok()?;
-    let prev: serde_json::Value = serde_json::from_str(&content).ok()?;
-
-    let prev_direct = prev.get("previous")?.get("direct_count")?.as_u64()? as usize;
-    let prev_transitive = prev.get("previous")?.get("transitive_count")?.as_u64()? as usize;
-    let prev_timestamp = prev.get("previous")?.get("timestamp")?.as_str()?;
-
-    Some(DependencyTrend {
-        direct_delta: current_direct as i32 - prev_direct as i32,
-        transitive_delta: current_transitive as i32 - prev_transitive as i32,
-        previous_timestamp: prev_timestamp.to_string(),
-    })
+    let metrics = serde_json::to_string_pretty(current)?;
+    fs::write(metrics_dir.join("dependencies.json"), metrics)
 }

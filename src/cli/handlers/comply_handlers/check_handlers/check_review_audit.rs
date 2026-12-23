@@ -77,7 +77,7 @@ fn build_review_checklist(
     repro: &crate::cli::handlers::comply_handlers::reproducibility_handlers::ReproducibilityReport,
     golden: Option<bool>,
     muda: &crate::cli::handlers::comply_handlers::muda_handlers::MudaReport,
-    git_clean: bool,
+    git_clean: Option<bool>,
 ) -> Vec<ReviewItem> {
     let mut items = Vec::new();
 
@@ -122,12 +122,12 @@ fn build_review_checklist(
     items.push(ReviewItem {
         category: "Git State".into(),
         question: "Is the working tree clean?".into(),
-        evidence: if git_clean {
-            "Clean working tree".into()
-        } else {
-            "Uncommitted changes present".into()
+        evidence: match git_clean {
+            Some(true) => "Clean working tree".into(),
+            Some(false) => "Uncommitted changes present".into(),
+            None => "Not measured: `git status` failed here".into(),
         },
-        status: if git_clean {
+        status: if git_clean == Some(true) {
             "PASS".into()
         } else {
             "WARN".into()
@@ -172,14 +172,36 @@ fn format_review_markdown(items: &[ReviewItem]) -> String {
     out
 }
 
-/// Check if git working tree is clean.
-fn check_git_clean(project_path: &Path) -> bool {
-    std::process::Command::new("git")
-        .args(["status", "--porcelain"])
-        .current_dir(project_path)
-        .output()
-        .map(|o| o.stdout.is_empty())
-        .unwrap_or(false)
+/// What a git command prints in the project; `None` when it failed.
+fn git_output(project_path: &Path, args: &[&str]) -> Option<String> {
+    let mut git = crate::services::git_snapshot::git_command(project_path);
+    let output = git.args(args).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    output.status.success().then_some(text)
+}
+
+/// Whether the git working tree is clean; `None` when git cannot tell. Outside a repository
+/// git prints nothing, and that counted as clean.
+fn check_git_clean(project_path: &Path) -> Option<bool> {
+    crate::services::git_snapshot::uncommitted_changes(project_path)
+        .map(|changes| changes.is_empty())
+}
+
+/// The commit that an audit of the project describes.
+fn audited_commit(project_path: &Path) -> Result<String> {
+    let commit = git_output(project_path, &["rev-parse", "--verify", "HEAD"]);
+    match (commit, check_git_clean(project_path)) {
+        (Some(commit), Some(true)) => Ok(commit),
+        (Some(_), Some(false)) => anyhow::bail!(
+            "Audit requires clean git state. Commit or stash all changes before generating an \
+             audit artifact: it must be reproducible from a specific commit."
+        ),
+        _ => anyhow::bail!(
+            "Audit requires a git repository with a commit: the artifact must be reproducible \
+             from a specific commit, and git found none in {}.",
+            project_path.display()
+        ),
+    }
 }
 
 // ============================================================
@@ -226,26 +248,8 @@ pub(crate) async fn handle_audit(
         crate::status_println!("{}\n", c::rule());
     }
 
-    let git_clean = check_git_clean(project_path);
-    if !git_clean {
-        // Errors go to stderr: this used to be printed to stdout too, so
-        // `comply audit -f json 2>/dev/null` still produced an unparseable
-        // document on the failure path.
-        eprintln!("{}", c::fail("ERROR: Audit requires clean git state."));
-        eprintln!("Commit or stash all changes before generating an audit artifact.");
-        eprintln!(
-            "\n{}",
-            c::dim("Rationale: Audit artifacts must be reproducible from a specific commit.")
-        );
-        std::process::exit(1);
-    }
-
-    let git_sha = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(project_path)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_else(|_| "unknown".to_string());
+    let git_sha = audited_commit(project_path)?;
+    let git_clean = true;
 
     let yaml_config = PmatYamlConfig::load(project_path).unwrap_or_default();
     let comply_config = &yaml_config.comply;
@@ -262,7 +266,7 @@ pub(crate) async fn handle_audit(
         );
     let muda =
         crate::cli::handlers::comply_handlers::muda_handlers::calculate_muda_score(project_path);
-    let layer2_review = build_review_checklist(&repro, golden, &muda, git_clean);
+    let layer2_review = build_review_checklist(&repro, golden, &muda, Some(git_clean));
 
     let artifact = AuditArtifact {
         version: PMAT_VERSION.to_string(),
@@ -525,44 +529,56 @@ mod tests {
 
     // ── check_git_clean ─────────────────────────────────────────────────────
 
-    // Note: a "non-git dir" test (expecting check_git_clean → false) is
-    // environment-dependent. `git status` walks up the filesystem and may
-    // find a parent .git on developer machines. Removed in favor of the
-    // initialized-repo + untracked-files tests below, which are deterministic.
-
-    #[test]
-    fn test_check_git_clean_initialized_empty_repo() {
-        // git init in a tempdir → no untracked files → status --porcelain is empty → true
-        let tmp = tempfile::TempDir::new().unwrap();
-        let init_ok = std::process::Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(tmp.path())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !init_ok {
-            // git not on PATH — skip rather than fail
-            return;
+    fn git(root: &Path, args: &[&str]) {
+        let mut git = std::process::Command::new("git");
+        // The developer may sign every commit, or have hooks for every repository.
+        for setting in [
+            "user.name=t",
+            "user.email=t@example.com",
+            "commit.gpgsign=false",
+            "core.hooksPath=.git/hooks",
+        ] {
+            git.args(["-c", setting]);
         }
-        // Empty repo with no untracked files → clean
-        assert!(check_git_clean(tmp.path()));
+        let done = git.args(args).current_dir(root).output();
+        assert!(done.expect("git runs").status.success(), "git {args:?}");
+    }
+
+    /// A directory without a repository was "clean", at the commit "".
+    #[test]
+    fn an_audit_needs_a_clean_tree_at_a_commit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        // A file in the place of the repository: no parent directory can stand in for it.
+        fs::write(root.join(".git"), "gitdir: /nonexistent\n").expect(".git");
+        assert_eq!(check_git_clean(root), None);
+        assert!(audited_commit(root).is_err());
+
+        fs::remove_file(root.join(".git")).expect(".git");
+        git(root, &["init", "-q", "--template="]);
+        assert_eq!(check_git_clean(root), Some(true));
+        assert!(audited_commit(root).is_err(), "there is no commit yet");
+
+        git(root, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        assert_eq!(audited_commit(root).expect("a commit").len(), 40);
+
+        fs::write(root.join("new.txt"), "x").expect("new.txt");
+        assert_eq!(check_git_clean(root), Some(false));
+        assert!(
+            audited_commit(root).is_err(),
+            "there is an uncommitted file"
+        );
     }
 
     #[test]
-    fn test_check_git_clean_with_untracked_files() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let init_ok = std::process::Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(tmp.path())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !init_ok {
-            return;
-        }
-        // Add an untracked file → status --porcelain emits `?? newfile`
-        fs::write(tmp.path().join("newfile.txt"), "x").unwrap();
-        assert!(!check_git_clean(tmp.path()));
+    fn a_review_without_git_does_not_pass_the_git_state() {
+        use crate::cli::handlers::comply_handlers::{muda_handlers, reproducibility_handlers};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repro = reproducibility_handlers::check_reproducibility(dir.path());
+        let muda = muda_handlers::calculate_muda_score(dir.path());
+        let items = build_review_checklist(&repro, None, &muda, None);
+        let git = items.iter().find(|item| item.category == "Git State");
+        assert_eq!(git.expect("Git State").status, "WARN");
     }
 
     // ── the help must not promise evidence the artifact does not carry ──────

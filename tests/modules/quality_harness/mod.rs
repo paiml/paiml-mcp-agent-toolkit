@@ -59,13 +59,23 @@ impl Observable {
             "exit={:?}\n--stdout--\n{}\n--stderr--\n{}",
             self.code,
             normalize(&self.stdout),
-            normalize(&self.stderr)
+            unordered(&normalize(&self.stderr))
         )
     }
 
     pub(crate) fn succeeded(&self) -> bool {
         self.code == Some(0)
     }
+}
+
+/// The lines of stderr without their order. Several threads write there, and `comply check`
+/// numbers its groups in the order in which they finish.
+fn unordered(stderr: &str) -> String {
+    let counter = regex::Regex::new(r"\[ *\d+/\d+\]").expect("harness regex must compile");
+    let text = counter.replace_all(stderr, "[<N>]");
+    let mut lines: Vec<&str> = text.lines().collect();
+    lines.sort_unstable();
+    lines.join("\n")
 }
 
 /// Erase run-to-run variation that is not a behaviour change.

@@ -215,10 +215,28 @@ async fn run_single_file_complexity_check(
     if !crate::cli::progress::quiet_mode_enabled() {
         eprint!("  🔍 Checking complexity...");
     }
+    use crate::cli::language_analyzer::Language;
+    if Language::from_path(single_file) == Language::Unknown {
+        let reason = "pmat does not measure the complexity of this kind of file";
+        crate::status_eprintln!(" not applicable ({reason})");
+        results.not_applicable.push(UnmeasuredCheck {
+            check: "complexity".to_string(),
+            path: single_file.display().to_string(),
+            reason: reason.to_string(),
+        });
+        return Ok(());
+    }
     let violations_found =
         check_single_file_complexity(project_path, single_file, max_complexity_p99).await?;
     results.complexity_violations = violations_found.len();
     crate::status_eprintln!(" {} violations found", results.complexity_violations);
+    if Language::from_path(single_file) != Language::Rust {
+        results.not_applicable.push(UnmeasuredCheck {
+            check: "cognitive-complexity".to_string(),
+            path: single_file.display().to_string(),
+            reason: "for a single file it is checked in Rust code only".to_string(),
+        });
+    }
     violations.extend(violations_found);
     Ok(())
 }
@@ -322,11 +340,11 @@ fn format_single_file_output(
                 }),
             )?)
         }
+        QualityGateOutputFormat::Junit => format_qg_as_junit(violations),
         QualityGateOutputFormat::Summary
         | QualityGateOutputFormat::Markdown
         | QualityGateOutputFormat::Detailed
-        | QualityGateOutputFormat::Human
-        | QualityGateOutputFormat::Junit => {
+        | QualityGateOutputFormat::Human => {
             Ok(format_single_file_summary(single_file, results, violations))
         }
     }

@@ -26,6 +26,10 @@ fn print_validation_text(result: &QaValidationResult) {
                 ValidationStatus::Manual => format!("  {}?{}", c::BLUE, c::RESET),
             };
             println!("{}  {}: {}", item_status, item.id, item.description);
+            let unproven = item.status != ValidationStatus::Passed;
+            if let Some(evidence) = item.evidence.as_ref().filter(|_| unproven) {
+                println!("         {}", c::dim(evidence));
+            }
         }
         println!();
     }

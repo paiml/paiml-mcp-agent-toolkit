@@ -42,15 +42,27 @@ pub fn compute_patch_coverage(
 ) -> Result<PatchCoverageReport> {
     let lcov_text = fs::read_to_string(lcov_path)
         .with_context(|| format!("Failed to read LCOV artifact at {}", lcov_path.display()))?;
-    let output = Command::new("git")
-        .args(["diff", "-U0", &format!("{base_ref}..HEAD")])
-        .current_dir(project_path)
-        .output()
-        .context("Failed to execute git diff for patch coverage")?;
-    let diff_text = String::from_utf8_lossy(&output.stdout);
+    let diff_text = git_diff(project_path, &["-U0", &format!("{base_ref}..HEAD")])?;
     Ok(compute_patch_coverage_from_diff_and_lcov(
         &diff_text, &lcov_text,
     ))
+}
+
+/// `git diff`, or what git said when it failed. An unknown branch, a shallow clone and a
+/// directory without a repository gave an empty diff: 100 % coverage and no drift.
+fn git_diff(project_path: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git")
+        .arg("diff")
+        .args(args)
+        .current_dir(project_path)
+        .output()
+        .context("cannot run git diff")?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let reason = stderr.lines().next().unwrap_or_default().trim();
+        anyhow::bail!("`git diff {}` failed: {reason}", args.join(" "));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn score_file_patch_coverage(
@@ -213,21 +225,17 @@ fn parse_diff_added_executable_lines(diff_text: &str) -> BTreeMap<String, BTreeS
     out
 }
 
-/// Detect `CB-1225` doc-contract drift on `HEAD~1..HEAD` (or working tree) in `project_path`.
+/// Detect `CB-1225` doc-contract drift on `HEAD~1..HEAD` in `project_path`. No violation can
+/// also mean that git failed; [`doc_contract_drift`] tells the two apart.
 #[must_use]
 pub fn detect_cb1225_doc_contract_drift(project_path: &Path) -> Vec<CbPatternViolation> {
-    let output = Command::new("git")
-        .args(["diff", "-U3", "HEAD~1..HEAD", "--", "src"])
-        .current_dir(project_path)
-        .output();
-    let Ok(out) = output else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
-    }
-    let diff_text = String::from_utf8_lossy(&out.stdout);
-    detect_cb1225_in_diff(&diff_text)
+    doc_contract_drift(project_path).unwrap_or_default()
+}
+
+/// The `CB-1225` violations of the last commit, or why git could not show it.
+pub(crate) fn doc_contract_drift(project_path: &Path) -> Result<Vec<CbPatternViolation>> {
+    let diff_text = git_diff(project_path, &["-U3", "HEAD~1..HEAD", "--", "src"])?;
+    Ok(detect_cb1225_in_diff(&diff_text))
 }
 
 /// Pure function detecting `CB-1225` doc-contract drift in a unified diff string.
@@ -345,6 +353,27 @@ end_of_record
         assert_eq!(report.total_uncovered_lines, 1);
         assert_eq!(report.files[0].uncovered_lines, vec![5]);
         assert!((report.patch_coverage_pct - 75.0).abs() < 0.01);
+    }
+
+    /// Without a repository both were clean: 100 % coverage, and no drift.
+    #[test]
+    fn a_failed_git_diff_is_not_a_clean_result() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        // A file in the place of the repository: no parent directory can stand in for it.
+        fs::write(root.join(".git"), "gitdir: /nonexistent\n").expect(".git");
+        fs::write(
+            root.join("lcov.info"),
+            "SF:src/a.rs\nDA:1,1\nend_of_record\n",
+        )
+        .expect("lcov");
+        let coverage = compute_patch_coverage(root, "main", &root.join("lcov.info"));
+        let error = coverage.expect_err("there is no diff").to_string();
+        assert!(
+            error.starts_with("`git diff -U0 main..HEAD` failed: "),
+            "{error}"
+        );
+        assert!(doc_contract_drift(root).is_err());
     }
 
     #[test]

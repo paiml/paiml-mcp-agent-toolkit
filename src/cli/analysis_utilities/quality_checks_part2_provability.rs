@@ -1,28 +1,31 @@
 // Provability analysis and quality gate output formatting
 // Included by quality_checks_part2.rs
 
-async fn check_provability(
+/// The provability check's name, spelled the way `--checks` spells it.
+const PROVABILITY_CHECK: &str = "provability";
+
+/// The row for a project without a Rust function: there is nothing to measure.
+fn no_provability(project_path: &Path) -> UnmeasuredCheck {
+    UnmeasuredCheck {
+        check: PROVABILITY_CHECK.to_string(),
+        path: project_path.display().to_string(),
+        reason: "no Rust function was found".to_string(),
+    }
+}
+
+fn provability_violation(
     project_path: &Path,
     min_provability: f64,
-) -> Result<Vec<QualityViolation>> {
-    let mut violations = Vec::new();
-
-    let (current_provability, details) =
-        calculate_provability_with_details(project_path).await?;
-    if current_provability < min_provability {
-        violations.push(QualityViolation {
-            check_type: "provability".to_string(),
-            severity: "warning".to_string(),
-            message: format!(
-                "Provability score {current_provability:.2} is below minimum {min_provability:.2}"
-            ),
-            file: project_path.to_string_lossy().to_string(),
-            line: None,
-            details: Some(details),
-        });
-    }
-
-    Ok(violations)
+    (score, details): (f64, ViolationDetails),
+) -> Option<QualityViolation> {
+    (score < min_provability).then(|| QualityViolation {
+        check_type: PROVABILITY_CHECK.to_string(),
+        severity: "warning".to_string(),
+        message: format!("Provability score {score:.2} is below minimum {min_provability:.2}"),
+        file: project_path.to_string_lossy().to_string(),
+        line: None,
+        details: Some(details),
+    })
 }
 
 /// Calculate the provability score for a project
@@ -36,6 +39,9 @@ async fn check_provability(
 ///
 /// # Returns
 /// A score between 0.0 and 1.0, where 1.0 indicates perfect provability
+///
+/// # Errors
+/// A project without a Rust function has no score.
 ///
 /// # Example
 ///
@@ -80,53 +86,31 @@ async fn check_provability(
 /// ```
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn calculate_provability_score(project_path: &Path) -> Result<f64> {
-    use crate::services::lightweight_provability_analyzer::LightweightProvabilityAnalyzer;
-
-    let analyzer = LightweightProvabilityAnalyzer::new();
-
-    // Scan real source files to build a representative sample of functions
-    let sample_functions = collect_project_functions(project_path, 50);
-
-    if sample_functions.is_empty() {
-        return Ok(0.85); // Default if no functions found
-    }
-
-    let summaries = analyzer.analyze_incrementally(&sample_functions).await;
-
-    if summaries.is_empty() {
-        Ok(0.85)
-    } else {
-        let total_score: f64 = summaries.iter().map(|s| s.provability_score).sum();
-        Ok(total_score / summaries.len() as f64)
+    match measure_provability(project_path).await? {
+        Some((score, _)) => Ok(score),
+        None => anyhow::bail!(
+            "no provability score for {}: {}",
+            project_path.display(),
+            no_provability(project_path).reason
+        ),
     }
 }
 
-/// Calculate provability score with detailed breakdown for explainability (#229).
-async fn calculate_provability_with_details(
-    project_path: &Path,
-) -> Result<(f64, ViolationDetails)> {
+/// The provability score with a breakdown for explainability (#229), or `None` when there is
+/// no Rust function to measure.
+async fn measure_provability(project_path: &Path) -> Result<Option<(f64, ViolationDetails)>> {
     use crate::services::lightweight_provability_analyzer::LightweightProvabilityAnalyzer;
 
-    let analyzer = LightweightProvabilityAnalyzer::new();
+    // Scan real source files to build a representative sample of functions
     let sample_functions = collect_project_functions(project_path, 50);
-
     if sample_functions.is_empty() {
-        return Ok((0.85, ViolationDetails {
-            affected_files: vec![],
-            example_code: None,
-            fix_suggestion: Some("No functions found to analyze".into()),
-            score_factors: vec!["default_score: 0.85 (no functions sampled)".into()],
-        }));
+        return Ok(None);
     }
-
-    let summaries = analyzer.analyze_incrementally(&sample_functions).await;
+    let summaries = LightweightProvabilityAnalyzer::new()
+        .analyze_incrementally(&sample_functions)
+        .await;
     if summaries.is_empty() {
-        return Ok((0.85, ViolationDetails {
-            affected_files: vec![],
-            example_code: None,
-            fix_suggestion: Some("Analyzer returned no results".into()),
-            score_factors: vec!["default_score: 0.85 (no analysis results)".into()],
-        }));
+        anyhow::bail!("the provability analysis returned nothing");
     }
 
     let total: f64 = summaries.iter().map(|s| s.provability_score).sum();
@@ -162,12 +146,12 @@ async fn calculate_provability_with_details(
         "Focus on functions with lowest scores: reduce mutation, add type guards, extract pure helpers"
     };
 
-    Ok((avg, ViolationDetails {
+    Ok(Some((avg, ViolationDetails {
         affected_files: worst_files,
         example_code: None,
         fix_suggestion: Some(fix_suggestion.into()),
         score_factors,
-    }))
+    })))
 }
 
 /// Scan project source files and pick up to `max_count` function declarations

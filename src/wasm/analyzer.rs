@@ -36,7 +36,13 @@ impl WasmAnalyzer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze(&self, binary: &[u8]) -> Result<AnalysisResult> {
         let analysis = self.analyze_streaming(binary)?;
-        Ok(AnalysisResult::from(analysis))
+        let memory = super::profiler::declared_memory(binary)?;
+        Ok(AnalysisResult {
+            // `Analysis` has the size of the code and the number of memories only.
+            binary_size: binary.len(),
+            memory_pages: memory.map_or(0, |memory| memory.initial as u32),
+            ..AnalysisResult::from(analysis)
+        })
     }
 
     /// Analyze WASM binary using streaming pipeline

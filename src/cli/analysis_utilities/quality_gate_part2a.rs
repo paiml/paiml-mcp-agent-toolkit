@@ -73,19 +73,22 @@ async fn run_coverage_check(project_path: &Path) -> Result<Vec<QualityViolation>
     check_coverage(project_path, QUALITY_GATE_COVERAGE_MIN).await
 }
 
-/// Helper for provability check execution
+/// Helper for provability check execution. Only Rust functions are measured, so a project
+/// without them has no score, and did not pass.
 async fn execute_provability_check(
     project_path: &Path,
     violations: &mut Vec<QualityViolation>,
     results: &mut QualityGateResults,
 ) -> Result<()> {
     let threshold = load_provability_threshold(project_path);
-    execute_quality_check_template(
-        check_provability(project_path, threshold),
-        |count| results.provability_violations = count,
-        violations,
-    )
-    .await
+    if let Some(measured) = measure_provability(project_path).await? {
+        let found = provability_violation(project_path, threshold, measured);
+        results.provability_violations = usize::from(found.is_some());
+        violations.extend(found);
+    } else {
+        results.not_applicable.push(no_provability(project_path));
+    }
+    Ok(())
 }
 
 /// Runs all project-wide checks.
@@ -110,79 +113,58 @@ pub async fn run_all_project_checks(
 ) -> Result<()> {
     use std::time::Instant;
 
-    // Run all checks
-    if !crate::cli::progress::quiet_mode_enabled() {
-        eprint!("  🔍 Checking complexity...");
-    }
-    let start = if perf { Some(Instant::now()) } else { None };
-    let complexity_violations = check_complexity(project_path, max_complexity_p99).await?;
-    results.complexity_violations = complexity_violations.len();
-    violations.extend(complexity_violations);
-    if let Some(s) = start {
-        crate::status_eprintln!(
-            " {} violations found ({:.3}s)",
-            results.complexity_violations,
-            s.elapsed().as_secs_f64()
-        );
-    } else {
-        crate::status_eprintln!(" {} violations found", results.complexity_violations);
-    }
-
-    // Macro to handle timing for each check (progress chatter: silent under --quiet)
+    // Each check runs through the function `--checks <name>` runs, so both say the same
+    // about what they did not read (progress chatter: silent under --quiet).
     macro_rules! run_check {
-        ($name:expr, $check_expr:expr, $result_field:ident) => {{
+        ($name:expr, $check:expr, $found:ident) => {{
             if !$crate::cli::progress::quiet_mode_enabled() {
                 eprint!("  🔍 Checking {}...", $name);
             }
-            let start = if perf { Some(Instant::now()) } else { None };
-            let check_violations = $check_expr.await?;
-            results.$result_field = check_violations.len();
-            violations.extend(check_violations);
-            if let Some(s) = start {
-                $crate::status_eprintln!(
-                    " {} violations found ({:.3}s)",
-                    results.$result_field,
-                    s.elapsed().as_secs_f64()
-                );
-            } else {
-                $crate::status_eprintln!(" {} violations found", results.$result_field);
-            }
+            let start = perf.then(Instant::now);
+            $check.await?;
+            report_outcome($name, results.$found, results, start);
         }};
     }
 
-    if !crate::cli::progress::quiet_mode_enabled() {
-        eprint!("  🔍 Checking dead code...");
-    }
-    let dead_code_start = perf.then(Instant::now);
-    run_dead_code_check(project_path, max_dead_code, violations, results).await?;
-    report_dead_code_outcome(results, dead_code_start);
-    run_check!("technical debt", check_satd(project_path), satd_violations);
+    run_check!(
+        "complexity",
+        execute_complexity_check(project_path, max_complexity_p99, violations, results),
+        complexity_violations
+    );
+    run_check!(
+        "dead code",
+        run_dead_code_check(project_path, max_dead_code, violations, results),
+        dead_code_violations
+    );
+    run_check!(
+        "technical debt",
+        execute_satd_check(project_path, violations, results),
+        satd_violations
+    );
     run_entropy_check_gated(project_path, min_entropy, violations, results, perf).await?;
     run_check!(
         "security",
-        check_security(project_path),
+        execute_security_check(project_path, violations, results),
         security_violations
     );
     run_check!(
         "duplicates",
-        check_duplicates(project_path),
+        execute_duplicates_check(project_path, violations, results),
         identical_files
     );
-    results.not_measured.push(duplicates_block_level_disclosure(project_path));
     run_check!(
         "test coverage",
-        run_coverage_check(project_path),
+        execute_coverage_check(project_path, violations, results),
         coverage_violations
     );
     run_check!(
         "documentation sections",
-        check_sections(project_path),
+        execute_sections_check(project_path, violations, results),
         section_violations
     );
-    let provability_threshold = load_provability_threshold(project_path);
     run_check!(
         "provability",
-        check_provability(project_path, provability_threshold),
+        execute_provability_check(project_path, violations, results),
         provability_violations
     );
 
@@ -250,16 +232,35 @@ fn merge_excludes(base: &mut Vec<String>, extra: &[String]) {
     }
 }
 
-/// The progress line for the dead-code check, which unlike its neighbours has
-/// three outcomes to report, not a count alone.
-fn report_dead_code_outcome(results: &QualityGateResults, start: Option<std::time::Instant>) {
-    let what = if let Some(u) = results.not_measured.iter().find(|u| u.check == DEAD_CODE_CHECK) {
-        format!("NOT MEASURED ({})", u.reason)
-    } else if results.not_applicable.iter().any(|u| u.check == DEAD_CODE_CHECK) {
-        "not applicable (no Cargo.toml)".to_string()
-    } else {
-        format!("{} violations found", results.dead_code_violations)
+/// What a check found. Dead code and provability have three outcomes to report, not a count
+/// alone.
+fn outcome_text(name: &str, found: usize, results: &QualityGateResults) -> String {
+    let check = match name {
+        "dead code" => DEAD_CODE_CHECK,
+        "provability" => PROVABILITY_CHECK,
+        _ => "",
     };
+    let reason = |rows: &[UnmeasuredCheck]| {
+        let row = rows.iter().find(|row| row.check == check);
+        row.map(|row| row.reason.clone())
+    };
+    if let Some(reason) = reason(&results.not_measured) {
+        format!("NOT MEASURED ({reason})")
+    } else if let Some(reason) = reason(&results.not_applicable) {
+        format!("not applicable ({reason})")
+    } else {
+        format!("{found} violations found")
+    }
+}
+
+/// The progress line of a check.
+fn report_outcome(
+    name: &str,
+    found: usize,
+    results: &QualityGateResults,
+    start: Option<std::time::Instant>,
+) {
+    let what = outcome_text(name, found, results);
     match start {
         Some(s) => crate::status_eprintln!(" {what} ({:.3}s)", s.elapsed().as_secs_f64()),
         None => crate::status_eprintln!(" {what}"),

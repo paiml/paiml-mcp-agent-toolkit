@@ -21,14 +21,15 @@ use std::path::Path;
 /// Line hits per file, keyed by project-relative path.
 pub(crate) type LineCoverage = HashMap<String, HashMap<usize, u64>>;
 
-/// Load coverage produced by `make coverage` (or any llvm-cov run).
+/// Load the coverage that an llvm-cov run left behind.
 pub(crate) fn load(project_path: &Path) -> Option<LineCoverage> {
     crate::services::agent_context::query::discover_line_coverage(project_path)
 }
 
 /// How to obtain coverage, for messages that would otherwise be a dead end.
 pub(crate) const COVERAGE_HINT: &str =
-    "run 'make coverage' (writes target/coverage/lcov.info) to enable this claim";
+    "write target/coverage/lcov.info to enable this claim, for example with `mkdir -p \
+     target/coverage && cargo llvm-cov --lcov --output-path target/coverage/lcov.info`";
 
 /// Percentage of instrumented lines that were executed, over the whole project.
 pub(crate) fn total_percent(coverage: &LineCoverage) -> Option<f64> {

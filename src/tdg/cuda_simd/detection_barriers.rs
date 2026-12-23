@@ -1,22 +1,71 @@
 // Barrier detection and CUDA memory pattern analysis
 // Included into detection.rs via include!()
 
+const BARRIERS: [&str; 6] = [
+    "__syncthreads",
+    "__syncwarp",
+    "bar.sync",
+    "workgroupBarrier",
+    "storageBarrier",
+    "textureBarrier",
+];
+
+/// The words of a line of code.
+fn words(line: &str) -> impl Iterator<Item = &str> {
+    line.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+}
+
+/// Whether a thread can leave the function in one of the lines before the barrier. The way
+/// back goes through every block, up to the start of the function.
+fn has_early_return(before: &[String], ptx: bool) -> bool {
+    let leaves = |word: &str| word == "return" || (ptx && matches!(word, "ret" | "exit"));
+    let mut closed = 0;
+    for (number, line) in before.iter().enumerate().rev() {
+        if words(line).any(leaves) {
+            return true;
+        }
+        closed += line.matches('}').count();
+        let opened = line.matches('{').count();
+        if opened > closed && starts_function(before, number) {
+            return false;
+        }
+        closed = closed.saturating_sub(opened);
+    }
+    false
+}
+
+/// Whether the block that opens in this line is a function, not a loop, an `if` or a bare block.
+fn starts_function(lines: &[String], number: usize) -> bool {
+    let before = lines[number].split('{').next().unwrap_or_default();
+    let before = before.trim_matches(|c: char| c == '}' || c.is_whitespace());
+    let head = if before.is_empty() {
+        let mut above = lines[..number].iter().map(|line| line.trim());
+        above.rfind(|line| !line.is_empty()).unwrap_or_default()
+    } else {
+        before
+    };
+    let block = ["if", "else", "for", "while", "do", "switch", "case", "default", "loop"];
+    let is_block = words(head).next().is_some_and(|word| block.contains(&word));
+    !is_block && !head.ends_with([';', '{', '}'])
+}
+
 impl CudaSimdAnalyzer {
 
+    /// Count the barriers of CUDA, PTX and WGSL code, and report those a thread can miss.
     fn detect_barrier_issues(&self, content: &str, path: &Path, analysis: &mut FileAnalysis) {
-        let lines: Vec<&str> = content.lines().collect();
+        let code = |line: &'_ str| line.split("//").next().unwrap_or_default().to_string();
+        let lines: Vec<String> = content.lines().map(code).collect();
 
         for (line_num, line) in lines.iter().enumerate() {
-            if line.contains("__syncthreads")
-                || line.contains("__syncwarp")
-                || line.contains("bar.sync")
-            {
-                analysis.barrier_safety.total_barriers += 1;
-                if self.check_barrier_has_early_return(&lines, line_num) {
-                    self.report_barrier_issue(line, line_num, path, analysis);
-                } else {
-                    analysis.barrier_safety.safe_barriers += 1;
-                }
+            let Some(barrier) = BARRIERS.iter().find(|barrier| line.contains(*barrier)) else {
+                continue;
+            };
+            analysis.barrier_safety.total_barriers += 1;
+            if has_early_return(&lines[..line_num], *barrier == "bar.sync") {
+                self.report_barrier_issue(barrier, line, line_num, path, analysis);
+            } else {
+                analysis.barrier_safety.safe_barriers += 1;
             }
         }
 
@@ -26,41 +75,15 @@ impl CudaSimdAnalyzer {
         }
     }
 
-    /// Check if there's an early return in the same function scope before a barrier
-    fn check_barrier_has_early_return(&self, lines: &[&str], barrier_line: usize) -> bool {
-        let before_barrier = lines[..barrier_line].join("\n");
-        if !before_barrier.contains("return;")
-            && !before_barrier.contains("return ")
-            && !before_barrier.contains("exit")
-        {
-            return false;
-        }
-
-        let mut brace_depth = 0i32;
-        for prev_line in lines[..barrier_line].iter().rev() {
-            if prev_line.contains('}') { brace_depth += 1; }
-            if prev_line.contains('{') {
-                brace_depth -= 1;
-                if brace_depth < 0 { break; }
-            }
-            if brace_depth == 0
-                && (prev_line.contains("return;") || prev_line.contains("return "))
-            {
-                return true;
-            }
-        }
-        false
-    }
-
     /// Report an unsafe barrier issue with defect
-    fn report_barrier_issue(&self, line: &str, line_num: usize, path: &Path, analysis: &mut FileAnalysis) {
-        let barrier_type = if line.contains("__syncthreads") {
-            "__syncthreads"
-        } else if line.contains("__syncwarp") {
-            "__syncwarp"
-        } else {
-            "bar.sync"
-        };
+    fn report_barrier_issue(
+        &self,
+        barrier_type: &str,
+        line: &str,
+        line_num: usize,
+        path: &Path,
+        analysis: &mut FileAnalysis,
+    ) {
         analysis.barrier_safety.unsafe_barriers.push(BarrierIssue {
             line: line_num + 1,
             barrier_type: barrier_type.to_string(),

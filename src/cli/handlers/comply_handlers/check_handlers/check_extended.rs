@@ -14,29 +14,46 @@ use std::path::Path;
 
 use super::types::*;
 
+/// The scores by category, and the files behind those that are not 0.
+fn muda_message(
+    report: &crate::cli::handlers::comply_handlers::muda_handlers::MudaReport,
+) -> String {
+    let shown = |waste: &str, score: f64| {
+        let assumed = report.not_measured.iter().any(|name| name == waste);
+        format!("{score:.0}{}", if assumed { " (assumed)" } else { "" })
+    };
+    let mut message = format!(
+        "Muda Score: {:.1}/100 ({}) - Over:{} Wait:{} Inv:{:.0} Proc:{} Def:{:.0}",
+        report.total_score,
+        report.grade,
+        shown("Overproduction", report.overproduction),
+        shown("Waiting", report.waiting),
+        report.inventory,
+        shown("Over-processing", report.over_processing),
+        report.defects
+    );
+    if !report.not_measured.is_empty() {
+        let names = report.not_measured.join(", ");
+        message.push_str(&format!(
+            "\n    Assumed, because .pmat/ has no measurement: {names}"
+        ));
+    }
+
+    // Append file-level details for non-zero categories, in the same order in every run
+    let details: std::collections::BTreeMap<_, _> = report.file_details.iter().collect();
+    for (category, files) in details {
+        if !files.is_empty() {
+            message.push_str(&format!("\n    {}: {}", category, files.join(", ")));
+        }
+    }
+    message
+}
+
 /// CB-300: Muda Waste Score (COMPLY-040)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_muda_waste_score(project_path: &Path) -> ComplianceCheck {
     use crate::cli::handlers::comply_handlers::muda_handlers;
     let report = muda_handlers::calculate_muda_score(project_path);
-    let mut message = format!(
-        "Muda Score: {:.1}/100 ({}) - Over:{:.0} Wait:{:.0} Inv:{:.0} Proc:{:.0} Def:{:.0}",
-        report.total_score,
-        report.grade,
-        report.overproduction,
-        report.waiting,
-        report.inventory,
-        report.over_processing,
-        report.defects
-    );
-
-    // Append file-level details for non-zero categories
-    for (category, files) in &report.file_details {
-        if !files.is_empty() {
-            message.push_str(&format!("\n    {}: {}", category, files.join(", ")));
-        }
-    }
-
     let (status, severity) = match report.grade {
         muda_handlers::MudaGrade::Lean | muda_handlers::MudaGrade::Efficient => {
             (CheckStatus::Pass, Severity::Info)
@@ -49,7 +66,7 @@ pub(crate) fn check_muda_waste_score(project_path: &Path) -> ComplianceCheck {
     ComplianceCheck {
         name: "CB-300: Muda Waste Score".into(),
         status,
-        message,
+        message: muda_message(&report),
         severity,
     }
 }
@@ -90,26 +107,37 @@ pub(crate) fn check_reproducibility_level(project_path: &Path) -> ComplianceChec
 /// CB-302: Golden Trace Drift Detection (COMPLY-042)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_golden_trace_drift(project_path: &Path) -> ComplianceCheck {
-    use crate::cli::handlers::comply_handlers::reproducibility_handlers;
-    match reproducibility_handlers::check_golden_trace_drift(project_path) {
-        None => ComplianceCheck {
-            name: "CB-302: Golden Trace Drift".into(),
-            status: CheckStatus::Skip,
-            message: "No renacer.toml configured - golden tracing not enabled".into(),
-            severity: Severity::Info,
-        },
-        Some(true) => ComplianceCheck {
-            name: "CB-302: Golden Trace Drift".into(),
-            status: CheckStatus::Pass,
-            message: "Golden traces valid - no drift detected".into(),
-            severity: Severity::Info,
-        },
-        Some(false) => ComplianceCheck {
-            name: "CB-302: Golden Trace Drift".into(),
-            status: CheckStatus::Fail,
-            message: "Golden trace drift detected - run 'renacer validate' to investigate".into(),
-            severity: Severity::Error,
-        },
+    use crate::cli::handlers::comply_handlers::reproducibility_handlers::{
+        golden_traces, GoldenTraces,
+    };
+    let (status, severity, message) = match golden_traces(project_path) {
+        GoldenTraces::NotConfigured => (
+            CheckStatus::Skip,
+            Severity::Info,
+            "No renacer.toml configured - golden tracing not enabled".to_string(),
+        ),
+        GoldenTraces::NotRecorded => (
+            CheckStatus::Skip,
+            Severity::Info,
+            "Not measured: renacer.toml is there, but golden_traces/ holds no JSON trace"
+                .to_string(),
+        ),
+        GoldenTraces::Valid(traces) => (
+            CheckStatus::Pass,
+            Severity::Info,
+            format!("{traces} golden trace(s) within the budgets of renacer.toml"),
+        ),
+        GoldenTraces::Broken(reason) => (
+            CheckStatus::Fail,
+            Severity::Error,
+            format!("Golden traces are not valid: {reason}"),
+        ),
+    };
+    ComplianceCheck {
+        name: "CB-302: Golden Trace Drift".into(),
+        status,
+        message,
+        severity,
     }
 }
 
@@ -302,6 +330,16 @@ pub(crate) fn check_dependency_count(project_path: &Path) -> ComplianceCheck {
             severity: Severity::Info,
         };
     }
+    for name in ["Cargo.toml", "Cargo.lock"] {
+        if let Err(error) = read_toml(&project_path.join(name)) {
+            return ComplianceCheck {
+                name: "CB-081: Dependency Health".into(),
+                status: CheckStatus::Fail,
+                message: format!("Not measured: cannot read {name}: {error:#}"),
+                severity: Severity::Error,
+            };
+        }
+    }
     let report = detect_cb081_dependency_count(project_path);
     let message = format_dependency_message(&report);
     let has_critical = report
@@ -334,6 +372,11 @@ pub(crate) fn check_dependency_count(project_path: &Path) -> ComplianceCheck {
             severity: Severity::Error,
         }
     }
+}
+
+/// A file that could not be read counted as one without dependencies: 5 of 5 points.
+fn read_toml(path: &Path) -> anyhow::Result<toml::Table> {
+    Ok(std::fs::read_to_string(path)?.parse()?)
 }
 
 /// CB-081-F: a workspace member pulled from crates.io by a sibling.
@@ -617,45 +660,29 @@ fn warn_on_unread_exclude_keys(table: &toml::Table, toml_path: &Path) {
 fn matches_exclude_pattern(file_path: &std::path::PathBuf, patterns: &[String]) -> bool {
     let path_str = file_path.to_string_lossy();
     let file_name = file_path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    for pattern in patterns {
-        if let Some(suffix) = pattern.strip_prefix("**/") {
-            // ** prefix: match filename OR any path containing the suffix
-            if suffix.contains('/') {
-                // e.g. "**/examples/**" — check if path contains the segment
-                let segment = suffix.trim_end_matches("/**").trim_end_matches("/*");
-                if path_str.contains(segment) {
-                    return true;
-                }
-            } else if suffix.contains('*') {
-                // e.g. "**/*_tests.rs" — glob match on filename
-                if glob_match_simple(file_name, suffix) {
-                    return true;
-                }
-            } else {
-                // e.g. "**/generated_contracts.rs" — exact filename match
-                if file_name == suffix {
-                    return true;
-                }
-            }
-        } else if pattern.ends_with("/**") {
-            // Directory prefix: e.g. "crates/aprender-test-lib/**"
-            let dir = pattern.trim_end_matches("/**");
-            if path_str.contains(dir) {
-                return true;
-            }
-        } else if pattern.contains('/') {
-            // Path pattern: check if path contains it
-            if path_str.contains(pattern.as_str()) {
-                return true;
-            }
+    patterns
+        .iter()
+        .any(|pattern| excluded_by(pattern, &path_str, file_name))
+}
+
+fn excluded_by(pattern: &str, path: &str, file_name: &str) -> bool {
+    if let Some(suffix) = pattern.strip_prefix("**/") {
+        return if suffix.contains('/') {
+            // "**/examples/**": the path has the segment
+            path.contains(suffix.trim_end_matches("/**").trim_end_matches("/*"))
         } else {
-            // Simple filename match
-            if file_name == pattern || glob_match_simple(file_name, pattern) {
-                return true;
-            }
-        }
+            // "**/*_tests.rs" or "**/generated_contracts.rs"
+            glob_match_simple(file_name, suffix)
+        };
     }
-    false
+    if pattern.ends_with("/**") {
+        // Directory prefix: e.g. "crates/aprender-test-lib/**"
+        path.contains(pattern.trim_end_matches("/**"))
+    } else if pattern.contains('/') {
+        path.contains(pattern)
+    } else {
+        glob_match_simple(file_name, pattern)
+    }
 }
 
 fn glob_match_simple(name: &str, pattern: &str) -> bool {
@@ -814,6 +841,39 @@ mod check_extended_tests {
             sovereign_bonus: 0,
             trend: None,
             violations: vec![],
+        }
+    }
+
+    /// The categories came in another order in every run.
+    #[test]
+    fn the_waste_categories_have_a_fixed_order() {
+        use crate::cli::handlers::comply_handlers::muda_handlers::calculate_muda_score;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut report = calculate_muda_score(dir.path());
+        let names = ["A", "B", "C", "D", "E", "F", "G"];
+        for name in names {
+            let files = vec!["x.rs".to_string()];
+            report.file_details.insert(name.to_string(), files);
+        }
+        let message = muda_message(&report);
+        let lines = message.lines().map(str::trim);
+        let found: Vec<_> = lines.filter_map(|l| l.strip_suffix(": x.rs")).collect();
+        assert_eq!(found, names);
+    }
+
+    /// CB-081 gave all points for a lock file that it could not read.
+    #[test]
+    fn a_dependency_file_that_cannot_be_read_is_a_failure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for name in ["Cargo.toml", "Cargo.lock"] {
+            std::fs::write(dir.path().join(name), "").expect(name);
+        }
+        for name in ["Cargo.lock", "Cargo.toml"] {
+            std::fs::write(dir.path().join(name), "[package\n").expect(name);
+            let check = check_dependency_count(dir.path());
+            assert_eq!(check.status, CheckStatus::Fail);
+            let reason = format!("Not measured: cannot read {name}: ");
+            assert!(check.message.starts_with(&reason), "{}", check.message);
         }
     }
 

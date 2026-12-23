@@ -10,9 +10,7 @@ use anyhow::{Context, Result};
 use std::process::ExitCode;
 
 impl ValidateReadmeCmd {
-    /// Execute the validate-readme command
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn execute(&self) -> Result<ExitCode> {
+    fn print_what_is_checked(&self) {
         if self.verbose {
             eprintln!("🔍 Validating documentation for hallucinations...");
             eprintln!("📄 Targets: {:?}", self.targets);
@@ -23,6 +21,12 @@ impl ValidateReadmeCmd {
                 self.contradiction_threshold
             );
         }
+    }
+
+    /// Execute the validate-readme command
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    pub fn execute(&self) -> Result<ExitCode> {
+        self.print_what_is_checked();
 
         // Load deep context
         let deep_context_markdown =
@@ -91,46 +95,47 @@ impl ValidateReadmeCmd {
             ),
         }
 
-        // Nothing extracted means nothing was checked. Reporting that as a pass
-        // is how fabricated documentation earned a green tick; refuse instead.
-        let total_claims: usize = all_results.iter().map(|(_, r)| r.len()).sum();
-        if total_claims == 0 {
-            eprintln!(
-                "NOT CHECKED: no verifiable claims were extracted from {} file(s). \
-                 pmat verifies file references, function references and capability \
-                 claims; this documentation contained none, so nothing was validated. \
-                 This is NOT a pass.",
-                self.targets.len()
-            );
-            return Ok(if self.fail_on_contradiction {
-                ExitCode::FAILURE
-            } else {
-                ExitCode::SUCCESS
-            });
+        let claims: usize = all_results.iter().map(|(_, r)| r.len()).sum();
+        if verified_count + contradiction_count + unverified_count == 0 {
+            return Ok(self.nothing_was_checked(claims));
         }
+        Ok(self.exit_code(contradiction_count, unverified_count))
+    }
 
-        // Determine exit code
-        if self.fail_on_contradiction && contradiction_count > 0 {
-            if self.verbose {
-                eprintln!(
-                    "\n❌ Exiting with failure: {} contradictions found",
-                    contradiction_count
-                );
-            }
-            Ok(ExitCode::FAILURE)
-        } else if self.fail_on_unverified && unverified_count > 0 {
-            if self.verbose {
-                eprintln!(
-                    "\n❌ Exiting with failure: {} unverified claims found",
-                    unverified_count
-                );
-            }
-            Ok(ExitCode::FAILURE)
+    /// No claim was extracted, or none could be compared with the code. Reporting that as a
+    /// pass is how fabricated documentation earned a green tick; refuse instead.
+    fn nothing_was_checked(&self, claims: usize) -> ExitCode {
+        let why = if claims == 0 {
+            "no verifiable claims were extracted from"
+        } else {
+            "no claim could be compared with the code in"
+        };
+        eprintln!(
+            "NOT CHECKED: {why} {} file(s). pmat verifies file references, function \
+             references and capability claims; nothing was validated. This is NOT a pass.",
+            self.targets.len()
+        );
+        if self.fail_on_contradiction {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        }
+    }
+
+    fn exit_code(&self, contradictions: usize, unverified: usize) -> ExitCode {
+        let failure = if self.fail_on_contradiction && contradictions > 0 {
+            format!("{contradictions} contradictions found")
+        } else if self.fail_on_unverified && unverified > 0 {
+            format!("{unverified} unverified claims found")
         } else {
             if self.verbose {
                 eprintln!("\n✅ Validation passed");
             }
-            Ok(ExitCode::SUCCESS)
+            return ExitCode::SUCCESS;
+        };
+        if self.verbose {
+            eprintln!("\n❌ Exiting with failure: {failure}");
         }
+        ExitCode::FAILURE
     }
 }

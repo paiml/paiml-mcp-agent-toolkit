@@ -439,11 +439,11 @@ async fn run_validation_command(
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    if output.status.success() {
-        Ok(stdout.to_string())
-    } else {
-        Ok(format!("FAILED: {}{}", stdout, stderr))
+    // A failed command used to be `Ok("FAILED: …")`, and any text proved the claim.
+    if !output.status.success() {
+        anyhow::bail!("`{cmd}` failed ({}): {stdout}{stderr}", output.status);
     }
+    Ok(stdout.to_string())
 }
 
 /// Format spec result as markdown

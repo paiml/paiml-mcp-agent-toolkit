@@ -198,6 +198,14 @@ impl Reading {
     }
 }
 
+/// The `pmat` commands in the code spans of a message that this build refuses, with the reason.
+/// A message that recommends such a command helps nobody.
+pub(crate) fn refused_commands(message: &str) -> Vec<String> {
+    let reading = Reading::of(message);
+    assert!(!reading.shown.is_empty(), "no command in: {message}");
+    reading.refused()
+}
+
 /// The three or more backticks or tildes that open or close a fence, and what follows them.
 fn fence_marker(line: &str) -> Option<(&str, &str)> {
     let line = line.trim_start();

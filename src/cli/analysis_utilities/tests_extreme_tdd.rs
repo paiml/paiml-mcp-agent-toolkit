@@ -749,9 +749,7 @@ mod extreme_tdd_coverage_tests {
     async fn test_calculate_provability_score_empty_dir() {
         let temp_dir = TempDir::new().unwrap();
         let result = calculate_provability_score(temp_dir.path()).await;
-        assert!(result.is_ok());
-        let score = result.unwrap();
-        assert!(score >= 0.0 && score <= 1.0);
+        assert!(result.is_err(), "nothing was measured: {result:?}");
     }
 
     #[tokio::test]

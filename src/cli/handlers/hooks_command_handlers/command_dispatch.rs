@@ -4,9 +4,10 @@
 
 use super::hooks_command::HooksCommand;
 use super::tdg_hooks::install_tdg_hooks_wrapper;
-use super::types::{HookInstallResult, HookStatus, HookVerificationResult};
+use super::types::{HookInstallResult, HookRunResult, HookStatus, HookVerificationResult};
 use crate::cli::colors as c;
 use crate::cli::commands::HooksCommands;
+use crate::tdg::hooks_cache::CacheResult;
 use anyhow::Result;
 
 /// Handle hooks subcommand
@@ -335,22 +336,37 @@ async fn handle_run(
     let result = hooks_cmd.run(all_files, verbose).await?;
     let elapsed = start_time.elapsed();
     print_run_results(&result, elapsed, verbose);
+    let verdict = run_verdict(&result);
 
     // Update cache if enabled
     if use_cache {
         let project_root = std::env::current_dir()?;
         let cache_manager = crate::tdg::hooks_cache::HooksCacheManager::new(&project_root);
-        update_hooks_cache(&cache_manager, result.success, elapsed, verbose);
+        update_hooks_cache(&cache_manager, verdict, elapsed, verbose);
     }
 
-    if result.success {
-        println!();
-        println!("{}", c::pass("All pre-commit checks passed"));
-        Ok(())
-    } else {
-        println!();
-        println!("{}", c::fail("Pre-commit checks failed"));
-        Err(anyhow::anyhow!("Pre-commit checks failed"))
+    println!();
+    match verdict {
+        CacheResult::Pass => println!("{}", c::pass("All pre-commit checks passed")),
+        CacheResult::Warn => println!("{}", c::warn(OPEN_FINDINGS)),
+        CacheResult::Fail => {
+            println!("{}", c::fail("Pre-commit checks failed"));
+            anyhow::bail!("Pre-commit checks failed");
+        }
+    }
+    Ok(())
+}
+
+const OPEN_FINDINGS: &str =
+    "The hook refuses nothing, but a check found something or could not run";
+
+/// A hook that only warns exits with 0. That is not "All pre-commit checks passed".
+pub(super) fn run_verdict(result: &HookRunResult) -> CacheResult {
+    let open = result.checks_failed > 0 || result.output.contains("Not refused, but");
+    match (result.success, open) {
+        (false, _) => CacheResult::Fail,
+        (true, true) => CacheResult::Warn,
+        (true, false) => CacheResult::Pass,
     }
 }
 
@@ -409,8 +425,7 @@ fn consult_hooks_cache(
     }
 }
 
-fn cached_outcome(result: crate::tdg::hooks_cache::CacheResult) -> Result<()> {
-    use crate::tdg::hooks_cache::CacheResult;
+fn cached_outcome(result: CacheResult) -> Result<()> {
     match result {
         CacheResult::Pass => {
             println!(
@@ -425,11 +440,7 @@ fn cached_outcome(result: crate::tdg::hooks_cache::CacheResult) -> Result<()> {
             Err(anyhow::anyhow!("Pre-commit checks failed (cached)"))
         }
         CacheResult::Warn => {
-            println!(
-                "{} {}",
-                c::warn("Quality gates passed with warnings"),
-                c::dim("(cached)")
-            );
+            println!("{} {}", c::warn(OPEN_FINDINGS), c::dim("(cached)"));
             Ok(())
         }
     }
@@ -473,17 +484,12 @@ fn print_run_results(
 
 fn update_hooks_cache(
     cache_manager: &crate::tdg::hooks_cache::HooksCacheManager,
-    success: bool,
+    verdict: CacheResult,
     elapsed: std::time::Duration,
     verbose: bool,
 ) {
-    let cache_result = if success {
-        crate::tdg::hooks_cache::CacheResult::Pass
-    } else {
-        crate::tdg::hooks_cache::CacheResult::Fail
-    };
     // Update cache with results
-    if let Err(e) = cache_manager.update(cache_result, std::collections::HashMap::new()) {
+    if let Err(e) = cache_manager.update(verdict, std::collections::HashMap::new()) {
         if verbose {
             println!("{}", c::warn(&format!("Failed to update cache: {}", e)));
         }

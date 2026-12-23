@@ -5,58 +5,84 @@
 // all 5000+ tests when only a few files changed.
 
 use anyhow::{Context, Result};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// Extract test module paths from changed Rust files
+/// Extract test module paths from the Rust files with uncommitted changes
 ///
-/// Converts file paths like "server/src/services/progress.rs"
+/// Converts file paths like "src/services/progress.rs"
 /// into test filter patterns like "services::progress"
 pub fn extract_test_modules_from_changed_files(project_root: &Path) -> Result<Vec<String>> {
-    let changed_files = get_changed_rust_files(project_root)?;
-
-    if changed_files.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let modules: Vec<String> = changed_files
-        .into_iter()
-        .filter_map(|path| {
-            // Strip "server/src/" prefix and ".rs" suffix
-            let path = path.strip_prefix("server/src/")?;
-            let path = path.strip_suffix(".rs")?;
-
-            // Convert path separators to Rust module syntax
-            // e.g., "services/progress" -> "services::progress"
-            Some(path.replace('/', "::"))
-        })
-        .collect();
-
-    Ok(modules)
+    Ok(changed_modules(project_root, "HEAD")?.modules)
 }
 
-/// Get list of changed Rust files from git diff
-fn get_changed_rust_files(project_root: &Path) -> Result<Vec<String>> {
+/// The changed Rust code, as `cargo test` needs to know it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ChangedModules {
+    /// The module paths. An empty one stands for a whole crate.
+    pub(crate) modules: Vec<String>,
+    /// Some are in a member of the workspace, which a plain `cargo test` leaves out.
+    pub(crate) in_member: bool,
+}
+
+/// The modules that differ from the commit `base`, committed or not, with the new files.
+pub(crate) fn changed_modules(project_root: &Path, base: &str) -> Result<ChangedModules> {
+    let changed = ["diff", "--name-only", "--relative", "--diff-filter=d", base];
+    let mut files = git_lines(project_root, &changed)?;
+    let new = ["ls-files", "--others", "--exclude-standard"];
+    files.extend(git_lines(project_root, &new)?);
+    files.retain(|file| module_of(file).is_some());
+    let modules: BTreeSet<String> = files.iter().filter_map(|file| module_of(file)).collect();
+    Ok(ChangedModules {
+        modules: modules.into_iter().collect(),
+        in_member: files.iter().any(|file| !file.starts_with("src/")),
+    })
+}
+
+/// Whether the project has the commit; a rebase or a shallow clone can have lost it.
+pub(crate) fn has_commit(project_root: &Path, commit: &str) -> bool {
+    !commit.is_empty()
+        && git_lines(
+            project_root,
+            &["cat-file", "-e", &format!("{commit}^{{commit}}")],
+        )
+        .is_ok()
+}
+
+/// The module path of a source file of any package: "src/a/b.rs" and "crates/x/src/a/b.rs"
+/// are both "a::b". Only paths under "server/src/" counted here, so no project ran a test.
+fn module_of(file: &str) -> Option<String> {
+    if ["tests/", "examples/", "benches/"]
+        .iter()
+        .any(|dir| file.starts_with(dir))
+    {
+        return None;
+    }
+    let path = file.strip_suffix(".rs")?;
+    let in_member = || path.split_once("/src/").map(|(_, module)| module);
+    let module = path.strip_prefix("src/").or_else(in_member)?;
+    let module = module.strip_suffix("/mod").unwrap_or(module);
+    if matches!(module, "lib" | "main") || module.starts_with("bin/") {
+        return Some(String::new());
+    }
+    Some(module.replace('/', "::"))
+}
+
+/// What a git command prints. That git failed was "No Rust files changed".
+fn git_lines(project_root: &Path, args: &[&str]) -> Result<Vec<String>> {
     let output = Command::new("git")
-        .args(["diff", "--name-only", "HEAD"])
+        .args(args)
         .current_dir(project_root)
         .output()
-        .context("Failed to run git diff")?;
-
+        .context("cannot run git")?;
     if !output.status.success() {
-        return Ok(Vec::new()); // Not a git repo or no changes
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let reason = stderr.lines().next().unwrap_or_default();
+        anyhow::bail!("cannot find the changed files: {reason}");
     }
-
     let stdout = String::from_utf8_lossy(&output.stdout);
-
-    let files: Vec<String> = stdout
-        .lines()
-        .filter(|line| line.ends_with(".rs"))
-        .filter(|line| line.starts_with("server/src/")) // Only server code
-        .map(String::from)
-        .collect();
-
-    Ok(files)
+    Ok(stdout.lines().map(String::from).collect())
 }
 
 /// Build cargo test command with module filters
@@ -69,9 +95,12 @@ pub fn build_test_command(modules: &[String]) -> Option<Vec<String>> {
 
     let mut args = vec!["test".to_string(), "--lib".to_string()];
 
-    // Add test filter: cargo test module1 module2 module3
-    // This runs all tests in those modules
-    args.extend(modules.iter().cloned());
+    // cargo takes one filter itself; the test program takes any number after "--".
+    // An empty name is a whole crate, so there is nothing to filter.
+    if modules.iter().all(|module| !module.is_empty()) {
+        args.push("--".to_string());
+        args.extend(modules.iter().cloned());
+    }
 
     Some(args)
 }
@@ -81,214 +110,89 @@ pub fn build_test_command(modules: &[String]) -> Option<Vec<String>> {
 mod tests {
     use super::*;
 
-    /// RED TEST: Extract single module from single file change
     #[test]
-    fn test_extract_single_module() {
-        // Simulate changed file list
-        let files = vec!["server/src/services/progress.rs".to_string()];
-
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-                let path = path.strip_suffix(".rs")?;
-                Some(path.replace('/', "::"))
-            })
-            .collect();
-
-        assert_eq!(modules, vec!["services::progress"]);
+    fn test_module_of_a_file() {
+        for (file, module) in [
+            ("src/services/progress.rs", Some("services::progress")),
+            ("src/services/mod.rs", Some("services")),
+            ("server/src/models/roadmap.rs", Some("models::roadmap")),
+            ("crates/a/src/b/c.rs", Some("b::c")),
+            ("src/lib.rs", Some("")),
+            ("crates/a/src/main.rs", Some("")),
+            ("src/bin/tool.rs", Some("")),
+            ("README.md", None),
+            ("build.rs", None),
+            ("tests/fixtures/a/src/lib.rs", None),
+        ] {
+            assert_eq!(module_of(file).as_deref(), module, "{file}");
+        }
     }
 
-    /// RED TEST: Extract multiple modules from multiple file changes
+    fn git(root: &Path, args: &[&str]) {
+        let mut git = Command::new("git");
+        // The developer may sign every commit, or have hooks for every repository.
+        for setting in [
+            "user.name=t",
+            "user.email=t@example.com",
+            "commit.gpgsign=false",
+            "core.hooksPath=.git/hooks",
+        ] {
+            git.args(["-c", setting]);
+        }
+        let done = git.args(args).current_dir(root).output();
+        assert!(done.expect("git runs").status.success(), "git {args:?}");
+    }
+
+    /// Every project had "No Rust files changed", so `work complete` never ran a test.
     #[test]
-    fn test_extract_multiple_modules() {
-        let files = vec![
-            "server/src/services/progress.rs".to_string(),
-            "server/src/models/roadmap.rs".to_string(),
-            "server/src/cli/handlers/work_handlers.rs".to_string(),
-        ];
+    fn test_changed_modules_since_a_commit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let write = |file: &str, text: &str| {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            std::fs::write(path, text).expect(file);
+        };
+        let changed = |base: &str| changed_modules(root, base).expect("changed");
+        let modules = |modules: &[&str], in_member| ChangedModules {
+            modules: modules.iter().map(|module| module.to_string()).collect(),
+            in_member,
+        };
+        git(root, &["init", "-q", "--template="]);
+        write("src/a.rs", "");
+        write("src/old.rs", "");
+        git(root, &["add", "."]);
+        git(root, &["commit", "-q", "-m", "one"]);
+        assert_eq!(changed("HEAD"), modules(&[], false));
 
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-                let path = path.strip_suffix(".rs")?;
-                Some(path.replace('/', "::"))
-            })
-            .collect();
+        write("src/a.rs", "// changed\n");
+        std::fs::remove_file(root.join("src/old.rs")).expect("old.rs");
+        git(root, &["add", "."]);
+        git(root, &["commit", "-q", "-m", "two"]);
+        write("src/b/new.rs", "");
+        assert_eq!(changed("HEAD"), modules(&["b::new"], false));
+        assert_eq!(changed("HEAD~1"), modules(&["a", "b::new"], false));
+        write("crates/x/src/lib.rs", "");
+        assert_eq!(changed("HEAD"), modules(&["", "b::new"], true));
 
+        assert!(has_commit(root, "HEAD~1"));
+        assert!(!has_commit(root, "HEAD~2"));
+        assert!(!has_commit(root, ""));
+        assert!(changed_modules(root, "HEAD~2").is_err());
+    }
+
+    #[test]
+    fn test_build_test_command() {
+        let command = |modules: &[&str]| {
+            let modules: Vec<_> = modules.iter().map(|module| module.to_string()).collect();
+            build_test_command(&modules).map(|args| args.join(" "))
+        };
+        assert_eq!(command(&[]), None);
+        assert_eq!(command(&["a"]).as_deref(), Some("test --lib -- a"));
         assert_eq!(
-            modules,
-            vec![
-                "services::progress",
-                "models::roadmap",
-                "cli::handlers::work_handlers"
-            ]
+            command(&["a", "b::c"]).as_deref(),
+            Some("test --lib -- a b::c")
         );
-    }
-
-    /// RED TEST: Filter out non-Rust files
-    #[test]
-    fn test_filter_non_rust_files() {
-        let files = vec![
-            "server/src/services/progress.rs".to_string(),
-            "README.md".to_string(),
-            "Cargo.toml".to_string(),
-            "server/src/lib.rs".to_string(),
-        ];
-
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter(|line| line.ends_with(".rs"))
-            .filter(|line| line.starts_with("server/src/"))
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-                let path = path.strip_suffix(".rs")?;
-                Some(path.replace('/', "::"))
-            })
-            .collect();
-
-        assert_eq!(modules, vec!["services::progress", "lib"]);
-    }
-
-    /// RED TEST: Filter out non-server files (e.g., client/, docs/)
-    #[test]
-    fn test_filter_non_server_files() {
-        let files = vec![
-            "server/src/services/progress.rs".to_string(),
-            "client/src/main.rs".to_string(),
-            "docs/README.md".to_string(),
-        ];
-
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter(|line| line.ends_with(".rs"))
-            .filter(|line| line.starts_with("server/src/"))
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-                let path = path.strip_suffix(".rs")?;
-                Some(path.replace('/', "::"))
-            })
-            .collect();
-
-        assert_eq!(modules, vec!["services::progress"]);
-    }
-
-    /// RED TEST: Handle nested module paths
-    #[test]
-    fn test_nested_module_paths() {
-        let files = vec![
-            "server/src/services/mutation/python_tree_sitter_mutations.rs".to_string(),
-            "server/src/cli/handlers/work_handlers.rs".to_string(),
-        ];
-
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-                let path = path.strip_suffix(".rs")?;
-                Some(path.replace('/', "::"))
-            })
-            .collect();
-
-        assert_eq!(
-            modules,
-            vec![
-                "services::mutation::python_tree_sitter_mutations",
-                "cli::handlers::work_handlers"
-            ]
-        );
-    }
-
-    /// RED TEST: Build cargo test command with single module
-    #[test]
-    fn test_build_test_command_single() {
-        let modules = vec!["services::progress".to_string()];
-        let cmd = build_test_command(&modules);
-
-        assert_eq!(
-            cmd,
-            Some(vec![
-                "test".to_string(),
-                "--lib".to_string(),
-                "services::progress".to_string()
-            ])
-        );
-    }
-
-    /// RED TEST: Build cargo test command with multiple modules
-    #[test]
-    fn test_build_test_command_multiple() {
-        let modules = vec![
-            "services::progress".to_string(),
-            "models::roadmap".to_string(),
-        ];
-        let cmd = build_test_command(&modules);
-
-        assert_eq!(
-            cmd,
-            Some(vec![
-                "test".to_string(),
-                "--lib".to_string(),
-                "services::progress".to_string(),
-                "models::roadmap".to_string()
-            ])
-        );
-    }
-
-    /// RED TEST: Return None when no modules (no Rust files changed)
-    #[test]
-    fn test_build_test_command_empty() {
-        let modules: Vec<String> = vec![];
-        let cmd = build_test_command(&modules);
-
-        assert_eq!(cmd, None);
-    }
-
-    /// RED TEST: Handle mod.rs files (convert to parent module)
-    #[test]
-    fn test_handle_mod_rs() {
-        let files = vec!["server/src/services/mod.rs".to_string()];
-
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-
-                // Special case: mod.rs -> parent module
-                if path.ends_with("/mod.rs") {
-                    let parent = path.strip_suffix("/mod.rs")?;
-                    return Some(parent.replace('/', "::"));
-                }
-
-                let path = path.strip_suffix(".rs")?;
-                Some(path.replace('/', "::"))
-            })
-            .collect();
-
-        assert_eq!(modules, vec!["services"]);
-    }
-
-    /// RED TEST: Handle lib.rs (runs all tests)
-    #[test]
-    fn test_handle_lib_rs() {
-        let files = vec!["server/src/lib.rs".to_string()];
-
-        let modules: Vec<String> = files
-            .into_iter()
-            .filter_map(|path| {
-                let path = path.strip_prefix("server/src/")?;
-                let path = path.strip_suffix(".rs")?;
-
-                // lib.rs means run all tests (empty filter)
-                if path == "lib" {
-                    return None; // Skip - will run all tests
-                }
-
-                Some(path.replace('/', "::"))
-            })
-            .collect();
-
-        assert_eq!(modules, Vec::<String>::new());
+        assert_eq!(command(&["", "b::c"]).as_deref(), Some("test --lib"));
     }
 }

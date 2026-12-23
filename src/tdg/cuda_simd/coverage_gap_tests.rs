@@ -26,7 +26,7 @@ mod coverage_gap_tests {
         let a = analyzer();
         let path = PathBuf::from("test.wgsl");
         let mut analysis = FileAnalysis::default();
-        a.detect_wgpu_memory_patterns(content, &path, &mut analysis);
+        a.analyze_wgpu_content(content, &path, &mut analysis);
         analysis
     }
 

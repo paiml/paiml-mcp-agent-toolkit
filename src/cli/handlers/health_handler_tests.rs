@@ -60,15 +60,39 @@ mod tests {
     fn test_parse_coverage_valid() {
         let output = "Filename                      Regions    Missed Regions     Cover   Functions  Missed Functions  Executed\n\
                       TOTAL   1234   234   81.0%";
-        let coverage = parse_coverage_percentage(output);
-        assert_eq!(coverage, 81.0);
+        assert_eq!(parse_coverage_percentage(output), Some(81.0));
+
+        // Regions, functions, lines and branches, as cargo llvm-cov prints them.
+        let output = "TOTAL  100 40 60.0%  10 3 70.0%  200 30 85.0%  0 0 -";
+        assert_eq!(parse_coverage_percentage(output), Some(85.0));
     }
 
     #[test]
     fn test_parse_coverage_invalid() {
         let output = "No coverage data";
-        let coverage = parse_coverage_percentage(output);
-        assert_eq!(coverage, 0.0);
+        assert_eq!(parse_coverage_percentage(output), None);
+    }
+
+    #[test]
+    fn test_coverage_that_was_not_measured_is_a_failure() {
+        let total = "TOTAL  100 10 90.0%  10 1 90.0%  200 20 90.0%  0 0 -";
+        assert_eq!(coverage_health(true, total, "").status, CheckStatus::Pass);
+        let failed = coverage_health(false, total, "error: test failed, to rerun pass `--lib`");
+        assert_eq!(failed.status, CheckStatus::Fail);
+        assert!(failed.details.is_some_and(|text| text.contains("test failed")));
+        assert_eq!(coverage_health(true, "", "").status, CheckStatus::Fail);
+        let missing = coverage_health(false, "", "error: no such command: `llvm-cov`");
+        assert_eq!(missing.status, CheckStatus::Skip);
+    }
+
+    #[tokio::test]
+    async fn test_a_project_without_source_files_is_not_healthy() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().to_path_buf();
+        for check in [run_complexity_check(&root).await, run_satd_check(&root).await] {
+            let check = check.expect("the check reports");
+            assert_ne!(check.status, CheckStatus::Pass, "{}", check.message);
+        }
     }
 
     #[test]

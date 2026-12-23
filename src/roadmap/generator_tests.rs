@@ -132,6 +132,31 @@ mod tests {
         assert!(!todo.dependencies.is_empty());
     }
 
+    /// `pmat roadmap todos` wrote two commands into every todo that pmat refuses.
+    #[tokio::test]
+    async fn the_commands_in_a_todo_are_accepted() {
+        let generator = RoadmapTodoGenerator::new(QualityGateConfig::default());
+        let task = Task {
+            id: "PMAT-4001".to_string(),
+            description: "Parse the file".to_string(),
+            status: TaskStatus::Planned,
+            complexity: Complexity::Medium,
+            priority: Priority::P1,
+            assignee: None,
+            started_at: None,
+            completed_at: None,
+        };
+        let todos = generator.generate_task_todos(&task).await.expect("todos");
+        assert!(!todos.is_empty());
+        for command in todos.iter().flat_map(|todo| &todo.validation_commands) {
+            if command.starts_with("pmat ") {
+                let refused =
+                    crate::cli::readme_commands_tests::refused_commands(&format!("`{command}`"));
+                assert_eq!(refused, Vec::<String>::new());
+            }
+        }
+    }
+
     #[test]
     fn test_generate_validation_commands() {
         let config = QualityGateConfig::default();

@@ -181,8 +181,16 @@ async fn handle_project_quality_gate(
     // Add provability if requested
     if include_provability {
         let prov_start = if perf { Some(Instant::now()) } else { None };
-        let provability_score = calculate_provability_score(&project_path).await?;
-        results.provability_score = Some(provability_score);
+        results.provability_score = match measure_provability(&project_path).await? {
+            Some((score, _)) => Some(score),
+            None => {
+                let row = no_provability(&project_path);
+                if !results.not_applicable.contains(&row) {
+                    results.not_applicable.push(row);
+                }
+                None
+            }
+        };
 
         if let Some(start) = prov_start {
             crate::status_eprintln!(

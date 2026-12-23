@@ -85,29 +85,19 @@ fn discover_stack_repos() -> Vec<StackRepo> {
         .collect()
 }
 
-/// Generate the standardized pre-commit hook shell script.
+/// Generate the standardized pre-commit hook shell script. It checks the formatting.
 fn generate_hook_content() -> String {
     format!(
         r#"#!/bin/sh
 {PMAT_STACK_MARKER}
 set -e
 
-# 1. Cargo fmt check (Rust projects only)
+# Cargo fmt check (Rust projects only)
 if [ -f Cargo.toml ]; then
     cargo fmt --all -- --check 2>/dev/null || {{
         echo "cargo fmt failed. Run: cargo fmt --all"
         exit 1
     }}
-fi
-
-# 2. Orphan test detection (check for #[test] in files not in module tree)
-if command -v pmat >/dev/null 2>&1; then
-    pmat comply check --check orphan-tests --quiet 2>/dev/null || true
-fi
-
-# 3. TDG baseline update (fast, O(1) check)
-if command -v pmat >/dev/null 2>&1 && [ -f .pmat/baseline.json ]; then
-    pmat baseline update --quiet 2>/dev/null || true
 fi
 "#
     )
@@ -395,10 +385,8 @@ mod tests {
         assert!(content.contains(PMAT_STACK_MARKER));
         // Must contain cargo fmt check
         assert!(content.contains("cargo fmt --all -- --check"));
-        // Must contain orphan test detection
-        assert!(content.contains("orphan-tests"));
-        // Must contain TDG baseline update
-        assert!(content.contains("pmat baseline update"));
+        // Two more steps called pmat commands that do not exist, and hid the error.
+        assert!(!content.contains("|| true"));
     }
 
     #[test]

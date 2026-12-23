@@ -118,8 +118,11 @@ pub async fn handle_work_init(
     println!();
 
     if github_enabled && repo.is_none() {
-        println!("{}", c::dim("💡 Tip: Set GitHub repo with:"));
-        println!("   {}", c::dim("pmat config set github.repo owner/repo"));
+        println!(
+            "{}",
+            c::dim("💡 Tip: name your GitHub repository in roadmap.yaml:")
+        );
+        println!("   {}", c::dim("github_repo: owner/repo"));
         println!();
     }
 
@@ -436,10 +439,12 @@ pub async fn handle_work_checkpoint(
     println!();
 
     let mut record = super::checkpoint::run_checkpoint(&project_path, &id)?;
+    let contract = crate::cli::handlers::work_contract::WorkContract::load(&project_path, &id)?;
+    let lines = super::checkpoint::invariant_lines(&contract, &record.invariant_results);
     record.agent = crate::cli::handlers::work_ledger::resolve_agent_provenance(&agent);
 
     // Display results
-    if record.invariant_results.is_empty() {
+    if lines.is_empty() {
         println!(
             "   ℹ️  {}",
             c::dim("No invariant clauses in contract (v4.0 or no invariants defined)")
@@ -452,20 +457,7 @@ pub async fn handle_work_checkpoint(
         return Ok(());
     }
 
-    for result in &record.invariant_results {
-        let emoji = if result.passed {
-            format!("{}✓{}", c::GREEN, c::RESET)
-        } else {
-            format!("{}✗{}", c::RED, c::RESET)
-        };
-        println!(
-            "  [{}] {} {}",
-            c::label(&result.clause_id),
-            emoji,
-            result.explanation
-        );
-    }
-    println!();
+    println!("{}\n", lines.join("\n"));
 
     let checkpoint_path = record.save(&project_path)?;
 
@@ -473,9 +465,9 @@ pub async fn handle_work_checkpoint(
         println!(
             "{}",
             c::pass(&format!(
-                "All invariants hold. Checkpoint recorded. ({}/{})",
+                "Checkpoint recorded. {} of {} invariants evaluated, none violated.",
                 record.invariant_results.len(),
-                record.invariant_results.len()
+                lines.len()
             ))
         );
     } else {
@@ -618,6 +610,7 @@ pub async fn handle_work_complete(
     // fails to deserialize must not silently skip the gate (adversarial-
     // review fix). A genuinely contract-less (legacy v4.0) ticket has no
     // ladder claim to gate, so absence is the only allowed skip.
+    let mut started_at = String::new();
     if crate::cli::handlers::work_contract::WorkContract::exists(&project_path, &item.id) {
         let contract =
             crate::cli::handlers::work_contract::WorkContract::load(&project_path, &item.id)
@@ -629,9 +622,10 @@ pub async fn handle_work_complete(
                     )
                 })?;
         crate::quality::ladder_evidence::check_ladder_shortfall(&project_path, &contract)?;
+        started_at = contract.baseline_commit;
     }
 
-    run_quality_check(&project_path, skip_quality).await?;
+    run_quality_check(&project_path, skip_quality, &started_at).await?;
 
     // DbC §4.3: Final invariant check before postcondition evaluation
     run_final_invariant_check(&project_path, &item.id)?;
@@ -689,16 +683,12 @@ pub async fn handle_work_complete(
     println!();
     println!("   {} Capturing commit metadata...", c::subheader("📊"));
     let metadata = capture_commit_metadata(&project_path, &item).await?;
-    println!(
-        "      {} TDG Score: {}",
-        c::pass(""),
-        c::number(&format!("{:.1}/100", metadata.tdg_score))
-    );
-    println!(
-        "      {} Repo Score: {}",
-        c::pass(""),
-        c::number(&format!("{:.1}/100", metadata.repo_score))
-    );
+    for (name, score) in [("TDG", metadata.tdg_score), ("Repo", metadata.repo_score)] {
+        if let Some(score) = score {
+            let score = c::number(&format!("{score:.1}/100"));
+            println!("      {} {name} Score: {score}", c::pass(""));
+        }
+    }
     if let Some(rust_score) = metadata.rust_project_score {
         println!(
             "      {} Rust Project Score: {}",
@@ -945,27 +935,16 @@ fn run_final_invariant_check(project_path: &std::path::Path, item_id: &str) -> R
             let (results, all_pass) =
                 super::checkpoint::evaluate_final_invariants(project_path, &contract);
 
-            for result in &results {
-                let emoji = if result.passed {
-                    format!("{}✓{}", c::GREEN, c::RESET)
-                } else {
-                    format!("{}✗{}", c::RED, c::RESET)
-                };
-                println!(
-                    "  [{}] {} {}",
-                    c::label(&result.clause_id),
-                    emoji,
-                    result.explanation
-                );
-            }
+            let lines = super::checkpoint::invariant_lines(&contract, &results);
+            println!("{}", lines.join("\n"));
 
             if all_pass {
                 println!(
                     "   {}",
                     c::pass(&format!(
-                        "All invariants hold ({}/{})",
+                        "{} of {} invariants evaluated here, none violated",
                         results.len(),
-                        results.len()
+                        lines.len()
                     ))
                 );
                 println!();

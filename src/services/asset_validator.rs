@@ -106,18 +106,39 @@ pub fn validate_asset(project_path: &Path, asset_type: AssetType) -> AssetValida
     }
 }
 
-fn validate_readme(project_path: &Path) -> AssetValidationResult {
-    let readme = project_path.join("README.md");
-    if !readme.exists() {
-        return AssetValidationResult {
-            asset_type: AssetType::Readme,
-            name: "README.md".into(),
-            status: AssetStatus::Warn,
-            message: "No README.md found".into(),
-            issues: vec!["missing".into()],
-        };
+/// Check the text of an asset. One that cannot be read was checked as an empty file, and an
+/// empty Dockerfile "passes security checks".
+fn check_text(
+    path: &Path,
+    missing: AssetValidationResult,
+    check: impl FnOnce(&str) -> AssetValidationResult,
+) -> AssetValidationResult {
+    if !path.exists() {
+        return missing;
     }
-    let content = std::fs::read_to_string(&readme).unwrap_or_default();
+    match std::fs::read_to_string(path) {
+        Ok(content) => check(&content),
+        Err(error) => AssetValidationResult {
+            status: AssetStatus::Warn,
+            message: format!("Not checked: {error}"),
+            issues: vec!["cannot be read".into()],
+            ..missing
+        },
+    }
+}
+
+fn validate_readme(project_path: &Path) -> AssetValidationResult {
+    let missing = AssetValidationResult {
+        asset_type: AssetType::Readme,
+        name: "README.md".into(),
+        status: AssetStatus::Warn,
+        message: "No README.md found".into(),
+        issues: vec!["missing".into()],
+    };
+    check_text(&project_path.join("README.md"), missing, readme_result)
+}
+
+fn readme_result(content: &str) -> AssetValidationResult {
     let mut issues = Vec::new();
 
     if !content
@@ -160,17 +181,17 @@ fn validate_readme(project_path: &Path) -> AssetValidationResult {
 }
 
 fn validate_dockerfile(project_path: &Path) -> AssetValidationResult {
-    let dockerfile = project_path.join("Dockerfile");
-    if !dockerfile.exists() {
-        return AssetValidationResult {
-            asset_type: AssetType::Dockerfile,
-            name: "Dockerfile".into(),
-            status: AssetStatus::Skip,
-            message: "No Dockerfile found".into(),
-            issues: vec![],
-        };
-    }
-    let content = std::fs::read_to_string(&dockerfile).unwrap_or_default();
+    let missing = AssetValidationResult {
+        asset_type: AssetType::Dockerfile,
+        name: "Dockerfile".into(),
+        status: AssetStatus::Skip,
+        message: "No Dockerfile found".into(),
+        issues: vec![],
+    };
+    check_text(&project_path.join("Dockerfile"), missing, dockerfile_result)
+}
+
+fn dockerfile_result(content: &str) -> AssetValidationResult {
     let mut issues = Vec::new();
     if content.contains(":latest") {
         issues.push(":latest tag used".into());
@@ -196,36 +217,34 @@ fn validate_dockerfile(project_path: &Path) -> AssetValidationResult {
     }
 }
 
-fn validate_svg(project_path: &Path) -> AssetValidationResult {
-    let search_dirs = ["assets", "docs", "static", "."];
-    let mut count = 0usize;
-    let mut issues = Vec::new();
+fn svg_files(project_path: &Path) -> Vec<std::path::PathBuf> {
+    ["assets", "docs", "static", "."]
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(project_path.join(dir)).ok())
+        .flat_map(|entries| entries.flatten().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|e| e == "svg") && path.is_file())
+        .collect()
+}
 
-    for dir_name in &search_dirs {
-        let dir = project_path.join(dir_name);
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().is_none_or(|e| e != "svg") || !path.is_file() {
-                    continue;
-                }
-                count += 1;
-                if let Ok(content) = std::fs::read_to_string(&path) {
-                    let name = path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
-                    if !content.contains("viewBox") {
-                        issues.push(format!("{}: missing viewBox", name));
-                    }
-                    if !content.contains("<title") && !content.contains("aria-label") {
-                        issues.push(format!("{}: no accessibility", name));
-                    }
-                }
-            }
-        }
+fn svg_issues(path: &Path) -> Vec<String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return vec![format!("{name}: cannot be read")];
+    };
+    let mut issues = Vec::new();
+    if !content.contains("viewBox") {
+        issues.push(format!("{name}: missing viewBox"));
     }
+    if !content.contains("<title") && !content.contains("aria-label") {
+        issues.push(format!("{name}: no accessibility"));
+    }
+    issues
+}
+
+fn validate_svg(project_path: &Path) -> AssetValidationResult {
+    let files = svg_files(project_path);
+    let count = files.len();
+    let issues: Vec<String> = files.iter().flat_map(|file| svg_issues(file)).collect();
 
     if count == 0 {
         AssetValidationResult {
@@ -251,17 +270,21 @@ fn validate_svg(project_path: &Path) -> AssetValidationResult {
 }
 
 fn validate_changelog(project_path: &Path) -> AssetValidationResult {
-    let path = project_path.join("CHANGELOG.md");
-    if !path.exists() {
-        return AssetValidationResult {
-            asset_type: AssetType::Changelog,
-            name: "CHANGELOG.md".into(),
-            status: AssetStatus::Skip,
-            message: "No CHANGELOG.md".into(),
-            issues: vec![],
-        };
-    }
-    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    let missing = AssetValidationResult {
+        asset_type: AssetType::Changelog,
+        name: "CHANGELOG.md".into(),
+        status: AssetStatus::Skip,
+        message: "No CHANGELOG.md".into(),
+        issues: vec![],
+    };
+    check_text(
+        &project_path.join("CHANGELOG.md"),
+        missing,
+        changelog_result,
+    )
+}
+
+fn changelog_result(content: &str) -> AssetValidationResult {
     let lower = content.to_lowercase();
     let has_format = lower.contains("## [") || lower.contains("# changelog");
 
@@ -287,17 +310,17 @@ fn validate_changelog(project_path: &Path) -> AssetValidationResult {
 }
 
 fn validate_badges(project_path: &Path) -> AssetValidationResult {
-    let readme = project_path.join("README.md");
-    if !readme.exists() {
-        return AssetValidationResult {
-            asset_type: AssetType::Badges,
-            name: "Badges".into(),
-            status: AssetStatus::Skip,
-            message: "No README.md".into(),
-            issues: vec![],
-        };
-    }
-    let content = std::fs::read_to_string(&readme).unwrap_or_default();
+    let missing = AssetValidationResult {
+        asset_type: AssetType::Badges,
+        name: "Badges".into(),
+        status: AssetStatus::Skip,
+        message: "No README.md".into(),
+        issues: vec![],
+    };
+    check_text(&project_path.join("README.md"), missing, badges_result)
+}
+
+fn badges_result(content: &str) -> AssetValidationResult {
     let mut missing = Vec::new();
     // Match the same patterns as CB-1326 inline check
     let ci_patterns = [
@@ -336,35 +359,39 @@ fn validate_badges(project_path: &Path) -> AssetValidationResult {
     }
 }
 
-fn validate_mdbook(project_path: &Path) -> AssetValidationResult {
-    let summary = project_path.join("book/src/SUMMARY.md");
-    if !summary.exists() {
-        return AssetValidationResult {
-            asset_type: AssetType::MdBook,
-            name: "mdBook".into(),
-            status: AssetStatus::Skip,
-            message: "No book/src/SUMMARY.md".into(),
-            issues: vec![],
-        };
-    }
-    let content = std::fs::read_to_string(&summary).unwrap_or_default();
-    let book_src = project_path.join("book/src");
-    let mut broken = Vec::new();
+/// The first link of every line that names a file that does not exist.
+fn broken_links(content: &str, folder: &Path) -> Vec<String> {
+    let link_of = |line: &str| {
+        let (_, rest) = line.split_once("](")?;
+        rest.split_once(')').map(|(link, _)| link.to_string())
+    };
+    content
+        .lines()
+        .filter_map(link_of)
+        .filter(|link| !link.starts_with("http") && !link.starts_with('#'))
+        .filter(|link| {
+            let file = link.split('#').next().unwrap_or(link);
+            !folder.join(file).exists()
+        })
+        .collect()
+}
 
-    for line in content.lines() {
-        if let Some(start) = line.find("](") {
-            if let Some(end) = line[start + 2..].find(')') {
-                let link = &line[start + 2..start + 2 + end];
-                if link.starts_with("http") || link.starts_with('#') {
-                    continue;
-                }
-                let link_path = book_src.join(link.split('#').next().unwrap_or(link));
-                if !link_path.exists() {
-                    broken.push(link.to_string());
-                }
-            }
-        }
-    }
+fn validate_mdbook(project_path: &Path) -> AssetValidationResult {
+    let source = project_path.join("book/src");
+    let missing = AssetValidationResult {
+        asset_type: AssetType::MdBook,
+        name: "mdBook".into(),
+        status: AssetStatus::Skip,
+        message: "No book/src/SUMMARY.md".into(),
+        issues: vec![],
+    };
+    check_text(&source.join("SUMMARY.md"), missing, |content| {
+        mdbook_result(content, &source)
+    })
+}
+
+fn mdbook_result(content: &str, source: &Path) -> AssetValidationResult {
+    let broken = broken_links(content, source);
 
     AssetValidationResult {
         asset_type: AssetType::MdBook,
@@ -385,22 +412,22 @@ fn validate_mdbook(project_path: &Path) -> AssetValidationResult {
 
 fn validate_forjar(project_path: &Path) -> AssetValidationResult {
     let yaml = project_path.join("forjar.yaml");
-    let toml = project_path.join("forjar.toml");
     let path = if yaml.exists() {
         yaml
-    } else if toml.exists() {
-        toml
     } else {
-        return AssetValidationResult {
-            asset_type: AssetType::Forjar,
-            name: "forjar".into(),
-            status: AssetStatus::Skip,
-            message: "No forjar.yaml or forjar.toml".into(),
-            issues: vec![],
-        };
+        project_path.join("forjar.toml")
     };
+    let missing = AssetValidationResult {
+        asset_type: AssetType::Forjar,
+        name: "forjar".into(),
+        status: AssetStatus::Skip,
+        message: "No forjar.yaml or forjar.toml".into(),
+        issues: vec![],
+    };
+    check_text(&path, missing, forjar_result)
+}
 
-    let content = std::fs::read_to_string(&path).unwrap_or_default();
+fn forjar_result(content: &str) -> AssetValidationResult {
     let mut issues = Vec::new();
     let secret_patterns = ["password:", "secret:", "api_key:", "token:"];
     for pattern in &secret_patterns {
@@ -433,6 +460,29 @@ fn validate_forjar(project_path: &Path) -> AssetValidationResult {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn test_an_asset_that_cannot_be_read_does_not_pass() {
+        let dir = tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("book/src")).expect("mkdir");
+        for file in ["Dockerfile", "book/src/SUMMARY.md", "forjar.yaml", "a.svg"] {
+            std::fs::write(dir.path().join(file), [0xff, 0xfe]).expect(file);
+        }
+        for asset in [
+            AssetType::Dockerfile,
+            AssetType::MdBook,
+            AssetType::Forjar,
+            AssetType::Svg,
+        ] {
+            let result = validate_asset(dir.path(), asset);
+            assert_eq!(result.status, AssetStatus::Warn, "{}", result.name);
+            assert!(
+                result.issues[0].ends_with("cannot be read"),
+                "{}",
+                result.name
+            );
+        }
+    }
 
     #[test]
     fn test_validate_all_empty_project() {

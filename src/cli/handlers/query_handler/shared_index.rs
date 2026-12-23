@@ -126,7 +126,7 @@ fn publishable_source(project: &Path) -> Result<Source, String> {
             project.display()
         ));
     }
-    let status = git_stdout(project, &["status", "--porcelain"])
+    let status = crate::services::git_snapshot::uncommitted_changes(project)
         .ok_or_else(|| format!("cannot read the git status of {}", project.display()))?;
     if !status.is_empty() {
         return Err(format!(

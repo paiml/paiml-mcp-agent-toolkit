@@ -53,4 +53,7 @@ mod commit_enforcement_tests;
 mod foreign_hooks_tests;
 
 #[cfg(test)]
+mod hook_script_tests;
+
+#[cfg(test)]
 mod worktree_hooks_dir_tests;

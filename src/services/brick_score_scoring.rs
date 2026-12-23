@@ -190,11 +190,14 @@ pub fn score_brick_profiler(
         checks: efficiency_checks,
     };
 
-    // Correctness: based on having samples (proxy for assertions passing)
-    let correctness_earned = if profiler_output.bricks.iter().all(|b| b.count > 0) {
-        20.0
+    // Correctness: the share of the bricks that have samples (proxy for assertions passing).
+    // A profile without a brick had all of the points, and one in which none ran had half.
+    let executed = profiler_output.bricks.iter().filter(|b| b.count > 0);
+    let executed = executed.count() as f64;
+    let correctness_earned = if num_bricks > 0.0 {
+        20.0 * executed / num_bricks
     } else {
-        10.0
+        0.0
     };
 
     let correctness = CategoryScore {
@@ -203,15 +206,11 @@ pub fn score_brick_profiler(
         max_points: 20.0,
         checks: vec![BrickCheck {
             name: "All bricks executed".to_string(),
-            passed: profiler_output.bricks.iter().all(|b| b.count > 0),
+            passed: num_bricks > 0.0 && executed >= num_bricks,
             points: correctness_earned,
             max_points: 20.0,
-            actual: profiler_output
-                .bricks
-                .iter()
-                .filter(|b| b.count > 0)
-                .count() as f64,
-            threshold: profiler_output.bricks.len() as f64,
+            actual: executed,
+            threshold: num_bricks,
             unit: "bricks".to_string(),
             recommendation: None,
         }],

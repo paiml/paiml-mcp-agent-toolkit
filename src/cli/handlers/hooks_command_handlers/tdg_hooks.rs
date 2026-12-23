@@ -45,9 +45,18 @@ pub(crate) async fn install_tdg_hooks_wrapper(replace: bool) -> Result<()> {
         println!("  {}", crate::cli::colors::warn(&note));
     }
     println!();
-    println!("Configuration: .pmat/tdg-rules.toml");
+    println!("Configuration: {}", settings_source(&project_root));
 
     Ok(())
+}
+
+/// Where the settings came from that are now part of the hooks.
+pub(super) fn settings_source(project_root: &Path) -> &'static str {
+    if project_root.join(".pmat/tdg-rules.toml").exists() {
+        ".pmat/tdg-rules.toml"
+    } else {
+        "the defaults (there is no .pmat/tdg-rules.toml)"
+    }
 }
 
 /// Install TDG enforcement hooks
@@ -86,15 +95,8 @@ pub(crate) async fn install_tdg_hooks_in(
         fs::create_dir_all(hooks_dir).context("Failed to create .git/hooks directory")?;
     }
 
-    // Load or create TDG configuration
-    let config = match TdgHooksConfig::load(project_root) {
-        Ok(cfg) => cfg,
-        Err(_) => {
-            println!("📝 Creating default TDG configuration...");
-            TdgHooksConfig::create_default(project_root)?;
-            TdgHooksConfig::load(project_root)?
-        }
-    };
+    // No file means the defaults. A file that cannot be read stops the installation.
+    let config = TdgHooksConfig::load(project_root)?;
 
     Ok([
         (

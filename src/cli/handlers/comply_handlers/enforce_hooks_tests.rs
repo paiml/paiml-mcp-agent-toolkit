@@ -373,7 +373,7 @@ async fn the_hooks_of_a_linked_worktree_are_those_of_the_repository() {
     let folder = d.join("docs");
     let none = handle_enforce(&folder, true, false, ComplyOutputFormat::Json);
     let refusal = none.await.expect_err("no repository").to_string();
-    assert!(refusal.contains("Not a git repository"), "{refusal}");
+    assert!(refusal.contains("root of a git repository"), "{refusal}");
     update(&folder).await.expect_err("no hooks were updated");
     super::handle_migrate(&folder, None, false, true, true)
         .await

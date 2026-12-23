@@ -22,7 +22,9 @@ pub struct InstructionMix {
 /// Hot function.
 pub struct HotFunction {
     pub name: String,
+    /// The size of the function in bytes. Nothing is run, so these are not samples.
     pub samples: usize,
+    /// Its share of the code
     pub percentage: f64,
 }
 

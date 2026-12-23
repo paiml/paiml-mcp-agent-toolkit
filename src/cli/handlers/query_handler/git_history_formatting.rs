@@ -112,8 +112,11 @@ fn format_commit_metadata(
     }
 
     if let Some(meta) = load_commit_quality(project_path, &commit.hash) {
-        let tdg_color = if meta.tdg_score >= 80.0 { GREEN } else if meta.tdg_score >= 60.0 { YELLOW } else { RED };
-        out.push_str(&format!(" {tdg_color}TDG:{:.0}{RESET}", meta.tdg_score));
+        // Up to 3.75.0 a score that was not measured was recorded as 0.0.
+        if let Some(tdg) = meta.tdg_score.filter(|score| *score > 0.0) {
+            let color = if tdg >= 80.0 { GREEN } else if tdg >= 60.0 { YELLOW } else { RED };
+            out.push_str(&format!(" {color}TDG:{tdg:.0}{RESET}"));
+        }
         if let Some(rs) = meta.rust_project_score {
             out.push_str(&format!(" {DIM}RS:{:.0}{RESET}", rs));
         }

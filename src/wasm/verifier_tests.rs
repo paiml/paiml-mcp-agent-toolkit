@@ -128,12 +128,49 @@ mod coverage_tests {
         assert!(result.is_ok());
     }
 
-    /// verifier_core.rs:61-66 — `if stack_types.pop() != Some(ValType::I32)` TypeError
-    /// arm of the I32Store match. Existing `test_verify_memory_store` covers the
-    /// happy path (stack is [i32, i32] before store). To hit this arm the stack
-    /// must be [NOT-i32, i32] before i32.store — check_i32_load_store pops the
-    /// top i32 (address), leaving a non-i32 for the subsequent pop. We craft a
-    /// module whose body is: i64.const 0; i32.const 0; i32.store offset=0 end.
+    /// A module whose only function is `code`, with a memory of `pages` pages.
+    fn module(pages: u8, result: u8, code: &[u8]) -> Vec<u8> {
+        let mut binary = b"\0asm\x01\0\0\0".to_vec();
+        binary.extend([0x01, 0x05, 0x01, 0x60, 0x00, 0x01, result]);
+        binary.extend([0x03, 0x02, 0x01, 0x00]);
+        binary.extend([0x05, 0x04, 0x01, 0x01, pages, pages]);
+        // A global, `(global i32 (i32.const 5))`.
+        binary.extend([0x06, 0x06, 0x01, 0x7f, 0x00, 0x41, 0x05, 0x0b]);
+        let body = code.len() as u8 + 2;
+        binary.extend([0x0a, body + 2, 0x01, body, 0x00]);
+        binary.extend(code);
+        binary.push(0x0b);
+        binary
+    }
+
+    /// 3.75.0 looked at `i32.load` and `i32.store` only, against 64 KB, whatever the memory
+    /// was. Every real module failed with "Stack underflow".
+    #[test]
+    fn test_verify_knows_the_memory_and_every_access() {
+        const I32: u8 = 0x7f;
+        const I64: u8 = 0x7e;
+        let verify = |pages, result, code: &[u8]| {
+            let verifier = IncrementalVerifier::new().expect("verifier");
+            let binary = module(pages, result, code);
+            verifier.verify_module(&binary).expect("a module")
+        };
+        // (i64.load offset=70000 (i32.const 0)), then the same with `i32.load`
+        let i64_load = [0x41, 0x00, 0x29, 0x03, 0xf0, 0xa2, 0x04];
+        let i32_load = [0x41, 0x00, 0x28, 0x02, 0xf0, 0xa2, 0x04];
+        let outside = |size| VerificationResult::OutOfBounds {
+            offset: 70000,
+            size,
+        };
+        assert_eq!(verify(1, I64, &i64_load), outside(65536));
+        assert_eq!(verify(1, I32, &i32_load), outside(65536));
+        assert!(verify(4, I32, &i32_load).is_safe());
+        assert!(verify(4, I64, &i64_load).is_safe());
+        assert!(!verify(4, I32, &i64_load).is_safe(), "it returns an i64");
+        // (i32.add (global.get 0) (i32.const 1))
+        assert!(verify(1, I32, &[0x23, 0x00, 0x41, 0x01, 0x6a]).is_safe());
+    }
+
+    /// The body is `i64.const 0; i32.const 0; i32.store`: the operands are in the wrong order.
     #[test]
     fn test_verify_i32_store_non_i32_value_hits_type_error() {
         let bytes: Vec<u8> = vec![
@@ -378,19 +415,4 @@ mod coverage_tests {
     }
 
     // ==================== InvariantChecker Tests ====================
-
-    #[test]
-    fn test_invariant_checker_new() {
-        let checker = InvariantChecker::new();
-        // Verify default invariants are created
-        assert_eq!(checker.invariants.len(), 4);
-    }
-
-    #[test]
-    fn test_invariant_checker_check_all_returns_empty_vec() {
-        let checker = InvariantChecker::new();
-        let violations = checker.check_all(&[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
-        // Current impl is a placeholder that always returns an empty Vec.
-        assert!(violations.is_empty());
-    }
 }

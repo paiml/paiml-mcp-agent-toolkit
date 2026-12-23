@@ -5,7 +5,7 @@
 //! the hooks of whoever runs the tests.
 use super::command_dispatch::run_hooks_command;
 use super::hooks_command::HooksCommand;
-use super::tdg_hooks::install_tdg_hooks_in;
+use super::tdg_hooks::{install_tdg_hooks_in, settings_source};
 use crate::cli::commands::HooksCommands;
 use std::path::{Path, PathBuf};
 
@@ -169,6 +169,27 @@ async fn tdg_enforcement_replaces_the_users_hooks_only_when_forced() {
     assert_eq!(read(&backup), own("post-commit"));
 }
 
+/// The message named `.pmat/tdg-rules.toml` as the configuration, which no command writes.
+#[tokio::test]
+async fn tdg_enforcement_says_where_its_settings_come_from() {
+    let (tmp, dir, _cmd) = hooks_dir_with(&[]);
+    let install = || install_tdg_hooks_in(tmp.path(), &dir, false);
+    install().await.expect("install");
+    assert!(read(&dir.join("pre-commit")).contains("MODE=\"strict\""));
+    assert!(settings_source(tmp.path()).starts_with("the defaults"));
+
+    let settings = tmp.path().join(".pmat/tdg-rules.toml");
+    std::fs::create_dir_all(tmp.path().join(".pmat")).expect(".pmat");
+    std::fs::write(&settings, "[quality_gates]\nmode = \"warning\"\n").expect("settings");
+    install().await.expect("install again");
+    assert!(read(&dir.join("pre-commit")).contains("MODE=\"warning\""));
+    assert_eq!(settings_source(tmp.path()), ".pmat/tdg-rules.toml");
+
+    std::fs::write(&settings, "mode = ").expect("settings");
+    let refusal = install().await.expect_err("nobody can read these settings");
+    assert!(refusal.to_string().contains("tdg-rules.toml"), "{refusal}");
+}
+
 /// `hooks uninstall` did not know the hooks of `--tdg-enforcement`, so nothing put the
 /// user's own hooks back.
 #[tokio::test]
@@ -272,11 +293,11 @@ async fn the_commands_install_check_run_and_remove_the_hooks() {
         run_hooks_command(&cmd, command).await.expect("installed");
     }
     // The real hook runs every gate of the current directory; a stand-in is enough here.
-    std::fs::write(
-        dir.join("pre-commit"),
-        "# auto-managed by PMAT, DO NOT EDIT\n",
-    )
-    .expect("stand-in");
+    // The first is a hook of an older pmat: it cannot check all files.
+    let stand_in = |text: &str| std::fs::write(dir.join("pre-commit"), text).expect("stand-in");
+    stand_in("# auto-managed by PMAT, DO NOT EDIT\n");
+    assert!(run_hooks_command(&cmd, &run).await.is_err());
+    stand_in("# auto-managed by PMAT, DO NOT EDIT\ntest \"$PMAT_HOOKS_ALL_FILES\" = 1\n");
     run_hooks_command(&cmd, &run)
         .await
         .expect("the hook passes");

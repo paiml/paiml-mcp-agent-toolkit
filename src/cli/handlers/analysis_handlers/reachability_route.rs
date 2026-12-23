@@ -170,6 +170,12 @@ mod reachability_route_wave2_tests {
         .expect("write Cargo.toml");
         std::fs::write(pkg.path().join("src/lib.rs"), "pub fn ok() -> i32 { 1 }\n")
             .expect("write lib.rs");
+        // The tracked files are the ones that are checked, so there has to be a repository.
+        for args in [&["init", "-q", "--template="][..], &["add", "."]] {
+            let mut git = std::process::Command::new("git");
+            let done = git.args(args).current_dir(pkg.path()).status();
+            assert!(done.expect("git runs").success(), "git {args:?}");
+        }
 
         for fmt in ["json", "text"] {
             route_reachability(cli::AnalyzeCommands::Reachability {
