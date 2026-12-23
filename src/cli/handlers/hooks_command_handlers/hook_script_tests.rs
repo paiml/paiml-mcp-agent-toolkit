@@ -69,6 +69,10 @@ fn install(dir: &Path, name: &str, text: &str) {
     );
 }
 
+/// A commit. The developer may sign every commit, or have hooks for every repository.
+const COMMIT: &str = "git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
+                      -c core.hooksPath=.git/hooks commit -q -m base";
+
 /// A project with one committed Python file and those stand-ins; nothing is staged.
 fn project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -76,10 +80,7 @@ fn project() -> tempfile::TempDir {
     install(dir.path(), "pmat", PMAT);
     install(dir.path(), "bashrs", BASHRS);
     write(dir.path(), "a.py", "x = 1\n");
-    // The developer may sign every commit, or have hooks for every repository.
-    let commit = "git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
-                  -c core.hooksPath=.git/hooks commit -q -m base";
-    let repo = format!("git init -q --template= && git add a.py && {commit}");
+    let repo = format!("git init -q --template= && git add a.py && {COMMIT}");
     sh(dir.path(), &repo);
     dir
 }
@@ -438,7 +439,7 @@ fn a_cached_result_is_for_the_same_commit_and_not_for_nested_repositories() {
             .expect("key")
     };
     write(dir.path(), "new.py", "x = 1\n");
-    sh(dir.path(), "git add new.py && git commit -q -m next");
+    sh(dir.path(), &format!("git add new.py && {COMMIT}"));
     let committed = key();
     sh(dir.path(), "mkdir .pmat && echo 1 > .pmat/clippy-receipt");
     assert_eq!(committed, key());

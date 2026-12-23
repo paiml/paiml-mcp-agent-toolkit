@@ -55,6 +55,7 @@ impl HooksCacheManager {
         // and `cargo fmt` also read files that are neither added nor ignored.
         let edits = self.outside_pmat(&[
             "diff",
+            "--no-color",
             "--no-ext-diff",
             "--no-textconv",
             "--binary",
@@ -216,7 +217,9 @@ mod tree_hash_tests {
 
     fn repo_with_one_commit() -> tempfile::TempDir {
         let temp = tempfile::TempDir::new().unwrap();
-        git(temp.path(), &["init"]);
+        git(temp.path(), &["init", "-q", "--template="]);
+        git(temp.path(), &["config", "commit.gpgsign", "false"]);
+        git(temp.path(), &["config", "core.hooksPath", ".git/hooks"]);
         git(temp.path(), &["config", "user.email", "test@test.com"]);
         git(temp.path(), &["config", "user.name", "Test User"]);
         std::fs::write(temp.path().join("lib.rs"), "pub fn ok() {}\n").unwrap();
