@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Keyword and hybrid search work without ripgrep (`#2689`)**: when `rg` is not installed, search now uses a built-in scan instead of failing with `Failed to run ripgrep`. The built-in scan skips hidden entries, `target` and `node_modules`; it does not read `.gitignore`.
+- **A freed index lock no longer looks taken (`#2707`)**: pmat freed the index writer lock and the shared-base publish lock by closing the file, and that does not free it while another thread is starting a process. The next writer could then be told that "another pmat process is writing the index" when none was. pmat now unlocks before it closes.
 - **`github-api`, `go-ast`, `full` and the language bundles compile again (`#2689`)**: `github-api` still called the octocrab client that v3.73.0 deleted, and a test moved out of a borrowed `ChunkType`. `github-api` now enables nothing: `pmat work start --create-github` always uses the `gh` CLI.
 - **`is_max_one_guard` is bound to the equation its contract declares (`#2689`)**: `max_one_strictly_positive`, not the undeclared `max_one_nonzero`.
 - **`--strict-exits` no longer passes silently where it does nothing (`#2689`)**: `comply check` and the contract modes of `query` (`--contracts`, `--contract-gaps`, `--asset-contracts`) now honour it, and commands that do not implement it refuse it with exit code 2. Before, only `quality-gate` and `query` acted on it.

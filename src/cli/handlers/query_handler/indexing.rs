@@ -61,9 +61,9 @@ pub(super) fn reject_multi_repo_container(root: &Path, home: Option<&Path>) -> a
 /// or the lock file cannot be opened (read-only `.pmat`, a directory in its
 /// place). An unopenable lock is treated as busy, never as "no writer", so the
 /// query serves the last good or in-memory index and writes nothing.
-fn save_lock(index_path: &Path) -> Result<Option<std::fs::File>, ()> {
+fn save_lock(index_path: &Path) -> Result<Option<super::index_lock::LockGuard>, ()> {
     match super::index_lock::try_writer_lock(index_path) {
-        Ok(Some(file)) => Ok(Some(file)),
+        Ok(Some(guard)) => Ok(Some(guard)),
         Ok(None) => Err(()),
         Err(e) => {
             eprintln!(
@@ -85,7 +85,7 @@ fn print_status(quiet: bool, line: &str) {
 
 /// Writer lock for a rebuild: a busy lock fails fast instead of rebuilding in
 /// parallel with the live writer.
-fn lock_for_rebuild(index_path: &Path) -> anyhow::Result<Option<std::fs::File>> {
+fn lock_for_rebuild(index_path: &Path) -> anyhow::Result<Option<super::index_lock::LockGuard>> {
     save_lock(index_path).map_err(|()| {
         anyhow::anyhow!(
             "another pmat process is writing the index {}; retry shortly",
@@ -1150,7 +1150,6 @@ mod tests {
         );
 
         drop(holder);
-        wait_for_writer_release(&index_path);
         let index = build_or_reuse_under_lock(&project, &index_path, &db, false, true, 0)
             .expect("test step");
         assert_eq!(index.all_functions().len(), 1);
@@ -1177,40 +1176,9 @@ mod tests {
     fn lock_for_rebuild_hands_back_the_guard_on_a_free_index() {
         let tmp = tempfile::TempDir::new().expect("test step");
         let index_path = tmp.path().join(".pmat/context.idx");
-        wait_for_writer_release(&index_path);
 
         let guard = lock_for_rebuild(&index_path).expect("a free index must lock");
         assert!(guard.is_some(), "a free index must yield a writer guard");
-    }
-
-    /// Poll the writer lock until it is free, for at most 5 s, in 10 ms steps.
-    ///
-    /// A lock file descriptor can outlive its guard for a moment: a parallel test
-    /// that spawns a child process holds a copy of the fd until the child execs.
-    /// Waiting for the release makes the post-release assertions deterministic.
-    /// The held-lock assertions never use this helper.
-    fn wait_for_writer_release(index_path: &Path) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !writer_lock_free(index_path) {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "writer lock still held 5 s after its guard was dropped"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-
-    /// Take and release the writer lock once; `true` when it was free.
-    fn writer_lock_free(index_path: &Path) -> bool {
-        let outcome = super::super::index_lock::try_writer_lock(index_path);
-        assert!(outcome.is_ok(), "cannot open the writer lock: {outcome:?}");
-        match outcome {
-            Ok(Some(guard)) => {
-                drop(guard);
-                true
-            }
-            _ => false,
-        }
     }
 
     #[test]
@@ -1236,14 +1204,12 @@ mod tests {
         );
 
         // Cold build with exact cap 5 succeeds.
-        wait_for_writer_release(&project.join(".pmat/context.idx"));
         let built = load_query_index(&project, true, &[], true, 5)
             .expect("cold build at exact --max-files boundary must succeed");
         assert_eq!(built.manifest().file_count, 5);
 
         // Adding a 6th file makes incremental update with cap 5 fail loudly.
         write_file(&project, "src/f5.rs", "fn f5() {}\n");
-        wait_for_writer_release(&project.join(".pmat/context.idx"));
         let inc_err = load_query_index(&project, false, &[], true, 5)
             .err()
             .expect("incremental update exceeding --max-files must fail");

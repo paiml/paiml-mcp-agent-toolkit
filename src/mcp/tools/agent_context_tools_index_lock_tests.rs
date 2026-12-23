@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod index_lock_mcp_tests {
     use super::*;
-    use crate::cli::handlers::query_handler::index_lock::try_writer_lock;
+    use crate::cli::handlers::query_handler::index_lock::{try_writer_lock, LockGuard};
 
     /// A project with one source file and a valid saved `.pmat/context.idx`.
     fn indexed_project() -> (tempfile::TempDir, PathBuf) {
@@ -29,24 +29,11 @@ mod index_lock_mcp_tests {
         std::fs::write(&manifest, &whole[..whole.len() / 2]).expect("tearing must succeed");
     }
 
-    /// Take the writer lock, waiting for a release that is still in flight.
-    ///
-    /// A lock file descriptor can outlive its guard for a moment: a parallel test
-    /// that spawns a child process holds a copy of the fd until the child execs.
-    /// Polls `try_writer_lock` in 10 ms steps for at most 5 s and returns the held
-    /// guard. It never weakens an assertion about a lock that is meant to be held.
-    fn take_writer_lock(index_path: &std::path::Path) -> std::fs::File {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            if let Some(file) = try_writer_lock(index_path).expect("the lock file must open") {
-                return file;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the writer lock was still held 5 s after its previous holder dropped it"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+    /// Take the writer lock, as a live writer in another process would.
+    fn take_writer_lock(index_path: &std::path::Path) -> LockGuard {
+        try_writer_lock(index_path)
+            .expect("the lock file must open")
+            .expect("nobody holds the writer lock")
     }
 
     #[tokio::test]
@@ -111,22 +98,5 @@ mod index_lock_mcp_tests {
             idx_path.join("manifest.json").exists(),
             "a busy rebuild must not delete the index on disk"
         );
-    }
-
-    #[test]
-    fn take_writer_lock_waits_for_a_release_in_flight() {
-        let dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
-        let idx_path = dir.path().join(".pmat/context.idx");
-        let guard = try_writer_lock(&idx_path)
-            .expect("the lock file must open")
-            .expect("the lock must be free to take");
-
-        let releaser = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            drop(guard);
-        });
-
-        let _retaken = take_writer_lock(&idx_path);
-        releaser.join().expect("the releasing thread must not panic");
     }
 }
