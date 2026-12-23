@@ -49,19 +49,28 @@ fn run_serve_with_env(args: &[&str], extra: &[(&str, &str)]) -> Output {
     output_of(cmd)
 }
 
-/// `pmat serve` on a free loopback port starts, and nothing makes it exit. A test that
-/// waited for that without a limit held up CI until the job was cancelled.
+/// `pmat serve` on a free loopback port keeps running, so `run_for` has to stop it. A
+/// test that waited for it without a limit held up CI until the job was cancelled.
+#[cfg(feature = "mcp-http")]
 #[test]
-fn a_server_that_starts_is_stopped_at_the_limit() {
+fn a_server_that_keeps_running_is_stopped_at_the_limit() {
     let mut cmd = pmat();
     cmd.args(["serve", "--port", "0"]);
     let out = run_for(cmd, Duration::from_secs(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(
         out.status.code(),
         None,
-        "the server must run until it is killed, got {}\nstderr: {}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr)
+        "the server must run until it is killed, got {}\nstderr: {stderr}",
+        out.status
+    );
+    // A server that crashes has no exit code either. This one must end by our SIGKILL.
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&out.status),
+        Some(9),
+        "the server must run until it is killed, got {}\nstderr: {stderr}",
+        out.status
     );
 }
 
@@ -238,6 +247,7 @@ fn fatal_errors_are_never_silent() {
 
 /// On a loopback address no token is needed, so pmat gets as far as binding the port.
 /// The old stub never bound one: it said "Server ready!" and waited for ctrl-c.
+#[cfg(feature = "mcp-http")]
 #[test]
 fn pmat_serve_on_a_taken_port_fails_loudly_and_claims_no_server() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
