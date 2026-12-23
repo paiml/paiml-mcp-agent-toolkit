@@ -269,7 +269,9 @@ mod roadmap_commands_tasks_wave2_tests {
         let files = git(dir.path(), &["show", "--name-only", "--format=%s", "HEAD"]);
         assert!(files.starts_with("PMAT-1001"), "{files}");
         assert!(files.ends_with("\n\nroadmap.md"), "{files}");
-        assert_eq!(git(dir.path(), &["status", "--porcelain"]), "M mine.txt\n?? new.txt");
+        // `-unormal`: the user's git configuration can hide new files.
+        let status = git(dir.path(), &["status", "--porcelain", "-unormal"]);
+        assert_eq!(status, "M mine.txt\n?? new.txt");
     }
 
     #[cfg(unix)]

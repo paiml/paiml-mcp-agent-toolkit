@@ -76,8 +76,9 @@ impl Project {
         assert_eq!(self.status(), USERS_WORK);
     }
 
+    /// `-unormal`: the user's git configuration can hide new files.
     fn status(&self) -> String {
-        git(&self.dir, &["status", "--porcelain"])
+        git(&self.dir, &["status", "--porcelain", "-unormal"])
     }
 
     fn read(&self, file: &str) -> String {

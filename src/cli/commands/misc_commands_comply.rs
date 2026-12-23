@@ -99,7 +99,8 @@ pub enum ComplyCommands {
         force: bool,
     },
 
-    /// Upgrade project to a specific quality enforcement style (e.g., Popperian)
+    /// Upgrade project to a specific quality enforcement style (e.g., Popperian):
+    /// save the current state as the baseline and install the hooks of `pmat comply enforce`
     Upgrade {
         /// Project path (defaults to current directory)
         #[arg(short = 'p', long = "path", default_value = ".")]

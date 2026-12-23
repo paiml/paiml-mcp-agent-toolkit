@@ -117,11 +117,9 @@ async fn handle_enforce(
     disable: bool,
     format: ComplyOutputFormat,
 ) -> Result<()> {
-    let hooks_dir = project_path.join(".git").join("hooks");
-
-    if !hooks_dir.exists() {
-        anyhow::bail!("Not a git repository (no .git/hooks directory)");
-    }
+    let Some(hooks_dir) = crate::services::hook_files::repository_hooks_dir(project_path) else {
+        anyhow::bail!("Not a git repository: {}", project_path.display());
+    };
 
     if disable {
         for (hook, _) in ENFORCED {
@@ -129,6 +127,7 @@ async fn handle_enforce(
         }
         return Ok(());
     }
+    fs::create_dir_all(&hooks_dir)?;
 
     if !yes {
         use crate::cli::colors as c;

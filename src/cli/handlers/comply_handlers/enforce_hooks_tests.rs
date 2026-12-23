@@ -324,6 +324,30 @@ async fn upgrade_installs_the_hooks_and_needs_a_commit() {
     );
 }
 
+/// In a linked worktree `.git` is a file, and `git init --template=` makes no hooks folder.
+#[tokio::test]
+async fn the_hooks_of_a_linked_worktree_are_those_of_the_repository() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let hooks = d.join(".git/hooks");
+    let count = || std::fs::read_dir(&hooks).expect("hooks").count();
+    std::fs::remove_dir(&hooks).expect("an empty folder");
+    assert!(commit(d, "first"));
+    assert!(git(d, &["worktree", "add", "-q", "-b", "other", "linked"]));
+
+    let linked = d.join("linked");
+    let upgrade = super::handle_upgrade(&linked, "popperian", false);
+    upgrade.await.expect("upgrade");
+    assert_eq!(count(), 3);
+    enforce(&linked, true).await;
+    assert_eq!(count(), 0);
+
+    let folder = d.join("docs");
+    let none = handle_enforce(&folder, true, false, ComplyOutputFormat::Json);
+    let refusal = none.await.expect_err("no repository").to_string();
+    assert!(refusal.contains("Not a git repository"), "{refusal}");
+}
+
 /// `main` and `feat`, each one commit past their base, `feat` checked out under
 /// the enforced hooks. The pre-commit hook is removed: it asks a live `pmat` for
 /// an active ticket and is not under test.

@@ -64,6 +64,22 @@ pub(crate) fn undated(hook: &str) -> Vec<&str> {
     hook.lines().filter(|line| !dated(line)).collect()
 }
 
+/// The hooks folder of the repository at `project`, or `None` when no repository is there. In a
+/// linked worktree and in a submodule `.git` is a file, and git knows where the folder is.
+pub(crate) fn repository_hooks_dir(project: &Path) -> Option<PathBuf> {
+    let git_dir = project.join(".git");
+    if !git_dir.is_file() {
+        return git_dir.is_dir().then(|| git_dir.join("hooks"));
+    }
+    let git = super::git_snapshot::git_command(project)
+        .args(["rev-parse", "--git-common-dir"])
+        .output()
+        .ok()?;
+    let dir = String::from_utf8(git.stdout).ok()?;
+    let dir = project.join(dir.trim_end()).join("hooks");
+    git.status.success().then_some(dir)
+}
+
 /// What [`write_hook`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum HookWrite {

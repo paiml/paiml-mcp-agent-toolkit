@@ -888,7 +888,8 @@ mod tests {
 
         std::fs::write(&lib, SOURCE).expect("undo the edit");
         project.split(20, true, true).await.expect("split");
-        assert_eq!(git(&["status", "--porcelain"]), "A  notes.txt\n");
+        let status = git(&["status", "--porcelain", "-unormal"]);
+        assert_eq!(status, "A  notes.txt\n");
         let committed = git(&["show", "--name-only", "--format=", "HEAD"]);
         assert_eq!(committed.lines().count(), project.files().len());
         assert!(!committed.contains("notes.txt"));
