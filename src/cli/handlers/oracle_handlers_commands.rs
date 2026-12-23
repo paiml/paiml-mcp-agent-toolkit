@@ -30,6 +30,22 @@ fn fix_not_implemented(path: &Path) -> anyhow::Error {
     )
 }
 
+/// The dry run makes one iteration, and there is no fix whose confidence a threshold could judge.
+fn refuse_options_of_the_fix(config: &OracleConfig) -> Result<()> {
+    let thresholds = (config.auto_apply_threshold, config.review_threshold);
+    // The defaults of the command line, which are not those of `OracleConfig`.
+    if (config.max_iterations, thresholds) == (10, (0.9, 0.7)) {
+        return Ok(());
+    }
+    Err(with_code(
+        ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "`pmat oracle fix --dry-run` only counts: `--max-iterations`, `--auto-apply-threshold` \
+             and `--review-threshold` change nothing. Run it without them."
+        ),
+    ))
+}
+
 /// Handle `pmat oracle fix`: only the dry run works.
 async fn handle_oracle_fix(
     path: &Path,
@@ -45,15 +61,11 @@ async fn handle_oracle_fix(
     if !dry_run {
         return Err(fix_not_implemented(path));
     }
+    refuse_options_of_the_fix(&config)?;
 
     if banner_enabled(format) {
         crate::status_println!("🔮 PMAT Oracle - Dry Run (nothing is changed)");
         crate::status_println!("   Path: {}", path.display());
-        crate::status_println!(
-            "   Thresholds: auto={:.2}, review={:.2}",
-            config.auto_apply_threshold,
-            config.review_threshold
-        );
         crate::status_println!();
     }
 

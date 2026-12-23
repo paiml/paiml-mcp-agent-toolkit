@@ -39,7 +39,7 @@ pub(crate) fn refactor_not_implemented(command: &str) -> anyhow::Error {
 }
 
 /// The options of `refactor auto` that are given, and that the check of a Markdown file has no
-/// use for.
+/// use for. It reads one file and writes none, so `--single-file-mode` and `--dry-run` hold.
 fn without_effect_on_markdown(command: &RefactorCommands) -> Vec<&'static str> {
     let RefactorCommands::Auto {
         project_path,
@@ -48,6 +48,7 @@ fn without_effect_on_markdown(command: &RefactorCommands) -> Vec<&'static str> {
         skip_compilation,
         skip_tests,
         checkpoint,
+        verbose,
         exclude,
         include,
         ignore_file,
@@ -63,6 +64,7 @@ fn without_effect_on_markdown(command: &RefactorCommands) -> Vec<&'static str> {
         ("--skip-compilation", *skip_compilation),
         ("--skip-tests", *skip_tests),
         ("--checkpoint", checkpoint.is_some()),
+        ("--verbose", *verbose),
         ("--exclude", !exclude.is_empty()),
         ("--include", !include.is_empty()),
         ("--ignore-file", ignore_file.is_some()),

@@ -1,0 +1,20 @@
+- id: GH-2734
+  github_issue: 2734
+  item_type: task
+  title: CB-1209 and CB-1210 pass without what they describe, and some tests cannot fail
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T23:21:51+00:00"
+  updated: "2026-12-23T23:21:51+00:00"
+  spec: null
+  acceptance_criteria:
+  - CB-1209 needs an `impl` of each trait, not its name
+  - CB-1210 reports a contract without postconditions
+  - The tests check a result, or are removed; `pmat` finds this kind of test
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

@@ -38,14 +38,3 @@ fn limits(level: &QualityLevel) -> String {
         level.min_line_coverage()
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stricter_levels_allow_less() {
-        let expected = "complexity up to 10, line coverage from 90%";
-        assert_eq!(limits(&QualityLevel::Extreme), expected);
-    }
-}

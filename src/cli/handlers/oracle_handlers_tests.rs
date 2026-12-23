@@ -59,7 +59,10 @@ mod tests {
     async fn test_oracle_fix_refuses_and_its_dry_run_does_not_hide_a_failed_cargo() {
         let dir = tempfile::tempdir().expect("tempdir");
         let fix = |path: std::path::PathBuf, dry_run| async move {
-            let config = OracleConfig::default();
+            let config = OracleConfig {
+                max_iterations: 10,
+                ..Default::default()
+            };
             handle_oracle_fix(&path, config, dry_run, OracleOutputFormat::Json, None).await
         };
         let refused = fix(dir.path().into(), false).await.expect_err("refused");
@@ -69,6 +72,30 @@ mod tests {
         let failed = fix(dir.path().into(), true).await.expect_err("no crate");
         assert_eq!(crate::cli_exit::code_for(&failed) as i32, 5, "{failed}");
         assert!(fix("/nonexistent/path".into(), true).await.is_err());
+    }
+
+    /// The dry run counts once, whatever these say; they only changed its heading.
+    #[tokio::test]
+    async fn test_a_dry_run_of_oracle_fix_refuses_the_options_of_the_fix() {
+        #[derive(clap::Parser)]
+        struct Oracle {
+            #[command(subcommand)]
+            command: OracleCommands,
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let folder = dir.path().to_str().expect("path");
+        // Without these options it gets to the count, and there is no Cargo.toml.
+        for (options, code) in [
+            (&[][..], 5),
+            (&["--max-iterations", "5"], 2),
+            (&["--auto-apply-threshold", "0.5"], 2),
+            (&["--review-threshold", "0.1"], 2),
+        ] {
+            let args = [&["oracle", "fix", "--dry-run", "-p", folder][..], options].concat();
+            let command = <Oracle as clap::Parser>::parse_from(args).command;
+            let error = handle_oracle_command(command).await.expect_err("refused");
+            assert_eq!(crate::cli_exit::code_for(&error) as i32, code, "{options:?}");
+        }
     }
 
     // ── banner_enabled: JSON mode must keep stdout jq-parseable ──

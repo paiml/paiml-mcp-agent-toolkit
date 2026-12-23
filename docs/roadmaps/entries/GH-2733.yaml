@@ -1,0 +1,21 @@
+- id: GH-2733
+  github_issue: 2733
+  item_type: task
+  title: "context and query leave out functions in Go, Java, C# and other languages, mostly without a message"
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T23:21:50+00:00"
+  updated: "2026-12-23T23:21:50+00:00"
+  spec: null
+  acceptance_criteria:
+  - "`context`, `query`, `analyze complexity` and `analyze satd` name the languages they found and did not read, with the number of files"
+  - "`analyze complexity` finds the free functions of C++, and no `if`"
+  - A test compares the table in the README with what each command finds
+  - It is decided which languages the default build contains
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

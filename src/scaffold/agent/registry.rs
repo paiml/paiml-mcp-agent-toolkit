@@ -508,6 +508,8 @@ mod tests {
     async fn new_projects_need_no_reformatting() {
         use crate::scaffold::template::Template;
         let dir = tempfile::tempdir().expect("tempdir");
+        // The nearest settings count, not those of the developer.
+        std::fs::write(dir.path().join("rustfmt.toml"), "").expect("rustfmt.toml");
         for (name, template) in &TemplateRegistry::new().builtin {
             let files = template.generate(&ctx_hybrid("demo")).expect(name);
             let project = dir.path().join(name);
@@ -531,8 +533,14 @@ mod tests {
             .args(sources)
             .output()
             .expect("rustfmt");
-        let diff = String::from_utf8_lossy(&check.stdout);
-        assert!(check.status.success(), "{diff}");
+        let [diff, problem] =
+            [check.stdout, check.stderr].map(|out| String::from_utf8_lossy(&out).into_owned());
+        // rustup answers for a component that is not there. Some CI jobs do without this one.
+        if problem.contains("is not installed") {
+            eprintln!("not checked: {problem}");
+            return;
+        }
+        assert!(check.status.success(), "{diff}{problem}");
     }
 
     #[test]

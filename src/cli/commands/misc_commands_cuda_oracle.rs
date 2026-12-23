@@ -113,15 +113,15 @@ pub enum OracleCommands {
         #[arg(short = 'p', long = "path", default_value = ".")]
         path: PathBuf,
 
-        /// Maximum iterations (a dry run makes one)
+        /// Maximum iterations (not with --dry-run)
         #[arg(short = 'n', long = "max-iterations", default_value = "10")]
         max_iterations: usize,
 
-        /// Confidence threshold for auto-apply (0.0-1.0)
+        /// Confidence threshold for auto-apply (0.0-1.0; not with --dry-run)
         #[arg(long, default_value = "0.9")]
         auto_apply_threshold: f32,
 
-        /// Confidence threshold for human review (0.0-1.0)
+        /// Confidence threshold for human review (0.0-1.0; not with --dry-run)
         #[arg(long, default_value = "0.7")]
         review_threshold: f32,
 

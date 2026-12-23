@@ -79,7 +79,15 @@ async fn refactor_auto_checks_one_markdown_file() {
     std::fs::write(&doc, "# A\n").expect("doc");
     let doc = doc.to_string_lossy();
     for option in ["--file", "--bug-report-path"] {
-        let command = refactor_command(&["auto", option, &doc, "--format", "json", "--dry-run"]);
+        let command = refactor_command(&[
+            "auto",
+            option,
+            &doc,
+            "--format",
+            "json",
+            "--dry-run",
+            "--single-file-mode",
+        ]);
         route_refactor_command(command).await.expect(option);
     }
     for more in [
@@ -90,6 +98,7 @@ async fn refactor_auto_checks_one_markdown_file() {
         &["--quality-profile", "strict"],
         &["--skip-compilation"],
         &["--skip-tests"],
+        &["--verbose"],
         &["--checkpoint", "a.json"],
         &["--exclude", "a"],
         &["--include", "a"],
