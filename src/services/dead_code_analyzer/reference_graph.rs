@@ -94,7 +94,6 @@ impl DeadCodeAnalyzer {
     #[cfg(feature = "simd")]
     /// Trueno-accelerated reachability analysis using SIMD operations
     ///
-    /// Performance: 2-3x speedup over scalar for large graphs (>10K nodes)
     /// Backend: Automatic selection (AVX2 > AVX > SSE2 > Scalar)
     fn mark_reachable_trueno(&mut self) {
         use trueno::Vector;

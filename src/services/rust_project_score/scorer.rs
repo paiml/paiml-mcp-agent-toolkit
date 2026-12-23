@@ -109,15 +109,14 @@ pub trait Scorer: Send + Sync {
     /// # Arguments
     /// * `project_path` - Path to the root of the Rust project
     /// * `mode` - Scoring mode (Quick/<10s, Fast/<60s, Full/<5m)
-    /// * `cache` - Optional in-memory file cache (eliminates 22 filesystem walks)
+    /// * `cache` - Optional in-memory file cache
     ///
     /// # Returns
     /// * `ScorerResult<CategoryScore>` - The score earned and max possible
     ///
     /// # Performance Impact (Kaizen Round 4)
-    /// - Without cache: 22 filesystem operations, 23,513 syscalls, 180ms (78% of time)
-    /// - With cache: Single filesystem walk, ~1,000 syscalls, ~20ms (90% reduction)
-    /// - Projected: 230ms → 70ms total time (3x improvement)
+    /// The cache removed 22 redundant filesystem operations and took one score from 230 ms to
+    /// 135 ms, measured for 2.196.0 (see `CHANGELOG.md`).
     ///
     /// # Default Implementation
     /// Falls back to `score_with_mode()` if not overridden (backward compatible)

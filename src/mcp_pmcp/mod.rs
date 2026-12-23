@@ -1,23 +1,19 @@
-//! High-performance MCP server implementation using the pmcp SDK
+//! MCP server built on the pmcp SDK
 //!
-//! This module provides an experimental Model Context Protocol (MCP) server
-//! implementation built on top of the pmcp Rust SDK. It offers significant
-//! performance improvements and native async/await support compared to the
-//! standard implementation.
+//! This is the Model Context Protocol (MCP) server that `pmat` runs, built on
+//! the pmcp Rust SDK.
 //!
 //! # Features
 //!
-//! - **10x performance improvement** over the standard MCP implementation
 //! - **Type-safe tool handlers** with compile-time validation
 //! - **Native async/await** support with tokio
-//! - **Built-in transport support** for stdio, WebSocket, and HTTP/SSE
+//! - **Two transports**: stdio and streamable HTTP
 //!
 //! # Usage
 //!
-//! The server is activated by setting the `MCP_VERSION` environment variable
-//! (which is what MCP hosts such as Claude Desktop set). That is the only
-//! trigger: `detect_execution_mode` in `src/bin/pmat.rs` reads `MCP_VERSION`
-//! and nothing else.
+//! `pmat --mode mcp` starts the server. So does the `MCP_VERSION` environment
+//! variable, which MCP hosts such as Claude Desktop set; `--mode` wins over it.
+//! `detect_execution_mode` in `src/bin/pmat.rs` decides.
 //!
 //! Two other spellings have been documented here over time and neither works.
 //! `PMAT_PMCP_MCP` is read by no code at all. `pmat agent mcp-server` runs a
@@ -29,33 +25,25 @@
 //! ## Running the pmcp server
 //!
 //! ```bash
-//! MCP_VERSION=1 pmat
+//! pmat --mode mcp
 //! ```
 //!
 //! # Example
 //!
 //! ```rust,no_run
-//! use pmat::mcp_pmcp::PmcpServer;
-//!
 //! #[tokio::main]
-//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     // Create a new pmcp server instance
-//!     let server = PmcpServer::new();
-//!     
-//!     // Run the server on stdio transport
-//!     server.run().await?;
-//!     
-//!     Ok(())
+//! async fn main() -> anyhow::Result<()> {
+//!     // The same server, on stdin and stdout
+//!     pmat::mcp_pmcp::run_stdio_server().await
 //! }
 //! ```
 //!
 //! # Available Tools
 //!
 //! The live server advertises exactly the tools in
-//! [`tool_manifest::LIVE_MCP_TOOLS`] — 19 at the time of writing. That const is
-//! the single source of truth: `mcp.json` is rendered from it, and
-//! `manifest_matches_server` pins it to the server's actual `.tool(...)`
-//! registrations.
+//! [`tool_manifest::LIVE_MCP_TOOLS`]. That const is the single source of truth:
+//! `mcp.json` is rendered from it, and `manifest_matches_server` pins it to the
+//! server's actual `.tool(...)` registrations.
 //!
 //! This section used to enumerate "24 MCP tools" by hand, including four
 //! `refactor.*` tools unregistered in EV-0 (#999) and six `tdg_*` tools this
@@ -68,29 +56,15 @@
 //! printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | pmat --mode mcp
 //! ```
 //!
-//! Note what the surface does NOT cover: `pmat analyze` has 35 subcommands and
-//! nine of them have MCP counterparts. The other 26 are declared, one row each,
+//! Note what the surface does NOT cover: most `pmat analyze` subcommands have no
+//! MCP counterpart, and `pmat mcp manifest` prints how many do. The others are
+//! declared, one row each,
 //! in [`crate::cli::analyze_mcp_exposure`] (#1029) — either as a reasoned
 //! `CliOnly` decision or as a ratcheted `Backlog` entry. That registry is a
 //! TOTAL MATCH over `AnalyzeCommands` with no catch-all arm, so a new
 //! subcommand cannot be CLI-only in silence any more: it fails to compile until
 //! someone declares it. It can still be CLI-only — that is a legitimate answer,
-//! and for the three analyzers that rewrite the working tree it is the right
-//! one.
-//!
-//! # Performance
-//!
-//! The pmcp implementation provides significant performance benefits:
-//!
-//! ```rust,ignore
-//! // Standard MCP server
-//! // Average response time: 50ms
-//! // Memory usage: 100MB
-//!
-//! // pmcp-based server  
-//! // Average response time: 5ms (10x faster)
-//! // Memory usage: 50MB (50% reduction)
-//! ```
+//! and for an analyzer that rewrites the working tree it is the right one.
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

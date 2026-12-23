@@ -1,5 +1,7 @@
 # PMAT Benchmarks and Statistical Analysis
 
+> **Not backed by a recorded run.** No benchmark log or raw data in this repository supports the numbers below. Do not quote them. See [#2705](https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2705).
+
 This document provides statistically rigorous performance benchmarks with sample sizes, confidence intervals, and comparison baselines.
 
 ## Methodology
