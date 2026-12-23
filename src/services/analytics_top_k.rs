@@ -2,7 +2,7 @@
 //! Top-K Selection Algorithm (Issue #79, P0-2)
 //!
 //! Implements O(N) average-case Top-K selection using min-heap, avoiding
-//! O(N log N) full sort for 28.75x speedup on large datasets.
+//! an O(N log N) full sort.
 //!
 //! # Algorithm
 //!
@@ -43,7 +43,7 @@ use std::collections::BinaryHeap;
 ///
 /// - Muda (waste elimination): Avoids O(N log N) full sort
 /// - Kaizen (continuous improvement): Uses academic best practices
-/// - Genchi Genbutsu (go and see): Benchmarks verify 28.75x speedup
+/// - Genchi Genbutsu (go and see): `benches/topk_selection.rs` times it
 #[derive(Debug, Clone)]
 pub struct TopKSelector<T> {
     k: usize,
@@ -162,7 +162,7 @@ where
 /// # Backend Selection Logic
 ///
 /// - `data.len() < 10,000`: Heap-based (minimal overhead, O(N) avg case)
-/// - `data.len() >= 10,000`: Arrow-based if available (5-28x faster for large datasets)
+/// - `data.len() >= 10,000`: Arrow-based if available
 /// - Falls back to heap if Arrow backend unavailable
 ///
 /// # Arguments
@@ -211,7 +211,7 @@ pub fn select_top_k(data: &[i64], k: usize) -> Result<Vec<i64>, Box<dyn std::err
     }
 }
 
-/// Select top K using trueno-db Arrow backend (28.75x faster for large datasets)
+/// Select top K using trueno-db Arrow backend
 ///
 /// Thin adapter to trueno-db's `TopKSelection` trait. All heavy lifting in trueno-db.
 ///

@@ -7,19 +7,19 @@
 /// **Problem**: Each scorer independently walks the filesystem, reading the same files multiple times:
 /// - Cargo.toml read 6 times by different scorers
 /// - src/*.rs read 3 times by different scorers
-/// - Result: 22 filesystem walks, 23,513 syscalls, 180ms (78% of total time)
+/// - Result: 22 redundant filesystem operations
 ///
 /// **Solution**: Read filesystem once, cache in memory, share across all scorers
 ///
-/// **Performance**: 230ms → 70ms (3x improvement, sub-100ms achieved!)
+/// **Performance**: 230 ms → 135 ms for one score, measured for 2.196.0 (see `CHANGELOG.md`)
 ///
 /// **Memory**: ~500KB for 145 files (acceptable for in-memory cache)
 ///
-/// **Kaizen Round 8**: Switched from HashMap to FxHashMap for 10-20% faster lookups
-/// (FxHashMap is used by rustc itself for PathBuf keys)
+/// **Kaizen Round 8**: Switched from HashMap to FxHashMap, which rustc itself uses. The
+/// time for one score stayed the same within the noise.
 #[derive(Debug, Clone)]
 pub struct FileCache {
-    /// Map of file path → file contents (using FxHashMap for speed)
+    /// Map of file path → file contents
     files: FxHashMap<PathBuf, String>,
     /// Timestamp when cache was created
     created_at: std::time::Instant,
@@ -95,7 +95,7 @@ impl FileCache {
             cache.files.insert(cargo_config, content);
         }
 
-        // **Kaizen Round 6**: Parallel directory walking for 2-3x speedup
+        // **Kaizen Round 6**: Parallel directory walking
         // Collect directories to walk
         let dirs_to_walk: Vec<PathBuf> = vec![
             project_path.join("src"),
@@ -129,8 +129,8 @@ impl FileCache {
     /// Static version for parallel execution (Kaizen Round 6 + Round 7)
     ///
     /// Recursively walk directory and cache all .rs files into provided FxHashMap
-    /// **Round 7**: Parallelized file reads within each directory for 2-4x speedup
-    /// **Round 8**: Using FxHashMap for 10-20% faster lookups
+    /// **Round 7**: Parallelized file reads within each directory
+    /// **Round 8**: Using FxHashMap
     fn walk_and_cache_rs_files_static(
         dir: &Path,
         cache: &mut FxHashMap<PathBuf, String>,
@@ -156,7 +156,7 @@ impl FileCache {
             }
         }
 
-        // **Round 7**: Read all .rs files in parallel (2-4x faster on SSD/NVMe)
+        // **Round 7**: Read all .rs files in parallel
         let file_contents: Vec<(PathBuf, String)> = rs_files
             .par_iter()
             .filter_map(|path| {

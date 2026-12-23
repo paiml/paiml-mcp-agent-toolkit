@@ -1889,7 +1889,6 @@ pub enum AnalyzeCommands {
 
     /// Mutation testing with empirical execution (v2.136.0: File corruption bug FIXED - Issue #64)
     ///
-    /// Note: 20× faster than cargo-mutants with smart test filtering.
     /// Generates properly formatted mutants using prettyplease.
     #[cfg(feature = "mutation-testing")]
     Mutate {

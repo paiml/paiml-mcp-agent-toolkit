@@ -21,10 +21,8 @@
 ///
 /// ### Why OLAP for TDG Storage?
 ///
-/// 1. **Performance**: Columnar storage is 10-100x faster for analytics
-/// 2. **Immutability**: TDG scores are historical facts, never updated
-/// 3. **Compression**: Columnar data compresses better (5-10x)
-/// 4. **Vectorization**: SIMD operations work best on columnar data
+/// TDG scores are historical facts, never updated. Neither backend below stores
+/// columns: one is SQLite, which stores rows, and one is a map in memory.
 ///
 /// ### delete() Method - OLAP-Compatible Usage
 ///

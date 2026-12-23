@@ -19,12 +19,10 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing::info;
 
-/// High-performance MCP server implementation using the pmcp SDK.
+/// An older MCP server on the pmcp SDK, kept for programs that use this library.
 ///
-/// Provides a complete MCP implementation with all PMAT tools, offering
-/// significant performance improvements over the standard implementation.
-/// Supports 24 tools across analysis, refactoring, quality, TDG system,
-/// and context generation categories.
+/// `pmat` does not run it. `pmat` runs [`crate::mcp_pmcp::UnifiedServer`], which
+/// has other tools, through [`crate::mcp_pmcp::run_stdio_server`].
 ///
 /// # Architecture
 ///

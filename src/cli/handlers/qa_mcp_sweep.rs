@@ -787,7 +787,7 @@ mod tests {
 
     #[test]
     fn args_derived_from_every_tool_schema() {
-        // Every required field of each of the 20 live tools' schema shapes
+        // Every required field of each schema shape the live tools use
         // gets a type-appropriate placeholder; path-ish fields get the target.
         let schemas = [
             serde_json::json!({"type": "object",

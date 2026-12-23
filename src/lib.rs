@@ -22,13 +22,13 @@
 #![allow(rustdoc::bare_urls)]
 #![allow(rustdoc::broken_intra_doc_links)]
 #![allow(rustdoc::invalid_html_tags)]
-//! PMAT provides multiple interfaces (CLI, MCP, HTTP API) for analyzing code quality, complexity,
-//! and generating actionable insights for software development teams.
+//! PMAT analyzes code quality, complexity and technical debt. It has a command line and an MCP
+//! server, over stdio or HTTP.
 //!
 //! ## Core Modules
 //!
 //! ### Analysis Engines
-//! - [`complexity`](services/complexity.rs) - Code complexity analysis using AST parsing
+//! - [`services::complexity`] - Code complexity analysis using AST parsing
 //! - [`entropy`] - Actionable entropy analysis for pattern detection
 //! - [`tdg`] - Technical Debt Grading system with persistent scoring
 //! - [`wasm`] - WebAssembly quality assurance and verification
@@ -39,13 +39,13 @@
 //! - [`models`] - Data models for analysis results and reports
 //!
 //! ### Interface Modules
-//! - [`cli`] - Command-line interface with 25+ commands
-//! - [`mcp_server`] - Model Context Protocol server implementation  
-//! - [`handlers`] - HTTP API handlers for REST endpoints
-//! - [`demo`] - Demo server and showcase functionality
+//! - [`cli`] - Command-line interface
+//! - [`mcp_pmcp`] - Model Context Protocol server, over stdio and HTTP
+//! - [`handlers`] - Handlers for single MCP requests (tools, resources, prompts)
+//! - `demo` - Demo server, only with the `demo` feature
 //!
 //! ### Infrastructure
-//! - [`agent`] - Claude Code Agent Mode implementation
+//! - `agent` - Claude Code agent mode, only with the `agent-daemon` feature
 //! - [`ast`] - Unified AST module for multi-language parsing
 //! - [`contracts`] - Uniform contracts across ALL interfaces (CLI, MCP, HTTP)
 //! - [`protocol`] - Unified protocol design per SPECIFICATION.md Section 3

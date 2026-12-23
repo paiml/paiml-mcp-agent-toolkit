@@ -464,9 +464,7 @@ impl TursoVectorDB {
     /// SIMD instructions (SSE/AVX on x86, NEON on ARM) automatically.
     ///
     /// # Performance
-    /// - 2-4x speedup on AVX2-capable CPUs (most x86-64 since 2013)
-    /// - 4-8x speedup on AVX-512 capable CPUs (Intel Skylake-X and newer)
-    /// - 2-4x speedup on ARM64 with NEON
+    /// The gain over the scalar version depends on the CPU and is not measured here.
     ///
     /// # Arguments
     /// * `v1` - First vector

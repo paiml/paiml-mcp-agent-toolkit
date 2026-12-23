@@ -53,11 +53,10 @@ impl MetricTrendStore {
         metrics
     }
 
-    /// SIMD-accelerated linear regression (Phase 3.2)
+    /// Linear regression (Phase 3.2)
     ///
-    /// Uses vectorized operations for 10x speedup vs scalar version.
-    /// Falls back to scalar if SIMD not available.
-     // Will be used when SIMD is fully integrated
+    /// Placeholder for a SIMD version. No SIMD version exists, so this is the scalar one.
+    // Will be used when SIMD is fully integrated
     fn simd_linear_regression(&self, observations: &[MetricObservation]) -> (f64, f64) {
         // Delegates to scalar version; SIMD variant deferred
         self.compute_trend(observations)
@@ -258,5 +257,4 @@ impl MetricTrendStore {
 
         Ok(forecast)
     }
-
 }
