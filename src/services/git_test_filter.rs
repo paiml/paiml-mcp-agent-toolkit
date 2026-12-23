@@ -129,7 +129,7 @@ mod tests {
     }
 
     fn git(root: &Path, args: &[&str]) {
-        let mut git = Command::new("git");
+        let mut git = crate::services::git_snapshot::git_command(root);
         // The developer may sign every commit, or have hooks for every repository.
         for setting in [
             "user.name=t",
@@ -139,7 +139,7 @@ mod tests {
         ] {
             git.args(["-c", setting]);
         }
-        let done = git.args(args).current_dir(root).output();
+        let done = git.args(args).output();
         assert!(done.expect("git runs").status.success(), "git {args:?}");
     }
 

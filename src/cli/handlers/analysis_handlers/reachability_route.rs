@@ -172,8 +172,8 @@ mod reachability_route_wave2_tests {
             .expect("write lib.rs");
         // The tracked files are the ones that are checked, so there has to be a repository.
         for args in [&["init", "-q", "--template="][..], &["add", "."]] {
-            let mut git = std::process::Command::new("git");
-            let done = git.args(args).current_dir(pkg.path()).status();
+            let mut git = crate::services::git_snapshot::git_command(pkg.path());
+            let done = git.args(args).status();
             assert!(done.expect("git runs").success(), "git {args:?}");
         }
 
