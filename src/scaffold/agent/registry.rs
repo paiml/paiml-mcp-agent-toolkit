@@ -118,15 +118,18 @@ impl TemplateRegistry {
         )))
     }
 
-    /// Validate a template file.
+    /// Not implemented: there is no format for template files yet, so this is always an
+    /// error. It used to call every file that exists valid.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn validate_template_file(&self, path: &Path) -> Result<()> {
         if !path.exists() {
             return Err(ScaffoldError::TemplateNotFound(format!("{}", path.display())).into());
         }
 
-        // In a real implementation, this would validate the template structure
-        Ok(())
+        anyhow::bail!(
+            "{} was not checked: there is no format for template files yet",
+            path.display()
+        )
     }
 
     /// Load a custom template from a path.
@@ -500,6 +503,38 @@ mod tests {
         }
     }
 
+    /// `cargo fmt --check` is the first step of pmat's own hooks, and it refused new projects.
+    #[tokio::test]
+    async fn new_projects_need_no_reformatting() {
+        use crate::scaffold::template::Template;
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (name, template) in &TemplateRegistry::new().builtin {
+            let files = template.generate(&ctx_hybrid("demo")).expect(name);
+            let project = dir.path().join(name);
+            files.write_to_disk(&project).await.expect(name);
+        }
+        let vars = ["project_name", "description"].map(|name| (name.to_string(), "demo".into()));
+        for (file, template) in [
+            ("lib.rs", Template::wasm_lib_rs()),
+            ("vfs.rs", Template::wasm_vfs_rs()),
+        ] {
+            let text = template.render(&vars.clone().into()).expect(file);
+            std::fs::write(dir.path().join(file), text).expect(file);
+        }
+        let sources = walkdir::WalkDir::new(dir.path())
+            .into_iter()
+            .flatten()
+            .map(walkdir::DirEntry::into_path)
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"));
+        let check = std::process::Command::new("rustfmt")
+            .args(["--edition", "2021", "--check"])
+            .args(sources)
+            .output()
+            .expect("rustfmt");
+        let diff = String::from_utf8_lossy(&check.stdout);
+        assert!(check.status.success(), "{diff}");
+    }
+
     #[test]
     fn test_get_calculator_template_arm() {
         let registry = TemplateRegistry::new();
@@ -577,12 +612,13 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_template_file_existing_ok() {
+    fn test_validate_template_file_calls_no_file_valid() {
         let tmp = tempfile::TempDir::new().unwrap();
         let p = tmp.path().join("exists.toml");
         std::fs::write(&p, "").unwrap();
         let registry = TemplateRegistry::new();
-        registry.validate_template_file(&p).expect("file exists");
+        let err = anyhow_err(registry.validate_template_file(&p));
+        assert!(err.to_string().contains("was not checked"), "{err}");
     }
 
     #[tokio::test]

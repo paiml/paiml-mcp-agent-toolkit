@@ -1,0 +1,19 @@
+- id: GH-2719
+  github_issue: 2719
+  item_type: task
+  title: tdg --viz draws a link between all functions of a file and calls it a dependency
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:38+00:00"
+  updated: "2026-12-23T11:51:38+00:00"
+  spec: null
+  acceptance_criteria:
+  - The links are the calls that the function index already knows, also between files, or the option is refused with a message
+  - A test has a file with two functions that do not call one another, and the graph has no link between them
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

@@ -55,7 +55,7 @@ Using McCabe (1976) for cyclomatic and Campbell (2018) for cognitive:
 
 ```bash
 # Check single file
-pmat analyze complexity src/main.rs --max-cyclomatic 20
+pmat analyze complexity --file src/main.rs --max-cyclomatic 20
 
 # Check entire project
 pmat quality-gate --max-complexity-p99 20
@@ -63,14 +63,10 @@ pmat quality-gate --max-complexity-p99 20
 
 ### Refactoring
 
-When complexity exceeds limits:
+When complexity exceeds limits, split the functions that this names:
 
 ```bash
-# Automatic refactoring
-pmat refactor auto --file src/complex.rs --target-complexity 15
-
-# Manual guidance
-pmat refactor suggest --file src/complex.rs
+pmat analyze complexity --file src/complex.rs --max-cyclomatic 20 --max-cognitive 15
 ```
 
 ## Documentation Requirements (Section 33)
@@ -165,7 +161,7 @@ Track quality trends in `docs/execution/velocity.json`:
 Weekly quality reviews:
 ```bash
 # Generate quality report
-pmat analyze quality --format markdown > docs/quality/weekly-report.md
+pmat quality-gate --format markdown --output docs/quality/weekly-report.md
 
 # Identify improvement areas
 pmat analyze lint-hotspot --top-files 5

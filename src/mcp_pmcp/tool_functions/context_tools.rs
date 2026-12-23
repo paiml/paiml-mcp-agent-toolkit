@@ -433,10 +433,47 @@ pub fn resolve_summary_level(level: Option<&str>) -> Result<&'static str> {
         })
 }
 
+fn source_language(extension: &str) -> Option<&'static str> {
+    match extension {
+        "rs" => Some("Rust"),
+        "py" => Some("Python"),
+        "js" => Some("JavaScript"),
+        "ts" => Some("TypeScript"),
+        "java" => Some("Java"),
+        "cpp" | "cc" | "cxx" | "cu" | "cuh" => Some("C++"),
+        "c" | "h" => Some("C"),
+        "go" => Some("Go"),
+        "rb" => Some("Ruby"),
+        "php" => Some("PHP"),
+        "swift" => Some("Swift"),
+        "kt" => Some("Kotlin"),
+        "sh" => Some("Shell"),
+        _ => None,
+    }
+}
+
+/// Every file under the path, or the path itself if it is a file. A file that two paths
+/// lead to is in the set once.
+fn list_files(path: &Path, files: &mut std::collections::BTreeSet<PathBuf>) -> Result<()> {
+    if !path.is_dir() {
+        files.insert(path.to_path_buf());
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let excluded = name.starts_with('.') || name == "target" || name == "node_modules";
+        if !(excluded && entry.path().is_dir()) {
+            list_files(&entry.path(), files)?;
+        }
+    }
+    Ok(())
+}
+
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn context_summary(paths: &[PathBuf], level: Option<&str>) -> Result<Value> {
-    use std::collections::HashSet;
-    use std::fs;
+    use std::collections::{BTreeMap, BTreeSet};
 
     if paths.is_empty() {
         return Err(anyhow::anyhow!("At least one path must be provided"));
@@ -444,90 +481,27 @@ pub async fn context_summary(paths: &[PathBuf], level: Option<&str>) -> Result<V
 
     let level = resolve_summary_level(level)?;
 
-    let project_path = &paths[0];
-
-    // Count files and lines
-    let mut total_files = 0;
-    let mut total_lines = 0;
-    let mut languages = HashSet::new();
-    // Per-language breakdown, only rendered above `brief`.
-    let mut per_language: std::collections::BTreeMap<String, (usize, usize)> =
-        std::collections::BTreeMap::new();
-
-    fn detect_lang(ext: &str) -> Option<&'static str> {
-        match ext {
-            "rs" => Some("Rust"),
-            "py" => Some("Python"),
-            "js" => Some("JavaScript"),
-            "ts" => Some("TypeScript"),
-            "java" => Some("Java"),
-            "cpp" | "cc" | "cxx" | "cu" | "cuh" => Some("C++"),
-            "c" | "h" => Some("C"),
-            "go" => Some("Go"),
-            "rb" => Some("Ruby"),
-            "php" => Some("PHP"),
-            "swift" => Some("Swift"),
-            "kt" => Some("Kotlin"),
-            "sh" => Some("Shell"),
-            _ => None,
-        }
+    let mut files = BTreeSet::new();
+    for path in paths {
+        // `src` and `./src` are the same folder.
+        list_files(&path.canonicalize()?, &mut files)?;
     }
 
-    fn is_excluded_dir(name: &str) -> bool {
-        name.starts_with('.') || name == "target" || name == "node_modules"
+    // Files and lines of each language, only rendered above `brief`.
+    let mut per_language: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for file in &files {
+        let extension = file.extension().and_then(|extension| extension.to_str());
+        let Some(language) = extension.and_then(source_language) else {
+            continue;
+        };
+        let lines = std::fs::read_to_string(file).map_or(0, |text| text.lines().count());
+        let bucket = per_language.entry(language).or_default();
+        bucket.0 += 1;
+        bucket.1 += lines;
     }
-
-    fn traverse_dir(
-        dir: &Path,
-        total_files: &mut usize,
-        total_lines: &mut usize,
-        languages: &mut HashSet<String>,
-        per_language: &mut std::collections::BTreeMap<String, (usize, usize)>,
-    ) -> Result<()> {
-        if !dir.is_dir() {
-            return Ok(());
-        }
-        for entry in fs::read_dir(dir)? {
-            let path = entry?.path();
-
-            if path.is_dir() {
-                let dominated = path.file_name().and_then(|n| n.to_str()).is_some_and(is_excluded_dir);
-                if !dominated {
-                    traverse_dir(&path, total_files, total_lines, languages, per_language)?;
-                }
-                continue;
-            }
-
-            let ext = match path.extension().and_then(|e| e.to_str()) {
-                Some(e) => e,
-                None => continue,
-            };
-            let Some(language) = detect_lang(ext) else { continue };
-
-            languages.insert(language.to_string());
-            *total_files += 1;
-            let mut lines = 0;
-            if let Ok(content) = fs::read_to_string(&path) {
-                lines = content.lines().count();
-                *total_lines += lines;
-            }
-            let bucket = per_language.entry(language.to_string()).or_insert((0, 0));
-            bucket.0 += 1;
-            bucket.1 += lines;
-        }
-        Ok(())
-    }
-
-    traverse_dir(
-        project_path,
-        &mut total_files,
-        &mut total_lines,
-        &mut languages,
-        &mut per_language,
-    )?;
-
-    let mut languages_vec: Vec<String> = languages.into_iter().collect();
-    languages_vec.sort();
+    let total_files: usize = per_language.values().map(|(files, _)| files).sum();
+    let total_lines: usize = per_language.values().map(|(_, lines)| lines).sum();
+    let languages: Vec<&str> = per_language.keys().copied().collect();
 
     // Levels are nested (brief ⊂ normal ⊂ detailed) so a consumer that asked for
     // more never loses a key it already parsed.
@@ -535,18 +509,18 @@ pub async fn context_summary(paths: &[PathBuf], level: Option<&str>) -> Result<V
     summary.insert("level".into(), json!(level));
     summary.insert("total_files".into(), json!(total_files));
     summary.insert("total_lines".into(), json!(total_lines));
-    summary.insert("languages".into(), json!(languages_vec));
+    summary.insert("languages".into(), json!(languages));
     if level != "brief" {
         let by_files: serde_json::Map<String, Value> = per_language
             .iter()
-            .map(|(lang, (files, _))| (lang.clone(), json!(files)))
+            .map(|(lang, (files, _))| (lang.to_string(), json!(files)))
             .collect();
         summary.insert("files_by_language".into(), Value::Object(by_files));
     }
     if level == "detailed" {
         let by_lines: serde_json::Map<String, Value> = per_language
             .iter()
-            .map(|(lang, (_, lines))| (lang.clone(), json!(lines)))
+            .map(|(lang, (_, lines))| (lang.to_string(), json!(lines)))
             .collect();
         summary.insert("lines_by_language".into(), Value::Object(by_lines));
     }
@@ -598,6 +572,22 @@ mod context_summary_level_tests {
             .as_u64()
             .expect("line count")
             >= 2);
+    }
+
+    /// A path to a file counted as nothing, and every path after the first was dropped.
+    #[tokio::test]
+    async fn every_path_counts_and_every_file_counts_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        std::fs::create_dir(root.join("src")).expect("src");
+        std::fs::write(root.join("src/a.rs"), "fn a() {}\n").expect("a.rs");
+        std::fs::write(root.join("b.py"), "pass\n").expect("b.py");
+        let paths = ["src", "b.py", "src/a.rs", "src/../src"].map(|path| root.join(path));
+        let summary = context_summary(&paths, Some("detailed")).await;
+        let summary = &summary.expect("summary")["summary"];
+        assert_eq!(summary["total_files"], 2, "{summary}");
+        assert_eq!(summary["total_lines"], 2, "{summary}");
+        assert_eq!(summary["languages"], json!(["Python", "Rust"]));
     }
 
     #[tokio::test]

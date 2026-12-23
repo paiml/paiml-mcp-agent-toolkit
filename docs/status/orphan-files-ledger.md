@@ -538,7 +538,7 @@ same change; do not edit counts by hand.
 - unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod invariants;
 - unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod validators;
 - unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod agent;
+- unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod invariants;
 - unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod state;
 - unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod transitions;
-- unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod invariants;
 - unresolved: src/cli/handlers/advanced_analysis_handlers_tests_part1.rs: mod utils;

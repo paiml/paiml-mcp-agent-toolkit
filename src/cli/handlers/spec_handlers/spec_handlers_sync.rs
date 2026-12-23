@@ -10,6 +10,16 @@ pub async fn handle_spec_sync(
     use crate::services::roadmap_service::RoadmapService;
     use regex::Regex;
 
+    if matches!(direction, SpecSyncDirection::RoadmapToSpec) && !dry_run {
+        return Err(crate::cli_exit::with_code(
+            crate::cli_exit::ExitCode::MisuseError,
+            anyhow::anyhow!(
+                "--direction roadmap-to-spec is not implemented: pmat does not write into specs. \
+                 With --dry-run it lists the specs that need a `Ticket:` line."
+            ),
+        ));
+    }
+
     let parser = SpecParser::new();
     let specs = parser.find_specs(spec_path)?;
     let roadmap_service = RoadmapService::new(roadmap_path);
@@ -24,16 +34,24 @@ pub async fn handle_spec_sync(
     let mut roadmap = roadmap_service.load()?;
     let ticket_re = Regex::new(r"(?m)^\*?\*?Ticket\*?\*?:\s*(\S+)")?;
     let mut updates = Vec::new();
+    let mut without_ticket = Vec::new();
 
     if matches!(direction, SpecSyncDirection::SpecToRoadmap | SpecSyncDirection::Both) {
         sync_spec_to_roadmap(&specs, &ticket_re, &mut roadmap, dry_run, &mut updates)?;
     }
 
     if matches!(direction, SpecSyncDirection::RoadmapToSpec | SpecSyncDirection::Both) {
-        sync_roadmap_to_spec(&ticket_re, &roadmap, &mut updates)?;
+        find_specs_without_ticket(&ticket_re, &roadmap, &mut without_ticket)?;
     }
 
-    print_sync_results(&updates, dry_run, &roadmap_service, &roadmap, roadmap_path)?;
+    print_sync_results(
+        &updates,
+        &without_ticket,
+        dry_run,
+        &roadmap_service,
+        &roadmap,
+        roadmap_path,
+    )?;
     Ok(())
 }
 
@@ -80,7 +98,8 @@ fn update_roadmap_item(
     }
 }
 
-fn sync_roadmap_to_spec(
+/// The specs that the roadmap links and that do not name their ticket.
+fn find_specs_without_ticket(
     ticket_re: &regex::Regex,
     roadmap: &crate::models::roadmap::Roadmap,
     updates: &mut Vec<String>,
@@ -99,7 +118,7 @@ fn sync_roadmap_to_spec(
             let content = std::fs::read_to_string(&full_path)?;
             if !ticket_re.is_match(&content) {
                 updates.push(format!(
-                    "  {} ← needs Ticket: {} in frontmatter",
+                    "  {} ← Ticket: {}",
                     spec_file.display(),
                     item.id
                 ));
@@ -109,33 +128,37 @@ fn sync_roadmap_to_spec(
     Ok(())
 }
 
+/// Say what changed. The specs without a ticket were printed under "Applied changes:", and
+/// nothing was ever written to them.
 fn print_sync_results(
     updates: &[String],
+    without_ticket: &[String],
     dry_run: bool,
     roadmap_service: &crate::services::roadmap_service::RoadmapService,
     roadmap: &crate::models::roadmap::Roadmap,
     roadmap_path: &Path,
 ) -> anyhow::Result<()> {
     use crate::cli::colors as c;
-    if updates.is_empty() {
-        println!("{}", c::pass("Specs and roadmap are in sync. No updates needed."));
-    } else {
+    if !updates.is_empty() {
         if dry_run {
             println!("{}", c::dim("Dry run - would make these changes:"));
         } else {
-            println!("{}", c::pass("Applied changes:"));
+            roadmap_service.save(roadmap)?;
+            let path = roadmap_path.display().to_string();
+            println!("{} {}", c::pass("Changed in"), c::path(&path));
         }
         for update in updates {
-            println!("{}", update);
+            println!("{update}");
         }
-        if !dry_run {
-            roadmap_service.save(roadmap)?;
-            println!(
-                "\n{} {}",
-                c::pass("Saved roadmap to"),
-                c::path(&roadmap_path.display().to_string())
-            );
+    }
+    if !without_ticket.is_empty() {
+        println!("Not changed: pmat does not write into specs. Add these lines yourself:");
+        for spec in without_ticket {
+            println!("{spec}");
         }
+    }
+    if updates.is_empty() && without_ticket.is_empty() {
+        println!("{}", c::pass("Specs and roadmap are in sync. No updates needed."));
     }
     Ok(())
 }

@@ -92,7 +92,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n4. Running the server:");
     println!("   To run the pmcp server in production:");
     println!("   ```");
-    println!("   PMAT_PMCP_MCP=1 cargo run --features pmcp-mcp --bin pmat");
+    println!("   cargo run --bin pmat -- --mode mcp");
     println!("   ```");
 
     println!("\n5. Connecting to the server:");

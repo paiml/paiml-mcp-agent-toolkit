@@ -189,6 +189,13 @@ fn test_wasm_makefile() {
     assert!(result.contains("wasm-full"));
     assert!(result.contains("quality"));
     assert!(result.contains("coverage"));
+
+    // `make quality` said "passed" whatever these two found.
+    let gates = result.lines().filter(|line| line.contains("pmat analyze"));
+    let failing = gates.filter(|line| {
+        line.starts_with("\tpmat ") && line.contains("--fail-on-violation") && !line.contains(';')
+    });
+    assert_eq!(failing.count(), 2);
 }
 
 #[test]

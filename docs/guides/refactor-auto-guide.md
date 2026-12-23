@@ -1,5 +1,11 @@
 # PMAT Refactor Auto - AI-Powered Automated Refactoring
 
+> **Not implemented.** This page describes a plan. `pmat refactor auto`, `serve`, `interactive`,
+> `status` and `resume` refuse with exit code 2 since 3.75.1; before, they printed results that
+> nothing had computed. `pmat analyze complexity` names the functions to simplify, and
+> `pmat refactor docs` (removing leftover files) works.
+
+
 ## Overview
 
 `pmat refactor auto` is an AI-powered automated refactoring tool that systematically improves code quality to meet extreme quality standards. It uses a state machine approach with intelligent heuristics to prioritize and fix quality violations.

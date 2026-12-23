@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Integration tests for handle_analyze_defects async handler
 
-use super::handler::{handle_analyze_defects, EXIT_NOTHING_MEASURED};
+use super::handler::{analyze_defects_to, handle_analyze_defects, EXIT_NOTHING_MEASURED};
 use super::output::print_text_report;
 use super::types::*;
 use crate::services::defect_detector::Severity;
@@ -155,6 +155,34 @@ async fn test_handle_analyze_defects_json_format() {
         handle_analyze_defects(Some(temp_dir.path()), None, None, OutputFormat::Json).await;
 
     assert!(result.is_ok());
+}
+
+/// `--output` was ignored: exit code 1, the report on stdout, and no file.
+#[tokio::test]
+async fn test_the_report_goes_to_the_output_file() {
+    let dir = TempDir::new().expect("tempdir");
+    let source = dir.path().join("lib<1>.rs");
+    std::fs::write(
+        &source,
+        "pub fn f(v: Option<u8>) -> u8 {\n    v.unwrap()\n}\n",
+    )
+    .expect("lib");
+    let output = dir.path().join("report");
+    for (format, start) in [
+        (OutputFormat::Text, "\nKnown Defects Report\n"),
+        (OutputFormat::Json, "{\n"),
+        (OutputFormat::Junit, "<?xml "),
+    ] {
+        let exit = analyze_defects_to(Some(&output), None, Some(&source), None, format).await;
+        assert_eq!(exit.expect("exit code"), 1);
+        let report = std::fs::read_to_string(&output).expect("report");
+        assert!(report.starts_with(start), "{report}");
+        assert!(!report.contains('\u{1b}'), "{report}");
+        if start.starts_with('<') {
+            assert!(report.contains("lib&lt;1&gt;.rs:2"), "{report}");
+        }
+        std::fs::remove_file(&output).expect("report");
+    }
 }
 
 #[tokio::test]

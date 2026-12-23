@@ -543,3 +543,21 @@ fn a_file_is_only_called_badly_formatted_when_rustfmt_says_so() {
     assert!(text.contains("'cargo-fmt' is not installed"), "{text}");
     assert!(!text.contains("Unformatted"), "{text}");
 }
+
+/// Colours hid the line numbers of the change: no function was touched, and that is allowed.
+#[test]
+fn a_function_that_grew_is_found_with_colours_in_the_git_settings() {
+    use crate::cli::handlers::hooks_command_handlers::hook_debt_scope;
+    let small = "fn f(x: i32) -> i32 {\n    x\n}\n";
+    let grown = "fn f(x: i32) -> i32 {\n    if x > 0 {\n        return 1;\n    }\n    if x > 1 {\n        return 2;\n    }\n    x\n}\n";
+    let dir = crate::services::git_snapshot::repo_with_unusual_diffs("", small);
+    write(dir.path(), "src/lib.rs", grown);
+    sh(dir.path(), "git add -A");
+    let limits = hook_debt_scope::DebtThresholds {
+        max_cyclomatic: 2,
+        max_cognitive: 100,
+    };
+    let file = Path::new("src/lib.rs");
+    let verdict = hook_debt_scope::staged_verdict(dir.path(), file, limits);
+    assert!(!verdict.expect("verdict").is_allowed());
+}

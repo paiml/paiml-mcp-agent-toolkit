@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _server = PmcpServer::new();
 
     println!("pmcp server created successfully!");
-    println!("To run the server, use: PMAT_PMCP_MCP=1 cargo run --bin pmat");
+    println!("To run the server, use: cargo run --bin pmat -- --mode mcp");
     println!("The server will handle MCP requests over stdio");
 
     // Don't actually run the server in this test, just verify it compiles

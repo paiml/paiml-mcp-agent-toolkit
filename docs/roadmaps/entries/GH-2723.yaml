@@ -1,0 +1,20 @@
+- id: GH-2723
+  github_issue: 2723
+  item_type: task
+  title: comply mine, show-metrics, deps-audit and the actionability report print constants as results
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:50+00:00"
+  updated: "2026-12-23T11:51:50+00:00"
+  spec: null
+  acceptance_criteria:
+  - Each number is measured, or the output says that it was not
+  - An unknown metric is an error, and each `--format` works or is refused
+  - "`deps-audit` says that it needs a `Cargo.lock`"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

@@ -20,9 +20,9 @@ This directory contains comprehensive documentation for all PMAT features, cross
 - [**Documentation Enforcement**](./documentation-enforcement.md) - ✨ NEW v2.142.0 - Automated CLI/MCP documentation quality validation ⭐
 
 ### 🚀 Refactoring & Optimization
-- [**Refactor Auto**](./refactor-auto.md) - AI-powered automated refactoring with extreme quality standards ⭐
+- [**Refactor Auto**](./refactor-auto.md) - Not implemented: a plan for automated refactoring
 - [**Single File Mode**](./single-file-mode.md) - Targeted quality improvements following Toyota Way principles ⭐
-- [**Emit-Refactor Engine**](./emit-refactor-engine.md) - Real-time defect emission and interactive refactoring
+- [**Emit-Refactor Engine**](./emit-refactor-engine.md) - Not implemented: a plan for interactive refactoring
 ### 📊 Analysis Tools
 - [**Deep Context Analysis**](./deep-context-analysis.md) - Comprehensive codebase analysis with AST
 - [**Technical Debt Gradient (TDG)**](./technical-debt-gradient.md) - Quantitative technical debt measurement
@@ -41,7 +41,7 @@ Production-ready AST-based mutation testing quantifying test suite quality acros
 
 ### 🌐 Protocol Support
 - [**MCP Protocol**](./mcp-protocol.md) - Model Context Protocol implementation
-- [**HTTP API**](../../rust-docs/http-api.md) - RESTful API interface
+- [**HTTP API**](../../rust-docs/http-api.md) - Not available: `pmat serve` serves MCP over HTTP
 - [**CLI Interface**](../../rust-docs/cli-reference.md) - Command-line interface reference
 
 ### 📈 Visualization & Reporting

@@ -75,7 +75,7 @@ pub enum SpecCommands {
         format: SpecOutputFormat,
     },
 
-    /// Sync specs with roadmap (bidirectional ticket linking)
+    /// Write the specs that name a ticket into the roadmap, and list those that name none
     #[command(visible_aliases = &["sy", "link"])]
     Sync {
         /// Specifications directory
@@ -135,9 +135,9 @@ pub enum SpecCommands {
 pub enum SpecSyncDirection {
     /// Update roadmap from spec tickets
     SpecToRoadmap,
-    /// Update spec frontmatter from roadmap
+    /// List the specs that need a `Ticket:` line [NOT IMPLEMENTED without --dry-run]
     RoadmapToSpec,
-    /// Bidirectional sync
+    /// Update the roadmap, and list the specs that need a `Ticket:` line
     #[default]
     Both,
 }

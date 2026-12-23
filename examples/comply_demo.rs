@@ -45,7 +45,7 @@
 //! pmat comply migrate --version 2.213.4
 //!
 //! # Show breaking changes between versions
-//! pmat comply breaking-changes --from 2.200.0 --to 2.213.4
+//! pmat comply diff --from 2.200.0 --to 2.213.4 --breaking-only
 //! ```
 
 fn main() {
@@ -327,7 +327,7 @@ Breaking Changes Tracking:
 
 Track breaking changes between versions:
 
-  $ pmat comply breaking-changes --from 2.200.0 --to 2.213.4
+  $ pmat comply diff --from 2.200.0 --to 2.213.4 --breaking-only
 
   Breaking Changes: v2.200.0 -> v2.213.4
   ================================================

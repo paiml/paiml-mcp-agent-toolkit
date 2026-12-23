@@ -33,7 +33,7 @@ fn default_scaffold_wasm_params() -> ScaffoldWasmParams {
         name: "test_wasm".to_string(),
         framework: "wasm-labs".to_string(),
         features: vec![],
-        quality: "standard".to_string(),
+        quality: "strict".to_string(),
         output: None,
         force: false,
         dry_run: true, // Use dry_run to avoid filesystem operations
@@ -485,7 +485,7 @@ fn test_scaffold_wasm_params_struct() {
     assert_eq!(params.name, "test_wasm");
     assert_eq!(params.framework, "wasm-labs");
     assert!(params.features.is_empty());
-    assert_eq!(params.quality, "standard");
+    assert_eq!(params.quality, "strict");
     assert!(params.output.is_none());
     assert!(!params.force);
     assert!(params.dry_run);
@@ -514,30 +514,52 @@ async fn test_handle_scaffold_agent_dry_run() {
     assert!(result.is_ok());
 }
 
+/// An unknown template gave the MCP server, and the options were accepted without effect.
 #[tokio::test]
-async fn test_handle_scaffold_agent_with_features_dry_run() {
-    let params = ScaffoldAgentParams {
-        name: "feature_agent".to_string(),
-        template: "mcp-server".to_string(),
-        features: vec!["tool-composition".to_string(), "async-handlers".to_string()],
-        quality: "extreme".to_string(),
-        output: None,
-        force: false,
-        dry_run: true,
-        interactive: false,
-        deterministic_core: None,
-        probabilistic_wrapper: None,
-    };
+async fn scaffold_agent_refuses_what_has_no_effect() {
+    let dir = TempDir::new().expect("tempdir");
+    let output = dir.path().join("agent");
+    type Change = fn(&mut ScaffoldAgentParams);
+    let cases: [(&str, Change); 6] = [
+        ("no template 'stateful'", |p| {
+            p.template = "stateful".to_string()
+        }),
+        ("no template 'custom:", |p| {
+            p.template = "custom:x.toml".to_string()
+        }),
+        ("`--interactive`", |p| p.interactive = true),
+        ("`--features`", |p| p.features = vec!["logging".to_string()]),
+        ("template 'hybrid'", |p| {
+            p.deterministic_core = Some("core".to_string())
+        }),
+        ("`--quality`", |p| {
+            p.template = "calculator".to_string();
+            p.quality = "extreme".to_string();
+        }),
+    ];
+    for (reason, change) in cases {
+        let mut params = default_scaffold_agent_params();
+        params.output = Some(output.clone());
+        params.dry_run = false;
+        change(&mut params);
+        let refusal = handle_scaffold_agent(params).await.expect_err(reason);
+        assert!(refusal.to_string().contains(reason), "{refusal}");
+        let code = crate::cli_exit::code_for(&refusal);
+        assert_eq!(code, crate::cli_exit::ExitCode::MisuseError);
+    }
+    assert!(!output.exists());
 
-    let result = handle_scaffold_agent(params).await;
-    assert!(result.is_ok());
+    let mut default = default_scaffold_agent_params();
+    default.template = "calculator".to_string();
+    default.quality = "Strict".to_string();
+    handle_scaffold_agent(default).await.expect("the default");
 }
 
 #[tokio::test]
 async fn test_handle_scaffold_agent_with_hybrid_specs_dry_run() {
     let params = ScaffoldAgentParams {
         name: "hybrid_agent".to_string(),
-        template: "mcp-server".to_string(),
+        template: "hybrid".to_string(),
         features: vec![],
         quality: "strict".to_string(),
         output: None,
@@ -576,54 +598,62 @@ async fn test_handle_scaffold_agent_with_custom_output_dry_run() {
 
 #[tokio::test]
 async fn test_handle_scaffold_wasm_dry_run() {
-    let params = ScaffoldWasmParams {
-        name: "test_wasm".to_string(),
-        framework: "wasm-labs".to_string(),
-        features: vec![],
-        quality: "standard".to_string(),
-        output: None,
-        force: false,
-        dry_run: true,
-    };
-
-    let result = handle_scaffold_wasm(params).await;
+    let result = handle_scaffold_wasm(default_scaffold_wasm_params()).await;
     assert!(result.is_ok());
 }
 
+/// These changed nothing in the project, and the result named them.
 #[tokio::test]
-async fn test_handle_scaffold_wasm_pure_wasm_dry_run() {
-    let params = ScaffoldWasmParams {
-        name: "pure_wasm_project".to_string(),
-        framework: "pure-wasm".to_string(),
-        features: vec![],
-        quality: "standard".to_string(),
-        output: None,
-        force: false,
-        dry_run: true,
+async fn test_scaffold_wasm_refuses_options_that_change_nothing() {
+    let refused = |change: fn(&mut ScaffoldWasmParams)| {
+        let mut params = default_scaffold_wasm_params();
+        change(&mut params);
+        params
     };
-
-    let result = handle_scaffold_wasm(params).await;
-    assert!(result.is_ok());
+    for params in [
+        refused(|params| params.framework = "pure-wasm".to_string()),
+        refused(|params| params.features = vec!["logging".to_string()]),
+        refused(|params| params.quality = "extreme".to_string()),
+    ] {
+        let error = handle_scaffold_wasm(params).await.expect_err("refused");
+        let code = crate::cli_exit::code_for(&error);
+        assert_eq!(code, crate::cli_exit::ExitCode::MisuseError, "{error}");
+    }
+    let default = refused(|params| params.quality = "Strict".to_string());
+    handle_scaffold_wasm(default).await.expect("the default");
 }
 
+/// The project went to the current folder, whatever `--output` said, and `--force` stopped
+/// at a folder that was there.
 #[tokio::test]
-async fn test_handle_scaffold_wasm_with_features_dry_run() {
-    let params = ScaffoldWasmParams {
-        name: "featured_wasm".to_string(),
-        framework: "wasm-labs".to_string(),
-        features: vec![
-            "logging".to_string(),
-            "metrics".to_string(),
-            "tracing".to_string(),
-        ],
-        quality: "extreme".to_string(),
-        output: None,
-        force: false,
-        dry_run: true,
+async fn test_scaffold_wasm_writes_to_the_output_folder() {
+    let dir = TempDir::new().expect("tempdir");
+    let params = |force| {
+        let mut params = default_scaffold_wasm_params();
+        params.output = Some(dir.path().join("projects"));
+        params.dry_run = false;
+        params.force = force;
+        params
     };
+    handle_scaffold_wasm(params(false)).await.expect("created");
+    let project = dir.path().join("projects/test_wasm");
+    for file in [
+        "Cargo.toml",
+        "Makefile",
+        "src/lib.rs",
+        ".git/hooks/pre-commit",
+    ] {
+        assert!(project.join(file).is_file(), "{file}");
+    }
 
-    let result = handle_scaffold_wasm(params).await;
-    assert!(result.is_ok());
+    let own = "// my own work\n";
+    std::fs::write(project.join("src/lib.rs"), own).expect("lib.rs");
+    assert!(handle_scaffold_wasm(params(false)).await.is_err());
+    handle_scaffold_wasm(params(true)).await.expect("written");
+    let read = |file: &str| std::fs::read_to_string(project.join(file)).expect(file);
+    assert_ne!(read("src/lib.rs"), own);
+    assert_eq!(read("src/lib.rs.pmat-backup"), own);
+    assert!(!project.join("Cargo.toml.pmat-backup").exists());
 }
 
 #[tokio::test]
@@ -632,7 +662,7 @@ async fn test_handle_scaffold_wasm_unknown_framework_fails() {
         name: "invalid_framework".to_string(),
         framework: "unknown-framework".to_string(),
         features: vec![],
-        quality: "standard".to_string(),
+        quality: "strict".to_string(),
         output: None,
         force: false,
         dry_run: true,
@@ -650,25 +680,17 @@ async fn test_handle_list_agent_templates() {
     assert!(result.is_ok());
 }
 
+/// Every file that exists was "valid".
 #[tokio::test]
-#[ignore = "Function calls std::process::exit(1) which kills test process"]
-async fn test_handle_validate_agent_template_nonexistent_file() {
-    let path = PathBuf::from("/nonexistent/template/path/12345.toml");
-    let result = handle_validate_agent_template(path).await;
-    // The function calls std::process::exit(1), so we can't easily test failure case
-    // without mocking, but we can verify the path is checked
-    // The function calls std::process::exit(1) on failure, so we just verify it returns at all
-    let _ = result;
-}
-
-#[tokio::test]
-async fn test_handle_validate_agent_template_existing_file() {
-    let temp_dir = TempDir::new().unwrap();
-    let template_path = temp_dir.path().join("template.toml");
-    std::fs::write(&template_path, "[template]\nname = \"test\"").unwrap();
-
-    let result = handle_validate_agent_template(template_path).await;
-    assert!(result.is_ok());
+async fn test_handle_validate_agent_template_calls_no_file_valid() {
+    let temp_dir = TempDir::new().expect("tempdir");
+    let template = temp_dir.path().join("template.toml");
+    std::fs::write(&template, "[template]\nname = \"test\"").expect("template");
+    for path in [template, PathBuf::from("/nonexistent/template.toml")] {
+        let result = handle_validate_agent_template(path).await;
+        let error = result.expect_err("nothing was checked");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+    }
 }
 
 // ============================================================================
@@ -687,22 +709,6 @@ fn test_get_default_scaffold_templates_length() {
     let rust_templates = get_default_scaffold_templates("rust");
     let unknown_templates = get_default_scaffold_templates("unknown");
     assert!(rust_templates.len() > unknown_templates.len());
-}
-
-#[tokio::test]
-async fn test_handle_scaffold_wasm_skips_unknown_features() {
-    let params = ScaffoldWasmParams {
-        name: "wasm_with_unknown".to_string(),
-        framework: "wasm-labs".to_string(),
-        features: vec!["logging".to_string(), "unknown-feature".to_string()],
-        quality: "standard".to_string(),
-        output: None,
-        force: false,
-        dry_run: true,
-    };
-
-    let result = handle_scaffold_wasm(params).await;
-    assert!(result.is_ok());
 }
 
 #[test]

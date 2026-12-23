@@ -8,6 +8,7 @@ pub(crate) use super::formal_checks::test_formal_proof_verification;
 use super::lint_refresh::{refresh_lint_cache, LintRefresh, LINT_STATUS_PATH};
 use crate::cli::handlers::work_contract::{EvidenceType, FalsificationResult};
 use crate::cli::handlers::work_quality_handlers::gate_output;
+use crate::services::git_snapshot::PLAIN_DIFF;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -120,7 +121,7 @@ fn extract_satd_markers(
 }
 
 /// Detect new SATD markers by comparing git diff
-fn detect_new_satd_since_baseline(
+pub(super) fn detect_new_satd_since_baseline(
     project_path: &Path,
     baseline_commit: &str,
 ) -> Result<Vec<(PathBuf, String)>> {
@@ -128,7 +129,8 @@ fn detect_new_satd_since_baseline(
 
     // Get diff of added lines since baseline
     let output = Command::new("git")
-        .args(["diff", "-U0", baseline_commit, "HEAD", "--", "*.rs"])
+        .args(PLAIN_DIFF)
+        .args(["-U0", baseline_commit, "HEAD", "--", "*.rs"])
         .current_dir(project_path)
         .output()?;
 

@@ -1,0 +1,20 @@
+- id: GH-2728
+  github_issue: 2728
+  item_type: task
+  title: The coverage gate reads the wrong column, and some documented exit codes and MCP parameters are wrong
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:52:06+00:00"
+  updated: "2026-12-23T11:52:06+00:00"
+  spec: null
+  acceptance_criteria:
+  - The coverage gate uses the line coverage, or says "regions" in its message
+  - The documentation has the codes that pmat returns, and code 3 is used or gone
+  - All MCP parameters have a description, and CI runs the test
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

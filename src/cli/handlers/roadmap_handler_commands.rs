@@ -44,16 +44,9 @@ pub async fn validate_roadmap_internal(
     roadmap_path: &Path,
     tickets_dir: &Path,
 ) -> Result<RoadmapValidation> {
-    let roadmap_content = fs::read_to_string(roadmap_path).map_err(|_| {
-        let error = crate::cli::error_context::roadmap_not_found(roadmap_path);
-        anyhow::anyhow!(error.format_detailed())
-    })?;
-
+    let (_, roadmap_tickets) = read_roadmap_tickets(roadmap_path)?;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
-
-    // Parse roadmap tickets
-    let roadmap_tickets = parse_roadmap_tickets(&roadmap_content)?;
 
     // Check each ticket file
     for (ticket_id, checkbox_status) in &roadmap_tickets {
@@ -67,18 +60,18 @@ pub async fn validate_roadmap_internal(
         let ticket_status = get_ticket_status(&ticket_path)?;
 
         // Check consistency
-        if *checkbox_status && ticket_status != TicketStatus::Green {
-            warnings.push(format!(
-                "{ticket_id}: Checked in roadmap but status is {:?}",
-                ticket_status
-            ));
-        }
-
-        if !checkbox_status && ticket_status == TicketStatus::Green {
-            warnings.push(format!(
+        warnings.extend(match (ticket_status, *checkbox_status) {
+            (TicketStatus::Unknown, _) => Some(format!(
+                "{ticket_id}: not compared, its file has no status pmat knows"
+            )),
+            (TicketStatus::Green, false) => Some(format!(
                 "{ticket_id}: Unchecked in roadmap but status is GREEN"
-            ));
-        }
+            )),
+            (status @ (TicketStatus::Red | TicketStatus::Yellow), true) => Some(format!(
+                "{ticket_id}: Checked in roadmap but status is {status:?}"
+            )),
+            _ => None,
+        });
     }
 
     Ok(RoadmapValidation {
@@ -116,40 +109,46 @@ async fn validate_roadmap(roadmap_path: &Path, tickets_dir: &Path) -> Result<()>
     Ok(())
 }
 
-/// Fix roadmap checkbox status based on ticket files
+/// Fix roadmap checkbox status based on ticket files. A box changes only when the file of its
+/// ticket says clearly whether the ticket is finished.
 async fn fix_roadmap_status(roadmap_path: &Path, tickets_dir: &Path, dry_run: bool) -> Result<()> {
-    let roadmap_content = fs::read_to_string(roadmap_path)?;
-    let roadmap_tickets = parse_roadmap_tickets(&roadmap_content)?;
-
-    let mut updated_content = roadmap_content;
+    let (roadmap_content, _) = read_roadmap_tickets(roadmap_path)?;
+    let mut updated_content = String::with_capacity(roadmap_content.len());
     let mut changes = Vec::new();
+    let mut not_compared = Vec::new();
 
-    for (ticket_id, checkbox_status) in &roadmap_tickets {
-        let ticket_path = tickets_dir.join(format!("{ticket_id}.md"));
-
-        if !ticket_path.exists() {
+    for line in roadmap_content.split_inclusive('\n') {
+        let Some((ticket_id, checked)) = ticket_of(line) else {
+            updated_content.push_str(line);
             continue;
+        };
+        match is_finished(tickets_dir, &ticket_id)? {
+            Some(finished) if finished != checked => {
+                updated_content.push_str(&with_checkbox(line, finished));
+                changes.push((ticket_id, finished));
+                continue;
+            }
+            Some(_) => {}
+            None => not_compared.push(ticket_id),
         }
-
-        let ticket_status = get_ticket_status(&ticket_path)?;
-        let should_be_checked = ticket_status == TicketStatus::Green;
-
-        if *checkbox_status != should_be_checked {
-            changes.push((ticket_id.clone(), should_be_checked));
-
-            let old_pattern = build_checkbox_pattern(ticket_id, *checkbox_status);
-            let new_pattern = build_checkbox_pattern(ticket_id, should_be_checked);
-
-            updated_content = updated_content.replace(&old_pattern, &new_pattern);
-        }
+        updated_content.push_str(line);
     }
 
-    if changes.is_empty() {
+    if !not_compared.is_empty() {
+        eprintln!(
+            "⚠️  Not compared, because there is no ticket file or it has no status pmat knows: {}",
+            not_compared.join(", ")
+        );
+    }
+    if !changes.is_empty() {
+        return apply_roadmap_changes(roadmap_path, updated_content, &changes, dry_run);
+    }
+    if not_compared.is_empty() {
         crate::status_eprintln!("✅ Roadmap is already up-to-date!");
-        return Ok(());
+    } else {
+        crate::status_eprintln!("No checkbox was changed");
     }
-
-    apply_roadmap_changes(roadmap_path, updated_content, &changes, dry_run)
+    Ok(())
 }
 
 /// Generate missing ticket files from roadmap (internal, reusable)
@@ -164,8 +163,7 @@ pub async fn generate_tickets_internal(
     tickets_dir: &Path,
     dry_run: bool,
 ) -> Result<TicketGenerationResult> {
-    let roadmap_content = fs::read_to_string(roadmap_path)?;
-    let roadmap_tickets = parse_roadmap_tickets(&roadmap_content)?;
+    let (roadmap_content, roadmap_tickets) = read_roadmap_tickets(roadmap_path)?;
 
     let mut generated = Vec::new();
     let mut skipped = Vec::new();
@@ -222,13 +220,13 @@ async fn generate_missing_ticket_files(
     }
 
     crate::status_eprintln!();
-    if result.generated.is_empty() {
+    let count = result.generated.len();
+    if count == 0 {
         crate::status_eprintln!("✅ No missing ticket files");
+    } else if dry_run {
+        crate::status_eprintln!("🔍 Dry-run mode - {count} ticket file(s) would be created");
     } else {
-        crate::status_eprintln!("✅ Generated {} ticket file(s)", result.generated.len());
-        if dry_run {
-            crate::status_eprintln!("🔍 Dry-run mode - no files created");
-        }
+        crate::status_eprintln!("✅ Generated {count} ticket file(s)");
     }
 
     if !result.skipped.is_empty() {

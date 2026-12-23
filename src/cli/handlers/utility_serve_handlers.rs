@@ -57,8 +57,8 @@ pub fn write_serve_unimplemented_message<W: std::io::Write>(
     )?;
     writeln!(
         out,
-        "hint: `--transport http` works — build with `--features mcp-http` and set \
-         PMAT_MCP_HTTP_TOKEN"
+        "hint: `pmat serve --transport http` serves MCP over HTTP (feature `mcp-http`, \
+         on by default)"
     )?;
     // Names only the route verified to serve the 20 analysis tools.
     //
@@ -89,9 +89,19 @@ pub fn write_serve_unimplemented_message<W: std::io::Write>(
 pub async fn handle_serve(
     host: String,
     port: u16,
-    _cors: bool,
+    cors: bool,
     transport: crate::cli::commands::ServeTransport,
 ) -> Result<()> {
+    if cors {
+        // It was accepted, and the server refused every cross-origin request as before.
+        return Err(crate::cli_exit::with_code(
+            crate::cli_exit::ExitCode::MisuseError,
+            anyhow::anyhow!(
+                "`--cors` is not implemented: the server refuses requests of web pages from \
+                 other origins. Start it without `--cors`."
+            ),
+        ));
+    }
     let transport_label = match transport {
         crate::cli::commands::ServeTransport::Http => "http",
         crate::cli::commands::ServeTransport::WebSocket => "websocket",
@@ -207,6 +217,14 @@ async fn serve_streamable_http(host: &str, port: u16) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn cors_is_refused_before_a_socket_is_bound() {
+        let transport = crate::cli::commands::ServeTransport::Http;
+        let result = handle_serve("127.0.0.1".into(), 0, true, transport).await;
+        let error = result.expect_err("the option changed nothing");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+    }
 
     #[test]
     fn message_contains_not_yet_implemented() {

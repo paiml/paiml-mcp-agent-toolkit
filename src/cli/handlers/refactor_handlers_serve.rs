@@ -17,8 +17,7 @@ struct ExtractedRefactorParams {
     max_runtime: Option<u64>,
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn handle_refactor_serve(params: RefactorServeParams) -> anyhow::Result<()> {
+async fn run_refactor_serve(params: RefactorServeParams) -> anyhow::Result<()> {
     let extracted_params = extract_refactor_params(params);
     log_refactor_server_startup(&extracted_params);
 

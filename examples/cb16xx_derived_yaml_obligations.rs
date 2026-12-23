@@ -214,9 +214,9 @@ roster generator) read the YAML. Drift between them is silent scope
 reduction of the obligation surface.
 
 Fix pattern when CB-1645 fails:
-  pmat comply refresh-bindings --ticket DERIVE-001
-which regenerates the YAML from the current contract.json. For bulk repair,
-drop `--ticket` and let it rebuild every ticket in `.pmat-work/`.
+  pmat comply refresh-bindings
+which regenerates the YAML of every ticket in `.pmat-work/` from its current
+contract.json.
 
 Related checks in the Component 31 family:
 

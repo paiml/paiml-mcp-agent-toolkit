@@ -1,5 +1,11 @@
 # Refactor Engine
 
+> **Not implemented.** This page describes a plan. `pmat refactor auto`, `serve`, `interactive`,
+> `status` and `resume` refuse with exit code 2 since 3.75.1; before, they printed results that
+> nothing had computed. `pmat analyze complexity` names the functions to simplify, and
+> `pmat refactor docs` (removing leftover files) works.
+
+
 *Reference: SPECIFICATION.md Sections 16-18 (Refactoring Architecture, State Machine, AST Transformation)*
 
 ## Overview

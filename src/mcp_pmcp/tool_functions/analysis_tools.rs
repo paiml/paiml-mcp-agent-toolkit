@@ -1053,6 +1053,15 @@ pub fn parse_dag_type(dag_type: Option<&str>) -> Result<crate::services::deep_co
     }
 }
 
+/// The one project that `analyze_dag`, `analyze_big_o` and `analyze_deep_context` look at.
+fn only_path(paths: &[PathBuf]) -> Result<&PathBuf> {
+    match paths {
+        [path] => Ok(path),
+        [] => Err(anyhow::anyhow!("At least one path must be provided")),
+        _ => Err(anyhow::anyhow!("One path per call, not {}", paths.len())),
+    }
+}
+
 // --- DAG analysis (R17-1) ---
 //
 // Dispatches to `services::deep_context::analysis_functions::analyze_dag`,
@@ -1065,15 +1074,12 @@ pub async fn analyze_dag(paths: &[PathBuf], dag_type: Option<String>) -> Result<
         analyze_dag_detailed, dag_type_edge_types,
     };
 
-    if paths.is_empty() {
-        return Err(anyhow::anyhow!("At least one path must be provided"));
-    }
+    let project_path = only_path(paths)?;
 
     let dag_type_parsed = parse_dag_type(dag_type.as_deref())?;
     let dag_type_label = format!("{:?}", dag_type_parsed);
     let edge_types = dag_type_edge_types(dag_type_parsed.clone());
 
-    let project_path = &paths[0];
     let (graph, stats) = analyze_dag_detailed(project_path, dag_type_parsed, None, None)
         .await
         .map_err(|e| anyhow::anyhow!("DAG analysis failed: {e}"))?;
@@ -1150,11 +1156,8 @@ pub async fn analyze_dag(paths: &[PathBuf], dag_type: Option<String>) -> Result<
 pub async fn analyze_big_o(paths: &[PathBuf], top_files: Option<usize>) -> Result<Value> {
     use crate::services::deep_context::analysis_functions::analyze_big_o as svc_analyze_big_o;
 
-    if paths.is_empty() {
-        return Err(anyhow::anyhow!("At least one path must be provided"));
-    }
+    let project_path = only_path(paths)?;
 
-    let project_path = &paths[0];
     let report = svc_analyze_big_o(project_path)
         .await
         .map_err(|e| anyhow::anyhow!("Big-O analysis failed: {e}"))?;
@@ -1221,13 +1224,10 @@ pub async fn analyze_deep_context(
 ) -> Result<Value> {
     use crate::services::deep_context::{DeepContextAnalyzer, DeepContextConfig};
 
-    if paths.is_empty() {
-        return Err(anyhow::anyhow!("At least one path must be provided"));
-    }
+    let project_path = only_path(paths)?;
 
     reject_unsupported_include_patterns(include_patterns.as_deref())?;
 
-    let project_path = &paths[0];
     let config = DeepContextConfig::default();
     let analyzer = DeepContextAnalyzer::new(config);
     let context = analyzer

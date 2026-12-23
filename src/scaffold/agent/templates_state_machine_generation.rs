@@ -89,9 +89,9 @@ async fn main() -> Result<()> {{
 fn generate_state_machine_mod() -> String {
     r"//! State machine implementation.
 
+pub mod invariants;
 pub mod state;
 pub mod transitions;
-pub mod invariants;
 "
     .to_string()
 }
@@ -129,8 +129,8 @@ pub enum Event {{
 fn generate_transitions() -> String {
     r"//! State transition logic.
 
+use super::state::{Event, State};
 use anyhow::Result;
-use super::state::{State, Event};
 
 /// Apply a transition.
 pub fn transition(state: &State, event: &Event) -> Result<State> {
@@ -149,8 +149,8 @@ pub fn transition(state: &State, event: &Event) -> Result<State> {
 fn generate_state_invariants() -> String {
     r#"//! State invariants.
 
-use anyhow::Result;
 use super::state::State;
+use anyhow::Result;
 
 /// Check state invariants.
 pub fn check_invariants(state: &State) -> Result<()> {

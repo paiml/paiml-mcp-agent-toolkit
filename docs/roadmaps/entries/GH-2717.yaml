@@ -1,0 +1,20 @@
+- id: GH-2717
+  github_issue: 2717
+  item_type: task
+  title: Dependency graphs and complexity of Python and AssemblyScript contain invented names and numbers
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:32+00:00"
+  updated: "2026-12-23T11:51:32+00:00"
+  spec: null
+  acceptance_criteria:
+  - The graph has the real names of Python classes and functions, and their real lines
+  - "`analyze assembly-script` measures the file, or refuses and says that it cannot measure this language"
+  - A test with two different files gets two different results
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

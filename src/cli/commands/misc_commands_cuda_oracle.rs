@@ -101,19 +101,19 @@ pub enum CudaTdgCommand {
     Taxonomy,
 }
 
-/// Oracle subcommands for PDCA loop automated quality improvement
+/// Oracle subcommands: what rustc, clippy and the tests report
 #[derive(Debug, Clone, Subcommand)]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum OracleCommands {
-    /// Run PDCA fix loop to converge toward perfect project quality
-    /// Uses CITL (Compiler-In-The-Loop) signals from rustc, clippy, cargo test
+    /// [NOT IMPLEMENTED] Fix what rustc, clippy and the tests report; refused, because
+    /// nothing proposes a fix yet. With --dry-run it counts the defects and changes nothing
     #[command(visible_aliases = &["f", "run"])]
     Fix {
         /// Project path (defaults to current directory)
         #[arg(short = 'p', long = "path", default_value = ".")]
         path: PathBuf,
 
-        /// Maximum iterations (1-100, default 10)
+        /// Maximum iterations (a dry run makes one)
         #[arg(short = 'n', long = "max-iterations", default_value = "10")]
         max_iterations: usize,
 

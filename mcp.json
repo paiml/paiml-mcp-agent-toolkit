@@ -290,7 +290,9 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filesystem paths (files or directories) to analyze"
+              "minItems": 1,
+              "maxItems": 1,
+              "description": "The project directory to analyze: one path per call"
             },
             "dag_type": {
               "type": "string",
@@ -319,7 +321,9 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filesystem paths (files or directories) to analyze"
+              "minItems": 1,
+              "maxItems": 1,
+              "description": "The project directory to analyze: one path per call"
             }
           },
           "required": [
@@ -338,7 +342,9 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filesystem paths (files or directories) to analyze"
+              "minItems": 1,
+              "maxItems": 1,
+              "description": "The project directory to analyze: one path per call"
             },
             "top_files": {
               "type": "integer",

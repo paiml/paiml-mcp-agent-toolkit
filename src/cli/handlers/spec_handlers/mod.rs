@@ -46,6 +46,34 @@ mod sync_pure_tests {
         }
     }
 
+    // ── handle_spec_sync ──
+
+    /// "Applied changes:" listed specs that were never written, and the roadmap was saved again.
+    #[tokio::test]
+    async fn test_a_spec_that_is_not_written_is_not_a_change() {
+        use crate::cli::commands::SpecSyncDirection;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (specs, roadmap) = (dir.path().join("specs"), dir.path().join("roadmap.yaml"));
+        std::fs::create_dir(&specs).expect("specs");
+        let spec = specs.join("a.md");
+        std::fs::write(&spec, "# A spec without a ticket\n").expect("a.md");
+        let before = format!(
+            "# mine\nroadmap_version: '1.0'\ngithub_enabled: false\nroadmap:\n- id: GH-1\n  title: One\n  status: planned\n  spec: {}\n",
+            spec.display()
+        );
+        std::fs::write(&roadmap, &before).expect("roadmap.yaml");
+
+        let sync = |dry_run, direction| handle_spec_sync(&specs, &roadmap, dry_run, direction);
+        let refused = sync(false, SpecSyncDirection::RoadmapToSpec).await;
+        let code = crate::cli_exit::code_for(&refused.expect_err("nothing can be written"));
+        assert_eq!(code, crate::cli_exit::ExitCode::MisuseError);
+        let listed = sync(true, SpecSyncDirection::RoadmapToSpec).await;
+        listed.expect("a dry run lists the spec");
+        sync(false, SpecSyncDirection::Both).await.expect("synced");
+        let after = std::fs::read_to_string(&roadmap).expect("roadmap.yaml");
+        assert_eq!(after, before, "nothing changed, so nothing is written");
+    }
+
     // ── update_roadmap_item ──
 
     #[test]

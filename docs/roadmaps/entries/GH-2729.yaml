@@ -1,0 +1,23 @@
+- id: GH-2729
+  github_issue: 2729
+  item_type: task
+  title: Scores do not find git hooks in linked worktrees or in a folder of your own
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:52:09+00:00"
+  updated: "2026-12-23T11:52:09+00:00"
+  spec: null
+  acceptance_criteria:
+  - All commands find the hooks in the folder that git uses, with a test in a linked worktree
+  - The `pre-commit` hooks check the staged version of a file, not the one in the working tree
+  - They check files with a quote or a backslash in the name
+  - "`comply enforce` says when git will not use the hooks it installed"
+  - Every setting of `.pmat/tdg-rules.toml` has an effect or is refused, and the guides are right about the file
+  - The templates are used or removed, and the Makefile targets work or are removed
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

@@ -1125,7 +1125,7 @@ pub enum Commands {
         #[arg(long, default_value = "127.0.0.1")]
         host: String,
 
-        /// Enable CORS for cross-origin requests
+        /// [NOT IMPLEMENTED] Answer cross-origin requests of browsers; refused
         #[arg(long)]
         cors: bool,
 
@@ -1147,7 +1147,7 @@ pub enum Commands {
     #[command(subcommand, visible_aliases = &["enf"])]
     Enforce(EnforceCommands),
 
-    /// Refactor code with real-time analysis or interactive mode
+    /// Find and remove leftover files (`refactor docs`); refactoring itself is [NOT IMPLEMENTED]
     #[command(subcommand, visible_aliases = &["ref", "rf"])]
     Refactor(RefactorCommands),
 
@@ -1547,8 +1547,7 @@ pub enum Commands {
         auto_analyze: bool,
     },
 
-    /// PMAT Oracle - PDCA loop for automated quality improvement (Toyota Way)
-    /// Converges ANY Rust project toward perfect quality using CITL signals
+    /// PMAT Oracle - counts what rustc, clippy and cargo test report, against quality targets
     #[command(name = "oracle", visible_aliases = &["fix", "pdca"])]
     Oracle {
         #[command(subcommand)]
@@ -1886,11 +1885,11 @@ pub enum Commands {
         #[arg(long)]
         execute: bool,
 
-        /// Output format (text, json)
+        /// Output format: text, or json (not with --auto)
         #[arg(short = 'f', long, default_value = "text")]
         format: String,
 
-        /// Write output to file
+        /// Write output to file (not with --auto)
         #[arg(short = 'o', long)]
         output: Option<PathBuf>,
 
@@ -1898,7 +1897,7 @@ pub enum Commands {
         #[arg(long, default_value_t = 50)]
         min_cluster_lines: usize,
 
-        /// Louvain resolution parameter (higher = more clusters)
+        /// Louvain resolution parameter (higher = more clusters; not with --auto)
         #[arg(long, default_value_t = 1.0)]
         resolution: f64,
 
@@ -1910,7 +1909,7 @@ pub enum Commands {
         #[arg(long, default_value_t = 500)]
         max_lines: usize,
 
-        /// Only show the plan, even with --execute (used with --auto)
+        /// Only show the plan, even with --execute
         #[arg(long)]
         dry_run: bool,
 

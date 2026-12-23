@@ -234,7 +234,7 @@ fn generate_validation_commands_for_type(issue_type: &IssueType) -> Vec<String> 
             commands.push("pmat analyze complexity --top-files 5".to_string());
         }
         IssueType::Refactor => {
-            commands.push("pmat refactor auto --validate".to_string());
+            commands.push("pmat analyze complexity --top-files 5".to_string());
             commands.push("pmat quality-gate --strict".to_string());
         }
         IssueType::Documentation => {

@@ -390,6 +390,10 @@ impl CommandDispatcher {
                 dry_run,
                 commit,
             } => {
+                let default_plan = (format.as_str(), output.is_none(), resolution);
+                let default_plan = default_plan == ("text", true, 1.0);
+                refuse_ignored_split_options(auto, commit, max_lines != 500, default_plan)?;
+                let execute = execute && !dry_run;
                 if auto {
                     // --auto mode: scan project for oversized files
                     let config = handlers::split_auto_handler::SplitAutoConfig {
@@ -397,7 +401,7 @@ impl CommandDispatcher {
                         file,
                         max_lines,
                         min_cluster_lines,
-                        execute: execute && !dry_run,
+                        execute,
                         commit,
                     };
                     handlers::split_auto_handler::handle_split_auto(config).await
@@ -475,6 +479,29 @@ fn print_all_explanations() {
         println!();
     }
     println!("Usage: pmat explain <ID>  (e.g., pmat explain CB-1210)");
+}
+
+/// Each mode of `pmat split` ignored the options of the other one. `max_lines` is true when
+/// `--max-lines` is given, `default_plan` is false when `--format`, `--output` or `--resolution` is.
+fn refuse_ignored_split_options(
+    auto: bool,
+    commit: bool,
+    max_lines: bool,
+    default_plan: bool,
+) -> anyhow::Result<()> {
+    let message = match auto {
+        true if !default_plan => {
+            "`pmat split --auto` splits by size and prints text to the terminal: \
+             `--format`, `--output` and `--resolution` work only for `pmat split FILE`"
+        }
+        false if commit => "`--commit` works only with `pmat split --auto --execute`",
+        false if max_lines => {
+            "`--max-lines` works only with `pmat split --auto`: `pmat split FILE` splits by calls"
+        }
+        _ => return Ok(()),
+    };
+    let code = crate::cli_exit::ExitCode::MisuseError;
+    Err(crate::cli_exit::with_code(code, anyhow::anyhow!(message)))
 }
 
 /// Handle `pmat explain <PATTERN>` — look up check/metric explanations.

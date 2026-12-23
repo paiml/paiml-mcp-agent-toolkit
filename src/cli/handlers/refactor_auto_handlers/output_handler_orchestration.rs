@@ -81,53 +81,67 @@ fn output_regular_file_results(
 
 // Types moved to refactor_auto_types.rs for file health compliance (CB-040)
 
-/// COMPLETELY REFACTORED `handle_refactor_auto` function
-///
-/// This function has been refactored from 801 lines with complexity 136
-/// down to <50 lines with complexity <10 following Toyota Way principles.
-/// All functionality is preserved through extracted, focused functions.
+/// `pmat refactor auto` checks one Markdown file. The rest is not implemented and refused:
+/// it reported a pass, a complexity of 0 and "refactoring_needed": false for every source file.
 ///
 /// # Errors
 ///
-/// Returns an error if:
-/// - Single file mode is enabled but no file is provided
-/// - Failed to read ignore file
-/// - Failed to analyze project
-/// - Failed to generate context
-/// - Failed to verify build
-/// - Failed to analyze lint violations
-///
-/// # Panics
-/// - Current file is None when expected to be Some (internal logic error)
+/// - Anything but one Markdown file was asked for (exit code 2)
+/// - The file cannot be read
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_refactor_auto(config: RefactorAutoConfig) -> Result<()> {
+    match markdown_target(&config) {
+        Some(file) => handle_markdown_analysis(file, config.format).await,
+        None => {
+            let error = super::refactor_handlers::refactor_not_implemented("auto");
+            Err(crate::cli_exit::with_code(
+                crate::cli_exit::ExitCode::MisuseError,
+                anyhow::anyhow!(
+                    "{error}\nOnly the check of one Markdown file works: \
+                     `pmat refactor auto --file README.md`."
+                ),
+            ))
+        }
+    }
+}
+
+/// The check of a Markdown file accepted every option of the rest, and used none.
+pub(super) fn refuse_ignored_options(config: &RefactorAutoConfig, ignored: &[&str]) -> Result<()> {
+    if ignored.is_empty() || markdown_target(config).is_none() {
+        return Ok(());
+    }
+    Err(crate::cli_exit::with_code(
+        crate::cli_exit::ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "the check of a Markdown file does not use {}. Run \
+             `pmat refactor auto --file README.md`; `--format` works too.",
+            ignored.join(", ")
+        ),
+    ))
+}
+
+fn markdown_target(config: &RefactorAutoConfig) -> Option<&Path> {
+    if config.github_issue_url.is_some() || config.test_file.is_some() || config.test_name.is_some()
+    {
+        return None;
+    }
+    match (&config.file, &config.bug_report_path) {
+        (Some(file), None) | (None, Some(file)) if is_markdown_file(file) => Some(file),
+        _ => None,
+    }
+}
+
+/// The old implementation. No command calls it.
+async fn run_refactoring(config: RefactorAutoConfig) -> Result<()> {
     print_refactoring_header(&config);
-
-    // Phase 1: Initialize context
     let mut context = initialize_refactoring_context(&config).await?;
-
-    // Phase 2: Check for early exit conditions
     if should_exit_early(&context).await? {
         return Ok(());
     }
-
-    // Phase 3: Discover and analyze files
     prepare_source_files(&mut context).await?;
-
-    // Phase 4: Generate refactoring plan
-    let refactoring_requests = create_refactoring_plan(&context).await?;
-    if refactoring_requests.is_empty() {
-        eprintln!("✅ No refactoring needed - project already meets quality standards!");
-        return Ok(());
-    }
-
-    // Phase 5: Execute refactoring
-    let iteration_results =
-        execute_refactoring_cycles(refactoring_requests, &context, config.max_iterations).await?;
-
-    // Phase 6: Finalize and report
-    finalize_refactoring(&iteration_results, &context).await?;
-    Ok(())
+    let requests = create_refactoring_plan(&context).await?;
+    let results = execute_refactoring_cycles(requests, &context, config.max_iterations).await?;
+    finalize_refactoring(&results, &context).await
 }
 
 /// Print refactoring header information
