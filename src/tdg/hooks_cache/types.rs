@@ -110,7 +110,7 @@ impl std::fmt::Display for CacheMissReason {
                 )
             }
             CacheMissReason::ConfigHashChanged => {
-                write!(f, "Config file, hook or --all-files changed")
+                write!(f, "Settings, baseline, hook or --all-files changed")
             }
             CacheMissReason::CacheStale { age_hours } => {
                 write!(

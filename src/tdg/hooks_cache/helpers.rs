@@ -7,9 +7,16 @@
 use anyhow::{Context, Result};
 use std::fs;
 use std::process::Command;
+use std::time::SystemTime;
 
 use super::types::HooksCacheMetrics;
 use super::HooksCacheManager;
+
+/// `git diff` marks a submodule with changes that are not committed, and does not show them.
+fn has_dirty_submodule(diff: &[u8]) -> bool {
+    diff.split(|byte| *byte == b'\n')
+        .any(|line| line.starts_with(b"+Subproject commit ") && line.ends_with(b"-dirty"))
+}
 
 impl HooksCacheManager {
     /// Hash a list of files for Level 1/2 caching
@@ -34,30 +41,51 @@ impl HooksCacheManager {
         Ok(hasher.finalize().to_hex().to_string())
     }
 
-    /// Hash of the content the gates are about to check: the tree of the index, and what the
-    /// checks read besides it.
+    /// Hash of what the checks read: the last commit, the tree of the index, and the files of the
+    /// working tree that differ from it.
     pub(super) fn get_tree_hash(&self) -> Result<String> {
-        let tree = self.index_tree()?;
-        let unstaged = self.unstaged_changes()?;
-        if unstaged.is_empty() {
-            return Ok(tree);
+        let mut hasher = blake3::Hasher::new();
+        // The hook compares the index with the last commit: after `git reset --soft` the same
+        // index has other staged files.
+        let head = self.git_stdout(&["rev-parse", "--verify", "--quiet", "HEAD"]);
+        hasher.update(head.unwrap_or_default().as_bytes());
+        hasher.update(self.index_tree()?.as_bytes());
+
+        // The hook opens the files of the working tree, not the staged versions. The debt check
+        // and `cargo fmt` also read files that are neither added nor ignored.
+        let edits = self.outside_pmat(&[
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--binary",
+            "--submodule=short",
+            "--ignore-submodules=none",
+        ])?;
+        let new = self.outside_pmat(&["ls-files", "-z", "--others", "--exclude-standard"])?;
+        hasher.update(&edits).update(&new);
+        let mut comparable = !has_dirty_submodule(&edits);
+        for name in new.split(|byte| *byte == 0).filter(|name| !name.is_empty()) {
+            let path = self.project_path.join(&*String::from_utf8_lossy(name));
+            comparable &= fs::File::open(path).is_ok_and(|f| hasher.update_reader(f).is_ok());
         }
-        let key = [tree.as_bytes(), unstaged.as_slice()].concat();
-        Ok(blake3::hash(&key).to_hex().to_string())
+        // git names a repository inside this one, but not what changes in it. The time makes
+        // this hash a new one in every run, so no stored result counts.
+        if !comparable {
+            hasher.update(format!("{:?}", SystemTime::now()).as_bytes());
+        }
+        Ok(hasher.finalize().to_hex().to_string())
     }
 
-    /// Edits that are not staged, and new Rust files. The hook opens the files of the working
-    /// tree, and `cargo fmt` follows a `mod` to a file that git does not know.
-    fn unstaged_changes(&self) -> Result<Vec<u8>> {
-        let edits = ["diff", "--no-ext-diff", "--no-textconv", "--binary"];
-        let mut changes = self.git_bytes(&edits)?;
-        let new = ["ls-files", "-z", "--others", "--exclude-standard", "*.rs"];
-        for name in self.git_bytes(&new)?.split(|byte| *byte == 0) {
-            let path = self.project_path.join(&*String::from_utf8_lossy(name));
-            changes.extend(name);
-            changes.extend(fs::read(path).unwrap_or_default());
-        }
-        Ok(changes)
+    /// The output of a git command for all files but those in `.pmat`: the checks write there
+    /// while they run. The settings and the baseline in it count in `get_config_hash`.
+    fn outside_pmat(&self, args: &[&str]) -> Result<Vec<u8>> {
+        self.git_bytes(&[args, &["--", ".", ":(exclude).pmat"]].concat())
+    }
+
+    /// The state of everything that decides the result of a run
+    pub(crate) fn content_key(&self) -> Option<String> {
+        let config = self.get_config_hash().ok()?;
+        Some(format!("{} {config}", self.get_tree_hash().ok()?))
     }
 
     /// The output of a git command in the project
@@ -129,18 +157,13 @@ impl HooksCacheManager {
     pub(super) fn get_config_hash(&self) -> Result<String> {
         let mut hasher = blake3::Hasher::new();
 
-        // Hash tdg-rules.toml if it exists
-        let rules_path = self.project_path.join(".pmat/tdg-rules.toml");
-        if rules_path.exists() {
-            let content = fs::read(&rules_path)?;
-            hasher.update(&content);
-        }
-
-        // Hash pmat.toml if it exists
-        let pmat_path = self.project_path.join("pmat.toml");
-        if pmat_path.exists() {
-            let content = fs::read(&pmat_path)?;
-            hasher.update(&content);
+        // git may ignore these, so the hash of the files does not contain them
+        let baseline = self.baseline.as_deref().unwrap_or_default();
+        for name in [".pmat/tdg-rules.toml", "pmat.toml", baseline] {
+            let path = self.project_path.join(name);
+            if path.is_file() {
+                hasher.update(&fs::read(&path)?);
+            }
         }
         hasher.update(self.run_key.as_bytes());
 
@@ -223,7 +246,8 @@ mod tree_hash_tests {
             before, after,
             "staged content must change the hooks cache key"
         );
-        assert_eq!(after, git(temp.path(), &["write-tree"]));
-        assert_ne!(after, git(temp.path(), &["rev-parse", "HEAD^{tree}"]));
+        assert_eq!(after, manager.get_tree_hash().expect("same state"));
+        git(temp.path(), &["reset", "-q", "--hard"]);
+        assert_eq!(before, manager.get_tree_hash().expect("old state"));
     }
 }

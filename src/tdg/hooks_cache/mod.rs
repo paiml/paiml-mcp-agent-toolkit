@@ -36,8 +36,10 @@ const MAX_CACHE_AGE_HOURS: i64 = 24;
 pub struct HooksCacheManager {
     project_path: PathBuf,
     cache_dir: PathBuf,
-    /// The hook, and whether it checks all files: the result depends on both.
+    /// The hook, whether it checks all files, and its settings: the result depends on them.
     run_key: String,
+    /// The baseline that the hook compares with
+    baseline: Option<String>,
 }
 
 impl HooksCacheManager {
@@ -48,13 +50,19 @@ impl HooksCacheManager {
             project_path: project_path.to_path_buf(),
             cache_dir,
             run_key: String::new(),
+            baseline: None,
         }
     }
 
-    /// The same cache, for the results of `hook` on the staged files or on all files
-    pub fn for_run(mut self, hook: &Path, all_files: bool) -> Self {
+    /// The same cache, for the results of `hook` on the staged files or on all files, with the
+    /// `settings` that it gets from the environment
+    pub fn for_run(mut self, hook: &Path, all_files: bool, settings: &str) -> Self {
         let text = std::fs::read(hook).unwrap_or_default();
-        self.run_key = format!("{} {all_files}", blake3::hash(&text).to_hex());
+        self.run_key = format!("{} {all_files} {settings}", blake3::hash(&text).to_hex());
+        self.baseline = String::from_utf8_lossy(&text)
+            .lines()
+            .find_map(|line| line.strip_prefix("BASELINE_PATH=\"")?.strip_suffix('"'))
+            .map(String::from);
         self
     }
 }

@@ -9,6 +9,7 @@ use crate::cli::colors as c;
 use crate::cli::commands::HooksCommands;
 use crate::tdg::hooks_cache::{CacheResult, HooksCacheManager};
 use anyhow::Result;
+use std::ffi::OsString;
 use std::path::Path;
 
 /// Handle hooks subcommand
@@ -335,6 +336,9 @@ async fn handle_run(
     }
 
     // Run full hooks
+    let before = cache_manager
+        .as_ref()
+        .and_then(HooksCacheManager::content_key);
     let result = hooks_cmd.run(all_files, verbose).await?;
     let elapsed = start_time.elapsed();
     print_run_results(&result, elapsed, verbose);
@@ -342,7 +346,7 @@ async fn handle_run(
 
     // Update cache if enabled
     if let Some(cache_manager) = &cache_manager {
-        update_hooks_cache(cache_manager, verdict, elapsed, verbose);
+        update_hooks_cache(cache_manager, before, verdict, elapsed, verbose);
     }
 
     println!();
@@ -359,8 +363,22 @@ async fn handle_run(
 
 /// The cache for the hook that runs in `project`, for the staged files or for all files.
 pub(super) fn run_cache(project: &Path, all_files: bool) -> HooksCacheManager {
+    cache_with(project, all_files, &pmat_settings(std::env::vars_os()))
+}
+
+pub(super) fn cache_with(project: &Path, all_files: bool, settings: &str) -> HooksCacheManager {
     let hook = super::hooks_command::resolve_hooks_dir(project).join("pre-commit");
-    HooksCacheManager::new(project).for_run(&hook, all_files)
+    HooksCacheManager::new(project).for_run(&hook, all_files, settings)
+}
+
+/// The `PMAT_…` variables. The hook reads some of them, and the pmat that it starts reads others.
+pub(super) fn pmat_settings(vars: impl Iterator<Item = (OsString, OsString)>) -> String {
+    let mut settings: Vec<String> = vars
+        .map(|(name, value)| format!("{name:?}={value:?}"))
+        .filter(|setting| setting.starts_with("\"PMAT_"))
+        .collect();
+    settings.sort();
+    settings.join("\n")
 }
 
 const OPEN_FINDINGS: &str = "The hook refuses nothing, but a check found something or did not run";
@@ -496,14 +514,22 @@ fn print_run_results(
     println!("{}", result.output);
 }
 
-fn update_hooks_cache(
+/// Keep the result, unless something changed since `before`, when the checks began.
+pub(super) fn update_hooks_cache(
     cache_manager: &HooksCacheManager,
+    before: Option<String>,
     verdict: CacheResult,
     elapsed: std::time::Duration,
     verbose: bool,
 ) {
-    // Update cache with results
-    if let Err(e) = cache_manager.update(verdict, std::collections::HashMap::new()) {
+    if cache_manager.content_key() != before {
+        if verbose {
+            println!(
+                "{}",
+                c::dim("Not cached: a file changed during the checks, or cannot be compared")
+            );
+        }
+    } else if let Err(e) = cache_manager.update(verdict, std::collections::HashMap::new()) {
         if verbose {
             println!("{}", c::warn(&format!("Failed to update cache: {}", e)));
         }

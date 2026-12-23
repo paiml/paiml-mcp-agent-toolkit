@@ -2,11 +2,12 @@
 //!
 //! The status of `pmat … | sed` is that of `sed`: a `pmat` that failed was a passed check.
 
-use super::command_dispatch::{run_cache, run_verdict};
+use super::command_dispatch::{cache_with, pmat_settings, run_verdict, update_hooks_cache};
 use super::tdg_hooks::install_tdg_pre_commit_hook;
 use super::types::HookRunResult;
 use super::HooksCommand;
-use crate::tdg::hooks_cache::{CacheCheckResult, CacheResult};
+use crate::services::agent_context::function_index::GIT_DISCOVERY_ENV;
+use crate::tdg::hooks_cache::{CacheCheckResult, CacheResult, HooksCacheManager};
 use crate::tdg::hooks_config::{EnforcementMode, TdgHooksConfig};
 use std::path::Path;
 use std::process::Command;
@@ -36,9 +37,19 @@ fn the_command_that_the_hook_recommends_is_accepted() {
     assert_eq!(refused, Vec::<String>::new());
 }
 
-fn sh(dir: &Path, script: &str) {
+/// `bash` in `dir`. A git hook that runs the tests names its own repository in the environment.
+fn bash_in(dir: &Path) -> Command {
     let mut bash = Command::new("bash");
-    bash.args(["-c", script]).current_dir(dir);
+    for var in GIT_DISCOVERY_ENV {
+        bash.env_remove(var);
+    }
+    bash.current_dir(dir);
+    bash
+}
+
+fn sh(dir: &Path, script: &str) {
+    let mut bash = bash_in(dir);
+    bash.args(["-c", script]);
     assert!(bash.status().expect("bash").success(), "{script}");
 }
 
@@ -106,9 +117,8 @@ fn project_with_tdg_hook(mode: EnforcementMode) -> tempfile::TempDir {
 fn run(dir: &Path, env: &[(&str, &str)]) -> (Option<i32>, String, String) {
     write(dir, "pmat.log", "");
     let path = std::env::var("PATH").unwrap_or_default();
-    let hook = Command::new("bash")
+    let hook = bash_in(dir)
         .arg("pre-commit")
-        .current_dir(dir)
         .env_remove("PMAT_HOOKS_STRICT")
         .env_remove("PMAT_HOOKS_ALL_FILES")
         .env_remove("PMAT_PRECOMMIT_EXCLUDE_DIRS")
@@ -361,15 +371,15 @@ fn a_cached_result_counts_for_the_same_files_and_the_same_hook() {
     let dir = project();
     sh(dir.path(), "git config core.hooksPath .git/hooks");
     let hit = |all_files: bool| {
-        let cache = run_cache(dir.path(), all_files);
+        let cache = cache_with(dir.path(), all_files, "");
         matches!(cache.check(), Ok(CacheCheckResult::Hit { .. }))
     };
     let store = |all_files: bool| {
-        let cache = run_cache(dir.path(), all_files);
+        let cache = cache_with(dir.path(), all_files, "");
         let stored = cache.update(CacheResult::Pass, std::collections::HashMap::new());
         stored.expect("stored");
     };
-    run_cache(dir.path(), false).init().expect("cache");
+    cache_with(dir.path(), false, "").init().expect("cache");
     store(false);
     assert_eq!((hit(false), hit(true)), (true, false));
     store(true);
@@ -381,35 +391,89 @@ fn a_cached_result_counts_for_the_same_files_and_the_same_hook() {
 }
 
 /// The checks read the working tree. The key was the index only, so an edit that was not staged
-/// got the result of the version before it.
+/// and a new file got the result of the version before it.
 #[test]
 fn a_cached_result_is_not_for_files_that_changed_since() {
     let dir = project();
     let hit = || {
-        matches!(
-            run_cache(dir.path(), true).check(),
-            Ok(CacheCheckResult::Hit { .. })
-        )
+        let cache = cache_with(dir.path(), true, "");
+        matches!(cache.check(), Ok(CacheCheckResult::Hit { .. }))
     };
-    let store = || {
-        let cache = run_cache(dir.path(), true);
-        let stored = cache.update(CacheResult::Pass, std::collections::HashMap::new());
-        stored.expect("stored");
-        assert!(hit(), "nothing has changed");
+    let store = |before: Option<String>| {
+        let cache = cache_with(dir.path(), true, "");
+        let before = before.or(cache.content_key());
+        let time = std::time::Duration::default();
+        update_hooks_cache(&cache, before, CacheResult::Pass, time, true);
     };
-    run_cache(dir.path(), true).init().expect("cache");
-    store();
-    write(dir.path(), "a.py", "x = 2\n");
-    assert!(!hit(), "an edit that is not staged");
-    store();
-    write(dir.path(), "a.py", "x = 3\n");
-    assert!(!hit(), "another edit");
-    store();
-    write(dir.path(), "new.rs", "// a line\n");
-    assert!(!hit(), "a Rust file that git does not know");
-    store();
-    write(dir.path(), "new.rs", "// another line\n");
-    assert!(!hit(), "its new text");
+    cache_with(dir.path(), true, "").init().expect("cache");
+    for (name, text) in [
+        ("a.py", "x = 2\n"),
+        ("a.py", "x = 3\n"),
+        ("new.rs", "// a line\n"),
+        ("new.rs", "// another line\n"),
+        ("new.py", "# a line\n"),
+        ("pmat.toml", "[hooks]\nstrict = true\n"),
+    ] {
+        store(None);
+        assert!(hit(), "nothing has changed before {name}");
+        write(dir.path(), name, text);
+        assert!(!hit(), "{name} has another text: {text}");
+    }
+
+    let before = cache_with(dir.path(), true, "").content_key();
+    write(dir.path(), "a.py", "x = 4\n");
+    store(before);
+    assert!(!hit(), "the file changed while the checks ran");
+}
+
+/// The hook checks what differs from the last commit. After `git reset --soft` that is more, with
+/// the same index. What pmat writes in `.pmat` during a run is no change, in a repository that
+/// does not ignore it either. And git does not say what changes in a repository inside this one.
+#[test]
+fn a_cached_result_is_for_the_same_commit_and_not_for_nested_repositories() {
+    let dir = project();
+    let key = || {
+        cache_with(dir.path(), false, "")
+            .content_key()
+            .expect("key")
+    };
+    write(dir.path(), "new.py", "x = 1\n");
+    sh(dir.path(), "git add new.py && git commit -q -m next");
+    let committed = key();
+    sh(dir.path(), "mkdir .pmat && echo 1 > .pmat/clippy-receipt");
+    assert_eq!(committed, key());
+    sh(dir.path(), "git reset -q --soft HEAD~1");
+    assert_ne!(committed, key());
+
+    sh(dir.path(), "git clone -q . nested");
+    assert_ne!(key(), key(), "a new repository");
+    sh(
+        dir.path(),
+        "git add --no-warn-embedded-repo nested && echo 'x = 2' > nested/a.py",
+    );
+    assert_ne!(key(), key(), "a submodule with an edit");
+}
+
+/// The baseline of the TDG hook can be a file that git ignores, and a `PMAT_…` variable can make
+/// the same hook strict.
+#[test]
+fn a_cached_result_is_for_the_same_baseline_and_settings() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    write(dir.path(), ".gitignore", "*\n");
+    let hook = dir.path().join("pre-commit");
+    let key = |settings: &str| {
+        let cache = HooksCacheManager::new(dir.path()).for_run(&hook, false, settings);
+        cache.content_key().expect("key")
+    };
+    let first = key("");
+    assert_eq!(first, key(""));
+    assert_ne!(first, key("PMAT_HOOKS_STRICT=1"));
+    write(dir.path(), "baseline.json", "{\"files\": {}}");
+    assert_ne!(first, key(""));
+
+    let vars = [("PMAT_B", "1"), ("HOME", "/x"), ("PMAT_A", "2")];
+    let settings = pmat_settings(vars.iter().map(|(name, value)| (name.into(), value.into())));
+    assert_eq!(settings, "\"PMAT_A\"=\"2\"\n\"PMAT_B\"=\"1\"");
 }
 
 /// In a subfolder `hooks run --all-files` checked the files of that folder, and passed.
@@ -418,14 +482,38 @@ fn hooks_run_starts_the_hook_at_the_root_of_the_repository() {
     let dir = project();
     let docs = dir.path().join("docs");
     std::fs::create_dir(&docs).expect("docs");
-    let hook = "echo \"all=$PMAT_HOOKS_ALL_FILES\"\ngit ls-files\n";
-    write(dir.path(), "pre-commit", hook);
+    write(
+        dir.path(),
+        "pre-commit",
+        "echo \"all=$PMAT_HOOKS_ALL_FILES\"\npwd -P\n",
+    );
     let hooks = HooksCommand::new(dir.path().to_path_buf(), dir.path().join("pmat.toml"));
+    let root = dir.path().canonicalize().expect("root");
     for folder in [dir.path(), &docs] {
         let result = hooks.run_in(folder, true, false).expect("run");
         assert!(result.success, "{}", result.output);
-        assert_eq!(result.output, "all=1\na.py\n");
+        assert_eq!(result.output, format!("all=1\n{}\n", root.display()));
     }
+}
+
+/// `hooks refresh` does not touch the TDG hook, and was the advice for it.
+#[test]
+fn a_hook_without_a_mode_for_all_files_is_not_run_for_them() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    let hooks = HooksCommand::new(dir.path().to_path_buf(), dir.path().join("pmat.toml"));
+    let advice = |hooks: &HooksCommand| {
+        let result = hooks.run_in(dir.path(), true, false).expect("run");
+        assert!(!result.success);
+        result.output
+    };
+    assert!(advice(&hooks).contains("It has no mode for that"));
+
+    write(
+        dir.path(),
+        "pre-commit",
+        "# auto-managed by PMAT\n# DO NOT EDIT\n",
+    );
+    assert!(advice(&hooks).contains("pmat hooks refresh"));
 }
 
 /// Without the rustfmt component every Rust file was called badly formatted.

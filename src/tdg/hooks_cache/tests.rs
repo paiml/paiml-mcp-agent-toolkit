@@ -607,7 +607,7 @@ fn test_cache_miss_reason_display() {
     let config_changed = CacheMissReason::ConfigHashChanged;
     assert_eq!(
         format!("{}", config_changed),
-        "Config file, hook or --all-files changed"
+        "Settings, baseline, hook or --all-files changed"
     );
 
     let stale = CacheMissReason::CacheStale { age_hours: 48 };

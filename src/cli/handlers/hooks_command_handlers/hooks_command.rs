@@ -375,27 +375,12 @@ impl HooksCommand {
         verbose: bool,
     ) -> Result<HookRunResult> {
         let hook_path = dir.join(&self.hooks_dir).join("pre-commit");
-
-        if !hook_path.exists() {
+        if let Some(output) = self.refusal(&hook_path, all_files)? {
             return Ok(HookRunResult {
                 success: false,
                 checks_passed: 0,
                 checks_failed: 0,
-                output: "Pre-commit hook not installed".to_string(),
-            });
-        }
-
-        // The hook has to know the switch: one of an older pmat, or your own, checks what it
-        // checks, and `--all-files` said "All files" above the result for the staged ones.
-        let knows_all_files = fs::read_to_string(&hook_path)?.contains("PMAT_HOOKS_ALL_FILES");
-        if all_files && !knows_all_files {
-            return Ok(HookRunResult {
-                success: false,
-                checks_passed: 0,
-                checks_failed: 0,
-                output: "The installed pre-commit hook cannot check all files. \
-                         `pmat hooks refresh` brings a hook of an older pmat up to date."
-                    .to_string(),
+                output,
             });
         }
 
@@ -434,6 +419,25 @@ impl HooksCommand {
             checks_failed,
             output: combined_output,
         })
+    }
+
+    /// Why the hook is not run, if it is not
+    fn refusal(&self, hook_path: &Path, all_files: bool) -> Result<Option<String>> {
+        if !hook_path.exists() {
+            return Ok(Some("Pre-commit hook not installed".to_string()));
+        }
+        // The hook has to know the switch: that of `--tdg-enforcement`, of an older pmat, or your
+        // own, checks what it checks, and `--all-files` said "All files" above that result.
+        if !all_files || fs::read_to_string(hook_path)?.contains("PMAT_HOOKS_ALL_FILES") {
+            return Ok(None);
+        }
+        let advice = if self.is_pmat_managed(hook_path)? {
+            "`pmat hooks refresh` brings it up to date."
+        } else {
+            "It has no mode for that: run it without `--all-files`."
+        };
+        let output = format!("The installed pre-commit hook cannot check all files. {advice}");
+        Ok(Some(output))
     }
 
     /// Install pre-push hook (fast local quality gate).
