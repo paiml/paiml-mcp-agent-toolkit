@@ -102,6 +102,7 @@ impl HooksCacheManager {
             let content = fs::read(&pmat_path)?;
             hasher.update(&content);
         }
+        hasher.update(self.run_key.as_bytes());
 
         Ok(hasher.finalize().to_hex().to_string())
     }

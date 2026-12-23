@@ -2,11 +2,11 @@
 //!
 //! The status of `pmat … | sed` is that of `sed`: a `pmat` that failed was a passed check.
 
-use super::command_dispatch::run_verdict;
+use super::command_dispatch::{run_cache, run_verdict};
 use super::tdg_hooks::install_tdg_pre_commit_hook;
 use super::types::HookRunResult;
 use super::HooksCommand;
-use crate::tdg::hooks_cache::CacheResult;
+use crate::tdg::hooks_cache::{CacheCheckResult, CacheResult};
 use crate::tdg::hooks_config::{EnforcementMode, TdgHooksConfig};
 use std::path::Path;
 use std::process::Command;
@@ -46,17 +46,29 @@ fn write(dir: &Path, name: &str, text: &str) {
     std::fs::write(dir.join(name), text).expect(name);
 }
 
+/// What rustup runs as `rustfmt` and `cargo` without the component: nothing is checked.
+const NO_RUSTFMT: &str = "#!/bin/sh\necho \"error: 'cargo-fmt' is not installed\" >&2\nexit 1\n";
+
+/// Installs a program. The shell writes it: one that this process wrote can be busy.
+fn install(dir: &Path, name: &str, text: &str) {
+    write(dir, "program", text);
+    sh(
+        dir,
+        &format!("cp program bin/{name} && chmod +x bin/{name} && rm program"),
+    );
+}
+
 /// A project with one committed Python file and those stand-ins; nothing is staged.
 fn project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::create_dir(dir.path().join("bin")).expect("bin");
-    write(dir.path(), "bin/pmat", PMAT);
-    write(dir.path(), "bin/bashrs", BASHRS);
+    install(dir.path(), "pmat", PMAT);
+    install(dir.path(), "bashrs", BASHRS);
     write(dir.path(), "a.py", "x = 1\n");
     // The developer may sign every commit, or have hooks for every repository.
     let commit = "git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
                   -c core.hooksPath=.git/hooks commit -q -m base";
-    let repo = format!("chmod +x bin/* && git init -q --template= && git add a.py && {commit}");
+    let repo = format!("git init -q --template= && git add a.py && {commit}");
     sh(dir.path(), &repo);
     dir
 }
@@ -69,6 +81,14 @@ fn project_with_hook() -> tempfile::TempDir {
     let hook = format!("{}{checks}", hook.generate_hook_header());
     write(dir.path(), "pre-commit", &hook);
     dir
+}
+
+/// `PATH` without the folders that hold `tool`.
+fn path_without(tool: &str) -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let folders = std::env::split_paths(&path).filter(|folder| !folder.join(tool).exists());
+    let path = std::env::join_paths(folders).expect("PATH");
+    path.to_string_lossy().into_owned()
 }
 
 /// The same with the hook of `pmat hooks install --tdg-enforcement`.
@@ -159,17 +179,22 @@ fn the_tdg_hook_reports_a_finding_in_every_mode() {
         ("check-regression", "Quality regression detected"),
         ("check-quality", "Quality violations detected"),
     ];
-    for (mode, code) in [(EnforcementMode::Strict, 1), (EnforcementMode::Warning, 0)] {
+    for (mode, code, judged) in [
+        (EnforcementMode::Strict, 1, CacheResult::Fail),
+        (EnforcementMode::Warning, 0, CacheResult::Warn),
+    ] {
         let dir = project_with_tdg_hook(mode);
         let (passed, text, _) = run(dir.path(), &[]);
         assert_eq!(passed, Some(0));
         assert!(text.contains(PASSED), "{text}");
+        assert_eq!(verdict(passed, &text), CacheResult::Pass, "{text}");
 
         for (command, finding) in findings {
             let (found, text, _) = run(dir.path(), &[("FAIL", command), ("SAYS", finding)]);
             assert_eq!(found, Some(code), "{text}");
             assert!(text.contains(&format!("{finding} - commit")), "{text}");
             assert!(!text.contains(PASSED), "{text}");
+            assert_eq!(verdict(found, &text), judged, "{text}");
 
             let (failed, text, _) = run(dir.path(), &[("FAIL", command)]);
             assert_eq!(failed, Some(code), "{text}");
@@ -178,8 +203,47 @@ fn the_tdg_hook_reports_a_finding_in_every_mode() {
                 "{text}"
             );
             assert!(!text.contains(PASSED), "{text}");
+            assert_eq!(verdict(failed, &text), judged, "{text}");
         }
     }
+}
+
+/// `hooks run` said "All pre-commit checks passed" for scripts that nothing had looked at.
+#[test]
+fn scripts_without_bashrs_are_not_checked_and_that_is_said() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    write(dir.path(), "a.sh", "echo a\n");
+    sh(dir.path(), "git add a.sh && rm bin/bashrs");
+    let path = format!("{}/bin:{}", dir.path().display(), path_without("bashrs"));
+    let (code, text, _) = run(dir.path(), &[("PATH", &path)]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("shell files are not checked"), "{text}");
+    assert_eq!(verdict(code, &text), CacheResult::Warn, "{text}");
+}
+
+/// Nor with the checks switched off in `.pmat/tdg-rules.toml`.
+#[test]
+fn a_hook_that_is_switched_off_has_checked_nothing() {
+    let dir = project_with_tdg_hook(EnforcementMode::Disabled);
+    let (code, text, log) = run(dir.path(), &[]);
+    assert_eq!((code, log.as_str()), (Some(0), ""), "{text}");
+    assert_eq!(verdict(code, &text), CacheResult::Warn, "{text}");
+}
+
+/// Without pmat nothing is checked. `[hooks] strict` let that commit through outside of Rust.
+#[test]
+fn without_pmat_a_strict_hook_refuses_and_the_other_says_so() {
+    let dir = project_with_hook();
+    sh(dir.path(), "rm bin/pmat");
+    let path = path_without("pmat");
+    let (code, text, _) = run(dir.path(), &[("PATH", &path)]);
+    assert_eq!(code, Some(0), "{text}");
+    assert_eq!(verdict(code, &text), CacheResult::Warn, "{text}");
+
+    let strict = [("PATH", path.as_str()), ("PMAT_HOOKS_STRICT", "1")];
+    let (code, text, _) = run(dir.path(), &strict);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("commit refused"), "{text}");
 }
 
 /// A staged file is always tracked, so no file was new; and "10 error(s)" contains "0 error(s)".
@@ -200,4 +264,109 @@ fn the_tdg_hook_refuses_a_new_file_that_is_too_long_and_a_faulty_script() {
         text.contains("New file exceeds 500 lines: new.rs"),
         "{text}"
     );
+}
+
+/// A name with a space fell into two that do not exist, and git writes `ö` as `\303\266`.
+#[test]
+fn files_with_unusual_names_are_checked_too() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    for name in ["my file", "größe"] {
+        write(dir.path(), &format!("{name}.sh"), "echo a\n");
+        sh(dir.path(), "git add '*.sh'");
+        let (code, text, _) = run(dir.path(), &[("SHELL_ERRORS", "1")]);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains(&format!("errors in {name}.sh")), "{text}");
+        sh(dir.path(), "git rm -q --cached '*.sh'");
+
+        let long = format!("{name}.rs");
+        write(dir.path(), &long, &"// a line\n".repeat(501));
+        sh(dir.path(), "git add '*.rs'");
+        let (code, text, _) = run(dir.path(), &[]);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains(&format!("500 lines: {long}")), "{text}");
+        sh(dir.path(), "git rm -q --cached '*.rs'");
+    }
+
+    let dir = project_with_hook();
+    write(dir.path(), "größe.py", "x = 1\n");
+    sh(dir.path(), "git add größe.py");
+    for all_files in ["0", "1"] {
+        let (_, _, log) = run(dir.path(), &[("PMAT_HOOKS_ALL_FILES", all_files)]);
+        assert!(log.contains("complexity --file größe.py"), "{log}");
+    }
+}
+
+/// The commit that creates the baseline skipped the checks that need none.
+#[test]
+fn the_first_commit_is_checked_as_far_as_possible() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    sh(dir.path(), "rm baseline.json");
+    let (code, text, log) = run(dir.path(), &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("Initial baseline created"), "{text}");
+    assert!(!log.contains("check-"), "nothing to compare with: {log}");
+    assert_eq!(verdict(code, &text), CacheResult::Warn, "{text}");
+
+    let (code, text, _) = run(dir.path(), &[("FAIL", "baseline create")]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("Failed to create baseline"), "{text}");
+
+    write(dir.path(), "new.rs", &"// a line\n".repeat(501));
+    sh(dir.path(), "git add new.rs");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("500 lines: new.rs"), "{text}");
+}
+
+/// `hooks run --cache --all-files` passed with the result for the staged files,
+/// and a hook that was changed since kept its old result.
+#[test]
+fn a_cached_result_counts_for_the_same_files_and_the_same_hook() {
+    let dir = project();
+    sh(dir.path(), "git config core.hooksPath .git/hooks");
+    let hit = |all_files: bool| {
+        let cache = run_cache(dir.path(), all_files);
+        matches!(cache.check(), Ok(CacheCheckResult::Hit { .. }))
+    };
+    let store = |all_files: bool| {
+        let cache = run_cache(dir.path(), all_files);
+        let stored = cache.update(CacheResult::Pass, std::collections::HashMap::new());
+        stored.expect("stored");
+    };
+    run_cache(dir.path(), false).init().expect("cache");
+    store(false);
+    assert_eq!((hit(false), hit(true)), (true, false));
+    store(true);
+    assert_eq!((hit(false), hit(true)), (false, true));
+
+    let hook = "mkdir -p .git/hooks && echo 'exit 1' > .git/hooks/pre-commit";
+    sh(dir.path(), hook);
+    assert!(!hit(true), "the hook is another one now");
+}
+
+/// Without the rustfmt component every Rust file was called badly formatted.
+#[test]
+fn a_file_is_only_called_badly_formatted_when_rustfmt_says_so() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    install(dir.path(), "rustfmt", NO_RUSTFMT);
+    write(dir.path(), "new.rs", "// a line\n");
+    sh(dir.path(), "git add new.rs");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("format of the staged files is not checked"),
+        "{text}"
+    );
+    assert_eq!(verdict(code, &text), CacheResult::Warn, "{text}");
+
+    let dir = project_with_hook();
+    install(dir.path(), "cargo", NO_RUSTFMT);
+    write(dir.path(), "Cargo.toml", "");
+    write(dir.path(), "new.rs", "// a line\n");
+    sh(dir.path(), "git add new.rs");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("could not check the format"), "{text}");
+    assert!(text.contains("'cargo-fmt' is not installed"), "{text}");
+    assert!(!text.contains("Unformatted"), "{text}");
 }

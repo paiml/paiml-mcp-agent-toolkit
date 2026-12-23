@@ -7,8 +7,9 @@ use super::tdg_hooks::install_tdg_hooks_wrapper;
 use super::types::{HookInstallResult, HookRunResult, HookStatus, HookVerificationResult};
 use crate::cli::colors as c;
 use crate::cli::commands::HooksCommands;
-use crate::tdg::hooks_cache::CacheResult;
+use crate::tdg::hooks_cache::{CacheResult, HooksCacheManager};
 use anyhow::Result;
+use std::path::Path;
 
 /// Handle hooks subcommand
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -319,15 +320,16 @@ async fn handle_run(
 ) -> Result<()> {
     let start_time = std::time::Instant::now();
 
+    let project_root = std::env::current_dir()?;
+    let cache_manager = use_cache.then(|| run_cache(&project_root, all_files));
+
     // O(1) cache check if enabled
-    if use_cache {
-        let project_root = std::env::current_dir()?;
-        let cache_manager = crate::tdg::hooks_cache::HooksCacheManager::new(&project_root);
+    if let Some(cache_manager) = &cache_manager {
         // Initialize cache if it doesn't exist
         if !project_root.join(".pmat/hooks-cache").exists() {
             let _ = cache_manager.init();
         }
-        if let Some(outcome) = consult_hooks_cache(&cache_manager, verbose, start_time) {
+        if let Some(outcome) = consult_hooks_cache(cache_manager, verbose, start_time) {
             return outcome;
         }
     }
@@ -339,10 +341,8 @@ async fn handle_run(
     let verdict = run_verdict(&result);
 
     // Update cache if enabled
-    if use_cache {
-        let project_root = std::env::current_dir()?;
-        let cache_manager = crate::tdg::hooks_cache::HooksCacheManager::new(&project_root);
-        update_hooks_cache(&cache_manager, verdict, elapsed, verbose);
+    if let Some(cache_manager) = &cache_manager {
+        update_hooks_cache(cache_manager, verdict, elapsed, verbose);
     }
 
     println!();
@@ -357,12 +357,26 @@ async fn handle_run(
     Ok(())
 }
 
-const OPEN_FINDINGS: &str =
-    "The hook refuses nothing, but a check found something or could not run";
+/// The cache for the hook that runs in `project`, for the staged files or for all files.
+pub(super) fn run_cache(project: &Path, all_files: bool) -> HooksCacheManager {
+    let hook = super::hooks_command::resolve_hooks_dir(project).join("pre-commit");
+    HooksCacheManager::new(project).for_run(&hook, all_files)
+}
+
+const OPEN_FINDINGS: &str = "The hook refuses nothing, but a check found something or did not run";
+
+/// What the hooks of `hooks install` and of `--tdg-enforcement` say when they only warn,
+/// and when the settings switch the checks off.
+const HOOK_WARNS: [&str; 3] = [
+    "Not refused, but",
+    "Commit allowed, but",
+    "TDG enforcement disabled",
+];
 
 /// A hook that only warns exits with 0. That is not "All pre-commit checks passed".
 pub(super) fn run_verdict(result: &HookRunResult) -> CacheResult {
-    let open = result.checks_failed > 0 || result.output.contains("Not refused, but");
+    let warned = HOOK_WARNS.iter().any(|end| result.output.contains(end));
+    let open = result.checks_failed > 0 || warned;
     match (result.success, open) {
         (false, _) => CacheResult::Fail,
         (true, true) => CacheResult::Warn,
@@ -373,7 +387,7 @@ pub(super) fn run_verdict(result: &HookRunResult) -> CacheResult {
 /// A cache HIT decides the run (`Some(outcome)`); a miss, a partial hit or a cache
 /// error fall through to the full run (`None`).
 fn consult_hooks_cache(
-    cache_manager: &crate::tdg::hooks_cache::HooksCacheManager,
+    cache_manager: &HooksCacheManager,
     verbose: bool,
     start_time: std::time::Instant,
 ) -> Option<Result<()>> {
@@ -483,7 +497,7 @@ fn print_run_results(
 }
 
 fn update_hooks_cache(
-    cache_manager: &crate::tdg::hooks_cache::HooksCacheManager,
+    cache_manager: &HooksCacheManager,
     verdict: CacheResult,
     elapsed: std::time::Duration,
     verbose: bool,

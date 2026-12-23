@@ -605,7 +605,10 @@ fn test_cache_miss_reason_display() {
     assert!(tree_str.contains("def45678"));
 
     let config_changed = CacheMissReason::ConfigHashChanged;
-    assert_eq!(format!("{}", config_changed), "Config file changed");
+    assert_eq!(
+        format!("{}", config_changed),
+        "Config file, hook or --all-files changed"
+    );
 
     let stale = CacheMissReason::CacheStale { age_hours: 48 };
     let stale_str = format!("{}", stale);

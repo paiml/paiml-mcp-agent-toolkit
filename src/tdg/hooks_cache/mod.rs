@@ -36,6 +36,8 @@ const MAX_CACHE_AGE_HOURS: i64 = 24;
 pub struct HooksCacheManager {
     project_path: PathBuf,
     cache_dir: PathBuf,
+    /// The hook, and whether it checks all files: the result depends on both.
+    run_key: String,
 }
 
 impl HooksCacheManager {
@@ -45,7 +47,15 @@ impl HooksCacheManager {
         Self {
             project_path: project_path.to_path_buf(),
             cache_dir,
+            run_key: String::new(),
         }
+    }
+
+    /// The same cache, for the results of `hook` on the staged files or on all files
+    pub fn for_run(mut self, hook: &Path, all_files: bool) -> Self {
+        let text = std::fs::read(hook).unwrap_or_default();
+        self.run_key = format!("{} {all_files}", blake3::hash(&text).to_hex());
+        self
     }
 }
 

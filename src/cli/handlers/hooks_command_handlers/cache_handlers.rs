@@ -11,7 +11,7 @@ use anyhow::Result;
 /// Handle hooks cache subcommand
 pub(super) async fn handle_cache(action: &HooksCacheAction) -> Result<()> {
     let project_root = std::env::current_dir()?;
-    let manager = HooksCacheManager::new(&project_root);
+    let manager = super::command_dispatch::run_cache(&project_root, false);
 
     match action {
         HooksCacheAction::Init => handle_cache_init(&manager).await,

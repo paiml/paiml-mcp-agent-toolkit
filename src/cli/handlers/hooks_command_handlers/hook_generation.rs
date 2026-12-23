@@ -111,8 +111,13 @@ if [ -n "$STAGED_RS" ] && command -v cargo &> /dev/null && [ -f Cargo.toml ]; th
         echo "✅"
     else
         echo "❌"
-        echo "   Unformatted Rust code detected. Run 'cargo fmt' before committing."
-        echo "$FMT_OUTPUT" | grep "^Diff in" | head -5
+        if echo "$FMT_OUTPUT" | grep -q "^Diff in"; then
+            echo "   Unformatted Rust code detected. Run 'cargo fmt' before committing."
+            echo "$FMT_OUTPUT" | grep "^Diff in" | head -5
+        else
+            echo "   cargo fmt could not check the format:"
+            echo "$FMT_OUTPUT" | tail -n 5
+        fi
         exit 1
     fi
 fi
@@ -231,6 +236,11 @@ if ! command -v pmat &> /dev/null; then
     fi
     echo "⚠️  Warning: pmat not found in PATH"
     echo "   Install with: cargo install pmat"
+    if [ "${PMAT_HOOKS_STRICT:-0}" = "1" ]; then
+        echo "  [hooks] strict is on: commit refused."
+        exit 1
+    fi
+    echo "⚠️  Not refused, but nothing was checked."
     exit 0  # not a Cargo project: nothing here for the clippy gate to check
 fi
 
@@ -240,11 +250,12 @@ echo "📊 Running quality gate checks..."
 PMAT_OPEN_FINDINGS=0
 
 # The files to check: the staged ones, or with `pmat hooks run --all-files` all tracked ones.
+# quotePath=false: git writes "gr\303\266n.py" for grön.py, and no file has that name.
 _pmat_files() {
     if [ "${PMAT_HOOKS_ALL_FILES:-0}" = "1" ]; then
-        git ls-files -- "$@" 2>/dev/null | _pmat_filter_excluded
+        git -c core.quotePath=false ls-files -- "$@" 2>/dev/null | _pmat_filter_excluded
     else
-        git diff --cached --name-only --diff-filter=ACMR -- "$@" 2>/dev/null
+        git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR -- "$@" 2>/dev/null
     fi
 }
 
