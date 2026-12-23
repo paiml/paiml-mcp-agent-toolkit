@@ -109,67 +109,17 @@ mod tests {
         assert_eq!(satd_count, 0); // No explicit SATD markers
     }
 
-    #[test]
-    fn test_refactoring_target_identification() {
-        let profile = QualityProfile::extreme(); // Very strict thresholds
-        let engine = QualityRefactoringEngine::new(profile);
-
-        let analysis = CodeAnalysis {
-            complexity: 10, // Exceeds extreme threshold of 5
-            coverage: 95.0,
-            tdg: 2,
-            satd_count: 0,
-            function_count: 1,
-            quality_score: 80.0,
+    /// GH-2710: it used to return broken code as the refactored version.
+    #[tokio::test]
+    async fn refactoring_is_refused() {
+        let spec = RefactorSpec {
+            file_path: PathBuf::from("src/lib.rs"),
+            function_name: None,
+            target_metrics: QualityProfile::standard().thresholds,
         };
-
-        let target = engine.identify_target(&analysis).unwrap();
-
-        match target {
-            RefactoringTarget::Complexity(_) => {
-                // Expected - complexity exceeds threshold
-            }
-            _ => panic!("Expected complexity target"),
-        }
-    }
-
-    #[test]
-    fn test_improvement_detection() {
-        let profile = QualityProfile::standard();
-        let engine = QualityRefactoringEngine::new(profile);
-
-        let old_analysis = CodeAnalysis {
-            complexity: 15,
-            coverage: 60.0,
-            tdg: 8,
-            satd_count: 3,
-            function_count: 1,
-            quality_score: 40.0,
-        };
-
-        let new_analysis = CodeAnalysis {
-            complexity: 10,      // Improved
-            coverage: 70.0,      // Improved
-            tdg: 5,              // Improved
-            satd_count: 1,       // Improved
-            function_count: 2,   // May have extracted methods
-            quality_score: 60.0, // Improved
-        };
-
-        assert!(engine.is_improvement(&old_analysis, &new_analysis).unwrap());
-
-        let regression_analysis = CodeAnalysis {
-            complexity: 20, // Worse
-            coverage: 50.0, // Worse
-            tdg: 10,        // Worse
-            satd_count: 5,  // Worse
-            function_count: 1,
-            quality_score: 30.0, // Worse
-        };
-
-        assert!(!engine
-            .is_improvement(&old_analysis, &regression_analysis)
-            .unwrap());
+        let engine = QualityRefactoringEngine::new(QualityProfile::standard());
+        let refusal = engine.refactor(&spec).await.expect_err("not implemented");
+        assert!(refusal.to_string().contains("src/lib.rs is unchanged"));
     }
 
     #[test]

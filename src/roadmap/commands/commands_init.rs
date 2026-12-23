@@ -10,16 +10,17 @@ async fn init_sprint(
 ) -> Result<()> {
     println!("📋 Initializing sprint {version} - {title}");
 
-    let mut roadmap = if roadmap_path.exists() {
-        Roadmap::from_file(roadmap_path)?
-    } else {
-        Roadmap {
-            current_sprint: None,
-            sprints: HashMap::new(),
-            backlog: Vec::new(),
-            completed_sprints: Vec::new(),
+    let text = match std::fs::read_to_string(roadmap_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            "# PMAT Development Roadmap\n\n".to_string()
         }
+        text => text
+            .with_context(|| format!("Failed to read roadmap from {}", roadmap_path.display()))?,
     };
+    let roadmap = parser::parse_roadmap(&text)?;
+    if roadmap.sprints.contains_key(version) {
+        anyhow::bail!("Sprint {version} is already in {}", roadmap_path.display());
+    }
 
     let sprint = Sprint {
         version: version.to_string(),
@@ -42,12 +43,16 @@ async fn init_sprint(
         ],
     };
 
-    roadmap.sprints.insert(version.to_string(), sprint);
-    if roadmap.current_sprint.is_none() {
-        roadmap.current_sprint = Some(version.to_string());
+    let text = parser::add_sprint(&text, &sprint, roadmap.current_sprint.is_none())?;
+    if !parser::parse_roadmap(&text)?.sprints.contains_key(version) {
+        anyhow::bail!("Invalid version '{version}'. Expected a version like v1.2.3");
     }
-
-    roadmap.to_file(roadmap_path)?;
+    if let Some(folder) = roadmap_path.parent() {
+        std::fs::create_dir_all(folder)
+            .with_context(|| format!("Failed to create {}", folder.display()))?;
+    }
+    std::fs::write(roadmap_path, text)
+        .with_context(|| format!("Failed to write roadmap to {}", roadmap_path.display()))?;
 
     println!("✅ Sprint {version} initialized successfully");
     println!("📝 Roadmap updated at: {}", roadmap_path.display());

@@ -68,6 +68,41 @@ fn add_backlog_section(output: &mut String, roadmap: &Roadmap) -> Result<()> {
     Ok(())
 }
 
+/// The text of a roadmap with a new status in the rows of a task. Every other line stays as
+/// it is: the parsed roadmap does not hold all of them (GH-2710).
+pub(crate) fn set_task_status(text: &str, task_id: &str, status: TaskStatus) -> Result<String> {
+    let task_regex = create_parsers()?.task_regex;
+    let mut updated = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let row = task_regex.captures(line).filter(|row| line.starts_with('|') && &row[1] == task_id);
+        let Some(cell) = row.and_then(|row| row.get(3)) else {
+            updated.push_str(line);
+            continue;
+        };
+        updated.push_str(&line[..cell.start()]);
+        updated.push_str(&cell.as_str().replacen(cell.as_str().trim(), status.to_emoji(), 1));
+        updated.push_str(&line[cell.end()..]);
+    }
+    // A task without a row cannot be updated.
+    let has_row = task_regex.captures_iter(text).any(|row| &row[1] == task_id);
+    anyhow::ensure!(has_row, "Task {task_id} not found in roadmap");
+    Ok(updated)
+}
+
+/// The text of a roadmap with a section for a new sprint, above the backlog or at the end.
+pub(crate) fn add_sprint(text: &str, sprint: &Sprint, is_current: bool) -> Result<String> {
+    let above = text.split_inclusive('\n').take_while(|line| !line.contains("### Backlog"));
+    let (before, backlog) = text.split_at(above.map(str::len).sum());
+    let gap = match before {
+        "" => "",
+        _ if before.ends_with("\n\n") => "",
+        _ if before.ends_with('\n') => "\n",
+        _ => "\n\n",
+    };
+    let section = format_sprint(sprint, is_current, false)?;
+    Ok(format!("{before}{gap}{section}\n{backlog}"))
+}
+
 fn format_sprint(sprint: &Sprint, is_current: bool, is_completed: bool) -> Result<String> {
     let mut output = String::new();
 

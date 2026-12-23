@@ -65,4 +65,7 @@ mod falsification_tests;
 mod enforce_hooks_tests;
 
 #[cfg(test)]
+mod keep_user_files_tests;
+
+#[cfg(test)]
 mod comply_cb2100_tests;

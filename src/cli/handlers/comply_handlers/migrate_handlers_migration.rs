@@ -4,6 +4,32 @@
 // which itself is include!()'d into comply_handlers/mod.rs.
 // No `use` imports or `#!` inner attributes allowed.
 
+/// Copy the files a command is about to change to a new folder below `.pmat/backup/`.
+/// Returns the folder, or `None` when there is nothing to save.
+fn back_up(project_path: &Path, files: &[&str]) -> Result<Option<std::path::PathBuf>> {
+    let files: Vec<_> = files.iter().map(|file| project_path.join(file)).collect();
+    if !files.iter().any(|file| file.exists()) {
+        return Ok(None);
+    }
+    // `.pmat/` first, so it gets its ignore rule (#1070) before the backup
+    // subdirectory appears inside it.
+    let backups = crate::utils::pmat_cache_dir::ensure_cache_dir(project_path).join("backup");
+    fs::create_dir_all(&backups)?;
+    // Numbered, so an earlier backup is never overwritten.
+    let mut n = 1;
+    let folder = loop {
+        let folder = backups.join(n.to_string());
+        match fs::create_dir(&folder) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            created => break created.map(|()| folder)?,
+        }
+    };
+    for file in files.iter().filter(|file| file.exists()) {
+        fs::copy(file, folder.join(file.file_name().unwrap_or_default()))?;
+    }
+    Ok(Some(folder))
+}
+
 /// Migrate project to latest PMAT standards
 async fn handle_migrate(
     project_path: &Path,
@@ -51,12 +77,9 @@ async fn handle_migrate(
     }
 
     if !no_backup && !dry_run {
-        // `.pmat/` first, so it gets its ignore rule (#1070) before the backup
-        // subdirectory appears inside it.
-        let pmat_dir = crate::utils::pmat_cache_dir::ensure_cache_dir(project_path);
-        let backup_path = pmat_dir.join("backup");
-        fs::create_dir_all(&backup_path)?;
-        crate::status_println!("{} {}", c::pass("Created backup at:"), c::path(&backup_path.display().to_string()));
+        if let Some(backup) = back_up(project_path, &[".pmat/project.toml", ".gitignore"])? {
+            crate::status_println!("{} {}", c::pass("Created backup at:"), c::path(&backup.display().to_string()));
+        }
     }
 
     let migrations = vec![
@@ -67,24 +90,34 @@ async fn handle_migrate(
         ("Update gitignore", migrate_gitignore(project_path, dry_run)),
     ];
 
+    let mut failed = 0;
     crate::status_println!("\n{}", c::label("Migration steps:"));
     for (name, result) in migrations {
         match result {
             Ok(true) => crate::status_println!("  {}", c::pass(name)),
             Ok(false) => crate::status_println!("  {}", c::skip(&format!("{} (no changes needed)", name))),
-            Err(e) => println!("  {}", c::fail(&format!("{} - {}", name, e))),
+            Err(e) => {
+                failed += 1;
+                println!("  {}", c::fail(&format!("{} - {}", name, e)));
+            }
         }
     }
 
     // Update hooks (async operation)
-    match update_project_hooks(project_path, dry_run).await {
+    let hooks = update_project_hooks(project_path, dry_run).await;
+    match &hooks {
         Ok(true) => crate::status_println!("  {}", c::pass("Update git hooks")),
         Ok(false) => crate::status_println!("  {}", c::skip("Update git hooks (no changes needed)")),
         Err(e) => println!("  {}", c::fail(&format!("Update git hooks - {}", e))),
     }
 
+    if failed > 0 {
+        anyhow::bail!("{failed} migration step(s) failed");
+    }
     if dry_run {
         crate::status_println!("\n{}", c::dim("(dry-run complete - no changes were made)"));
+    } else if hooks.is_err() {
+        println!("\n{}", c::warn("Migration complete, except for the git hooks"));
     } else {
         crate::status_println!("\n{}", c::pass("Migration complete!"));
     }
@@ -166,16 +199,17 @@ async fn handle_update(
         match update_project_hooks(project_path, dry_run).await {
             Ok(true) => crate::status_println!("  {}", c::pass("Hooks updated to latest templates")),
             Ok(false) => crate::status_println!("  {}", c::skip("Hooks already up to date")),
-            Err(e) => println!("  {}", c::fail(&format!("Failed: {}", e))),
+            Err(e) if update_hooks => return Err(e),
+            Err(e) => println!("  {}", c::warn(&format!("Hooks not updated: {e}"))),
         }
     }
 
     if update_config || update_both {
         crate::status_println!("{}", c::label("Updating config..."));
-        match update_project_config(project_path, dry_run) {
-            Ok(true) => crate::status_println!("  {}", c::pass(&format!("Config updated to v{}", PMAT_VERSION))),
-            Ok(false) => crate::status_println!("  {}", c::skip("Config already up to date")),
-            Err(e) => println!("  {}", c::fail(&format!("Failed: {}", e))),
+        if update_project_config(project_path, dry_run)? {
+            crate::status_println!("  {}", c::pass(&format!("Config updated to v{}", PMAT_VERSION)));
+        } else {
+            crate::status_println!("  {}", c::skip("Config already up to date"));
         }
     }
 

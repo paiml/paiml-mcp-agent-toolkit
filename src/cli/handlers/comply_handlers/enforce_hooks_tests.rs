@@ -81,6 +81,62 @@ async fn enforce_leaves_a_foreign_commit_msg_hook_alone() {
     assert_eq!(std::fs::read_to_string(&hook).expect("read"), foreign);
 }
 
+const OWN_HOOK: &str = "#!/bin/sh\n# our release check, runs before the PMAT one\nexit 0\n";
+
+fn write_own(dir: &Path, hooks: &[&str]) {
+    for hook in hooks {
+        std::fs::write(dir.join(".git/hooks").join(hook), OWN_HOOK).expect("own hook");
+    }
+}
+
+fn is_own(dir: &Path, hook: &str) -> bool {
+    std::fs::read_to_string(dir.join(".git/hooks").join(hook)).is_ok_and(|text| text == OWN_HOOK)
+}
+
+#[tokio::test]
+async fn enforce_and_disable_keep_the_users_pre_commit_and_pre_push_hooks() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    write_own(d, &["pre-commit", "pre-push"]);
+    for disable in [false, true] {
+        enforce(d, disable).await;
+        assert!(is_own(d, "pre-commit"), "disable={disable}");
+        assert!(is_own(d, "pre-push"), "disable={disable}");
+        assert_eq!(d.join(".git/hooks/commit-msg").exists(), !disable);
+    }
+}
+
+#[tokio::test]
+async fn enforce_fails_when_every_hook_is_the_users() {
+    let tmp = roadmap_repo();
+    write_own(tmp.path(), &["pre-commit", "pre-push", "commit-msg"]);
+    let refusal = handle_enforce(tmp.path(), true, false, ComplyOutputFormat::Json)
+        .await
+        .expect_err("nothing is enforced");
+    assert!(refusal.to_string().contains("No enforcement hook"));
+}
+
+#[tokio::test]
+async fn migrate_and_update_keep_the_users_hooks() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    write_own(d, &["pre-commit"]);
+    for dry_run in [true, false] {
+        let refusal = super::update_project_hooks(d, dry_run)
+            .await
+            .expect_err("the hooks are not up to date");
+        assert!(refusal.to_string().contains("--force"), "{refusal}");
+        assert!(is_own(d, "pre-commit"));
+    }
+    std::fs::remove_file(d.join(".git/hooks/pre-commit")).expect("free the pre-commit hook");
+    write_own(d, &["pre-push"]);
+    assert!(super::update_project_hooks(d, false)
+        .await
+        .expect("install"));
+    assert!(d.join(".git/hooks/pre-commit").exists());
+    assert!(is_own(d, "pre-push"));
+}
+
 #[tokio::test]
 async fn enforce_disable_removes_the_commit_msg_hook_it_installed() {
     let tmp = roadmap_repo();
@@ -199,6 +255,26 @@ fn git(dir: &Path, args: &[&str]) -> bool {
 
 fn commit(dir: &Path, message: &str) -> bool {
     git(dir, &["commit", "-q", "--allow-empty", "-m", message])
+}
+
+/// GH-2710: `comply upgrade` only said that it installs the hooks.
+#[tokio::test]
+async fn upgrade_installs_the_hooks_and_needs_a_commit() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let upgrade = || super::handle_upgrade(d, "popperian", false);
+
+    upgrade().await.expect_err("there is no commit yet");
+    assert!(!d.join(".pmat-work").exists());
+
+    assert!(commit(d, "first"));
+    upgrade().await.expect("upgrade");
+    assert!(d.join(".git/hooks/commit-msg").exists());
+    assert!(d.join(".pmat-work/baseline-v1/contract.json").exists());
+    assert!(
+        !d.join(".pmat-work.toml").exists(),
+        "nothing reads this file"
+    );
 }
 
 /// `main` and `feat`, each one commit past their base, `feat` checked out under

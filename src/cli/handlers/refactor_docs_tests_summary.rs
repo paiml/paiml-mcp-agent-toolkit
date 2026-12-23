@@ -76,202 +76,47 @@
         assert_eq!(age, 3);
     }
 
-    // ========== update_summary_for_cruft Tests ==========
+    // ========== summarize Tests ==========
 
     #[test]
-    fn test_update_summary_for_cruft_first_file() {
-        let mut summary = CleanupSummary::default();
-        let cruft = CruftFile {
-            path: PathBuf::from("/tmp/test.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 1024,
-            modified: SystemTime::now(),
-            age_days: 5,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        };
-
-        update_summary_for_cruft(&mut summary, &cruft);
-
-        assert_eq!(summary.files_by_category.get("Temporary Script"), Some(&1));
-        assert_eq!(
-            summary.size_by_category.get("Temporary Script"),
-            Some(&1024)
-        );
-        assert_eq!(summary.oldest_file_days, 5);
-        assert_eq!(summary.newest_file_days, 5);
-    }
-
-    #[test]
-    fn test_update_summary_for_cruft_multiple_files() {
-        let mut summary = CleanupSummary::default();
-
-        let cruft1 = CruftFile {
-            path: PathBuf::from("/tmp/test1.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 1024,
-            modified: SystemTime::now(),
-            age_days: 10,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft1);
-
-        let cruft2 = CruftFile {
-            path: PathBuf::from("/tmp/test2.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 512,
-            modified: SystemTime::now(),
-            age_days: 3,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft2);
-
-        assert_eq!(summary.files_by_category.get("Temporary Script"), Some(&2));
-        assert_eq!(
-            summary.size_by_category.get("Temporary Script"),
-            Some(&1536)
-        );
-        assert_eq!(summary.oldest_file_days, 10);
-        assert_eq!(summary.newest_file_days, 3);
-    }
-
-    #[test]
-    fn test_update_summary_for_cruft_different_categories() {
-        let mut summary = CleanupSummary::default();
-
-        let cruft1 = CruftFile {
-            path: PathBuf::from("/tmp/script.sh"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 1024,
-            modified: SystemTime::now(),
-            age_days: 5,
-            reason: "test".to_string(),
-            pattern_matched: "*.sh".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft1);
-
-        let cruft2 = CruftFile {
-            path: PathBuf::from("/tmp/build.o"),
-            category: FileCategory::BuildArtifact,
-            size_bytes: 2048,
-            modified: SystemTime::now(),
-            age_days: 7,
-            reason: "test".to_string(),
-            pattern_matched: "*.o".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft2);
-
-        assert_eq!(summary.files_by_category.get("Temporary Script"), Some(&1));
-        assert_eq!(summary.files_by_category.get("Build Artifact"), Some(&1));
-        assert_eq!(
-            summary.size_by_category.get("Temporary Script"),
-            Some(&1024)
-        );
-        assert_eq!(summary.size_by_category.get("Build Artifact"), Some(&2048));
-    }
-
-    // ========== merge_summary Tests ==========
-
-    #[test]
-    fn test_merge_summary_empty() {
-        let mut main = CleanupSummary::default();
-        let dir = CleanupSummary::default();
-        merge_summary(&mut main, &dir);
-
-        assert!(main.files_by_category.is_empty());
-        assert_eq!(main.oldest_file_days, 0);
-        assert_eq!(main.newest_file_days, 0);
-    }
-
-    #[test]
-    fn test_merge_summary_into_empty() {
-        let mut main = CleanupSummary::default();
-        let mut dir = CleanupSummary::default();
-        dir.files_by_category
-            .insert("Temporary Script".to_string(), 5);
-        dir.size_by_category
-            .insert("Temporary Script".to_string(), 5000);
-        dir.oldest_file_days = 30;
-        dir.newest_file_days = 2;
-
-        merge_summary(&mut main, &dir);
-
-        assert_eq!(main.files_by_category.get("Temporary Script"), Some(&5));
-        assert_eq!(main.size_by_category.get("Temporary Script"), Some(&5000));
-        assert_eq!(main.oldest_file_days, 30);
-        assert_eq!(main.newest_file_days, 2);
-    }
-
-    #[test]
-    fn test_merge_summary_combine() {
-        let mut main = CleanupSummary::default();
-        main.files_by_category
-            .insert("Temporary Script".to_string(), 3);
-        main.size_by_category
-            .insert("Temporary Script".to_string(), 3000);
-        main.oldest_file_days = 20;
-        main.newest_file_days = 5;
-
-        let mut dir = CleanupSummary::default();
-        dir.files_by_category
-            .insert("Temporary Script".to_string(), 2);
-        dir.size_by_category
-            .insert("Temporary Script".to_string(), 2000);
-        dir.oldest_file_days = 40;
-        dir.newest_file_days = 1;
-
-        merge_summary(&mut main, &dir);
-
-        assert_eq!(main.files_by_category.get("Temporary Script"), Some(&5));
-        assert_eq!(main.size_by_category.get("Temporary Script"), Some(&5000));
-        assert_eq!(main.oldest_file_days, 40);
-        assert_eq!(main.newest_file_days, 1);
-    }
-
-    // ========== finalize_summary Tests ==========
-
-    #[test]
-    fn test_finalize_summary_empty() {
-        let mut summary = CleanupSummary::default();
-        let cruft_files: Vec<CruftFile> = vec![];
-
-        finalize_summary(&mut summary, 100, &cruft_files);
+    fn test_summarize_nothing() {
+        let summary = summarize(100, &[]);
 
         assert_eq!(summary.total_files_scanned, 100);
         assert_eq!(summary.cruft_files_found, 0);
         assert_eq!(summary.total_size_bytes, 0);
+        assert!(summary.files_by_category.is_empty());
+        assert_eq!(summary.oldest_file_days, 0);
+        assert_eq!(summary.newest_file_days, 0);
     }
 
     #[test]
-    fn test_finalize_summary_with_files() {
-        let mut summary = CleanupSummary::default();
-        let cruft_files = vec![
-            CruftFile {
-                path: PathBuf::from("/tmp/a.txt"),
-                category: FileCategory::TemporaryScript,
-                size_bytes: 1000,
-                modified: SystemTime::now(),
-                age_days: 1,
-                reason: "test".to_string(),
-                pattern_matched: "*.txt".to_string(),
-            },
-            CruftFile {
-                path: PathBuf::from("/tmp/b.txt"),
-                category: FileCategory::StatusReport,
-                size_bytes: 500,
-                modified: SystemTime::now(),
-                age_days: 2,
-                reason: "test".to_string(),
-                pattern_matched: "*.txt".to_string(),
-            },
-        ];
-
-        finalize_summary(&mut summary, 50, &cruft_files);
+    fn test_summarize_adds_up_each_category() {
+        let file = |category, size_bytes, age_days| CruftFile {
+            path: PathBuf::from("/tmp/a.txt"),
+            category,
+            size_bytes,
+            modified: SystemTime::now(),
+            age_days,
+            reason: "test".to_string(),
+            pattern_matched: "*.txt".to_string(),
+        };
+        let summary = summarize(
+            50,
+            &[
+                file(FileCategory::TemporaryScript, 1024, 10),
+                file(FileCategory::TemporaryScript, 512, 3),
+                file(FileCategory::BuildArtifact, 2048, 7),
+            ],
+        );
 
         assert_eq!(summary.total_files_scanned, 50);
-        assert_eq!(summary.cruft_files_found, 2);
-        assert_eq!(summary.total_size_bytes, 1500);
+        assert_eq!(summary.cruft_files_found, 3);
+        assert_eq!(summary.total_size_bytes, 3584);
+        assert_eq!(summary.files_by_category.get("Temporary Script"), Some(&2));
+        assert_eq!(summary.size_by_category.get("Temporary Script"), Some(&1536));
+        assert_eq!(summary.files_by_category.get("Build Artifact"), Some(&1));
+        assert_eq!(summary.size_by_category.get("Build Artifact"), Some(&2048));
+        assert_eq!(summary.oldest_file_days, 10);
+        assert_eq!(summary.newest_file_days, 3);
     }
-

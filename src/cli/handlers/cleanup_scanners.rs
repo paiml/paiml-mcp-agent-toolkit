@@ -1,39 +1,72 @@
 // Cleanup resource scanner functions
 // Included by cleanup_resources_handler.rs
 
+/// The directories called `name` beside a `manifest`, that nothing changed for `min_age_days`
+/// and that git does not track. A link to such a directory is not one of them.
+fn build_dirs(
+    project_dir: &Path,
+    name: &str,
+    manifest: &str,
+    exclude: &[String],
+    min_age_days: u32,
+) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut entries = WalkDir::new(project_dir)
+        .max_depth(5)
+        .into_iter()
+        .filter_entry(|e| !is_hidden(e.path()) && !is_excluded(e.path(), exclude));
+    while let Some(entry) = entries.next() {
+        let Ok(entry) = entry else { continue };
+        let path = entry.path();
+        if !entry.file_type().is_dir()
+            || entry.file_name() != name
+            || !path.with_file_name(manifest).exists()
+        {
+            continue;
+        }
+        entries.skip_current_dir();
+        let mut files = WalkDir::new(path).into_iter().flatten();
+        if files.all(|file| is_old_enough(file.path(), min_age_days)) && !is_tracked(path) {
+            found.push(path.to_path_buf());
+        }
+    }
+    found
+}
+
+/// Whether git tracks `path` or something below it.
+fn is_tracked(path: &Path) -> bool {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let dir = if dir == Path::new("") { Path::new(".") } else { dir };
+    std::process::Command::new("git")
+        .args(["--literal-pathspecs", "ls-files", "--"])
+        .arg(name)
+        .current_dir(dir)
+        .output()
+        .is_ok_and(|git| git.status.success() && !git.stdout.is_empty())
+}
+
 /// Scan for Rust target directories
 fn scan_rust_targets(
     project_dir: &Path,
     exclude: &[String],
-    _min_age_days: u32,
+    min_age_days: u32,
     result: &mut CleanupResult,
 ) -> Result<()> {
     crate::status_println!("🦀 Scanning Rust target directories...");
 
-    for entry in WalkDir::new(project_dir)
-        .max_depth(5)
-        .into_iter()
-        .filter_entry(|e| !is_hidden(e.path()) && !is_excluded(e.path(), exclude))
-        .flatten()
-    {
-        let path = entry.path();
-
-        // Look for target directories with Cargo.toml sibling
-        if path.is_dir() && path.file_name().is_some_and(|n| n == "target") {
-            let parent = path.parent();
-            if parent.is_some_and(|p| p.join("Cargo.toml").exists()) {
-                let size = calculate_dir_size(path);
-                result.candidates.push(CleanupCandidate {
-                    path: path.to_path_buf(),
-                    size_bytes: size,
-                    category: "rust".to_string(),
-                    description: "Rust build artifacts".to_string(),
-                    age_days: 0,
-                });
-                result.total_size_bytes += size;
-                result.items_found += 1;
-            }
-        }
+    for path in build_dirs(project_dir, "target", "Cargo.toml", exclude, min_age_days) {
+        let size = calculate_dir_size(&path);
+        result.candidates.push(CleanupCandidate {
+            path,
+            size_bytes: size,
+            category: "rust".to_string(),
+            description: "Rust build artifacts".to_string(),
+            age_days: 0,
+        });
+        result.total_size_bytes += size;
+        result.items_found += 1;
     }
 
     println!(
@@ -59,7 +92,7 @@ fn scan_rust_targets(
 fn scan_node_targets(
     project_dir: &Path,
     exclude: &[String],
-    _min_age_days: u32,
+    min_age_days: u32,
     result: &mut CleanupResult,
 ) -> Result<()> {
     crate::status_println!("📦 Scanning Node.js node_modules...");
@@ -67,40 +100,19 @@ fn scan_node_targets(
     let mut node_count = 0;
     let mut node_size: u64 = 0;
 
-    for entry in WalkDir::new(project_dir)
-        .max_depth(5)
-        .into_iter()
-        .filter_entry(|e| {
-            let path = e.path();
-            !is_hidden(path)
-                && !is_excluded(path, exclude)
-                && path
-                    .file_name()
-                    .map(|n| n != "node_modules")
-                    .unwrap_or(true)
-        })
-        .flatten()
-    {
-        let path = entry.path();
-
-        // Look for node_modules directories with package.json sibling
-        if path.is_dir() && path.file_name().is_some_and(|n| n == "node_modules") {
-            let parent = path.parent();
-            if parent.is_some_and(|p| p.join("package.json").exists()) {
-                let size = calculate_dir_size(path);
-                result.candidates.push(CleanupCandidate {
-                    path: path.to_path_buf(),
-                    size_bytes: size,
-                    category: "node".to_string(),
-                    description: "Node.js dependencies".to_string(),
-                    age_days: 0,
-                });
-                result.total_size_bytes += size;
-                result.items_found += 1;
-                node_count += 1;
-                node_size += size;
-            }
-        }
+    for path in build_dirs(project_dir, "node_modules", "package.json", exclude, min_age_days) {
+        let size = calculate_dir_size(&path);
+        result.candidates.push(CleanupCandidate {
+            path,
+            size_bytes: size,
+            category: "node".to_string(),
+            description: "Node.js dependencies".to_string(),
+            age_days: 0,
+        });
+        result.total_size_bytes += size;
+        result.items_found += 1;
+        node_count += 1;
+        node_size += size;
     }
 
     println!(
@@ -167,7 +179,7 @@ fn scan_log_targets(
         .filter(|e| {
             e.path().is_file() && e.path().extension().and_then(|e| e.to_str()) == Some("log")
         })
-        .filter(|e| is_old_enough(e.path(), min_age_days));
+        .filter(|e| is_old_enough(e.path(), min_age_days) && !is_tracked(e.path()));
 
     for entry in log_files {
         let path = entry.path();

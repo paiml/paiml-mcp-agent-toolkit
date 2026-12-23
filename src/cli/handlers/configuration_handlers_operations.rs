@@ -8,23 +8,20 @@ async fn set_configuration_values(
 ) -> Result<()> {
     info!("Updating configuration values");
 
-    for set_value in set_values {
-        let parts: Vec<&str> = set_value.splitn(2, '=').collect();
-        if parts.len() != 2 {
-            return Err(anyhow::anyhow!(
-                "Invalid format '{set_value}'. Use key=value"
-            ));
-        }
-
-        let key = parts[0];
-        let value = parts[1];
-
+    let mut values = Vec::new();
+    for set_value in &set_values {
+        let (key, value) = set_value
+            .split_once('=')
+            .ok_or_else(|| anyhow::anyhow!("Invalid format '{set_value}'. Use key=value"))?;
         println!("Setting {key}: {value}");
-
-        config_service
-            .update_config(|config| set_config_value(config, key, value))
-            .await?;
+        values.push((key, value));
     }
+    let keys: Vec<&str> = values.iter().map(|(key, _)| *key).collect();
+    config_service
+        .update_values(&keys, |config| {
+            (values.iter()).try_for_each(|(key, value)| set_config_value(config, key, value))
+        })
+        .await?;
 
     println!("Configuration updated successfully");
     Ok(())
@@ -86,8 +83,10 @@ async fn reset_configuration(config_service: &ConfigurationService) -> Result<()
 
     config_service
         .update_config(|config| {
-            *config =
-                crate::services::configuration_service::ConfigurationService::default_config();
+            // [custom] holds the user's own values; they have no default.
+            let custom = std::mem::take(&mut config.custom);
+            *config = ConfigurationService::default_config();
+            config.custom = custom;
             Ok(())
         })
         .await?;

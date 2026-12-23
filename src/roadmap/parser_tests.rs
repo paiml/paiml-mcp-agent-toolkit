@@ -162,6 +162,74 @@ mod tests {
         // Check that backlog parsing works (len() is always >= 0 for Vec)
     }
 
+    /// A roadmap with things the parsed one does not hold.
+    const WITH_NOTES: &str = "\
+# Ours
+
+About | PMAT-1001 | read | the | notes | below |
+
+## Current Sprint: v1.2.0 First
+- **Owner**: the team
+
+### Tasks
+| ID | Description | Status | Complexity | Priority |
+|----|-------------|--------|------------|----------|
+| PMAT-1001 | One | \u{1f4cb} | Low | P1 |
+| PMAT-1002 | Two |  \u{1f4cb} | Low | P1 | why: #7 |
+
+### Backlog \u{1f4cb}
+| ID | Description | Status | Complexity | Priority |
+|----|-------------|--------|------------|----------|
+| PMAT-1003 | Three | \u{1f4cb} | Low | P1 |
+
+## Links
+";
+
+    /// GH-2710: the file was written anew from the parsed roadmap.
+    #[test]
+    fn a_new_status_changes_nothing_else() {
+        for (id, from, to) in [
+            ("PMAT-1001", "One | \u{1f4cb}", "One | \u{1f6a7}"),
+            ("PMAT-1002", "Two |  \u{1f4cb}", "Two |  \u{1f6a7}"),
+            ("PMAT-1003", "Three | \u{1f4cb}", "Three | \u{1f6a7}"),
+        ] {
+            for end in ["\n", "\r\n"] {
+                let text = WITH_NOTES.replace('\n', end);
+                let updated = set_task_status(&text, id, TaskStatus::InProgress).expect(id);
+                assert_eq!(updated, text.replace(from, to));
+            }
+        }
+        assert!(set_task_status(WITH_NOTES, "PMAT-9999", TaskStatus::Completed).is_err());
+    }
+
+    /// The tasks of the backlog replaced those of the sprint above it.
+    #[test]
+    fn the_backlog_is_not_part_of_the_sprint() {
+        let roadmap = parse_roadmap(WITH_NOTES).expect("roadmap");
+        let ids = |tasks: &[Task]| tasks.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&roadmap.sprints["v1.2.0"].tasks), ["PMAT-1001", "PMAT-1002"]);
+        assert_eq!(ids(&roadmap.backlog), ["PMAT-1003"]);
+    }
+
+    #[test]
+    fn a_new_sprint_goes_above_the_backlog() {
+        let sprint = Sprint {
+            version: "v1.3.0".to_string(),
+            title: "Second".to_string(),
+            ..parse_roadmap(WITH_NOTES).expect("roadmap").sprints["v1.2.0"].clone()
+        };
+        let (above, below) = WITH_NOTES.split_at(WITH_NOTES.find("### Backlog").expect("backlog"));
+        let updated = add_sprint(WITH_NOTES, &sprint, false).expect("add");
+        assert!(updated.starts_with(&format!("{above}## Next Sprint: v1.3.0 Second\n")));
+        assert!(updated.ends_with(&format!("\n\n{below}")), "{updated}");
+        let roadmap = parse_roadmap(&updated).expect("roadmap");
+        assert_eq!(roadmap.sprints.len(), 2);
+        assert_eq!(roadmap.current_sprint.as_deref(), Some("v1.2.0"));
+
+        let first = add_sprint("# Ours", &sprint, true).expect("add");
+        assert!(first.starts_with("# Ours\n\n## Current Sprint: v1.3.0 Second\n"));
+    }
+
     #[test]
     fn test_roundtrip_parsing() {
         // Test that we can parse and serialize back

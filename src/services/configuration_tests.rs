@@ -97,6 +97,17 @@ mod tests {
         assert!(config.quality.fail_on_violation);
     }
 
+    /// A file without `[semantic]` had other values than no file, and a `[semantic]` with one
+    /// key was refused.
+    #[test]
+    fn a_partial_file_has_the_shipped_defaults() {
+        let table = |config: PmatConfig| toml::Table::try_from(config).expect("table");
+        for text in ["", "[quality]\n", "[semantic]\nenabled = false\n"] {
+            let config = toml::from_str(text).expect(text);
+            assert_eq!(table(config), table(ConfigurationService::default_config()), "{text}");
+        }
+    }
+
     #[test]
     fn test_configuration_serialization() {
         let config = ConfigurationService::default_config();

@@ -137,17 +137,26 @@ impl ConfigurationService {
         Ok(())
     }
 
-    /// Save configuration to file
+    /// Save configuration to file. In a file that exists only the changed values are
+    /// written; comments and keys pmat does not know stay (GH-2710).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn save(&self) -> Result<()> {
-        let config = {
-            self.config
-                .read()
-                .map_err(|_| anyhow::anyhow!("Failed to acquire config read lock"))?
-                .clone()
-        };
+        self.save_values(&[]).await
+    }
 
-        let content = toml::to_string_pretty(&config)?;
+    /// [`Self::save`], and write the values of `keys` also when they are the defaults.
+    async fn save_values(&self, keys: &[&str]) -> Result<()> {
+        let config = self.get_config()?;
+        let content = match tokio::fs::read_to_string(&self.config_path).await {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => toml::to_string_pretty(&config)?,
+            text => changed_text(&text?, keys, &config).map_err(|e| {
+                let path = self.config_path.display();
+                crate::cli_exit::with_code(
+                    crate::cli_exit::ExitCode::ConfigurationError,
+                    anyhow::anyhow!("{path} is not changed: {e:#}"),
+                )
+            })?,
+        };
         tokio::fs::write(&self.config_path, content).await?;
 
         // Update metrics
@@ -178,6 +187,14 @@ impl ConfigurationService {
     where
         F: FnOnce(&mut PmatConfig) -> Result<()>,
     {
+        self.update_values(&[], updater).await
+    }
+
+    /// Update configuration, and write the values of `keys` (`section.field`) in any case.
+    pub(crate) async fn update_values<F>(&self, keys: &[&str], updater: F) -> Result<()>
+    where
+        F: FnOnce(&mut PmatConfig) -> Result<()>,
+    {
         let config_clone = {
             let mut config = self
                 .config
@@ -189,7 +206,7 @@ impl ConfigurationService {
         }; // Guard is dropped here
 
         // Save to file
-        self.save().await?;
+        self.save_values(keys).await?;
 
         // Notify watchers
         self.notify_watchers(&config_clone)?;
@@ -307,6 +324,22 @@ impl ConfigurationService {
 
         Ok(())
     }
+}
+
+/// The text of a configuration file with the values of `config` in it.
+fn changed_text(text: &str, keys: &[&str], config: &PmatConfig) -> Result<String> {
+    let old = toml::from_str::<PmatConfig>(text)
+        .unwrap_or_else(|_| ConfigurationService::default_config());
+    let mut old = toml::Table::try_from(old)?;
+    for (section, field) in keys.iter().filter_map(|key| key.split_once('.')) {
+        if let Some(toml::Value::Table(section)) = old.get_mut(section) {
+            section.remove(field);
+        }
+    }
+    let new = toml::Table::try_from(config)?;
+    let text = crate::utils::toml_text::update(text, &old, &new)?;
+    toml::from_str::<PmatConfig>(&text)?;
+    Ok(text)
 }
 
 impl ConfigurationService {

@@ -6,7 +6,7 @@
 //! docs/specifications/pre-commit-hooks-spec.md
 
 use crate::cli::commands::{ConfigCommands, ConfigFormat};
-use crate::services::configuration_service::{configuration, ConfigurationService, PmatConfig};
+use crate::services::configuration_service::{ConfigLoadStatus, ConfigurationService, PmatConfig};
 use anyhow::Result;
 use std::path::PathBuf;
 
@@ -55,7 +55,15 @@ impl ConfigCommand {
     /// Validate configuration file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn validate(&self) -> Result<ValidationResult> {
-        let config = self.config()?;
+        let service = ConfigurationService::new(Some(self.config_path.clone()));
+        if let ConfigLoadStatus::Unparsable(reason) = service.load_status() {
+            return Ok(ValidationResult {
+                is_valid: false,
+                errors: vec![reason.clone()],
+                warnings: Vec::new(),
+            });
+        }
+        let config = service.get_config()?;
 
         let mut errors = Vec::new();
         let warnings = Vec::new();
@@ -280,40 +288,35 @@ fn apply_single_fix(fix_info: &ConfigFixInfo, config: &mut PmatConfig) {
     }
 }
 
-/// Save configuration changes to file (complexity ≤10)
-/// Updates the config file with applied fixes
-async fn save_config_changes(config: &PmatConfig, fixed_issues: &[String]) -> Result<()> {
-    if fixed_issues.is_empty() {
-        return Ok(());
-    }
-
-    println!("✅ Fixed issues: {}", fixed_issues.join(", "));
-
-    let config_path = std::env::current_dir()?.join("pmat.toml");
-    let toml_content = toml::to_string_pretty(config)?;
-    std::fs::write(&config_path, toml_content)?;
-    println!("📝 Updated configuration file: {}", config_path.display());
-
-    Ok(())
-}
-
 /// Handle config validate command (refactored with complexity ≤10)
 async fn handle_validate(fix: bool) -> Result<()> {
-    let config_path = std::env::current_dir()?.join("pmat.toml");
-    let config_cmd = ConfigCommand::new(config_path);
-    let result = config_cmd.validate().await?;
+    validate_file(&std::env::current_dir()?.join("pmat.toml"), fix).await
+}
 
-    if fix && !result.errors.is_empty() {
+/// Validate a configuration file, after fixing the values that have a fix if `fix` is set.
+async fn validate_file(config_path: &std::path::Path, fix: bool) -> Result<()> {
+    let config_cmd = ConfigCommand::new(config_path.to_path_buf());
+    let mut result = config_cmd.validate().await?;
+
+    if fix && !result.is_valid {
         println!("🔧 Auto-fix enabled, attempting to fix configuration issues...");
-        let config_service = configuration();
-        let mut config = config_service.get_config()?;
-
-        let fixed_issues = apply_config_fixes(&result.errors, &mut config).await?;
-        save_config_changes(&config, &fixed_issues).await?;
+        let service = ConfigurationService::new(Some(config_path.to_path_buf()));
+        let mut fixed_config = service.get_config()?;
+        let fixed_issues = apply_config_fixes(&result.errors, &mut fixed_config).await?;
+        if !fixed_issues.is_empty() {
+            service
+                .update_config(|config| {
+                    *config = fixed_config;
+                    Ok(())
+                })
+                .await?;
+            println!("✅ Fixed issues: {}", fixed_issues.join(", "));
+            println!("📝 Updated configuration file: {}", config_path.display());
+            result = config_cmd.validate().await?;
+        }
     }
 
-    print_validation_result(&result)?;
-    Ok(())
+    print_validation_result(&result)
 }
 
 /// Print validation result
@@ -479,6 +482,34 @@ request_timeout_seconds = 30
     }
 
     // ── Wave 39 PR28: extract_config_error_handler + apply_single_fix ───────
+
+    /// GH-2710: `--fix` changes the broken value and nothing else.
+    #[tokio::test]
+    async fn validate_fix_changes_only_the_broken_value() {
+        let (_dir, path) = create_test_config();
+        let read = || std::fs::read_to_string(&path).expect("read");
+        let good = read() + "\n[custom]\nteam = \"blue\" # ours\n";
+        let broken = good.replace("max_complexity = 30", "max_complexity = 0 # why?");
+        std::fs::write(&path, &broken).expect("write");
+
+        assert!(validate_file(&path, false).await.is_err());
+        assert_eq!(read(), broken);
+        validate_file(&path, true).await.expect("fixed");
+        assert_eq!(
+            read(),
+            broken.replace("max_complexity = 0", "max_complexity = 20")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_with_a_syntax_error_is_invalid_and_stays() {
+        let (_dir, path) = create_test_config();
+        std::fs::write(&path, "max = ][\n").expect("write");
+        for fix in [false, true] {
+            assert!(validate_file(&path, fix).await.is_err());
+            assert_eq!(std::fs::read_to_string(&path).expect("read"), "max = ][\n");
+        }
+    }
 
     #[test]
     fn test_extract_config_error_handler_max_complexity() {

@@ -120,56 +120,57 @@ async fn handle_mark(input: &Path, apply: bool) -> Result<()> {
         println!("   {}", c::dim("Run with --apply to make changes"));
     }
 
+    if error_count > 0 {
+        anyhow::bail!("tests in {error_count} file(s) could not be marked");
+    }
     Ok(())
 }
 
-/// Mark tests in a single file
+/// Mark tests in a single file. Every other line stays as it is.
 fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<usize> {
     let content = std::fs::read_to_string(file)?;
-    let mut lines: Vec<String> = content.lines().map(|s| s.to_string()).collect();
+    let mut lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
     let mut modified = 0;
 
     for edit in edits {
-        // Find the test function
-        let test_fn_name = edit.test_name.split("::").last().unwrap_or(&edit.test_name);
-
-        for (i, line) in lines.iter().enumerate() {
-            // Look for fn test_name( or async fn test_name(
-            let pattern = format!("fn {}(", test_fn_name);
-            if line.contains(&pattern) {
-                // Check if previous line already has #[ignore]
-                if i > 0 && lines[i - 1].contains("#[ignore") {
-                    continue; // Already marked
-                }
-
-                // Check if previous line has #[test]
-                let insert_at = if i > 0 && lines[i - 1].contains("#[test") {
-                    i // Insert between #[test] and fn
-                } else {
-                    i // Insert before fn
-                };
-
-                // Calculate indentation
-                let indent = line.len() - line.trim_start().len();
-                let indent_str = " ".repeat(indent);
-
-                // Create ignore attribute
-                let ignore_attr = format!("{}#[ignore = \"{}\"]", indent_str, edit.reason);
-
-                if apply {
-                    lines.insert(insert_at, ignore_attr);
-                }
-                modified += 1;
-                break;
-            }
+        let name = edit.test_name.split("::").last().unwrap_or(&edit.test_name);
+        let Some(at) = find_test(&lines, name)? else {
+            continue;
+        };
+        if attributes_above(&lines, at).any(|line| line.contains("#[ignore")) {
+            continue; // Already marked
         }
+        let line = &lines[at];
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let end = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
+        lines.insert(at, format!("{indent}#[ignore = \"{}\"]{end}", edit.reason));
+        modified += 1;
     }
 
     if apply && modified > 0 {
-        std::fs::write(file, lines.join("\n"))?;
+        std::fs::write(file, lines.concat())?;
     }
 
     Ok(modified)
+}
+
+/// The attribute lines right above a line.
+fn attributes_above(lines: &[String], at: usize) -> impl Iterator<Item = &String> {
+    let above = lines[..at].iter().rev();
+    above.take_while(|line| line.trim_start().starts_with("#["))
+}
+
+/// The line of `fn name(`. A test wins over other functions of that name.
+fn find_test(lines: &[String], name: &str) -> Result<Option<usize>> {
+    let pattern = format!("fn {name}(");
+    let is_test = |at: &usize| attributes_above(lines, *at).any(|line| line.contains("test"));
+    let functions = (0..lines.len()).filter(|at| lines[*at].contains(&pattern));
+    let (tests, others): (Vec<_>, Vec<_>) = functions.partition(is_test);
+    match (&tests[..], &others[..]) {
+        ([at], _) | ([], [at]) => Ok(Some(*at)),
+        ([], []) => Ok(None),
+        _ => anyhow::bail!("several functions are called {name}: mark the test by hand"),
+    }
 }
 
 /// Phase 4: Verify - Ensure all tests pass
@@ -251,4 +252,66 @@ async fn handle_verify(path: &Path) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod marking_tests {
+    use super::*;
+
+    fn mark(text: &str, names: &[&str]) -> Result<(usize, String)> {
+        let file = tempfile::NamedTempFile::new()?;
+        std::fs::write(file.path(), text)?;
+        let edit = |name: &&str| TestEdit {
+            file: file.path().to_path_buf(),
+            test_name: name.to_string(),
+            line: None,
+            reason: "slow".to_string(),
+        };
+        let edits: Vec<_> = names.iter().map(edit).collect();
+        let marked = mark_tests_in_file(file.path(), &edits, true)?;
+        Ok((marked, std::fs::read_to_string(file.path())?))
+    }
+
+    const FILE: &str = "\
+fn load() {}
+
+mod tests {
+    #[test]
+    fn load() {}
+
+    #[test]
+    #[ignore = \"why\"]
+    #[should_panic]
+    fn marked() {}
+
+    #[tokio::test]
+    async fn save() {}
+}
+";
+
+    /// GH-2710: the last newline was lost, and the attribute went to the first function of
+    /// that name.
+    #[test]
+    fn a_mark_changes_nothing_else() {
+        for end in ["\n", "\r\n"] {
+            let text = FILE.replace('\n', end);
+            let ignored = |attribute: &str, function: &str| {
+                let line = |text: &str| format!("    {text}{end}");
+                let (old, new) = (line(attribute), line("#[ignore = \"slow\"]"));
+                (old.clone() + &line(function), old + &new + &line(function))
+            };
+            let (load, new_load) = ignored("#[test]", "fn load() {}");
+            let (save, new_save) = ignored("#[tokio::test]", "async fn save() {}");
+            let names = ["tests::load", "tests::save", "tests::marked", "tests::gone"];
+            let (marked, now) = mark(&text, &names).expect("mark");
+            assert_eq!(marked, 2);
+            assert_eq!(now, text.replace(&load, &new_load).replace(&save, &new_save));
+        }
+    }
+
+    #[test]
+    fn two_tests_of_one_name_are_left_to_the_user() {
+        let twice = "#[test]\nfn a() {}\nmod m {\n#[test]\nfn a() {}\n}\n";
+        assert!(mark(twice, &["m::a"]).is_err());
+    }
 }

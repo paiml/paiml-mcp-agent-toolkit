@@ -42,11 +42,11 @@ pub enum HooksCommands {
         #[arg(long)]
         interactive: bool,
 
-        /// Force installation (overwrite existing)
+        /// Replace hooks PMAT did not write, and save each one as <hook>.pmat-backup
         #[arg(long)]
         force: bool,
 
-        /// Create backup of existing hooks
+        /// Save a copy of the PMAT pre-commit hook that is replaced
         #[arg(long, default_value = "true")]
         backup: bool,
 
@@ -71,11 +71,11 @@ pub enum HooksCommands {
         #[arg(long)]
         interactive: bool,
 
-        /// Force installation (overwrite existing)
+        /// Replace hooks PMAT did not write, and save each one as <hook>.pmat-backup
         #[arg(long)]
         force: bool,
 
-        /// Create backup of existing hooks
+        /// Save a copy of the PMAT pre-commit hook that is replaced
         #[arg(long, default_value = "true")]
         backup: bool,
 
@@ -104,7 +104,7 @@ pub enum HooksCommands {
 
     /// Remove PMAT-managed hooks
     Uninstall {
-        /// Restore backup if available
+        /// Put back the hooks that --force replaced
         #[arg(long)]
         restore_backup: bool,
     },

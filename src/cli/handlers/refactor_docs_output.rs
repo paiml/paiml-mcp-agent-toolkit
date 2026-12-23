@@ -1,9 +1,14 @@
 // Included via include!() in refactor_docs_handlers.rs
 // Output: formatting (summary, detailed, JSON), interactive mode, backup, file removal
 
-/// Handle interactive mode
-async fn handle_interactive_mode(mut result: RefactorDocsResult) -> Result<RefactorDocsResult> {
-    let mut stdin = BufReader::new(io::stdin());
+/// The name of a backup starts with this.
+const BACKUP_PREFIX: &str = "refactor_docs_";
+
+/// Ask about every file, and keep those to remove
+async fn handle_interactive_mode(
+    mut result: RefactorDocsResult,
+    mut stdin: impl AsyncBufRead + Unpin,
+) -> Result<RefactorDocsResult> {
     let mut stdout = io::stdout();
     let mut to_remove = Vec::new();
 
@@ -43,7 +48,8 @@ async fn handle_interactive_mode(mut result: RefactorDocsResult) -> Result<Refac
                 break;
             }
             "q" | "quit" => {
-                println!("    \u{2717} Cancelled");
+                to_remove.clear();
+                println!("    \u{2717} Cancelled, nothing is removed");
                 break;
             }
             _ => {
@@ -56,19 +62,20 @@ async fn handle_interactive_mode(mut result: RefactorDocsResult) -> Result<Refac
     Ok(result)
 }
 
-/// Create backup of files
+/// Copy the files into a new folder in `backup_dir`
 async fn create_backup(files: &[CruftFile], backup_dir: &Path) -> Result<()> {
     // Create backup directory with timestamp
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
-    let backup_path = backup_dir.join(format!("refactor_docs_{timestamp}"));
+    let backup_path = backup_dir.join(format!("{BACKUP_PREFIX}{timestamp}"));
 
     tokio::fs::create_dir_all(&backup_path).await?;
 
-    println!("\u{1f4e6} Creating backup in: {}", backup_path.display());
-
+    let project = std::env::current_dir()?;
     for file in files {
-        let relative_path = file.path.strip_prefix("/").unwrap_or(&file.path);
-        let backup_file_path = backup_path.join(relative_path);
+        let path = file.path.canonicalize()?;
+        let relative_path = path.strip_prefix(&project).unwrap_or(&path);
+        let names = relative_path.components().filter(|c| matches!(c, Component::Normal(_)));
+        let backup_file_path = backup_path.join(names.collect::<PathBuf>());
 
         if let Some(parent) = backup_file_path.parent() {
             tokio::fs::create_dir_all(parent).await?;
@@ -79,35 +86,20 @@ async fn create_backup(files: &[CruftFile], backup_dir: &Path) -> Result<()> {
             .with_context(|| format!("Failed to backup {}", file.path.display()))?;
     }
 
-    println!("\u{2705} Backup created successfully");
+    eprintln!("\u{1f4e6} The backup is in {}", backup_path.display());
     Ok(())
 }
 
-/// Remove files
-async fn remove_files(files: &[CruftFile]) -> Result<()> {
-    let mut removed = 0;
+/// Remove the files, and return what went wrong
+async fn remove_files(files: &[CruftFile]) -> Vec<String> {
     let mut errors = Vec::new();
-
     for file in files {
         match tokio::fs::remove_file(&file.path).await {
-            Ok(()) => {
-                removed += 1;
-            }
-            Err(e) => {
-                errors.push(format!("Failed to remove {}: {}", file.path.display(), e));
-            }
+            Ok(()) => eprintln!("\u{1f5d1}\u{fe0f}  Removed {}", file.path.display()),
+            Err(e) => errors.push(format!("Failed to remove {}: {}", file.path.display(), e)),
         }
     }
-
-    if !errors.is_empty() {
-        eprintln!("\u{26a0}\u{fe0f}  Errors during removal:");
-        for error in errors {
-            eprintln!("  - {error}");
-        }
-    }
-
-    println!("\u{1f5d1}\u{fe0f}  Removed {removed} files");
-    Ok(())
+    errors
 }
 
 /// Format output based on format type
@@ -119,10 +111,13 @@ fn format_output(
     elapsed: std::time::Duration,
 ) -> Result<String> {
     match format {
-        RefactorDocsOutputFormat::Summary => format_summary(result, dry_run, perf, elapsed),
+        RefactorDocsOutputFormat::Summary | RefactorDocsOutputFormat::Interactive => {
+            let mut output = format_summary(result, dry_run, perf, elapsed)?;
+            append_cruft_file_list(&mut output, result);
+            Ok(output)
+        }
         RefactorDocsOutputFormat::Detailed => format_detailed(result, dry_run, perf, elapsed),
         RefactorDocsOutputFormat::Json => format_json(result),
-        RefactorDocsOutputFormat::Interactive => format_summary(result, dry_run, perf, elapsed),
     }
 }
 
@@ -228,6 +223,16 @@ fn format_detailed(
     }
 
     Ok(output)
+}
+
+/// Append the name of every cruft file to output string
+fn append_cruft_file_list(output: &mut String, result: &RefactorDocsResult) {
+    if !result.cruft_files.is_empty() {
+        output.push_str("## Cruft Files\n\n");
+        for file in &result.cruft_files {
+            output.push_str(&format!("- {}\n", file.path.display()));
+        }
+    }
 }
 
 /// Append detailed cruft file information to output string

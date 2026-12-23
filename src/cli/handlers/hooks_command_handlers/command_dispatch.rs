@@ -4,7 +4,7 @@
 
 use super::hooks_command::HooksCommand;
 use super::tdg_hooks::install_tdg_hooks_wrapper;
-use super::types::{HookStatus, HookVerificationResult};
+use super::types::{HookInstallResult, HookStatus, HookVerificationResult};
 use crate::cli::colors as c;
 use crate::cli::commands::HooksCommands;
 use anyhow::Result;
@@ -12,8 +12,12 @@ use anyhow::Result;
 /// Handle hooks subcommand
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
-    let hooks_cmd = HooksCommand::for_current_repo()?;
+    run_hooks_command(&HooksCommand::for_current_repo()?, cmd).await
+}
 
+/// [`handle_hooks_command`] on the hooks directory of `hooks_cmd`. Tests pass their own:
+/// the current directory's hooks are the developer's.
+pub(super) async fn run_hooks_command(hooks_cmd: &HooksCommand, cmd: &HooksCommands) -> Result<()> {
     match cmd {
         HooksCommands::Init {
             interactive,
@@ -23,7 +27,7 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
             strict,
         } => {
             handle_install(
-                &hooks_cmd,
+                hooks_cmd,
                 *force,
                 *backup,
                 *interactive,
@@ -59,7 +63,7 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
                 .await;
             }
             handle_install(
-                &hooks_cmd,
+                hooks_cmd,
                 *force,
                 *backup,
                 *interactive,
@@ -69,7 +73,7 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
             .await
         }
         HooksCommands::Uninstall { restore_backup } => {
-            handle_uninstall(&hooks_cmd, *restore_backup).await
+            handle_uninstall(hooks_cmd, *restore_backup).await
         }
         HooksCommands::Status { stack, format } => {
             if *stack {
@@ -78,15 +82,15 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
                 )
                 .await;
             }
-            handle_status(&hooks_cmd).await
+            handle_status(hooks_cmd).await
         }
-        HooksCommands::Verify { fix } => handle_verify(&hooks_cmd, *fix).await,
-        HooksCommands::Refresh => handle_refresh(&hooks_cmd).await,
+        HooksCommands::Verify { fix } => handle_verify(hooks_cmd, *fix).await,
+        HooksCommands::Refresh => handle_refresh(hooks_cmd).await,
         HooksCommands::Run {
             all_files,
             verbose,
             cache,
-        } => handle_run(&hooks_cmd, *all_files, *verbose, *cache).await,
+        } => handle_run(hooks_cmd, *all_files, *verbose, *cache).await,
         HooksCommands::Cache { action } => super::cache_handlers::handle_cache(action).await,
     }
 }
@@ -106,7 +110,7 @@ async fn handle_install(
             "{}",
             c::label("Installing PMAT hooks with TDG enforcement...")
         );
-        return install_tdg_hooks_wrapper().await;
+        return install_tdg_hooks_wrapper(force).await;
     }
 
     println!("{}", c::label("Installing pre-commit hooks..."));
@@ -116,7 +120,6 @@ async fn handle_install(
     if force {
         println!("  {}", c::dim("Force installation enabled"));
     }
-    // Don't print backup message here - only print after actual backup happens
 
     // `--strict` or `[hooks] strict = true` — either turns the warnings into refusals.
     let strict = strict
@@ -133,21 +136,20 @@ async fn handle_install(
     let result = hooks_cmd
         .install(force, backup, interactive, strict)
         .await?;
+    print_install_result(&result)
+}
 
-    if result.success {
-        if result.backup_created {
-            println!(
-                "  {} Backup created: {}",
-                c::pass(""),
-                c::path(".git/hooks/pre-commit.pmat-backup")
-            );
-        }
-        println!("{}", c::pass(&result.message));
-    } else {
+/// Print which hooks were installed, then what happened to the user's own. A refusal is an error.
+pub(crate) fn print_install_result(result: &HookInstallResult) -> Result<()> {
+    if !result.success {
         println!("{}", c::fail(&result.message));
-        return Err(anyhow::anyhow!(result.message));
+        anyhow::bail!(result.message.clone());
     }
-
+    let mut lines = result.message.lines();
+    println!("{}", c::pass(lines.next().unwrap_or_default()));
+    for note in lines {
+        println!("  {}", c::warn(note));
+    }
     Ok(())
 }
 

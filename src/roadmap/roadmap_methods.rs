@@ -9,7 +9,8 @@ impl Roadmap {
         parser::parse_roadmap(&content)
     }
 
-    /// Save roadmap to a markdown file
+    /// Write the roadmap as a new markdown file. Do not use it to change a file: notes and
+    /// everything else that is not in the model would be gone (GH-2710).
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn to_file(&self, path: &Path) -> Result<()> {
         let content = parser::roadmap_to_markdown(self)?;

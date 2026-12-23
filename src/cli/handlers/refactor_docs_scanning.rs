@@ -10,84 +10,33 @@ async fn scan_for_cruft(
     max_size_bytes: u64,
     recursive: bool,
 ) -> Result<RefactorDocsResult> {
-    let mut cruft_files = Vec::new();
-    let mut preserved_files = Vec::new();
-    let mut errors = Vec::new();
-    let mut total_files_scanned = 0;
-    let mut summary = CleanupSummary::default();
+    let mut result = RefactorDocsResult::default();
+    let mut seen = HashSet::new();
     let now = SystemTime::now();
 
     for dir in scan_dirs {
-        let dir_result = process_directory(
-            dir,
-            patterns,
-            preserve_patterns,
-            min_age_days,
-            max_size_bytes,
-            recursive,
-            &now,
-        )
-        .await?;
-
-        cruft_files.extend(dir_result.cruft_files);
-        preserved_files.extend(dir_result.preserved_files);
-        errors.extend(dir_result.errors);
-        total_files_scanned += dir_result.files_scanned;
-        merge_summary(&mut summary, &dir_result.summary);
+        if !dir.exists() {
+            let error = format!("Directory does not exist: {}", dir.display());
+            result.errors.push(error);
+            continue;
+        }
+        for file_path in collect_directory_files(dir, recursive).await? {
+            // The search of the root finds the files in `docs/` too.
+            if seen.insert(file_path.canonicalize().unwrap_or_else(|_| file_path.clone())) {
+                process_file(
+                    &file_path,
+                    patterns,
+                    preserve_patterns,
+                    min_age_days,
+                    max_size_bytes,
+                    &now,
+                    &mut result,
+                );
+            }
+        }
     }
 
-    finalize_summary(&mut summary, total_files_scanned, &cruft_files);
-
-    Ok(RefactorDocsResult {
-        cruft_files,
-        summary,
-        preserved_files,
-        errors,
-    })
-}
-
-/// Process a single directory for cruft files
-async fn process_directory(
-    dir: &Path,
-    patterns: &[(String, FileCategory)],
-    preserve_patterns: &[String],
-    min_age_days: u32,
-    max_size_bytes: u64,
-    recursive: bool,
-    now: &SystemTime,
-) -> Result<DirectoryResult> {
-    if !dir.exists() {
-        return Ok(DirectoryResult {
-            cruft_files: Vec::new(),
-            preserved_files: Vec::new(),
-            errors: vec![format!("Directory does not exist: {}", dir.display())],
-            files_scanned: 0,
-            summary: CleanupSummary::default(),
-        });
-    }
-
-    let files = collect_directory_files(dir, recursive).await?;
-    let mut result = DirectoryResult {
-        cruft_files: Vec::new(),
-        preserved_files: Vec::new(),
-        errors: Vec::new(),
-        files_scanned: files.len(),
-        summary: CleanupSummary::default(),
-    };
-
-    for file_path in files {
-        process_file(
-            &file_path,
-            patterns,
-            preserve_patterns,
-            min_age_days,
-            max_size_bytes,
-            now,
-            &mut result,
-        )
-        .await;
-    }
-
+    result.summary = summarize(seen.len(), &result.cruft_files);
     Ok(result)
 }
 
@@ -101,14 +50,14 @@ async fn collect_directory_files(dir: &Path, recursive: bool) -> Result<Vec<Path
 }
 
 /// Process a single file for cruft classification
-async fn process_file(
+fn process_file(
     file_path: &Path,
     patterns: &[(String, FileCategory)],
     preserve_patterns: &[String],
     min_age_days: u32,
     max_size_bytes: u64,
     now: &SystemTime,
-    result: &mut DirectoryResult,
+    result: &mut RefactorDocsResult,
 ) {
     if should_preserve(file_path, preserve_patterns) {
         result.preserved_files.push(file_path.to_path_buf());
@@ -129,7 +78,6 @@ async fn process_file(
 
     if let Some((pattern, category)) = matches_pattern(file_path, patterns) {
         let cruft = create_cruft_file(file_path, &metadata, category, &pattern, now);
-        update_summary_for_cruft(&mut result.summary, &cruft);
         result.cruft_files.push(cruft);
     }
 }
@@ -186,47 +134,32 @@ fn create_cruft_file(
     }
 }
 
-/// Update summary statistics for a cruft file
-fn update_summary_for_cruft(summary: &mut CleanupSummary, cruft: &CruftFile) {
-    let category_str = cruft.category.to_string();
-    *summary
-        .files_by_category
-        .entry(category_str.clone())
-        .or_default() += 1;
-    *summary.size_by_category.entry(category_str).or_default() += cruft.size_bytes;
-    summary.oldest_file_days = summary.oldest_file_days.max(cruft.age_days);
-    summary.newest_file_days = if summary.newest_file_days == 0 {
-        cruft.age_days
-    } else {
-        summary.newest_file_days.min(cruft.age_days)
+/// The numbers of the report
+fn summarize(total_files_scanned: usize, cruft_files: &[CruftFile]) -> CleanupSummary {
+    let ages = cruft_files.iter().map(|file| file.age_days);
+    let mut summary = CleanupSummary {
+        total_files_scanned,
+        cruft_files_found: cruft_files.len(),
+        total_size_bytes: cruft_files.iter().map(|file| file.size_bytes).sum(),
+        oldest_file_days: ages.clone().max().unwrap_or(0),
+        newest_file_days: ages.min().unwrap_or(0),
+        ..Default::default()
     };
+    for file in cruft_files {
+        let category = file.category.to_string();
+        *summary.size_by_category.entry(category.clone()).or_default() += file.size_bytes;
+        *summary.files_by_category.entry(category).or_default() += 1;
+    }
+    summary
 }
 
-/// Merge directory summary into main summary
-fn merge_summary(main: &mut CleanupSummary, dir: &CleanupSummary) {
-    for (category, count) in &dir.files_by_category {
-        *main.files_by_category.entry(category.clone()).or_default() += count;
-    }
-    for (category, size) in &dir.size_by_category {
-        *main.size_by_category.entry(category.clone()).or_default() += size;
-    }
-    main.oldest_file_days = main.oldest_file_days.max(dir.oldest_file_days);
-    main.newest_file_days = if main.newest_file_days == 0 {
-        dir.newest_file_days
-    } else {
-        main.newest_file_days.min(dir.newest_file_days)
-    };
-}
-
-/// Finalize summary with total counts
-fn finalize_summary(
-    summary: &mut CleanupSummary,
-    total_files_scanned: usize,
-    cruft_files: &[CruftFile],
-) {
-    summary.total_files_scanned = total_files_scanned;
-    summary.cruft_files_found = cruft_files.len();
-    summary.total_size_bytes = cruft_files.iter().map(|f| f.size_bytes).sum();
+/// Folders without documents of the user: hidden ones like `.git` (a branch named `fix-login`
+/// is a file there, GH-2710), builds, dependencies and our own backups.
+fn is_off_limits(folder: &std::ffi::OsStr) -> bool {
+    let name = folder.to_string_lossy();
+    name.starts_with('.')
+        || name.starts_with(BACKUP_PREFIX)
+        || matches!(&*name, "target" | "node_modules")
 }
 
 /// Collect files recursively
@@ -238,12 +171,12 @@ async fn collect_files_recursive(dir: &Path) -> Result<Vec<PathBuf>> {
         let mut entries = tokio::fs::read_dir(&current_dir).await?;
 
         while let Some(entry) = entries.next_entry().await? {
-            let path = entry.path();
-
-            if path.is_dir() {
-                dirs_to_process.push(path);
-            } else if path.is_file() {
-                files.push(path);
+            // Not the target of a link: it may be outside the project.
+            let file_type = entry.file_type().await?;
+            if file_type.is_file() {
+                files.push(entry.path());
+            } else if file_type.is_dir() && !is_off_limits(&entry.file_name()) {
+                dirs_to_process.push(entry.path());
             }
         }
     }
@@ -257,9 +190,8 @@ async fn collect_files_flat(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut entries = tokio::fs::read_dir(dir).await?;
 
     while let Some(entry) = entries.next_entry().await? {
-        let path = entry.path();
-        if path.is_file() {
-            files.push(path);
+        if entry.file_type().await?.is_file() {
+            files.push(entry.path());
         }
     }
 

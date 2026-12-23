@@ -145,15 +145,17 @@ pub async fn scaffold_project<T: TemplateServerTrait>(
 
     // Generate each requested template
     for template_type in &templates {
-        let variant = match template_type.as_str() {
-            "makefile" | "readme" | "gitignore" => match toolchain {
-                "rust" | "deno" | "python-uv" => "cli",
-                _ => continue,
-            },
-            _ => continue,
-        };
+        let exists = matches!(template_type.as_str(), "makefile" | "readme" | "gitignore")
+            && matches!(toolchain, "rust" | "deno" | "python-uv");
+        if !exists {
+            errors.push(ScaffoldError {
+                template: template_type.clone(),
+                error: format!("no such template for {toolchain} (see `pmat list`)"),
+            });
+            continue;
+        }
 
-        let uri = format!("template://{template_type}/{toolchain}/{variant}");
+        let uri = format!("template://{template_type}/{toolchain}/cli");
 
         match generate_template(server.as_ref(), &uri, params_map.clone()).await {
             Ok(generated) => {

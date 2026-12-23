@@ -471,17 +471,17 @@ pmat query "API endpoints" --no-docs        # Exclude docs (default)
 
 ### Autonomous Kaizen (`pmat kaizen`)
 
-Toyota Way continuous improvement — scan, auto-fix, commit:
+Toyota Way continuous improvement — scan, fix, commit, and file GitHub issues for what is left. Your own uncommitted changes are neither undone nor committed:
 
 ```console
 pmat kaizen --dry-run                  # Scan only (no changes)
-pmat kaizen                            # Apply safe auto-fixes
-pmat kaizen --push                     # Fix, commit, and push (use --no-commit to skip)
+pmat kaizen                            # Fix, commit, file issues (--no-commit, --no-issues)
+pmat kaizen --push                     # Also push the commit
 pmat kaizen --format json -o report.json  # CI/CD integration
 
 # Cross-stack mode: scan all batuta stack crates in one invocation
 pmat kaizen --cross-stack --dry-run    # Scan all crates
-pmat kaizen --cross-stack              # Fix and commit per-crate
+pmat kaizen --cross-stack              # Fix and commit per crate
 pmat kaizen --cross-stack -f json      # Grouped JSON report
 ```
 

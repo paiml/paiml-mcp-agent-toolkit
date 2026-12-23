@@ -11,10 +11,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Some commands now stop where they used to overwrite (`#2710`)**; the reasons are under "Fixed":
+  - `pmat hooks install` stops with exit code 1 at a pre-commit hook pmat did not write. `--force` replaces it and keeps a backup.
+  - `pmat split --auto` only shows its plan. `--execute` writes the split, and `--commit` needs `--execute`.
+  - `pmat qdd refactor` is not implemented and says so with exit code 2.
+  - `pmat spec create` stops when the specification exists. `pmat config --set` and `--reset` stop with exit code 4 when the configuration file has a syntax error.
+  - `pmat maintain cleanup-resources` refuses targets it does not have (exit code 2). `docker` and `caches` were in its help, but did nothing.
+  - `pmat scaffold project`, `pmat comply migrate`, `pmat stack sync`, `pmat refactor docs` and `pmat maintain cleanup-resources` exit with an error when a part of the work failed.
 - **Feature Matrix compiles each distinct build once (`#2691`)**: the 72 declared features are 47 different builds, and the six `individual` shards now compile one feature per build instead of every feature. `scripts/feature-build-plan.sh` computes the groups and refuses a plan that does not cover every declared feature exactly once. `unrun-tests` and `reachability-ledger` download the release `pmat` that `binary-size` builds instead of building it again. The check that the test suite writes nothing to the repository repeats the whole suite, so it moves from every push to master to the nightly `quality-gate.yml` run; its self-test still runs on every event. A red nightly opens an issue; no merge gate waits for it.
 
 ### Fixed
 
+- **Commands no longer delete or overwrite files that are yours (`#2710`)**:
+  - **Git hooks**: `hooks install`, `hooks install --tdg-enforcement`, `comply enforce`, `comply upgrade` and `work init` replaced your own hooks without a word, and `comply enforce --disable` deleted every hook that mentioned pmat. They keep a hook pmat did not write and say so. `hooks install --force` replaces it and saves yours as `<hook>.pmat-backup`; `hooks uninstall --restore-backup` puts it back.
+  - **`kaizen`** ran `git checkout .` when a fix did not compile and `git add -A` before its commit, so it deleted or committed whatever you had not committed yet. It now undoes and commits only its own changes, pushes only the current branch, and never pushes without a commit of its own.
+  - **`split --auto`** rewrote every oversized file without `--execute`, dropped comments, overwrote files of the same name, and cut functions in half, so the code no longer compiled. `split FILE --execute` overwrote files of the same name too.
+  - **`qdd refactor`** replaced a working file with generated text that does not compile.
+  - **`config --set`, `--edit` and `--reset`, `tdg config validate --fix`, `comply migrate`, `roadmap init`, `start` and `complete`** rewrote the whole file, without your comments, notes and the keys pmat does not know. They change only what they are asked to change.
+  - **`comply init --force`** replaced `CLAUDE.md` and `.pmat.yaml`; it keeps both now. `comply migrate` and `comply init --force` save the files they change in `.pmat/backup/`.
+  - **`roadmap complete`** committed everything that was staged, and reported success when git refused. It commits only the roadmap. `roadmap start --create-branch` now creates the branch.
+  - **`stack sync --apply`** changed the version of your own package when it was the same as that of the dependency. When crates.io cannot be asked, `stack sync` no longer says that everything is up to date, and `stack status` no longer shows a green check mark.
+  - **`spec create` and `scaffold project`** replaced existing files. `scaffold project` also said "Project scaffolded successfully!" for templates that do not exist; now it exits with an error.
+  - **`quality-gates`** deleted old folders of other projects in `/mnt/zram`.
+  - **`maintain cleanup-resources`** ignored `--min-age-days`, never found `node_modules`, and offered files that git tracks for deletion.
+  - **`refactor docs`** also looked into `target`, `node_modules`, hidden folders and its own backups, and followed links out of the project. `--auto-remove` always keeps a backup and says where.
+  - **`test-discovery mark`** dropped the last newline and could mark a function that is not a test. **`query --suggest-rename --apply`** renamed files without updating the `include!`s that name them.
+- **`pmat query` without a text no longer panics (`#2710`)**: it says what is missing and exits with code 2.
+- **A `pmat.toml` without a `[semantic]` section has the same settings as no `pmat.toml` (`#2710`)**: the missing section was filled with other values than the documented defaults.
 - **Keyword and hybrid search work without ripgrep (`#2689`)**: when `rg` is not installed, search now uses a built-in scan instead of failing with `Failed to run ripgrep`. The built-in scan skips hidden entries, `target` and `node_modules`; it does not read `.gitignore`.
 - **A freed index lock no longer looks taken (`#2707`)**: pmat freed the index writer lock and the shared-base publish lock by closing the file, and that does not free it while another thread is starting a process. The next writer could then be told that "another pmat process is writing the index" when none was. pmat now unlocks before it closes.
 - **`github-api`, `go-ast`, `full` and the language bundles compile again (`#2689`)**: `github-api` still called the octocrab client that v3.73.0 deleted, and a test moved out of a borrowed `ChunkType`. `github-api` now enables nothing: `pmat work start --create-github` always uses the `gh` CLI.

@@ -91,7 +91,7 @@ fn process_sprint_line(
 
 /// Check if line indicates start of next section (cognitive complexity <=1)
 fn is_next_section_start(line: &str) -> bool {
-    line.starts_with("## ") && line.contains("Sprint:")
+    (line.starts_with("## ") && line.contains("Sprint:")) || line.contains("### Backlog")
 }
 
 /// Process duration line and update sprint dates (cognitive complexity <=2)

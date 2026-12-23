@@ -255,11 +255,11 @@ pub enum RefactorCommands {
         #[arg(short = 'o', long)]
         output: Option<PathBuf>,
 
-        /// Auto-remove files without confirmation (use with caution)
+        /// Remove the files without confirmation. A backup is kept
         #[arg(long)]
         auto_remove: bool,
 
-        /// Create backup before removing files
+        /// Keep a backup in interactive mode too
         #[arg(long)]
         backup: bool,
 

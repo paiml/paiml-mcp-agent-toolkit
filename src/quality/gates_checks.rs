@@ -193,9 +193,8 @@ pub fn execute_coverage(config: &GateConfig, project_dir: &Path) -> Result<GateR
 
 /// Clean up coverage artifacts to prevent memory bloat
 ///
-/// Removes stale llvm-cov-target directories and cleans zram cache.
-/// This prevents the issue documented in TICKET-PMAT-9 where coverage
-/// artifacts in /mnt/zram accumulated to 70GB+ consuming RAM.
+/// Removes what `cargo llvm-cov` just built in the project (TICKET-PMAT-9). It used to
+/// delete old folders in `/mnt/zram` too, which hold the builds of other projects (GH-2710).
 ///
 /// # Complexity
 /// - Time: O(n) where n is number of files to clean
@@ -206,48 +205,6 @@ fn cleanup_coverage_artifacts(project_dir: &Path) {
     let llvm_cov_target = project_dir.join("target").join("llvm-cov-target");
     if llvm_cov_target.exists() {
         let _ = std::fs::remove_dir_all(&llvm_cov_target);
-    }
-
-    // Clean zram coverage cache if it exists (>1 hour old)
-    let zram_coverage = Path::new("/mnt/zram/coverage");
-    if zram_coverage.exists() {
-        clean_old_files(zram_coverage, 3600); // 1 hour
-    }
-
-    // Clean zram targets cache if it exists (>1 hour old)
-    let zram_targets = Path::new("/mnt/zram/targets");
-    if zram_targets.exists() {
-        clean_old_files(zram_targets, 3600); // 1 hour
-    }
-}
-
-/// Remove files older than max_age_secs from a directory
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-fn clean_old_files(dir: &Path, max_age_secs: u64) {
-    use std::time::{Duration, SystemTime};
-
-    let max_age = Duration::from_secs(max_age_secs);
-    let now = SystemTime::now();
-
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            if let Ok(metadata) = entry.metadata() {
-                let should_delete = metadata
-                    .modified()
-                    .ok()
-                    .and_then(|mtime| now.duration_since(mtime).ok())
-                    .is_some_and(|age| age > max_age);
-
-                if should_delete {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        let _ = std::fs::remove_dir_all(&path);
-                    } else {
-                        let _ = std::fs::remove_file(&path);
-                    }
-                }
-            }
-        }
     }
 }
 

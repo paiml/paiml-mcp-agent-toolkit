@@ -158,20 +158,21 @@ pub enum ComplyCommands {
         #[arg(short = 'p', long = "path", default_value = ".")]
         path: PathBuf,
 
-        /// Force overwrite existing project.toml
+        /// Write a new .pmat/project.toml and save the old one; CLAUDE.md and .pmat.yaml are kept
         #[arg(long)]
         force: bool,
     },
 
     /// Install git hooks for mandatory work tracking (W-006)
     /// Blocks commits without active tickets per master-plan-pmat-work-system.md
+    /// Hooks that PMAT did not write are kept
     #[command(visible_aliases = &["install", "hooks"])]
     Enforce {
         /// Project path (defaults to current directory)
         #[arg(short = 'p', long = "path", default_value = ".")]
         path: PathBuf,
 
-        /// Skip confirmation prompt
+        /// Do not list the hooks first
         #[arg(short = 'y', long = "yes")]
         yes: bool,
 

@@ -351,28 +351,99 @@ fn test_scan_rust_targets_skips_target_without_cargo_toml() {
     assert!(result.candidates.iter().all(|c| c.category != "rust"));
 }
 
+/// GH-2710: `--min-age-days` was ignored, so a fresh `target/` was deleted; `node_modules`
+/// was never found.
 #[test]
-fn test_scan_node_targets_runs_without_panic() {
-    // NOTE: scan_node_targets has a known limitation — its filter_entry
-    // skips node_modules dirs from the walker entirely, so the inner
-    // detection branch can't fire from this entry point. Just verify
-    // the scanner runs without panic on a populated tree.
+fn only_old_builds_that_git_does_not_track_are_found() {
+    let temp = TempDir::new().unwrap();
+    let project = temp.path().join("project");
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(9 * 86400);
+    for (name, manifest, file) in [
+        ("old", "Cargo.toml", "target/debug/a"),
+        ("fresh", "Cargo.toml", "target/debug/a"),
+        ("tracked", "Cargo.toml", "target/kept.md"),
+        ("app", "package.json", "node_modules/x/index.js"),
+    ] {
+        let file = project.join(name).join(file);
+        std::fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+        std::fs::write(project.join(name).join(manifest), "").expect("write");
+        std::fs::write(&file, "x").expect("write");
+        for path in file.ancestors().take(3).filter(|_| name != "fresh") {
+            let path = std::fs::File::open(path).expect("open");
+            path.set_modified(old_time).expect("time");
+        }
+    }
+    for args in [&["init", "-q", "--template="][..], &["add", "tracked"]] {
+        let git = std::process::Command::new("git").args(args).current_dir(&project).status();
+        assert!(git.expect("git").success());
+    }
+    #[cfg(unix)]
+    {
+        std::fs::create_dir(project.join("link")).expect("folder");
+        std::fs::write(project.join("link/Cargo.toml"), "").expect("write");
+        std::os::unix::fs::symlink("../old/target", project.join("link/target")).expect("link");
+    }
+
+    let found = |min_age_days| {
+        let mut result = CleanupResult::default();
+        scan_rust_targets(&project, &[], min_age_days, &mut result).expect("scan");
+        scan_node_targets(&project, &[], min_age_days, &mut result).expect("scan");
+        let mut found: Vec<_> = result.candidates.into_iter().map(|c| c.path).collect();
+        found.sort();
+        found
+    };
+    let [node, fresh, old] = ["app/node_modules", "fresh/target", "old/target"]
+        .map(|name| project.join(name));
+    assert_eq!(found(7), [node.clone(), old.clone()]);
+    assert_eq!(found(0), [node, fresh, old]);
+    assert!(found(10).is_empty());
+}
+
+#[test]
+fn a_tracked_log_file_is_kept() {
     let temp = TempDir::new().unwrap();
     let project = temp.path().join("project");
     std::fs::create_dir(&project).unwrap();
-    std::fs::write(project.join("package.json"), "{}").unwrap();
-    let nm = project.join("node_modules");
-    std::fs::create_dir(&nm).unwrap();
-    std::fs::write(nm.join("placeholder"), "x").unwrap();
+    for name in ["tracked.log", "other.log"] {
+        std::fs::write(project.join(name), "x").expect("write");
+    }
+    for args in [&["init", "-q", "--template="][..], &["add", "tracked.log"]] {
+        let git = std::process::Command::new("git").args(args).current_dir(&project).status();
+        assert!(git.expect("git").success());
+    }
+    let mut result = CleanupResult::default();
+    scan_log_targets(&project, &[], 0, &mut result).expect("scan");
+    assert_eq!(result.candidates.len(), 1);
+    assert_eq!(result.candidates[0].path, project.join("other.log"));
+}
+
+#[tokio::test]
+async fn an_unknown_target_and_a_failed_cleanup_are_errors() {
+    let temp = TempDir::new().unwrap();
+    let targets = ["rust".to_string(), "docker".to_string()];
+    let format = OutputFormat::Table;
+    let error = handle_cleanup_resources(temp.path(), &targets, false, &[], 0, format)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        crate::cli_exit::code_for(&error),
+        crate::cli_exit::ExitCode::MisuseError
+    );
 
     let mut result = CleanupResult::default();
-    let res = scan_node_targets(&project, &[], 0, &mut result);
-    assert!(res.is_ok());
+    result.candidates.push(CleanupCandidate {
+        path: temp.path().join("gone/.git/objects"),
+        size_bytes: 0,
+        category: "git".to_string(),
+        description: String::new(),
+        age_days: 0,
+    });
+    assert!(finalize_cleanup(true, &mut result).is_err());
 }
 
 #[test]
 fn test_scan_git_targets_no_git_dir_no_candidates() {
-    let temp = TempDir::new().unwrap();
+    let temp = TempDir::new().expect("tempdir");
     let mut result = CleanupResult::default();
     scan_git_targets(temp.path(), &mut result).unwrap();
     assert!(result.candidates.iter().all(|c| c.category != "git"));
@@ -380,7 +451,7 @@ fn test_scan_git_targets_no_git_dir_no_candidates() {
 
 #[test]
 fn test_scan_log_targets_empty_project_no_logs() {
-    let temp = TempDir::new().unwrap();
+    let temp = TempDir::new().expect("tempdir");
     let mut result = CleanupResult::default();
     scan_log_targets(temp.path(), &[], 0, &mut result).unwrap();
     assert!(result.candidates.iter().all(|c| c.category != "logs"));

@@ -407,99 +407,116 @@ fn build_stack_graph(repos: &[RepoInfo], all_deps: &BTreeMap<String, Vec<DepInfo
     }
 }
 
+// ── Scan ─────────────────────────────────────────────────────────────────
+
+/// The stack's repositories, their dependencies and the newest version of each batuta crate.
+struct StackScan {
+    repos: Vec<RepoInfo>,
+    deps: BTreeMap<String, Vec<DepInfo>>,
+    latest: BTreeMap<String, String>,
+    /// Batuta crates whose newest version `cargo search` did not tell
+    unknown: Vec<String>,
+    mismatches: Vec<DepMismatch>,
+}
+
+impl StackScan {
+    fn run() -> Result<Self> {
+        let repos = find_repos(&load_stack_manifest()?);
+        let deps = read_dependencies(&repos);
+        let (latest, unknown) = newest_versions(&deps);
+        if !unknown.is_empty() {
+            let unknown = unknown.join(", ");
+            let warning = format!("Latest version unknown, not compared: {unknown}");
+            eprintln!("{}", c::warn(&warning));
+        }
+        let of_repo = |repo: &RepoInfo| {
+            let deps = deps.get(&repo.name)?;
+            Some(detect_mismatches(&repo.name, deps, &latest))
+        };
+        let mismatches = repos.iter().filter_map(of_repo).flatten().collect();
+        Ok(Self {
+            repos,
+            deps,
+            latest,
+            unknown,
+            mismatches,
+        })
+    }
+}
+
+fn find_repos(manifest: &StackManifest) -> Vec<RepoInfo> {
+    let find = |name: &String| {
+        let path = resolve_repo_path(&manifest.base_path, name);
+        let exists = path.join("Cargo.toml").exists();
+        RepoInfo {
+            name: name.clone(),
+            path,
+            exists,
+        }
+    };
+    manifest.repos.iter().map(find).collect()
+}
+
+fn read_dependencies(repos: &[RepoInfo]) -> BTreeMap<String, Vec<DepInfo>> {
+    let mut all_deps = BTreeMap::new();
+    for repo in repos.iter().filter(|repo| repo.exists) {
+        let cargo_toml = repo.path.join("Cargo.toml");
+        match parse_cargo_dependencies(&cargo_toml) {
+            Ok(deps) => {
+                all_deps.insert(repo.name.clone(), deps);
+            }
+            Err(e) => {
+                let warning = format!("Failed to parse {}: {e}", cargo_toml.display());
+                eprintln!("  {}", c::warn(&warning));
+            }
+        }
+    }
+    all_deps
+}
+
+/// The dependencies on batuta crates from crates.io.
+fn batuta_deps(deps: &[DepInfo]) -> Vec<&DepInfo> {
+    deps.iter()
+        .filter(|dep| is_batuta_crate(&dep.name) && dep.source == DepSource::Registry)
+        .collect()
+}
+
+/// The newest version of each batuta crate, and the crates for which it is not known.
+fn newest_versions(
+    deps: &BTreeMap<String, Vec<DepInfo>>,
+) -> (BTreeMap<String, String>, Vec<String>) {
+    let crates = deps.values().flat_map(|deps| batuta_deps(deps));
+    let crates: std::collections::BTreeSet<_> = crates.map(|dep| dep.name.as_str()).collect();
+    let (mut latest, mut unknown) = (BTreeMap::new(), Vec::new());
+    for name in crates {
+        match check_latest_version(name) {
+            Ok(Some(version)) => {
+                latest.insert(name.to_string(), version);
+            }
+            Ok(None) | Err(_) => unknown.push(name.to_string()),
+        }
+    }
+    (latest, unknown)
+}
+
 // ── Handler: stack status ────────────────────────────────────────────────
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_stack_status(format: &OutputFormat) -> Result<()> {
-    let manifest = load_stack_manifest()?;
-
-    // Discover repos
-    let repos: Vec<RepoInfo> = manifest
-        .repos
-        .iter()
-        .map(|name| {
-            let path = resolve_repo_path(&manifest.base_path, name);
-            let exists = path.join("Cargo.toml").exists();
-            RepoInfo {
-                name: name.clone(),
-                path,
-                exists,
-            }
-        })
-        .collect();
-
+    let StackScan {
+        repos,
+        deps: all_deps,
+        latest: latest_versions,
+        mismatches,
+        ..
+    } = StackScan::run()?;
     let repos_found = repos.iter().filter(|r| r.exists).count();
-    let repos_missing = repos.len() - repos_found;
-
-    // Parse dependencies from each found repo
-    let mut all_deps: BTreeMap<String, Vec<DepInfo>> = BTreeMap::new();
-    let mut batuta_crate_names: std::collections::BTreeSet<String> =
-        std::collections::BTreeSet::new();
-
-    for repo in &repos {
-        if !repo.exists {
-            continue;
-        }
-        let cargo_toml = repo.path.join("Cargo.toml");
-        match parse_cargo_dependencies(&cargo_toml) {
-            Ok(deps) => {
-                for dep in &deps {
-                    if is_batuta_crate(&dep.name) && dep.source == DepSource::Registry {
-                        batuta_crate_names.insert(dep.name.clone());
-                    }
-                }
-                all_deps.insert(repo.name.clone(), deps);
-            }
-            Err(e) => {
-                eprintln!(
-                    "  {} Failed to parse {}: {}",
-                    c::YELLOW,
-                    cargo_toml.display(),
-                    e
-                );
-            }
-        }
-    }
-
-    // Check latest versions for batuta crates
-    let mut latest_versions: BTreeMap<String, String> = BTreeMap::new();
-    for crate_name in &batuta_crate_names {
-        match check_latest_version(crate_name) {
-            Ok(Some(version)) => {
-                latest_versions.insert(crate_name.clone(), version);
-            }
-            Ok(None) => {
-                // Crate not found on crates.io (might be unpublished)
-            }
-            Err(_) => {
-                // cargo search failed, skip
-            }
-        }
-    }
-
-    // Detect mismatches
-    let mut all_mismatches = Vec::new();
-    let mut total_deps = 0;
-
-    for repo in &repos {
-        if let Some(deps) = all_deps.get(&repo.name) {
-            let batuta_deps: Vec<&DepInfo> = deps
-                .iter()
-                .filter(|d| is_batuta_crate(&d.name) && d.source == DepSource::Registry)
-                .collect();
-            total_deps += batuta_deps.len();
-
-            let mismatches = detect_mismatches(&repo.name, deps, &latest_versions);
-            all_mismatches.extend(mismatches);
-        }
-    }
-
     let status = StackStatus {
         repos_found,
-        repos_missing,
-        total_deps,
-        outdated_deps: all_mismatches.len(),
-        mismatches: all_mismatches,
+        repos_missing: repos.len() - repos_found,
+        total_deps: all_deps.values().map(|deps| batuta_deps(deps).len()).sum(),
+        outdated_deps: mismatches.len(),
+        mismatches,
     };
 
     // Output.
@@ -553,65 +570,75 @@ fn print_status_table(
             c::dim(&status.repos_missing.to_string())
         }
     );
+    let rows = status_rows(repos, all_deps, latest_versions);
+    let unknown = rows.iter().filter(|row| row.state == "unknown").count();
     println!(
         "  Batuta deps: {}  Outdated: {}",
         c::number(&status.total_deps.to_string()),
-        if status.outdated_deps > 0 {
-            format!("{}{}{}", c::BOLD_RED, status.outdated_deps, c::RESET)
-        } else {
-            c::pass(&status.outdated_deps.to_string())
-        }
+        outdated_count(status.outdated_deps, unknown)
     );
     println!("{}", c::separator());
 
-    // Per-repo breakdown
     for repo in repos {
-        if !repo.exists {
-            println!("  {} {}", c::dim(&repo.name), c::dim("(not found)"));
-            continue;
-        }
-
-        let deps = match all_deps.get(&repo.name) {
-            Some(d) => d,
-            None => continue,
-        };
-
-        let batuta_deps: Vec<&DepInfo> = deps
-            .iter()
-            .filter(|d| is_batuta_crate(&d.name) && d.source == DepSource::Registry)
-            .collect();
-
-        if batuta_deps.is_empty() {
-            println!("  {} {}", c::path(&repo.name), c::dim("(no batuta deps)"));
-            continue;
-        }
-
-        println!("  {}", c::subheader(&repo.name));
-        for dep in &batuta_deps {
-            let current = dep.version.as_deref().unwrap_or("?");
-            let latest = latest_versions
-                .get(&dep.name)
-                .map(|s| s.as_str())
-                .unwrap_or("?");
-
-            let is_outdated = latest != "?" && requirement_is_outdated(current, latest);
-
-            if is_outdated {
-                println!(
-                    "    {} {} {} -> {latest}{}",
-                    c::fail(&dep.name),
-                    c::dim(current),
-                    c::BOLD_GREEN,
-                    c::RESET,
-                );
-            } else {
-                println!("    {} {}", c::pass(&dep.name), c::dim(current),);
-            }
-        }
+        print_repo_status(repo, all_deps, latest_versions);
     }
 
     println!("{}", c::rule());
     println!();
+}
+
+fn print_repo_status(
+    repo: &RepoInfo,
+    all_deps: &BTreeMap<String, Vec<DepInfo>>,
+    latest_versions: &BTreeMap<String, String>,
+) {
+    if !repo.exists {
+        println!("  {} {}", c::dim(&repo.name), c::dim("(not found)"));
+        return;
+    }
+    let Some(deps) = all_deps.get(&repo.name) else {
+        return;
+    };
+    let batuta_deps = batuta_deps(deps);
+    if batuta_deps.is_empty() {
+        println!("  {} {}", c::path(&repo.name), c::dim("(no batuta deps)"));
+        return;
+    }
+    println!("  {}", c::subheader(&repo.name));
+    for dep in batuta_deps {
+        let latest = latest_versions.get(&dep.name).map(String::as_str);
+        println!("    {}", dep_status(dep, latest));
+    }
+}
+
+/// The number of outdated dependencies in the header. Dependencies whose newest version is
+/// `unknown` were not compared, and a green check mark in front of the 0 said that they were.
+fn outdated_count(outdated: usize, unknown: usize) -> String {
+    let count = match (outdated, unknown) {
+        (0, 0) => return c::pass("0"),
+        (0, _) => c::dim("0"),
+        _ => format!("{}{outdated}{}", c::BOLD_RED, c::RESET),
+    };
+    match unknown {
+        0 => count,
+        _ => format!("{count}  Latest unknown: {unknown}"),
+    }
+}
+
+/// One dependency in the table. Without a known newest version it was a green check mark.
+fn dep_status(dep: &DepInfo, latest: Option<&str>) -> String {
+    let current = dep.version.as_deref().unwrap_or("?");
+    match latest {
+        None => c::dim(&format!("? {} {current} (latest unknown)", dep.name)),
+        Some(latest) if requirement_is_outdated(current, latest) => format!(
+            "{} {} {} -> {latest}{}",
+            c::fail(&dep.name),
+            c::dim(current),
+            c::BOLD_GREEN,
+            c::RESET,
+        ),
+        Some(_) => format!("{} {}", c::pass(&dep.name), c::dim(current)),
+    }
 }
 
 // ── Handler: stack status — non-table renderers ──────────────────────────
@@ -893,111 +920,72 @@ fn xml_escape(value: &str) -> String {
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_stack_sync(apply: bool, dry_run: bool) -> Result<()> {
-    let manifest = load_stack_manifest()?;
-
-    // Discover repos
-    let repos: Vec<RepoInfo> = manifest
-        .repos
-        .iter()
-        .map(|name| {
-            let path = resolve_repo_path(&manifest.base_path, name);
-            let exists = path.join("Cargo.toml").exists();
-            RepoInfo {
-                name: name.clone(),
-                path,
-                exists,
-            }
-        })
-        .collect();
-
-    // Parse dependencies from each found repo
-    let mut all_deps: BTreeMap<String, Vec<DepInfo>> = BTreeMap::new();
-    let mut batuta_crate_names: std::collections::BTreeSet<String> =
-        std::collections::BTreeSet::new();
-
-    for repo in &repos {
-        if !repo.exists {
-            continue;
+    let scan = StackScan::run()?;
+    if scan.mismatches.is_empty() {
+        if !scan.unknown.is_empty() {
+            return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
+                "cannot say whether the stack dependencies are up to date"
+            )));
         }
-        let cargo_toml = repo.path.join("Cargo.toml");
-        match parse_cargo_dependencies(&cargo_toml) {
-            Ok(deps) => {
-                for dep in &deps {
-                    if is_batuta_crate(&dep.name) && dep.source == DepSource::Registry {
-                        batuta_crate_names.insert(dep.name.clone());
-                    }
-                }
-                all_deps.insert(repo.name.clone(), deps);
-            }
-            Err(e) => {
-                eprintln!(
-                    "  {} Failed to parse {}: {}",
-                    c::YELLOW,
-                    cargo_toml.display(),
-                    e
-                );
-            }
-        }
-    }
-
-    // Check latest versions
-    let mut latest_versions: BTreeMap<String, String> = BTreeMap::new();
-    for crate_name in &batuta_crate_names {
-        match check_latest_version(crate_name) {
-            Ok(Some(version)) => {
-                latest_versions.insert(crate_name.clone(), version);
-            }
-            Ok(None) => {}
-            Err(_) => {}
-        }
-    }
-
-    // Build dependency graph
-    let graph = build_stack_graph(&repos, &all_deps);
-
-    // Detect all mismatches
-    let mut all_mismatches = Vec::new();
-    for repo in &repos {
-        if let Some(deps) = all_deps.get(&repo.name) {
-            let mismatches = detect_mismatches(&repo.name, deps, &latest_versions);
-            all_mismatches.extend(mismatches);
-        }
-    }
-
-    if all_mismatches.is_empty() {
-        println!();
-        println!(
-            "{}",
-            c::pass("All batuta stack dependencies are up to date")
-        );
-        println!();
+        let up_to_date = c::pass("All batuta stack dependencies are up to date");
+        println!("\n{up_to_date}\n");
         return Ok(());
     }
 
-    // Print the sync plan
+    print_sync_plan(&scan);
+    if dry_run || !apply {
+        println!(
+            "  {} Run with {} to apply changes\n",
+            c::dim("Dry run."),
+            c::subheader("--apply"),
+        );
+        return Ok(());
+    }
+
+    println!("  {}", c::subheader("Applying changes..."));
+    let mut by_repo: BTreeMap<&str, Vec<&DepMismatch>> = BTreeMap::new();
+    for mismatch in &scan.mismatches {
+        by_repo.entry(&mismatch.repo).or_default().push(mismatch);
+    }
+    let (mut applied, mut failed) = (0, 0);
+    for repo in &scan.repos {
+        if let Some(mismatches) = by_repo.get(repo.name.as_str()) {
+            let (updated, not_updated) = update_repo(repo, mismatches)?;
+            applied += updated;
+            failed += not_updated;
+        }
+    }
+
+    println!("{}", c::rule());
+    let repos = by_repo.len();
+    println!("  Applied {applied} updates across {repos} repos\n");
+    if failed > 0 {
+        anyhow::bail!("{failed} step(s) of the stack sync failed");
+    }
+    Ok(())
+}
+
+fn print_sync_plan(scan: &StackScan) {
     println!();
     println!("{}", c::header("Stack Sync Plan"));
     println!("{}", c::rule());
 
-    // Show dependency graph summary
+    let graph = build_stack_graph(&scan.repos, &scan.deps);
     if !graph.edges.is_empty() {
         println!("  {}", c::subheader("Dependency Graph:"));
         for (from, to, crate_name) in &graph.edges {
-            let from_name = &graph.repos[*from].name;
-            let to_name = &graph.repos[*to].name;
             println!(
                 "    {} -> {} ({})",
-                c::path(from_name),
-                c::path(to_name),
+                c::path(&graph.repos[*from].name),
+                c::path(&graph.repos[*to].name),
                 c::dim(crate_name),
             );
         }
         println!("{}", c::separator());
     }
 
-    // Show planned changes
     println!("  {}", c::subheader("Changes:"));
-    for mismatch in &all_mismatches {
+    for mismatch in &scan.mismatches {
         println!(
             "    {} {} {} -> {}{}{}",
             c::path(&mismatch.repo),
@@ -1009,127 +997,89 @@ pub async fn handle_stack_sync(apply: bool, dry_run: bool) -> Result<()> {
         );
     }
     println!("{}", c::separator());
+}
 
-    let is_dry_run = dry_run || !apply;
+/// Write the new versions into the repository's Cargo.toml and run `cargo update` there.
+/// Returns how many steps succeeded and how many failed.
+fn update_repo(repo: &RepoInfo, mismatches: &[&DepMismatch]) -> Result<(usize, usize)> {
+    let repo_name = &repo.name;
+    let cargo_toml_path = repo.path.join("Cargo.toml");
+    let mut content = std::fs::read_to_string(&cargo_toml_path)
+        .with_context(|| format!("Failed to read {}", cargo_toml_path.display()))?;
 
-    if is_dry_run {
-        println!(
-            "  {} Run with {} to apply changes",
-            c::dim("Dry run."),
-            c::subheader("--apply"),
-        );
-        println!();
-        return Ok(());
-    }
-
-    // Apply changes
-    println!("  {}", c::subheader("Applying changes..."));
-
-    // Group mismatches by repo
-    let mut by_repo: BTreeMap<String, Vec<&DepMismatch>> = BTreeMap::new();
-    for mismatch in &all_mismatches {
-        by_repo
-            .entry(mismatch.repo.clone())
-            .or_default()
-            .push(mismatch);
-    }
-
-    for (repo_name, mismatches) in &by_repo {
-        let repo_info = repos.iter().find(|r| r.name == *repo_name);
-        let repo_path = match repo_info {
-            Some(r) => &r.path,
-            None => continue,
-        };
-
-        let cargo_toml_path = repo_path.join("Cargo.toml");
-        let mut content = std::fs::read_to_string(&cargo_toml_path)
-            .with_context(|| format!("Failed to read {}", cargo_toml_path.display()))?;
-
-        for mismatch in mismatches {
-            // Simple text replacement for version strings
-            // Handle both `crate = "version"` and `crate = { version = "version", ... }`
-            let old_patterns = [
-                format!("{} = \"{}\"", mismatch.crate_name, mismatch.current_version),
-                format!("version = \"{}\"", mismatch.current_version),
-            ];
-
-            let new_version_simple =
-                format!("{} = \"{}\"", mismatch.crate_name, mismatch.latest_version);
-            let new_version_table = format!("version = \"{}\"", mismatch.latest_version);
-
-            // Try simple form first
-            if content.contains(&old_patterns[0]) {
-                content = content.replace(&old_patterns[0], &new_version_simple);
-                println!(
-                    "    {} Updated {} in {}",
-                    c::pass(&mismatch.crate_name),
-                    mismatch.latest_version,
-                    repo_name,
-                );
-            } else {
-                // For table form, we need to be more careful: only replace within the dep's context
-                // This is a best-effort approach - complex Cargo.toml edits should use cargo-edit
-                content = content.replacen(&old_patterns[1], &new_version_table, 1);
-                println!(
-                    "    {} Updated {} in {} (table form)",
-                    c::pass(&mismatch.crate_name),
-                    mismatch.latest_version,
-                    repo_name,
-                );
-            }
-        }
-
-        std::fs::write(&cargo_toml_path, &content)
-            .with_context(|| format!("Failed to write {}", cargo_toml_path.display()))?;
-
-        // Run cargo update in the repo
-        println!(
-            "    {} Running cargo update in {}...",
-            c::dim(">>>"),
-            repo_name
-        );
-        let update_result = std::process::Command::new("cargo")
-            .arg("update")
-            .current_dir(repo_path)
-            .status();
-
-        match update_result {
-            Ok(status) if status.success() => {
-                println!(
-                    "    {}",
-                    c::pass(&format!("cargo update succeeded in {repo_name}"))
-                );
-            }
-            Ok(status) => {
-                eprintln!(
-                    "    {}",
-                    c::fail(&format!(
-                        "cargo update failed in {repo_name} (exit code: {})",
-                        status.code().unwrap_or(-1)
-                    ))
-                );
+    let (mut applied, mut failed) = (0, 0);
+    for mismatch in mismatches {
+        let (name, latest) = (&mismatch.crate_name, &mismatch.latest_version);
+        match set_dependency_version(&content, mismatch) {
+            Ok(changed) => {
+                content = changed;
+                applied += 1;
+                println!("    {} Updated to {latest} in {repo_name}", c::pass(name));
             }
             Err(e) => {
-                eprintln!(
-                    "    {}",
-                    c::fail(&format!("cargo update failed in {repo_name}: {e}"))
-                );
+                failed += 1;
+                let reason = format!("{name} not updated to {latest} in {repo_name}: {e:#}");
+                eprintln!("    {}", c::fail(&reason));
             }
         }
     }
+    std::fs::write(&cargo_toml_path, &content)
+        .with_context(|| format!("Failed to write {}", cargo_toml_path.display()))?;
 
-    println!("{}", c::rule());
     println!(
-        "  {}",
-        c::pass(&format!(
-            "Applied {} updates across {} repos",
-            all_mismatches.len(),
-            by_repo.len()
-        ))
+        "    {} Running cargo update in {repo_name}...",
+        c::dim(">>>")
     );
-    println!();
+    let update = std::process::Command::new("cargo")
+        .arg("update")
+        .current_dir(&repo.path)
+        .status();
+    let reason = match update {
+        Ok(status) if status.success() => {
+            let done = format!("cargo update succeeded in {repo_name}");
+            println!("    {}", c::pass(&done));
+            return Ok((applied, failed));
+        }
+        Ok(status) => status.to_string(),
+        Err(e) => e.to_string(),
+    };
+    let reason = format!("cargo update failed in {repo_name}: {reason}");
+    eprintln!("    {}", c::fail(&reason));
+    Ok((applied, failed + 1))
+}
 
-    Ok(())
+/// Cargo.toml with the latest version of a registry dependency wherever the old one is
+/// required. Nothing else changes: a text search also hit the version of the package itself
+/// and of other dependencies (GH-2710).
+fn set_dependency_version(content: &str, mismatch: &DepMismatch) -> Result<String> {
+    let old: toml::Table = toml::from_str(content)?;
+    let mut new = old.clone();
+    for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+        set_version_in(new.get_mut(section), mismatch);
+    }
+    let workspace = new.get_mut("workspace");
+    set_version_in(workspace.and_then(|w| w.get_mut("dependencies")), mismatch);
+    crate::utils::toml_text::update(content, &old, &new)
+}
+
+/// Set the version in one table of dependencies. A path or git dependency keeps its own.
+fn set_version_in(deps: Option<&mut toml::Value>, mismatch: &DepMismatch) {
+    let Some(dep) = deps.and_then(|deps| deps.get_mut(&mismatch.crate_name)) else {
+        return;
+    };
+    if dep.get("path").or_else(|| dep.get("git")).is_some() {
+        return;
+    }
+    let version = if dep.is_table() {
+        dep.get_mut("version")
+    } else {
+        Some(dep)
+    };
+    if let Some(toml::Value::String(version)) = version {
+        if *version == mismatch.current_version {
+            version.clone_from(&mismatch.latest_version);
+        }
+    }
 }
 
 // ── Unit Tests ────────────────────────────────────────────────────────────
@@ -1137,6 +1087,45 @@ pub async fn handle_stack_sync(apply: bool, dry_run: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GH-2710: the first `version = "<old>"` of the file was replaced, whatever it belonged to.
+    #[test]
+    fn a_new_version_goes_to_the_dependency_only() {
+        let file = r#"[package]
+name = "mine"
+version = "0.4.0" # ours
+
+[dependencies]
+other = { version = "0.4.0" }
+trueno = { features = ["x"], version = "0.4.0" } # keep
+
+[dev-dependencies]
+trueno = "0.4.0"
+
+[build-dependencies.trueno]
+version = "0.4.0"
+
+[workspace.dependencies]
+trueno = { path = "../trueno", version = "0.4.0" }
+"#;
+        let mismatch = |name: &str| DepMismatch {
+            repo: "mine".to_string(),
+            crate_name: name.to_string(),
+            current_version: "0.4.0".to_string(),
+            latest_version: "0.5.1".to_string(),
+        };
+        let expected = file
+            .replace("\"x\"], version = \"0.4.0\"", "\"x\"], version = \"0.5.1\"")
+            .replace("trueno = \"0.4.0\"", "trueno = \"0.5.1\"")
+            .replace(
+                "build-dependencies.trueno]\nversion = \"0.4.0\"",
+                "build-dependencies.trueno]\nversion = \"0.5.1\"",
+            );
+        let updated = set_dependency_version(file, &mismatch("trueno")).expect("update");
+        assert_eq!(updated, expected);
+        let updated = set_dependency_version(file, &mismatch("mine")).expect("no such dependency");
+        assert_eq!(updated, file);
+    }
 
     #[test]
     fn test_parse_cargo_dependencies_simple() {
@@ -1533,5 +1522,44 @@ mod status_format_tests {
 
         let csv = render_status_csv(&repos, &all_deps, &empty);
         assert!(csv.contains("aprender,trueno,0.4.30,?,unknown\n"));
+
+        // The table had a green check mark for it.
+        let trueno = &all_deps["aprender"][0];
+        let unknown = dep_status(trueno, None);
+        assert!(unknown.contains("? trueno 0.4.30 (latest unknown)"));
+        assert!(dep_status(trueno, Some("0.4.30")).contains('✓'));
+        assert!(dep_status(trueno, Some("0.5.0")).contains("0.5.0"));
+
+        assert!(outdated_count(0, 0).contains('✓'));
+        let not_compared = outdated_count(0, 2);
+        assert!(!not_compared.contains('✓') && not_compared.contains("unknown: 2"));
+        assert!(outdated_count(1, 2).contains("unknown: 2"));
+        print_status_table(&repos, &all_deps, &empty, &status);
+    }
+
+    /// The scan behind `stack status` and `stack sync`, without asking crates.io.
+    #[test]
+    fn the_scan_reads_the_repositories_that_exist() {
+        let base = tempfile::tempdir().expect("tempdir");
+        let write = |repo: &str, toml: &str| {
+            std::fs::create_dir(base.path().join(repo)).expect("repo");
+            std::fs::write(base.path().join(repo).join("Cargo.toml"), toml).expect("toml");
+        };
+        write("a", "[dependencies]\ntrueno = \"0.4\"\nserde = \"1\"\n");
+        write("broken", "[dependencies\n");
+        let manifest = StackManifest {
+            repos: ["a", "broken", "missing"].map(str::to_string).to_vec(),
+            base_path: base.path().to_path_buf(),
+        };
+        let repos = find_repos(&manifest);
+        assert_eq!(
+            repos.iter().map(|repo| repo.exists).collect::<Vec<_>>(),
+            [true, true, false]
+        );
+        let deps = read_dependencies(&repos);
+        assert_eq!(deps.keys().collect::<Vec<_>>(), ["a"]);
+        let batuta = batuta_deps(&deps["a"]);
+        assert_eq!(batuta.len(), 1);
+        assert_eq!(batuta[0].name, "trueno");
     }
 }

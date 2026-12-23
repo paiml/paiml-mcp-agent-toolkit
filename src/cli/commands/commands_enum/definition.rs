@@ -1641,7 +1641,8 @@ pub enum Commands {
     },
 
     /// Autonomous continuous improvement (Toyota Way Kaizen)
-    /// Scans, fixes, commits, and files GitHub issues for remaining findings
+    /// Scans, fixes, commits, and files GitHub issues for remaining findings.
+    /// Your own uncommitted changes are neither undone nor committed
     #[command(visible_aliases = &["improve"])]
     Kaizen {
         /// Project path to analyze
@@ -1668,7 +1669,7 @@ pub enum Commands {
         #[arg(long)]
         agent: bool,
 
-        /// Maximum concurrent AI sub-agents
+        /// At most this many AI sub-agents, one after another
         #[arg(long, default_value_t = 3)]
         max_agents: usize,
 
@@ -1872,8 +1873,9 @@ pub enum Commands {
     ///
     /// Examines function call graphs within a file and clusters related functions.
     /// Each cluster gets a semantic name based on dominant types, themes, or prefixes.
-    /// Use --execute to create split files with include!() pattern.
-    /// Use --auto to scan the project and split all oversized files.
+    /// Use --execute to write each cluster to a new file; the source file is not changed.
+    /// Use --auto to plan splits for all oversized files, and --auto --execute to write
+    /// them: the moved items are replaced by include!() lines.
     #[command(visible_aliases = &["sp"])]
     Split {
         /// File to analyze for splitting (required unless --auto is used)
@@ -1883,7 +1885,7 @@ pub enum Commands {
         #[arg(short = 'p', long, default_value = ".")]
         path: PathBuf,
 
-        /// Execute the split (create files). Default is dry-run.
+        /// Write the split. By default only the plan is shown.
         #[arg(long)]
         execute: bool,
 
@@ -1903,7 +1905,7 @@ pub enum Commands {
         #[arg(long, default_value_t = 1.0)]
         resolution: f64,
 
-        /// Automatically find and split all oversized files in the project
+        /// Find all oversized files in the project (or take FILE) and split by size
         #[arg(long)]
         auto: bool,
 
@@ -1911,11 +1913,11 @@ pub enum Commands {
         #[arg(long, default_value_t = 500)]
         max_lines: usize,
 
-        /// Preview split plan without making changes (used with --auto)
+        /// Only show the plan, even with --execute (used with --auto)
         #[arg(long)]
         dry_run: bool,
 
-        /// Auto-commit each split (used with --auto)
+        /// Commit each split (used with --auto --execute)
         #[arg(long)]
         commit: bool,
     },

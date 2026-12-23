@@ -392,14 +392,15 @@ impl CommandDispatcher {
             } => {
                 if auto {
                     // --auto mode: scan project for oversized files
-                    handlers::split_auto_handler::handle_split_auto(
-                        &path,
+                    let config = handlers::split_auto_handler::SplitAutoConfig {
+                        path,
+                        file,
                         max_lines,
-                        file.as_deref(),
-                        dry_run,
+                        min_cluster_lines,
+                        execute: execute && !dry_run,
                         commit,
-                    )
-                    .await
+                    };
+                    handlers::split_auto_handler::handle_split_auto(config).await
                 } else {
                     // Original single-file split mode
                     let file = file.ok_or_else(|| {

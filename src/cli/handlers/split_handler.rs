@@ -92,8 +92,11 @@ pub async fn handle_split(config: SplitConfig) -> Result<()> {
                 }
                 println!(
                     "\n{}",
-                    c::dim("Note: Review generated files and update the source file manually.")
+                    c::dim("The source file is not changed. Remove these items from it and add:")
                 );
+                for name in created.iter().filter_map(|f| f.file_name()) {
+                    println!("  include!(\"{}\");", name.to_string_lossy());
+                }
             }
         }
         None => {

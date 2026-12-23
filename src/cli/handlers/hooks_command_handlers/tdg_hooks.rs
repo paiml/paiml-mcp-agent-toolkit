@@ -2,29 +2,11 @@
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 
+use crate::services::hook_files::{self, HookWrite};
 use crate::tdg::TdgHooksConfig;
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
-
-/// Atomic write: write to temp file then rename (CB-1334 fix).
-/// Ensures hook file is never partial — old or new, never corrupt.
-fn atomic_write_hook(hook_path: &Path, content: &str) -> Result<()> {
-    let tmp_path = hook_path.with_extension("tmp");
-    fs::write(&tmp_path, content).context("Failed to write temp hook file")?;
-
-    // Set executable before rename so the file is ready immediately
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&tmp_path)?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&tmp_path, perms)?;
-    }
-
-    fs::rename(&tmp_path, hook_path).context("Failed to rename temp hook to final path")?;
-    Ok(())
-}
 
 /// Escape shell metacharacters in template substitution values (CB-1336 fix).
 /// Prevents injection when config values like baseline_path contain shell metacharacters.
@@ -45,22 +27,23 @@ fn shell_escape(s: &str) -> String {
 
 /// Wrapper function for TDG hooks installation
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) async fn install_tdg_hooks_wrapper() -> Result<()> {
+pub(crate) async fn install_tdg_hooks_wrapper(replace: bool) -> Result<()> {
     let project_root = std::env::current_dir()?;
-    install_tdg_hooks(&project_root).await?;
+    let hooks = install_tdg_hooks(&project_root, replace).await?;
     let hooks_dir = super::hooks_command::resolve_hooks_dir(&project_root);
 
-    println!("✅ TDG enforcement hooks installed successfully");
-    println!();
-    println!("Hooks installed:");
-    println!(
-        "  - {} (TDG quality checks)",
-        hooks_dir.join("pre-commit").display()
-    );
-    println!(
-        "  - {} (baseline auto-update)",
-        hooks_dir.join("post-commit").display()
-    );
+    println!("✅ TDG enforcement hooks installed:");
+    for name in hook_files::installed(&hooks) {
+        let purpose = if name == "pre-commit" {
+            "TDG quality checks"
+        } else {
+            "baseline auto-update"
+        };
+        println!("  - {} ({purpose})", hooks_dir.join(name).display());
+    }
+    for note in hook_files::notes(&hooks) {
+        println!("  {}", crate::cli::colors::warn(&note));
+    }
     println!();
     println!("Configuration: .pmat/tdg-rules.toml");
 
@@ -69,15 +52,22 @@ pub(crate) async fn install_tdg_hooks_wrapper() -> Result<()> {
 
 /// Install TDG enforcement hooks
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) async fn install_tdg_hooks(project_root: &Path) -> Result<()> {
+pub(crate) async fn install_tdg_hooks(project_root: &Path, replace: bool) -> Result<TdgHooks> {
     // Ask git: in a linked worktree `.git` is a file, so joining `.git/hooks` fails (#1285).
     let hooks_dir = super::hooks_command::resolve_hooks_dir(project_root);
-    install_tdg_hooks_in(project_root, &hooks_dir).await
+    install_tdg_hooks_in(project_root, &hooks_dir, replace).await
 }
 
+/// What happened to the pre-commit and to the post-commit hook.
+type TdgHooks = [(&'static str, HookWrite); 2];
+
 /// [`install_tdg_hooks`] into an explicit hooks directory (tests pass one resolved
-/// with the user's git config switched off).
-pub(crate) async fn install_tdg_hooks_in(project_root: &Path, hooks_dir: &Path) -> Result<()> {
+/// with the user's git config switched off). Only `replace` replaces hooks pmat did not write.
+pub(crate) async fn install_tdg_hooks_in(
+    project_root: &Path,
+    hooks_dir: &Path,
+    replace: bool,
+) -> Result<TdgHooks> {
     let git_dir = project_root.join(".git");
 
     // Verify .git directory exists
@@ -85,6 +75,10 @@ pub(crate) async fn install_tdg_hooks_in(project_root: &Path, hooks_dir: &Path) 
         return Err(anyhow::anyhow!(
             "Not a git repository (no .git directory found)"
         ));
+    }
+    // Without the pre-commit hook nothing is enforced, so stop before writing anything.
+    if !replace && hook_files::is_foreign(&hooks_dir.join("pre-commit")) {
+        anyhow::bail!(super::hooks_command::FOREIGN_PRE_COMMIT);
     }
 
     // Create hooks directory if it doesn't exist
@@ -102,18 +96,25 @@ pub(crate) async fn install_tdg_hooks_in(project_root: &Path, hooks_dir: &Path) 
         }
     };
 
-    // Install pre-commit hook
-    install_tdg_pre_commit_hook(hooks_dir, &config)?;
-
-    // Install post-commit hook
-    install_tdg_post_commit_hook(hooks_dir, &config)?;
-
-    Ok(())
+    Ok([
+        (
+            "pre-commit",
+            install_tdg_pre_commit_hook(hooks_dir, &config, replace)?,
+        ),
+        (
+            "post-commit",
+            install_tdg_post_commit_hook(hooks_dir, &config, replace)?,
+        ),
+    ])
 }
 
 /// Install pre-commit hook with TDG enforcement
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn install_tdg_pre_commit_hook(hooks_dir: &Path, config: &TdgHooksConfig) -> Result<()> {
+pub(crate) fn install_tdg_pre_commit_hook(
+    hooks_dir: &Path,
+    config: &TdgHooksConfig,
+    replace: bool,
+) -> Result<HookWrite> {
     let hook_path = hooks_dir.join("pre-commit");
 
     // Read template
@@ -153,10 +154,7 @@ pub(crate) fn install_tdg_pre_commit_hook(hooks_dir: &Path, config: &TdgHooksCon
                 .to_string(),
         );
 
-    // Atomic write: temp file + rename (CB-1334)
-    atomic_write_hook(&hook_path, &hook_content)?;
-
-    Ok(())
+    hook_files::write_hook(&hook_path, &hook_content, replace)
 }
 
 /// Install post-commit hook for baseline auto-update
@@ -164,7 +162,8 @@ pub(crate) fn install_tdg_pre_commit_hook(hooks_dir: &Path, config: &TdgHooksCon
 pub(crate) fn install_tdg_post_commit_hook(
     hooks_dir: &Path,
     config: &TdgHooksConfig,
-) -> Result<()> {
+    replace: bool,
+) -> Result<HookWrite> {
     let hook_path = hooks_dir.join("post-commit");
 
     // Read template
@@ -185,8 +184,5 @@ pub(crate) fn install_tdg_post_commit_hook(
             &config.baseline.store_in_git.to_string(),
         );
 
-    // Atomic write: temp file + rename (CB-1334)
-    atomic_write_hook(&hook_path, &hook_content)?;
-
-    Ok(())
+    hook_files::write_hook(&hook_path, &hook_content, replace)
 }

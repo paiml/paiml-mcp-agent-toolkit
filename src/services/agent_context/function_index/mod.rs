@@ -10,11 +10,11 @@ pub(crate) mod sqlite_backend;
 mod types;
 
 pub use scale_guard::verify_db_scale;
-pub(crate) use types::DefinitionType;
 pub use types::{
     AgentContextIndex, FreshnessStatus, FunctionEntry, GraphMetrics, IndexManifest, IndexStats,
     QualityMetrics, TDG_SCALE,
 };
+pub(crate) use types::{DefinitionType, GIT_DISCOVERY_ENV};
 
 // Re-export items used by sibling test modules (query/tests.rs)
 #[cfg(test)]

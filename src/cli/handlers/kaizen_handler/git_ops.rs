@@ -1,79 +1,21 @@
-//! Kaizen git operations: commit, push, branch detection, GitHub issue creation.
+//! Kaizen git operations: push, GitHub issue creation.
 
 use super::{FindingSeverity, FindingSource, GithubIssueRef, KaizenFinding};
 use anyhow::{Context, Result};
 use std::path::Path;
 use std::process::Command;
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn commit_changes(path: &Path, message: &str) -> Result<Option<String>> {
-    let add = Command::new("git")
-        .args(["add", "-A"])
-        .current_dir(path)
-        .status()
-        .context("Failed to run git add")?;
-
-    if !add.success() {
-        return Ok(None);
-    }
-
-    // PMAT-900001: kaizen messages interpolate finding text; a closing keyword
-    // before #N would close that issue once this commit reaches the default branch.
-    let message = crate::services::closing_keywords::neutralise(message);
-    let output = Command::new("git")
-        .args(["commit", "-m", &message])
-        .current_dir(path)
-        .output()
-        .context("Failed to run git commit")?;
-
-    if !output.status.success() {
-        return Ok(None);
-    }
-
-    // Get the commit hash
-    let hash_output = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .current_dir(path)
-        .output()?;
-
-    let hash = String::from_utf8_lossy(&hash_output.stdout)
-        .trim()
-        .to_string();
-    Ok(Some(hash))
-}
-
+/// Push the current branch, and return whether git did. A detached HEAD has no branch: `master`
+/// was pushed instead, without the commit (GH-2710).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn push_changes(path: &Path) -> Result<bool> {
-    let branch = detect_default_branch(path);
     let status = Command::new("git")
-        .args(["push", "origin", &branch])
+        .args(["push", "origin", "HEAD"])
         .current_dir(path)
         .status()
         .context("Failed to run git push")?;
 
     Ok(status.success())
-}
-
-/// Detect the current branch name for pushing.
-/// Falls back to "master" if detection fails.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn detect_default_branch(path: &Path) -> String {
-    // Try to get the current branch name
-    let output = Command::new("git")
-        .args(["rev-parse", "--abbrev-ref", "HEAD"])
-        .current_dir(path)
-        .output();
-
-    if let Ok(o) = output {
-        if o.status.success() {
-            let branch = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            if !branch.is_empty() && branch != "HEAD" {
-                return branch;
-            }
-        }
-    }
-
-    "master".to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -143,10 +85,11 @@ pub(crate) fn create_github_issues(
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn truncate(s: &str, max: usize) -> String {
-    if s.len() <= max {
+    if s.chars().count() <= max {
         s.to_string()
     } else {
-        format!("{}...", &s[..max.saturating_sub(3)])
+        let kept: String = s.chars().take(max.saturating_sub(3)).collect();
+        format!("{kept}...")
     }
 }
 
@@ -204,10 +147,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_detect_default_branch() {
-        // Should return a non-empty string (either current branch or "master" fallback)
-        let branch = detect_default_branch(std::path::Path::new("."));
-        assert!(!branch.is_empty());
+    fn only_the_current_branch_is_pushed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (origin, work) = (dir.path().join("origin.git"), dir.path().join("work"));
+        let git = |repo: &std::path::Path, args: &[&str]| {
+            let git = Command::new("git")
+                .args(args)
+                .current_dir(repo)
+                .output()
+                .expect("git");
+            assert!(git.status.success(), "git {args:?}: {git:?}");
+            String::from_utf8_lossy(&git.stdout).trim().to_string()
+        };
+        git(
+            dir.path(),
+            &["init", "-q", "--bare", "--template=", "origin.git"],
+        );
+        git(dir.path(), &["init", "-q", "--template=", "work"]);
+        for args in [
+            &["symbolic-ref", "HEAD", "refs/heads/master"][..],
+            &["config", "user.name", "t"],
+            &["config", "user.email", "t@example.invalid"],
+            &["config", "commit.gpgsign", "false"],
+            &["remote", "add", "origin", "../origin.git"],
+            &["commit", "-q", "--allow-empty", "-m", "first"],
+            &["checkout", "-q", "--detach"],
+        ] {
+            git(&work, args);
+        }
+        let pushed = || git(&origin, &["for-each-ref", "--format=%(refname:short)"]);
+
+        assert!(!push_changes(&work).expect("git runs"));
+        assert_eq!(pushed(), "");
+        git(&work, &["checkout", "-q", "-b", "topic"]);
+        assert!(push_changes(&work).expect("git runs"));
+        assert_eq!(pushed(), "topic");
     }
 
     #[test]
@@ -217,6 +191,11 @@ mod tests {
         assert_eq!(
             truncate("this is a long string that exceeds the limit", 20),
             "this is a long st..."
+        );
+        assert_eq!(
+            truncate("— — — — —", 6),
+            "— —...",
+            "no cut inside a character"
         );
     }
 
