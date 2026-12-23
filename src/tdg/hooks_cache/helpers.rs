@@ -34,7 +34,47 @@ impl HooksCacheManager {
         Ok(hasher.finalize().to_hex().to_string())
     }
 
-    /// Get the tree hash of the content the gates are about to check.
+    /// Hash of the content the gates are about to check: the tree of the index, and what the
+    /// checks read besides it.
+    pub(super) fn get_tree_hash(&self) -> Result<String> {
+        let tree = self.index_tree()?;
+        let unstaged = self.unstaged_changes()?;
+        if unstaged.is_empty() {
+            return Ok(tree);
+        }
+        let key = [tree.as_bytes(), unstaged.as_slice()].concat();
+        Ok(blake3::hash(&key).to_hex().to_string())
+    }
+
+    /// Edits that are not staged, and new Rust files. The hook opens the files of the working
+    /// tree, and `cargo fmt` follows a `mod` to a file that git does not know.
+    fn unstaged_changes(&self) -> Result<Vec<u8>> {
+        let edits = ["diff", "--no-ext-diff", "--no-textconv", "--binary"];
+        let mut changes = self.git_bytes(&edits)?;
+        let new = ["ls-files", "-z", "--others", "--exclude-standard", "*.rs"];
+        for name in self.git_bytes(&new)?.split(|byte| *byte == 0) {
+            let path = self.project_path.join(&*String::from_utf8_lossy(name));
+            changes.extend(name);
+            changes.extend(fs::read(path).unwrap_or_default());
+        }
+        Ok(changes)
+    }
+
+    /// The output of a git command in the project
+    fn git_bytes(&self, args: &[&str]) -> Result<Vec<u8>> {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(&self.project_path)
+            .output()
+            .context("Failed to start git")?;
+        if !output.status.success() {
+            let error = String::from_utf8_lossy(&output.stderr);
+            anyhow::bail!("git {} failed: {}", args[0], error.trim());
+        }
+        Ok(output.stdout)
+    }
+
+    /// The tree of the index.
     ///
     /// This used to be `git rev-parse HEAD^{tree}` — the tree of the *last
     /// commit*. A pre-commit run keyed that way is invariant to exactly the
@@ -44,7 +84,7 @@ impl HooksCacheManager {
     /// content a commit would actually contain — which is what must key the
     /// cache. (It writes the tree objects into the object store, the same
     /// harmless side effect `git commit` has.)
-    pub(super) fn get_tree_hash(&self) -> Result<String> {
+    fn index_tree(&self) -> Result<String> {
         if let Some(index_tree) = self.git_stdout(&["write-tree"]) {
             return Ok(index_tree);
         }

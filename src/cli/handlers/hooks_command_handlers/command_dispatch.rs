@@ -320,7 +320,7 @@ async fn handle_run(
 ) -> Result<()> {
     let start_time = std::time::Instant::now();
 
-    let project_root = std::env::current_dir()?;
+    let project_root = super::hooks_command::working_tree_root(&std::env::current_dir()?);
     let cache_manager = use_cache.then(|| run_cache(&project_root, all_files));
 
     // O(1) cache check if enabled

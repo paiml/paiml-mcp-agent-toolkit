@@ -109,6 +109,9 @@ fn run(dir: &Path, env: &[(&str, &str)]) -> (Option<i32>, String, String) {
     let hook = Command::new("bash")
         .arg("pre-commit")
         .current_dir(dir)
+        .env_remove("PMAT_HOOKS_STRICT")
+        .env_remove("PMAT_HOOKS_ALL_FILES")
+        .env_remove("PMAT_PRECOMMIT_EXCLUDE_DIRS")
         .env("PATH", format!("{}:{path}", dir.join("bin").display()))
         .env("PMAT_LOG", dir.join("pmat.log"))
         .env("PMAT_MAX_SATD_COMMENTS", "5")
@@ -296,6 +299,39 @@ fn files_with_unusual_names_are_checked_too() {
     }
 }
 
+/// A renamed file was in no list, whatever changed in it. It is not a new file either: a long
+/// one may get another name.
+#[test]
+fn a_renamed_file_is_compared_with_the_old_one() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    let lines = |n: usize| "// a line\n".repeat(n);
+    write(dir.path(), "short.rs", &lines(400));
+    write(dir.path(), "long.rs", &format!("// long\n{}", lines(600)));
+    write(dir.path(), "a.sh", "echo a\n");
+    let commit = "git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false \
+                  -c core.hooksPath=.git/hooks commit -q -m files";
+    sh(dir.path(), &format!("git add '*.rs' a.sh && {commit}"));
+
+    sh(
+        dir.path(),
+        "git mv long.rs 'a long one.rs' && git mv a.sh b.sh",
+    );
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("Linting: b.sh"), "{text}");
+    let (code, text, _) = run(dir.path(), &[("SHELL_ERRORS", "1")]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("errors in b.sh"), "{text}");
+
+    sh(dir.path(), "git mv short.rs other.rs");
+    write(dir.path(), "other.rs", &lines(600));
+    sh(dir.path(), "git add other.rs");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("limit: other.rs (400 → 600"), "{text}");
+    assert!(!text.contains("limit: a long one.rs"), "{text}");
+}
+
 /// The commit that creates the baseline skipped the checks that need none.
 #[test]
 fn the_first_commit_is_checked_as_far_as_possible() {
@@ -342,6 +378,54 @@ fn a_cached_result_counts_for_the_same_files_and_the_same_hook() {
     let hook = "mkdir -p .git/hooks && echo 'exit 1' > .git/hooks/pre-commit";
     sh(dir.path(), hook);
     assert!(!hit(true), "the hook is another one now");
+}
+
+/// The checks read the working tree. The key was the index only, so an edit that was not staged
+/// got the result of the version before it.
+#[test]
+fn a_cached_result_is_not_for_files_that_changed_since() {
+    let dir = project();
+    let hit = || {
+        matches!(
+            run_cache(dir.path(), true).check(),
+            Ok(CacheCheckResult::Hit { .. })
+        )
+    };
+    let store = || {
+        let cache = run_cache(dir.path(), true);
+        let stored = cache.update(CacheResult::Pass, std::collections::HashMap::new());
+        stored.expect("stored");
+        assert!(hit(), "nothing has changed");
+    };
+    run_cache(dir.path(), true).init().expect("cache");
+    store();
+    write(dir.path(), "a.py", "x = 2\n");
+    assert!(!hit(), "an edit that is not staged");
+    store();
+    write(dir.path(), "a.py", "x = 3\n");
+    assert!(!hit(), "another edit");
+    store();
+    write(dir.path(), "new.rs", "// a line\n");
+    assert!(!hit(), "a Rust file that git does not know");
+    store();
+    write(dir.path(), "new.rs", "// another line\n");
+    assert!(!hit(), "its new text");
+}
+
+/// In a subfolder `hooks run --all-files` checked the files of that folder, and passed.
+#[test]
+fn hooks_run_starts_the_hook_at_the_root_of_the_repository() {
+    let dir = project();
+    let docs = dir.path().join("docs");
+    std::fs::create_dir(&docs).expect("docs");
+    let hook = "echo \"all=$PMAT_HOOKS_ALL_FILES\"\ngit ls-files\n";
+    write(dir.path(), "pre-commit", hook);
+    let hooks = HooksCommand::new(dir.path().to_path_buf(), dir.path().join("pmat.toml"));
+    for folder in [dir.path(), &docs] {
+        let result = hooks.run_in(folder, true, false).expect("run");
+        assert!(result.success, "{}", result.output);
+        assert_eq!(result.output, "all=1\na.py\n");
+    }
 }
 
 /// Without the rustfmt component every Rust file was called badly formatted.

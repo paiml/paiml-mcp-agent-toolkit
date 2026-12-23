@@ -45,10 +45,21 @@ MODE="{{MODE}}"
 BLOCK_ON_REGRESSION="{{BLOCK_ON_REGRESSION}}"
 BLOCK_ON_NEW_FILES="{{BLOCK_ON_NEW_FILES}}"
 
-# The staged files, one name on each line. Read the list with `while read`: `for` splits a
-# name with a space. quotePath=false: git writes "gr\303\266n.rs" for grön.rs otherwise.
+# The staged files, one name on each line; of a renamed file the new name. Read the list with
+# `while read`: `for` splits a name with a space. quotePath=false: git writes "gr\303\266n.rs"
+# for grön.rs otherwise.
 staged_files() {
-    git -c core.quotePath=false diff --cached --name-only --diff-filter="$1" 2> /dev/null | grep -E "$2" || true
+    git -c core.quotePath=false diff --cached -M --name-only --diff-filter=ACMR 2> /dev/null | grep -E "$1" || true
+}
+
+# "R<similarity> TAB old name TAB new name" for each renamed file
+RENAMED=$(git -c core.quotePath=false diff --cached -M --name-status --diff-filter=R 2> /dev/null || true)
+
+# The name that a staged file has in the last commit
+name_before() {
+    local before
+    before=$(NEW="$1" awk -F '\t' '$3 == ENVIRON["NEW"] { print $2 }' <<< "${RENAMED}")
+    echo "${before:-$1}"
 }
 
 # Checks that found something, or could not run, and did not stop the commit
@@ -57,7 +68,7 @@ OPEN=0
 # The format of the staged .rs files only (PMAT-509): rustfmt needs ~1ms/file.
 # Ask rustfmt for its version: rustup leaves a `rustfmt` in PATH that cannot run when the
 # component is not installed, and every file looked badly formatted then.
-STAGED_RS=$(staged_files ACMR '\.rs$')
+STAGED_RS=$(staged_files '\.rs$')
 if [ -n "${STAGED_RS}" ] && ! rustfmt --version > /dev/null 2>&1; then
     OPEN=$((OPEN + 1))
     echo -e "${YELLOW}⚠️  rustfmt cannot run - the format of the staged files is not checked${NC}"
@@ -217,7 +228,7 @@ echo ""
 echo -e "${BLUE}📏 Checking file health (max-lines)...${NC}"
 
 FILE_HEALTH_FAILED=0
-STAGED_RS_FILES=$(staged_files ACM '\.rs$')
+STAGED_RS_FILES=$(staged_files '\.rs$')
 
 if [ -n "$STAGED_RS_FILES" ]; then
     while IFS= read -r file; do
@@ -226,9 +237,10 @@ if [ -n "$STAGED_RS_FILES" ]; then
         fi
 
         LINE_COUNT=$(wc -l < "$file")
+        BEFORE=$(name_before "$file")
 
         # Check if file is new (the last commit does not have it; a staged file is always tracked)
-        if ! git cat-file -e "HEAD:$file" 2> /dev/null; then
+        if ! git cat-file -e "HEAD:$BEFORE" 2> /dev/null; then
             # New file: hard block at >500 lines
             if [ "$LINE_COUNT" -gt 500 ]; then
                 echo -e "${RED}❌ New file exceeds 500 lines: $file ($LINE_COUNT lines)${NC}"
@@ -237,7 +249,7 @@ if [ -n "$STAGED_RS_FILES" ]; then
             fi
         else
             # Existing file: strict ratchet (no growth allowed)
-            BASELINE_COUNT=$(git show HEAD:"$file" 2>/dev/null | wc -l || echo "0")
+            BASELINE_COUNT=$(git show HEAD:"$BEFORE" 2>/dev/null | wc -l || echo "0")
             if [ "$LINE_COUNT" -gt "$BASELINE_COUNT" ] && [ "$BASELINE_COUNT" -gt 0 ]; then
                 GROWTH=$((LINE_COUNT - BASELINE_COUNT))
                 if [ "$LINE_COUNT" -gt 500 ]; then
@@ -272,7 +284,7 @@ fi
 echo ""
 echo -e "${BLUE}🔍 Running bashrs linting on staged files...${NC}"
 
-STAGED_SHELL_FILES=$(staged_files ACM '\.(sh|bash)$|^Makefile$')
+STAGED_SHELL_FILES=$(staged_files '\.(sh|bash)$|^Makefile$')
 
 if [ -z "$STAGED_SHELL_FILES" ]; then
     echo "   No bash/Makefile files staged"
