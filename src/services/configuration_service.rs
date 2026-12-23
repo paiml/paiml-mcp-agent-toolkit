@@ -22,7 +22,7 @@ use std::time::Duration;
 
 // Type definitions: PmatConfig, SystemConfig, QualityConfig, AnalysisConfig,
 // PerformanceConfig, McpConfig, RoadmapConfig, GitConfig, TelemetryConfig,
-// SemanticConfig, and serde default functions
+// SemanticConfig
 include!("configuration_types.rs");
 
 // Default configuration values (ConfigurationService::default_config)

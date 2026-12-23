@@ -155,18 +155,16 @@ max_complexity = 8
     }
 
     #[test]
-    fn test_handle_init_config_force_overwrite() {
-        use std::io::Write;
-        use tempfile::NamedTempFile;
+    fn test_handle_init_config_force_keeps_the_old_file_as_a_backup() {
+        let temp_dir = tempfile::tempdir().expect("tempdir");
+        let read = |name: &str| std::fs::read_to_string(temp_dir.path().join(name)).expect(name);
+        let config = temp_dir.path().join(".pmat-gates.toml");
+        std::fs::write(&config, "old content\n").expect("write");
 
-        let mut temp_file = NamedTempFile::new().unwrap();
-        writeln!(temp_file, "old content").unwrap();
+        handle_init_config(&config, true).expect("--force");
 
-        handle_init_config(temp_file.path(), true).unwrap();
-
-        let content = std::fs::read_to_string(temp_file.path()).unwrap();
-        assert!(content.contains("[gates]"));
-        assert!(!content.contains("old content"));
+        assert!(read(".pmat-gates.toml").contains("[gates]"));
+        assert_eq!(read(".pmat-gates.toml.pmat-backup"), "old content\n");
     }
 
     #[test]

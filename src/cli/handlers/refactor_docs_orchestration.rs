@@ -65,8 +65,7 @@ pub async fn handle_refactor_docs(
         &[],
     );
 
-    handle_exit_code(&result, auto_remove, dry_run);
-    Ok(())
+    verdict(&result, format, auto_remove, dry_run)
 }
 
 /// Collect directories to scan based on configuration
@@ -162,7 +161,7 @@ async fn handle_processing_modes(
 ) -> Result<RefactorDocsResult> {
     result = handle_interactive_processing(result, format, dry_run, auto_remove).await?;
     handle_backup_processing(&result, backup, dry_run, auto_remove, backup_dir).await?;
-    handle_file_removal_processing(&result, dry_run, auto_remove, format).await?;
+    handle_file_removal_processing(&mut result, dry_run, auto_remove, format).await;
     Ok(result)
 }
 
@@ -174,7 +173,7 @@ async fn handle_interactive_processing(
     auto_remove: bool,
 ) -> Result<RefactorDocsResult> {
     if should_use_interactive_mode(format, dry_run, auto_remove) {
-        handle_interactive_mode(result).await
+        handle_interactive_mode(result, BufReader::new(io::stdin())).await
     } else {
         Ok(result)
     }
@@ -203,27 +202,28 @@ async fn handle_backup_processing(
     Ok(())
 }
 
-/// Check if backup should be created
+/// Check if backup should be created. Nobody confirms what `--auto-remove` deletes, so it
+/// always keeps a copy.
 fn should_create_backup(
     backup: bool,
     dry_run: bool,
     cruft_files: &[CruftFile],
     auto_remove: bool,
 ) -> bool {
-    backup && !dry_run && (!cruft_files.is_empty() || auto_remove)
+    (backup || auto_remove) && !dry_run && !cruft_files.is_empty()
 }
 
 /// Handle file removal processing
 async fn handle_file_removal_processing(
-    result: &RefactorDocsResult,
+    result: &mut RefactorDocsResult,
     dry_run: bool,
     auto_remove: bool,
     format: RefactorDocsOutputFormat,
-) -> Result<()> {
+) {
     if should_remove_files(dry_run, auto_remove, format) {
-        remove_files(&result.cruft_files).await?;
+        let errors = remove_files(&result.cruft_files).await;
+        result.errors.extend(errors);
     }
-    Ok(())
 }
 
 /// Check if files should be removed
@@ -250,9 +250,19 @@ async fn output_results(
     Ok(())
 }
 
-/// Handle appropriate exit code based on results
-fn handle_exit_code(result: &RefactorDocsResult, auto_remove: bool, dry_run: bool) {
-    if !result.cruft_files.is_empty() && !auto_remove && !dry_run {
-        std::process::exit(1); // Files found but not removed
+/// An error, or cruft that nobody was asked about, is a failure
+fn verdict(
+    result: &RefactorDocsResult,
+    format: RefactorDocsOutputFormat,
+    auto_remove: bool,
+    dry_run: bool,
+) -> Result<()> {
+    if !result.errors.is_empty() {
+        anyhow::bail!("{} error(s), see the report", result.errors.len());
     }
+    let found = result.cruft_files.len();
+    if found > 0 && !dry_run && !should_remove_files(dry_run, auto_remove, format) {
+        anyhow::bail!("{found} cruft file(s) found. --auto-remove removes them");
+    }
+    Ok(())
 }

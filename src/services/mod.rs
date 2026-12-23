@@ -328,6 +328,8 @@ pub mod agent_context;
 pub mod changelog_manager;
 pub mod gaming_detector; // PMAT Work Contract: Anti-gaming detection for coverage metrics
 pub mod gate_effect; // CB-2100: does a required status check actually reach the rules it claims to enforce?
+pub(crate) mod git_snapshot; // GH-2710: undo or commit a command's own changes only
+pub(crate) mod hook_files; // GH-2710: write a git hook without losing the user's own
 pub mod hook_manager; // Issue #75 Phase 6: Git hooks for workflow
 pub mod roadmap_fragments; // PMAT-1363: roadmap.yaml as a generated aggregate of entries/<id>.yaml
 pub mod roadmap_id_authority; // PMAT-680: one id authority per repository, not per checkout

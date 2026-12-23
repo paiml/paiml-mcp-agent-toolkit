@@ -11,20 +11,31 @@ pub mod prioritization;
 pub mod reporting;
 pub mod scanning;
 
+#[cfg(test)]
+mod fixing_tests;
+
 use crate::cli::commands::KaizenOutputFormat;
 use crate::cli::handlers::comply_handlers::cross_crate_handlers::discover_workspace_crates;
+use crate::services::git_snapshot::RUST_FILES;
 use anyhow::Result;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 // Re-export submodule items used within the crate
-pub(crate) use fixing::{
-    apply_safe_fixes, apply_safe_fixes_for_crate, spawn_agents, spawn_agents_for_crate,
-};
-pub(crate) use git_ops::{commit_changes, create_github_issues, push_changes};
+pub(crate) use fixing::{apply_safe_fixes, commit_since, is_fixable, spawn_agents, undo_point};
+pub(crate) use git_ops::{create_github_issues, push_changes};
 pub(crate) use prioritization::{enrich_with_tarantula, sort_findings};
 pub(crate) use reporting::output_report;
 pub(crate) use scanning::scan_crate;
+
+/// Starts a command by program name. Tests put scripts in the place of `cargo` and `claude`.
+pub(crate) type Tools<'a> = &'a dyn Fn(&str) -> Command;
+
+/// The program of that name on this system.
+pub(crate) fn system_tool(name: &str) -> Command {
+    Command::new(name)
+}
 
 /// Configuration for a kaizen run
 pub struct KaizenConfig {
@@ -112,11 +123,18 @@ pub struct KaizenReport {
 
 /// Result of applying fix/commit/agent/issues/push phases
 struct PhaseResult {
-    auto_fixed: usize,
-    agent_fixed: usize,
-    commit_hash: Option<String>,
+    fixed: Fixed,
     issues_created: Vec<GithubIssueRef>,
     pushed: bool,
+}
+
+/// What the fix, commit and agent phases did for one crate
+#[derive(Default)]
+struct Fixed {
+    auto: usize,
+    agent: usize,
+    /// The last commit kaizen made
+    commit: Option<String>,
 }
 
 /// Accumulator for cross-stack phase results
@@ -127,6 +145,7 @@ struct CrossStackAccumulator {
     last_commit: Option<String>,
     issues: Vec<GithubIssueRef>,
     pushed: bool,
+    not_pushed: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -168,40 +187,56 @@ async fn handle_kaizen_single(path: &Path, config: &KaizenConfig) -> Result<()> 
     let remaining = findings.iter().filter(|f| !f.fix_applied).count();
     let report = KaizenReport {
         findings,
-        auto_fixed_count: result.auto_fixed,
-        agent_fixed_count: result.agent_fixed,
+        auto_fixed_count: result.fixed.auto,
+        agent_fixed_count: result.fixed.agent,
         remaining_count: remaining,
         issues_created: result.issues_created,
-        commit_hash: result.commit_hash,
+        commit_hash: result.fixed.commit,
         pushed: result.pushed,
         crates_scanned: Vec::new(),
     };
 
-    output_report(&report, config)
+    output_report(&report, config)?;
+    if config.push && report.commit_hash.is_some() && !report.pushed {
+        anyhow::bail!("the fixes are committed, but not pushed");
+    }
+    Ok(())
 }
 
 /// Cross-stack kaizen: discover all batuta stack crates, scan each, fix per-crate
 async fn handle_kaizen_cross_stack(path: &Path, config: &KaizenConfig) -> Result<()> {
     eprintln!("Kaizen: cross-stack mode, discovering crates ...");
 
-    let crates = discover_workspace_crates(path, None);
-    let crate_names: Vec<String> = crates.iter().map(|c| c.name.clone()).collect();
-
+    let mut crates = discover_workspace_crates(path, None);
     eprintln!(
         "Kaizen: discovered {} crates: {}",
         crates.len(),
-        crate_names.join(", ")
+        crates
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
 
-    // Phase 1: Scan all crates
+    // Phase 1: Scan all crates. One that cannot be scanned does not stop the others.
     let mut all_findings = Vec::new();
-    for ci in &crates {
+    let mut not_scanned = Vec::new();
+    crates.retain(|ci| {
         eprintln!("\nKaizen: scanning {} ({}) ...", ci.name, ci.path.display());
-        let mut crate_findings = scan_crate(&ci.path, Some(&ci.name), config)?;
-        enrich_with_tarantula(&ci.path, &mut crate_findings);
-        eprintln!("  {} findings in {}", crate_findings.len(), ci.name);
-        all_findings.extend(crate_findings);
-    }
+        match scan_crate(&ci.path, Some(&ci.name), config) {
+            Ok(mut crate_findings) => {
+                enrich_with_tarantula(&ci.path, &mut crate_findings);
+                eprintln!("  {} findings in {}", crate_findings.len(), ci.name);
+                all_findings.extend(crate_findings);
+                true
+            }
+            Err(e) => {
+                eprintln!("  not scanned: {e:#}");
+                not_scanned.push(ci.name.clone());
+                false
+            }
+        }
+    });
 
     sort_findings(&mut all_findings);
     eprintln!(
@@ -238,24 +273,23 @@ async fn handle_kaizen_cross_stack(path: &Path, config: &KaizenConfig) -> Result
         issues_created: accum.issues,
         commit_hash: accum.last_commit,
         pushed: accum.pushed,
-        crates_scanned: crate_names,
+        crates_scanned: crates.iter().map(|c| c.name.clone()).collect(),
     };
 
-    output_report(&report, config)
-}
-
-/// Check if a crate has any fixable findings
-fn crate_has_fixable(findings: &[KaizenFinding], crate_name: &str) -> bool {
-    findings
-        .iter()
-        .any(|f| f.crate_name.as_deref() == Some(crate_name) && f.auto_fixable && !f.fix_applied)
-}
-
-/// Check if a crate had any fixes applied
-fn crate_had_fixes(findings: &[KaizenFinding], crate_name: &str) -> bool {
-    findings
-        .iter()
-        .any(|f| f.crate_name.as_deref() == Some(crate_name) && f.fix_applied)
+    output_report(&report, config)?;
+    let mut failed = Vec::new();
+    for (what, crates) in [
+        ("not scanned", not_scanned),
+        ("committed, but not pushed", accum.not_pushed),
+    ] {
+        if !crates.is_empty() {
+            failed.push(format!("{what}: {}", crates.join(", ")));
+        }
+    }
+    if !failed.is_empty() {
+        anyhow::bail!("{}", failed.join("; "));
+    }
+    Ok(())
 }
 
 /// Try to push changes for a crate, logging results
@@ -265,8 +299,12 @@ fn try_push_crate(crate_path: &Path, crate_name: &str, accum: &mut CrossStackAcc
             accum.pushed = true;
             eprintln!("Kaizen: pushed changes for {}", crate_name);
         }
-        Ok(false) => eprintln!("Kaizen: push failed for {}", crate_name),
-        Err(e) => eprintln!("Kaizen: push error for {}: {}", crate_name, e),
+        failed => {
+            if let Err(e) = failed {
+                eprintln!("Kaizen: {crate_name}: {e:#}");
+            }
+            accum.not_pushed.push(crate_name.to_string());
+        }
     }
 }
 
@@ -277,43 +315,58 @@ fn process_crate_phases(
     findings: &mut [KaizenFinding],
     accum: &mut CrossStackAccumulator,
 ) -> Result<()> {
-    let crate_name = &ci.name;
-    let crate_path = &ci.path;
-    let has_fixable = crate_has_fixable(findings, crate_name);
-
-    if !has_fixable && !config.auto_agent {
-        return Ok(());
+    let fixed = fix_crate(&ci.path, Some(&ci.name), findings, config, &system_tool)?;
+    accum.auto_fixed += fixed.auto;
+    accum.agent_fixed += fixed.agent;
+    if fixed.commit.is_some() {
+        accum.last_commit = fixed.commit;
+        if config.push {
+            try_push_crate(&ci.path, &ci.name, accum);
+        }
     }
+    Ok(())
+}
 
-    if !config.dry_run && has_fixable {
-        let fixed = apply_safe_fixes_for_crate(crate_path, crate_name, findings)?;
-        if fixed > 0 {
-            eprintln!("Kaizen: auto-fixed {} issues in {}", fixed, crate_name);
-            accum.auto_fixed += fixed;
-            if config.commit {
-                accum.last_commit = commit_changes(
-                    crate_path,
-                    &format!("kaizen: auto-fix {} issues in {}", fixed, crate_name),
-                )?;
+/// Phases 3-5: apply the safe fixes, commit them, and delegate the rest to agents
+fn fix_crate(
+    path: &Path,
+    crate_name: Option<&str>,
+    findings: &mut [KaizenFinding],
+    config: &KaizenConfig,
+    tools: Tools,
+) -> Result<Fixed> {
+    let mut fixed = Fixed::default();
+    if config.dry_run {
+        return Ok(fixed);
+    }
+    let place = crate_name.map_or_else(String::new, |name| format!(" in {name}"));
+
+    if findings.iter().any(|f| is_fixable(f, crate_name)) {
+        if let Some(before) = undo_point(path, RUST_FILES) {
+            fixed.auto = apply_safe_fixes(path, crate_name, findings, &before, tools)?;
+            if fixed.auto > 0 {
+                eprintln!("Kaizen: auto-fixed {} issues{place}", fixed.auto);
+                if config.commit {
+                    let message = format!("kaizen: auto-fix {} issues{place}", fixed.auto);
+                    fixed.commit = commit_since(&before, &message);
+                }
             }
         }
     }
 
-    if !config.dry_run && config.auto_agent {
-        accum.agent_fixed += spawn_agents_for_crate(
-            crate_path,
+    if config.auto_agent {
+        let (count, commit) = spawn_agents(
+            path,
             crate_name,
             findings,
             config.max_agents,
             config.commit,
+            tools,
         )?;
+        fixed.agent = count;
+        fixed.commit = commit.or(fixed.commit);
     }
-
-    if !config.dry_run && config.push && crate_had_fixes(findings, crate_name) {
-        try_push_crate(crate_path, crate_name, accum);
-    }
-
-    Ok(())
+    Ok(fixed)
 }
 
 /// Apply phases 3-7 for a single project (non-cross-stack)
@@ -322,36 +375,7 @@ fn apply_phases(
     findings: &mut Vec<KaizenFinding>,
     config: &KaizenConfig,
 ) -> Result<PhaseResult> {
-    // Phase 3: Apply deterministic fixes
-    let mut auto_fixed = 0usize;
-    if !config.dry_run {
-        auto_fixed = apply_safe_fixes(path, findings)?;
-        if auto_fixed > 0 {
-            eprintln!("Kaizen: auto-fixed {} issues", auto_fixed);
-        }
-    }
-
-    // Phase 4: Commit
-    let mut commit_hash = None;
-    if !config.dry_run && config.commit && auto_fixed > 0 {
-        commit_hash = commit_changes(path, &format!("kaizen: auto-fix {} issues", auto_fixed))?;
-    }
-
-    // Phase 5: Agent delegation
-    let mut agent_fixed = 0usize;
-    if !config.dry_run && config.auto_agent {
-        let agent_count = findings
-            .iter()
-            .filter(|f| !f.fix_applied && f.agent_fixable)
-            .count();
-        if agent_count > 0 {
-            eprintln!(
-                "Kaizen: delegating {} issues to AI agents (max {})",
-                agent_count, config.max_agents
-            );
-            agent_fixed = spawn_agents(path, findings, config.max_agents, config.commit)?;
-        }
-    }
+    let fixed = fix_crate(path, None, findings, config, &system_tool)?;
 
     // Phase 6: GitHub issues
     let mut issues_created = Vec::new();
@@ -366,16 +390,11 @@ fn apply_phases(
         }
     }
 
-    // Phase 7: Push
-    let mut pushed = false;
-    if !config.dry_run && config.push && (auto_fixed > 0 || agent_fixed > 0) {
-        pushed = push_changes(path)?;
-    }
+    // Phase 7: Push, but only what kaizen committed
+    let pushed = config.push && fixed.commit.is_some() && push_changes(path)?;
 
     Ok(PhaseResult {
-        auto_fixed,
-        agent_fixed,
-        commit_hash,
+        fixed,
         issues_created,
         pushed,
     })

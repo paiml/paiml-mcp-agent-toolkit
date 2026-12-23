@@ -774,3 +774,36 @@ fn test_build_agent_context_unknown_template() {
     let result = build_agent_context("agent", "unknown-template", &[], "strict", None, None);
     assert!(result.is_ok());
 }
+
+/// GH-2710: existing files were replaced, and failures ended in "scaffolded successfully".
+#[tokio::test]
+async fn scaffold_keeps_existing_files_and_reports_failures() {
+    let dir = TempDir::new().expect("tempdir");
+    let project = dir.path().join("p");
+    std::fs::create_dir(&project).expect("mkdir");
+    std::fs::write(project.join("README.md"), "mine\n").expect("write");
+    let scaffold = |templates: &[&str]| {
+        let server = crate::stateless_server::StatelessTemplateServer::new().expect("server");
+        let name = serde_json::json!(project.to_str().expect("path"));
+        let text = serde_json::json!("A project");
+        handle_scaffold(
+            std::sync::Arc::new(server),
+            "rust".to_string(),
+            templates.iter().map(ToString::to_string).collect(),
+            vec![
+                ("project_name".to_string(), name),
+                ("description".to_string(), text),
+            ],
+            2,
+        )
+    };
+
+    scaffold(&["readme", "gitignore"]).await.expect("scaffold");
+    let read = |name: &str| std::fs::read_to_string(project.join(name)).expect(name);
+    assert_eq!(read("README.md"), "mine\n");
+    assert!(read(".gitignore").contains("target"));
+
+    let failed = scaffold(&["makefile", "no-such-template"]).await;
+    failed.expect_err("one of the two templates does not exist");
+    assert!(read("Makefile").contains("cargo"));
+}

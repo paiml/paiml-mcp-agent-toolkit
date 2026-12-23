@@ -26,7 +26,8 @@ fn dispatch_mcp_command<W: std::io::Write>(
                 let canonical_tools = crate::mcp_pmcp::tool_manifest::canonical_tool_names();
                 let manifest =
                     crate::mcp_pmcp::tool_manifest::render_manifest(env!("CARGO_PKG_VERSION"));
-                std::fs::write(&manifest_path, manifest)?;
+                let is_ours = |text: &str| text.contains("\"name\": \"pmat\"");
+                crate::services::hook_files::write_if_free(&manifest_path, &manifest, is_ours)?;
                 writeln!(out, "{}", manifest_notice(Some(canonical_tools.len())))?;
             } else {
                 writeln!(out, "{}", manifest_notice(None))?;
@@ -118,6 +119,24 @@ mod notice_tests {
             written.contains("12 tools") && written.contains("\x1b["),
             "{written:?}"
         );
+    }
+
+    /// GH-2710: `mcp.json` can also be the user's own client configuration.
+    #[test]
+    fn manifest_write_replaces_only_its_own_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("mcp.json");
+        let write = || {
+            let command = super::McpCommands::Manifest { write: true };
+            dispatch_mcp_command(command, dir.path(), &mut Vec::new())
+        };
+        for _ in 0..2 {
+            write().expect("new, then its own");
+        }
+        std::fs::write(&file, "{\"mcpServers\": {}}").expect("write");
+        assert!(write().is_err());
+        let text = std::fs::read_to_string(&file).expect("read");
+        assert_eq!(text, "{\"mcpServers\": {}}");
     }
 
     #[test]

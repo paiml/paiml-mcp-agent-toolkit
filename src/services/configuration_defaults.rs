@@ -127,46 +127,31 @@ impl Default for TelemetryConfig {
     }
 }
 
-impl Default for PmatConfig {
+impl Default for SemanticConfig {
     fn default() -> Self {
         Self {
-            system: SystemConfig::default(),
-            quality: QualityConfig::default(),
-            analysis: AnalysisConfig::default(),
-            performance: PerformanceConfig::default(),
-            mcp: McpConfig::default(),
-            roadmap: RoadmapConfig::default(),
-            telemetry: TelemetryConfig::default(),
-            hooks: HooksConfig::default(),
-            // Deliberately NOT `SemanticConfig::default()`: that derive gives
-            // `enable_mcp_tools: false` and `enable_cache: false`, while the
-            // shipped default has both on. Keep the literal so the value
-            // `default_config()` has always returned does not move.
-            semantic: SemanticConfig {
-                enabled: false,                                      // Disabled by default
-                vector_db_path: None, // Defaults to ~/.pmat/embeddings.db
-                workspace_path: None, // Defaults to current directory
-                embedding_model: "aprender-tfidf-local".to_string(), // Local embeddings (no API key)
-                embedding_dimensions: 256,
-                default_search_mode: "hybrid".to_string(),
-                default_limit: 10,
-                auto_sync: false,
-                sync_interval_seconds: 300, // 5 minutes
-                max_chunk_tokens: 500,
-                supported_languages: vec![
-                    "rust".to_string(),
-                    "typescript".to_string(),
-                    "python".to_string(),
-                    "c".to_string(),
-                    "cpp".to_string(),
-                    "go".to_string(),
-                    "javascript".to_string(),
-                ],
-                enable_mcp_tools: true,
-                enable_cache: true,
-                cache_expiration_days: 7,
-            },
-            custom: HashMap::new(),
+            enabled: false,                                      // Disabled by default
+            vector_db_path: None, // Defaults to ~/.pmat/embeddings.db
+            workspace_path: None, // Defaults to current directory
+            embedding_model: "aprender-tfidf-local".to_string(), // Local embeddings (no API key)
+            embedding_dimensions: 256,
+            default_search_mode: "hybrid".to_string(),
+            default_limit: 10,
+            auto_sync: false,
+            sync_interval_seconds: 300, // 5 minutes
+            max_chunk_tokens: 500,
+            supported_languages: vec![
+                "rust".to_string(),
+                "typescript".to_string(),
+                "python".to_string(),
+                "c".to_string(),
+                "cpp".to_string(),
+                "go".to_string(),
+                "javascript".to_string(),
+            ],
+            enable_mcp_tools: true,
+            enable_cache: true,
+            cache_expiration_days: 7,
         }
     }
 }

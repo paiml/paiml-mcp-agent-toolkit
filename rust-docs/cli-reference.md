@@ -866,61 +866,48 @@ Resume refactoring from checkpoint.
 
 ##### `refactor docs`
 
-**NEW**: AI-assisted documentation cleanup and refactoring that enforces Zero Tolerance Quality Standards.
+Finds temporary scripts, status reports and build output by their file names, and removes them if you ask for it.
+
+It searches the project folder and `docs/`, but no hidden folders such as `.git` and `.github`, no `target` or `node_modules` folders, no older backups, and it follows no links. `--additional-dirs` names other folders to search.
 
 **Arguments:**
 - **-p, --project-path**: Project path to analyze (default: current directory)
-- **--dry-run**: Show what would be done without making changes
-- **--auto-remove**: Automatically remove files without confirmation
-- **--backup**: Create backup before removing files (default: true when auto-removing)
-- **--backup-dir**: Directory for backups (default: .pmat-backup)
-- **--format**: Output format (`summary`, `detailed`, `json`, `interactive`)
-- **--include-docs**: Include docs directory in cleanup (default: true)
-- **--include-root**: Include root directory files in cleanup (default: true)
-- **--include-scripts**: Include scripts directory in cleanup (default: true)
-- **--min-age-days**: Minimum file age in days before considering for removal (default: 0)
-- **--temp-patterns**: Additional temporary file patterns to match
-- **--status-patterns**: Additional status file patterns to match
-- **--artifact-patterns**: Additional artifact patterns to match
-- **--preservation-patterns**: Patterns for files to always preserve
-- **--show-reasons**: Show detailed reasons for each file classification
-- **--verbose**: Enable verbose output
+- **--additional-dirs**: Other folders to search
+- **--dry-run**: Show what would be removed without making changes
+- **--auto-remove**: Remove the files without confirmation. A backup is kept
+- **--backup**: Keep a backup in interactive mode too
+- **--backup-dir**: Folder for the backups (default: `.refactor-docs-backup`)
+- **-f, --format**: Output format (`summary`, `detailed`, `json`, `interactive`)
+- **--min-age-days**: Minimum age in days of a file to remove (default: 0)
+- **--max-size-mb**: Skip files larger than this (default: 10)
+- **--temp-patterns**, **--status-patterns**, **--artifact-patterns**: Replace the file name patterns below
+- **--custom-patterns**: Further patterns
+- **--preserve-patterns**: Names of files to keep (default: `README.md,LICENSE*,CHANGELOG*,CONTRIBUTING*`)
+- **-o, --output**: Write the report to a file
 
 **Pattern Categories:**
 
-1. **Temporary Scripts**: Files matching patterns like `fix-*`, `test-*`, `temp-*`, `tmp-*`, `quick-*`
-2. **Status Reports**: Files matching `*_STATUS.md`, `*_PROGRESS.md`, `*_COMPLETE.md`, `*_SUCCESS.md`
-3. **Build Artifacts**: Generated files like `*.mmd`, `optimization_state.json`, `complexity_report.json`
-4. **Outdated Documentation**: Files with names like `OLD_*`, `DEPRECATED_*`, `OBSOLETE_*`
+1. **Temporary Scripts**: `fix-*`, `test-*`, `temp-*`, `tmp-*`, `*_TEMP*`, `*_TMP*`, `FAST_*`, `FIX_*`, `ZERO_DEFECTS_*`
+2. **Status Reports**: `*_STATUS.md`, `*_PROGRESS.md`, `*_COMPLETE.md`, `final_verification.md`, `overnight-*.md`
+3. **Build Artifacts**: `*.mmd`, `optimization_state.json`, `complexity_report.json`, `satd_report.json`
 
-**Interactive Mode Features:**
-- Review each file before removal
-- See file content preview
-- Choose actions: keep, remove, skip
-- Batch operations: keep all, remove all
+The exit code is 1 when a file could not be removed, or when files were found and nobody was asked about them. `--dry-run` only lists the files and exits with 0.
 
 **Examples:**
 ```bash
-# Dry run to see what would be removed
+# List what would be removed
 pmat refactor docs --dry-run
 
-# Interactive review mode
+# Ask about each file
 pmat refactor docs --format interactive
 
-# Auto-remove with backup
-pmat refactor docs --auto-remove --backup
-
-# Only remove files older than 7 days
+# Remove what is older than 7 days, and keep a backup
 pmat refactor docs --min-age-days 7 --auto-remove
 
-# Custom patterns with preservation
-pmat refactor docs \
+# Other patterns
+pmat refactor docs --dry-run \
   --temp-patterns "cleanup-*,old-*" \
-  --preservation-patterns "*.spec.md,*.design.md" \
-  --show-reasons
-
-# Verbose JSON output for automation
-pmat refactor docs --format json --verbose --dry-run
+  --preserve-patterns "*.spec.md,*.design.md"
 ```
 
 ### `quality-gate`

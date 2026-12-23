@@ -1,15 +1,23 @@
 // Kaizen scanning: clippy and rustfmt scanners
 // Included from scanning.rs — no `use` imports, shares parent scope.
 
-/// Scan for clippy warnings using JSON output
-fn scan_clippy(path: &Path) -> Result<Vec<KaizenFinding>> {
-    let output = Command::new("cargo")
+/// Scan for clippy warnings using JSON output. A project clippy cannot check is an error.
+pub(crate) fn scan_clippy(path: &Path, tools: Tools) -> Result<Vec<KaizenFinding>> {
+    let output = tools("cargo")
         .args(["clippy", "--message-format=json", "--quiet"])
         .current_dir(path)
         .output()
         .context("Failed to run cargo clippy")?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() {
+        let reason = first_error(&stdout)
+            .unwrap_or_else(|| first_line(&String::from_utf8_lossy(&output.stderr)));
+        bail!(
+            "cargo clippy failed ({}): {reason} (--skip-clippy scans without it)",
+            output.status
+        );
+    }
     let mut findings = Vec::new();
 
     for line in stdout.lines() {
@@ -60,15 +68,32 @@ fn scan_clippy(path: &Path) -> Result<Vec<KaizenFinding>> {
     Ok(findings)
 }
 
-/// Scan for unformatted files
-fn scan_rustfmt(path: &Path) -> Result<Vec<KaizenFinding>> {
-    let output = Command::new("cargo")
+/// The first error in clippy's JSON output.
+fn first_error(stdout: &str) -> Option<String> {
+    stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|json| json["message"]["level"] == "error")
+        .and_then(|json| json["message"]["rendered"].as_str().map(first_line))
+}
+
+/// Scan for unformatted files. Files rustfmt cannot parse are an error.
+pub(crate) fn scan_rustfmt(path: &Path, tools: Tools) -> Result<Vec<KaizenFinding>> {
+    let output = tools("cargo")
         .args(["fmt", "--", "--check", "-l"])
         .current_dir(path)
         .output()
         .context("Failed to run cargo fmt --check")?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);
+    // It also exits 1 for files that need formatting, but then it lists them.
+    if !output.status.success() && stdout.trim().is_empty() {
+        bail!(
+            "cargo fmt --check failed ({}): {} (--skip-fmt scans without it)",
+            output.status,
+            first_line(&String::from_utf8_lossy(&output.stderr))
+        );
+    }
     let mut findings = Vec::new();
 
     for line in stdout.lines() {

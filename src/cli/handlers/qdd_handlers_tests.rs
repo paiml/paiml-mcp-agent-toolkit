@@ -6,7 +6,7 @@
 mod coverage_tests {
     use super::*;
     use crate::cli::commands::{QddCodeType, QddOutputFormat, QddQualityProfile};
-    use crate::qdd::{Checkpoint, CodeType, QddResult, QualityMetrics, QualityScore, RollbackPlan};
+    use crate::qdd::{CodeType, QddResult, QualityMetrics, QualityScore, RollbackPlan};
     use proptest::prelude::*;
     use std::fs;
     use tempfile::TempDir;
@@ -182,107 +182,6 @@ mod coverage_tests {
     }
 
     // ===============================================================
-    // Tests for validate_file_exists
-    // ===============================================================
-
-    #[test]
-    fn test_validate_file_exists_success() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("test.rs");
-        fs::write(&file_path, "fn main() {}").unwrap();
-
-        let result = validate_file_exists(&file_path);
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_validate_file_exists_failure() {
-        let non_existent = PathBuf::from("/non/existent/path/file.rs");
-        let result = validate_file_exists(&non_existent);
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.to_string().contains("File does not exist"));
-    }
-
-    // ===============================================================
-    // Tests for create_quality_profile
-    // ===============================================================
-
-    #[test]
-    fn test_create_quality_profile_extreme_no_overrides() {
-        let profile = create_quality_profile(QddQualityProfile::Extreme, None, None);
-        assert_eq!(profile.thresholds.max_complexity, 5);
-        assert_eq!(profile.thresholds.min_coverage, 90);
-    }
-
-    #[test]
-    fn test_create_quality_profile_standard_no_overrides() {
-        let profile = create_quality_profile(QddQualityProfile::Standard, None, None);
-        assert_eq!(profile.thresholds.max_complexity, 10);
-        assert_eq!(profile.thresholds.min_coverage, 80);
-    }
-
-    #[test]
-    fn test_create_quality_profile_relaxed_no_overrides() {
-        let profile = create_quality_profile(QddQualityProfile::Relaxed, None, None);
-        assert_eq!(profile.thresholds.max_complexity, 20);
-        assert_eq!(profile.thresholds.min_coverage, 60);
-    }
-
-    #[test]
-    fn test_create_quality_profile_with_complexity_override() {
-        let profile = create_quality_profile(QddQualityProfile::Standard, Some(15), None);
-        assert_eq!(profile.thresholds.max_complexity, 15);
-        assert_eq!(profile.thresholds.min_coverage, 80); // unchanged
-    }
-
-    #[test]
-    fn test_create_quality_profile_with_coverage_override() {
-        let profile = create_quality_profile(QddQualityProfile::Standard, None, Some(95));
-        assert_eq!(profile.thresholds.max_complexity, 10); // unchanged
-        assert_eq!(profile.thresholds.min_coverage, 95);
-    }
-
-    #[test]
-    fn test_create_quality_profile_with_both_overrides() {
-        let profile = create_quality_profile(QddQualityProfile::Relaxed, Some(8), Some(85));
-        assert_eq!(profile.thresholds.max_complexity, 8);
-        assert_eq!(profile.thresholds.min_coverage, 85);
-    }
-
-    // ===============================================================
-    // Tests for create_refactor_spec
-    // ===============================================================
-
-    #[test]
-    fn test_create_refactor_spec_without_function() {
-        let file = PathBuf::from("/path/to/file.rs");
-        let profile = QualityProfile::standard();
-
-        let spec = create_refactor_spec(&file, None, &profile);
-
-        assert_eq!(spec.file_path, file);
-        assert!(spec.function_name.is_none());
-        assert_eq!(
-            spec.target_metrics.max_complexity,
-            profile.thresholds.max_complexity
-        );
-    }
-
-    #[test]
-    fn test_create_refactor_spec_with_function() {
-        let file = PathBuf::from("/path/to/file.rs");
-        let profile = QualityProfile::extreme();
-        let function = Some("process_data".to_string());
-
-        let spec = create_refactor_spec(&file, function.clone(), &profile);
-
-        assert_eq!(spec.file_path, file);
-        assert_eq!(spec.function_name, function);
-        assert_eq!(spec.target_metrics.min_coverage, 90);
-    }
-
-    // ===============================================================
     // Tests for display_create_results (output verification)
     // ===============================================================
 
@@ -400,181 +299,6 @@ mod coverage_tests {
         // Should not panic when output_file is None
         let res = output_generated_code(None, &result);
         assert!(res.is_ok());
-    }
-
-    // ===============================================================
-    // Tests for display_refactor_results
-    // ===============================================================
-
-    #[test]
-    fn test_display_refactor_results_without_function() {
-        let file = PathBuf::from("/path/to/file.rs");
-        let result = QddResult {
-            code: "refactored code".to_string(),
-            tests: "".to_string(),
-            documentation: "".to_string(),
-            quality_score: QualityScore {
-                overall: 88.0,
-                complexity: 6,
-                coverage: 92.0,
-                tdg: 2,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
-            },
-        };
-
-        // Should not panic
-        display_refactor_results(&file, None, QddQualityProfile::Standard, &result);
-    }
-
-    #[test]
-    fn test_display_refactor_results_with_function() {
-        let file = PathBuf::from("/path/to/file.rs");
-        let result = QddResult {
-            code: "refactored code".to_string(),
-            tests: "".to_string(),
-            documentation: "".to_string(),
-            quality_score: QualityScore {
-                overall: 90.0,
-                complexity: 4,
-                coverage: 95.0,
-                tdg: 1,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
-            },
-        };
-
-        display_refactor_results(
-            &file,
-            Some("process_data".to_string()),
-            QddQualityProfile::Extreme,
-            &result,
-        );
-    }
-
-    // ===============================================================
-    // Tests for save_refactored_code
-    // ===============================================================
-
-    #[test]
-    fn test_save_refactored_code_success() {
-        let temp_dir = TempDir::new().unwrap();
-        let output_path = temp_dir.path().join("refactored.rs");
-        let code = "fn refactored() { todo!() }";
-
-        let result = save_refactored_code(&output_path, code);
-        assert!(result.is_ok());
-
-        let content = fs::read_to_string(&output_path).unwrap();
-        assert_eq!(content, code);
-    }
-
-    #[test]
-    fn test_save_refactored_code_invalid_path() {
-        let invalid_path = PathBuf::from("/non/existent/directory/file.rs");
-        let code = "fn test() {}";
-
-        let result = save_refactored_code(&invalid_path, code);
-        assert!(result.is_err());
-    }
-
-    // ===============================================================
-    // Tests for display_rollback_info
-    // ===============================================================
-
-    #[test]
-    fn test_display_rollback_info_empty_checkpoints() {
-        let result = QddResult {
-            code: "".to_string(),
-            tests: "".to_string(),
-            documentation: "".to_string(),
-            quality_score: QualityScore {
-                overall: 0.0,
-                complexity: 0,
-                coverage: 0.0,
-                tdg: 0,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: String::new(),
-                checkpoints: vec![],
-            },
-        };
-
-        // Should not panic and should not print anything
-        display_rollback_info(&result);
-    }
-
-    #[test]
-    fn test_display_rollback_info_with_checkpoints() {
-        let result = QddResult {
-            code: "".to_string(),
-            tests: "".to_string(),
-            documentation: "".to_string(),
-            quality_score: QualityScore {
-                overall: 0.0,
-                complexity: 0,
-                coverage: 0.0,
-                tdg: 0,
-            },
-            metrics: QualityMetrics::default(),
-            rollback_plan: RollbackPlan {
-                original: "original code".to_string(),
-                checkpoints: vec![
-                    Checkpoint {
-                        step: "step1".to_string(),
-                        code: "code1".to_string(),
-                        quality_metrics: QualityMetrics::default(),
-                    },
-                    Checkpoint {
-                        step: "step2".to_string(),
-                        code: "code2".to_string(),
-                        quality_metrics: QualityMetrics::default(),
-                    },
-                ],
-            },
-        };
-
-        // Should print rollback info
-        display_rollback_info(&result);
-    }
-
-    // ===============================================================
-    // Tests for handle_dry_run
-    // ===============================================================
-
-    #[test]
-    fn test_handle_dry_run_without_function() {
-        let file = PathBuf::from("/path/to/file.rs");
-        let profile = QualityProfile::standard();
-
-        let result = handle_dry_run(&file, &None, QddQualityProfile::Standard, &profile);
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_handle_dry_run_with_function() {
-        let file = PathBuf::from("/path/to/file.rs");
-        let profile = QualityProfile::extreme();
-        let function = Some("my_function".to_string());
-
-        let result = handle_dry_run(&file, &function, QddQualityProfile::Extreme, &profile);
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_handle_dry_run_relaxed_profile() {
-        let file = PathBuf::from("/another/path.rs");
-        let profile = QualityProfile::relaxed();
-
-        let result = handle_dry_run(&file, &None, QddQualityProfile::Relaxed, &profile);
-        assert!(result.is_ok());
     }
 
     // ===============================================================
@@ -717,7 +441,9 @@ mod coverage_tests {
     async fn test_handle_qdd_validate_fails_on_real_violations() {
         let temp_dir = TempDir::new().unwrap();
         let file = temp_dir.path().join("hot.rs");
-        let mut body = String::from("// TODO: this is self-admitted debt\nfn hot(n: i32) -> i32 {\n    let mut acc = 0;\n");
+        let mut body = String::from(
+            "// TODO: this is self-admitted debt\nfn hot(n: i32) -> i32 {\n    let mut acc = 0;\n",
+        );
         for i in 0..30 {
             body.push_str(&format!("    if n > {i} {{ acc += {i}; }}\n"));
         }
@@ -760,7 +486,10 @@ mod coverage_tests {
             .iter()
             .map(|v| v["check"].as_str().unwrap_or_default().to_string())
             .collect();
-        assert!(unmeasured.contains(&"coverage".to_string()), "{unmeasured:?}");
+        assert!(
+            unmeasured.contains(&"coverage".to_string()),
+            "{unmeasured:?}"
+        );
         assert!(unmeasured.contains(&"tdg".to_string()), "{unmeasured:?}");
     }
 
@@ -788,27 +517,6 @@ mod coverage_tests {
 
         let qdd_result = result.unwrap();
         assert!(!qdd_result.code.is_empty());
-    }
-
-    // ===============================================================
-    // Tests for execute_refactoring (async)
-    // ===============================================================
-
-    #[tokio::test]
-    async fn test_execute_refactoring() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("test.rs");
-        fs::write(&file_path, "fn old_code() { println!(\"old\"); }").unwrap();
-
-        let profile = QualityProfile::relaxed();
-        let spec = RefactorSpec {
-            file_path,
-            function_name: None,
-            target_metrics: profile.thresholds.clone(),
-        };
-
-        let result = execute_refactoring(profile, spec).await;
-        assert!(result.is_ok());
     }
 
     // ===============================================================
@@ -887,115 +595,6 @@ mod coverage_tests {
     }
 
     // ===============================================================
-    // Tests for handle_qdd_refactor (async)
-    // ===============================================================
-
-    #[tokio::test]
-    async fn test_handle_qdd_refactor_dry_run() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("refactor_target.rs");
-        fs::write(&file_path, "fn complex_function() { /* complex code */ }").unwrap();
-
-        let result = handle_qdd_refactor(
-            file_path,
-            None,
-            QddQualityProfile::Standard,
-            None,
-            None,
-            None,
-            true, // dry_run
-        )
-        .await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_handle_qdd_refactor_dry_run_with_function() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("refactor_target.rs");
-        fs::write(&file_path, "fn target_func() {}").unwrap();
-
-        let result = handle_qdd_refactor(
-            file_path,
-            Some("target_func".to_string()),
-            QddQualityProfile::Extreme,
-            Some(5),
-            Some(90),
-            None,
-            true,
-        )
-        .await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_handle_qdd_refactor_file_not_found() {
-        let non_existent = PathBuf::from("/non/existent/file.rs");
-
-        let result = handle_qdd_refactor(
-            non_existent,
-            None,
-            QddQualityProfile::Standard,
-            None,
-            None,
-            None,
-            false,
-        )
-        .await;
-
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("File does not exist"));
-    }
-
-    #[tokio::test]
-    async fn test_handle_qdd_refactor_actual_refactoring() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("to_refactor.rs");
-        fs::write(&file_path, "fn needs_refactoring() { println!(\"old\"); }").unwrap();
-
-        let output_path = temp_dir.path().join("refactored_output.rs");
-
-        let result = handle_qdd_refactor(
-            file_path,
-            None,
-            QddQualityProfile::Relaxed,
-            Some(15),
-            Some(70),
-            Some(output_path.clone()),
-            false,
-        )
-        .await;
-
-        assert!(result.is_ok());
-        assert!(output_path.exists());
-    }
-
-    #[tokio::test]
-    async fn test_handle_qdd_refactor_with_function_name() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("source.rs");
-        fs::write(&file_path, "fn specific_function() { todo!() }").unwrap();
-
-        let result = handle_qdd_refactor(
-            file_path.clone(),
-            Some("specific_function".to_string()),
-            QddQualityProfile::Standard,
-            None,
-            None,
-            None, // Output to same file
-            false,
-        )
-        .await;
-
-        assert!(result.is_ok());
-    }
-
-    // ===============================================================
     // Tests for handle_qdd_command (async)
     // ===============================================================
 
@@ -1031,24 +630,30 @@ mod coverage_tests {
         assert!(result.is_ok());
     }
 
+    /// GH-2710: it replaced a working file with code that did not compile.
     #[tokio::test]
-    async fn test_handle_qdd_command_refactor_dry_run() {
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("cmd_refactor.rs");
-        fs::write(&file_path, "fn code() {}").unwrap();
-
-        let command = QddCommands::Refactor {
-            file: file_path,
-            function: None,
-            profile: QddQualityProfile::Standard,
-            max_complexity: None,
-            min_coverage: None,
-            output: None,
-            dry_run: true,
-        };
-
-        let result = handle_qdd_command(command).await;
-        assert!(result.is_ok());
+    async fn qdd_refactor_is_refused_and_changes_nothing() {
+        let temp_dir = TempDir::new().expect("tempdir");
+        let file = temp_dir.path().join("work.rs");
+        let code = "fn f(x: Option<u8>) -> u8 {\n    x.unwrap()\n}\n";
+        fs::write(&file, code).expect("write");
+        for dry_run in [true, false] {
+            let command = QddCommands::Refactor {
+                file: file.clone(),
+                function: None,
+                profile: QddQualityProfile::Extreme,
+                max_complexity: None,
+                min_coverage: None,
+                output: None,
+                dry_run,
+            };
+            let refusal = handle_qdd_command(command).await.expect_err("refused");
+            assert_eq!(crate::cli_exit::code_for(&refusal), ExitCode::MisuseError);
+            assert!(refusal.to_string().contains("not implemented"), "{refusal}");
+        }
+        assert_eq!(fs::read_to_string(&file).expect("read"), code);
+        let files = fs::read_dir(temp_dir.path()).expect("list").count();
+        assert_eq!(files, 1, "nothing else is written");
     }
 
     // ===============================================================
@@ -1118,38 +723,6 @@ mod coverage_tests {
             );
             prop_assert_eq!(spec.outputs.param_type, output_type);
         }
-
-        #[test]
-        fn prop_create_quality_profile_complexity_override(complexity in 1u32..100) {
-            let profile = create_quality_profile(QddQualityProfile::Standard, Some(complexity), None);
-            prop_assert_eq!(profile.thresholds.max_complexity, complexity);
-        }
-
-        #[test]
-        fn prop_create_quality_profile_coverage_override(coverage in 1u32..100) {
-            let profile = create_quality_profile(QddQualityProfile::Relaxed, None, Some(coverage));
-            prop_assert_eq!(profile.thresholds.min_coverage, coverage);
-        }
-
-        #[test]
-        fn prop_quality_profile_consistency(
-            max_complexity in proptest::option::of(1u32..50),
-            min_coverage in proptest::option::of(1u32..100)
-        ) {
-            let profile = create_quality_profile(QddQualityProfile::Standard, max_complexity, min_coverage);
-
-            if let Some(c) = max_complexity {
-                prop_assert_eq!(profile.thresholds.max_complexity, c);
-            } else {
-                prop_assert_eq!(profile.thresholds.max_complexity, 10); // standard default
-            }
-
-            if let Some(cov) = min_coverage {
-                prop_assert_eq!(profile.thresholds.min_coverage, cov);
-            } else {
-                prop_assert_eq!(profile.thresholds.min_coverage, 80); // standard default
-            }
-        }
     }
 
     // ===============================================================
@@ -1213,18 +786,6 @@ mod coverage_tests {
         );
 
         assert_eq!(spec.inputs.len(), 20);
-    }
-
-    #[test]
-    fn test_create_refactor_spec_complex_path() {
-        let file = PathBuf::from("/very/deep/nested/path/to/some/file.rs");
-        let profile = QualityProfile::standard();
-
-        let spec = create_refactor_spec(&file, None, &profile);
-        assert_eq!(
-            spec.file_path.to_string_lossy(),
-            "/very/deep/nested/path/to/some/file.rs"
-        );
     }
 
     #[tokio::test]

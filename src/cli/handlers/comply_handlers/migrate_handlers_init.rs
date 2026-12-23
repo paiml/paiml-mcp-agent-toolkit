@@ -20,6 +20,11 @@ async fn handle_init(project_path: &Path, force: bool) -> Result<()> {
     // write below reports if the directory could not be made.
     crate::utils::pmat_cache_dir::ensure_cache_dir(project_path);
 
+    // With --force: the former configuration may have been edited.
+    if let Some(backup) = back_up(project_path, &[".pmat/project.toml"])? {
+        println!("Your former project.toml is saved in {}", c::path(&backup.display().to_string()));
+    }
+
     // Create default config
     let config = ProjectConfig::default();
     let content = toml::to_string_pretty(&config)?;
@@ -29,22 +34,22 @@ async fn handle_init(project_path: &Path, force: bool) -> Result<()> {
         "{}", c::pass(&format!("Initialized PMAT project at {}", c::path(&config_path.display().to_string())))
     );
 
-    // Scaffold .pmat.yaml if missing
-    let yaml_path = project_path.join(".pmat.yaml");
-    if !yaml_path.exists() || force {
-        fs::write(&yaml_path, generate_default_pmat_yaml())?;
-        crate::status_println!("{}", c::pass("Generated .pmat.yaml configuration"));
-    }
-
-    // Scaffold CLAUDE.md if missing
-    let claude_path = project_path.join("CLAUDE.md");
-    if !claude_path.exists() || force {
-        let project_name = project_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("my-project");
-        fs::write(&claude_path, generate_claude_md(project_name))?;
-        crate::status_println!("{}", c::pass("Generated CLAUDE.md with pmat instructions"));
+    // The user's own files are kept, also with --force (GH-2710)
+    let project_name = project_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("my-project");
+    for (name, content) in [
+        (".pmat.yaml", generate_default_pmat_yaml()),
+        ("CLAUDE.md", generate_claude_md(project_name)),
+    ] {
+        let path = project_path.join(name);
+        if path.symlink_metadata().is_ok() {
+            crate::status_println!("{}", c::skip(&format!("Kept your {name}")));
+        } else {
+            fs::write(&path, content)?;
+            crate::status_println!("{}", c::pass(&format!("Generated {name}")));
+        }
     }
 
     crate::status_println!("\n{} v{}", c::label("Project version:"), PMAT_VERSION);
@@ -145,44 +150,20 @@ pub async fn handle_upgrade(project_path: &Path, target: &str, dry_run: bool) ->
         crate::status_println!("{}\n", c::dim("(dry-run mode - no changes will be made)"));
     }
 
-    // 1. Configuration Injection
-    crate::status_println!("   {} Creating {} with strict blocking rules...", c::label("\u{2699}\u{fe0f}"), c::path(".pmat-work.toml"));
-    if !dry_run {
-        let config_path = project_path.join(".pmat-work.toml");
-        let default_config = r#"[contract]
-min_coverage_pct = 95.0
-max_tdg_regression = 0.0
-max_function_complexity = 20
-max_file_lines = 500
-min_spec_score = 95
-
-[contract.enforcement]
-manifest_integrity = "block"
-coverage_gaming = "block"
-differential_coverage = "block"
-absolute_coverage = "block"
-tdg_regression = "block"
-complexity_regression = "block"
-file_size_regression = "warn"
-spec_quality = "block"
-roadmap_update = "block"
-github_sync = "block"
-supply_chain = "block"
-meta_check = "block"
-"#;
-        fs::write(config_path, default_config)?;
+    let head = crate::services::git_snapshot::git_command(project_path)
+        .args(["rev-parse", "--verify", "HEAD"])
+        .output()?;
+    if !head.status.success() {
+        anyhow::bail!(
+            "the baseline needs a git repository with a commit: {}",
+            String::from_utf8_lossy(&head.stderr).trim()
+        );
     }
 
-    // 2. Baseline Capture
+    // 1. Baseline Capture
     crate::status_println!("   {} Capturing Day 0 baseline...", c::label("\u{1f4f8}"));
     if !dry_run {
-        // Ensure we have a commit
-        let baseline_commit = std::process::Command::new("git")
-            .args(["rev-parse", "HEAD"])
-            .current_dir(project_path)
-            .output()?
-            .stdout;
-        let baseline_sha = String::from_utf8_lossy(&baseline_commit).trim().to_string();
+        let baseline_sha = String::from_utf8_lossy(&head.stdout).trim().to_string();
 
         let mut contract = WorkContract::new("baseline-v1".to_string(), baseline_sha);
 
@@ -196,7 +177,7 @@ meta_check = "block"
         crate::status_println!("   {} Generating file manifest...", c::label("\u{1f4c2}"));
         contract.baseline_file_manifest = FileManifest::build(project_path)?;
 
-        // 3. Debt Recognition
+        // 2. Debt Recognition
         crate::status_println!("   {} Scanning for legacy debt...", c::label("\u{1f50d}"));
         contract.acknowledge_legacy_debt(project_path)?;
 
@@ -204,11 +185,12 @@ meta_check = "block"
         crate::status_println!("   {}", c::pass(&format!("Contract saved to {}", c::path(".pmat-work/baseline-v1/contract.json"))));
     }
 
-    // 4. Hook Installation
+    // 3. Hook Installation
     crate::status_println!("   {} Installing enforcement hooks...", c::label("\u{1fa9d}"));
     if !dry_run {
-        // In a real implementation, this would call handle_enforce
-        crate::status_println!("   {}", c::dim("(Pre-push and pre-commit hooks installed)"));
+        handle_enforce(project_path, true, false, ComplyOutputFormat::Text)
+            .await
+            .map_err(|e| e.context("the baseline is saved, but the hooks are not installed"))?;
     }
 
     if dry_run {

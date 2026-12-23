@@ -81,6 +81,109 @@ async fn enforce_leaves_a_foreign_commit_msg_hook_alone() {
     assert_eq!(std::fs::read_to_string(&hook).expect("read"), foreign);
 }
 
+const OWN_HOOK: &str = "#!/bin/sh\n# our release check, runs before the PMAT one\nexit 0\n";
+
+fn write_own(dir: &Path, hooks: &[&str]) {
+    for hook in hooks {
+        std::fs::write(dir.join(".git/hooks").join(hook), OWN_HOOK).expect("own hook");
+    }
+}
+
+fn is_own(dir: &Path, hook: &str) -> bool {
+    std::fs::read_to_string(dir.join(".git/hooks").join(hook)).is_ok_and(|text| text == OWN_HOOK)
+}
+
+#[tokio::test]
+async fn enforce_and_disable_keep_the_users_pre_commit_and_pre_push_hooks() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    write_own(d, &["pre-commit", "pre-push"]);
+    for disable in [false, true] {
+        enforce(d, disable).await;
+        assert!(is_own(d, "pre-commit"), "disable={disable}");
+        assert!(is_own(d, "pre-push"), "disable={disable}");
+        assert_eq!(d.join(".git/hooks/commit-msg").exists(), !disable);
+    }
+}
+
+#[tokio::test]
+async fn enforce_saves_a_hook_of_its_own_that_was_edited() {
+    let tmp = roadmap_repo();
+    enforce(tmp.path(), false).await;
+    let hook = tmp.path().join(".git/hooks/pre-push");
+    let generated = std::fs::read_to_string(&hook).expect("read");
+    let edited = format!("{generated}# mine\n");
+    std::fs::write(&hook, &edited).expect("edit");
+    enforce(tmp.path(), false).await;
+    assert_eq!(std::fs::read_to_string(&hook).expect("read"), generated);
+    let copy = hook.with_extension("pmat-backup");
+    assert_eq!(std::fs::read_to_string(copy).expect("copy"), edited);
+}
+
+#[tokio::test]
+async fn enforce_fails_when_every_hook_is_the_users() {
+    let tmp = roadmap_repo();
+    write_own(tmp.path(), &["pre-commit", "pre-push", "commit-msg"]);
+    let refusal = handle_enforce(tmp.path(), true, false, ComplyOutputFormat::Json)
+        .await
+        .expect_err("nothing is enforced");
+    assert!(refusal.to_string().contains("No enforcement hook"));
+}
+
+/// A kept hook is no failed step, unless `--hooks` asks for exactly this one.
+#[tokio::test]
+async fn migrate_and_update_keep_the_users_hooks() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    write_own(d, &["pre-commit"]);
+    for dry_run in [true, false] {
+        for (hooks, config) in [(false, false), (false, true)] {
+            let update = super::handle_update(d, hooks, config, dry_run).await;
+            update.expect("update");
+        }
+        let migrate = super::handle_migrate(d, None, dry_run, true, true).await;
+        migrate.expect("migrate");
+        let refusal = super::handle_update(d, true, false, dry_run).await;
+        let refusal = refusal.expect_err("the hooks are not updated").to_string();
+        assert_eq!(refusal, "the hooks were not updated");
+        assert!(is_own(d, "pre-commit"));
+    }
+}
+
+/// Both called pmat's own stricter hook the user's; 3.75.0 replaced it.
+#[tokio::test]
+async fn migrate_keeps_the_hook_of_comply_enforce() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    enforce(d, false).await;
+    let read = || std::fs::read_to_string(d.join(".git/hooks/pre-commit")).expect("hook");
+    let enforced = read();
+    let migrate = super::handle_migrate(d, None, false, true, true).await;
+    migrate.expect("migrate");
+    assert_eq!(read(), enforced);
+}
+
+#[tokio::test]
+async fn a_hook_that_cannot_be_written_fails_migrate_and_update() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    write_own(d, &["pre-push"]);
+    // A folder takes the place in which the new hook is prepared.
+    let staged = d.join(".git/hooks/pre-commit.pmat-tmp");
+    std::fs::create_dir(&staged).expect("mkdir");
+    let migrate = super::handle_migrate(d, None, false, true, true).await;
+    let failure = migrate.expect_err("a step failed").to_string();
+    assert_eq!(failure, "1 migration step(s) failed");
+    let update = super::handle_update(d, false, false, false).await;
+    assert!(update.is_err());
+
+    std::fs::remove_dir(&staged).expect("rmdir");
+    let migrate = super::handle_migrate(d, None, false, true, true).await;
+    migrate.expect("migrate");
+    assert!(d.join(".git/hooks/pre-commit").exists());
+    assert!(is_own(d, "pre-push"));
+}
+
 #[tokio::test]
 async fn enforce_disable_removes_the_commit_msg_hook_it_installed() {
     let tmp = roadmap_repo();
@@ -199,6 +302,115 @@ fn git(dir: &Path, args: &[&str]) -> bool {
 
 fn commit(dir: &Path, message: &str) -> bool {
     git(dir, &["commit", "-q", "--allow-empty", "-m", message])
+}
+
+/// GH-2710: `comply upgrade` only said that it installs the hooks.
+#[tokio::test]
+async fn upgrade_installs_the_hooks_and_needs_a_commit() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let upgrade = || super::handle_upgrade(d, "popperian", false);
+
+    upgrade().await.expect_err("there is no commit yet");
+    assert!(!d.join(".pmat-work").exists());
+
+    assert!(commit(d, "first"));
+    upgrade().await.expect("upgrade");
+    assert!(d.join(".git/hooks/commit-msg").exists());
+    assert!(d.join(".pmat-work/baseline-v1/contract.json").exists());
+    assert!(
+        !d.join(".pmat-work.toml").exists(),
+        "nothing reads this file"
+    );
+}
+
+/// In a linked worktree `.git` is a file, and `git init --template=` makes no hooks folder.
+#[tokio::test]
+async fn the_hooks_of_a_linked_worktree_are_those_of_the_repository() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    let hooks = d.join(".git/hooks");
+    let count = || std::fs::read_dir(&hooks).expect("hooks").count();
+    std::fs::remove_dir(&hooks).expect("an empty folder");
+    assert!(commit(d, "first"));
+    assert!(git(d, &["worktree", "add", "-q", "-b", "other", "linked"]));
+
+    let linked = d.join("linked");
+    let upgrade = super::handle_upgrade(&linked, "popperian", false);
+    upgrade.await.expect("upgrade");
+    assert_eq!(count(), 3);
+    // It said "Hooks already up to date" and had not looked at any.
+    let update = |dir| super::handle_update(dir, true, false, false);
+    let kept = update(&linked).await.expect_err("the stricter hook");
+    assert!(kept.to_string().contains("not updated"), "{kept}");
+    enforce(&linked, true).await;
+    assert_eq!(count(), 0);
+    crate::services::hook_manager::install_commit_msg_hook(&linked).expect("work init");
+    assert_eq!(count(), 1);
+    std::fs::remove_file(hooks.join("commit-msg")).expect("remove");
+    update(&linked).await.expect("update --hooks");
+    assert_eq!(count(), 3);
+    let linted = super::super::comply_cb_detect::detect_cb400_git_hooks_quality(&linked);
+    assert!(linted
+        .iter()
+        .any(|row| row.description.contains("linted 3 of")));
+    assert_eq!(
+        super::check_hooks_installed(&linked).message,
+        "PMAT hooks installed"
+    );
+    let triage = "#!/bin/sh\ngh issue list\n";
+    std::fs::write(hooks.join("post-merge"), triage).expect("post-merge");
+    let policy = super::check_github_triage::check_agent_rule_parity_and_hooks(&linked).message;
+    assert!(policy.contains("post-merge"), "{policy}");
+    std::fs::remove_file(hooks.join("post-merge")).expect("remove");
+    for check in [
+        super::check_hook_determinism(&linked),
+        super::check_hook_performance(&linked),
+    ] {
+        assert_ne!(check.status, super::CheckStatus::Skip, "{}", check.message);
+    }
+
+    let folder = d.join("docs");
+    let none = handle_enforce(&folder, true, false, ComplyOutputFormat::Json);
+    let refusal = none.await.expect_err("no repository").to_string();
+    assert!(refusal.contains("Not a git repository"), "{refusal}");
+    update(&folder).await.expect_err("no hooks were updated");
+    super::handle_migrate(&folder, None, false, true, true)
+        .await
+        .expect("a project needs no repository");
+}
+
+/// The hook asked `pmat work status --active`, which also succeeds without a ticket.
+#[tokio::test]
+async fn the_enforced_pre_commit_hook_needs_a_ticket_in_progress() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    enforce(d, false).await;
+    let pmat = r#"#!/bin/sh
+[ "$*" = "work list --status inprogress --count" ] || exit 2
+eval "$ANSWER"
+"#;
+    std::fs::write(d.join("pmat.sh"), pmat).expect("pmat.sh");
+    // A child makes the program: one that this process wrote can be "busy" for a moment.
+    let install = "mkdir bin && cp pmat.sh bin/pmat && chmod +x bin/pmat";
+    assert!(run(Command::new("sh").args(["-c", install]), d));
+    let accepts = |branch: &str, answer: &str| {
+        let head = format!("refs/heads/{branch}");
+        assert!(git(d, &["symbolic-ref", "HEAD", &head]));
+        let hook = r#"PATH="$PWD/bin:$PATH" sh .git/hooks/pre-commit"#;
+        run(
+            Command::new("sh").args(["-c", hook]).env("ANSWER", answer),
+            d,
+        )
+    };
+    assert!(accepts("main", "echo 1"));
+    assert!(accepts("main", "echo 12"));
+    assert!(accepts("work/PMAT-12", "echo 0"), "the branch is a ticket");
+    for branch in ["main", "12", "work/PMAT-", "work/PMAT-1-x", "PMAT-1"] {
+        assert!(!accepts(branch, "echo 0"), "{branch}");
+    }
+    assert!(!accepts("main", "exit 1"), "there is no roadmap");
+    assert!(!accepts("main", "echo unexpected"));
 }
 
 /// `main` and `feat`, each one commit past their base, `feat` checked out under

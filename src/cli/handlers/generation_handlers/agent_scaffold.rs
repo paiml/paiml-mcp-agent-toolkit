@@ -170,7 +170,7 @@ pub(super) fn add_probabilistic_wrapper_spec(
 pub(super) fn validate_output_path(output_path: &Path, force: bool) -> Result<()> {
     if output_path.exists() && !force {
         let error = format!(
-            "ERROR: Directory already exists\n  Location: {}\n\n  Suggestions:\n  - Use --force to overwrite existing directory\n  - Choose a different output directory with --output\n  - Remove the existing directory manually",
+            "ERROR: Directory already exists\n  Location: {}\n\n  Suggestions:\n  - Use --force to write into it; a file that is replaced is kept as <file>.pmat-backup\n  - Choose a different output directory with --output\n  - Remove the existing directory manually",
             output_path.display()
         );
         anyhow::bail!(error);

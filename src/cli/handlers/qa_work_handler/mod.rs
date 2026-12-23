@@ -293,14 +293,16 @@ async fn handle_generate_checklist(
     let qa_dir = project_path.join(".pmat-qa").join(task_id);
     fs::create_dir_all(&qa_dir)?;
 
-    // Output path
+    // Write checklist. Only a file that was named replaces one that is there: people fill it in.
+    let yaml = crate::yaml::to_string(&checklist)?;
     let output_path = output
         .map(PathBuf::from)
         .unwrap_or_else(|| qa_dir.join("checklist.yaml"));
-
-    // Write checklist
-    let yaml = crate::yaml::to_string(&checklist)?;
-    fs::write(&output_path, &yaml)?;
+    if output.is_some() {
+        fs::write(&output_path, &yaml)?;
+    } else {
+        crate::services::hook_files::write_if_free(&output_path, &yaml, |_| false)?;
+    }
 
     println!("\n{}", format_checklist_text(&checklist));
     println!("\nChecklist saved to: {}", output_path.display());

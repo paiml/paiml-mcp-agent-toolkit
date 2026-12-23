@@ -1,0 +1,21 @@
+- id: GH-2710
+  github_issue: 2710
+  item_type: task
+  title: Some commands delete or overwrite the user's own files
+  status: inprogress
+  priority: critical
+  assigned_to: null
+  created: "2026-12-23T05:09:00+00:00"
+  updated: "2026-12-23T05:09:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - No command replaces or deletes a file pmat did not write, unless the user asked for exactly that; then it keeps a backup and says where
+  - A command that edits a file keeps everything in it that it does not understand
+  - A command that commits, commits only its own changes, and reports what git really did
+  - Every item of the ticket has a test that fails without the fix
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.1 — Green Master

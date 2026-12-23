@@ -1,7 +1,7 @@
 //! Kaizen scanning: opportunity detection from clippy, rustfmt, comply, defects, GitHub issues.
 
-use super::{FindingSeverity, FindingSource, KaizenConfig, KaizenFinding};
-use anyhow::{Context, Result};
+use super::{FindingSeverity, FindingSource, KaizenConfig, KaizenFinding, Tools};
+use anyhow::{bail, Context, Result};
 use std::path::Path;
 use std::process::Command;
 
@@ -22,10 +22,10 @@ pub(crate) fn scan_crate(
 
     // Phase 1: Lint scans (sequential — both use cargo)
     if !config.skip_clippy {
-        findings.extend(scan_clippy(path)?);
+        findings.extend(scan_clippy(path, &super::system_tool)?);
     }
     if !config.skip_fmt {
-        findings.extend(scan_rustfmt(path)?);
+        findings.extend(scan_rustfmt(path, &super::system_tool)?);
     }
 
     // Phase 2: Analysis scans (parallel — independent subprocesses)
@@ -60,20 +60,20 @@ pub(crate) fn scan_crate(
             scan_github_issues(&p3)
         }
     });
-    let custom_handle = std::thread::spawn(move || Ok::<_, anyhow::Error>(scan_custom_scores(&p4)));
+    let custom_handle = std::thread::spawn(move || scan_custom_scores(&p4));
 
     // Collect parallel results
-    if let Ok(Ok(r)) = comply_handle.join() {
-        findings.extend(r);
-    }
-    if let Ok(Ok(r)) = defects_handle.join() {
-        findings.extend(r);
-    }
-    if let Ok(Ok(r)) = github_handle.join() {
-        findings.extend(r);
-    }
-    if let Ok(Ok(r)) = custom_handle.join() {
-        findings.extend(r);
+    for (name, handle) in [
+        ("comply", comply_handle),
+        ("defects", defects_handle),
+        ("github", github_handle),
+        ("custom scores", custom_handle),
+    ] {
+        match handle.join() {
+            Ok(Ok(found)) => findings.extend(found),
+            Ok(Err(e)) => eprintln!("Kaizen: {name}: not scanned: {e:#}"),
+            Err(_) => eprintln!("Kaizen: {name}: not scanned: the scan panicked"),
+        }
     }
 
     // Tag with crate name

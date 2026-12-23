@@ -6,6 +6,7 @@ use super::types::{
     HookInstallResult, HookRefreshResult, HookRunResult, HookStatus, HookUninstallResult,
     HookVerificationResult,
 };
+use crate::services::hook_files::{self, HookWrite};
 use anyhow::Result;
 use chrono::Local;
 use std::fs;
@@ -48,6 +49,10 @@ pub(super) fn git_hooks_dir(dir: &Path, envs: &[(&str, &str)]) -> Option<PathBuf
     })
 }
 
+/// Why `hooks install` stops when the pre-commit hook is the user's own.
+pub(super) const FOREIGN_PRE_COMMIT: &str = "Existing pre-commit hook not PMAT-managed. \
+     Use --force to replace it; yours is kept as a backup.";
+
 /// Hooks command implementation
 pub struct HooksCommand {
     pub(super) hooks_dir: PathBuf,
@@ -72,41 +77,34 @@ impl HooksCommand {
     }
 
     /// Install or update pre-commit hooks
+    ///
+    /// Only `force` replaces a hook pmat did not write, and it always keeps that hook as
+    /// a backup (GH-2710). A pmat hook with another text is copied too, whatever `_backup` says:
+    /// the command line cannot switch `--backup` off.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn install(
         &self,
         force: bool,
-        backup: bool,
+        _backup: bool,
         interactive: bool,
         strict: bool,
     ) -> Result<HookInstallResult> {
+        let hook_path = self.hooks_dir.join("pre-commit");
+        if !force && hook_files::is_foreign(&hook_path) {
+            return Ok(HookInstallResult {
+                success: false,
+                hook_created: false,
+                backup_created: false,
+                message: FOREIGN_PRE_COMMIT.to_string(),
+            });
+        }
         // Interactive mode: prompt user for configuration preferences
         if interactive {
             self.run_interactive_setup()?;
         }
-        let hook_path = self.hooks_dir.join("pre-commit");
-        let backup_path = self.hooks_dir.join("pre-commit.pmat-backup");
 
         // Create hooks directory if it doesn't exist
         fs::create_dir_all(&self.hooks_dir)?;
-
-        let mut backup_created = false;
-
-        // Handle existing hook
-        if hook_path.exists() {
-            if backup && !backup_path.exists() {
-                fs::copy(&hook_path, &backup_path)?;
-                backup_created = true;
-            } else if !force && !self.is_pmat_managed(&hook_path)? {
-                return Ok(HookInstallResult {
-                    success: false,
-                    hook_created: false,
-                    backup_created: false,
-                    message: "Existing hook not PMAT-managed. Use --force to overwrite."
-                        .to_string(),
-                });
-            }
-        }
 
         // AD-03: --strict OR [hooks] strict, resolved once so the pre-commit and the
         // commit-msg hook can never disagree about it.
@@ -114,103 +112,95 @@ impl HooksCommand {
         // Generate hook content from template
         let hook_content = self.generate_hook_content(strict).await?;
 
-        // Write hook file
-        fs::write(&hook_path, &hook_content)?;
+        let hooks = [
+            (
+                "pre-commit",
+                hook_files::write_hook(&hook_path, &hook_content, force)?,
+            ),
+            // Fast local gate
+            ("pre-push", self.install_pre_push_hook(force)?),
+            // AD-03: the ticket check needs the message, which only commit-msg sees.
+            ("commit-msg", self.write_commit_msg_hook(strict, force)?),
+        ];
 
-        // Make executable on Unix
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&hook_path)?.permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&hook_path, perms)?;
-        }
-
-        // Install pre-push hook (fast local gate)
-        self.install_pre_push_hook()?;
-        // AD-03: the ticket check needs the message, which only commit-msg sees.
-        self.install_commit_msg_hook(strict)?;
-
+        let mut lines = vec![format!(
+            "Installed hooks: {}",
+            hook_files::installed(&hooks).join(", ")
+        )];
+        lines.extend(hook_files::notes(&hooks));
+        let has_backup = |outcome: &HookWrite| {
+            matches!(
+                outcome,
+                HookWrite::Replaced { .. } | HookWrite::Updated { .. }
+            )
+        };
         Ok(HookInstallResult {
             success: true,
             hook_created: true,
-            backup_created,
-            message: "Pre-commit and pre-push hooks installed successfully".to_string(),
+            backup_created: hooks.iter().any(|(_, outcome)| has_backup(outcome)),
+            message: lines.join("\n"),
         })
     }
 
     /// Uninstall PMAT-managed hooks
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn uninstall(&self, restore_backup: bool) -> Result<HookUninstallResult> {
-        let hook_path = self.hooks_dir.join("pre-commit");
-        let backup_path = self.hooks_dir.join("pre-commit.pmat-backup");
-
-        // `install` writes pre-commit AND pre-push, but uninstall only ever
-        // touched pre-commit: users who uninstalled were told "Pre-commit hook
-        // uninstalled successfully" (and `hooks status` then said "Installed:
-        // ✗ No") while the PMAT pre-push gate kept firing on every push, with
-        // no command that reported or removed it. Remove every hook install
-        // writes.
-        let pre_push_removed = self.remove_pre_push_hook()?;
-        let _ = self.remove_commit_msg_hook()?;
-
-        if !hook_path.exists() {
-            return Ok(HookUninstallResult {
-                success: true,
-                hook_removed: pre_push_removed,
-                backup_restored: false,
-                message: if pre_push_removed {
-                    "Pre-push hook uninstalled successfully (no pre-commit hook)".to_string()
-                } else {
-                    "No hook to uninstall".to_string()
-                },
-            });
+        // Every hook `install` writes, with or without `--tdg-enforcement`: users who uninstalled
+        // were told "Pre-commit hook uninstalled successfully" while the PMAT pre-push gate kept
+        // firing on every push, with no command that reported or removed it.
+        let hooks = ["pre-commit", "pre-push", "commit-msg", "post-commit"];
+        let mut removed = Vec::new();
+        for hook in hooks {
+            if self.remove_hook(hook)? {
+                removed.push(hook);
+            }
         }
+        // A pre-commit hook that is still there is the user's, or that of another command, such
+        // as `comply enforce`.
+        let pre_commit = self.hooks_dir.join("pre-commit");
+        let success = !pre_commit.exists();
 
-        // Check if it's PMAT-managed
-        if !self.is_pmat_managed(&hook_path)? {
-            return Ok(HookUninstallResult {
-                success: false,
-                hook_removed: pre_push_removed,
-                backup_restored: false,
-                message: "Hook is not PMAT-managed".to_string(),
-            });
-        }
-
-        // Remove hook
-        fs::remove_file(&hook_path)?;
-
+        // `install --force` keeps a backup of each of them.
         let mut backup_restored = false;
-        if restore_backup && backup_path.exists() {
-            fs::rename(&backup_path, &hook_path)?;
-            backup_restored = true;
+        if restore_backup {
+            for hook in hooks {
+                backup_restored |= hook_files::restore_backup(&self.hooks_dir.join(hook))?;
+            }
         }
 
-        Ok(HookUninstallResult {
-            success: true,
-            hook_removed: true,
-            backup_restored,
-            message: if pre_push_removed {
-                "Pre-commit and pre-push hooks uninstalled successfully".to_string()
+        let mut lines = Vec::new();
+        if !success {
+            let kept = if hook_files::is_foreign(&pre_commit) {
+                "The pre-commit hook is not PMAT-managed and was kept"
             } else {
-                "Pre-commit hook uninstalled successfully".to_string()
-            },
+                "The pre-commit hook of another pmat command was kept. \
+                 `pmat comply enforce --disable` removes it"
+            };
+            lines.push(kept.to_string());
+        }
+        if !removed.is_empty() {
+            lines.push(format!("Uninstalled hooks: {}", removed.join(", ")));
+        } else if success {
+            lines.push("No hook to uninstall".to_string());
+        }
+        Ok(HookUninstallResult {
+            success,
+            hook_removed: !removed.is_empty(),
+            backup_restored,
+            message: lines.join("\n"),
         })
     }
 
-    /// Remove the PMAT-managed pre-push hook, if that is what is there.
+    /// Remove the hook `name`, if `hooks install` wrote the one that is there.
     ///
-    /// Returns whether a hook was removed. A pre-push hook PMAT did not write
-    /// is left alone.
-    fn remove_pre_push_hook(&self) -> Result<bool> {
-        let hook_path = self.hooks_dir.join("pre-push");
-
-        if !hook_path.exists() || !self.is_pmat_managed(&hook_path)? {
-            return Ok(false);
+    /// Returns whether a hook was removed. Any other hook is left alone.
+    fn remove_hook(&self, name: &str) -> Result<bool> {
+        let hook_path = self.hooks_dir.join(name);
+        let ours = hook_files::is_from_install(&hook_path);
+        if ours {
+            fs::remove_file(&hook_path)?;
         }
-
-        fs::remove_file(&hook_path)?;
-        Ok(true)
+        Ok(ours)
     }
 
     /// Show hook installation status
@@ -269,9 +259,15 @@ impl HooksCommand {
         if !hook_path.exists() {
             issues.push("Hook not installed".to_string());
             if fix {
-                self.install(false, true, false, self.installed_strict())
+                let result = self
+                    .install(false, true, false, self.installed_strict())
                     .await?;
-                fixes_applied.push("Installed missing hook".to_string());
+                let report = if result.success {
+                    &mut fixes_applied
+                } else {
+                    &mut issues
+                };
+                report.extend(result.message.lines().map(str::to_string));
             }
         } else if !self.is_pmat_managed(&hook_path)? {
             issues.push("Hook not PMAT-managed".to_string());
@@ -287,8 +283,9 @@ impl HooksCommand {
             if current_normalized != expected_normalized {
                 issues.push("Hook content outdated".to_string());
                 if fix {
-                    fs::write(&hook_path, &expected_content)?;
+                    let hook = hook_files::write_hook(&hook_path, &expected_content, false)?;
                     fixes_applied.push("Updated hook content".to_string());
+                    fixes_applied.extend(hook_files::notes(&[("pre-commit", hook)]));
                 }
             }
         }
@@ -328,28 +325,21 @@ impl HooksCommand {
 
         let config_changes_detected = current_content != new_content;
 
+        let mut lines = vec![if config_changes_detected {
+            "Hook refreshed with configuration changes".to_string()
+        } else {
+            "Hook already up-to-date".to_string()
+        }];
         if config_changes_detected {
-            fs::write(&hook_path, &new_content)?;
-
-            // Ensure executable on Unix
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let mut perms = fs::metadata(&hook_path)?.permissions();
-                perms.set_mode(0o755);
-                fs::set_permissions(&hook_path, perms)?;
-            }
+            let hook = hook_files::write_hook(&hook_path, &new_content, false)?;
+            lines.extend(hook_files::notes(&[("pre-commit", hook)]));
         }
 
         Ok(HookRefreshResult {
             success: true,
             hook_updated: config_changes_detected,
             config_changes_detected,
-            message: if config_changes_detected {
-                "Hook refreshed with configuration changes".to_string()
-            } else {
-                "Hook already up-to-date".to_string()
-            },
+            message: lines.join("\n"),
         })
     }
 
@@ -423,7 +413,12 @@ impl HooksCommand {
         installed.contains("export PMAT_HOOKS_STRICT=1") || Self::configured_strict()
     }
 
-    pub(crate) fn install_commit_msg_hook(&self, strict: bool) -> Result<()> {
+    /// Never replaces a `commit-msg` hook pmat did not write.
+    pub(crate) fn install_commit_msg_hook(&self, strict: bool) -> Result<HookWrite> {
+        self.write_commit_msg_hook(strict, false)
+    }
+
+    fn write_commit_msg_hook(&self, strict: bool, replace: bool) -> Result<HookWrite> {
         let pattern = crate::services::configuration_service::configuration()
             .get_config()
             .map(|c| c.hooks.ticket_pattern)
@@ -431,15 +426,7 @@ impl HooksCommand {
         let hook_path = self.hooks_dir.join("commit-msg");
         let content = Self::generate_commit_msg_hook(strict, &pattern);
         fs::create_dir_all(&self.hooks_dir)?;
-        fs::write(&hook_path, content)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&hook_path)?.permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&hook_path, perms)?;
-        }
-        Ok(())
+        hook_files::write_hook(&hook_path, &content, replace)
     }
 
     /// The `commit-msg` hook text. `$1` is the message file.
@@ -463,17 +450,7 @@ impl HooksCommand {
             )
     }
 
-    /// Remove the `commit-msg` hook if it is ours.
-    pub(crate) fn remove_commit_msg_hook(&self) -> Result<bool> {
-        let hook_path = self.hooks_dir.join("commit-msg");
-        if hook_path.exists() && self.is_pmat_managed(&hook_path)? {
-            fs::remove_file(&hook_path)?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    fn install_pre_push_hook(&self) -> Result<()> {
+    fn install_pre_push_hook(&self, replace: bool) -> Result<HookWrite> {
         let hook_path = self.hooks_dir.join("pre-push");
 
         let hook_content = r#"#!/usr/bin/env bash
@@ -521,17 +498,7 @@ echo ""
 echo "✅ Pre-push gate passed"
 "#;
 
-        fs::write(&hook_path, hook_content)?;
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&hook_path)?.permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&hook_path, perms)?;
-        }
-
-        Ok(())
+        hook_files::write_hook(&hook_path, hook_content, replace)
     }
 }
 

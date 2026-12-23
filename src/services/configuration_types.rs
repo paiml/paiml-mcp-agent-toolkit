@@ -9,7 +9,7 @@
 /// CRUX-03 (#1147) the same file failed strict deserialisation and was
 /// silently replaced by the defaults in full, with the warning on stderr and
 /// `config --validate` certifying the defaults it had fallen back to.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PmatConfig {
     /// System-wide settings
     #[serde(default)]
@@ -278,9 +278,9 @@ pub struct TelemetryConfig {
 ///
 /// Configuration for semantic search, code embeddings, and AI-powered code analysis.
 /// Uses pure Rust local embeddings via aprender/trueno-rag (NO external API keys required).
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SemanticConfig {
-    #[serde(default)]
     /// Enable semantic search features
     pub enabled: bool,
 
@@ -291,34 +291,27 @@ pub struct SemanticConfig {
     pub workspace_path: Option<PathBuf>,
 
     /// Local embedding model to use (aprender-tfidf-local)
-    #[serde(default = "default_embedding_model")]
     pub embedding_model: String,
 
     /// Embedding dimensions (vocabulary-based, typically 256-512)
-    #[serde(default = "default_embedding_dimensions")]
     pub embedding_dimensions: usize,
 
     /// Default search mode: keyword, vector, or hybrid
-    #[serde(default = "default_search_mode")]
     pub default_search_mode: String,
 
     /// Default number of search results
-    #[serde(default = "default_limit")]
     pub default_limit: usize,
 
     /// Auto-sync embeddings on file changes
     pub auto_sync: bool,
 
     /// Sync interval in seconds (if auto_sync is enabled)
-    #[serde(default = "default_sync_interval")]
     pub sync_interval_seconds: u64,
 
     /// Maximum chunk size for code embeddings (in tokens)
-    #[serde(default = "default_max_chunk_tokens")]
     pub max_chunk_tokens: usize,
 
     /// Supported languages for semantic analysis
-    #[serde(default = "default_supported_languages")]
     pub supported_languages: Vec<String>,
 
     /// Enable MCP semantic tools
@@ -328,108 +321,5 @@ pub struct SemanticConfig {
     pub enable_cache: bool,
 
     /// Cache expiration in days
-    #[serde(default = "default_cache_expiration")]
     pub cache_expiration_days: u32,
-}
-
-fn default_embedding_model() -> String {
-    "aprender-tfidf-local".to_string()
-}
-
-fn default_embedding_dimensions() -> usize {
-    256
-}
-
-fn default_search_mode() -> String {
-    "hybrid".to_string()
-}
-
-fn default_limit() -> usize {
-    10
-}
-
-fn default_sync_interval() -> u64 {
-    300
-}
-
-fn default_max_chunk_tokens() -> usize {
-    500
-}
-
-fn default_supported_languages() -> Vec<String> {
-    vec![
-        "rust".to_string(),
-        "python".to_string(),
-        "typescript".to_string(),
-        "javascript".to_string(),
-        "go".to_string(),
-        "c".to_string(),
-        "cpp".to_string(),
-    ]
-}
-
-fn default_cache_expiration() -> u32 {
-    30
-}
-
-#[cfg(test)]
-mod configuration_types_defaults_tests {
-    //! Covers default_* helper functions in configuration_types.rs
-    //! (31 uncov on broad, 0% cov).
-    use super::*;
-
-    #[test]
-    fn test_default_embedding_model() {
-        assert_eq!(default_embedding_model(), "aprender-tfidf-local");
-    }
-
-    #[test]
-    fn test_default_embedding_dimensions() {
-        assert_eq!(default_embedding_dimensions(), 256);
-    }
-
-    #[test]
-    fn test_default_search_mode() {
-        assert_eq!(default_search_mode(), "hybrid");
-    }
-
-    #[test]
-    fn test_default_limit() {
-        assert_eq!(default_limit(), 10);
-    }
-
-    #[test]
-    fn test_default_sync_interval() {
-        assert_eq!(default_sync_interval(), 300);
-    }
-
-    #[test]
-    fn test_default_max_chunk_tokens() {
-        assert_eq!(default_max_chunk_tokens(), 500);
-    }
-
-    #[test]
-    fn test_default_supported_languages_includes_core_set() {
-        let langs = default_supported_languages();
-        assert_eq!(langs.len(), 7);
-        for required in [
-            "rust",
-            "python",
-            "typescript",
-            "javascript",
-            "go",
-            "c",
-            "cpp",
-        ] {
-            assert!(
-                langs.iter().any(|l| l == required),
-                "missing required language: {required}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_default_cache_expiration() {
-        assert_eq!(default_cache_expiration(), 30);
-    }
 }

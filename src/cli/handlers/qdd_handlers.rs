@@ -4,8 +4,9 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::cli::colors as c;
 use crate::cli::commands::{QddCodeType, QddCommands, QddOutputFormat, QddQualityProfile};
+use crate::cli_exit::{with_code, ExitCode};
 use crate::qdd::{
-    CodeType, CreateSpec, Parameter, QddOperation, QddResult, QddTool, QualityProfile, RefactorSpec,
+    CodeType, CreateSpec, Parameter, QddOperation, QddResult, QddTool, QualityProfile,
 };
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -35,26 +36,7 @@ pub async fn handle_qdd_command(command: QddCommands) -> Result<()> {
             .await
         }
 
-        QddCommands::Refactor {
-            file,
-            function,
-            profile,
-            max_complexity,
-            min_coverage,
-            output,
-            dry_run,
-        } => {
-            handle_qdd_refactor(
-                file,
-                function,
-                profile,
-                max_complexity,
-                min_coverage,
-                output,
-                dry_run,
-            )
-            .await
-        }
+        QddCommands::Refactor { file, .. } => Err(refactor_not_implemented(&file)),
 
         QddCommands::Validate {
             path,
@@ -210,11 +192,8 @@ fn output_generated_code(output_file: Option<PathBuf>, result: &QddResult) -> Re
         );
 
         if !result.documentation.trim().is_empty() {
-            let mut doc_path = output_path.with_extension("md");
-            if doc_path == output_path {
-                doc_path = output_path.with_extension("doc.md");
-            }
-            std::fs::write(&doc_path, format!("{}\n", result.documentation))?;
+            let doc_path =
+                write_documentation(&output_path, &format!("{}\n", result.documentation))?;
             println!(
                 "{}",
                 c::pass(&format!(
@@ -234,212 +213,31 @@ fn output_generated_code(output_file: Option<PathBuf>, result: &QddResult) -> Re
     Ok(())
 }
 
-/// Handle QDD refactor command
-async fn handle_qdd_refactor(
-    file: PathBuf,
-    function: Option<String>,
-    profile: QddQualityProfile,
-    max_complexity: Option<u32>,
-    min_coverage: Option<u32>,
-    output: Option<PathBuf>,
-    dry_run: bool,
-) -> Result<()> {
-    validate_file_exists(&file)?;
-
-    let quality_profile = create_quality_profile(profile, max_complexity, min_coverage);
-    let refactor_spec = create_refactor_spec(&file, function.clone(), &quality_profile);
-
-    if dry_run {
-        return handle_dry_run(&file, &function, profile, &quality_profile);
-    }
-
-    let result = execute_refactoring(quality_profile, refactor_spec).await?;
-    display_refactor_results(&file, function, profile, &result);
-    save_refactored_code(&output.unwrap_or(file), &result.code)?;
-    display_rollback_info(&result);
-
-    Ok(())
+/// Write `text` to `<stem>.md` next to `source`, or to the next free name: nobody asked to
+/// replace the file that is there (GH-2710). Returns its path.
+fn write_documentation(source: &Path, text: &str) -> Result<PathBuf> {
+    let same = |path: &Path| std::fs::read_to_string(path).is_ok_and(|old| old == text);
+    let names = (1..).map(|n| format!("doc{n}.md"));
+    let path = std::iter::once("md".to_string())
+        .chain(names)
+        .map(|extension| source.with_extension(extension))
+        .find(|path| path.symlink_metadata().is_err() || same(path))
+        .context("no free name")?;
+    std::fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
+    Ok(path)
 }
 
-/// Validate that the target file exists
-fn validate_file_exists(file: &Path) -> Result<()> {
-    if !file.exists() {
-        return Err(anyhow::anyhow!("File does not exist: {}", file.display()));
-    }
-    Ok(())
-}
-
-/// Create quality profile with optional overrides
-fn create_quality_profile(
-    profile: QddQualityProfile,
-    max_complexity: Option<u32>,
-    min_coverage: Option<u32>,
-) -> QualityProfile {
-    let mut quality_profile = match profile {
-        QddQualityProfile::Extreme => QualityProfile::extreme(),
-        QddQualityProfile::Standard => QualityProfile::standard(),
-        QddQualityProfile::Relaxed => QualityProfile::relaxed(),
-    };
-
-    if let Some(complexity) = max_complexity {
-        quality_profile.thresholds.max_complexity = complexity;
-    }
-    if let Some(coverage) = min_coverage {
-        quality_profile.thresholds.min_coverage = coverage;
-    }
-
-    quality_profile
-}
-
-/// Create refactor specification
-fn create_refactor_spec(
-    file: &Path,
-    function: Option<String>,
-    quality_profile: &QualityProfile,
-) -> RefactorSpec {
-    RefactorSpec {
-        file_path: file.to_path_buf(),
-        function_name: function,
-        target_metrics: quality_profile.thresholds.clone(),
-    }
-}
-
-/// Handle dry run mode
-fn handle_dry_run(
-    file: &Path,
-    function: &Option<String>,
-    profile: QddQualityProfile,
-    quality_profile: &QualityProfile,
-) -> Result<()> {
-    println!(
-        "{}",
-        c::dim(&format!(
-            "DRY RUN: Would refactor file: {}",
-            c::path(&file.display().to_string())
-        ))
-    );
-    if let Some(func) = function {
-        println!("  {} {}", c::label("Target function:"), func);
-    }
-    println!("  {} {profile:?}", c::label("Quality profile:"));
-    println!(
-        "  {} {}",
-        c::label("Max complexity:"),
-        c::number(&format!("{}", quality_profile.thresholds.max_complexity))
-    );
-    println!(
-        "  {} {}",
-        c::label("Min coverage:"),
-        c::pct(quality_profile.thresholds.min_coverage as f64, 80.0, 60.0)
-    );
-    println!(
-        "{}",
-        c::warn("Use without --dry-run to execute refactoring")
-    );
-    Ok(())
-}
-
-/// Execute the refactoring operation
-async fn execute_refactoring(
-    quality_profile: QualityProfile,
-    refactor_spec: RefactorSpec,
-) -> Result<QddResult> {
-    let qdd_tool = QddTool::with_profile(quality_profile);
-    let operation = QddOperation::Refactor(refactor_spec);
-    qdd_tool.execute(operation).await
-}
-
-/// Display refactoring results
-///
-/// Same defect as [`display_create_results`], one command over: "Coverage: 80.0%"
-/// came from `CodeAnalyzer::estimate_coverage`, which is `count("#[test]") * 10 /
-/// line_count` — no test was compiled, let alone run — and "TDG Score: 0" is a
-/// count of the literals `todo!` and `unwrap` in the text, not a TDG score. Both
-/// are reported as not measured; the two figures that ARE derived from the code
-/// (a keyword count of branching constructs, and the score computed from it) are
-/// labelled as the estimates they are. The estimates still drive the refactoring
-/// loop's stopping condition — they are just no longer printed as measurements.
-fn display_refactor_results(
-    file: &Path,
-    function: Option<String>,
-    profile: QddQualityProfile,
-    result: &QddResult,
-) {
-    print!(
-        "{}",
-        format_refactor_results(file, function, profile, result)
-    );
-}
-
-/// The text [`display_refactor_results`] prints, as a string so it can be
-/// asserted on.
-fn format_refactor_results(
-    file: &Path,
-    function: Option<String>,
-    profile: QddQualityProfile,
-    result: &QddResult,
-) -> String {
-    let mut out = String::new();
-    out.push_str(&format!("{}\n", c::header("QDD Refactoring Successful!")));
-    out.push_str(&format!(
-        "  {} {}\n",
-        c::label("File:"),
-        c::path(&file.display().to_string())
-    ));
-    if let Some(func) = function {
-        out.push_str(&format!("  {} {}\n", c::label("Function:"), func));
-    }
-    out.push_str(&format!(
-        "{}\n",
-        c::pass(&format!("Quality Profile: {profile:?}"))
-    ));
-    out.push_str(&format!(
-        "  {} {} {}\n",
-        c::label("Quality score (estimated):"),
-        c::number(&format!("{:.1}", result.quality_score.overall)),
-        c::dim("(derived from the estimates below, not an analysis run)")
-    ));
-    out.push_str(&format!(
-        "  {} {} {}\n",
-        c::label("Complexity (estimated):"),
-        c::number(&format!("{}", result.quality_score.complexity)),
-        c::dim("(keyword heuristic over the refactored text)")
-    ));
-    out.push_str(&format!(
-        "  {} {}\n",
-        c::label("Coverage:"),
-        c::dim("not measured (no tests were executed)")
-    ));
-    out.push_str(&format!(
-        "  {} {}\n\n",
-        c::label("TDG Score:"),
-        c::dim("not measured")
-    ));
-    out
-}
-
-/// Save refactored code to file
-fn save_refactored_code(output_path: &Path, code: &str) -> Result<()> {
-    std::fs::write(output_path, code)?;
-    println!(
-        "{}",
-        c::pass(&format!(
-            "Refactored code written to: {}",
-            c::path(&output_path.display().to_string())
-        ))
-    );
-    Ok(())
-}
-
-/// Display rollback information if available
-fn display_rollback_info(result: &QddResult) {
-    if !result.rollback_plan.checkpoints.is_empty() {
-        println!(
-            "  {} {} rollback checkpoints available",
-            c::label("Rollback:"),
-            c::number(&format!("{}", result.rollback_plan.checkpoints.len()))
-        );
-    }
+/// GH-2710: `qdd refactor` replaced a working file with code that did not compile.
+fn refactor_not_implemented(file: &Path) -> anyhow::Error {
+    let file = file.display();
+    with_code(
+        ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "`pmat qdd refactor` is not implemented: {file} was not read or changed.\n\
+             `pmat analyze complexity --file {file}` names the functions to simplify, and\n\
+             `pmat qdd validate --path {file}` checks the file against a quality profile."
+        ),
+    )
 }
 
 /// Handle QDD validate command
@@ -886,40 +684,20 @@ mod qdd_output_tests {
         out
     }
 
-    /// `pmat qdd refactor` printed "Coverage: 80.0%" and "TDG Score: 0" for
-    /// every run: coverage came from `#[test]` occurrences x 10 / line count
-    /// (no test was ever executed) and "TDG" was a count of the literals
-    /// `todo!` and `unwrap`. Neither may be printed as a measurement.
+    /// GH-2710: the documentation replaced `add.md`, a file nobody had named.
     #[test]
-    fn refactor_results_do_not_print_a_coverage_measurement() {
-        let mut result = sample_result();
-        result.quality_score.coverage = 80.0;
-        result.quality_score.tdg = 0;
-
-        let text = plain(&format_refactor_results(
-            Path::new("src/lib.rs"),
-            None,
-            QddQualityProfile::Standard,
-            &result,
-        ));
-
-        assert!(
-            text.contains("Coverage: not measured"),
-            "coverage must be reported as not measured, got:\n{text}"
-        );
-        assert!(
-            text.contains("TDG Score: not measured"),
-            "TDG must be reported as not measured, got:\n{text}"
-        );
-        assert!(
-            !text.contains("80.0%"),
-            "the coverage guess must not be printed as a percentage:\n{text}"
-        );
-        // The figures that ARE derived from the code stay, labelled as estimates.
-        assert!(
-            text.contains("Complexity (estimated):"),
-            "the complexity estimate must say it is an estimate:\n{text}"
-        );
+    fn test_documentation_does_not_replace_another_file() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let read = |name: &str| std::fs::read_to_string(tmp.path().join(name)).expect(name);
+        std::fs::write(tmp.path().join("add.md"), "our notes\n").expect("write");
+        for _ in 0..2 {
+            output_generated_code(Some(tmp.path().join("add.rs")), &sample_result())
+                .expect("create");
+        }
+        assert_eq!(read("add.md"), "our notes\n");
+        assert!(read("add.doc1.md").contains("## Returns"));
+        let files = std::fs::read_dir(tmp.path()).expect("list").count();
+        assert_eq!(files, 3, "the same text needs no second file");
     }
 
     /// The Markdown documentation used to be appended to the generated .rs, leaving

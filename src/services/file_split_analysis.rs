@@ -113,16 +113,14 @@ fn outgoing_dependency_files<'a>(
 
 // ── Execute Split ──────────────────────────────────────────────────────────
 
-/// Execute a split plan by creating new files with `include!()` pattern.
+/// Write each cluster of a split plan to a new file next to the source file.
 ///
-/// For each cluster, creates `{base}_{cluster_name}.rs` and replaces the
-/// original file with `include!()` directives.
+/// The source file is not changed, and no file is overwritten: when `{base}_{cluster_name}.rs`
+/// is taken, by the user's file or by another cluster, a number is added to the name.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn execute_split(plan: &SplitPlan, project_root: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    use std::fs;
-
     let source_path = project_root.join(&plan.source_file);
-    let source_content = fs::read_to_string(&source_path)?;
+    let source_content = std::fs::read_to_string(&source_path)?;
     let source_lines: Vec<&str> = source_content.lines().collect();
 
     let parent_dir = source_path
@@ -134,42 +132,42 @@ pub fn execute_split(plan: &SplitPlan, project_root: &Path) -> anyhow::Result<Ve
         .ok_or_else(|| anyhow::anyhow!("Invalid file stem for {}", plan.source_file))?;
 
     let mut created_files = Vec::new();
-    let mut include_directives = Vec::new();
-
     for cluster in &plan.clusters {
-        let cluster_filename = format!("{}_{}.rs", stem, cluster.suggested_name);
-        let cluster_path = parent_dir.join(&cluster_filename);
+        let mut ranges: Vec<(usize, usize)> =
+            cluster.items.iter().map(|item| item.line_range).collect();
+        ranges.sort_unstable();
 
-        // Extract lines for this cluster
         let mut cluster_lines = Vec::new();
-        let mut ranges: Vec<(usize, usize)> = cluster
-            .items
-            .iter()
-            .map(|item| (item.line_range.0, item.line_range.1))
-            .collect();
-        ranges.sort_by_key(|r| r.0);
-
-        for (start, end) in &ranges {
+        for (start, end) in ranges {
             // Lines are 1-indexed in FunctionEntry
-            let start_idx = start.saturating_sub(1);
-            let total_lines = source_lines.len();
-            let end_idx = (*end).min(total_lines);
-            for line in &source_lines[start_idx..end_idx] {
-                cluster_lines.push(*line);
-            }
+            let end = end.min(source_lines.len());
+            cluster_lines.extend_from_slice(&source_lines[start.saturating_sub(1).min(end)..end]);
             cluster_lines.push(""); // blank line separator
         }
 
-        let cluster_content = cluster_lines.join("\n");
-        fs::write(&cluster_path, &cluster_content)?;
-        created_files.push(cluster_path);
-
-        include_directives.push(format!("include!(\"{}\");", cluster_filename));
+        let base = format!("{}_{}", stem, cluster.suggested_name);
+        let content = cluster_lines.join("\n");
+        created_files.push(write_new_file(parent_dir, &base, &content)?);
     }
-
-    // Note: We don't rewrite the original file automatically — that requires
-    // careful handling of use statements, module-level attributes, etc.
-    // The user should review the generated files and update the source manually.
-
     Ok(created_files)
+}
+
+/// Write `content` to `{base}.rs`, or to `{base}_2.rs` and so on if that is taken.
+fn write_new_file(dir: &Path, base: &str, content: &str) -> anyhow::Result<PathBuf> {
+    use std::io::{ErrorKind, Write};
+    let mut path = dir.join(format!("{base}.rs"));
+    let mut n = 1;
+    loop {
+        match std::fs::File::create_new(&path) {
+            Ok(mut file) => {
+                file.write_all(content.as_bytes())?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                n += 1;
+                path = dir.join(format!("{base}_{n}.rs"));
+            }
+            Err(e) => return Err(anyhow::anyhow!("cannot write {}: {e}", path.display())),
+        }
+    }
 }

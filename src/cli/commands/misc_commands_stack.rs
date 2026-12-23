@@ -31,7 +31,7 @@ pub enum StackCommands {
         /// Show what would be added/changed without writing
         #[arg(long)]
         diff: bool,
-        /// Overwrite existing files
+        /// Replace existing files, and save each one as <file>.pmat-backup
         #[arg(long)]
         force: bool,
     },

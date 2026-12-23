@@ -4,9 +4,11 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
 use super::{
-    generator, HashMap, Path, Priority, Roadmap, RoadmapConfig, Sprint, Task, TaskStatus, Utc,
+    generator, parser, HashMap, Path, Priority, Roadmap, RoadmapConfig, Sprint, Task, TaskStatus,
+    Utc,
 };
 use crate::cli::OutputFormat;
+use crate::services::git_snapshot::{Snapshot, ALL_FILES};
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;

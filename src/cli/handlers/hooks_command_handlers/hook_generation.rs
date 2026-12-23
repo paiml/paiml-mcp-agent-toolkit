@@ -16,11 +16,7 @@ impl HooksCommand {
     /// - Time: O(n) where n is content length
     /// - Cyclomatic: 3
     pub(super) fn normalize_hook_content(content: &str) -> String {
-        content
-            .lines()
-            .filter(|line| !line.contains("# Generated at:"))
-            .collect::<Vec<_>>()
-            .join("\n")
+        crate::services::hook_files::undated(content).join("\n")
     }
 
     /// Check if a hook is PMAT-managed

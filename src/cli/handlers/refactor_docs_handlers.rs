@@ -14,11 +14,11 @@ use crate::cli::RefactorDocsOutputFormat;
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
-use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{self, AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 /// File category for classification
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,21 +69,12 @@ pub struct CleanupSummary {
 }
 
 /// Result of the documentation refactoring analysis
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct RefactorDocsResult {
     pub cruft_files: Vec<CruftFile>,
     pub summary: CleanupSummary,
     pub preserved_files: Vec<PathBuf>,
     pub errors: Vec<String>,
-}
-
-/// Result for processing a single directory
-struct DirectoryResult {
-    cruft_files: Vec<CruftFile>,
-    preserved_files: Vec<PathBuf>,
-    errors: Vec<String>,
-    files_scanned: usize,
-    summary: CleanupSummary,
 }
 
 // --- Include submodules ---

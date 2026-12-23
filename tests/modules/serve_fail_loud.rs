@@ -51,21 +51,14 @@ fn run_serve_with_env(args: &[&str], extra: &[(&str, &str)]) -> Output {
 
 /// `pmat serve` on a free loopback port keeps running, so `run_for` has to stop it. A
 /// test that waited for it without a limit held up CI until the job was cancelled.
-#[cfg(feature = "mcp-http")]
+#[cfg(all(unix, feature = "mcp-http"))]
 #[test]
 fn a_server_that_keeps_running_is_stopped_at_the_limit() {
     let mut cmd = pmat();
     cmd.args(["serve", "--port", "0"]);
     let out = run_for(cmd, Duration::from_secs(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(
-        out.status.code(),
-        None,
-        "the server must run until it is killed, got {}\nstderr: {stderr}",
-        out.status
-    );
-    // A server that crashes has no exit code either. This one must end by our SIGKILL.
-    #[cfg(unix)]
+    // Not by itself, and not by a crash: this one must end by our SIGKILL.
     assert_eq!(
         std::os::unix::process::ExitStatusExt::signal(&out.status),
         Some(9),

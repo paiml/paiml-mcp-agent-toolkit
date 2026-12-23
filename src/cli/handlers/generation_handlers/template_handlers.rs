@@ -70,17 +70,28 @@ pub async fn handle_scaffold(
         }
     }
 
-    // Store file count before moving the vector
-    let file_count = results.files.len();
+    let mut failed = results.errors.len();
+    if results.files.is_empty() {
+        anyhow::bail!("No files were generated. Check your parameters and template availability.");
+    }
 
-    // Parallel file writing with bounded concurrency
+    // Parallel file writing with bounded concurrency. A file the user has is kept (GH-2710).
     let write_results: Vec<_> = stream::iter(results.files)
         .map(|file| async move {
             let path = PathBuf::from(&file.path);
             if let Some(parent) = path.parent() {
                 tokio::fs::create_dir_all(parent).await?;
             }
-            tokio::fs::write(&path, &file.content).await?;
+            let mut options = tokio::fs::OpenOptions::new();
+            let mut created = match options.write(true).create_new(true).open(&path).await {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    eprintln!("⏭️  Kept your {}", file.path);
+                    return Ok(());
+                }
+                opened => opened?,
+            };
+            created.write_all(file.content.as_bytes()).await?;
+            created.flush().await?;
             eprintln!("✅ Created: {}", file.path);
             Ok::<_, anyhow::Error>(())
         })
@@ -88,21 +99,17 @@ pub async fn handle_scaffold(
         .collect()
         .await;
 
-    // Check if any writes failed
-    let mut any_failed = false;
     for result in write_results {
         if let Err(e) = result {
             eprintln!("❌ Failed to write file: {e}");
-            any_failed = true;
+            failed += 1;
         }
     }
-
-    if !any_failed && file_count > 0 {
-        eprintln!("\n🚀 Project scaffolded successfully!");
-    } else if file_count == 0 {
-        eprintln!("\n⚠️ No files were generated. Check your parameters and template availability.");
+    if failed > 0 {
+        anyhow::bail!("{failed} file(s) of the project could not be created");
     }
 
+    eprintln!("\n🚀 Project scaffolded successfully!");
     Ok(())
 }
 

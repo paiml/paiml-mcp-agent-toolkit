@@ -225,7 +225,7 @@ pub enum DebugCommands {
 pub enum QualityGatesCommand {
     /// Initialize .pmat-gates.toml with defaults
     Init {
-        /// Force overwrite existing file
+        /// Replace an existing file, and save it as <file>.pmat-backup
         #[arg(long)]
         force: bool,
     },
@@ -348,7 +348,7 @@ pub enum MaintainCommands {
         #[arg(long, default_value = ".")]
         project_dir: PathBuf,
 
-        /// Cleanup targets: rust, docker, node, git, logs, caches, all
+        /// Cleanup targets: rust, node, git, logs, all
         #[arg(long, value_delimiter = ',', default_value = "rust")]
         targets: Vec<String>,
 
@@ -364,7 +364,7 @@ pub enum MaintainCommands {
         #[arg(long)]
         exclude: Vec<String>,
 
-        /// Minimum age in days for cleanup candidates
+        /// Clean only what was not changed for this many days
         #[arg(long, default_value = "0")]
         min_age_days: u32,
 

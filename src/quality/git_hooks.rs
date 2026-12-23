@@ -3,7 +3,6 @@ use crate::quality::gate::QualityGateRunner;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

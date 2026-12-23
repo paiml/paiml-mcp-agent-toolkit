@@ -57,6 +57,25 @@ mod tests {
         assert_eq!(extract_score_from_command_output(""), None);
     }
 
+    /// GH-2710: a scan that did not run used to look like a scan that found nothing.
+    #[test]
+    fn a_command_without_json_output_is_an_error() {
+        let sh = |script: &str| {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            printed_json("the scan", &mut command)
+        };
+        let found = sh("echo '[1]'; exit 2").expect("findings may come with a failing status");
+        assert_eq!(found, serde_json::json!([1]));
+        let failure = sh("echo 'no remote' >&2; exit 3").expect_err("no JSON");
+        let message = failure.to_string();
+        assert!(
+            message.contains("the scan") && message.contains("no remote"),
+            "{message}"
+        );
+        assert!(printed_json("nothing", &mut Command::new("/nonexistent/tool")).is_err());
+    }
+
     #[test]
     fn test_scan_crate_tags_findings() {
         // scan_crate with a non-existent path will return empty (tools not found),

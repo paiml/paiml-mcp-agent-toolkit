@@ -152,32 +152,6 @@ pub fn scaffold_repo(
         let target = repo_path.join(file.path);
         let exists = target.exists();
 
-        if diff {
-            // Diff mode: just show what would happen, no writes
-            if exists && !force {
-                println!(
-                    "  [{}] {} {}",
-                    c::dim("SKIP"),
-                    c::dim(file.path),
-                    c::dim("(exists)")
-                );
-                skipped += 1;
-            } else if exists && force {
-                println!("  [{}] {}", c::warn("OVERWRITE"), c::path(file.path));
-                overwritten += 1;
-            } else {
-                println!(
-                    "  [{}] {} - {}",
-                    c::pass("CREATE"),
-                    c::path(file.path),
-                    c::dim(file.description)
-                );
-                created += 1;
-            }
-            continue;
-        }
-
-        // Write mode
         if exists && !force {
             println!(
                 "  [{}] {} {}",
@@ -187,14 +161,6 @@ pub fn scaffold_repo(
             );
             skipped += 1;
             continue;
-        }
-
-        // Create parent directories if needed
-        if let Some(parent) = target.parent() {
-            if !parent.exists() {
-                std::fs::create_dir_all(parent)
-                    .with_context(|| format!("Failed to create directory {}", parent.display()))?;
-            }
         }
 
         if exists {
@@ -210,8 +176,10 @@ pub fn scaffold_repo(
             created += 1;
         }
 
-        std::fs::write(&target, &file.content)
-            .with_context(|| format!("Failed to write {}", target.display()))?;
+        // Diff mode only shows what would happen.
+        if !diff {
+            write_scaffold_file(&target, file.content.as_bytes())?;
+        }
     }
 
     Ok(ScaffoldResult {
@@ -219,6 +187,17 @@ pub fn scaffold_repo(
         skipped,
         overwritten,
     })
+}
+
+/// Write one file, with the directories it needs. A file it replaces is kept as a backup.
+fn write_scaffold_file(target: &Path, content: &[u8]) -> Result<()> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create directory {}", parent.display()))?;
+    }
+    crate::services::hook_files::replace_file(target, content)
+        .with_context(|| format!("Failed to write {}", target.display()))?;
+    Ok(())
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────
@@ -411,6 +390,8 @@ mod tests {
         assert!(result.is_ok());
         let content = std::fs::read_to_string(temp_dir.path().join(".clippy.toml")).unwrap();
         assert_ne!(content, "old");
+        let backup = std::fs::read_to_string(temp_dir.path().join(".clippy.toml.pmat-backup"));
+        assert_eq!(backup.expect("a backup"), "old");
         let r = result.unwrap();
         assert_eq!(r.overwritten, 1);
         assert_eq!(r.created, 4);
