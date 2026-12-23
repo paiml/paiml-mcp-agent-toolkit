@@ -199,12 +199,11 @@ impl HooksCacheManager {
 #[cfg(test)]
 mod tree_hash_tests {
     use super::HooksCacheManager;
-    use std::process::Command;
+    use crate::services::git_snapshot::git_command;
 
     fn git(dir: &std::path::Path, args: &[&str]) -> String {
-        let out = Command::new("git")
+        let out = git_command(dir)
             .args(args)
-            .current_dir(dir)
             .output()
             .unwrap_or_else(|e| panic!("git {args:?} failed to spawn: {e}"));
         assert!(
