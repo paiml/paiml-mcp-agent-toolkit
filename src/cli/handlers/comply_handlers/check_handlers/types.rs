@@ -717,7 +717,10 @@ pub(crate) async fn update_project_hooks(
             print_install_result(&result)?;
         }
         HookAction::Refresh => {
-            hooks_cmd.refresh().await?;
+            let refreshed = hooks_cmd.refresh().await?;
+            for note in refreshed.message.lines().skip(1) {
+                println!("  {}", crate::cli::colors::warn(note));
+            }
         }
     }
     Ok(HookUpdate::Updated)

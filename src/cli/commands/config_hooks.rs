@@ -46,7 +46,7 @@ pub enum HooksCommands {
         #[arg(long)]
         force: bool,
 
-        /// Save a copy of a PMAT pre-commit hook that is replaced by a different one
+        /// Save a copy of a PMAT hook that is replaced by a different one (always on)
         #[arg(long, default_value = "true")]
         backup: bool,
 
@@ -75,7 +75,7 @@ pub enum HooksCommands {
         #[arg(long)]
         force: bool,
 
-        /// Save a copy of a PMAT pre-commit hook that is replaced by a different one
+        /// Save a copy of a PMAT hook that is replaced by a different one (always on)
         #[arg(long, default_value = "true")]
         backup: bool,
 
@@ -102,7 +102,7 @@ pub enum HooksCommands {
         update: bool,
     },
 
-    /// Remove PMAT-managed hooks
+    /// Remove PMAT-managed hooks, also those of --tdg-enforcement
     Uninstall {
         /// Put back the hooks that --force replaced
         #[arg(long)]

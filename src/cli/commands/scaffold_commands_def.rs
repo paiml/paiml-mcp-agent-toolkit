@@ -42,7 +42,7 @@ pub enum ScaffoldCommands {
         #[arg(short, long)]
         output: Option<PathBuf>,
 
-        /// Overwrite existing directory
+        /// Write into an existing directory; a file that is replaced is kept as <file>.pmat-backup
         #[arg(long)]
         force: bool,
 

@@ -82,7 +82,7 @@ fn handle_init_config(path: &Path, force: bool) -> Result<()> {
     }
 
     let config = generate_default_config();
-    std::fs::write(path, config)?;
+    crate::services::hook_files::replace_file(path, config.as_bytes())?;
 
     println!("✅ Created {}", path.display());
     Ok(())

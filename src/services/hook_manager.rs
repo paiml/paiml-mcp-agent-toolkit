@@ -3,7 +3,7 @@
 //
 // Manages git hooks for commit message validation and quality gates.
 
-use crate::services::hook_files::{write_hook, HookWrite};
+use crate::services::hook_files::{notes, write_hook, HookWrite};
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::PathBuf;
@@ -81,10 +81,14 @@ pub fn install_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
         return Ok(());
     }
     // Ours from an older pmat is rewritten in place, so it gains the current lint.
-    match write_hook(&hook_path, &commit_msg_hook(), false)? {
-        HookWrite::Kept => anyhow::bail!("your own commit-msg hook is in place and was kept"),
-        HookWrite::Written | HookWrite::Replaced { .. } => Ok(()),
+    let outcome = write_hook(&hook_path, &commit_msg_hook(), false)?;
+    if outcome == HookWrite::Kept {
+        anyhow::bail!("your own commit-msg hook is in place and was kept");
     }
+    for note in notes(&[("commit-msg", outcome)]) {
+        println!("   {note}");
+    }
+    Ok(())
 }
 
 /// Uninstall commit-msg hook

@@ -178,6 +178,30 @@ async fn test_qa_epic_summary_and_generate_examples_all_branches() {
     assert!(custom_out.join("my_feat_basic.sh").exists());
 }
 
+/// GH-2710: a second run replaced the checklist somebody had filled in, and edited examples.
+#[tokio::test]
+async fn test_generated_files_that_were_edited_stay() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let checklist = dir.path().join(".pmat-qa/T-1/checklist.yaml");
+    let example = dir.path().join("examples/feat/feat_basic.sh");
+    let named = dir.path().join("mine.yaml");
+    for file in [&checklist, &example, &named] {
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(file, "edited\n").expect("write");
+    }
+    let generate =
+        |output| handle_generate_checklist("T-1", QaTaskType::Feature, dir.path(), output);
+    assert!(generate(None).await.is_err());
+    let examples = handle_generate_examples("T-1", "feat", dir.path(), None);
+    assert!(examples.await.is_err());
+    for file in [&checklist, &example] {
+        assert_eq!(fs::read_to_string(file).expect("read"), "edited\n");
+    }
+    // `--output` names the file, so it is replaced.
+    generate(Some(&named)).await.expect("named");
+    assert_ne!(fs::read_to_string(&named).expect("read"), "edited\n");
+}
+
 #[tokio::test]
 async fn test_qa_command_dispatch_checklist_report_summary_and_spec_paths() {
     let dir = tempfile::tempdir().expect("tempdir");

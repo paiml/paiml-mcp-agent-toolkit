@@ -187,10 +187,9 @@ fn rename_included_file(
         anyhow::bail!("no include!() names it");
     }
 
-    let git = std::process::Command::new("git")
+    let git = crate::services::git_snapshot::git_command(project_path)
         .arg("mv")
         .args([&old, &new])
-        .current_dir(project_path)
         .output()?;
     if !git.status.success() {
         anyhow::bail!("{}", String::from_utf8_lossy(&git.stderr).trim());
@@ -230,7 +229,7 @@ mod rename_tests {
     use super::*;
 
     fn git(dir: &std::path::Path, args: &[&str]) {
-        let git = std::process::Command::new("git").args(args).current_dir(dir).output();
+        let git = crate::services::git_snapshot::git_command(dir).args(args).output();
         assert!(git.expect("git").status.success(), "git {args:?}");
     }
 

@@ -39,7 +39,7 @@ captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 20163
+baseline = 20159
 unit = "count"
 band = 200
 includes_test_files = true
@@ -195,7 +195,7 @@ in a known direction rather than an argument.
 """
 
 [metric.satd_markers_src_comments]
-baseline = 323
+baseline = 321
 unit = "count"
 band = 10
 includes_test_files = true

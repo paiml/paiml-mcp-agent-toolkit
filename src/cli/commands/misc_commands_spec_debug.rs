@@ -225,7 +225,7 @@ pub enum DebugCommands {
 pub enum QualityGatesCommand {
     /// Initialize .pmat-gates.toml with defaults
     Init {
-        /// Force overwrite existing file
+        /// Replace an existing file, and save it as <file>.pmat-backup
         #[arg(long)]
         force: bool,
     },

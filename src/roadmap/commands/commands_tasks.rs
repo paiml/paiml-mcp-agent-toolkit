@@ -19,9 +19,8 @@ async fn start_task(
             .replace("{task_id}", &task_id.to_lowercase());
 
         println!("🌿 Creating branch: {branch_name}");
-        let git = std::process::Command::new("git")
+        let git = crate::services::git_snapshot::git_command(folder_of(roadmap_path))
             .args(["checkout", "-b", &branch_name])
-            .current_dir(folder_of(roadmap_path))
             .output()
             .context("Failed to run git")?;
         if !git.status.success() {
@@ -229,10 +228,9 @@ mod roadmap_commands_tasks_wave2_tests {
         | PMAT-1001 | One | \u{1f4cb} | Low | P1 |\n\nOur notes.\n";
 
     fn git(dir: &Path, args: &[&str]) -> String {
-        let out = std::process::Command::new("git")
+        let out = crate::services::git_snapshot::git_command(dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
             .args(args)
-            .current_dir(dir)
             .output()
             .expect("git");
         assert!(out.status.success(), "git {args:?}: {out:?}");

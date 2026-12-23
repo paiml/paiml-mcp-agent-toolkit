@@ -29,6 +29,11 @@ async fn set_configuration_values(
 
 /// Edit configuration interactively
 async fn edit_configuration(config_service: &ConfigurationService) -> Result<()> {
+    use crate::services::configuration_service::ConfigLoadStatus;
+    // The editor would show the defaults, and what was typed there could not be saved.
+    if let ConfigLoadStatus::Unparsable(reason) = config_service.load_status() {
+        return Err(crate::cli_exit::configuration_error(anyhow::anyhow!(reason.clone())));
+    }
     println!("Interactive Configuration Editor");
     println!("{}", "=".repeat(40));
     println!();

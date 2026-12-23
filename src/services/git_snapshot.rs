@@ -62,18 +62,25 @@ impl Drop for TempIndex {
     }
 }
 
-/// Run git in `dir`, give it `input`, and return what it prints. A failure is an error.
-fn git(dir: &Path, index: Option<&Path>, args: &[&str], input: &[u8]) -> Result<Vec<u8>> {
+/// `git` in the repository that holds `dir`. The git hook or alias that started pmat may name
+/// another repository, or another index, in the environment.
+pub(crate) fn git_command(dir: &Path) -> Command {
     let mut cmd = Command::new("git");
     for var in GIT_DISCOVERY_ENV {
         cmd.env_remove(var);
     }
+    cmd.current_dir(dir);
+    cmd
+}
+
+/// Run git in `dir`, give it `input`, and return what it prints. A failure is an error.
+fn git(dir: &Path, index: Option<&Path>, args: &[&str], input: &[u8]) -> Result<Vec<u8>> {
+    let mut cmd = git_command(dir);
     if let Some(index) = index {
         cmd.env("GIT_INDEX_FILE", index);
     }
     let mut child = cmd
         .args(args)
-        .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -316,5 +323,19 @@ impl Snapshot {
             return Err(refused);
         }
         git_line(&self.root, None, &["rev-parse", "--short", "HEAD"]).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn git_works_in_the_named_folder_and_not_where_a_git_hook_points() {
+        let git = git_command(Path::new("/"));
+        assert_eq!(git.get_current_dir(), Some(Path::new("/")));
+        for var in GIT_DISCOVERY_ENV {
+            assert!(git.get_envs().any(|env| env == (var.as_ref(), None)));
+        }
     }
 }

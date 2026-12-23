@@ -891,7 +891,7 @@ It searches the project folder and `docs/`, but no hidden folders such as `.git`
 2. **Status Reports**: `*_STATUS.md`, `*_PROGRESS.md`, `*_COMPLETE.md`, `final_verification.md`, `overnight-*.md`
 3. **Build Artifacts**: `*.mmd`, `optimization_state.json`, `complexity_report.json`, `satd_report.json`
 
-The exit code is 1 when files were found and nobody was asked about them, or when a file could not be removed.
+The exit code is 1 when a file could not be removed, or when files were found and nobody was asked about them. `--dry-run` only lists the files and exits with 0.
 
 **Examples:**
 ```bash

@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Work contract and quality gate helpers
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
 use crate::cli::handlers::work_contract::{FileManifest, WorkContract};
@@ -46,7 +46,7 @@ pub(super) async fn create_work_contract(
 
     // Write --profile override to config.toml if specified
     if let Some(profile_str) = profile_override {
-        write_profile_override(project_path, item_id, profile_str);
+        write_profile_override(project_path, profile_str)?;
     }
 
     // Create v5.0 contract with DbC triad
@@ -235,18 +235,55 @@ fn print_dbc_summary(contract: &WorkContract, without: &[String]) {
     }
 }
 
-/// Write profile override to .pmat-work/config.toml
-fn write_profile_override(project_path: &Path, _item_id: &str, profile_str: &str) {
+/// Write the profile to .pmat-work/config.toml, and leave the other settings there as they are.
+fn write_profile_override(project_path: &Path, profile: &str) -> Result<()> {
     let config_dir = project_path.join(".pmat-work");
-    if std::fs::create_dir_all(&config_dir).is_ok() {
-        let config_path = config_dir.join("config.toml");
-        let content = format!("[dbc]\nprofile = \"{}\"\n", profile_str);
-        if std::fs::write(&config_path, content).is_ok() {
-            println!(
-                "   Profile override: {} (written to config.toml)",
-                profile_str
-            );
-        }
+    std::fs::create_dir_all(&config_dir)?;
+    let config_path = config_dir.join("config.toml");
+    let text = match std::fs::read_to_string(&config_path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| format!("read {}", config_path.display())),
+    };
+    let not_changed = || format!("{} is not changed", config_path.display());
+    let old: toml::Table = toml::from_str(&text).with_context(not_changed)?;
+    let mut new = old.clone();
+    let dbc = new
+        .entry("dbc")
+        .or_insert_with(|| toml::Table::new().into());
+    let dbc = dbc.as_table_mut().context("`dbc` is not a section");
+    dbc.with_context(not_changed)?
+        .insert("profile".to_string(), profile.into());
+    let text = crate::utils::toml_text::update(&text, &old, &new).with_context(not_changed)?;
+    std::fs::write(&config_path, text)?;
+    println!("   Profile override: {profile} (written to config.toml)");
+    Ok(())
+}
+
+#[cfg(test)]
+mod profile_override_tests {
+    use super::*;
+
+    /// The file was replaced: the user's thresholds and comments were gone.
+    #[test]
+    fn other_settings_are_kept() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let config = project.path().join(".pmat-work/config.toml");
+        let read = || std::fs::read_to_string(&config).expect("read");
+        write_profile_override(project.path(), "rust").expect("new file");
+        assert_eq!(read(), "[dbc]\nprofile = \"rust\"\n");
+
+        let mine = "# mine\n[dbc.thresholds]\ncoverage_pct = 80.0\n";
+        std::fs::write(&config, mine).expect("write");
+        write_profile_override(project.path(), "universal").expect("existing file");
+        assert!(read().starts_with(mine), "{}", read());
+        let kept = crate::cli::handlers::work_contract::DbcConfig::load(project.path());
+        assert!(kept.profile_override.is_some());
+        assert_eq!(kept.thresholds.coverage_pct, Some(80.0));
+
+        std::fs::write(&config, "[dbc\n").expect("write");
+        write_profile_override(project.path(), "rust").expect_err("broken file");
+        assert_eq!(read(), "[dbc\n");
     }
 }
 

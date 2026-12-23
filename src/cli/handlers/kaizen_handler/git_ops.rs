@@ -1,6 +1,7 @@
 //! Kaizen git operations: push, GitHub issue creation.
 
 use super::{FindingSeverity, FindingSource, GithubIssueRef, KaizenFinding};
+use crate::services::git_snapshot::git_command;
 use anyhow::{Context, Result};
 use std::path::Path;
 use std::process::Command;
@@ -9,9 +10,8 @@ use std::process::Command;
 /// was pushed instead, without the commit (GH-2710).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn push_changes(path: &Path) -> Result<bool> {
-    let status = Command::new("git")
+    let status = git_command(path)
         .args(["push", "origin", "HEAD"])
-        .current_dir(path)
         .status()
         .context("Failed to run git push")?;
 
@@ -151,11 +151,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let (origin, work) = (dir.path().join("origin.git"), dir.path().join("work"));
         let git = |repo: &std::path::Path, args: &[&str]| {
-            let git = Command::new("git")
-                .args(args)
-                .current_dir(repo)
-                .output()
-                .expect("git");
+            let git = git_command(repo).args(args).output().expect("git");
             assert!(git.status.success(), "git {args:?}: {git:?}");
             String::from_utf8_lossy(&git.stdout).trim().to_string()
         };

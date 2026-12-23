@@ -254,8 +254,8 @@ impl SubAgentGenerator {
         // Create output directory if it doesn't exist
         std::fs::create_dir_all(output_dir)?;
 
-        // Write the sub-agent definition
-        std::fs::write(&output_path, content)?;
+        // Write the sub-agent definition, but not over one that the user has changed
+        crate::services::hook_files::write_if_free(&output_path, &content, |_| false)?;
 
         Ok(output_path)
     }
@@ -263,12 +263,18 @@ impl SubAgentGenerator {
     /// Export all MVP sub-agents.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn export_all_mvp(&self, output_dir: &Path) -> Result<Vec<PathBuf>> {
-        let mut paths = Vec::new();
-        for agent in PmatSubAgent::all_mvp() {
-            let path = self.export_for_claude_code(agent, output_dir)?;
-            paths.push(path);
+        let (paths, failed): (Vec<_>, Vec<_>) = PmatSubAgent::all_mvp()
+            .into_iter()
+            .map(|agent| self.export_for_claude_code(agent, output_dir))
+            .partition(Result::is_ok);
+        let failed: Vec<_> = failed.into_iter().filter_map(Result::err).collect();
+        for error in &failed {
+            eprintln!("{error:#}");
         }
-        Ok(paths)
+        if !failed.is_empty() {
+            bail!("{} sub-agent(s) not created", failed.len());
+        }
+        paths.into_iter().collect()
     }
 
     /// Get MCP tool mapping for all sub-agents.
@@ -544,6 +550,32 @@ mod tests {
             .generate_subagent(PmatSubAgent::ComplexityAnalyst)
             .unwrap();
         assert_eq!(disk, expected);
+    }
+
+    /// GH-2710: "Customize if needed" was the advice, and the next run replaced the result.
+    #[test]
+    fn test_export_keeps_a_customized_sub_agent() {
+        let tmp = tempfile::TempDir::new().expect("tmp");
+        let mine = tmp.path().join("complexity-analyst.md");
+        std::fs::write(&mine, "customized\n").expect("write");
+        let gen = SubAgentGenerator::new();
+        assert!(gen.export_all_mvp(tmp.path()).is_err());
+        assert_eq!(
+            std::fs::read_to_string(&mine).expect("read"),
+            "customized\n"
+        );
+        let files = std::fs::read_dir(tmp.path()).expect("list").count();
+        assert_eq!(
+            files,
+            PmatSubAgent::all_mvp().len(),
+            "the others are created"
+        );
+
+        std::fs::remove_file(&mine).expect("remove");
+        for _ in 0..2 {
+            let paths = gen.export_all_mvp(tmp.path()).expect("export");
+            assert_eq!(paths.len(), files);
+        }
     }
 
     #[test]

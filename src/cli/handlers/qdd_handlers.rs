@@ -192,11 +192,8 @@ fn output_generated_code(output_file: Option<PathBuf>, result: &QddResult) -> Re
         );
 
         if !result.documentation.trim().is_empty() {
-            let mut doc_path = output_path.with_extension("md");
-            if doc_path == output_path {
-                doc_path = output_path.with_extension("doc.md");
-            }
-            std::fs::write(&doc_path, format!("{}\n", result.documentation))?;
+            let doc_path =
+                write_documentation(&output_path, &format!("{}\n", result.documentation))?;
             println!(
                 "{}",
                 c::pass(&format!(
@@ -214,6 +211,20 @@ fn output_generated_code(output_file: Option<PathBuf>, result: &QddResult) -> Re
         println!("{}", result.documentation);
     }
     Ok(())
+}
+
+/// Write `text` to `<stem>.md` next to `source`, or to the next free name: nobody asked to
+/// replace the file that is there (GH-2710). Returns its path.
+fn write_documentation(source: &Path, text: &str) -> Result<PathBuf> {
+    let same = |path: &Path| std::fs::read_to_string(path).is_ok_and(|old| old == text);
+    let names = (1..).map(|n| format!("doc{n}.md"));
+    let path = std::iter::once("md".to_string())
+        .chain(names)
+        .map(|extension| source.with_extension(extension))
+        .find(|path| path.symlink_metadata().is_err() || same(path))
+        .context("no free name")?;
+    std::fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
+    Ok(path)
 }
 
 /// GH-2710: `qdd refactor` replaced a working file with code that did not compile.
@@ -671,6 +682,22 @@ mod qdd_output_tests {
             }
         }
         out
+    }
+
+    /// GH-2710: the documentation replaced `add.md`, a file nobody had named.
+    #[test]
+    fn test_documentation_does_not_replace_another_file() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let read = |name: &str| std::fs::read_to_string(tmp.path().join(name)).expect(name);
+        std::fs::write(tmp.path().join("add.md"), "our notes\n").expect("write");
+        for _ in 0..2 {
+            output_generated_code(Some(tmp.path().join("add.rs")), &sample_result())
+                .expect("create");
+        }
+        assert_eq!(read("add.md"), "our notes\n");
+        assert!(read("add.doc1.md").contains("## Returns"));
+        let files = std::fs::read_dir(tmp.path()).expect("list").count();
+        assert_eq!(files, 3, "the same text needs no second file");
     }
 
     /// The Markdown documentation used to be appended to the generated .rs, leaving

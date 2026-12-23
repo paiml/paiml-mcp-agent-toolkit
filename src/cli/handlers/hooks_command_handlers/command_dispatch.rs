@@ -162,12 +162,12 @@ async fn handle_uninstall(hooks_cmd: &HooksCommand, restore_backup: bool) -> Res
 
     let result = hooks_cmd.uninstall(restore_backup).await?;
 
+    if result.backup_restored {
+        println!("  {}", c::pass("Backup restored"));
+    } else if restore_backup {
+        println!("  {}", c::skip("No backup of a hook of yours was found"));
+    }
     if result.success {
-        if result.backup_restored {
-            println!("  {}", c::pass("Backup restored"));
-        } else if restore_backup {
-            println!("  {}", c::skip("No backup of a hook of yours was found"));
-        }
         println!("{}", c::pass(&result.message));
     } else {
         println!("{}", c::fail(&result.message));

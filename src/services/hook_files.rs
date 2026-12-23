@@ -2,7 +2,9 @@
 //!
 //! `hooks install`, `hooks install --tdg-enforcement` and `comply enforce` each
 //! wrote their hooks with a plain `fs::write`, so the user's own hook was gone
-//! without a word. Every command goes through [`write_hook`] now.
+//! without a word. Every command goes through [`write_hook`] now. It also keeps a
+//! copy of a hook pmat did write, when that hook has another text.
+//! [`write_if_free`] and [`replace_file`] do the same for other files.
 
 use anyhow::{Context, Result};
 use std::fs;
@@ -23,14 +25,27 @@ const GENERATED_HEADERS: [&str; 7] = [
 /// The generated header stands within the first lines of a hook.
 const HEADER_LINES: usize = 10;
 
+/// How the hooks of `hooks install --tdg-enforcement` start.
+const TDG_HEADERS: [&str; 1] = ["# PMAT TDG "];
+
 /// Whether pmat generated this hook. A hook that only mentions pmat is the user's.
 fn is_generated(hook: &str) -> bool {
-    (hook.contains("auto-managed by PMAT") && hook.contains("DO NOT EDIT"))
-        || hook.lines().take(HEADER_LINES).any(|line| {
-            GENERATED_HEADERS
-                .iter()
-                .any(|header| line.starts_with(header))
-        })
+    is_auto_managed(hook) || has_header(hook, &GENERATED_HEADERS)
+}
+
+fn is_auto_managed(hook: &str) -> bool {
+    hook.contains("auto-managed by PMAT") && hook.contains("DO NOT EDIT")
+}
+
+fn has_header(hook: &str, headers: &[&str]) -> bool {
+    let mut lines = hook.lines().take(HEADER_LINES);
+    lines.any(|line| headers.iter().any(|header| line.starts_with(header)))
+}
+
+/// Whether `hooks install` wrote the hook at `path`, with or without `--tdg-enforcement`.
+/// The hooks of `comply enforce` go with `comply enforce --disable`.
+pub(crate) fn is_from_install(path: &Path) -> bool {
+    read(path).is_ok_and(|hook| is_auto_managed(&hook) || has_header(&hook, &TDG_HEADERS))
 }
 
 /// Whether something pmat did not generate is at `path`. A symlink counts even when
@@ -52,8 +67,10 @@ pub(crate) fn undated(hook: &str) -> Vec<&str> {
 /// What [`write_hook`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum HookWrite {
-    /// Written, and nothing of the user's was there.
+    /// Written. No other hook was there.
     Written,
+    /// Written after a copy of pmat's previous hook, which may have been edited, went to `copy`.
+    Updated { copy: PathBuf },
     /// Written after the user's own hook was moved to `backup`.
     Replaced { backup: PathBuf },
     /// Not written: the user's own hook stays.
@@ -64,6 +81,7 @@ pub(crate) enum HookWrite {
 ///
 /// A hook pmat did not generate stays as it is, unless `replace` is set. Then it
 /// is moved to a free backup name first; an earlier backup is never overwritten.
+/// A generated hook with another text is copied to such a name.
 pub(crate) fn write_hook(path: &Path, content: &str, replace: bool) -> Result<HookWrite> {
     let foreign = is_foreign(path);
     if foreign && !replace {
@@ -76,6 +94,8 @@ pub(crate) fn write_hook(path: &Path, content: &str, replace: bool) -> Result<Ho
         fs::rename(path, &backup)
             .with_context(|| format!("cannot move the existing hook to {}", backup.display()))?;
         HookWrite::Replaced { backup }
+    } else if let Some(copy) = save_generated(path, content)? {
+        HookWrite::Updated { copy }
     } else {
         HookWrite::Written
     };
@@ -95,12 +115,50 @@ fn stage(path: &Path, content: &str) -> Result<PathBuf> {
     Ok(staged)
 }
 
-/// `<hook>.pmat-backup` for the first backup, then `<hook>.pmat-backup.1` and so on.
+/// `<file>.pmat-backup` for the first backup, then `<file>.pmat-backup.1` and so on.
 fn backup_name(path: &Path, n: u32) -> PathBuf {
-    path.with_extension(match n {
-        0 => "pmat-backup".to_string(),
-        n => format!("pmat-backup.{n}"),
-    })
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".pmat-backup");
+    if n > 0 {
+        name.push(format!(".{n}"));
+    }
+    name.into()
+}
+
+/// Write a file of a generated project. Another file in its place is moved to a free backup
+/// name first, and the user is told. Returns that name.
+pub(crate) fn replace_file(path: &Path, content: &[u8]) -> std::io::Result<Option<PathBuf>> {
+    let exists = path.symlink_metadata().is_ok();
+    if exists && fs::read(path).is_ok_and(|now| now == content) {
+        return Ok(None);
+    }
+    let staged = backup_name(path, taken_backups(path)).with_extension("pmat-tmp");
+    fs::write(&staged, content)?;
+    let backup = exists.then(|| backup_name(path, taken_backups(path)));
+    if let Some(backup) = &backup {
+        fs::rename(path, backup)?;
+        eprintln!(
+            "{} was there, and is now {}",
+            path.display(),
+            backup.display()
+        );
+    }
+    fs::rename(&staged, path)?;
+    Ok(backup)
+}
+
+/// Write a file nobody asked to replace. Another file in its place stays, unless `is_ours` tells
+/// from its text that pmat wrote it, and that is an error.
+pub(crate) fn write_if_free(
+    path: &Path,
+    content: &str,
+    is_ours: impl Fn(&str) -> bool,
+) -> Result<()> {
+    let ours = || read(path).is_ok_and(|now| now == content || is_ours(&now));
+    if path.symlink_metadata().is_ok() && !ours() {
+        anyhow::bail!("{} exists already and is not changed", path.display());
+    }
+    fs::write(path, content).with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// How many backup names are taken, counted from the first.
@@ -114,8 +172,8 @@ fn taken_backups(path: &Path) -> u32 {
 
 /// Copy a generated hook before `new` replaces it: it may have been edited by hand. Not
 /// when `new` or a backup has the same text. Returns where the copy went.
-pub(crate) fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
-    if !path.exists() || is_foreign(path) {
+fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
+    if !path.exists() {
         return Ok(None);
     }
     let old = read(path).with_context(|| format!("cannot read {}", path.display()))?;
@@ -153,12 +211,16 @@ pub(crate) fn installed<'a>(hooks: &[(&'a str, HookWrite)]) -> Vec<&'a str> {
         .collect()
 }
 
-/// One sentence for each of the user's own hooks that was met.
+/// One sentence for each hook that was replaced or kept.
 pub(crate) fn notes(hooks: &[(&str, HookWrite)]) -> Vec<String> {
     hooks
         .iter()
         .filter_map(|(name, outcome)| match outcome {
             HookWrite::Written => None,
+            HookWrite::Updated { copy } => Some(format!(
+                "The previous pmat {name} hook was saved as {}",
+                copy.display()
+            )),
             HookWrite::Replaced { backup } => Some(format!(
                 "Your own {name} hook was replaced and saved as {}",
                 backup.display()
@@ -243,6 +305,38 @@ mod tests {
     }
 
     #[test]
+    fn a_replaced_file_is_saved_under_its_whole_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("Cargo.toml");
+        let replace = |content: &str| replace_file(&file, content.as_bytes()).expect("write");
+        assert_eq!(replace("one"), None);
+        assert_eq!(replace("one"), None, "the same text needs no backup");
+        for (content, backup) in [
+            ("two", "Cargo.toml.pmat-backup"),
+            ("three", "Cargo.toml.pmat-backup.1"),
+        ] {
+            let before = read(&file);
+            let backup = dir.path().join(backup);
+            assert_eq!(replace(content), Some(backup.clone()));
+            assert_eq!((read(&file).as_str(), read(&backup)), (content, before));
+        }
+        assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 3);
+    }
+
+    #[test]
+    fn a_file_nobody_asked_to_replace_stays() {
+        let (_dir, file) = hook_dir();
+        let write = |text: &str| write_if_free(&file, text, |now| now.starts_with("ours"));
+        write("ours 1").expect("nothing is there");
+        write("ours 2").expect("pmat wrote it");
+        write("by hand").expect("pmat wrote it");
+        write("by hand").expect("the same text");
+        let refusal = write("ours 3").expect_err("not pmat's");
+        assert!(refusal.to_string().contains("is not changed"), "{refusal}");
+        assert_eq!(read(&file), "by hand");
+    }
+
+    #[test]
     fn a_replaced_hook_is_saved_and_the_newest_backup_comes_back() {
         let (dir, hook) = hook_dir();
         let backups =
@@ -293,41 +387,64 @@ mod tests {
     #[test]
     fn a_generated_hook_is_saved_once_for_each_edit() {
         let (dir, hook) = hook_dir();
-        let save = || save_generated(&hook, NEW).expect("save");
-        assert_eq!(save(), None, "nothing is there");
-        fs::write(&hook, OWN).expect("own hook");
-        assert_eq!(save(), None, "not generated");
         let dated = NEW.replace("exit 0", "# Generated at: today\nexit 0");
         fs::write(&hook, dated).expect("hook");
-        assert_eq!(save(), None, "only the date is another");
+        assert_eq!(write(&hook, false), HookWrite::Written, "only the date");
 
-        for (edit, backup) in [
+        for (edit, copy) in [
             ("a", "pre-push.pmat-backup"),
             ("b", "pre-push.pmat-backup.1"),
         ] {
             let edited = format!("{NEW}# {edit}\n");
-            fs::write(&hook, &edited).expect("edit");
-            let backup = dir.path().join(backup);
-            assert_eq!(save(), Some(backup.clone()));
-            assert_eq!(read(&backup), edited);
-            assert_eq!(save(), None, "saved before");
+            let copy = dir.path().join(copy);
+            let saved = HookWrite::Updated { copy: copy.clone() };
+            for outcome in [saved, HookWrite::Written] {
+                fs::write(&hook, &edited).expect("edit");
+                assert_eq!(write(&hook, false), outcome, "one copy is enough");
+                assert_eq!((read(&copy), read(&hook)), (edited.clone(), NEW.into()));
+            }
         }
         fs::remove_file(&hook).expect("remove");
         assert!(!restore_backup(&hook).expect("restore"), "both are pmat's");
     }
 
     #[test]
+    fn hooks_uninstall_owns_the_hooks_of_hooks_install() {
+        let (_dir, hook) = hook_dir();
+        for (text, from_install) in [
+            (NEW, true),
+            (
+                include_str!("../../templates/hooks/pre-commit-tdg.sh"),
+                true,
+            ),
+            (
+                include_str!("../../templates/hooks/post-commit-tdg.sh"),
+                true,
+            ),
+            (include_str!("../cli/templates/pre_commit_hook.sh"), false),
+            (OWN, false),
+        ] {
+            fs::write(&hook, text).expect("hook");
+            assert_eq!(is_from_install(&hook), from_install, "{text}");
+        }
+    }
+
+    #[test]
     fn the_user_is_told_what_happened_to_their_hooks() {
         let backup = PathBuf::from("commit-msg.pmat-backup");
+        let copy = PathBuf::from("post-commit.pmat-backup");
         let hooks = [
             ("pre-commit", HookWrite::Written),
             ("pre-push", HookWrite::Kept),
             ("commit-msg", HookWrite::Replaced { backup }),
+            ("post-commit", HookWrite::Updated { copy }),
         ];
-        assert_eq!(installed(&hooks), ["pre-commit", "commit-msg"]);
+        let written = ["pre-commit", "commit-msg", "post-commit"];
+        assert_eq!(installed(&hooks), written);
         let notes = notes(&hooks);
-        assert_eq!(notes.len(), 2);
+        assert_eq!(notes.len(), 3);
         assert!(notes[0].contains("own pre-push hook was kept"), "{notes:?}");
         assert!(notes[1].contains("commit-msg.pmat-backup"), "{notes:?}");
+        assert!(notes[2].contains("post-commit.pmat-backup"), "{notes:?}");
     }
 }

@@ -1669,7 +1669,7 @@ pub enum Commands {
         #[arg(long)]
         agent: bool,
 
-        /// At most this many AI sub-agents, one after another
+        /// At most this many AI sub-agents, one after another (with --cross-stack: per crate)
         #[arg(long, default_value_t = 3)]
         max_agents: usize,
 

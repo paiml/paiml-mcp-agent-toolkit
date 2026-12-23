@@ -854,15 +854,8 @@ mod tests {
     async fn a_commit_holds_the_split_and_nothing_else() {
         let project = Project::new(SOURCE);
         let git = |args: &[&str]| {
-            let mut cmd = std::process::Command::new("git");
-            for var in crate::services::agent_context::function_index::GIT_DISCOVERY_ENV {
-                cmd.env_remove(var);
-            }
-            let out = cmd
-                .args(args)
-                .current_dir(&project.0)
-                .output()
-                .expect("git");
+            let git = crate::services::git_snapshot::git_command(project.0.path());
+            let out = { git }.args(args).output().expect("git");
             assert!(out.status.success(), "git {args:?}: {out:?}");
             String::from_utf8_lossy(&out.stdout).into_owned()
         };

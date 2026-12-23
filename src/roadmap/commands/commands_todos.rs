@@ -40,7 +40,12 @@ async fn generate_todos(
         simple
     };
 
-    std::fs::write(output_path, output)?;
+    // The default name: maybe nobody asked to replace the file that has it.
+    if output_path.file_name() == Some("todos.md".as_ref()) {
+        crate::services::hook_files::write_if_free(output_path, &output, |_| false)?;
+    } else {
+        std::fs::write(output_path, output)?;
+    }
     println!(
         "{}",
         todos_written_line(output_path, todos.len(), include_quality_gates)
@@ -65,4 +70,43 @@ fn todos_written_line(output_path: &Path, count: usize, include_quality_gates: b
         c::colored(c::GREEN, "✅"),
         output_path.display()
     )
+}
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod todos_file_tests {
+    use super::*;
+
+    /// GH-2710: `todos.md` is the default name, so nobody asked to replace the file that has it.
+    #[tokio::test]
+    async fn another_todos_md_stays() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("roadmap.md");
+        let sprint = Sprint {
+            version: "v1".to_string(),
+            title: "Sprint".to_string(),
+            start_date: Utc::now(),
+            end_date: Utc::now(),
+            priority: Priority::P0,
+            tasks: vec![],
+            definition_of_done: vec![],
+            quality_gates: vec![],
+        };
+        let roadmap = Roadmap {
+            current_sprint: None,
+            sprints: HashMap::from([("v1".to_string(), sprint)]),
+            backlog: vec![],
+            completed_sprints: vec![],
+        };
+        roadmap.to_file(&path).expect("roadmap");
+        let config = RoadmapConfig::default();
+        for (name, stays) in [("todos.md", true), ("named.md", false)] {
+            let output = dir.path().join(name);
+            std::fs::write(&output, "- [x] mine\n").expect("write");
+            let todos = generate_todos(&path, Some("v1"), &output, false, &config).await;
+            assert_eq!(todos.is_err(), stays, "{name}");
+            let text = std::fs::read_to_string(&output).expect("read");
+            assert_eq!(text == "- [x] mine\n", stays, "{name}");
+        }
+    }
 }

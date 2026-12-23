@@ -71,6 +71,7 @@ fn print_enforce_result(
     hooks: &[(&str, crate::services::hook_files::HookWrite)],
 ) -> Result<()> {
     use crate::cli::colors as c;
+    use crate::services::hook_files::HookWrite;
     let installed = crate::services::hook_files::installed(hooks);
     let not_installed = ENFORCED
         .iter()
@@ -86,6 +87,11 @@ fn print_enforce_result(
     }
     if installed.is_empty() {
         anyhow::bail!("No enforcement hook was installed: all three hooks are your own");
+    }
+    let updated = |(_, hook): &&(&str, HookWrite)| matches!(hook, HookWrite::Updated { .. });
+    let updated: Vec<_> = hooks.iter().filter(updated).cloned().collect();
+    for note in crate::services::hook_files::notes(&updated) {
+        eprintln!("{}", c::warn(&note));
     }
     match format {
         ComplyOutputFormat::Text => print_enforce_text(hooks_dir, &installed),

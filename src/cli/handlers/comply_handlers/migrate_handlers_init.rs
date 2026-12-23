@@ -150,9 +150,8 @@ pub async fn handle_upgrade(project_path: &Path, target: &str, dry_run: bool) ->
         crate::status_println!("{}\n", c::dim("(dry-run mode - no changes will be made)"));
     }
 
-    let head = std::process::Command::new("git")
+    let head = crate::services::git_snapshot::git_command(project_path)
         .args(["rev-parse", "--verify", "HEAD"])
-        .current_dir(project_path)
         .output()?;
     if !head.status.success() {
         anyhow::bail!(

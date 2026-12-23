@@ -39,10 +39,9 @@ fn is_tracked(path: &Path) -> bool {
         return false;
     };
     let dir = if dir == Path::new("") { Path::new(".") } else { dir };
-    std::process::Command::new("git")
+    crate::services::git_snapshot::git_command(dir)
         .args(["--literal-pathspecs", "ls-files", "--"])
         .arg(name)
-        .current_dir(dir)
         .output()
         .is_ok_and(|git| git.status.success() && !git.stdout.is_empty())
 }

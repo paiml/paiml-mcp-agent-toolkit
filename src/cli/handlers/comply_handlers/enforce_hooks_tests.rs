@@ -107,6 +107,20 @@ async fn enforce_and_disable_keep_the_users_pre_commit_and_pre_push_hooks() {
 }
 
 #[tokio::test]
+async fn enforce_saves_a_hook_of_its_own_that_was_edited() {
+    let tmp = roadmap_repo();
+    enforce(tmp.path(), false).await;
+    let hook = tmp.path().join(".git/hooks/pre-push");
+    let generated = std::fs::read_to_string(&hook).expect("read");
+    let edited = format!("{generated}# mine\n");
+    std::fs::write(&hook, &edited).expect("edit");
+    enforce(tmp.path(), false).await;
+    assert_eq!(std::fs::read_to_string(&hook).expect("read"), generated);
+    let copy = hook.with_extension("pmat-backup");
+    assert_eq!(std::fs::read_to_string(copy).expect("copy"), edited);
+}
+
+#[tokio::test]
 async fn enforce_fails_when_every_hook_is_the_users() {
     let tmp = roadmap_repo();
     write_own(tmp.path(), &["pre-commit", "pre-push", "commit-msg"]);

@@ -288,16 +288,18 @@ mod tests {
 
     /// GH-2710: a file pmat cannot read was replaced by the defaults, exit code 0.
     #[tokio::test]
-    async fn set_and_reset_refuse_a_file_with_a_syntax_error() {
+    async fn set_edit_and_reset_refuse_a_file_with_a_syntax_error() {
         let temp_dir = tempdir().expect("tempdir");
         let path = temp_dir.path().join("pmat.toml");
         std::fs::write(&path, "max = ][\n").expect("write fixture");
-        for set in [vec![], vec!["quality.max_complexity=9".to_string()]] {
-            let (reset, path) = (set.is_empty(), path.clone());
+        for change in ["set", "edit", "reset"] {
+            let (edit, reset) = (change == "edit", change == "reset");
+            let set = ["quality.max_complexity=9".to_string()];
+            let set = set.into_iter().filter(|_| change == "set").collect();
             let error =
-                handle_configuration(false, false, false, reset, None, set, Some(path.clone()))
+                handle_configuration(false, edit, false, reset, None, set, Some(path.clone()))
                     .await
-                    .expect_err("refused");
+                    .expect_err(change);
             assert_eq!(
                 crate::cli_exit::code_for(&error),
                 crate::cli_exit::ExitCode::ConfigurationError

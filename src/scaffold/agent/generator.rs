@@ -98,15 +98,12 @@ impl GeneratedFiles {
                 fs::create_dir_all(parent).await?;
             }
 
-            // Write file content
-            match content {
-                FileContent::Text(text) | FileContent::Template(text) => {
-                    fs::write(&full_path, text).await?;
-                }
-                FileContent::Binary(bytes) => {
-                    fs::write(&full_path, bytes).await?;
-                }
-            }
+            // Write file content. With `--force` there can be another file in its place.
+            let content = match content {
+                FileContent::Text(text) | FileContent::Template(text) => text.as_bytes(),
+                FileContent::Binary(bytes) => bytes,
+            };
+            crate::services::hook_files::replace_file(&full_path, content)?;
 
             // Set permissions if specified (Unix only)
             #[cfg(unix)]

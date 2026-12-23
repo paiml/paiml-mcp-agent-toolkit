@@ -169,6 +169,78 @@ async fn tdg_enforcement_replaces_the_users_hooks_only_when_forced() {
     assert_eq!(read(&backup), own("post-commit"));
 }
 
+/// `hooks uninstall` did not know the hooks of `--tdg-enforcement`, so nothing put the
+/// user's own hooks back.
+#[tokio::test]
+async fn uninstall_removes_the_tdg_hooks_and_puts_the_users_back() {
+    let hooks = ["pre-commit", "post-commit"];
+    let (tmp, dir, cmd) = hooks_dir_with(&hooks);
+    install_tdg_hooks_in(tmp.path(), &dir, true)
+        .await
+        .expect("--force");
+    for hook in hooks {
+        assert!(read(&dir.join(hook)).contains("# PMAT TDG "));
+    }
+    let removed = cmd.uninstall(true).await.expect("uninstall");
+    assert!(removed.success && removed.backup_restored, "{removed:?}");
+    assert_eq!(
+        removed.message,
+        "Uninstalled hooks: pre-commit, post-commit"
+    );
+    for hook in hooks {
+        assert_eq!(read(&dir.join(hook)), own(hook));
+    }
+}
+
+#[tokio::test]
+async fn uninstall_keeps_the_hook_of_another_command_and_says_what_removes_it() {
+    let (_tmp, dir, cmd) = hooks_dir_with(&[]);
+    let hook = include_str!("../../templates/pre_commit_hook.sh");
+    std::fs::write(dir.join("pre-commit"), hook).expect("write");
+    let kept = cmd.uninstall(true).await.expect("uninstall");
+    assert!(!kept.success && !kept.hook_removed, "{kept:?}");
+    let message = "comply enforce --disable";
+    assert!(kept.message.contains(message), "{kept:?}");
+    assert_eq!(read(&dir.join("pre-commit")), hook);
+}
+
+/// Only `hooks install` saved an edited hook, and only the pre-commit one.
+#[tokio::test]
+async fn every_command_that_replaces_an_edited_hook_saves_it() {
+    let edit = |hook: PathBuf| {
+        let edited = format!("{}# mine\n", read(&hook));
+        std::fs::write(&hook, &edited).expect("edit");
+        edited
+    };
+    let is_saved = |dir: &Path, hook: &str, edited: &str| {
+        assert!(!read(&dir.join(hook)).contains("# mine"), "{hook}");
+        assert_eq!(read(&dir.join(format!("{hook}.pmat-backup"))), edited);
+    };
+    for (hook, command) in [
+        ("pre-commit", HooksCommands::Verify { fix: true }),
+        ("pre-commit", HooksCommands::Refresh),
+        ("pre-push", install(false, false)),
+        ("commit-msg", install(false, false)),
+    ] {
+        let (_tmp, dir, cmd) = hooks_dir_with(&[]);
+        run_hooks_command(&cmd, &install(false, false))
+            .await
+            .expect("install");
+        let edited = edit(dir.join(hook));
+        run_hooks_command(&cmd, &command).await.expect(hook);
+        is_saved(&dir, hook, &edited);
+    }
+
+    let (tmp, dir, _cmd) = hooks_dir_with(&[]);
+    let tdg = || async { install_tdg_hooks_in(tmp.path(), &dir, false).await };
+    tdg().await.expect("install");
+    let hooks = ["pre-commit", "post-commit"].map(|hook| (hook, edit(dir.join(hook))));
+    tdg().await.expect("install again");
+    for (hook, edited) in hooks {
+        is_saved(&dir, hook, &edited);
+    }
+}
+
 /// The life of a hook through the command line's own entry point.
 #[tokio::test]
 async fn the_commands_install_check_run_and_remove_the_hooks() {
