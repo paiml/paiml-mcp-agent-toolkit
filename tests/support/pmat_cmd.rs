@@ -68,8 +68,8 @@ pub(crate) const SCRUBBED: &[(&str, &str)] = &[
     (
         "PMAT_MCP_HTTP_TOKEN",
         "src/mcp_pmcp/http_server.rs:70 (via TOKEN_ENV, declared :39) — with a \
-         token present `pmat serve` BINDS A SOCKET instead of refusing, so \
-         `Command::output()` blocks until the test harness times out.",
+         token present `pmat serve --host 0.0.0.0` BINDS A SOCKET instead of \
+         refusing, so `Command::output()` never returns.",
     ),
     // ── Changes the bytes a test asserts on ──────────────────────────────────
     (
@@ -290,8 +290,7 @@ pub(crate) fn pmat_bin() -> PathBuf {
 /// Call this LAST if you also set environment of your own. Order is load-bearing:
 /// applying the scrub first lets a caller's overlay put back the exact variable
 /// being removed, and the resulting "fix" compiles, runs, and changes nothing.
-/// The flag-efficacy harness made that mistake; `tests/modules/serve_fail_loud.rs`
-/// documents it at the site.
+/// The flag-efficacy harness made that mistake.
 pub(crate) fn scrub(cmd: &mut Command) -> &mut Command {
     for (var, _why) in SCRUBBED {
         cmd.env_remove(var);
