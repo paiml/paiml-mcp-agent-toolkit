@@ -1,16 +1,13 @@
-//! High-performance MCP server implementation using the pmcp SDK
+//! MCP server built on the pmcp SDK
 //!
-//! This module provides an experimental Model Context Protocol (MCP) server
-//! implementation built on top of the pmcp Rust SDK. It offers significant
-//! performance improvements and native async/await support compared to the
-//! standard implementation.
+//! This is the Model Context Protocol (MCP) server that `pmat` runs, built on
+//! the pmcp Rust SDK.
 //!
 //! # Features
 //!
-//! - **10x performance improvement** over the standard MCP implementation
 //! - **Type-safe tool handlers** with compile-time validation
 //! - **Native async/await** support with tokio
-//! - **Built-in transport support** for stdio, WebSocket, and HTTP/SSE
+//! - **Two transports**: stdio and streamable HTTP
 //!
 //! # Usage
 //!

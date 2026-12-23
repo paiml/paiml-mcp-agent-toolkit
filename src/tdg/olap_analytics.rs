@@ -10,6 +10,8 @@
 //!
 //! # Performance Targets
 //!
+//! From the specification; no recorded run confirms them.
+//!
 //! - Top-K queries: 5-28x faster than heap-based (specification lines 960-962)
 //! - Aggregations: 2.78-33x faster via SIMD/GPU (specification line 1015)
 //!
@@ -83,8 +85,7 @@ pub trait OlapAnalytics: Send + Sync {
     ///
     /// # Performance
     ///
-    /// - SIMD: 5x faster than heap (450ms vs 2.3s for 1M files)
-    /// - GPU: 28.75x faster (80ms vs 2.3s)
+    /// See the targets in the module documentation.
     async fn query_top_k(&self, k: usize, order_by: &str) -> Result<Vec<TdgScore>>;
 
     /// Compute aggregation over a specific metric
@@ -100,7 +101,7 @@ pub trait OlapAnalytics: Send + Sync {
     ///
     /// # Performance
     ///
-    /// SIMD aggregations are 2.78-33x faster than scalar implementations.
+    /// See the targets in the module documentation.
     async fn aggregate(&self, operation: AggOp, column: &str) -> Result<f64>;
 
     /// Query scores filtered by language

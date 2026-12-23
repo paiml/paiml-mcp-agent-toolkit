@@ -1,5 +1,7 @@
 # ML/AI Reproducibility Guide
 
+> **This does not describe the current code.** The files, seeds and pinned models named below are not in the repository; the embedder is a local TF-IDF hash. See [#2705](https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2705).
+
 This document describes PMAT's approach to ML/AI reproducibility following best practices from NeurIPS, ICML, and the ML Reproducibility Checklist.
 
 ## Random Seed Management

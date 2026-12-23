@@ -2,7 +2,7 @@
 schema_version: "1.0"
 kind: spec
 entrypoints: [docs/release_notes/README.md]
-contract_count: 176
+contract_count: 194
 ---
 
 # Release Notes Index
@@ -82,4 +82,4 @@ The second command grades `README.md` and every `docs/**/README.md`, then plants
 
 ## Contracts
 
-pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
+pmat carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.

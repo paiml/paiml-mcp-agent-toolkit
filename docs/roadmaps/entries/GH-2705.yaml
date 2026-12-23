@@ -1,0 +1,21 @@
+- id: GH-2705
+  github_issue: 2705
+  item_type: task
+  title: README shows commands the binary refuses and numbers nothing measured
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-23T00:16:59+00:00"
+  updated: "2026-12-23T00:16:59+00:00"
+  spec: null
+  acceptance_criteria:
+  - Every pmat command in the README is accepted by the argument parser
+  - Every MCP tool count and name in the README matches the server
+  - Every number in the README has a source in the repository or CI
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels:
+  - documentation
+  notes: null
+  release: v3.75.1 — Green Master
