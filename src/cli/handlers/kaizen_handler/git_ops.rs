@@ -163,12 +163,14 @@ mod tests {
             dir.path(),
             &["init", "-q", "--bare", "--template=", "origin.git"],
         );
+        git(&origin, &["config", "core.hooksPath", "hooks"]);
         git(dir.path(), &["init", "-q", "--template=", "work"]);
         for args in [
             &["symbolic-ref", "HEAD", "refs/heads/master"][..],
             &["config", "user.name", "t"],
             &["config", "user.email", "t@example.invalid"],
             &["config", "commit.gpgsign", "false"],
+            &["config", "core.hooksPath", ".git/hooks"],
             &["remote", "add", "origin", "../origin.git"],
             &["commit", "-q", "--allow-empty", "-m", "first"],
             &["checkout", "-q", "--detach"],

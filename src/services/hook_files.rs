@@ -36,8 +36,17 @@ fn is_generated(hook: &str) -> bool {
 /// Whether something pmat did not generate is at `path`. A symlink counts even when
 /// it dangles, and so does a hook that cannot be read.
 pub(crate) fn is_foreign(path: &Path) -> bool {
-    path.symlink_metadata().is_ok()
-        && !fs::read(path).is_ok_and(|bytes| is_generated(&String::from_utf8_lossy(&bytes)))
+    path.symlink_metadata().is_ok() && !read(path).is_ok_and(|hook| is_generated(&hook))
+}
+
+fn read(path: &Path) -> std::io::Result<String> {
+    fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The lines of a hook without the one that says when it was generated.
+pub(crate) fn undated(hook: &str) -> Vec<&str> {
+    let dated = |line: &&str| line.contains("# Generated at:");
+    hook.lines().filter(|line| !dated(line)).collect()
 }
 
 /// What [`write_hook`] did.
@@ -103,24 +112,34 @@ fn taken_backups(path: &Path) -> u32 {
     n
 }
 
-/// Copy a generated hook that is about to be written again: it may have been edited
-/// by hand. Only while there is no backup yet. Returns where the copy went.
-pub(crate) fn save_generated(path: &Path) -> Result<Option<PathBuf>> {
-    if !path.exists() || is_foreign(path) || taken_backups(path) > 0 {
+/// Copy a generated hook before `new` replaces it: it may have been edited by hand. Not
+/// when `new` or a backup has the same text. Returns where the copy went.
+pub(crate) fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
+    if !path.exists() || is_foreign(path) {
         return Ok(None);
     }
-    let backup = backup_name(path, 0);
+    let old = read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let taken = taken_backups(path);
+    let saved = (0..taken).filter_map(|n| read(&backup_name(path, n)).ok());
+    if saved
+        .chain([new.to_string()])
+        .any(|hook| undated(&hook) == undated(&old))
+    {
+        return Ok(None);
+    }
+    let backup = backup_name(path, taken);
     fs::copy(path, &backup).with_context(|| format!("cannot write {}", backup.display()))?;
     Ok(Some(backup))
 }
 
-/// Put the newest backup of a hook back, unless a hook is in its place.
+/// Put the user's own hook back, the newest one that has a backup, unless a hook is in its
+/// place. Copies of generated hooks stay where they are.
 pub(crate) fn restore_backup(path: &Path) -> Result<bool> {
-    let taken = taken_backups(path);
-    if taken == 0 || path.symlink_metadata().is_ok() {
+    let mut backups = (0..taken_backups(path)).rev().map(|n| backup_name(path, n));
+    let own = backups.find(|backup| is_foreign(backup));
+    let Some(backup) = own.filter(|_| path.symlink_metadata().is_err()) else {
         return Ok(false);
-    }
-    let backup = backup_name(path, taken - 1);
+    };
     fs::rename(&backup, path).with_context(|| format!("cannot restore {}", backup.display()))?;
     Ok(true)
 }
@@ -272,16 +291,29 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_generated_hook_is_copied() {
-        let (_dir, hook) = hook_dir();
-        assert_eq!(save_generated(&hook).expect("nothing there"), None);
+    fn a_generated_hook_is_saved_once_for_each_edit() {
+        let (dir, hook) = hook_dir();
+        let save = || save_generated(&hook, NEW).expect("save");
+        assert_eq!(save(), None, "nothing is there");
         fs::write(&hook, OWN).expect("own hook");
-        assert_eq!(save_generated(&hook).expect("not generated"), None);
-        fs::write(&hook, NEW).expect("generated");
-        let backup = backup_name(&hook, 0);
-        assert_eq!(save_generated(&hook).expect("copy"), Some(backup.clone()));
-        assert_eq!(read(&backup), NEW);
-        assert_eq!(save_generated(&hook).expect("copied before"), None);
+        assert_eq!(save(), None, "not generated");
+        let dated = NEW.replace("exit 0", "# Generated at: today\nexit 0");
+        fs::write(&hook, dated).expect("hook");
+        assert_eq!(save(), None, "only the date is another");
+
+        for (edit, backup) in [
+            ("a", "pre-push.pmat-backup"),
+            ("b", "pre-push.pmat-backup.1"),
+        ] {
+            let edited = format!("{NEW}# {edit}\n");
+            fs::write(&hook, &edited).expect("edit");
+            let backup = dir.path().join(backup);
+            assert_eq!(save(), Some(backup.clone()));
+            assert_eq!(read(&backup), edited);
+            assert_eq!(save(), None, "saved before");
+        }
+        fs::remove_file(&hook).expect("remove");
+        assert!(!restore_backup(&hook).expect("restore"), "both are pmat's");
     }
 
     #[test]

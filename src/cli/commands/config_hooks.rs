@@ -46,7 +46,7 @@ pub enum HooksCommands {
         #[arg(long)]
         force: bool,
 
-        /// Save a copy of the PMAT pre-commit hook that is replaced
+        /// Save a copy of a PMAT pre-commit hook that is replaced by a different one
         #[arg(long, default_value = "true")]
         backup: bool,
 
@@ -75,7 +75,7 @@ pub enum HooksCommands {
         #[arg(long)]
         force: bool,
 
-        /// Save a copy of the PMAT pre-commit hook that is replaced
+        /// Save a copy of a PMAT pre-commit hook that is replaced by a different one
         #[arg(long, default_value = "true")]
         backup: bool,
 

@@ -106,9 +106,17 @@ async fn handle_migrate(
     // Update hooks (async operation)
     let hooks = update_project_hooks(project_path, dry_run).await;
     match &hooks {
-        Ok(true) => crate::status_println!("  {}", c::pass("Update git hooks")),
-        Ok(false) => crate::status_println!("  {}", c::skip("Update git hooks (no changes needed)")),
-        Err(e) => println!("  {}", c::fail(&format!("Update git hooks - {}", e))),
+        Ok(HookUpdate::Updated) => crate::status_println!("  {}", c::pass("Update git hooks")),
+        Ok(HookUpdate::UpToDate) => {
+            crate::status_println!("  {}", c::skip("Update git hooks (no changes needed)"));
+        }
+        Ok(HookUpdate::Kept) => {
+            println!("  {}", c::warn(&format!("Update git hooks - {PRE_COMMIT_KEPT}")));
+        }
+        Err(e) => {
+            failed += 1;
+            println!("  {}", c::fail(&format!("Update git hooks - {e:#}")));
+        }
     }
 
     if failed > 0 {
@@ -116,7 +124,7 @@ async fn handle_migrate(
     }
     if dry_run {
         crate::status_println!("\n{}", c::dim("(dry-run complete - no changes were made)"));
-    } else if hooks.is_err() {
+    } else if matches!(hooks, Ok(HookUpdate::Kept)) {
         println!("\n{}", c::warn("Migration complete, except for the git hooks"));
     } else {
         crate::status_println!("\n{}", c::pass("Migration complete!"));
@@ -194,13 +202,21 @@ async fn handle_update(
         crate::status_println!("{}\n", c::dim("(dry-run mode - no changes will be made)"));
     }
 
+    let mut hooks = Ok(HookUpdate::UpToDate);
     if update_hooks || update_both {
         crate::status_println!("{}", c::label("Updating hooks..."));
-        match update_project_hooks(project_path, dry_run).await {
-            Ok(true) => crate::status_println!("  {}", c::pass("Hooks updated to latest templates")),
-            Ok(false) => crate::status_println!("  {}", c::skip("Hooks already up to date")),
-            Err(e) if update_hooks => return Err(e),
-            Err(e) => println!("  {}", c::warn(&format!("Hooks not updated: {e}"))),
+        hooks = update_project_hooks(project_path, dry_run).await;
+        match &hooks {
+            Ok(HookUpdate::Updated) => {
+                crate::status_println!("  {}", c::pass("Hooks updated to latest templates"));
+            }
+            Ok(HookUpdate::UpToDate) => {
+                crate::status_println!("  {}", c::skip("Hooks already up to date"));
+            }
+            Ok(HookUpdate::Kept) => {
+                println!("  {}", c::warn(&format!("Hooks not updated: {PRE_COMMIT_KEPT}")));
+            }
+            Err(e) => println!("  {}", c::fail(&format!("Hooks not updated: {e:#}"))),
         }
     }
 
@@ -213,5 +229,9 @@ async fn handle_update(
         }
     }
 
+    // `--hooks` asks for the hooks, so that one was kept is no success then.
+    if hooks? == HookUpdate::Kept && update_hooks {
+        anyhow::bail!("the hooks were not updated");
+    }
     Ok(())
 }

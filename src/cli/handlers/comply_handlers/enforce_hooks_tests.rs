@@ -116,23 +116,56 @@ async fn enforce_fails_when_every_hook_is_the_users() {
     assert!(refusal.to_string().contains("No enforcement hook"));
 }
 
+/// A kept hook is no failed step, unless `--hooks` asks for exactly this one.
 #[tokio::test]
 async fn migrate_and_update_keep_the_users_hooks() {
     let tmp = roadmap_repo();
     let d = tmp.path();
     write_own(d, &["pre-commit"]);
     for dry_run in [true, false] {
-        let refusal = super::update_project_hooks(d, dry_run)
-            .await
-            .expect_err("the hooks are not up to date");
-        assert!(refusal.to_string().contains("--force"), "{refusal}");
+        for (hooks, config) in [(false, false), (false, true)] {
+            let update = super::handle_update(d, hooks, config, dry_run).await;
+            update.expect("update");
+        }
+        let migrate = super::handle_migrate(d, None, dry_run, true, true).await;
+        migrate.expect("migrate");
+        let refusal = super::handle_update(d, true, false, dry_run).await;
+        let refusal = refusal.expect_err("the hooks are not updated").to_string();
+        assert_eq!(refusal, "the hooks were not updated");
         assert!(is_own(d, "pre-commit"));
     }
-    std::fs::remove_file(d.join(".git/hooks/pre-commit")).expect("free the pre-commit hook");
+}
+
+/// Both called pmat's own stricter hook the user's; 3.75.0 replaced it.
+#[tokio::test]
+async fn migrate_keeps_the_hook_of_comply_enforce() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
+    enforce(d, false).await;
+    let read = || std::fs::read_to_string(d.join(".git/hooks/pre-commit")).expect("hook");
+    let enforced = read();
+    let migrate = super::handle_migrate(d, None, false, true, true).await;
+    migrate.expect("migrate");
+    assert_eq!(read(), enforced);
+}
+
+#[tokio::test]
+async fn a_hook_that_cannot_be_written_fails_migrate_and_update() {
+    let tmp = roadmap_repo();
+    let d = tmp.path();
     write_own(d, &["pre-push"]);
-    assert!(super::update_project_hooks(d, false)
-        .await
-        .expect("install"));
+    // A folder takes the place in which the new hook is prepared.
+    let staged = d.join(".git/hooks/pre-commit.pmat-tmp");
+    std::fs::create_dir(&staged).expect("mkdir");
+    let migrate = super::handle_migrate(d, None, false, true, true).await;
+    let failure = migrate.expect_err("a step failed").to_string();
+    assert_eq!(failure, "1 migration step(s) failed");
+    let update = super::handle_update(d, false, false, false).await;
+    assert!(update.is_err());
+
+    std::fs::remove_dir(&staged).expect("rmdir");
+    let migrate = super::handle_migrate(d, None, false, true, true).await;
+    migrate.expect("migrate");
     assert!(d.join(".git/hooks/pre-commit").exists());
     assert!(is_own(d, "pre-push"));
 }

@@ -112,7 +112,7 @@ impl HooksCommand {
         let hook_content = self.generate_hook_content(strict).await?;
 
         let copy = if backup {
-            hook_files::save_generated(&hook_path)?
+            hook_files::save_generated(&hook_path, &hook_content)?
         } else {
             None
         };

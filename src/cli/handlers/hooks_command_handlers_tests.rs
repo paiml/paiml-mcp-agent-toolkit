@@ -379,8 +379,10 @@ mod coverage_tests {
         let cmd = HooksCommand::new(hooks_dir.clone(), config_path);
         let result = cmd.install(false, true, false, false).await.unwrap();
 
-        assert!(result.success);
-        assert!(!result.backup_created); // Backup already existed
+        assert!(result.success && result.backup_created);
+        let read = |name: &str| fs::read_to_string(hooks_dir.join(name)).expect(name);
+        assert!(read("pre-commit.pmat-backup").contains("old backup"));
+        assert!(read("pre-commit.pmat-backup.1").contains("auto-managed by PMAT"));
     }
 
     // Uninstall tests

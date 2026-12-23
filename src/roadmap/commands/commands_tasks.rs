@@ -246,6 +246,7 @@ mod roadmap_commands_tasks_wave2_tests {
         git(dir.path(), &["config", "user.name", "t"]);
         git(dir.path(), &["config", "user.email", "t@example.invalid"]);
         git(dir.path(), &["config", "commit.gpgsign", "false"]);
+        git(dir.path(), &["config", "core.hooksPath", ".git/hooks"]);
         let path = dir.path().join("roadmap.md");
         std::fs::write(&path, FILE).expect("write roadmap");
         std::fs::write(dir.path().join("mine.txt"), "1").expect("write");

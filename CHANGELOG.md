@@ -11,19 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Some commands now stop where they used to overwrite (`#2710`)**; the reasons are under "Fixed":
-  - `pmat hooks install` stops with exit code 1 at a pre-commit hook pmat did not write. `--force` replaces it and keeps a backup.
-  - `pmat split --auto` only shows its plan. `--execute` writes the split, and `--commit` needs `--execute`.
+- **Some commands now stop where they used to overwrite, or fail where they used to report success (`#2710`)**; the reasons are under "Fixed". The exit code is 1 where no other is named:
+  - `pmat hooks install` stops at a pre-commit hook pmat did not write. `--force` replaces it and keeps a backup. `pmat comply update --hooks` stops there too. `pmat comply enforce` and `pmat comply upgrade` stop when all three hooks are yours.
+  - `pmat split --auto` only shows its plan. `--execute` writes the split. `--commit` needs `--execute` (exit code 2) and refuses a file with uncommitted changes.
   - `pmat qdd refactor` is not implemented and says so with exit code 2.
-  - `pmat spec create` stops when the specification exists. `pmat config --set` and `--reset` stop with exit code 4 when the configuration file has a syntax error.
+  - `pmat spec create` stops when the specification exists, `pmat roadmap init` when the sprint exists, `pmat roadmap start --create-branch` when git refuses the branch, and `pmat comply upgrade` when there is no commit to start from.
+  - `pmat config --set` and `--reset` stop with exit code 4 when the configuration file has a syntax error.
   - `pmat maintain cleanup-resources` refuses targets it does not have (exit code 2). `docker` and `caches` were in its help, but did nothing.
-  - `pmat scaffold project`, `pmat comply migrate`, `pmat stack sync`, `pmat refactor docs` and `pmat maintain cleanup-resources` exit with an error when a part of the work failed.
+  - `pmat stack sync` fails with exit code 5 when crates.io cannot be asked, and `pmat kaizen` when the project does not compile or `--push` does not succeed.
+  - `pmat scaffold project`, `pmat comply migrate`, `pmat stack sync --apply`, `pmat refactor docs`, `pmat maintain cleanup-resources`, `pmat roadmap complete`, `pmat test-discovery mark` and `pmat query --suggest-rename --apply` fail when a part of the work failed.
 - **Feature Matrix compiles each distinct build once (`#2691`)**: the 72 declared features are 47 different builds, and the six `individual` shards now compile one feature per build instead of every feature. `scripts/feature-build-plan.sh` computes the groups and refuses a plan that does not cover every declared feature exactly once. `unrun-tests` and `reachability-ledger` download the release `pmat` that `binary-size` builds instead of building it again. The check that the test suite writes nothing to the repository repeats the whole suite, so it moves from every push to master to the nightly `quality-gate.yml` run; its self-test still runs on every event. A red nightly opens an issue; no merge gate waits for it.
 
 ### Fixed
 
 - **Commands no longer delete or overwrite files that are yours (`#2710`)**:
-  - **Git hooks**: `hooks install`, `hooks install --tdg-enforcement`, `comply enforce`, `comply upgrade` and `work init` replaced your own hooks without a word, and `comply enforce --disable` deleted every hook that mentioned pmat. They keep a hook pmat did not write and say so. `hooks install --force` replaces it and saves yours as `<hook>.pmat-backup`; `hooks uninstall --restore-backup` puts it back.
+  - **Git hooks**: `hooks install`, `hooks install --tdg-enforcement`, `comply enforce`, `comply upgrade` and `work init` replaced your own hooks without a word, and `comply enforce --disable` deleted every hook that mentioned pmat. They keep a hook pmat did not write and say so. `hooks install --force` replaces it and saves yours as `<hook>.pmat-backup`; `hooks uninstall --restore-backup` puts it back. `comply migrate` and `comply update` also keep the stricter hook of `comply enforce`, which they replaced.
   - **`kaizen`** ran `git checkout .` when a fix did not compile and `git add -A` before its commit, so it deleted or committed whatever you had not committed yet. It now undoes and commits only its own changes, pushes only the current branch, and never pushes without a commit of its own.
   - **`split --auto`** rewrote every oversized file without `--execute`, dropped comments, overwrote files of the same name, and cut functions in half, so the code no longer compiled. `split FILE --execute` overwrote files of the same name too.
   - **`qdd refactor`** replaced a working file with generated text that does not compile.

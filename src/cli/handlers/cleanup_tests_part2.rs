@@ -373,7 +373,7 @@ fn only_old_builds_that_git_does_not_track_are_found() {
             path.set_modified(old_time).expect("time");
         }
     }
-    for args in [&["init", "-q", "--template="][..], &["add", "tracked"]] {
+    for args in [&["init", "-q", "--template="][..], &["add", "-f", "tracked"]] {
         let git = std::process::Command::new("git").args(args).current_dir(&project).status();
         assert!(git.expect("git").success());
     }
@@ -407,7 +407,7 @@ fn a_tracked_log_file_is_kept() {
     for name in ["tracked.log", "other.log"] {
         std::fs::write(project.join(name), "x").expect("write");
     }
-    for args in [&["init", "-q", "--template="][..], &["add", "tracked.log"]] {
+    for args in [&["init", "-q", "--template="][..], &["add", "-f", "tracked.log"]] {
         let git = std::process::Command::new("git").args(args).current_dir(&project).status();
         assert!(git.expect("git").success());
     }

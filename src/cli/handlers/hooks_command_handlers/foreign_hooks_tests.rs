@@ -95,6 +95,36 @@ async fn force_saves_every_hook_and_uninstall_puts_them_back() {
     }
 }
 
+/// The copy of a pmat hook came back as "yours", and a second edit was lost without a copy.
+#[tokio::test]
+async fn an_edited_pmat_hook_is_saved_and_never_put_back() {
+    let (_tmp, dir, cmd) = hooks_dir_with(&[]);
+    let hook = dir.join("pre-commit");
+    let files = || std::fs::read_dir(&dir).expect("list").count();
+    let again = || async {
+        cmd.install(false, true, false, false)
+            .await
+            .expect("install")
+    };
+    for _ in 0..2 {
+        assert!(!again().await.backup_created);
+        assert_eq!(files(), HOOKS.len(), "an unchanged hook needs no copy");
+    }
+    for (edit, backup) in [
+        ("one", "pre-commit.pmat-backup"),
+        ("two", "pre-commit.pmat-backup.1"),
+    ] {
+        let edited = format!("{}# {edit}\n", read(&hook));
+        std::fs::write(&hook, &edited).expect("edit");
+        assert!(again().await.backup_created);
+        assert_eq!(read(&dir.join(backup)), edited);
+    }
+    let removed = cmd.uninstall(true).await.expect("uninstall");
+    assert!(removed.success && !removed.backup_restored, "{removed:?}");
+    assert!(!hook.exists());
+    assert_eq!(files(), 2, "both copies are still there");
+}
+
 #[tokio::test]
 async fn verify_fix_does_not_count_a_refusal_as_a_fix() {
     let (_tmp, dir, cmd) = hooks_dir_with(&["pre-push"]);

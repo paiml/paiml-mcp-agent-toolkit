@@ -680,33 +680,37 @@ pub(crate) fn update_project_config(project_path: &Path, dry_run: bool) -> anyho
     migrate_project_version(project_path, PMAT_VERSION, dry_run)
 }
 
-/// Update project hooks to latest templates. A pre-commit hook pmat did not write is kept,
-/// and reported as an error so that no caller calls the hooks up to date.
+/// What [`update_project_hooks`] did, or would do with `dry_run`.
+#[derive(Debug, PartialEq)]
+pub(crate) enum HookUpdate {
+    Updated,
+    UpToDate,
+    /// Nothing was written, because of [`PRE_COMMIT_KEPT`].
+    Kept,
+}
+
+/// The hook is the user's, or the stricter one of `pmat comply enforce`.
+pub(crate) const PRE_COMMIT_KEPT: &str = "the pre-commit hook is not from `pmat hooks install`, \
+     so it is kept. `pmat hooks install --force` replaces it and saves a copy";
+
+/// Update project hooks to latest templates. Only the pre-commit hook of
+/// `pmat hooks install` is replaced.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) async fn update_project_hooks(
     project_path: &Path,
     dry_run: bool,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<HookUpdate> {
     use crate::cli::handlers::hooks_command_handlers::{print_install_result, HooksCommand};
     let hooks_dir = project_path.join(".git/hooks");
     if !hooks_dir.exists() {
-        return Ok(false);
+        return Ok(HookUpdate::UpToDate);
     }
     let hooks_cmd = HooksCommand::new(hooks_dir.clone(), project_path.join("pmat.toml"));
     let status = hooks_cmd.status().await?;
-    let action = determine_hook_action(&hooks_cmd, &status).await?;
-    if action == HookAction::UpToDate {
-        return Ok(false);
-    }
-    if action == HookAction::Foreign {
-        anyhow::bail!(
-            "your own pre-commit hook is kept. `pmat hooks install --force` replaces it and saves yours"
-        );
-    }
-    if dry_run {
-        return Ok(true);
-    }
-    match action {
+    match determine_hook_action(&hooks_cmd, &status).await? {
+        HookAction::UpToDate => return Ok(HookUpdate::UpToDate),
+        HookAction::Foreign => return Ok(HookUpdate::Kept),
+        _ if dry_run => {}
         HookAction::Install => {
             let strict = hooks_cmd.installed_strict();
             let result = hooks_cmd.install(false, true, false, strict).await?;
@@ -715,15 +719,14 @@ pub(crate) async fn update_project_hooks(
         HookAction::Refresh => {
             hooks_cmd.refresh().await?;
         }
-        HookAction::Foreign | HookAction::UpToDate => unreachable!(),
     }
-    Ok(true)
+    Ok(HookUpdate::Updated)
 }
 
 #[derive(PartialEq)]
 pub(crate) enum HookAction {
     Install,
-    /// The pre-commit hook is the user's own.
+    /// The pre-commit hook is not from `pmat hooks install`.
     Foreign,
     Refresh,
     UpToDate,
