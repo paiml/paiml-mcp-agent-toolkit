@@ -10,7 +10,6 @@
 //! the base, never deletes it, and never creates its own `.pmat/`.
 
 use crate::services::agent_context::AgentContextIndex;
-use fs2::FileExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -155,20 +154,10 @@ fn with_publish_lock(
         .write(true)
         .open(base_dir.join(PUBLISH_LOCK))
         .map_err(|e| format!("open the publish lock: {e}"))?;
-    if let Err(e) = lock.try_lock_exclusive() {
-        return Err(if is_contended(&e) {
-            "busy: another publish holds the shared base lock".to_owned()
-        } else {
-            format!("lock the shared base: {e}")
-        });
-    }
+    let _lock = super::index_lock::LockGuard::try_take(lock)
+        .map_err(|e| format!("lock the shared base: {e}"))?
+        .ok_or("busy: another publish holds the shared base lock")?;
     publish()
-}
-
-/// Whether a failed try-lock failed because the lock is held elsewhere.
-fn is_contended(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::WouldBlock
-        || e.raw_os_error() == fs2::lock_contended_error().raw_os_error()
 }
 
 /// Stage, then install, the index of `source` into `base_dir`. The caller holds the lock.
@@ -300,6 +289,7 @@ fn git_output(dir: &Path, args: &[&str]) -> Option<String> {
 mod tests {
     use super::super::indexing::load_query_index;
     use super::*;
+    use fs2::FileExt;
     use std::collections::BTreeMap;
     use std::time::SystemTime;
 

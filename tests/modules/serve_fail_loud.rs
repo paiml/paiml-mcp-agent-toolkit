@@ -4,80 +4,81 @@
 //! and then blocked on `ctrl_c().await` without binding a socket, returning
 //! HTTP 000 for every request while exiting 0. These tests pin the honest-
 //! failure contract so we never regress back to the silent footgun.
+//!
+//! `tests/e2e_http_serve_t.rs` covers a server that runs.
 
-use std::process::Command;
+use super::pmat_cmd::{pmat, pmat_with_env};
+use std::process::{Command, Output};
+use std::time::Duration;
 
-/// Every invocation here is expected to exit, not to serve: an unimplemented
-/// transport exits 2 synchronously, and `--transport http` refuses to start
-/// without a token. If the handler ever regresses back to the old
-/// `ctrl_c().await` stub, this call blocks and the outer cargo-test timeout
-/// makes the regression loud.
-fn run_serve(args: &[&str]) -> std::process::Output {
-    run_serve_with_env(args, &[])
-}
+/// Long enough for a debug binary on a busy host.
+const DEADLINE: Duration = Duration::from_secs(90);
 
-/// `run_serve`, plus environment the CALLER wants the child to start from.
-///
-/// The scrubs below are applied AFTER `extra`, deliberately: they are the
-/// harness's invariants and no caller may defeat them. Applying them first
-/// would let the overlay put back exactly the variable being removed — a
-/// mistake worth naming, because the flag-efficacy harness made it and the
-/// resulting fix compiled, ran, and changed nothing.
-fn run_serve_with_env(args: &[&str], extra: &[(&str, &str)]) -> std::process::Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_pmat"));
-    cmd.arg("serve").args(args).env("RUST_LOG", "error");
-    for (k, v) in extra {
-        cmd.env(k, v);
-    }
-    cmd
-        // `--transport http` is implemented: with a token in the environment it
-        // would BIND A SOCKET and `output()` would block until killed. The test
-        // must not depend on the developer's environment not having one.
-        .env_remove("PMAT_MCP_HTTP_TOKEN")
-        // MCP_VERSION makes pmat ignore the subcommand entirely and start the
-        // stdio MCP server (src/bin/pmat.rs:41 — "Explicit MCP opt-in via env
-        // var always wins", for Claude Desktop). `output()` closes stdin, that
-        // server reads EOF and exits 0, and every assertion in this file about
-        // an exit code then compares against the wrong process.
-        //
-        // This is not hypothetical. `pmat_serve_websocket_fails_loudly` failed
-        // in the full-feature run with `left: Some(0), right: Some(2)` and
-        // passed when run alone. Cargo runs a binary's tests as parallel THREADS
-        // in one process, and two siblings set the variable process-wide —
-        // `execution_mode.rs` and `services_integration.rs`. Both removed it
-        // afterwards, which shortened the window without closing it: a child
-        // spawned inside it inherits the variable.
-        //
-        // BOTH SETTERS HAVE SINCE BEEN DELETED (neither asserted anything about
-        // pmat; one only checked that `std::env` remembers what it was told).
-        // This scrub stays regardless, because the ambient environment is a
-        // second source: Claude Desktop exports MCP_VERSION, so a developer
-        // running the suite under it would hit the same failure with no sibling
-        // involved at all. Measured directly:
-        //   env -u MCP_VERSION  pmat serve --transport web-socket -> exit 2
-        //   MCP_VERSION=1.0.0   pmat serve --transport web-socket -> exit 0, 0 bytes
-        .env_remove("MCP_VERSION")
+/// Run a command for at most `limit`. One that is still running then is killed, and
+/// has no exit code.
+fn run_for(cmd: Command, limit: Duration) -> Output {
+    assert_cmd::Command::from_std(cmd)
+        .timeout(limit)
         .output()
         .expect("failed to spawn pmat binary")
 }
 
-/// Bare `pmat serve` means `--transport http`, which is IMPLEMENTED — so the
-/// contract it must keep is no longer "exit 2, unimplemented" but "refuse to
-/// start unauthenticated, and say why".
-///
-/// This test asserted exit code 2 and the words "not yet implemented" long
-/// after the streamable-HTTP transport shipped (EV-6, #999): the binary was
-/// exiting 4 with a token diagnostic, and the test went on failing unnoticed
-/// because `tests/all.rs` is not part of the `--lib` suite CI runs. Pinning
-/// "there is no HTTP server" is the same defect as `serve --help` saying so.
-///
-/// The *value* 2 was the wrong part, not the fact that a value was checked.
-/// Replacing `assert_eq!(code, Some(2))` with a bare `!success()` threw away a
-/// contract callers depend on, so the exit code is asserted again below — at
-/// the code this path actually has.
+/// Run a command that must exit by itself. If it does not, it fails its own test
+/// instead of using up the whole CI job.
+fn output_of(cmd: Command) -> Output {
+    let out = run_for(cmd, DEADLINE);
+    assert!(
+        out.status.code().is_some(),
+        "pmat must exit by itself within {DEADLINE:?}, got {}\nstdout: {}\nstderr: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out
+}
+
+fn run_serve(args: &[&str]) -> Output {
+    run_serve_with_env(args, &[])
+}
+
+/// `run_serve`, plus environment the CALLER wants the child to start from. The scrub
+/// in `pmat_with_env` comes after it, so no caller can put a scrubbed variable back.
+fn run_serve_with_env(args: &[&str], extra: &[(&str, &str)]) -> Output {
+    let mut cmd = pmat_with_env(extra);
+    cmd.arg("serve").args(args);
+    output_of(cmd)
+}
+
+/// `pmat serve` on a free loopback port keeps running, so `run_for` has to stop it. A
+/// test that waited for it without a limit held up CI until the job was cancelled.
+#[cfg(feature = "mcp-http")]
 #[test]
-fn pmat_serve_without_a_token_refuses_to_start_and_says_why() {
-    let out = run_serve(&[]);
+fn a_server_that_keeps_running_is_stopped_at_the_limit() {
+    let mut cmd = pmat();
+    cmd.args(["serve", "--port", "0"]);
+    let out = run_for(cmd, Duration::from_secs(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        out.status.code(),
+        None,
+        "the server must run until it is killed, got {}\nstderr: {stderr}",
+        out.status
+    );
+    // A server that crashes has no exit code either. This one must end by our SIGKILL.
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&out.status),
+        Some(9),
+        "the server must run until it is killed, got {}\nstderr: {stderr}",
+        out.status
+    );
+}
+
+/// Without a token, `--transport http` must refuse an address that other machines can
+/// reach, and say why. On a loopback address pmat makes up a token and starts.
+#[test]
+fn pmat_serve_without_a_token_refuses_a_public_address_and_says_why() {
+    let out = run_serve(&["--host", "0.0.0.0", "--port", "0"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     // A missing token is a misconfiguration, and pmat has a documented code for
     // that: `ExitCode::ConfigurationError` = 4 (src/bin/pmat.rs). Measured 4 in
@@ -115,13 +116,12 @@ fn pmat_serve_without_a_token_refuses_to_start_and_says_why() {
 /// This is the flake that failed the 3.32.0 release dogfood: the full-feature
 /// run reported `left: Some(0), right: Some(2)` for the websocket test, and the
 /// same test passed when run alone. Cargo runs a binary's tests as parallel
-/// THREADS in one process, so a sibling's process-wide `set_var` is visible to
-/// any child spawned in that window — `execution_mode.rs:24` and
-/// `services_integration.rs:340` both set `MCP_VERSION`, and both remove it
-/// afterwards, which closes the window without closing the hole.
+/// THREADS in one process, so a sibling's process-wide `set_var` was visible to
+/// any child spawned in that window. Those setters are gone, but Claude Desktop
+/// exports the variable to every process it starts.
 ///
 /// With the variable set, pmat ignores the subcommand and starts the stdio MCP
-/// server; `output()` closes stdin; the server reads EOF and exits 0. Every
+/// server; the harness closes stdin; the server reads EOF and exits 0. Every
 /// exit-code assertion in this file is then comparing against a different
 /// program. Measured:
 ///
@@ -162,9 +162,7 @@ fn pmat_serve_websocket_fails_loudly() {
 }
 
 /// Echoing the request back is a property of the *unimplemented* path, so it
-/// is exercised on a transport that is unimplemented. With the default
-/// (`http`) transport this asserted exit 2 against a binary that now starts a
-/// server — or, without a token, exits 4 with the auth refusal.
+/// is exercised on a transport that is unimplemented.
 #[test]
 fn pmat_serve_echoes_host_and_port() {
     let out = run_serve(&[
@@ -225,11 +223,9 @@ fn pmat_serve_help_does_not_advertise_a_dead_route() {
 /// empty — the user got a failure with no way to learn why.
 #[test]
 fn fatal_errors_are_never_silent() {
-    let out = Command::new(env!("CARGO_BIN_EXE_pmat"))
-        .args(["agent", "mcp-server"])
-        .stdin(std::process::Stdio::null())
-        .output()
-        .expect("failed to spawn pmat binary");
+    let mut cmd = pmat();
+    cmd.args(["agent", "mcp-server"]);
+    let out = output_of(cmd);
 
     // Built without `--features agent-daemon` (not in `default`), this must
     // fail. If the feature *is* enabled the command is a long-running server,
@@ -249,20 +245,26 @@ fn fatal_errors_are_never_silent() {
     );
 }
 
+/// On a loopback address no token is needed, so pmat gets as far as binding the port.
+/// The old stub never bound one: it said "Server ready!" and waited for ctrl-c.
+#[cfg(feature = "mcp-http")]
 #[test]
-fn pmat_serve_does_not_print_dishonest_ready_banner() {
-    // Regression guard: the old stub printed "Server ready!" / "ready for
-    // implementation" — both are prohibited now because they lie about state.
-    let out = run_serve(&[]);
+fn pmat_serve_on_a_taken_port_fails_loudly_and_claims_no_server() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let addr = taken.local_addr().expect("the address it got");
+    let out = run_serve(&["--port", &addr.port().to_string()]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let combined = format!("{stdout}{stderr}");
+    assert!(!out.status.success(), "stdout: {stdout}\nstderr: {stderr}");
     assert!(
-        !combined.contains("Server ready!"),
-        "must not print 'Server ready!' — that was the dishonest stub banner"
+        stderr.contains(&addr.to_string()),
+        "stderr must name the address it could not bind, got: {stderr}"
     );
-    assert!(
-        !combined.contains("ready for implementation"),
-        "must not print 'ready for implementation' — that was the dishonest stub banner"
-    );
+    // Not a bare "ready": the bind error says "Address already in use".
+    for claim in ["listening on", "ready!"] {
+        assert!(
+            !stdout.contains(claim) && !stderr.contains(claim),
+            "no server runs, so nothing may say `{claim}`\nstdout: {stdout}\nstderr: {stderr}"
+        );
+    }
 }
