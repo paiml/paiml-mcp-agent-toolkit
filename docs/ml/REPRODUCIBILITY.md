@@ -1,6 +1,6 @@
 # ML/AI Reproducibility Guide
 
-> **This does not describe the current code.** The files, seeds and pinned models named below are not in the repository; the embedder is a local TF-IDF hash. See [#2705](https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2705).
+> **This does not describe the current code.** Semantic search uses a local TF-IDF hash, not the pre-trained models named below. The `server/…` files and the `ml-reproducibility` feature do not exist. The seeds are in `src/services/ml_seed.rs`, but nothing uses them. See [#2705](https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2705).
 
 This document describes PMAT's approach to ML/AI reproducibility following best practices from NeurIPS, ICML, and the ML Reproducibility Checklist.
 

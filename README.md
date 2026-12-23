@@ -298,7 +298,7 @@ pmat --mode mcp
 
 ### Autonomous-agent pre-flight (`pmat verify`)
 
-`pmat verify` runs five stages — **format, complexity, satd, clippy, tests** — and stops at the first one that fails, with machine-readable output, so an agent finds these failures before it commits. Your CI may check more than this. The canonical loop: `edit → pmat verify --format json → fix on red → commit on green`. See [`docs/agent-instructions/autonomous-verify-loop.md`](docs/agent-instructions/autonomous-verify-loop.md).
+`pmat verify` runs five stages — **format, complexity, satd, clippy, tests** — and stops at the first one that fails, with machine-readable output, so an agent finds these failures before it commits. Your CI may check more than this. The canonical loop: edit, run `pmat verify --format json`, fix what is red, commit when it is green. See [`docs/agent-instructions/autonomous-verify-loop.md`](docs/agent-instructions/autonomous-verify-loop.md).
 
 ## Features
 
