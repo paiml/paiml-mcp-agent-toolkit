@@ -66,10 +66,6 @@ pub trait OlapAnalytics: Send + Sync {
     /// # Returns
     ///
     /// Number of records inserted
-    ///
-    /// # Performance
-    ///
-    /// Batch inserts are 10-100x faster than individual inserts in columnar databases.
     async fn store_batch(&self, scores: &[TdgScore]) -> Result<usize>;
 
     /// Query Top-K scores by a specific metric

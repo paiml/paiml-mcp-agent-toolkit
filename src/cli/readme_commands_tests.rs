@@ -4,26 +4,36 @@
 //! The README showed `pmat prompt --list`, `pmat repo-score .`, `pmat query --docs`,
 //! `pmat analyze tdg --min-grade B` and `pmat mutate`. The released binary refused every
 //! one of them, and nothing read the README, so nothing noticed. These tests hand each
-//! shown command to the parser the binary uses. Text that names `pmat` in a form they
-//! cannot read fails too: a skipped command would look like a checked one.
+//! shown command to the parser the binary uses. A command stands in a fence or in a code
+//! span. `pmat` anywhere else, or in a form they cannot read, fails too: a skipped command
+//! would look like a checked one. Only comments in a fence are left alone; they hold output.
 
 use crate::cli::commands::{on_big_stack, Mode};
 use crate::cli::Cli;
 use crate::mcp_pmcp::tool_manifest::LIVE_MCP_TOOLS;
 use clap::error::ErrorKind;
 use clap::Parser;
+use regex::Regex;
+use serde_json::Value;
+use std::sync::LazyLock;
 
 /// Fence labels whose content a reader would type or paste into a shell.
 const COMMAND_FENCES: &[&str] = &["console", "bash", "sh", "shell", "yaml"];
-
-/// The label of an MCP client's configuration: it names `pmat` but holds no shell command.
-const CONFIG_FENCE: &str = "json";
 
 /// What may stand before a program: a prompt, a wrapper, the `- run:` of a workflow step.
 const PREFIXES: &[&str] = &["$", "env", "sudo", "time", "-", "run:"];
 
 /// Commands that take `pmat` as a name. What they run, if anything, follows a `--`.
 const TAKE_A_NAME: &[&str] = &["cargo install ", "claude mcp add "];
+
+/// The program's name as a word, not as a part of `.pmat/` or `pmat-book`.
+static NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:^|[^\w.-])pmat(?:$|[^\w./-])").expect("static regex must compile")
+});
+
+/// A web address, up to what ends it in Markdown or HTML.
+static ADDRESS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"https?://[^\s)>"]+"#).expect("static regex must compile"));
 
 /// One `pmat …` command, with the 1-based README line it is on.
 #[derive(Debug)]
@@ -87,21 +97,35 @@ impl Reading {
     }
 
     fn fence(&mut self, fence: &Fence) {
+        let json = (fence.label == "json").then(|| serde_json::from_str(&fence.text));
         if COMMAND_FENCES.contains(&fence.label) {
             self.shell(fence.line, &fence.text, false);
-        } else if fence.label != CONFIG_FENCE && names_pmat(&fence.text) {
+        } else if let Some(Ok(config)) = json {
+            self.config(fence.line, &config);
+        } else if names_pmat(&fence.text) {
             let (line, label) = (fence.line - 1, fence.label);
             self.unread
                 .push(format!("line {line}: a fence labelled {label:?}"));
         }
     }
 
-    /// The code spans of one line of running text.
+    /// One line of running text. Its commands stand in code spans.
     fn prose(&mut self, line: usize, text: &str) {
+        let text = if text.contains('&') {
+            text.to_string() // `&quot;` is no shell text: what is in `<code>` stays outside
+        } else {
+            text.replace("<code>", "`").replace("</code>", "`")
+        };
         let parts: Vec<&str> = text.split('`').collect();
-        if parts.len().is_multiple_of(2) && names_pmat(text) {
+        let outside = if parts.len().is_multiple_of(2) {
+            text.clone() // a span goes on in another line, so no part of this one is safe
+        } else {
+            let outside: Vec<&str> = parts.iter().step_by(2).copied().collect();
+            outside.join(" ")
+        };
+        if names_pmat(&ADDRESS.replace_all(&outside, "")) {
             self.unread
-                .push(format!("line {line}: a code span that wraps: {text}"));
+                .push(format!("line {line}: outside a code span: {text}"));
         }
         for span in parts.iter().skip(1).step_by(2) {
             self.shell(line, span, true);
@@ -115,31 +139,51 @@ impl Reading {
                 .push(format!("line {line}: a quote below is never closed"));
         }
         for (line, words) in shell.commands {
-            let mut command = past_prefixes(&words);
-            let takes_a_name = TAKE_A_NAME.iter().any(|c| command.join(" ").starts_with(c));
-            if takes_a_name {
-                let dashes = command.iter().position(|w| w == "--");
-                command = &command[dashes.unwrap_or(command.len() - 1) + 1..];
+            self.command(line, &words, mention);
+        }
+    }
+
+    /// An MCP client's configuration: `"command": "pmat", "args": ["--mode", "mcp"]` runs
+    /// `pmat --mode mcp`. A text in any other field counts as a command of its own.
+    fn config(&mut self, line: usize, value: &Value) {
+        let Value::Object(fields) = value else {
+            return self.command(line, &texts(value), false);
+        };
+        let program = ["command", "args"].map(|key| fields.get(key).map(texts));
+        self.command(
+            line,
+            &program.into_iter().flatten().flatten().collect::<Vec<_>>(),
+            false,
+        );
+        for (key, field) in fields {
+            if key != "command" && key != "args" {
+                self.config(line, field);
             }
-            match command.split_first() {
-                Some((program, args))
-                    if is_pmat(program) && !args.iter().any(|a| substitutes(a)) =>
-                {
-                    let argv = std::iter::once("pmat".to_string())
-                        .chain(args.iter().cloned())
-                        .collect();
-                    self.shown.push(Shown {
-                        line,
-                        argv,
-                        mention,
-                    });
-                }
-                _ if !takes_a_name && names_pmat(&words.join(" ")) => {
-                    self.unread
-                        .push(format!("line {line}: {}", words.join(" ")));
-                }
-                _ => {}
-            }
+        }
+    }
+
+    /// One simple command, as its words.
+    fn command(&mut self, line: usize, words: &[String], mention: bool) {
+        let mut command = past_prefixes(words);
+        let mut naming = words;
+        if TAKE_A_NAME.iter().any(|c| command.join(" ").starts_with(c)) {
+            let dashes = command.iter().position(|w| w == "--");
+            command = &command[dashes.map_or(command.len(), |at| at + 1)..];
+            naming = command;
+        }
+        let runs_pmat = command.first().is_some_and(|program| is_pmat(program));
+        let unread = !runs_pmat && names_pmat(&naming.join(" "));
+        if unread || words.iter().any(|w| hides_pmat(w)) {
+            self.unread
+                .push(format!("line {line}: {}", words.join(" ")));
+        } else if runs_pmat {
+            let mut argv = command.to_vec();
+            argv[0] = "pmat".to_string();
+            self.shown.push(Shown {
+                line,
+                argv,
+                mention,
+            });
         }
     }
 
@@ -160,23 +204,32 @@ fn fence_marker(line: &str) -> Option<(&str, &str)> {
     let mark = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
     let info = line.trim_start_matches(mark);
     let marker = &line[..line.len() - info.len()];
-    (marker.len() >= 3).then(|| (marker, info.trim()))
+    // With more backticks after them, three backticks open a span in this line.
+    let span = mark == '`' && info.contains('`');
+    (marker.len() >= 3 && !span).then(|| (marker, info.trim()))
 }
 
-/// Whether `text` holds the program's name as a word, not as a part of `.pmat/` or `pmat-book`.
 fn names_pmat(text: &str) -> bool {
-    regex::Regex::new(r"(?:^|[^\w.-])pmat(?:$|[^\w./-])")
-        .expect("static regex must compile")
-        .is_match(text)
+    NAME.is_match(text)
 }
 
 fn is_pmat(program: &str) -> bool {
     program.rsplit('/').next() == Some("pmat")
 }
 
-/// Whether a quoted word runs a command of its own.
-fn substitutes(word: &str) -> bool {
-    word.contains("$(") || word.contains('`')
+/// Whether a quoted word runs a `pmat` command of its own.
+fn hides_pmat(word: &str) -> bool {
+    (word.contains("$(") || word.contains('`')) && names_pmat(word)
+}
+
+/// Every text in a JSON value, in order.
+fn texts(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(text) => vec![text.clone()],
+        Value::Array(items) => items.iter().flat_map(texts).collect(),
+        Value::Object(fields) => fields.values().flat_map(texts).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// `words` from the program on, past [`PREFIXES`] and `NAME=value` assignments.
@@ -263,7 +316,8 @@ impl Shell {
 
     fn end_word(&mut self) {
         if let Some(word) = self.word.take() {
-            if !std::mem::take(&mut self.redirected) {
+            // `<<< "$(pmat …)"` runs a command where a file name would stand.
+            if !std::mem::take(&mut self.redirected) || hides_pmat(&word) {
                 self.command.push(word);
             }
         }
@@ -283,7 +337,7 @@ impl Shell {
 fn refusal(shown: &Shown) -> Option<String> {
     let (argv, mention) = (shown.argv.clone(), shown.mention);
     if argv.len() == 1 || matches!(crate::cli::forced_mode_from_args(&argv), Some(Mode::Mcp)) {
-        return None; // starts the MCP server; no subcommand is parsed
+        return None; // the program's name, or the MCP server: no subcommand is parsed
     }
     on_big_stack(move || {
         let error = Cli::try_parse_from(&argv).err()?;
@@ -302,7 +356,7 @@ fn refusal(shown: &Shown) -> Option<String> {
 
 /// Every number the text gives for the MCP tools, in the shapes the README uses.
 fn stated_tool_counts(markdown: &str) -> Vec<(usize, usize)> {
-    let count = regex::Regex::new(
+    let count = Regex::new(
         r"(\d+)\*{0,2} (?:MCP )?tools\b|tools: (\d+)|MCP Tools \| (\d+)|^# (\d+)$|^The (\d+), in the order",
     )
     .expect("static regex must compile");
@@ -329,8 +383,8 @@ fn listed_tools(markdown: &str) -> Vec<String> {
         .take_while(|l| l.is_empty() || l.starts_with("- ") || l.starts_with("  "))
         .collect::<Vec<_>>()
         .join(" ");
-    let note = regex::Regex::new(r"\([^)]*\)").expect("static regex must compile");
-    let name = regex::Regex::new("`([^`]+)`").expect("static regex must compile");
+    let note = Regex::new(r"\([^)]*\)").expect("static regex must compile");
+    let name = Regex::new("`([^`]+)`").expect("static regex must compile");
     name.captures_iter(&note.replace_all(&list, ""))
         .map(|c| c[1].to_string())
         .collect()
@@ -357,9 +411,9 @@ fn every_pmat_command_in_the_readme_is_accepted() {
     let refused = reading.refused();
     assert!(
         refused.is_empty() && reading.unread.is_empty(),
-        "README.md shows {} command(s) this build refuses:\n{}\n\nand names pmat {} time(s) in a \
-         form this test cannot read. Put commands in a `console` fence and their output in its \
-         comments, or teach the test the form:\n{}",
+        "README.md shows {} command(s) this build refuses:\n{}\n\nand names pmat {} time(s) \
+         where this test cannot read it. Put a command in a `console` fence, with its output in \
+         comments, or in single backticks:\n{}",
         refused.len(),
         refused.join("\n"),
         reading.unread.len(),
@@ -406,7 +460,10 @@ fn a_command_is_read_in_whatever_form_it_is_shown() {
         "```sh\n# a comment does not go on \\\npmat prompt --list\n```",
         "```sh\nclaude mcp add x -- pmat prompt --list\n```",
         "```sh\npmat prompt --list",
+        "```json\n{\"x\": {\"command\": \"pmat\", \"args\": [\"prompt\", \"--list\"]}}\n```",
         "Run `pmat prompt --list` for it.",
+        "```pmat prompt --list```",
+        "<p><em><code>pmat prompt --list</code></em></p>",
     ];
     for markdown in forms {
         let reading = Reading::of(markdown);
@@ -423,11 +480,25 @@ fn a_command_that_cannot_be_read_is_reported() {
         "```sh\nif pmat prompt --list; then :; fi\n```",
         "```sh\necho \"$(pmat prompt --list)\"\n```",
         "```sh\npmat query \"$(pmat prompt --list)\"\n```",
+        "```sh\nX=\"$(pmat prompt --list)\" pmat query x\n```",
+        "```sh\njq . <<< \"$(pmat prompt --list)\"\n```",
         "```sh\nX=`pmat prompt --list`\n```",
+        "```sh\nclaude mcp add x -- npx pmat prompt --list\n```",
         "```sh\npmat query 'open\npmat prompt --list\n```",
         "```\npmat prompt --list\n```",
         "```text\npmat prompt --list\n```",
+        "```json\n{\"command\": \"pmat\", }\n```",
+        "```json\n{\"note\": \"pmat prompt --list\"}\n```",
+        "> ```sh\n> pmat prompt --list\n> ```",
+        "- ```sh\n  pmat prompt --list",
+        "    pmat prompt --list",
+        "Run pmat prompt --list for it.",
         "Run `pmat prompt\n--list` for it.",
+        "Run ``pmat prompt --list`` for it.",
+        "Run ```sh pmat prompt --list``` for it.",
+        "<pre>pmat prompt --list</pre>",
+        "<code>pmat query &quot;x&quot;</code>",
+        "[pmat](https://crates.io/crates/pmat)",
     ];
     for markdown in forms {
         assert_eq!(Reading::of(markdown).unread.len(), 1, "{markdown}");
@@ -437,8 +508,9 @@ fn a_command_that_cannot_be_read_is_reported() {
 #[test]
 fn text_that_runs_no_pmat_is_left_alone() {
     let markdown = "`pmat` reads `.pmat/` and `pmat-book`, `pmat_query_code` is a tool.\n\
+                    PMAT, [a page](https://crates.io/crates/pmat), <a href=\"http://x/pmat\">\n\
                     ```sh\ncargo install pmat\nclaude mcp add pmat http://x\n# pmat: ok\n\
-                    cat /tmp/pmat-tools.json\n```\n```json\n{\"command\": \"pmat\"}\n```\n\
+                    cat /tmp/pmat-tools.json\n```\n```json\n{\"pmat\": {\"url\": \"x\"}}\n```\n\
                     ```\npmat/\n```\n";
     let reading = Reading::of(markdown);
     assert_eq!(reading.shown.len(), 1, "{:?}", reading.shown);

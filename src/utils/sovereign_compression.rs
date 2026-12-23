@@ -12,9 +12,8 @@
 //!
 //! # Performance
 //!
-//! - 2-4x speedup on AVX2/AVX-512 (auto-detected at runtime)
-//! - NEON acceleration on ARM64
-//! - Fallback to scalar on other platforms
+//! Uses AVX2, AVX-512 or NEON where the CPU has them and scalar code elsewhere,
+//! chosen at runtime. pmat has not measured the difference.
 
 use std::io;
 

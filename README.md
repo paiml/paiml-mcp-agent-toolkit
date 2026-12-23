@@ -69,8 +69,8 @@ Part of the [PAIML Stack](https://github.com/paiml), following Toyota Way qualit
 ### Annotated Code Search
 
 <div align="center">
-  <img src="docs/images/pmat-query-screenshot.png" alt="pmat query annotated output" width="800">
-  <p><em><code>pmat query "cache invalidation" --churn --duplicates --entropy --faults</code></em></p>
+  <img src="docs/images/pmat-query-screenshot.png" alt="Search results in a terminal: two functions with their grade, complexity, callers and source" width="800">
+  <p><em><code>pmat query "cache invalidation" --churn --duplicates --entropy --faults --limit 2</code></em></p>
 </div>
 
 Every result shows its TDG grade, Big-O complexity, callers and callees, and syntax-highlighted source, plus git churn, code clones, pattern diversity, and fault annotations where there are any.
@@ -98,7 +98,7 @@ offer the same 21 tools. The CLI has more commands than that.
 | Surface | Start it with | Use it when |
 |---------|---------------|-------------|
 | **CLI** | `pmat analyze complexity --path .` | A human or a shell script reads the output. |
-| **MCP over stdio** | `pmat --mode mcp` | An MCP client launches pmat itself as a subprocess — Claude Code, Claude Desktop, Cline. One client, one process, no port, no token. |
+| **MCP over stdio** | `pmat --mode mcp` | An MCP client launches `pmat` itself as a subprocess — Claude Code, Claude Desktop, Cline. One client, one process, no port, no token. |
 | **MCP over HTTP** | `pmat serve --transport http --port 8765` | One long-lived server that several clients — or another machine — talk to. Streamable HTTP, bearer auth. |
 
 > **New in 3.32.0:** `mcp-http` moved into the **default** feature set. `cargo install pmat`
@@ -107,7 +107,7 @@ offer the same 21 tools. The CLI has more commands than that.
 
 ### Quickstart — stdio
 
-Claude Code launches pmat as a subprocess. Nothing to keep running, nothing to authenticate.
+Claude Code launches `pmat` as a subprocess. Nothing to keep running, nothing to authenticate.
 
 ```console
 cargo install pmat
@@ -576,7 +576,7 @@ The test suite reads this file too: `src/cli/readme_commands_tests.rs` gives eve
 
 ## Contracts
 
-pmat carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
+`pmat` carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
 
 ## License
 
