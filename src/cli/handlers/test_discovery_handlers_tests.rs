@@ -210,6 +210,16 @@ mod tests {
 
     // Phase 5: CreateTickets tests (V2 feature)
 
+    /// Without a repository, and when GitHub refused every issue, this passed.
+    #[tokio::test]
+    async fn issues_that_were_not_created_are_a_failure() {
+        let input = Path::new("no-report.json");
+        let result = handle_create_tickets(input, true, None, None, None).await;
+        let error = result.expect_err("no repository");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+        assert!(all_created(1, 3).is_err() && all_created(0, 3).is_ok());
+    }
+
     #[test]
     fn test_generate_issue_templates_creates_tickets() {
         let report = CategorizationReport {

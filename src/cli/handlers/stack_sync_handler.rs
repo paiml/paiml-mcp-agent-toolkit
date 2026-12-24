@@ -442,6 +442,18 @@ impl StackScan {
             mismatches,
         })
     }
+
+    /// Why "no mismatch" does not mean "up to date" here.
+    fn not_compared(&self) -> Option<&'static str> {
+        let found = |repo: &&RepoInfo| repo.exists;
+        let read = |repo: &RepoInfo| self.deps.contains_key(&repo.name);
+        if !self.repos.iter().any(|repo| repo.exists) {
+            return Some("none of the stack repositories was found, so nothing was compared");
+        }
+        let all_read = self.repos.iter().filter(found).all(read);
+        (!all_read || !self.unknown.is_empty())
+            .then_some("cannot say whether the stack dependencies are up to date")
+    }
 }
 
 fn find_repos(manifest: &StackManifest) -> Vec<RepoInfo> {
@@ -922,10 +934,8 @@ fn xml_escape(value: &str) -> String {
 pub async fn handle_stack_sync(apply: bool, dry_run: bool) -> Result<()> {
     let scan = StackScan::run()?;
     if scan.mismatches.is_empty() {
-        if !scan.unknown.is_empty() {
-            return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
-                "cannot say whether the stack dependencies are up to date"
-            )));
+        if let Some(why) = scan.not_compared() {
+            return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(why)));
         }
         let up_to_date = c::pass("All batuta stack dependencies are up to date");
         println!("\n{up_to_date}\n");
@@ -1561,5 +1571,26 @@ mod status_format_tests {
         let batuta = batuta_deps(&deps["a"]);
         assert_eq!(batuta.len(), 1);
         assert_eq!(batuta[0].name, "trueno");
+
+        // Without a mismatch, both of these passed as "All ... up to date".
+        let why = |repos, deps| {
+            let scan = StackScan {
+                repos,
+                deps,
+                latest: BTreeMap::new(),
+                unknown: Vec::new(),
+                mismatches: Vec::new(),
+            };
+            scan.not_compared().unwrap_or("compared")
+        };
+        let mut readable = find_repos(&manifest);
+        readable.retain(|repo| repo.name != "broken");
+        assert_eq!(why(readable, read_dependencies(&repos)), "compared");
+        assert!(why(repos, deps).contains("cannot say"));
+        let missing = find_repos(&StackManifest {
+            repos: vec!["missing".to_string()],
+            ..manifest
+        });
+        assert!(why(missing, BTreeMap::new()).contains("none of the stack"));
     }
 }

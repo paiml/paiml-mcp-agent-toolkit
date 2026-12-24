@@ -188,6 +188,29 @@ mod tests {
         assert_eq!(coverage3, None);
     }
 
+    /// `analyze satd` answers with 0 unless it is told to fail, so this check always passed.
+    #[tokio::test]
+    async fn open_debt_fails_the_satd_check() {
+        struct Satd;
+        impl RoadmapCmdRunner for Satd {
+            fn run(&self, _: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+                let args = ["pmat"].iter().chain(args);
+                let cli = <crate::cli::Cli as clap::Parser>::try_parse_from(args);
+                let asked_to_fail = format!("{:?}", cli.expect("arguments").command)
+                    .contains("fail_on_violation: true");
+                let answer = if asked_to_fail { "false" } else { "true" };
+                std::process::Command::new(answer).output()
+            }
+        }
+        let config = QualityGateConfig {
+            satd_tolerance: 0,
+            ..Default::default()
+        };
+        let gate = TaskQualityGate::new("PMAT-1", config);
+        let result = gate.check_satd(&Satd).await.expect("result");
+        assert!(!result.passed, "{}", result.message);
+    }
+
     #[test]
     fn test_quality_check_serialization() {
         let check = QualityCheck::Complexity(15);

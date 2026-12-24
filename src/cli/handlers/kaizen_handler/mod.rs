@@ -146,6 +146,7 @@ struct CrossStackAccumulator {
     issues: Vec<GithubIssueRef>,
     pushed: bool,
     not_pushed: Vec<String>,
+    not_committed: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -197,10 +198,20 @@ async fn handle_kaizen_single(path: &Path, config: &KaizenConfig) -> Result<()> 
     };
 
     output_report(&report, config)?;
-    if config.push && report.commit_hash.is_some() && !report.pushed {
-        anyhow::bail!("the fixes are committed, but not pushed");
+    if let Some(problem) = push_problem(&report, config.push) {
+        anyhow::bail!(problem);
     }
     Ok(())
+}
+
+/// What `--push` asked for and did not get.
+fn push_problem(report: &KaizenReport, push: bool) -> Option<&'static str> {
+    let fixes = report.auto_fixed_count + report.agent_fixed_count;
+    match &report.commit_hash {
+        _ if !push || report.pushed => None,
+        Some(_) => Some("the fixes are committed, but not pushed"),
+        None => (fixes > 0).then_some("the fixes are not committed, so nothing was pushed"),
+    }
 }
 
 /// Cross-stack kaizen: discover all batuta stack crates, scan each, fix per-crate
@@ -281,6 +292,7 @@ async fn handle_kaizen_cross_stack(path: &Path, config: &KaizenConfig) -> Result
     for (what, crates) in [
         ("not scanned", not_scanned),
         ("committed, but not pushed", accum.not_pushed),
+        ("not committed, so not pushed", accum.not_committed),
     ] {
         if !crates.is_empty() {
             failed.push(format!("{what}: {}", crates.join(", ")));
@@ -323,6 +335,8 @@ fn process_crate_phases(
         if config.push {
             try_push_crate(&ci.path, &ci.name, accum);
         }
+    } else if config.push && fixed.auto + fixed.agent > 0 {
+        accum.not_committed.push(ci.name.clone());
     }
     Ok(())
 }
@@ -407,6 +421,29 @@ fn apply_phases(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refused commit left nothing to push, and that passed as if everything was pushed.
+    #[test]
+    fn a_push_that_did_not_happen_is_a_failure() {
+        let problem = |push, fixes, commit: Option<&str>, pushed| {
+            let report = KaizenReport {
+                findings: Vec::new(),
+                auto_fixed_count: fixes,
+                agent_fixed_count: 0,
+                remaining_count: 0,
+                issues_created: Vec::new(),
+                commit_hash: commit.map(str::to_string),
+                pushed,
+                crates_scanned: Vec::new(),
+            };
+            push_problem(&report, push).unwrap_or("none")
+        };
+        assert!(problem(true, 1, None, false).contains("not committed"));
+        assert!(problem(true, 1, Some("abc"), false).contains("not pushed"));
+        assert_eq!(problem(true, 1, Some("abc"), true), "none");
+        assert_eq!(problem(true, 0, None, false), "none"); // nothing to fix
+        assert_eq!(problem(false, 1, None, false), "none");
+    }
 
     #[test]
     fn test_finding_crate_name_serialization() {

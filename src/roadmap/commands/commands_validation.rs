@@ -176,7 +176,7 @@ async fn quality_check(task_id: &str, config: &RoadmapConfig) -> Result<()> {
 
     // Run SATD check
     let satd_result = std::process::Command::new("pmat")
-        .args(["analyze", "satd", "--strict"])
+        .args(super::quality::SATD_GATE)
         .output()?;
 
     if !satd_result.status.success() && config.quality_gates.satd_tolerance == 0 {

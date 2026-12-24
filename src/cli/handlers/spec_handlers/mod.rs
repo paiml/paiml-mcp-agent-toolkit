@@ -74,19 +74,45 @@ mod sync_pure_tests {
         assert_eq!(after, before, "nothing changed, so nothing is written");
     }
 
+    /// A spec with a ticket that the roadmap does not have was skipped, and "in sync" followed.
+    #[test]
+    fn a_ticket_that_is_not_in_the_roadmap_is_not_in_sync() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let spec = dir.path().join("spec.md");
+        std::fs::write(&spec, "**Ticket**: GH-77\n").expect("spec");
+        let ticket = regex::Regex::new(r"(?m)^\*?\*?Ticket\*?\*?:\s*(\S+)").expect("regex");
+        let sync = |id: &str| {
+            let mut roadmap = crate::models::roadmap::Roadmap::default();
+            roadmap
+                .roadmap
+                .push(RoadmapItem::new(id.into(), "x".into()));
+            let (specs, mut updates) = ([spec.clone()], Vec::new());
+            let unknown = sync_spec_to_roadmap(&specs, &ticket, &mut roadmap, true, &mut updates);
+            sync_notes(&[], &unknown.expect("sync"), updates.is_empty()).join("\n")
+        };
+        let notes = sync("GH-1");
+        assert!(
+            notes.contains("GH-77") && !notes.contains("in sync"),
+            "{notes}"
+        );
+        assert_eq!(sync("GH-77"), "", "the change is what there is to say");
+        assert!(sync_notes(&[], &[], true).join("").contains("in sync"));
+    }
+
     // ── update_roadmap_item ──
 
     #[test]
     fn test_update_roadmap_item_no_match_no_changes() {
         let mut items = vec![RoadmapItem::new("OTHER-1".into(), "x".into())];
         let mut updates = Vec::new();
-        update_roadmap_item(
+        let found = update_roadmap_item(
             &mut items,
             "PMAT-1",
             Path::new("docs/foo.md"),
             false,
             &mut updates,
         );
+        assert!(!found);
         assert!(updates.is_empty());
         assert!(items[0].spec.is_none());
     }

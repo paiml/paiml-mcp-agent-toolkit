@@ -35,9 +35,10 @@ pub async fn handle_spec_sync(
     let ticket_re = Regex::new(r"(?m)^\*?\*?Ticket\*?\*?:\s*(\S+)")?;
     let mut updates = Vec::new();
     let mut without_ticket = Vec::new();
+    let mut unknown = Vec::new();
 
     if matches!(direction, SpecSyncDirection::SpecToRoadmap | SpecSyncDirection::Both) {
-        sync_spec_to_roadmap(&specs, &ticket_re, &mut roadmap, dry_run, &mut updates)?;
+        unknown = sync_spec_to_roadmap(&specs, &ticket_re, &mut roadmap, dry_run, &mut updates)?;
     }
 
     if matches!(direction, SpecSyncDirection::RoadmapToSpec | SpecSyncDirection::Both) {
@@ -46,7 +47,7 @@ pub async fn handle_spec_sync(
 
     print_sync_results(
         &updates,
-        &without_ticket,
+        &sync_notes(&without_ticket, &unknown, updates.is_empty()),
         dry_run,
         &roadmap_service,
         &roadmap,
@@ -55,13 +56,15 @@ pub async fn handle_spec_sync(
     Ok(())
 }
 
+/// Link the specs in the roadmap. Returns the specs whose ticket the roadmap does not have.
 fn sync_spec_to_roadmap(
     specs: &[std::path::PathBuf],
     ticket_re: &regex::Regex,
     roadmap: &mut crate::models::roadmap::Roadmap,
     dry_run: bool,
     updates: &mut Vec<String>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<String>> {
+    let mut unknown = Vec::new();
     for spec_file in specs {
         let content = std::fs::read_to_string(spec_file)?;
         let ticket_id = match ticket_re.captures(&content).and_then(|c| c.get(1)) {
@@ -71,18 +74,21 @@ fn sync_spec_to_roadmap(
         let rel_spec_path = spec_file
             .strip_prefix(std::env::current_dir()?)
             .unwrap_or(spec_file);
-        update_roadmap_item(&mut roadmap.roadmap, &ticket_id, rel_spec_path, dry_run, updates);
+        if !update_roadmap_item(&mut roadmap.roadmap, &ticket_id, rel_spec_path, dry_run, updates) {
+            unknown.push(format!("  {}: {ticket_id}", rel_spec_path.display()));
+        }
     }
-    Ok(())
+    Ok(unknown)
 }
 
+/// Returns whether the roadmap has the ticket.
 fn update_roadmap_item(
     items: &mut [crate::models::roadmap::RoadmapItem],
     ticket_id: &str,
     rel_spec_path: &Path,
     dry_run: bool,
     updates: &mut Vec<String>,
-) {
+) -> bool {
     for item in items.iter_mut() {
         if !item.id.eq_ignore_ascii_case(ticket_id) {
             continue;
@@ -94,8 +100,9 @@ fn update_roadmap_item(
                 item.spec = new_spec;
             }
         }
-        break;
+        return true;
     }
+    false
 }
 
 /// The specs that the roadmap links and that do not name their ticket.
@@ -132,7 +139,7 @@ fn find_specs_without_ticket(
 /// nothing was ever written to them.
 fn print_sync_results(
     updates: &[String],
-    without_ticket: &[String],
+    notes: &[String],
     dry_run: bool,
     roadmap_service: &crate::services::roadmap_service::RoadmapService,
     roadmap: &crate::models::roadmap::Roadmap,
@@ -151,16 +158,35 @@ fn print_sync_results(
             println!("{update}");
         }
     }
-    if !without_ticket.is_empty() {
-        println!("Not changed: pmat does not write into specs. Add these lines yourself:");
-        for spec in without_ticket {
-            println!("{spec}");
-        }
-    }
-    if updates.is_empty() && without_ticket.is_empty() {
-        println!("{}", c::pass("Specs and roadmap are in sync. No updates needed."));
+    for note in notes {
+        println!("{note}");
     }
     Ok(())
+}
+
+/// What is left to say after the changes. "In sync" needs a roadmap that has every ticket.
+fn sync_notes(without_ticket: &[String], unknown: &[String], unchanged: bool) -> Vec<String> {
+    let mut notes = Vec::new();
+    for (heading, specs) in [
+        (
+            "Not changed: pmat does not write into specs. Add these lines yourself:",
+            without_ticket,
+        ),
+        (
+            "Not linked, because the roadmap does not have the ticket:",
+            unknown,
+        ),
+    ] {
+        if !specs.is_empty() {
+            notes.push(heading.to_string());
+            notes.extend_from_slice(specs);
+        }
+    }
+    if notes.is_empty() && unchanged {
+        let in_sync = "Specs and roadmap are in sync. No updates needed.";
+        notes.push(crate::cli::colors::pass(in_sync));
+    }
+    notes
 }
 
 #[derive(Debug)]

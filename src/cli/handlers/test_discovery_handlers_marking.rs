@@ -59,6 +59,7 @@ async fn handle_mark(input: &Path, apply: bool) -> Result<()> {
 
     let mut modified_count = 0;
     let mut error_count = 0;
+    let mut not_found = 0;
 
     for (file, file_edits) in &by_file {
         if !file.exists() || file.to_string_lossy() == "unknown" {
@@ -68,12 +69,14 @@ async fn handle_mark(input: &Path, apply: bool) -> Result<()> {
                 c::warn(""),
                 c::path(&file.display().to_string())
             );
+            not_found += file_edits.len();
             continue;
         }
 
         match mark_tests_in_file(file, file_edits, apply) {
-            Ok(count) => {
+            Ok((count, missing)) => {
                 modified_count += count;
+                not_found += missing;
                 if apply {
                     println!(
                         "   {} Modified {} tests in {}",
@@ -103,38 +106,46 @@ async fn handle_mark(input: &Path, apply: bool) -> Result<()> {
     }
 
     println!();
-    if apply {
-        println!(
-            "{} Marking complete: {} tests modified, {} errors",
-            c::pass(""),
-            c::number(&modified_count.to_string()),
-            error_count
-        );
-    } else {
-        println!(
-            "{} Dry run complete: {} tests would be modified, {} errors",
-            c::pass(""),
-            c::number(&modified_count.to_string()),
-            error_count
-        );
+    let summary = marking_summary(apply, modified_count, error_count, not_found);
+    println!("{summary}");
+    if !apply {
         println!("   {}", c::dim("Run with --apply to make changes"));
     }
 
     if error_count > 0 {
         anyhow::bail!("tests in {error_count} file(s) could not be marked");
     }
+    if not_found > 0 {
+        anyhow::bail!(
+            "{not_found} test(s) were not found, so they are not marked: \
+             `pmat test-discovery resolve-paths` looks for their files"
+        );
+    }
     Ok(())
 }
 
-/// Mark tests in a single file. Every other line stays as it is.
-fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<usize> {
+/// A green check mark only when every test of the report is marked.
+fn marking_summary(apply: bool, modified: usize, errors: usize, not_found: usize) -> String {
+    use crate::cli::colors as c;
+    let what = if apply { "modified" } else { "would be modified (dry run)" };
+    let text = format!("{modified} tests {what}, {errors} errors, {not_found} not found");
+    if errors + not_found > 0 {
+        return c::warn(&text);
+    }
+    c::pass(&text)
+}
+
+/// Mark tests in a single file. Every other line stays as it is. Returns how many tests are
+/// marked now, and how many the file does not have.
+fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<(usize, usize)> {
     let content = std::fs::read_to_string(file)?;
     let mut lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
-    let mut modified = 0;
+    let (mut modified, mut missing) = (0, 0);
 
     for edit in edits {
         let name = edit.test_name.split("::").last().unwrap_or(&edit.test_name);
         let Some(at) = find_test(&lines, name)? else {
+            missing += 1;
             continue;
         };
         if attributes_above(&lines, at).any(|line| line.contains("#[ignore")) {
@@ -151,7 +162,7 @@ fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<us
         std::fs::write(file, lines.concat())?;
     }
 
-    Ok(modified)
+    Ok((modified, missing))
 }
 
 /// The attribute lines right above a line.
@@ -160,16 +171,16 @@ fn attributes_above(lines: &[String], at: usize) -> impl Iterator<Item = &String
     above.take_while(|line| line.trim_start().starts_with("#["))
 }
 
-/// The line of `fn name(`. A test wins over other functions of that name.
+/// The line of `fn name(` when that is a test. Other functions of that name do not count.
 fn find_test(lines: &[String], name: &str) -> Result<Option<usize>> {
     let pattern = format!("fn {name}(");
     let is_test = |at: &usize| attributes_above(lines, *at).any(|line| line.contains("test"));
     let functions = (0..lines.len()).filter(|at| lines[*at].contains(&pattern));
-    let (tests, others): (Vec<_>, Vec<_>) = functions.partition(is_test);
-    match (&tests[..], &others[..]) {
-        ([at], _) | ([], [at]) => Ok(Some(*at)),
-        ([], []) => Ok(None),
-        _ => anyhow::bail!("several functions are called {name}: mark the test by hand"),
+    let tests: Vec<_> = functions.filter(is_test).collect();
+    match tests[..] {
+        [at] => Ok(Some(at)),
+        [] => Ok(None),
+        _ => anyhow::bail!("several tests are called {name}: mark the test by hand"),
     }
 }
 
@@ -275,7 +286,7 @@ fn check_all_tests_ran(
 mod marking_tests {
     use super::*;
 
-    fn mark(text: &str, names: &[&str]) -> Result<(usize, String)> {
+    fn mark(text: &str, names: &[&str]) -> Result<((usize, usize), String)> {
         let file = tempfile::NamedTempFile::new()?;
         std::fs::write(file.path(), text)?;
         let edit = |name: &&str| TestEdit {
@@ -321,7 +332,7 @@ mod tests {
             let (save, new_save) = ignored("#[tokio::test]", "async fn save() {}");
             let names = ["tests::load", "tests::save", "tests::marked", "tests::gone"];
             let (marked, now) = mark(&text, &names).expect("mark");
-            assert_eq!(marked, 2);
+            assert_eq!(marked, (2, 1), "`gone` is not there");
             assert_eq!(now, text.replace(&load, &new_load).replace(&save, &new_save));
         }
     }
@@ -330,5 +341,28 @@ mod tests {
     fn two_tests_of_one_name_are_left_to_the_user() {
         let twice = "#[test]\nfn a() {}\nmod m {\n#[test]\nfn a() {}\n}\n";
         assert!(mark(twice, &["m::a"]).is_err());
+    }
+
+    /// A helper with the name of the test was marked when the file did not have the test.
+    #[test]
+    fn only_tests_are_marked() {
+        let helper = "fn load() {}\n";
+        let (marked, now) = mark(helper, &["tests::load"]).expect("mark");
+        assert_eq!((marked, now.as_str()), ((0, 1), helper));
+    }
+
+    /// `test-discovery run` does not know the files, and then `mark` marked nothing and passed.
+    #[tokio::test]
+    async fn tests_without_a_file_are_not_marked_and_that_fails() {
+        let report = tempfile::NamedTempFile::new().expect("report");
+        let text = serde_json::json!({"total_failures": 1, "timestamp": "", "groups": [{
+            "root_cause": "", "ignore_reason": "slow", "priority": 1,
+            "tests": [{"name": "tests::a", "file": "unknown", "line": null, "reason": "",
+                       "category": "Unknown", "duration_ms": null}]}]});
+        std::fs::write(report.path(), text.to_string()).expect("report");
+        let error = handle_mark(report.path(), true).await.expect_err("no file");
+        assert!(error.to_string().contains("1 test(s) were not found"), "{error}");
+        assert!(!marking_summary(true, 0, 0, 1).contains('✓'));
+        assert!(marking_summary(true, 1, 0, 0).contains('✓'));
     }
 }
