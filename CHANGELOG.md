@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`pmat verify` judges the files of this checkout (`#2767`)**. When two checkouts of a project shared a target folder, cargo could reuse the result of the other one: code that did not compile and tests that failed were "safe to commit", also in the pre-commit hook.
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.
 - **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.
 

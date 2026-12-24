@@ -8,7 +8,7 @@
 //!
 //! Spec: `docs/specifications/pmat-verify-autonomous-preflight.md`.
 
-use crate::cli::verify_lint_receipt;
+use crate::cli::{verify_fresh, verify_lint_receipt};
 use anyhow::Result;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -531,10 +531,21 @@ fn stage_tests() -> StageResult {
         );
     }
     // Lib tests; clap tests need an 8MB stack or they SIGABRT.
-    let (ok, out) = run(cargo()
-        .args(["test", "--lib"])
-        .env("RUST_MIN_STACK", "8388608"));
-    StageResult::ran(ok, Vec::new(), tail(&out, 30))
+    // Both runs name their results, so that none of another checkout counts (#2767).
+    let here = Path::new(".");
+    let cargo_test = |more: &[&str]| {
+        run(cargo()
+            .args(["test", "--lib", "--message-format=json-render-diagnostics"])
+            .args(more)
+            .env("RUST_MIN_STACK", "8388608"))
+    };
+    let (mut ok, mut out) = verify_fresh::run_here(here, true, || cargo_test(&["--no-run"]));
+    if ok {
+        (ok, out) = verify_fresh::run_here(here, false, || cargo_test(&[]));
+    }
+    let is_text = |l: &&str| !l.starts_with("{\"reason\":");
+    let text: Vec<&str> = out.lines().filter(is_text).collect();
+    StageResult::ran(ok, Vec::new(), tail(&text.join("\n"), 30))
 }
 
 /// Selector and lint flags for the clippy stage, matching `ci / lint` exactly.
@@ -603,7 +614,7 @@ fn stage_clippy(args: &VerifyArgs) -> StageResult {
     check
         .args(["clippy", CLIPPY_TARGETS, "--message-format=json", "--"])
         .args(CLIPPY_LINTS);
-    let (ok, out) = run(&mut check);
+    let (ok, out) = verify_fresh::run_here(here, true, || run(&mut check));
     let violations = parse_clippy_violations(&out);
     record_or_revoke(
         here,

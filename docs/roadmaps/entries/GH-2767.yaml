@@ -1,0 +1,20 @@
+- id: GH-2767
+  github_issue: 2767
+  item_type: task
+  title: "verify: broken code passes when two checkouts share a target folder"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T20:06:00+00:00"
+  updated: "2026-12-24T20:06:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - The clippy stage and the tests stage judge the files of this checkout with a shared target folder, or say that they could not
+  - A test runs both kinds of results on two checkouts that share a target folder
+  - Every other command of pmat that runs cargo is checked for the same problem
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
