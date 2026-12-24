@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **CI no longer runs the whole suite again after a failing test (`#2692`)**: the shared `sovereign-ci.yml` and `pr-gate.yml` move from `fbee3788` to `3c32c92d`. The old version tried again after any failure, so a red `ci / test` or `ci / coverage` took twice as long, and a test that passed the second time left the job green. Container jobs now run only on x86-64 machines, because the new image exists only for those. Where `ci / coverage` runs, `ci / test` is skipped: both ran the same 23,348 tests.
+
 ## [3.75.1] - 2026-12-24
 
 ### Added

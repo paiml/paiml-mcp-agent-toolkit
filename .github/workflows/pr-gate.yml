@@ -12,4 +12,4 @@ concurrency:
 
 jobs:
   authorize:
-    uses: paiml/.github/.github/workflows/pr-gate.yml@63b915eb1073a5dea780ed10a08d3204b6bd27ea # main
+    uses: paiml/.github/.github/workflows/pr-gate.yml@3c32c92d878be5ae4c7643b00074057baf33ec97 # main
