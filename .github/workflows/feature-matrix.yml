@@ -80,6 +80,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           key: featmatrix-shard-${{ matrix.shard }}
@@ -135,27 +137,16 @@ jobs:
           fi
           echo "all features in shard ${{ matrix.shard }} compile"
 
-  # benches/ and examples/ are the two target classes `cargo check --bin pmat`
-  # never touches, and both were broken this release by a field added to a
-  # public struct. `--all-targets` is the only invocation that sees them.
-  all-targets:
-    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: clippy --all-targets
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
+      # benches/ and examples/ are the two target classes `cargo check --bin pmat`
+      # never touches, and both were broken this release by a field added to a
+      # public struct. `--all-targets` is the only invocation that sees them.
+      # In one shard, because a job of its own compiled every dependency once more.
       - name: clippy --all-targets (compiles benches and examples)
+        if: ${{ !cancelled() && matrix.shard == 5 }}
         run: cargo clippy --all-targets --locked -- -D warnings
 
   # `cargo check` proves a feature COMPILES. It never runs a line of it, and it
-  # never lints it. Both jobs above are checks, and `ci.yml`'s reusable workflow
+  # never lints it. The job above only checks, and `ci.yml`'s reusable workflow
   # runs `cargo test --lib` + `clippy` on DEFAULT FEATURES ONLY — so a feature
   # outside `default` has its test bodies compiled and then thrown away.
   #
@@ -602,62 +593,6 @@ jobs:
       # does not reproduce is the defect this whole file is about, so it is not
       # shipped until the discrepancy is explained.
 
-  # ── The size gate that had never run, and then could not be asked to.
-  #
-  # `src/tests/binary_size.rs` asserted `size < 50 MiB` and NEVER COMPILED:
-  # nothing declares `src/tests/`, so `cargo test binary_size_regression`
-  # reported `0 passed; 0 filtered out` while the binary sat at 55.2 MB, 2.8 MB
-  # past the limit it was supposedly enforcing. #1079 replaced it with a band in
-  # `tests/modules/binary_size_band.rs`, reachable from `tests/all.rs`.
-  #
-  # That fix left half the defect standing. The band DECLINES when it finds no
-  # release binary unless `PMAT_REQUIRE_BINARY_SIZE=1` says the caller wanted the
-  # measurement — and NOTHING SET THAT VARIABLE, in this repository or anywhere
-  # else. Every leg that ran it printed "THIS RUN VERIFIED NOTHING" and passed.
-  # A gate nobody asks to assert is the same gate as one that never compiled.
-  #
-  # So this job exists to be the caller. It builds the release binary and sets
-  # the variable, which makes a missing binary a FAILURE here even though a bare
-  # `cargo test` still declines (a developer running the suite must not be made
-  # to produce a release build).
-  #
-  # NOT folded into `package-size` below — that job measures the crates.io
-  # TARBALL, which is a different artefact with a different limit for a
-  # different reason. One job, one measurement.
-  binary-size:
-    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: binary size band
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: binary-size
-      - name: cargo build --release --bin pmat
-        run: cargo build --release --locked --bin pmat
-      # unrun-tests and reachability-ledger run this same binary instead of each building it again.
-      - name: share the release pmat with the ledger jobs
-        uses: actions/upload-artifact@v4
-        with:
-          name: pmat-release
-          path: target/release/pmat
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-      # The test resolves the path from CARGO_TARGET_DIR, else `cargo metadata`.
-      # Never a literal `target/release/pmat`: a local `.cargo/config.toml` or a
-      # `target` symlink redirects where cargo writes, and the literal then
-      # measures a stale binary while reporting success. Two release gates in
-      # this repo did exactly that before it was noticed.
-      - name: the shipped binary stays inside its size band
-        env:
-          PMAT_REQUIRE_BINARY_SIZE: "1"
-        run: cargo test --test all --locked the_shipped_binary_size_stays_in_band -- --nocapture
-
   # `orphan-ledger` above asks whether every orphan FEATURE is tested or
   # explained. It says nothing about a TEST that lives behind a feature no leg
   # runs, and that gap shipped four regression tests in the 3.32.0 cycle which
@@ -682,17 +617,17 @@ jobs:
   unrun-tests:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    # !cancelled(): still reports when binary-size fails after it shared its pmat.
+    # !cancelled(): still reports when falsification fails after it shared its pmat.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: no test behind a feature nothing runs
-    needs: binary-size
+    needs: falsification
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-      # The binary comes from binary-size in this same run, downloaded fresh, so it cannot be stale.
-      - name: fetch the release pmat built once for this run (binary-size)
+      # The binary comes from falsification in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (falsification)
         uses: actions/download-artifact@v4
         with:
           name: pmat-release
@@ -727,17 +662,17 @@ jobs:
   reachability-ledger:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    # !cancelled(): still reports when binary-size fails after it shared its pmat.
+    # !cancelled(): still reports when falsification fails after it shared its pmat.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: every unreachable .rs file is ledgered, and the ledger is current
-    needs: binary-size
+    needs: falsification
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-      # The binary comes from binary-size in this same run, downloaded fresh, so it cannot be stale.
-      - name: fetch the release pmat built once for this run (binary-size)
+      # The binary comes from falsification in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (falsification)
         uses: actions/download-artifact@v4
         with:
           name: pmat-release
@@ -773,15 +708,15 @@ jobs:
   # which is the exact defect this gate exists to catch. `feature-gate` already
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
-  # The three falsification gates drive the same test program, tests/all, so one job builds it
-  # once. Each gate still runs when an earlier one failed: one red gate does not hide another.
+  # The falsification gates and the size band drive the same test program, tests/all, so one job
+  # builds it once. Each gate still runs when an earlier one failed: one red gate does not hide another.
   falsification:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: falsification
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     # Pinned so the report path is a fact rather than a coincidence: the harness
     # writes to `std::env::temp_dir()` (differential_corpus.rs:665), which honours
     # TMPDIR, while the upload step below names /tmp. They agree by default on
@@ -797,14 +732,59 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: falsification
+      # First, because unrun-tests and reachability-ledger run this same binary.
+      - name: cargo build --release --bin pmat
+        id: release
+        run: cargo build --release --locked --bin pmat
+      - name: share the release pmat with the ledger jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pmat-release
+          path: target/release/pmat
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
       - name: build tests/all once
         id: build
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           all=$(env -u RUST_MIN_STACK cargo test --test all --no-run --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.name == "all" and .executable != null) | .executable')
           test -x "$all"
           echo "all=$all" >> "$GITHUB_OUTPUT"
+      # ── The size gate that had never run, and then could not be asked to.
+      #
+      # `src/tests/binary_size.rs` asserted `size < 50 MiB` and NEVER COMPILED:
+      # nothing declares `src/tests/`, so `cargo test binary_size_regression`
+      # reported `0 passed; 0 filtered out` while the binary sat at 55.2 MB, 2.8 MB
+      # past the limit it was supposedly enforcing. #1079 replaced it with a band in
+      # `tests/modules/binary_size_band.rs`, reachable from `tests/all.rs`.
+      #
+      # That fix left half the defect standing. The band DECLINES when it finds no
+      # release binary unless `PMAT_REQUIRE_BINARY_SIZE=1` says the caller wanted the
+      # measurement — and NOTHING SET THAT VARIABLE, in this repository or anywhere
+      # else. Every leg that ran it printed "THIS RUN VERIFIED NOTHING" and passed.
+      # A gate nobody asks to assert is the same gate as one that never compiled.
+      #
+      # So this step is the caller. The release binary is built above and the step sets
+      # the variable, which makes a missing binary a FAILURE here even though a bare
+      # `cargo test` still declines (a developer running the suite must not be made
+      # to produce a release build).
+      # The test resolves the path from CARGO_TARGET_DIR, else `cargo metadata`.
+      # Never a literal `target/release/pmat`: a local `.cargo/config.toml` or a
+      # `target` symlink redirects where cargo writes, and the literal then
+      # measures a stale binary while reporting success. Two release gates in
+      # this repo did exactly that before it was noticed.
+      - name: the shipped binary stays inside its size band
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          PMAT_REQUIRE_BINARY_SIZE: "1"
+          ALL_TESTS: ${{ steps.build.outputs.all }}
+        run: |
+          set -o pipefail
+          "$ALL_TESTS" the_shipped_binary_size_stays_in_band --nocapture | tee size.log
+          grep -q '^test result: ok. 1 passed' size.log
       - name: every metric must differ between an empty and a defect-rich project
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: make gate-differential
@@ -916,10 +896,10 @@ jobs:
 
   feature-gate:
     name: feature-gate
-    # Roll-up only: portable ci capability pool, hosted for fork PRs.
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
+    # Roll-up only: the light pool, like the shared gate. Hosted for fork PRs.
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
     timeout-minutes: 15
-    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
+    needs: [individual, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -931,11 +911,9 @@ jobs:
           # and there anything but success is red. A leg that RAN and failed is red everywhere.
           rc=0; unmeasured=0
           for j in "individual:${{ needs.individual.result }}" \
-                   "all-targets:${{ needs.all-targets.result }}" \
                    "feature-tests:${{ needs.feature-tests.result }}" \
                    "orphan-ledger:${{ needs.orphan-ledger.result }}" \
                    "package-size:${{ needs.package-size.result }}" \
-                   "binary-size:${{ needs.binary-size.result }}" \
                    "dependabot-alerts:${{ needs.dependabot-alerts.result }}" \
                    "unrun-tests:${{ needs.unrun-tests.result }}" \
                    "reachability-ledger:${{ needs.reachability-ledger.result }}" \
