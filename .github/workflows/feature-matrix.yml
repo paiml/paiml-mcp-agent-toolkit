@@ -602,59 +602,6 @@ jobs:
       # does not reproduce is the defect this whole file is about, so it is not
       # shipped until the discrepancy is explained.
 
-  # `orphan-ledger` above asks whether every orphan FEATURE is tested or
-  # explained. It says nothing about a TEST that lives behind a feature no leg
-  # runs, and that gap shipped four regression tests in the 3.32.0 cycle which
-  # have never executed once: three under `mcp-integration`
-  # (`mcp_integration::tdg_tools::tests::test_analyze_technical_debt_refuses_
-  # ungradable_file` and two in `mcp_integration::tools::context_adapters::
-  # tests`) and one under `analytics-gpu`.
-  #
-  # Two of those four were invisible to a name search, which is the part worth
-  # understanding: `mcp_pmcp::agent_context_handlers::tests` holds tests with
-  # IDENTICAL names that DO run, so `cargo test --lib -- --list | grep <name>`
-  # printed the name while the hidden copy compiled in no invocation. This job
-  # keys on the full module path, never the bare name.
-  #
-  # `cargo check --features X` — what `individual` runs — is not
-  # coverage here and is not counted as a leg: it compiles no `#[cfg(test)]`
-  # item and executes no body.
-  #
-  # Replayed against the tree at f47d751709 (the commit before
-  # `mcp-integration` became a leg, i.e. f32f57dcf's parent): all four named,
-  # neither twin flagged.
-  unrun-tests:
-    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    # !cancelled(): still reports when falsification fails after it shared its pmat.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: no test behind a feature nothing runs
-    needs: falsification
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      # The binary comes from falsification in this same run, downloaded fresh, so it cannot be stale.
-      - name: fetch the release pmat built once for this run (falsification)
-        uses: actions/download-artifact@v4
-        with:
-          name: pmat-release
-          path: target/release
-      - run: chmod +x target/release/pmat
-      # `--executed ''` declares the one test-running leg that is NOT in this
-      # repository: `ci / test` lives in the reusable paiml/.github workflow and
-      # runs `cargo test --lib` on default features. Every other leg is derived
-      # from the workflow files, so a leg added or removed here changes the
-      # answer without anyone editing this job.
-      #
-      # Exits non-zero on: a test newly unrun, a test no longer unrun (a stale
-      # ledger is a confident wrong answer), a bucket with no recorded reason,
-      # a cfg predicate the analysis cannot decide, or a file it cannot parse.
-      - name: every test is executed by some leg, or the ledger says why
-        run: ./target/release/pmat analyze unrun-tests --executed '' --check-ledger
-
-
   # ── CRUX-12 (#1152): the ledger of files no build compiles.
   #
   # `pmat analyze reachability` has reported ~407 orphaned .rs files and 82
@@ -689,6 +636,40 @@ jobs:
       - run: chmod +x target/release/pmat
       - name: the committed orphan-files ledger matches the tree
         run: ./target/release/pmat analyze reachability --check-ledger
+
+      # `orphan-ledger` above asks whether every orphan FEATURE is tested or
+      # explained. It says nothing about a TEST that lives behind a feature no leg
+      # runs, and that gap shipped four regression tests in the 3.32.0 cycle which
+      # have never executed once: three under `mcp-integration`
+      # (`mcp_integration::tdg_tools::tests::test_analyze_technical_debt_refuses_
+      # ungradable_file` and two in `mcp_integration::tools::context_adapters::
+      # tests`) and one under `analytics-gpu`.
+      #
+      # Two of those four were invisible to a name search, which is the part worth
+      # understanding: `mcp_pmcp::agent_context_handlers::tests` holds tests with
+      # IDENTICAL names that DO run, so `cargo test --lib -- --list | grep <name>`
+      # printed the name while the hidden copy compiled in no invocation. This step
+      # keys on the full module path, never the bare name.
+      #
+      # `cargo check --features X` — what `individual` runs — is not
+      # coverage here and is not counted as a leg: it compiles no `#[cfg(test)]`
+      # item and executes no body.
+      #
+      # Replayed against the tree at f47d751709 (the commit before
+      # `mcp-integration` became a leg, i.e. f32f57dcf's parent): all four named,
+      # neither twin flagged.
+      # `--executed ''` declares the one test-running leg that is NOT in this
+      # repository: `ci / test` lives in the reusable paiml/.github workflow and
+      # runs `cargo test --lib` on default features. Every other leg is derived
+      # from the workflow files, so a leg added or removed here changes the
+      # answer without anyone editing this job.
+      #
+      # Exits non-zero on: a test newly unrun, a test no longer unrun (a stale
+      # ledger is a confident wrong answer), a bucket with no recorded reason,
+      # a cfg predicate the analysis cannot decide, or a file it cannot parse.
+      - name: every test is executed by some leg, or the ledger says why
+        if: ${{ !cancelled() }}
+        run: ./target/release/pmat analyze unrun-tests --executed '' --check-ledger
 
   # ── The falsification gate that had never run.
   #
@@ -742,11 +723,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: falsification
-      # First, because unrun-tests and reachability-ledger run this same binary.
+      # First, because reachability-ledger runs this same binary.
       - name: cargo build --release --bin pmat
         timeout-minutes: 30
         run: cargo build --release --locked --bin pmat
-      - name: share the release pmat with the ledger jobs
+      - name: share the release pmat with the ledger job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: pmat-release
@@ -930,7 +911,7 @@ jobs:
     # Roll-up only: portable ci capability pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
     timeout-minutes: 15
-    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
+    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, dependabot-alerts, reachability-ledger, falsification]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -947,7 +928,6 @@ jobs:
                    "orphan-ledger:${{ needs.orphan-ledger.result }}" \
                    "package-size:${{ needs.package-size.result }}" \
                    "dependabot-alerts:${{ needs.dependabot-alerts.result }}" \
-                   "unrun-tests:${{ needs.unrun-tests.result }}" \
                    "reachability-ledger:${{ needs.reachability-ledger.result }}" \
                    "falsification:${{ needs.falsification.result }}"; do
             name=${j%%:*}

@@ -111,7 +111,7 @@ cmd     | feature-gate | dependabot-alerts-live | feature-matrix.yml dependabot-
 # on "cost: a release build" until reachability-ledger went red in CI on this branch's own new file while
 # `make gate` read green; on the debug build build-pmat already made they take ~14s and ~2s. `cargo run`, never
 # a ./target path, for the reason feature-matrix.yml gives: a redirected target dir measures a stale binary.
-cmd     | feature-gate | unrun-tests | feature-matrix.yml unrun-tests "every test is executed by some leg, or the ledger says why" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze unrun-tests --executed '' --check-ledger
+cmd     | feature-gate | unrun-tests | feature-matrix.yml reachability-ledger "every test is executed by some leg, or the ledger says why" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze unrun-tests --executed '' --check-ledger
 cmd     | feature-gate | reachability-ledger | feature-matrix.yml reachability-ledger "the committed orphan-files ledger matches the tree" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze reachability --check-ledger
 ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every distinct feature build and every bundle binary (scripts/feature-build-plan.sh), in 6 shards | -
 ci-only | feature-gate | feature-tests | feature-matrix.yml feature-tests | cost: clippy and the whole lib suite rebuilt once per feature set | -
