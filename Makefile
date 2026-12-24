@@ -168,7 +168,7 @@ test-lib: ## Run all lib tests (8MB stack for Clap tests)
 # flag which parses changes something, and that a number which claims to be a
 # measurement differs between an empty project and a defect-rich one.
 # ---------------------------------------------------------------------------
-.PHONY: dogfood-install gate-flag-efficacy gate-flag-efficacy-full gate-differential gate-artifact
+.PHONY: dogfood-install test-flag-efficacy-harness test-strict-exits gate-flag-efficacy gate-flag-efficacy-full gate-differential gate-artifact
 
 dogfood-install: ## Symlink the vendored dogfood protocol into the skills dir (idempotent)
 	@mkdir -p $(HOME)/.claude/skills/dogfood
@@ -179,7 +179,31 @@ dogfood-install: ## Symlink the vendored dogfood protocol into the skills dir (i
 	@echo "linked (idempotent — re-running changes nothing):"
 	@ls -l $(HOME)/.claude/skills/dogfood/pmat-*.sh | sed 's/^/  /'
 
-gate-flag-efficacy: ## Every CLI flag must change observable output (49 no-ops shipped in 3.29.0)
+# The sweep below is only worth running if it can fail. These tests prove that,
+# and one of them sat broken from v3.73.0 because no job ran them (#2698).
+# cargo exits 0 when a filter matches nothing, so the named test must be seen to pass.
+FLAG_HARNESS_FILTER ?= quality_harness::flag_efficacy
+test-flag-efficacy-harness: ## The flag-efficacy harness's own tests: it can detect a no-op
+	@echo "🔬 Flag-efficacy harness tests..."
+	@out=$$(env -u RUST_MIN_STACK cargo test --test all -- $(FLAG_HARNESS_FILTER) 2>&1); rc=$$?; \
+	  printf '%s\n' "$$out"; \
+	  [ $$rc -eq 0 ] || { echo "❌ flag-efficacy harness tests failed"; exit 1; }; \
+	  printf '%s\n' "$$out" | grep -q 'noop_detection_is_load_bearing \.\.\. ok' \
+	    || { echo "❌ noop_detection_is_load_bearing did not run"; exit 1; }
+
+# What --strict-exits promises: exit 5 when a check could not tell, and a refusal
+# where the option would have no effect. No job ran these tests before (#2698).
+STRICT_EXITS_FILTER ?= strict_exits_falsification
+STRICT_EXITS_TESTS ?= 6
+test-strict-exits: ## --strict-exits: exit 5 when a check could not tell
+	@echo "🔬 --strict-exits tests..."
+	@out=$$(env -u RUST_MIN_STACK cargo test --test e2e_cli_extras -- $(STRICT_EXITS_FILTER) 2>&1); rc=$$?; \
+	  printf '%s\n' "$$out"; \
+	  [ $$rc -eq 0 ] || { echo "❌ --strict-exits tests failed"; exit 1; }; \
+	  n=$$(printf '%s\n' "$$out" | grep -c '^test strict_exits_falsification::.* \.\.\. ok'); \
+	  [ "$$n" -ge $(STRICT_EXITS_TESTS) ] || { echo "❌ only $$n of $(STRICT_EXITS_TESTS) --strict-exits tests ran"; exit 1; }
+
+gate-flag-efficacy: test-flag-efficacy-harness test-strict-exits ## Every CLI flag must change observable output (49 no-ops shipped in 3.29.0)
 	@echo "🔬 Flag-efficacy sweep..."
 	@env -u RUST_MIN_STACK cargo test --test all -- --ignored --nocapture flag_efficacy_sweep \
 	  || (echo "" \

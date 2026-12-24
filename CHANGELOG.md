@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The gate for options without effect first tests its own harness (`#2698`)**. `make gate-flag-efficacy`, and so the `falsification` job in CI, now fails when the harness can no longer detect an option that does nothing. It also runs the six tests of `--strict-exits`. No CI job ran any of these before.
 - **Quality Gate builds pmat once (`#2742`)**. `pmat score` and `provable ladder` each built the same program; both now use one build. If it fails, each of them that runs is red.
 - **Feature Matrix runs on a clock instead of after every merge (`#2742`)**: every 3 hours, for the newest commit of master, if that commit has no result yet. If it is red, one issue is opened.
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.

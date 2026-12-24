@@ -1,17 +1,19 @@
 - id: GH-2698
   github_issue: 2698
   item_type: task
-  title: The flag-efficacy harness's own tests run in no CI job
-  status: planned
+  title: "ci: run the flag-efficacy harness's own tests in its gate"
+  status: completed
   priority: medium
   assigned_to: null
-  created: "2026-12-22T21:07:24.879386940+00:00"
-  updated: "2026-12-22T21:07:24.879386940+00:00"
+  created: "2026-12-22T15:18:54+00:00"
+  updated: "2026-12-24T19:25:00+00:00"
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+    - "make gate-flag-efficacy fails when a harness test fails"
+    - "It also fails when noop_detection_is_load_bearing does not run"
+    - "It also fails when one of the six --strict-exits tests fails or does not run"
   phases: []
   subtasks: []
   estimated_effort: null
   labels: []
   notes: null
-  release: v3.76.0 — Unified Surface
