@@ -5,31 +5,34 @@ use clap::Parser;
 
 use super::commands_enum::Commands;
 
+/// What `--version` prints after the name: the revision the binary was actually built from.
+///
+/// A version number repeats across builds, so it cannot distinguish a fresh
+/// binary from a stale one. v3.28.2 shipped a headline fix that did not work
+/// because three measurements were taken against binaries that did not match
+/// the tree under test. This makes that mismatch checkable.
+///
+/// The plain version stays the first token, so existing assertions of the form
+/// "`--version` output contains <the version number>" keep working, and `-V`
+/// remains a single line for packagers and scripts that parse it.
+/// `pmat.rs` prints it too, on the path that answers `--version` without starting anything.
+pub const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    "\ncommit: ",
+    env!("PMAT_GIT_SHA"),
+    "\nworktree: ",
+    env!("PMAT_GIT_DIRTY"),
+    "\nsource: ",
+    env!("PMAT_BUILD_SOURCE"),
+);
+
 /// Main CLI structure
 #[derive(Parser)]
 #[command(
     name = "pmat",
     about = "PMAT - Professional Multi-language Analysis Toolkit for code quality, complexity, and technical debt",
     version,
-    // `--version` reports the revision the binary was actually built from.
-    //
-    // A version number repeats across builds, so it cannot distinguish a fresh
-    // binary from a stale one. v3.28.2 shipped a headline fix that did not work
-    // because three measurements were taken against binaries that did not match
-    // the tree under test. This makes that mismatch checkable.
-    //
-    // The plain version stays the first token, so existing assertions of the form
-    // "`--version` output contains <the version number>" keep working, and `-V`
-    // remains a single line for packagers and scripts that parse it.
-    long_version = concat!(
-        env!("CARGO_PKG_VERSION"),
-        "\ncommit: ",
-        env!("PMAT_GIT_SHA"),
-        "\nworktree: ",
-        env!("PMAT_GIT_DIRTY"),
-        "\nsource: ",
-        env!("PMAT_BUILD_SOURCE"),
-    ),
+    long_version = LONG_VERSION,
     long_about = None,
     after_help = "EXAMPLES:
 # Analyze code complexity
