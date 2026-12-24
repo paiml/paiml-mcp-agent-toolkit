@@ -1,0 +1,20 @@
+- id: GH-2745
+  github_issue: 2745
+  item_type: task
+  title: "build: every commit makes the next development build compile pmat again"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T10:04:42+00:00"
+  updated: "2026-12-24T10:04:42+00:00"
+  spec: null
+  acceptance_criteria:
+  - A development build does not record the commit and does not watch HEAD, and --version says so
+  - Release builds and every build in CI name their commit and worktree state, as before
+  - pmat --version prints the commit, worktree and source lines again, and a library test compares it with what clap prints
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
