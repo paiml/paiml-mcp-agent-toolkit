@@ -26,7 +26,8 @@ mod tests {
         assert!(result.is_err());
 
         // Depth 5 should succeed
-        let result = analyzer.analyze("Test", Path::new("."), 5).await;
+        let folder = tempfile::tempdir().expect("folder");
+        let result = analyzer.analyze("Test", folder.path(), 5).await;
         assert!(result.is_ok());
     }
 
@@ -1212,7 +1213,8 @@ mod coverage_tests {
     async fn test_analyze_with_whitespace_only_issue() {
         let analyzer = create_analyzer();
         // Note: Current implementation doesn't trim, so whitespace-only is valid
-        let result = analyzer.analyze("   ", Path::new("."), 5).await;
+        let folder = tempfile::tempdir().expect("folder");
+        let result = analyzer.analyze("   ", folder.path(), 5).await;
         // This should still work since it's not empty
         assert!(result.is_ok());
     }
@@ -2170,5 +2172,28 @@ mod depth_and_saturation_tests {
                 );
             }
         }
+    }
+
+    /// The search for the issue names the file and the line that hold its words.
+    #[tokio::test]
+    async fn the_line_that_names_the_issue_is_evidence() {
+        let folder = tempfile::tempdir().expect("folder");
+        let source = "// TODO: test\n// memory leak detected\npub fn issue() {}\n";
+        std::fs::write(folder.path().join("lib.rs"), source).expect("write");
+
+        let analysis = FiveWhysAnalyzer::new()
+            .analyze("Memory leak detected", folder.path(), 1)
+            .await
+            .expect("analyze");
+
+        let evidence = &analysis.whys[0].evidence;
+        let located = evidence
+            .iter()
+            .find(|e| e.source == EvidenceSource::IssueLocation)
+            .expect("the issue is located");
+        let place = &located.value["locations"][0];
+        assert_eq!(place["line"], 2, "{place}");
+        let file = place["file"].as_str().expect("file");
+        assert!(file.ends_with("lib.rs"), "{place}");
     }
 }
