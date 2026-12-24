@@ -271,6 +271,28 @@ mod tests {
         assert!(tools.iter().any(|t| t.name == "quality_gate"));
     }
 
+    /// Coverage and fast builds had a hand-written copy of the registry without these seven
+    /// tools, so the tests of those builds judged the copy and not what ships.
+    #[test]
+    fn every_build_tests_the_registry_that_ships() {
+        let service = DiscoveryService::new();
+        let names: Vec<String> = service.list_tools().into_iter().map(|t| t.name).collect();
+        for tool in [
+            "generate_defect_aware_prompt",
+            "tdg_analyze_with_storage",
+            "tdg_configure_storage",
+            "tdg_health_check",
+            "tdg_performance_metrics",
+            "tdg_storage_management",
+            "tdg_system_diagnostics",
+        ] {
+            assert!(
+                names.iter().any(|n| n == tool),
+                "{tool} is missing: {names:?}"
+            );
+        }
+    }
+
     #[test]
     fn test_trigram_similarity() {
         let index = TrigramIndex;

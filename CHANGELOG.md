@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.
+
 ## [3.75.1] - 2026-12-24
 
 ### Added
