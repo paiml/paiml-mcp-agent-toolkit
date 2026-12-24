@@ -1,0 +1,20 @@
+- id: GH-2725
+  github_issue: 2725
+  item_type: task
+  title: Scores give points for things that nobody measured
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:56+00:00"
+  updated: "2026-12-23T11:51:56+00:00"
+  spec: null
+  acceptance_criteria:
+  - What was not measured gives no points and does not count in the maximum, and the report names it
+  - A test shows for each score that an empty project gets no points for checks that did not run
+  - The CHANGELOG explains how scores change
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

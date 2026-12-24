@@ -62,7 +62,7 @@ pmat showcase --webgpu --out ./showcase && pmat showcase --serve ./showcase
 - **Autonomous Kaizen** - Toyota Way continuous improvement: auto-fix, commit, and a GitHub issue for what is left
 - **MCP Integration** - 21 tools for Claude Code, Cline, and AI agents over **stdio and HTTP** (identical surfaces) — see [MCP Server](#mcp-server)
 - **Quality Gates** - Pre-commit hooks, CI/CD integration, `.pmat-gates.toml` config
-- **20+ Languages** - Rust, TypeScript, Python, Go, Java, C/C++, Lua, Lean, and more
+- **Languages** - Rust, Python, TypeScript, JavaScript, C, C++, Lua and Lean; Go, Java, C# and others in part, see [Supported Languages](#supported-languages)
 
 Part of the [PAIML Stack](https://github.com/paiml), following Toyota Way quality principles (Jidoka, Genchi Genbutsu, Kaizen).
 
@@ -331,7 +331,18 @@ pmat tdg check-regression --baseline .pmat-baseline.json  # Compare with it
 
 ### Supported Languages
 
-Rust, Python, TypeScript, JavaScript, Go, C/C++, C#, Lua, Lean, Java, Kotlin, Ruby, Swift, PHP, Bash, SQL, Scala, YAML, Markdown + MLOps model formats (GGUF, SafeTensors, APR)
+What a normal `cargo install pmat` finds in each language:
+
+| Language | `context` and `query` | `analyze complexity` | `analyze satd` |
+|---|---|---|---|
+| Rust, Python, TypeScript, JavaScript, C | yes | yes | yes |
+| C++ | yes | methods only | yes |
+| Lua, Lean | yes | yes | no |
+| Go, Java, C#, Kotlin, Swift, Ruby, PHP | no | yes | yes |
+| Scala | no | no | yes |
+
+`cargo install pmat --features go-ast,java-ast,csharp-ast,shell-ast` adds Go to `context` and `query`, and
+Java, C# and Bash to `context`.
 
 ### Repository Health Scoring
 
@@ -405,8 +416,8 @@ pmat comply migrate                    # Update to latest version
 
 **Provable-Contracts Enforcement (CB-1200..1210):**
 - **CB-1208**: Binding existence — verifies `binding.yaml` functions exist in `src/`, detects ghost bindings (L0-L3 enforcement levels)
-- **CB-1209**: Contract trait enforcement — checks `tests/contract_traits.rs` for compiler-verified trait impls (13 kernel traits)
-- **CB-1210**: Precondition quality — flags mass-generated boilerplate and missing postconditions
+- **CB-1209**: Contract trait enforcement — looks for the names of the 13 kernel traits in `tests/contract_traits.rs`
+- **CB-1210**: Precondition quality — flags mass-generated boilerplate, and counts the postconditions
 
 Configure via `.pmat.yaml`:
 
@@ -525,7 +536,7 @@ pmat/
 | Tests | Run on every pull request and every change to `master`; the CI badge at the top shows the latest result |
 | Coverage | CI fails when line coverage drops below the floor in [`.coverage-baseline.txt`](.coverage-baseline.txt) |
 | Binary size | Checked on every change to `master` against the band in [`binary_size_band.rs`](https://github.com/paiml/paiml-mcp-agent-toolkit/blob/master/tests/modules/binary_size_band.rs) |
-| Languages | 20 supported + MLOps model formats |
+| Languages | [8 for context and search, more for complexity and debt markers](#supported-languages) |
 | MCP Tools | 21 available |
 
 ## Sovereign Stack

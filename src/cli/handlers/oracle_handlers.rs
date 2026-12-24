@@ -1,8 +1,8 @@
-//! CLI handlers for PMAT Oracle - PDCA loop for automated quality improvement
-//!
-//! Toyota Way: Converges ANY Rust project toward perfect quality using CITL signals
+//! CLI handlers for PMAT Oracle: what rustc, clippy and the tests report about a project,
+//! against the quality targets
 
 use crate::cli::commands::{OracleCommands, OracleOutputFormat};
+use crate::cli_exit::{analysis_error, with_code, ExitCode};
 use crate::services::oracle::{ConvergenceTargets, OracleConfig, PdcaLoop, ProjectMetrics};
 use anyhow::Result;
 use std::path::Path;
@@ -20,16 +20,13 @@ pub async fn handle_oracle_command(command: OracleCommands) -> Result<()> {
             format,
             output,
         } => {
-            handle_oracle_fix(
-                &path,
+            let config = OracleConfig {
                 max_iterations,
                 auto_apply_threshold,
                 review_threshold,
-                dry_run,
-                format,
-                output.as_deref(),
-            )
-            .await
+                ..Default::default()
+            };
+            handle_oracle_fix(&path, config, dry_run, format, output.as_deref()).await
         }
         OracleCommands::Status { path, format } => handle_oracle_status(&path, format).await,
         OracleCommands::Single {

@@ -1,15 +1,8 @@
 //! O(1) Hooks Cache Demo (PMAT-453)
 //!
-//! This example demonstrates the O(1) hooks cache functionality that provides
-//! instant (<5ms) pre-commit hook decisions by caching git tree hash and
-//! analysis results.
-//!
-//! # Performance Comparison
-//!
-//! | Mode | Time | Description |
-//! |------|------|-------------|
-//! | Cache Hit | ~2ms | O(1) - Returns cached result |
-//! | Cache Miss | ~30s | O(n) - Full analysis required |
+//! `pmat hooks run` remembers its last result for the current state of the
+//! project. When nothing has changed (a cache hit), it returns that result and
+//! does not analyze again. Otherwise (a cache miss) it runs the full analysis.
 //!
 //! # Usage
 //!
@@ -69,14 +62,12 @@ fn main() {
     println!("3. Run with O(1) Cache:");
     println!("   $ pmat hooks run -v");
     println!();
-    println!("   On CACHE HIT (~2ms):");
+    println!("   On CACHE HIT:");
     println!("   🎯 O(1) Cache HIT - Skipping full analysis");
     println!("      Cached result: Pass");
-    println!("      Cached at: 2024-01-14 10:05:19 UTC");
-    println!("      Check time: 2.06ms");
     println!("   ✅ All quality gates passed (cached)");
     println!();
-    println!("   On CACHE MISS (~30s):");
+    println!("   On CACHE MISS:");
     println!("   📝 Cache MISS: Tree hash changed");
     println!("      Running full analysis...");
     println!("   [Full quality gate analysis runs]");
@@ -103,18 +94,7 @@ fn main() {
 
     demonstrate_cache_results();
 
-    println!("\n=== Performance Benefits ===\n");
-    println!("Before O(1) Cache:");
-    println!("  - Every commit: 30-60 seconds of analysis");
-    println!("  - Scales with project size: O(n)");
-    println!("  - Blocks developer flow");
     println!();
-    println!("After O(1) Cache:");
-    println!("  - Unchanged code: <5ms (target: <5ms, actual: ~2ms)");
-    println!("  - Only runs full analysis when needed");
-    println!("  - 1000x faster for unchanged code");
-    println!();
-
     println!("=== Integration Example ===\n");
     println!("Add to .git/hooks/pre-commit:");
     println!();

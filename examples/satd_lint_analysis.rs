@@ -23,7 +23,7 @@ async fn main() -> Result<()> {
         "   pmat analyze lint-hotspot --project-path {}",
         project_path
     );
-    println!("   pmat analyze lint-hotspot --top-files 10 --min-violations 5");
+    println!("   pmat analyze lint-hotspot --top-files 10");
     println!();
 
     // Example 2: HTTP API usage

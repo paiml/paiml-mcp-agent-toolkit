@@ -759,110 +759,15 @@ pmat analyze symbol-table --format json -o symbols.json
 
 #### Subcommands
 
-##### `refactor auto`
+##### `refactor auto`, `interactive`, `serve`, `status`, `resume`
 
-**AI-powered automated refactoring** that enforces extreme quality standards.
+Not implemented for source code: they refuse with exit code 2 and read or change nothing. The one
+part that works checks a Markdown file for headers, for code blocks without a language and for
+broken relative links:
 
-**Arguments:**
-- **-p, --project-path**: Project path to refactor (default: current directory)
-- **--max-iterations**: Maximum iterations to run (default: 10)
-- **--quality-profile**: Quality profile (`standard`, `strict`, `extreme`) (default: extreme)
-- **--format**: Output format (`summary`, `detailed`, `json`) (default: detailed)
-- **--dry-run**: Show what would be done without making changes
-- **--skip-compilation**: Skip compilation checks (faster but less safe)
-- **--skip-tests**: Skip test execution (not recommended)
-- **--checkpoint**: Checkpoint file for resumable refactoring
-- **-v, --verbose**: Enable verbose output
-
-**Quality Standards (Extreme Profile):**
-- Test coverage ≥ 80% per file
-- Cyclomatic complexity ≤ 10 (target: 5)
-- Zero SATD (no TODO, FIXME, HACK)
-- Zero lint violations (pedantic + nursery)
-
-**Prioritization:**
-1. Compilation errors (highest priority)
-2. Lint violations (sorted by count)
-3. High complexity functions (>10)
-4. SATD items
-5. Coverage gaps (<80%)
-
-**Examples:**
 ```bash
-# Run automated refactoring
-pmat refactor auto
-
-# Dry run with JSON output
-pmat refactor auto --dry-run --format json
-
-# Resume from checkpoint
-pmat refactor auto --checkpoint refactor-state.json
-
-# Limited iterations
-pmat refactor auto --max-iterations 5 --verbose
+pmat refactor auto --file README.md
 ```
-
-##### `refactor interactive`
-
-Interactive refactoring with step-by-step guidance.
-
-**Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
-- **--explain**: Explanation level (`minimal`, `normal`, `detailed`)
-- **--checkpoint**: Checkpoint file for state persistence
-- **--target-complexity**: Target complexity threshold
-- **--steps**: Maximum steps to execute
-- **--config**: Configuration file path
-
-**Examples:**
-```bash
-# Start interactive session
-pmat refactor interactive
-
-# Limited steps with target
-pmat refactor interactive --steps 5 --target-complexity 15
-```
-
-##### `refactor serve`
-
-Batch refactoring server for large-scale operations.
-
-**Arguments:**
-- **--refactor-mode**: Mode (`batch`, `interactive`)
-- **-c, --config**: JSON configuration file
-- **-p, --project**: Project directory
-- **--parallel**: Number of parallel workers
-- **--memory-limit**: Memory limit in MB
-- **--batch-size**: Files per batch
-- **--priority**: Priority expression
-- **--checkpoint-dir**: Checkpoint directory
-- **--resume**: Resume from checkpoint
-- **--auto-commit**: Auto-commit template
-- **--max-runtime**: Maximum runtime in seconds
-
-**Examples:**
-```bash
-# Batch refactoring
-pmat refactor serve --config refactor.json
-
-```
-
-##### `refactor status`
-
-Show current refactoring status.
-
-**Arguments:**
-- **--checkpoint**: Checkpoint file
-- **--format**: Output format (`json`, `yaml`, `summary`)
-
-##### `refactor resume`
-
-Resume refactoring from checkpoint.
-
-**Arguments:**
-- **--checkpoint**: Checkpoint file
-- **--steps**: Maximum steps
-- **--explain**: Override explanation level
 
 ##### `refactor docs`
 
@@ -1301,7 +1206,7 @@ pmat memory --help
 
 ### `oracle`
 
-PMAT Oracle - PDCA loop for automated quality improvement (Toyota Way) Converges ANY Rust project toward perfect quality using CITL signals
+PMAT Oracle - counts what rustc, clippy and cargo test report, against quality targets. `oracle fix` is not implemented and refuses; `oracle fix --dry-run` counts.
 
 Aliases: `fix`, `pdca`
 

@@ -56,6 +56,32 @@ pub fn paths_object_schema(extra_properties: Value, required: Vec<&str>) -> Valu
     })
 }
 
+/// Schema for a tool whose `paths` holds the one project to analyze (`analyze_dag`,
+/// `analyze_big_o`, `analyze_deep_context`), plus optional fields.
+pub fn one_path_schema(extra_properties: Value) -> Value {
+    let mut schema = paths_object_schema(extra_properties, vec!["paths"]);
+    schema["properties"]["paths"] = json!({
+        "type": "array",
+        "items": { "type": "string" },
+        "minItems": 1,
+        "maxItems": 1,
+        "description": "The project directory to analyze: one path per call"
+    });
+    schema
+}
+
+/// [`resolve_existing_paths`] for a tool with [`one_path_schema`]. Every path after the
+/// first one used to be dropped without a word.
+pub fn resolve_one_path(paths: Vec<String>) -> pmcp::Result<Vec<std::path::PathBuf>> {
+    if paths.len() > 1 {
+        return Err(pmcp::Error::validation(format!(
+            "`paths` takes one path per call here and got {}; call the tool once for each",
+            paths.len()
+        )));
+    }
+    resolve_existing_paths(paths)
+}
+
 /// Schema for a tool that analyses ONE project root, plus optional fields.
 ///
 /// The `paths`-array shape next door is wrong for the repo-wide analyzers

@@ -55,17 +55,17 @@ not descend into hidden git worktrees). Typical args: `paths`, `include_tests`.
 
 ### 4. `analyze_dag`
 Builds the project dependency graph — call graph, import graph, inheritance, or the
-full dependency DAG. Typical args: `paths`, `dag_type`. Advertises a non-empty
-schema requiring `paths` (fixed in v3.18.2).
+full dependency DAG. Typical args: `paths` (one path per call; more are an
+error), `dag_type`.
 
 ### 5. `analyze_deep_context`
 Runs the full deep-context pipeline (AST, complexity, churn, dead code) over the
-given paths — the data behind `pmat context`. Typical args: `paths`. Advertises a
-non-empty schema requiring `paths` (fixed in v3.18.2).
+given path — the data behind `pmat context`. Args: `paths` (one path per call; more are
+an error).
 
 ### 6. `analyze_big_o`
-Classifies the Big-O time complexity of functions. Typical args: `paths`,
-`top_files`. Advertises a non-empty schema requiring `paths` (fixed in v3.18.2).
+Classifies the Big-O time complexity of functions. Typical args: `paths` (one path per
+call; more are an error), `top_files`.
 
 ---
 

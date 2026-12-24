@@ -1,7 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::models::pdmt::{
-    EnforcementMode, PdmtTodo, PdmtTodoList, QualityResults, QualityValidationResult,
-    ValidationOutcome,
+    PdmtTodo, PdmtTodoList, QualityResults, QualityValidationResult, ValidationOutcome,
 };
 use crate::models::proxy::{ProxyMode, ProxyOperation, ProxyRequest, ProxyResponse};
 use crate::services::quality_proxy::QualityProxyService;
@@ -38,7 +37,7 @@ impl PdmtQualityEnforcer {
         let mut recommendations = Vec::new();
 
         for todo in &todo_list.todos {
-            let validation_result = self.validate_single_todo(todo, todo_list).await?;
+            let validation_result = self.validate_single_todo(todo)?;
 
             if !validation_result.overall_passed {
                 recommendations.push(format!(
@@ -64,11 +63,7 @@ impl PdmtQualityEnforcer {
     }
 
     /// Validate a single todo against quality standards
-    async fn validate_single_todo(
-        &self,
-        todo: &PdmtTodo,
-        todo_list: &PdmtTodoList,
-    ) -> Result<QualityValidationResult> {
+    fn validate_single_todo(&self, todo: &PdmtTodo) -> Result<QualityValidationResult> {
         debug!("Validating todo: {}", todo.content);
 
         // Phase 1: Structure validation
@@ -89,10 +84,8 @@ impl PdmtQualityEnforcer {
         // Phase 6: SATD detection
         let satd_result = self.validate_satd_compliance(todo)?;
 
-        // Phase 7: Quality proxy validation
-        let proxy_result = self
-            .run_quality_proxy_validation(todo, &todo_list.quality_config.enforcement_mode)
-            .await?;
+        // Phase 7: the limit for the quality proxy
+        let proxy_result = self.validate_complexity_limit(todo);
 
         let overall_passed = [
             &structure_result,
@@ -237,45 +230,21 @@ impl PdmtQualityEnforcer {
         }
     }
 
-    /// Run quality proxy validation for generated code
-    async fn run_quality_proxy_validation(
-        &self,
-        todo: &PdmtTodo,
-        enforcement_mode: &EnforcementMode,
-    ) -> Result<ValidationOutcome> {
-        // For now, we simulate proxy validation since we don't have actual generated code
-        // In a real implementation, this would validate actual generated code
-        let proxy_mode = match enforcement_mode {
-            EnforcementMode::Strict => ProxyMode::Strict,
-            EnforcementMode::Advisory => ProxyMode::Advisory,
-            EnforcementMode::AutoFix => ProxyMode::AutoFix,
-        };
-
-        debug!(
-            "Running quality proxy validation for todo {} in {:?} mode",
-            todo.id, proxy_mode
-        );
-
-        // Simulate proxy validation based on quality gates
-        let mut violations = Vec::new();
-
-        if todo.quality_gates.complexity_limit > 20 {
-            violations.push(format!(
-                "Complexity limit {} exceeds maximum allowed 20",
-                todo.quality_gates.complexity_limit
-            ));
+    /// Check the limit that the quality proxy will get. The proxy itself checks code, and a
+    /// todo has none yet, so it does not run here.
+    fn validate_complexity_limit(&self, todo: &PdmtTodo) -> ValidationOutcome {
+        let limit = todo.quality_gates.complexity_limit;
+        if limit > 20 {
+            return ValidationOutcome::failure(
+                "Complexity limit is too high".to_string(),
+                vec![format!(
+                    "Complexity limit {limit} exceeds maximum allowed 20"
+                )],
+            );
         }
-
-        if violations.is_empty() {
-            Ok(ValidationOutcome::success(format!(
-                "Quality proxy validation passed in {proxy_mode:?} mode"
-            )))
-        } else {
-            Ok(ValidationOutcome::failure(
-                "Quality proxy validation failed".to_string(),
-                violations,
-            ))
-        }
+        ValidationOutcome::success(format!(
+            "Complexity limit {limit} is within 20. The quality proxy did not run: there is no code yet"
+        ))
     }
 
     /// Generate improvement recommendations
@@ -300,22 +269,40 @@ impl PdmtQualityEnforcer {
         recommendations
     }
 
-    /// Aggregate results from multiple todos
+    /// One outcome per check: it passed only if every todo passed it. Only the first todo's
+    /// outcomes were reported, so the failures of the others were invisible.
     fn aggregate_results(&self, results: &[QualityValidationResult]) -> QualityResults {
-        // For simplicity, take the first result's detailed results
-        // In a real implementation, this would properly aggregate all results
-        if let Some(first) = results.first() {
-            first.detailed_results.clone()
-        } else {
-            QualityResults {
-                structure_result: ValidationOutcome::success("No todos to validate".to_string()),
-                coverage_result: ValidationOutcome::success("No todos to validate".to_string()),
-                doctest_result: ValidationOutcome::success("No todos to validate".to_string()),
-                property_result: ValidationOutcome::success("No todos to validate".to_string()),
-                example_result: ValidationOutcome::success("No todos to validate".to_string()),
-                satd_result: ValidationOutcome::success("No todos to validate".to_string()),
-                proxy_result: ValidationOutcome::success("No todos to validate".to_string()),
+        let merge = |outcome: fn(&QualityResults) -> &ValidationOutcome| {
+            let outcomes: Vec<_> = results
+                .iter()
+                .map(|result| outcome(&result.detailed_results))
+                .collect();
+            let failed: Vec<_> = outcomes.iter().filter(|outcome| !outcome.passed).collect();
+            match (outcomes.first(), failed.first()) {
+                (None, _) => ValidationOutcome::success("No todos to validate".to_string()),
+                (Some(first), None) => (*first).clone(),
+                (_, Some(failure)) => ValidationOutcome::failure(
+                    format!(
+                        "{} of {} todos: {}",
+                        failed.len(),
+                        outcomes.len(),
+                        failure.message
+                    ),
+                    failed
+                        .iter()
+                        .flat_map(|outcome| outcome.violations.clone())
+                        .collect(),
+                ),
             }
+        };
+        QualityResults {
+            structure_result: merge(|results| &results.structure_result),
+            coverage_result: merge(|results| &results.coverage_result),
+            doctest_result: merge(|results| &results.doctest_result),
+            property_result: merge(|results| &results.property_result),
+            example_result: merge(|results| &results.example_result),
+            satd_result: merge(|results| &results.satd_result),
+            proxy_result: merge(|results| &results.proxy_result),
         }
     }
 }
@@ -381,6 +368,35 @@ mod tests {
             .await
             .unwrap();
         assert!(result.overall_passed);
+    }
+
+    /// The outcomes of the first todo hid the failures of all others.
+    #[tokio::test]
+    async fn test_every_todo_counts_and_the_proxy_is_not_said_to_have_run() {
+        let todo = |content: &str| PdmtTodo::new(content.to_string(), TodoPriority::High);
+        let good = "Implement user authentication";
+        let mut list = PdmtTodoList {
+            project_name: "test".to_string(),
+            todos: vec![todo(good), todo(good)],
+            quality_config: PdmtQualityConfig::default(),
+            generated_at: "2024-01-01".to_string(),
+            deterministic_seed: 42,
+        };
+        let enforcer = PdmtQualityEnforcer::new();
+        let results = enforcer.enforce_quality_standards(&list).await;
+        let results = results.expect("results").detailed_results;
+        let message = &results.proxy_result.message;
+        assert!(
+            message.contains("The quality proxy did not run"),
+            "{message}"
+        );
+
+        list.todos[1].quality_gates.complexity_limit = 50;
+        let results = enforcer.enforce_quality_standards(&list).await;
+        let results = results.expect("results").detailed_results;
+        assert!(!results.proxy_result.passed);
+        assert_eq!(results.proxy_result.violations.len(), 1);
+        assert!(results.structure_result.passed);
     }
 
     #[test]

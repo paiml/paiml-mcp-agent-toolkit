@@ -1,13 +1,13 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Core handler logic for `pmat analyze defects` command
 
-use super::output::{print_json_report, print_junit_report, print_text_report};
+use super::output::{json_report, junit_report, text_report};
 use super::types::{DefectReport, DefectSummary, OutputFormat, SeverityCount};
 use crate::services::defect_detector::{
     detect_defects, exclusion_reason, is_supported, unmeasured, DefectPattern, Severity,
     SUPPORTED_EXTENSIONS,
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -29,6 +29,18 @@ pub(crate) const EXIT_NOTHING_MEASURED: i32 = 5;
 /// Handle the `pmat analyze defects` command
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn handle_analyze_defects(
+    path: Option<&Path>,
+    file: Option<&Path>,
+    severity_filter: Option<Severity>,
+    format: OutputFormat,
+) -> Result<i32> {
+    analyze_defects_to(None, path, file, severity_filter, format).await
+}
+
+/// The same, with the report in the file `output` when there is one. `--output` was accepted
+/// and ignored.
+pub(crate) async fn analyze_defects_to(
+    output: Option<&Path>,
     path: Option<&Path>,
     file: Option<&Path>,
     severity_filter: Option<Severity>,
@@ -104,11 +116,18 @@ pub async fn handle_analyze_defects(
     };
 
     // Output in requested format
-    match format {
-        OutputFormat::Text | OutputFormat::Plain => print_text_report(&report),
-        OutputFormat::Json => print_json_report(&report)?,
-        OutputFormat::Junit => print_junit_report(&report)?,
-        _ => print_text_report(&report),
+    let text = match format {
+        OutputFormat::Json => json_report(&report)?,
+        OutputFormat::Junit => junit_report(&report),
+        _ => text_report(&report),
+    };
+    match output {
+        Some(output) => {
+            fs::write(output, crate::cli::verify::strip_ansi(&text))
+                .with_context(|| format!("cannot write {}", output.display()))?;
+            eprintln!("Report written to {}", output.display());
+        }
+        None => print!("{text}"),
     }
 
     Ok(exit_code)

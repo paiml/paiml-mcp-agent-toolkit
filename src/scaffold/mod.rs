@@ -118,17 +118,25 @@ impl ScaffoldEngine {
     pub fn scaffold(&self, config: ScaffoldConfig) -> Result<PathBuf> {
         self.validate_config(&config)?;
         let project_dir = self.create_directory(&config.project_name)?;
-        self.init_git(&project_dir)?;
+        self.scaffold_in(&config, &project_dir)?;
+        Ok(project_dir)
+    }
+
+    /// The same in a folder of the caller's choice. A file that is already there, and that
+    /// is not the same, is kept as `<file>.pmat-backup`.
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub fn scaffold_in(&self, config: &ScaffoldConfig, project_dir: &Path) -> Result<()> {
+        self.validate_config(config)?;
+        fs::create_dir_all(project_dir)?;
+        self.init_git(project_dir)?;
 
         // TICKET-PMAT-5004: Generate project structure and files
         let registry = self.get_template_registry(&config.template_type);
-        self.create_project_structure(&project_dir, &config.template_type)?;
-        self.generate_files(&project_dir, &registry, &config)?;
+        self.create_project_structure(project_dir, &config.template_type)?;
+        self.generate_files(project_dir, &registry, config)?;
 
         // TICKET-PMAT-5005: Install pre-commit hooks
-        self.install_hooks(&project_dir, &config)?;
-
-        Ok(project_dir)
+        self.install_hooks(project_dir, config)
     }
 
     /// Get template registry based on project type
@@ -257,7 +265,7 @@ impl ScaffoldEngine {
             fs::create_dir_all(parent)?;
         }
 
-        fs::write(path, content).map_err(ScaffoldError::IoError)?;
+        crate::services::hook_files::replace_file(path, content.as_bytes())?;
 
         Ok(())
     }
@@ -268,9 +276,8 @@ impl ScaffoldEngine {
     /// - Time: O(1)
     /// - Cyclomatic: 2
     fn install_hooks(&self, project_dir: &Path, config: &ScaffoldConfig) -> Result<()> {
-        use crate::scaffold::hooks::{
-            generate_pre_commit_hook, install_pre_commit_hook, HookConfig,
-        };
+        use crate::scaffold::hooks::{generate_pre_commit_hook, HookConfig};
+        use crate::services::hook_files;
 
         let hook_config = HookConfig {
             project_type: config.template_type.clone(),
@@ -278,8 +285,14 @@ impl ScaffoldEngine {
         };
 
         let script = generate_pre_commit_hook(&hook_config)?;
-        install_pre_commit_hook(project_dir, &script)?;
-
+        // The template of the user for `git init` may have no such folder.
+        fs::create_dir_all(project_dir.join(".git/hooks"))?;
+        let hook = project_dir.join(".git/hooks/pre-commit");
+        let outcome = hook_files::write_hook(&hook, &script, true)
+            .map_err(|error| ScaffoldError::IoError(std::io::Error::other(error)))?;
+        for note in hook_files::notes(&[("pre-commit", outcome)]) {
+            eprintln!("{note}");
+        }
         Ok(())
     }
 }

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 /// Guidance shown when vector/hybrid search runs against an empty embeddings store.
 const EMPTY_STORE_HINT: &str =
-    "No embeddings indexed — run `pmat embed sync <path>` to build the embeddings database first";
+    "No embeddings indexed — run `pmat embed sync` to build the embeddings database first";
 
 /// Assembled semantic search output.
 ///
@@ -126,7 +126,11 @@ impl SemanticCli {
         directory: &PathBuf,
         language: Option<String>,
     ) -> Result<String, String> {
-        let stats = self.search_engine.index_directory(directory).await?;
+        let language = crate::services::semantic::indexed_language(language.as_deref())?;
+        let stats = self
+            .search_engine
+            .index_files(directory, language.as_deref())
+            .await?;
         // #568: persist the freshly-indexed embeddings so a later
         // `semantic search` / `embed status` process can load them.
         self.search_engine.save().await?;
@@ -136,11 +140,10 @@ impl SemanticCli {
             stats.total_chunks, stats.created, stats.updated
         );
 
-        if let Some(lang) = language {
-            Ok(format!("{} [filtered by: {}]", msg, lang))
-        } else {
-            Ok(msg)
-        }
+        Ok(match language {
+            Some(language) => format!("{msg}, only {language} files"),
+            None => msg,
+        })
     }
 
     /// Get embedding status
@@ -335,6 +338,12 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
+    #[test]
+    fn the_hint_names_a_command_that_is_accepted() {
+        let refused = crate::cli::readme_commands_tests::refused_commands(EMPTY_STORE_HINT);
+        assert_eq!(refused, Vec::<String>::new());
+    }
+
     async fn setup_cli() -> (SemanticCli, TempDir) {
         let temp_dir = TempDir::new().unwrap();
         let db_path = temp_dir.path().join("test.db");
@@ -355,6 +364,28 @@ mod tests {
         let result = cli.embed_sync(&dir, None).await;
 
         assert!(result.is_ok());
+    }
+
+    /// `--language` was only printed, and every file was indexed.
+    #[tokio::test]
+    async fn test_embed_sync_indexes_only_the_language() {
+        let (cli, dir) = setup_cli().await;
+        let root = dir.path().to_path_buf();
+        std::fs::write(root.join("a.rs"), "pub fn alpha() -> u8 {\n    1\n}\n").expect("a.rs");
+        std::fs::write(root.join("b.py"), "def beta():\n    return 1\n").expect("b.py");
+
+        let result = cli.embed_sync(&root, Some("Python".into())).await;
+        assert_eq!(
+            result.expect("python"),
+            "Synced 1 chunks (1 created, 0 updated), only python files"
+        );
+        let all = cli.embed_sync(&root, None).await.expect("all");
+        assert_eq!(all, "Synced 2 chunks (1 created, 0 updated)");
+        for unknown in ["cobol", "java"] {
+            let error = cli.embed_sync(&root, Some(unknown.into())).await;
+            let error = error.expect_err("no file of this language is ever indexed");
+            assert!(error.contains("rust, typescript, python"), "{error}");
+        }
     }
 
     #[tokio::test]

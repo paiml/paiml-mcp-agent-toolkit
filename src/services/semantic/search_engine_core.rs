@@ -1,6 +1,17 @@
 // SemanticSearchEngine implementation
 // Extracted from search_engine.rs for modularity
 
+/// The name the index uses for a language; an error for one whose files it never reads.
+pub(crate) fn indexed_language(name: Option<&str>) -> Result<Option<String>, String> {
+    let known = ["rust", "typescript", "python", "c", "cpp", "go"];
+    let Some(name) = name else { return Ok(None) };
+    let lower = name.to_ascii_lowercase();
+    if known.contains(&lower.as_str()) {
+        return Ok(Some(lower));
+    }
+    Err(format!("No {name} files are indexed. Known languages: {}", known.join(", ")))
+}
+
 impl SemanticSearchEngine {
     /// Create new search engine with local embeddings
     ///
@@ -276,6 +287,15 @@ impl SemanticSearchEngine {
     /// Index a directory using local TF-IDF embeddings
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn index_directory(&self, path: &Path) -> Result<IndexStats, String> {
+        self.index_files(path, None).await
+    }
+
+    /// Index the files of one language (see [`indexed_language`]), or all of them.
+    pub(crate) async fn index_files(
+        &self,
+        path: &Path,
+        only: Option<&str>,
+    ) -> Result<IndexStats, String> {
         let start = Instant::now();
         let mut stats = IndexStats {
             total_files: 0,
@@ -298,8 +318,8 @@ impl SemanticSearchEngine {
             let file_path = entry.path();
 
             let language = match Self::detect_language(file_path) {
-                Some(lang) => lang,
-                None => continue,
+                Some(lang) if only.is_none_or(|only| only == lang.as_str()) => lang,
+                _ => continue,
             };
 
             let content = match std::fs::read_to_string(file_path) {

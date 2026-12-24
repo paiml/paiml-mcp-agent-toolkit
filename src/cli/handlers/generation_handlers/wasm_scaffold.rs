@@ -24,81 +24,43 @@ pub struct ScaffoldWasmParams {
 /// - Cyclomatic: 5
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_scaffold_wasm(params: ScaffoldWasmParams) -> Result<()> {
-    use crate::scaffold::config::{
-        Feature, QualityGateConfig, ScaffoldConfig, TemplateType, WasmFramework,
-    };
+    use crate::cli::progress::ProgressIndicator;
+    use crate::scaffold::config::{QualityGateConfig, ScaffoldConfig, TemplateType, WasmFramework};
     use crate::scaffold::ScaffoldEngine;
 
+    refuse_options_without_effect(&params)?;
     let ScaffoldWasmParams {
         name,
         framework,
-        features,
-        quality,
         output,
         force,
         dry_run,
+        ..
     } = params;
 
-    // Parse framework
-    let wasm_framework = match framework.as_str() {
-        "wasm-labs" => WasmFramework::WasmLabs,
-        "pure-wasm" => WasmFramework::PureWasm,
-        _ => {
-            let error = format!(
-                "ERROR: Unknown WASM framework: '{}'\n\n  Suggestions:\n  - Use 'wasm-labs' for full-featured WASM development\n  - Use 'pure-wasm' for minimal WASM setup\n  - Run 'pmat scaffold --help' for more information",
-                framework
-            );
-            return Err(anyhow::anyhow!(error));
-        }
-    };
-
-    // Parse features
-    let parsed_features: Vec<Feature> = features
-        .iter()
-        .filter_map(|f| match f.as_str() {
-            "logging" => Some(Feature::Logging),
-            "metrics" => Some(Feature::Metrics),
-            "tracing" => Some(Feature::Tracing),
-            _ => {
-                eprintln!("⚠️  Warning: Unknown feature '{f}', skipping");
-                None
-            }
-        })
-        .collect();
-
-    // Create scaffold config
     let config = ScaffoldConfig {
         project_name: name.clone(),
         template_type: TemplateType::Wasm {
-            based_on: wasm_framework,
+            based_on: WasmFramework::WasmLabs,
         },
-        features: parsed_features,
-        quality_gates: match quality.as_str() {
-            "extreme" => QualityGateConfig::extreme_tdd(),
-            _ => QualityGateConfig::default(),
-        },
+        features: Vec::new(),
+        quality_gates: QualityGateConfig::default(),
     };
+    let project_dir = output.unwrap_or_else(|| PathBuf::from(".")).join(&name);
 
     if dry_run {
-        eprintln!("🔍 Dry run - would create WASM project: {}", name);
-        eprintln!("  Framework: {}", framework);
-        eprintln!("  Quality: {}", quality);
-        eprintln!("  Features: {:?}", features);
+        eprintln!("🔍 Dry run - would create WASM project: {name}");
+        eprintln!("  Location: {}", project_dir.display());
+        eprintln!("  Framework: {framework}");
         return Ok(());
     }
 
-    use crate::cli::progress::ProgressIndicator;
-
-    // Use scaffold engine
     let engine = ScaffoldEngine::new()?;
     engine.validate_config(&config)?;
 
-    let output_dir = output.unwrap_or_else(|| PathBuf::from("."));
-    let project_dir = output_dir.join(&name);
-
     if project_dir.exists() && !force {
         let error = format!(
-            "ERROR: Directory already exists\n  Location: {}\n\n  Suggestions:\n  - Use --force to overwrite existing directory\n  - Choose a different project name\n  - Remove the existing directory manually",
+            "ERROR: Directory already exists\n  Location: {}\n\n  Suggestions:\n  - Use --force to write into it; a file that is replaced is kept as <file>.pmat-backup\n  - Choose a different project name\n  - Remove the existing directory manually",
             project_dir.display()
         );
         return Err(anyhow::anyhow!(error));
@@ -107,7 +69,7 @@ pub async fn handle_scaffold_wasm(params: ScaffoldWasmParams) -> Result<()> {
     let progress = ProgressIndicator::new(&format!("Scaffolding WASM project '{}'...", name));
     let start = std::time::Instant::now();
 
-    engine.scaffold(config)?;
+    engine.scaffold_in(&config, &project_dir)?;
 
     let duration = start.elapsed();
     progress.finish_with_message(&format!(
@@ -120,9 +82,30 @@ pub async fn handle_scaffold_wasm(params: ScaffoldWasmParams) -> Result<()> {
     eprintln!("  Framework: {}", framework);
     eprintln!();
     eprintln!("Next steps:");
-    eprintln!("  cd {}", name);
+    eprintln!("  cd {}", project_dir.display());
     eprintln!("  wasm-pack build");
     eprintln!("  wasm-pack test --headless --firefox");
 
     Ok(())
+}
+
+/// There is one set of WASM templates. `--framework pure-wasm`, `--features` and `--quality`
+/// were accepted and named in the result, and the project was the same without them.
+fn refuse_options_without_effect(params: &ScaffoldWasmParams) -> Result<()> {
+    let option = match params.framework.as_str() {
+        "wasm-labs" if !params.features.is_empty() => "--features",
+        "wasm-labs" if !params.quality.eq_ignore_ascii_case("strict") => "--quality",
+        "wasm-labs" => return Ok(()),
+        "pure-wasm" => "--framework pure-wasm",
+        framework => anyhow::bail!(
+            "ERROR: Unknown WASM framework: '{framework}'\n\n  Suggestions:\n  - Use 'wasm-labs'\n  - Run 'pmat scaffold wasm --help' for more information"
+        ),
+    };
+    Err(crate::cli_exit::with_code(
+        crate::cli_exit::ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "{option} is not implemented: every WASM project gets the same files. \
+             Run the command without it."
+        ),
+    ))
 }

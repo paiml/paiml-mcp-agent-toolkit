@@ -228,7 +228,7 @@ impl ToolHandler for AnalyzeDagTool {
         tool_functions::parse_dag_type(params.dag_type.as_deref())
             .map_err(|e| Error::validation(e.to_string()))?;
 
-        let paths = crate::mcp_pmcp::tool_schemas::resolve_existing_paths(params.paths)?;
+        let paths = crate::mcp_pmcp::tool_schemas::resolve_one_path(params.paths)?;
 
         let results = tool_functions::analyze_dag(&paths, params.dag_type)
             .await
@@ -248,7 +248,7 @@ impl ToolHandler for AnalyzeDagTool {
         Some(build_tool_info(
             "analyze_dag",
             "Generate a project dependency graph (call graph, import graph, inheritance, or full dependency DAG).",
-            paths_object_schema(extra, vec!["paths"]),
+            one_path_schema(extra),
         ))
     }
 }
@@ -289,7 +289,7 @@ impl ToolHandler for AnalyzeBigOTool {
         let params: AnalyzeBigOArgs = serde_json::from_value(args)
             .map_err(|e| Error::validation(format!("Invalid arguments: {e}")))?;
 
-        let paths = crate::mcp_pmcp::tool_schemas::resolve_existing_paths(params.paths)?;
+        let paths = crate::mcp_pmcp::tool_schemas::resolve_one_path(params.paths)?;
 
         let results = tool_functions::analyze_big_o(&paths, params.top_files)
             .await
@@ -305,7 +305,7 @@ impl ToolHandler for AnalyzeBigOTool {
         Some(build_tool_info(
             "analyze_big_o",
             "Classify the Big-O time complexity of functions in the given paths.",
-            paths_object_schema(extra, vec!["paths"]),
+            one_path_schema(extra),
         ))
     }
 }
@@ -346,7 +346,7 @@ impl ToolHandler for AnalyzeDeepContextTool {
         let params: AnalyzeDeepContextArgs = serde_json::from_value(args)
             .map_err(|e| Error::validation(format!("Invalid arguments: {e}")))?;
 
-        let paths = crate::mcp_pmcp::tool_schemas::resolve_existing_paths(params.paths)?;
+        let paths = crate::mcp_pmcp::tool_schemas::resolve_one_path(params.paths)?;
 
         let results = tool_functions::analyze_deep_context(&paths, params.include_patterns)
             .await
@@ -370,7 +370,7 @@ impl ToolHandler for AnalyzeDeepContextTool {
         Some(build_tool_info(
             "analyze_deep_context",
             "Run the full deep-context analysis pipeline (AST, complexity, churn, dead code) over the given paths.",
-            paths_object_schema(extra, vec!["paths"]),
+            one_path_schema(extra),
         ))
     }
 }

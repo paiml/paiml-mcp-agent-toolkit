@@ -707,6 +707,8 @@ async fn comprehensive_refusal_names_the_quality_score() {
         message.contains("comprehensive quality-score"),
         "the refusal must name the measurement that was not taken, got: {message}"
     );
+    // The random name of the directory may be `.tmpq1100N`.
+    let message = message.replace(&*empty.path().to_string_lossy(), "DIR");
     assert!(
         !message.contains("100"),
         "no score may appear anywhere in the refusal, got: {message}"

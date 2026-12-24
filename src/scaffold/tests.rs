@@ -367,3 +367,21 @@ fn test_scaffold_wasm_installs_hooks() {
     assert!(hook_content.contains("cargo test"));
     assert!(hook_content.contains("wasm32-unknown-unknown"));
 }
+
+/// `git init` makes no `hooks` folder when the user has a template without one.
+#[test]
+fn test_a_hook_is_installed_when_git_made_no_hooks_folder() {
+    let dir = TempDir::new().expect("tempdir");
+    std::fs::create_dir(dir.path().join(".git")).expect(".git");
+    let config = ScaffoldConfig {
+        project_name: "no-hooks-folder".into(),
+        template_type: TemplateType::Wasm {
+            based_on: WasmFramework::WasmLabs,
+        },
+        features: vec![],
+        quality_gates: QualityGateConfig::default(),
+    };
+    let engine = ScaffoldEngine::new().expect("engine");
+    engine.install_hooks(dir.path(), &config).expect("hook");
+    assert!(dir.path().join(".git/hooks/pre-commit").is_file());
+}

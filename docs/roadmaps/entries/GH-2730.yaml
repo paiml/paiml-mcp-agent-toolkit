@@ -1,0 +1,20 @@
+- id: GH-2730
+  github_issue: 2730
+  item_type: task
+  title: Remove or implement code that no command reaches, and commands that only refuse
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:52:17+00:00"
+  updated: "2026-12-23T11:52:17+00:00"
+  spec: null
+  acceptance_criteria:
+  - "For each item there is a decision: implement or remove"
+  - No public function returns a constant as if it had measured it
+  - The CHANGELOG names what is gone
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

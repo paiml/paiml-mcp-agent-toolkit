@@ -25,6 +25,12 @@ rust-mutation-testing/
 
 ## Getting Started
 
+`pmat mutate` is only in a build with the feature `mutation-testing`:
+
+```bash
+cargo install pmat --features mutation-testing
+```
+
 ### 1. Run Tests
 
 First, verify that all tests pass:

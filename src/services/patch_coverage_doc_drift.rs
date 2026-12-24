@@ -8,6 +8,7 @@
 //!   corresponding doc-comment update (`CB-1225` LAB, Tan'07 / Ratol'17).
 
 use crate::cli::handlers::comply_cb_detect::{CbPatternViolation, Severity};
+use crate::services::git_snapshot::PLAIN_DIFF;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,7 +53,7 @@ pub fn compute_patch_coverage(
 /// directory without a repository gave an empty diff: 100 % coverage and no drift.
 fn git_diff(project_path: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
-        .arg("diff")
+        .args(PLAIN_DIFF)
         .args(args)
         .current_dir(project_path)
         .output()
@@ -353,6 +354,17 @@ end_of_record
         assert_eq!(report.total_uncovered_lines, 1);
         assert_eq!(report.files[0].uncovered_lines, vec![5]);
         assert!((report.patch_coverage_pct - 75.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn an_uncovered_line_is_found_with_any_git_settings() {
+        let old = "pub fn a() {}\n";
+        let new = "pub fn a() {}\npub fn b() {}\n";
+        let dir = crate::services::git_snapshot::repo_with_unusual_diffs(old, new);
+        let lcov = dir.path().join("lcov.info");
+        fs::write(&lcov, "SF:src/lib.rs\nDA:1,1\nDA:2,0\nend_of_record\n").expect("lcov");
+        let report = compute_patch_coverage(dir.path(), "HEAD~1", &lcov).expect("report");
+        assert_eq!(report.total_uncovered_lines, 1);
     }
 
     /// Without a repository both were clean: 100 % coverage, and no drift.

@@ -20,6 +20,25 @@ mod tests {
     };
     use std::path::PathBuf;
 
+    /// `work complete` found no changed line with these settings, and both claims passed.
+    #[tokio::test]
+    async fn the_changed_lines_are_checked_with_any_git_settings() {
+        use crate::cli::handlers::work_falsification::{advanced_checks, core_checks};
+        let old = "pub fn a() {}\n";
+        let new = concat!("pub fn a() {}\n// TO", "DO: later\npub fn b() {}\n");
+        let dir = crate::services::git_snapshot::repo_with_unusual_diffs(old, new);
+        let folder = dir.path().join("target/coverage");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let lcov = "SF:src/lib.rs\nDA:1,1\nDA:3,0\nend_of_record\n";
+        std::fs::write(folder.join("lcov.info"), lcov).expect("lcov");
+
+        let coverage = core_checks::test_differential_coverage(dir.path(), "HEAD~1").await;
+        let coverage = coverage.expect("coverage");
+        assert!(coverage.falsified, "{}", coverage.explanation);
+        let markers = advanced_checks::detect_new_satd_since_baseline(dir.path(), "HEAD~1");
+        assert_eq!(markers.expect("markers").len(), 1);
+    }
+
     #[test]
     fn test_falsification_report_blocking() {
         let report = FalsificationReport {

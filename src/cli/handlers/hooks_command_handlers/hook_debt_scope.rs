@@ -38,6 +38,7 @@ use std::process::Command;
 use anyhow::{anyhow, Context, Result};
 
 use crate::services::accurate_complexity_analyzer::{collect_functions, measure_block};
+use crate::services::git_snapshot::PLAIN_DIFF;
 use crate::services::source_line_index::{FunctionSpans, LineSpan};
 
 /// One measured function: its span in the file and its two complexity metrics.
@@ -383,7 +384,7 @@ pub fn staged_verdict(
     // A failed diff read is an error, never an empty range list: no ranges
     // means no touched functions means Allowed, which would be a pass this
     // code never measured.
-    let diff = git_read(repo_root, &["diff", "--cached", "-U0", "--", &spec])?
+    let diff = staged_diff(repo_root, &["--", &spec])?
         .ok_or_else(|| anyhow!("`git diff --cached -U0 -- {spec}` failed in {repo_root:?}"))?;
     let verdict = diff_scoped_verdict(old_source.as_deref(), &new_source, &diff, thresholds)?;
     merge_aware_verdict(repo_root, &spec, &new_source, verdict, thresholds)
@@ -407,11 +408,7 @@ fn merge_aware_verdict(
         return Ok(head_verdict);
     }
     let merge_old = git_read(repo_root, &["show", &format!("MERGE_HEAD:{spec}")])?;
-    let merge_diff = git_read(
-        repo_root,
-        &["diff", "--cached", "-U0", "MERGE_HEAD", "--", spec],
-    )?
-    .ok_or_else(|| {
+    let merge_diff = staged_diff(repo_root, &["MERGE_HEAD", "--", spec])?.ok_or_else(|| {
         anyhow!("`git diff --cached -U0 MERGE_HEAD -- {spec}` failed in {repo_root:?}")
     })?;
     match diff_scoped_verdict(merge_old.as_deref(), new_source, &merge_diff, thresholds)? {
@@ -508,6 +505,11 @@ fn ensure_rust_source(path: &Path) -> Result<()> {
     Err(anyhow!(
         "diff-scoped complexity is measured with the Rust analyzer; {path:?} is not a .rs file"
     ))
+}
+
+/// The changed lines of what is staged, for `parse_touched_ranges`
+fn staged_diff(dir: &Path, what: &[&str]) -> Result<Option<String>> {
+    git_read(dir, &[&PLAIN_DIFF[..], &["--cached", "-U0"], what].concat())
 }
 
 /// `git -C <dir> <args>`: `Ok(None)` when git EXITED non-zero (a missing

@@ -1,5 +1,11 @@
 # Emit-Refactor Engine
 
+> **Not implemented.** This page describes a plan. `pmat refactor auto`, `serve`, `interactive`,
+> `status` and `resume` refuse with exit code 2 since 3.75.1; before, they printed results that
+> nothing had computed. `pmat analyze complexity` names the functions to simplify, and
+> `pmat refactor docs` (removing leftover files) works.
+
+
 ## Overview
 
 The Emit-Refactor Engine is a dual-mode system that combines real-time defect emission with interactive refactoring capabilities. It provides both high-performance monitoring for CI/CD pipelines and an agent-friendly interface for AI-assisted refactoring.

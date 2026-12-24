@@ -1,5 +1,10 @@
 # HTTP REST API Reference
 
+> **Not available.** `pmat serve` has no REST endpoints. `pmat serve --transport http` serves the
+> [MCP tools](../docs/mcp/TOOLS.md) over HTTP, with a bearer token, and refuses `--cors`. This page
+> describes an API that earlier versions planned.
+
+
 ## Overview
 
 The PAIML MCP Agent Toolkit provides a comprehensive HTTP REST API that exposes all functionality available through the CLI and MCP interfaces. The API follows RESTful principles and supports both JSON and query parameter inputs.

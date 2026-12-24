@@ -145,9 +145,6 @@ Average confidence: 78%
 # Combine with cyclomatic complexity
 pmat analyze complexity --format json > complexity.json
 pmat analyze big-o --format json > big-o.json
-
-# Use with refactoring engine
-pmat refactor serve --priority "big_o_complexity"
 ```
 
 ### CI/CD Integration
@@ -270,6 +267,5 @@ function mergeSort(arr: number[]): number[] {  // Detected: O(n log n)
 ## Related Commands
 
 - `pmat analyze complexity` - Cyclomatic and cognitive complexity
-- `pmat refactor interactive` - Reduce complexity interactively
 - `pmat analyze deep-context` - Comprehensive analysis including Big-O
 - `pmat analyze defect-prediction` - Correlate complexity with defects

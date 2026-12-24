@@ -20,6 +20,66 @@
         assert!(result.is_err());
     }
 
+    /// `split FILE --execute --dry-run` wrote the files, and the options of the other mode
+    /// were ignored.
+    #[tokio::test]
+    async fn test_split_writes_nothing_in_a_dry_run_and_ignores_no_option() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let function = |name: &str| {
+            let lines: String = (0..60).map(|i| format!("    let _{i} = x + {i};\n")).collect();
+            format!("pub fn {name}(x: u8) -> u8 {{\n{lines}    x\n}}\n\n")
+        };
+        let source: String = ["alpha", "beta", "gamma", "delta"].map(function).concat();
+        let file = dir.path().join("lib.rs");
+        std::fs::write(&file, source).expect("source");
+        let split = |extra: fn(&mut Options)| {
+            let mut options = Options::default();
+            extra(&mut options);
+            let command = Commands::Split {
+                file: Some(file.clone()),
+                path: dir.path().to_path_buf(),
+                execute: true,
+                format: options.format.to_string(),
+                output: options.output,
+                min_cluster_lines: 1,
+                resolution: 1.0,
+                auto: options.auto,
+                max_lines: if options.auto || options.max_lines { 100 } else { 500 },
+                dry_run: options.dry_run,
+                commit: options.commit,
+            };
+            CommandDispatcher::execute_command(command, create_test_server())
+        };
+        #[derive(Default)]
+        struct Options {
+            format: &'static str,
+            output: Option<std::path::PathBuf>,
+            auto: bool,
+            dry_run: bool,
+            commit: bool,
+            max_lines: bool,
+        }
+
+        for auto in [false, true] {
+            let run = if auto {
+                split(|o| (o.format, o.dry_run, o.auto) = ("text", true, true))
+            } else {
+                split(|o| (o.format, o.dry_run) = ("text", true))
+            };
+            run.await.expect("the plan is shown");
+        }
+        for run in [
+            split(|o| (o.format, o.commit) = ("text", true)),
+            split(|o| (o.format, o.max_lines) = ("text", true)),
+            split(|o| (o.format, o.auto) = ("json", true)),
+            split(|o| (o.format, o.auto, o.output) = ("text", true, Some("a.txt".into()))),
+        ] {
+            let error = run.await.expect_err("an option would be ignored");
+            assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+        }
+        assert_eq!(std::fs::read_dir(dir.path()).expect("folder").count(), 1);
+    }
+
     /// Test execute_command with List command
     #[tokio::test]
     async fn test_execute_command_list() {

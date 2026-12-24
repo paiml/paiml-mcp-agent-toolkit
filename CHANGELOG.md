@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `pmat analyze wasm --verify` fails for a module that is not valid or that has a load or store with a fixed offset outside of its memory, and no longer for valid modules. `--format sarif` always runs the security scan, so it fails when that finds a critical problem.
   - `pmat validate-docs` reports links to headings that do not exist. `pmat validate-readme --fail-on-contradiction` fails when no claim could be compared with the code.
   - `pmat test regression` fails with exit code 1 when the times of its runs differ too much. It crashed with 101 before. It needs at least two runs now. `pmat test integration` fails with exit code 5 when there is no `tests/integration.rs`, `pmat diagnose` when a check fails, and `pmat brick-score` when it cannot read the `--hardware` file.
+- **Commands that did not do what they said now do it, or refuse (`#2715`)**; the reasons are under "Fixed". The exit code is 2 where no other is named:
+  - `pmat refactor auto`, `serve`, `interactive`, `status` and `resume` say that they are not implemented. Only the check of one Markdown file works, `pmat refactor auto --file README.md`; with it, options that change nothing there, such as `--max-iterations`, are refused.
+  - `pmat oracle fix` and `pmat scaffold validate-template` say that they are not implemented. `pmat oracle fix --dry-run` works: it counts what rustc, clippy and the tests report. When the code compiles but clippy or the tests cannot run, it fails with exit code 5, and so does `pmat oracle single`. `--max-iterations`, `--auto-apply-threshold` and `--review-threshold` are refused.
+  - Options that had no effect are refused: `pmat serve --cors`; `pmat spec sync --direction roadmap-to-spec` without `--dry-run`; `pmat scaffold wasm` with `--framework pure-wasm`, `--features`, or a `--quality` other than `strict`; `pmat scaffold agent` with `--features`, `--interactive` or a template that does not exist, with a `--quality` other than `strict` for a template other than `mcp-server`, and with `--deterministic-core` or `--probabilistic-wrapper` for a template other than `hybrid`.
+  - `pmat split --auto` refuses `--format`, `--output` and `--resolution`, and `pmat split FILE` refuses `--commit` and `--max-lines`. `pmat split FILE --execute --dry-run` writes nothing.
+  - `pmat embed sync --language` indexes only the files of that language, and fails with exit code 1 when pmat indexes no such files.
+  - `pmat maintain roadmap --validate`, `--fix` and `--generate-tickets` fail with exit code 5 when they find no ticket in the roadmap.
+  - The MCP tools `analyze_dag`, `analyze_big_o` and `analyze_deep_context` accept one path per call; more are an error. `git_operation` fails when `git status` fails.
+  - The Makefile of a new WebAssembly project fails when pmat finds a problem, or when pmat is not installed.
 - **Feature Matrix compiles each distinct build once (`#2691`)**: the 72 declared features are 47 different builds, and the six `individual` shards now compile one feature per build instead of every feature. `scripts/feature-build-plan.sh` computes the groups and refuses a plan that does not cover every declared feature exactly once. `unrun-tests` and `reachability-ledger` download the release `pmat` that `binary-size` builds instead of building it again. The check that the test suite writes nothing to the repository repeats the whole suite, so it moves from every push to master to the nightly `quality-gate.yml` run; its self-test still runs on every event. A red nightly opens an issue; no merge gate waits for it.
 
 ### Fixed
@@ -72,6 +81,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **`diagnose`** checked a constant instead of a diagram, counted skipped checks as passed, and ignored a `--timeout` of more than 10 seconds. **`test regression`** ignored `--iterations`, and crashed when the times of its runs differed. **`brick-score`** gave a profile without a brick all points for correctness.
   - **`config --get hooks.…`** and the `env` format of **`config --show`** printed constants, whatever `pmat.toml` says.
   - **Advice**: pmat recommended commands or options that it refuses itself: after a blocked `work complete`, in the hook of `hooks install --tdg-enforcement`, and in `popper-score`, `score`, `roadmap todos`, `work init` and `maintain bug-report`.
+- **Commands no longer report work that they did not do (`#2715`)**:
+  - **`refactor auto`, `serve`, `interactive`, `status` and `resume`** printed rates, passes and "Refactors applied: 1" that nothing had computed. `refactor serve --auto-commit` committed every change in the folder, without the git hooks. The check of a Markdown file prints what it found, and looks at every link to a file.
+  - **`oracle fix`** ran cargo up to 90 times, never changed a file, and reported success. **`oracle status`** always counted 0 failing tests, and showed a project that cargo cannot read as "0 ✅". **`oracle single`** left out the tests when they did not compile, and exited with 0.
+  - **`scaffold wasm`** ignored `--output`, `--force` did not work, and it named the wrong folder. **`scaffold agent`** made the plain MCP server for every template name that it did not know, also for `stateful` and `basic` from our own guides, and that project did not compile. **`scaffold validate-template`** called every existing file valid. New projects pass `cargo fmt --check` now.
+  - **`spec sync`** listed specs under "Applied changes" that it had not written. **`analyze defects --output`** wrote no file. **`embed sync --language`** indexed everything and said "filtered by". **`split FILE --execute --dry-run`** wrote the files.
+  - **`maintain roadmap --fix`** removed the check mark of finished tickets whose file says "COMPLETE" or has no clear status, and changed `TICKET-PMAT-1001` together with `TICKET-PMAT-100`.
+  - **MCP tools**: `analyze_dag`, `analyze_big_o` and `analyze_deep_context` dropped every path after the first. `scaffold_project` did the same, and counted nothing for a file. `pdmt_deterministic_todos` said that the quality proxy had passed, without running it. `git_operation` called the tree clean when `git status` had failed.
+  - **Git settings**: with `diff.noprefix = true` or `color.ui = always`, `analyze incremental-coverage --patch-only`, the coverage and debt-marker claims of `work complete`, and the complexity check of the `pre-commit` hook found no changed line, and passed.
+  - **Documentation**: the README promised "20+ languages"; it now says what each command finds in which language. The guides to scaffolding agents and to `refactor auto`, the CI guide and the packaged examples showed commands that pmat refuses, results of commands that were never run, and times that nobody measured. They are corrected or removed, and so are the three `make overnight-*` targets.
 - **A `pmat.toml` without a `[semantic]` section has the same settings as no `pmat.toml` (`#2710`)**: the missing section was filled with other values than the documented defaults.
 - **Keyword and hybrid search work without ripgrep (`#2689`)**: when `rg` is not installed, search now uses a built-in scan instead of failing with `Failed to run ripgrep`. The built-in scan skips hidden entries, `target` and `node_modules`; it does not read `.gitignore`.
 - **A freed index lock no longer looks taken (`#2707`)**: pmat freed the index writer lock and the shared-base publish lock by closing the file, and that does not free it while another thread is starting a process. The next writer could then be told that "another pmat process is writing the index" when none was. pmat now unlocks before it closes.
@@ -84,6 +102,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Two lib tests no longer fail on slow CI runners (`#2702`)**: the test that `review_claims` compiles each pattern only once now checks that directly and keeps only a loose 1 s limit, and the query test that rebuilds an index may take 20 s instead of 2 s.
 - Lowered the metrics-ratchet baselines to the current tree and regenerated the unrun-tests ledger (`#2689`).
 - **The README no longer shows commands `pmat` refuses or numbers nothing measured (`#2705`)**: 17 commands, the MCP tool counts, the coverage figure, the benchmark and dataset tables and several statements were wrong. A test now gives every `pmat` command in the README to the argument parser and compares the tool counts and names with the server. `mcp.json` is regenerated for this version.
+
+### Known defects
+
+These commands still print wrong or incomplete results. The fixes are planned for 3.75.2:
+
+- `analyze provability --high-confidence-only` shows the scores of other functions (`#2716`).
+- `analyze assembly-script` shows the same numbers for every file. `analyze dag` and `analyze graph-metrics` invent the names of Python classes and functions (`#2717`).
+- `context` and `analyze deep-context` give every JavaScript, TypeScript, Python and Go function the complexity of its whole file (`#2718`).
+- `tdg --viz` draws links between functions that do not call one another (`#2719`).
+- `report` never finds dead code or circular dependencies, and `context --format sarif` never has a finding (`#2720`).
+- `query` ignores `--changed-since` when nothing has changed, a `--coverage-file` that it cannot read, and `--min-pagerank` without a search text (`#2721`).
+- `analyze complexity` and `analyze comprehensive` print 0 as the maximum when every function is within the limit. The cognitive complexity of Python code is too high, because blocks that follow one another count as nested (`#2722`).
+- `comply mine`, `show-metrics --trend`, `deps-audit` without a `Cargo.lock`, `comply check --actionability-report` and `analyze wasm --baseline` print constants as results (`#2723`).
+- `semantic search --search-mode vector` gives every result the score 0, and `semantic similar` ignores `--format json` (`#2724`).
+- `tdg`, `rust-project-score`, `repo-score` and `cuda-tdg` give points for checks that did not run (`#2725`).
+- `roadmap status` and `maintain roadmap --health` ignore some formats, and `work start` accepts an empty name. `work complete` puts its entry at the end of `CHANGELOG.md` when "Unreleased" has no fitting section, and removes the last line break of the file (`#2726`).
+- `docs/` in the repository has 72 broken links, and some guides and skills name commands that do not exist (`#2727`).
+- `quality-gates` compares its limit for the coverage with the coverage of regions, not of lines, and `rust-docs/cli-reference.md` lists exit codes that pmat does not use (`#2728`).
+- The `pre-commit` hooks check the file as it is in your folder, not the staged version of it. They skip a file that you staged and then deleted, and a file with a quote or a backslash in the name (`#2729`).
+- `repo-score`, `popper-score` and `hooks status --stack` do not find git hooks in a linked worktree or in the folder of `core.hooksPath`. In `.pmat/tdg-rules.toml` the settings `min_grades`, `auto_update_on_merge` and `[ci_cd]` have no effect: the hook always asks for grade B+ (`#2729`).
+- `context`, `query`, `analyze complexity` and `analyze satd` leave out some languages, mostly without a message; the README has a table (`#2733`).
+- `comply check` passes CB-1209 when a comment names the traits, and CB-1210 when the contracts have no postconditions (`#2734`).
+
+These are planned for 3.76.0:
+
+- `analyze complexity` shows the numbers of a function under another one with the same name when a trait declares it without a body (`#2712`).
+- Some public functions of the library that no command uses return constants instead of results (`#2730`).
 
 ## [3.75.0] - 2026-12-21
 

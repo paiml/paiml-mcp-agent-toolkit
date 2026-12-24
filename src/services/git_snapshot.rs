@@ -73,6 +73,17 @@ pub(crate) fn git_command(dir: &Path) -> Command {
     cmd
 }
 
+/// `git diff` for a text that pmat reads. `color.ui = always` and `diff.noprefix` change the
+/// header lines: then no changed line was found, and a check of the changed lines passed.
+pub(crate) const PLAIN_DIFF: [&str; 6] = [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+];
+
 /// The changes in the working tree of `dir`, as `git status --porcelain` lists them: empty for a
 /// clean tree, `None` when git cannot tell. New files count, too. `status.showUntrackedFiles = no`
 /// in the user's settings hides them, and a tree with new files passed as clean.
@@ -334,6 +345,35 @@ impl Snapshot {
         }
         git_line(&self.root, None, &["rev-parse", "--short", "HEAD"]).map(Some)
     }
+}
+
+/// A repository whose settings change what `git diff` prints, with two commits: `src/lib.rs` is
+/// `old`, then `new`.
+#[cfg(test)]
+pub(crate) fn repo_with_unusual_diffs(old: &str, new: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let git = |args: &[&str]| {
+        let status = git_command(dir.path()).args(args).status().expect("git");
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q", "--template="]);
+    for (name, value) in [
+        ("user.name", "t"),
+        ("user.email", "t@example.com"),
+        ("commit.gpgsign", "false"),
+        ("core.hooksPath", ".git/hooks"),
+        ("color.ui", "always"),
+        ("diff.noprefix", "true"),
+    ] {
+        git(&["config", name, value]);
+    }
+    std::fs::create_dir(dir.path().join("src")).expect("src");
+    for text in [old, new] {
+        std::fs::write(dir.path().join("src/lib.rs"), text).expect("lib.rs");
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "x"]);
+    }
+    dir
 }
 
 #[cfg(test)]

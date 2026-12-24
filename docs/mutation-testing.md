@@ -591,7 +591,7 @@ cargo build --features mutation-testing --release
 1. **Smart Test Filtering** (v2.135.0): Module-based test execution
    - Extract module path from file
    - Run only relevant tests: `cargo test --lib -- module::path`
-   - Result: 20× faster than cargo-mutants
+   - Result: fewer tests to run for each mutant
 2. **Proper Formatting** (v2.136.0): Use `prettyplease` crate
    - Replace `quote!(#tree).to_string()` with `prettyplease::unparse(&tree)`
    - Result: Human-readable, properly formatted mutants

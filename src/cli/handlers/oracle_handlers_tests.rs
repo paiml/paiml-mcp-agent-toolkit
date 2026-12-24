@@ -10,19 +10,92 @@ mod tests {
         assert!(result.is_err());
     }
 
+    /// Markdown showed "Compiler Errors | 0 | ✅" for a project cargo cannot read.
+    #[test]
+    fn test_a_gap_has_no_number_and_no_check_mark() {
+        let status = |format| {
+            let targets = ConvergenceTargets::default();
+            let collected = CollectedMetrics {
+                metrics: ProjectMetrics::default(),
+                unmeasured: vec!["compiler errors", "test failures"],
+            };
+            let status = convergence_status_with_gaps(&targets, &collected);
+            let CollectedMetrics { metrics, unmeasured } = &collected;
+            format_status(metrics, &targets, &status, unmeasured, format).expect("status")
+        };
+        let text = status(OracleOutputFormat::Text);
+        assert!(text.contains("Compiler Errors:   not measured (target: ≤0)\n"), "{text}");
+        assert!(text.contains("Clippy Warnings:   0 (target: ≤0)\n"), "{text}");
+        let markdown = status(OracleOutputFormat::Markdown);
+        assert!(markdown.contains("| Test Failures | not measured | ≤0 | ❓ |"), "{markdown}");
+        assert!(markdown.contains("| Clippy Warnings | 0 | ≤0 | ✅ |"), "{markdown}");
+        assert!(markdown.contains("| Test Coverage | 0.0% |"), "{markdown}");
+    }
+
+    /// The list of remaining issues said "Coverage: 0.0% < 95.0%" about a coverage that
+    /// nothing had measured, next to "test coverage: not measured".
+    #[test]
+    fn test_a_gap_is_no_missed_target() {
+        let collected = CollectedMetrics {
+            metrics: ProjectMetrics { test_failures: 1, ..Default::default() },
+            unmeasured: vec!["test coverage", "mutation score", "TDG score", "rust project score"],
+        };
+        let status = convergence_status_with_gaps(&ConvergenceTargets::default(), &collected);
+        let crate::services::oracle::ConvergenceStatus::NotConverged { remaining } = status else {
+            unreachable!("a test failed");
+        };
+        let expected = [
+            "Test failures: 1 > 0",
+            "test coverage: not measured",
+            "mutation score: not measured",
+            "TDG score: not measured",
+            "rust project score: not measured",
+        ];
+        assert_eq!(remaining, expected);
+    }
+
+    /// `oracle fix` ran cargo again and again, changed nothing and exited with 0.
     #[tokio::test]
-    async fn test_handle_oracle_fix_nonexistent_path() {
-        let result = handle_oracle_fix(
-            Path::new("/nonexistent/path"),
-            10,
-            0.9,
-            0.7,
-            true,
-            OracleOutputFormat::Text,
-            None,
-        )
-        .await;
-        assert!(result.is_err());
+    async fn test_oracle_fix_refuses_and_its_dry_run_does_not_hide_a_failed_cargo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let fix = |path: std::path::PathBuf, dry_run| async move {
+            let config = OracleConfig {
+                max_iterations: 10,
+                ..Default::default()
+            };
+            handle_oracle_fix(&path, config, dry_run, OracleOutputFormat::Json, None).await
+        };
+        let refused = fix(dir.path().into(), false).await.expect_err("refused");
+        assert_eq!(crate::cli_exit::code_for(&refused) as i32, 2);
+        assert!(refused.to_string().contains("was not changed"), "{refused}");
+        // There is no Cargo.toml, so nothing can be counted.
+        let failed = fix(dir.path().into(), true).await.expect_err("no crate");
+        assert_eq!(crate::cli_exit::code_for(&failed) as i32, 5, "{failed}");
+        assert!(fix("/nonexistent/path".into(), true).await.is_err());
+    }
+
+    /// The dry run counts once, whatever these say; they only changed its heading.
+    #[tokio::test]
+    async fn test_a_dry_run_of_oracle_fix_refuses_the_options_of_the_fix() {
+        #[derive(clap::Parser)]
+        struct Oracle {
+            #[command(subcommand)]
+            command: OracleCommands,
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let folder = dir.path().to_str().expect("path");
+        // Without these options it gets to the count, and there is no Cargo.toml.
+        for (options, code) in [
+            (&[][..], 5),
+            (&["--max-iterations", "5"], 2),
+            (&["--auto-apply-threshold", "0.5"], 2),
+            (&["--review-threshold", "0.1"], 2),
+        ] {
+            let args = [&["oracle", "fix", "--dry-run", "-p", folder][..], options].concat();
+            let command = <Oracle as clap::Parser>::parse_from(args).command;
+            let error = handle_oracle_command(command).await.expect_err("refused");
+            assert_eq!(crate::cli_exit::code_for(&error) as i32, code, "{options:?}");
+        }
     }
 
     // ── banner_enabled: JSON mode must keep stdout jq-parseable ──
@@ -36,14 +109,6 @@ mod tests {
     fn test_banner_enabled_for_human_formats() {
         assert!(banner_enabled(OracleOutputFormat::Text));
         assert!(banner_enabled(OracleOutputFormat::Markdown));
-    }
-
-    #[test]
-    fn test_format_pdca_json() {
-        let results = vec![];
-        let json = format_pdca_json(&results).unwrap();
-        assert!(json.contains("iterations"));
-        assert!(json.contains("converged"));
     }
 
     #[test]
@@ -143,74 +208,7 @@ mod tests {
 
     // ── format_pdca_results dispatcher ──
 
-    #[test]
-    fn test_format_pdca_results_dispatcher_text_arm() {
-        let results = vec![make_iter_result(1, true)];
-        let r = format_pdca_results(&results, &default_targets(), OracleOutputFormat::Text).unwrap();
-        assert!(r.contains("PDCA Loop Results"));
-    }
-
-    #[test]
-    fn test_format_pdca_results_dispatcher_json_arm() {
-        let results = vec![make_iter_result(1, true)];
-        let r = format_pdca_results(&results, &default_targets(), OracleOutputFormat::Json).unwrap();
-        assert!(r.contains("\"iterations\""));
-    }
-
-    #[test]
-    fn test_format_pdca_results_dispatcher_markdown_arm() {
-        let results = vec![make_iter_result(1, true)];
-        let r =
-            format_pdca_results(&results, &default_targets(), OracleOutputFormat::Markdown).unwrap();
-        assert!(r.contains("# PMAT Oracle"));
-    }
-
     // ── format_pdca_text: converged + non-converged + summary section ──
-
-    #[test]
-    fn test_format_pdca_text_with_results_emits_summary() {
-        let results = vec![make_iter_result(1, false), make_iter_result(2, true)];
-        let r = format_pdca_text(&results, &default_targets()).unwrap();
-        assert!(r.contains("Iteration 1"));
-        assert!(r.contains("Iteration 2"));
-        assert!(r.contains("=== Summary ==="));
-        // Last iteration converged → "CONVERGED" final status.
-        assert!(r.contains("CONVERGED"));
-    }
-
-    #[test]
-    fn test_format_pdca_text_last_not_converged_shows_not_converged() {
-        let results = vec![make_iter_result(1, false)];
-        let r = format_pdca_text(&results, &default_targets()).unwrap();
-        assert!(r.contains("NOT CONVERGED"));
-    }
-
-    #[test]
-    fn test_format_pdca_text_empty_results_no_summary() {
-        let r = format_pdca_text(&[], &default_targets()).unwrap();
-        assert!(r.contains("PDCA Loop Results"));
-        assert!(!r.contains("=== Summary ==="));
-    }
-
-    #[test]
-    fn test_format_pdca_json_with_iterations_returns_correct_total() {
-        let results = vec![make_iter_result(1, true), make_iter_result(2, false)];
-        let r = format_pdca_json(&results).unwrap();
-        assert!(r.contains("\"total_iterations\": 2"));
-        // last.converged == false.
-        assert!(r.contains("\"converged\": false"));
-    }
-
-    #[test]
-    fn test_format_pdca_markdown_emits_table_row_per_iteration() {
-        let results = vec![make_iter_result(1, true), make_iter_result(2, false)];
-        let r = format_pdca_markdown(&results, &default_targets()).unwrap();
-        // Both iterations as table rows.
-        assert!(r.contains("| 1 |"));
-        assert!(r.contains("| 2 |"));
-        // Convergence-targets section.
-        assert!(r.contains("## Convergence Targets"));
-    }
 
     // ── format_iteration_result dispatcher (no output path) ──
 

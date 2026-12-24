@@ -400,7 +400,7 @@ mod property_tests {
         #[ignore] // E2E binary test — run with --ignored
         fn test_scaffold_names_are_validated(name in "[a-z_][a-z0-9_]{0,20}") {
             let output = std::process::Command::new(super::get_pmat_binary())
-                .args(["scaffold", "agent", "--name", &name, "--template", "basic", "--dry-run"])
+                .args(["scaffold", "agent", "--name", &name, "--template", "mcp-server", "--dry-run"])
                 .output()
                 .expect("Failed to execute");
 

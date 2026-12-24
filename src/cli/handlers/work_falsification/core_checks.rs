@@ -7,6 +7,7 @@ use crate::cli::handlers::work_falsification::pre_run_tree::{
     dirty_file_paths, has_upstream, parse_ahead_count, pre_run_status, read_porcelain_status,
 };
 use crate::cli::handlers::work_quality_handlers::gate_output;
+use crate::services::git_snapshot::PLAIN_DIFF;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -102,7 +103,8 @@ pub(crate) async fn test_differential_coverage(
 
     // -U0 so hunk headers describe exactly the lines this work introduced.
     let diff = Command::new("git")
-        .args(["diff", "-U0", baseline_commit, "HEAD", "--", "*.rs"])
+        .args(PLAIN_DIFF)
+        .args(["-U0", baseline_commit, "HEAD", "--", "*.rs"])
         .current_dir(project_path)
         .output()
         .context("Failed to get git diff for differential coverage")?;

@@ -21,7 +21,7 @@ confidence model (0.0–1.0 scores from five weighted factors), a set of flags
 pmat analyze clippy [--path DIR] [--confidence LEVEL] [--fix-codes CODES] [-o FILE]
 ```
 
-`pmat fix clippy` does not exist — `pmat fix` is the Oracle PDCA loop, and
+`pmat fix clippy` does not exist — `pmat fix` is an alias of `pmat oracle`, and
 `pmat fix clippy` exits with `error: unrecognized subcommand`.
 
 ### Flags

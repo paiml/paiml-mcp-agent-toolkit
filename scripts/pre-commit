@@ -85,9 +85,9 @@ for file in $(git diff --cached --name-only --diff-filter=ACM | grep -E '\.rs$')
     # Complexity check using PMAT
     if command -v ./target/debug/pmat &> /dev/null; then
         echo "    Running complexity analysis..."
-        if ! ./target/debug/pmat analyze complexity "$file" --max-cyclomatic 20 --max-cognitive 15 --fail-on-violation &>/dev/null; then
+        if ! ./target/debug/pmat analyze complexity --file "$file" --max-cyclomatic 20 --max-cognitive 15 --fail-on-violation &>/dev/null; then
             echo "    ❌ Complexity violation in $file (exceeds Toyota Way standards)"
-            echo "    🔧 Fix: ./target/debug/pmat refactor auto --file $file"
+            echo "    🔧 Functions to split: ./target/debug/pmat analyze complexity --file $file --max-cyclomatic 20 --max-cognitive 15"
             QUALITY_VIOLATIONS=$((QUALITY_VIOLATIONS + 1))
         else
             echo "    ✓ Complexity check passed"
@@ -95,7 +95,7 @@ for file in $(git diff --cached --name-only --diff-filter=ACM | grep -E '\.rs$')
         
         # SATD check (zero tolerance)
         echo "    Running SATD analysis..."
-        if ! ./target/debug/pmat analyze satd "$file" --fail-on-violation &>/dev/null; then
+        if ! ./target/debug/pmat analyze satd --path "$file" --fail-on-violation &>/dev/null; then
             echo "    ❌ SATD violation in $file (zero tolerance policy)"
             echo "    🔧 Fix: Remove all TODO/FIXME/HACK comments"
             QUALITY_VIOLATIONS=$((QUALITY_VIOLATIONS + 1))

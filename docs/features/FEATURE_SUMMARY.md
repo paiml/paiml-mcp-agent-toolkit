@@ -120,28 +120,9 @@ This document provides a comprehensive summary of all features implemented in PM
 
 ## Refactoring Tools
 
-### **Emit-Refactor Engine** (`refactor`)
-
-#### Server Mode (`refactor serve`)
-- Real-time defect emission
-- <5ms latency guarantee
-- Lock-free ring buffer
-- Continuous monitoring
-- Auto-emit on threshold
-
-#### Interactive Mode (`refactor interactive`)
-- JSON-based protocol
-- State machine visibility
-- Checkpoint/resume support
-- Agent-friendly interface
-- Detailed explanations
-
-#### Refactoring Operations
-- Extract Function
-- Flatten Nesting
-- Replace HashMap (performance)
-- Remove SATD
-- Simplify Expressions
+`pmat refactor docs` finds leftover files in the documentation folders and removes them.
+`pmat refactor auto --file README.md` checks one Markdown file. The other `pmat refactor` commands are
+not implemented and refuse with exit code 2.
 
 ## Project Management
 
@@ -285,13 +266,10 @@ cargo install pmat
 # Basic analysis
 pmat context                          # Auto-detect and analyze
 pmat analyze complexity --top-files 5 # Find complex files
-pmat lint-makefile Makefile          # Lint build files
-pmat refactor interactive            # Start refactoring session
+pmat analyze makefile Makefile        # Lint build files
 
 # Advanced usage
 pmat analyze deep-context --format json --output context.json
-pmat excellence-tracker --baseline baseline.json
-pmat refactor serve --emit-threshold 15
 ```
 
 ### Integration Example
@@ -311,7 +289,7 @@ jobs:
         run: |
           pmat analyze complexity --format sarif > complexity.sarif
           pmat tdg . --format json > tdg.json
-          pmat lint-makefile Makefile > makefile-lint.txt
+          pmat analyze makefile Makefile > makefile-lint.txt
       - name: Upload Results
         uses: github/codeql-action/upload-sarif@v2
         with:

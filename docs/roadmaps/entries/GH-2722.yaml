@@ -1,0 +1,21 @@
+- id: GH-2722
+  github_issue: 2722
+  item_type: task
+  title: analyze complexity and analyze comprehensive print 0 for what they left out
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:47+00:00"
+  updated: "2026-12-23T11:51:47+00:00"
+  spec: null
+  acceptance_criteria:
+  - The totals count everything that was measured, whatever the limit is
+  - The maximum is never below the average
+  - The same code has the same cognitive complexity in Python as in JavaScript
+  - A failed analysis is named in the report, and there is no quality score without it
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

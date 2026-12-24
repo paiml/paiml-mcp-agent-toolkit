@@ -1,0 +1,20 @@
+- id: GH-2724
+  github_issue: 2724
+  item_type: task
+  title: Vector search scores are always 0, and semantic similar ignores --format json
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:53+00:00"
+  updated: "2026-12-23T11:51:53+00:00"
+  spec: null
+  acceptance_criteria:
+  - The best result for "add two numbers" in a small project is the function that adds two numbers, in a new process after `pmat embed sync`
+  - A function appears once in the hybrid results
+  - "`--format json` prints JSON, and both spellings of a path work"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

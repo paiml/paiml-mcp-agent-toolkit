@@ -28,6 +28,7 @@ pub use clustering::{
 pub use hybrid_search::{
     Bm25SearchEngine, HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
 };
+pub(crate) use search_engine::indexed_language;
 pub use search_engine::SearchResult; // Primary search result type
 pub use search_engine::{IndexStats, SearchMode, SearchQuery, SemanticSearchEngine};
 pub use topic_modeling::{Topic, TopicChunk, TopicEngine, TopicFilters, TopicResult};

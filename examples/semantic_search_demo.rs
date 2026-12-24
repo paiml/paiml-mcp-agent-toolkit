@@ -87,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══════════════════════════════════════════════════════════════\n");
 
     let hier_dir = test_dir.join("examples");
-    println!("Command: pmat analyze cluster --method hierarchical --k 3 --path examples/\n");
+    println!("Command: pmat analyze cluster --method hierarchical --k 3\n");
 
     let output = Command::new(&pmat)
         .args([
