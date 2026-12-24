@@ -1,0 +1,37 @@
+# Feature Matrix on a clock (#2742).
+#
+# The matrix costs about 14,000 s of machine time, so it does not run after every merge.
+# Every 3 hours this asks: has the newest commit of master a result? If not, and no run is
+# waiting or in progress, it starts one. A commit that has a result, green or red, is not
+# run again. release.yml asks the same script and refuses a tag without a green run.
+name: Matrix Clock
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: matrix-clock
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    name: start the matrix for a new commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the clock can tell a verdict from no verdict
+        run: bash scripts/matrix-verdict.sh --self-test
+      - name: tick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/matrix-verdict.sh --clock

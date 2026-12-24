@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Feature Matrix runs on a clock instead of after every merge (`#2742`)**: every 3 hours, for the newest commit of master, if that commit has no result yet. If it is red, one issue is opened.
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.
 
 ### Fixed
 
 - **The first `pmat query` in a project is about five times as fast (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself, the first query always ran into the limit of 60 seconds.
+- **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.
 
 ## [3.75.1] - 2026-12-24
 

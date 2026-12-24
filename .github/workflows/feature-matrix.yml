@@ -34,9 +34,10 @@
 # them.
 name: Feature Matrix
 
+# Not after every merge (#2742). matrix-clock.yml starts this workflow for the newest commit of
+# master every 3 hours, if that commit has no result yet, and release.yml refuses a tag whose
+# commit has no green run. By hand: gh workflow run feature-matrix.yml --ref master
 on:
-  push:
-    branches: [main, master]
   pull_request:
     branches: [main, master]
     # infra#3828 RS-09: a draft starts nothing; marking it ready starts the run.
@@ -60,7 +61,7 @@ jobs:
   # The user-facing bundles: what someone actually types after
   # `cargo install pmat --features …`. Fast, and blocking.
   bundles:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: bundle / ${{ matrix.feature }}
@@ -101,7 +102,7 @@ jobs:
   # which is the same "the check does not know what it is not checking" defect
   # this job exists to catch.
   individual:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: individual / shard ${{ matrix.shard }}
@@ -171,7 +172,7 @@ jobs:
   # never touches, and both were broken this release by a field added to a
   # public struct. `--all-targets` is the only invocation that sees them.
   all-targets:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: clippy --all-targets
@@ -211,7 +212,7 @@ jobs:
   # Scope, deliberately: only features VERIFIED green go in the matrix. Each
   # entry below records the run that earned it a slot.
   feature-tests:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: run the tests / ${{ matrix.features }}
@@ -340,7 +341,7 @@ jobs:
   # written reason. Adding a new feature that is in neither fails this job, so
   # "nobody noticed the feature existed" stops being a possible outcome.
   orphan-ledger:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: no silent orphan features
@@ -493,7 +494,7 @@ jobs:
   # Fail well before the wall, so the failure lands on the PR that added the
   # weight rather than on whoever next tries to release.
   package-size:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: package size
@@ -553,7 +554,7 @@ jobs:
   # unmaintained/yanked findings Dependabot does not model, so neither source
   # subsumes the other.
   dependabot-alerts:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: dependabot alerts
@@ -655,7 +656,7 @@ jobs:
   # TARBALL, which is a different artefact with a different limit for a
   # different reason. One job, one measurement.
   binary-size:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: binary size band
@@ -710,7 +711,7 @@ jobs:
   # `mcp-integration` became a leg, i.e. f32f57dcf's parent): all four named,
   # neither twin flagged.
   unrun-tests:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     # !cancelled(): still reports when binary-size fails after it shared its pmat.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
@@ -755,7 +756,7 @@ jobs:
   # In `feature-gate`'s `needs` AND its require-every-leg loop, because that
   # gate is `if: always()` — a job named only in `needs` cannot fail it.
   reachability-ledger:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     # !cancelled(): still reports when binary-size fails after it shared its pmat.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
@@ -804,7 +805,7 @@ jobs:
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
   differential-corpus:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: falsification / differential-corpus
@@ -856,7 +857,7 @@ jobs:
   #
   # ~6 minutes: it spawns several hundred processes against three corpora.
   flag-efficacy:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: falsification / flag-efficacy
@@ -892,7 +893,7 @@ jobs:
   # missing file; put it back and it must go green. A guard nobody has watched fail
   # is indistinguishable from the one this replaced.
   cli-doc-sync-falsifier:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: falsification / cli-doc-sync
@@ -1011,3 +1012,25 @@ jobs:
             exit 0
           fi
           echo "every advertised feature compiles, its tests run or its exemption is written down, no test hides behind a feature nothing runs, the package fits, the binary is inside its size band, and no Dependabot advisory is open that cargo-deny cannot see"
+
+  # Nobody waits for a run the clock started, so a red one says so in one issue, refreshed.
+  report-red:
+    name: report a red matrix on master
+    needs: feature-gate
+    if: ${{ failure() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or refresh the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Feature Matrix is red on master"
+          body="$(printf 'Commit: %s\nRun: %s/%s/actions/runs/%s\n\nNo release is possible from this commit. The clock starts no second run for it; after the repair is merged it starts one for the new commit.' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --label no-roadmap --title "$title" --body "$body"; fi

@@ -1,0 +1,20 @@
+- id: GH-2744
+  github_issue: 2744
+  item_type: task
+  title: "build: coverage builds test a hand-written copy of the MCP tool table"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T09:51:13+00:00"
+  updated: "2026-12-24T09:51:13+00:00"
+  spec: null
+  acceptance_criteria:
+  - Every build generates the real tables, and the copy is deleted
+  - A test names the seven tools and fails on the old coverage build
+  - BuildPlan and the two unused variables are gone
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
