@@ -36,14 +36,24 @@ Merge it through the normal gates (`ci / gate`, `workspace-test`), squash.
 
 ### 2. Pre-tag checks
 
-Before tagging, on the merged commit:
+On the merged commit, with a clean checkout of the newest `master`:
 
-- `master` is green.
-- Feature Matrix is green on exactly this commit: `bash scripts/matrix-verdict.sh "$(git rev-parse HEAD)"`.
-  `release.yml` asks the same script and refuses the tag otherwise. The matrix runs every 3 hours
-  on the newest commit of `master`. To start it now: `gh workflow run matrix-clock.yml`.
-- The last mutation (diff) nightly verdict is green. It is a release gate, not a
-  merge gate (BSE-06).
+```bash
+make release-ready
+```
+
+It checks exactly this commit and names everything that is missing in one call:
+
+- the commit is the newest one of `master`, and the version is new and has a changelog entry;
+- every workflow a push started is green, and `CI`, `Quality Gate` and `docs.rs` are among them;
+- Feature Matrix is green (`scripts/matrix-verdict.sh`; `release.yml` asks the same script and refuses the tag otherwise).
+  It runs every 3 hours on the newest commit. To start it now: `gh workflow run matrix-clock.yml`;
+- the newest nightly mutation run is green (BSE-06);
+- the test suite leaves the working tree clean;
+- the package installs in a fresh container and works there (`make clean-room-install`).
+
+The last line is `READY <commit>` or `NOT READY: <checks>`. A check that did not run is missing, not passed.
+Tag only the commit it names.
 
 ### 3. Tag
 

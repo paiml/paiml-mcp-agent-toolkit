@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`make release-ready` runs every check that must be green before a tag (`#2742`)**, on exactly one commit. It names everything that is missing in one call and ends with `READY <commit>` or `NOT READY`. A check that did not run counts as missing.
 - **`make clean-room-install` installs a commit the way a stranger does (`#2742`)**: it packages the commit, installs the package in a fresh container and tries the commands a first user tries.
 
 ## [3.75.2] - 2026-12-25

@@ -1667,6 +1667,9 @@ release-dry:
 	@echo "🧪 Dry run for release..."
 	@cargo release patch --dry-run
 
+release-ready: ## every check that must be green before a tag, on exactly this commit; ends with READY or NOT READY
+	@bash scripts/release-ready.sh
+
 clean-room-install: ## package COMMIT and install it in a fresh container, then use it (make clean-room-install [COMMIT=HEAD])
 	@bash scripts/clean-room-install.sh "$(or $(COMMIT),HEAD)"
 
