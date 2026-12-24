@@ -141,13 +141,22 @@ pub fn run(project_path: &Path) -> Result<config::RatchetReport, config::ConfigE
 /// an `Err`, and the caller must render that as a failure rather than a skip.
 pub fn run_coherence(project_path: &Path) -> Result<config::CoherenceReport, config::ConfigError> {
     let cfg = config::RatchetConfig::load(project_path)?;
-    let roster = config::MetricsRoster::load(project_path)?;
     let measurements = measure::measure_all(project_path, &cfg.metric);
+    coherence_of(project_path, &cfg, &measurements)
+}
+
+/// The classification of every threshold, from numbers that were measured before.
+fn coherence_of(
+    project_path: &Path,
+    cfg: &config::RatchetConfig,
+    measurements: &config::Measurements,
+) -> Result<config::CoherenceReport, config::ConfigError> {
+    let roster = config::MetricsRoster::load(project_path)?;
     let enforcers = config::EnforcerIndex::resolve(project_path, &cfg.coherence);
     Ok(config::evaluate_coherence(
         &roster,
         &cfg.coherence,
-        &measurements,
+        measurements,
         &cfg.metric,
         &enforcers,
     ))

@@ -26,7 +26,8 @@ mod tests {
         assert!(result.is_err());
 
         // Depth 5 should succeed
-        let result = analyzer.analyze("Test", Path::new("."), 5).await;
+        let folder = tempfile::tempdir().expect("folder");
+        let result = analyzer.analyze("Test", folder.path(), 5).await;
         assert!(result.is_ok());
     }
 
@@ -1212,7 +1213,8 @@ mod coverage_tests {
     async fn test_analyze_with_whitespace_only_issue() {
         let analyzer = create_analyzer();
         // Note: Current implementation doesn't trim, so whitespace-only is valid
-        let result = analyzer.analyze("   ", Path::new("."), 5).await;
+        let folder = tempfile::tempdir().expect("folder");
+        let result = analyzer.analyze("   ", folder.path(), 5).await;
         // This should still work since it's not empty
         assert!(result.is_ok());
     }

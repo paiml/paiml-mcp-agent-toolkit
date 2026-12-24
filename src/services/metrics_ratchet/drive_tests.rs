@@ -20,6 +20,18 @@ fn repo_root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// What the committed commands measure in this tree, once for all tests: one of the commands
+/// runs clippy on pmat, and that takes minutes.
+pub(super) fn measured() -> &'static (RatchetConfig, Measurements) {
+    static MEASURED: std::sync::LazyLock<(RatchetConfig, Measurements)> =
+        std::sync::LazyLock::new(|| {
+            let cfg = RatchetConfig::load(repo_root()).expect("the ratchet file parses");
+            let measurements = measure::measure_all(repo_root(), &cfg.metric);
+            (cfg, measurements)
+        });
+    &MEASURED
+}
+
 fn contract_text() -> String {
     std::fs::read_to_string(repo_root().join(CONTRACT)).expect("the contract is committed")
 }
@@ -310,10 +322,10 @@ fn budget_of(cfg: &RatchetConfig, id: &str) -> String {
 /// number still looks perfectly plausible.
 #[test]
 fn every_committed_metric_command_still_measures() {
-    let cfg = RatchetConfig::load(repo_root()).expect("the ratchet file parses");
+    let (cfg, measurements) = measured();
     assert!(!cfg.metric.is_empty(), "an empty ratchet is not a gate");
     for (id, m) in &cfg.metric {
-        match measure::measure_metric(repo_root(), m) {
+        match &measurements[id] {
             Measurement::Value(_) => {}
             Measurement::Unavailable(why) => {
                 panic!(
@@ -346,9 +358,8 @@ fn no_two_metrics_share_a_command() {
 /// edits a tracked file is a test that changes the thing it is measuring.
 #[test]
 fn the_committed_baselines_have_no_slack_left_in_them() {
-    let cfg = RatchetConfig::load(repo_root()).expect("the ratchet file parses");
-    let measurements = measure::measure_all(repo_root(), &cfg.metric);
-    let slack = rewrite::lowered_baselines(&cfg.metric, &measurements);
+    let (cfg, measurements) = measured();
+    let slack = rewrite::lowered_baselines(&cfg.metric, measurements);
     assert!(
         slack.is_empty(),
         "the tree has improved since capture and the baselines still carry the old numbers \

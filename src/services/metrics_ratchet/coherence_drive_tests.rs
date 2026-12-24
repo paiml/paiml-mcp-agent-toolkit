@@ -8,7 +8,7 @@
 //! release/3.32.0 with no caller, no contract, and no rule id anything could
 //! address. A classifier nobody calls classifies nothing.
 
-use super::config::{Outcome, METRICS_FILE};
+use super::config::{CoherenceReport, Outcome, METRICS_FILE};
 use super::kernel::Classification;
 use std::path::Path;
 
@@ -16,6 +16,11 @@ const CONTRACT: &str = "contracts/comply-threshold-coherence-v1.yaml";
 
 fn repo_root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn report() -> CoherenceReport {
+    let (cfg, measurements) = super::drive_tests::measured();
+    super::coherence_of(repo_root(), cfg, measurements).expect("the coherence audit runs at HEAD")
 }
 
 fn contract_text() -> String {
@@ -87,7 +92,7 @@ fn the_coherence_contract_is_committed() {
 /// fixture.
 #[test]
 fn every_committed_threshold_is_classified() {
-    let report = super::run_coherence(repo_root()).expect("the coherence audit runs at HEAD");
+    let report = report();
     assert!(
         !report.thresholds.is_empty(),
         "{METRICS_FILE} produced no classified thresholds — an empty audit cannot fail and is \
@@ -117,7 +122,7 @@ fn every_committed_threshold_is_classified() {
 /// anything other than VIOLATED is the defect CB-2101 exists to catch.
 #[test]
 fn arm_a_max_unwrap_calls_is_judged_against_a_live_measurement() {
-    let report = super::run_coherence(repo_root()).expect("the coherence audit runs at HEAD");
+    let report = report();
     let v = report
         .thresholds
         .iter()
@@ -238,7 +243,7 @@ fn empty_project() -> std::path::PathBuf {
 /// grows would satisfy the rule on this repository and fail it on the next one.
 #[test]
 fn the_json_output_classifies_every_threshold() {
-    let report = super::run_coherence(repo_root()).expect("the coherence audit runs at HEAD");
+    let report = report();
     let check = crate::cli::handlers::comply_handlers::check_handlers::check_threshold_coherence(
         repo_root(),
     );
