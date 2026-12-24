@@ -22,6 +22,7 @@
 #
 # Usage:
 #   feature-build-plan.sh            # REPRESENTATIVE<TAB>every feature it covers
+#   feature-build-plan.sh --commands # REPRESENTATIVE<TAB>arguments for one `cargo check`
 #   feature-build-plan.sh --self-test
 set -euo pipefail
 
@@ -58,6 +59,26 @@ plan() {
     ' "$1"
 }
 
+# What people install with `cargo install pmat --features X`. The binary must compile
+# too: a lib that compiles and a binary that does not is a broken install.
+BUNDLES="default full all-languages most-languages core-languages extended-languages rust-only advanced-analysis"
+
+# commands PLAN_FILE LINTED: one line per `cargo check`. A build that holds a feature of LINTED needs
+# no check of lib and tests, because `clippy --all-targets` compiles both with the same features.
+commands() {
+    awk -F'\t' -v bundles="$BUNDLES" -v linted="$2" '
+        BEGIN { n = split(bundles, b, " "); for (i = 1; i <= n; i++) bundle[b[i]] = 1
+                m = split(linted, l, " "); for (i = 1; i <= m; i++) lint[l[i]] = 1 }
+        { k = split($2, f, " "); is_bundle = is_linted = 0
+          for (i = 1; i <= k; i++) { if (f[i] in bundle) { is_bundle = 1; found++ } if (f[i] in lint) is_linted = 1 }
+          if (!is_linted) print $1 "\t--lib --tests"
+          if (is_bundle) print $1 "\t--bin pmat" }
+        END { if (found != n) { print "feature-build-plan: " n - found " bundles are not declared features" > "/dev/stderr"; exit 1 } }' "$1"
+}
+
+# The features the job feature-tests lints with --all-targets, read from its own matrix.
+linted() { sed -n 's/^ *- features: *//p' .github/workflows/feature-matrix.yml | tr '\n' ' '; }
+
 named_features() {
     git grep -hIE 'feature|CARGO_FEATURE_' -- . \
         ':!Cargo.toml' ':!Cargo.lock' ':!*.md' ':!.github' |
@@ -91,7 +112,7 @@ run() {
         diff "$dir/want" "$dir/got" >&2 || true
         return 1
     fi
-    cat "$dir/plan"
+    if [ "${1:-}" = commands ]; then commands "$dir/plan" "$(linted)"; else cat "$dir/plan"; fi
 }
 
 self_test() {
@@ -137,12 +158,25 @@ JSON
     else
         echo "  ok: only declared features are planned"
     fi
+    printf 'default\ta core-languages default\nfull\tfull\nx\tx y\n' > "$dir/plan"
+    out=$(BUNDLES="default core-languages full" commands "$dir/plan" "full y")
+    if [ "$out" = $'default\t--lib --tests\ndefault\t--bin pmat\nfull\t--bin pmat' ]; then
+        echo "  ok: every bundle gets a binary, and what clippy compiles is not checked again"
+    else
+        echo "  FAILED: commands" >&2; failed=1
+    fi
+    if BUNDLES="default gone" commands "$dir/plan" "" > /dev/null 2>&1; then
+        echo "  FAILED: a bundle that is no feature must be refused" >&2; failed=1
+    else
+        echo "  ok: a bundle that is no feature is refused"
+    fi
     [ "$failed" -eq 0 ] || printf '%s\n' "$out" >&2
     return "$failed"
 }
 
 case "${1:-}" in
     --self-test) self_test ;;
+    --commands) run commands ;;
     "") run ;;
-    *) echo "usage: $0 [--self-test]" >&2; exit 1 ;;
+    *) echo "usage: $0 [--commands | --self-test]" >&2; exit 1 ;;
 esac

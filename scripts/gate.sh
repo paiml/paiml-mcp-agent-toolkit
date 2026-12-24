@@ -113,8 +113,7 @@ cmd     | feature-gate | dependabot-alerts-live | feature-matrix.yml dependabot-
 # a ./target path, for the reason feature-matrix.yml gives: a redirected target dir measures a stale binary.
 cmd     | feature-gate | unrun-tests | feature-matrix.yml unrun-tests "every test is executed by some leg, or the ledger says why" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze unrun-tests --executed '' --check-ledger
 cmd     | feature-gate | reachability-ledger | feature-matrix.yml reachability-ledger "the committed orphan-files ledger matches the tree" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze reachability --check-ledger
-ci-only | feature-gate | bundles | feature-matrix.yml bundles | cost: cargo check --lib --tests and --bin once per feature bundle | -
-ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every distinct feature build (scripts/feature-build-plan.sh), in 6 shards | -
+ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every distinct feature build and every bundle binary (scripts/feature-build-plan.sh), in 6 shards | -
 ci-only | feature-gate | feature-tests | feature-matrix.yml feature-tests | cost: clippy and the whole lib suite rebuilt once per feature set | -
 ci-only | feature-gate | package-size | feature-matrix.yml package-size | cost: cargo package verifies the tarball with a from-scratch build | -
 ci-only | feature-gate | binary-size | feature-matrix.yml binary-size | cost: a release build of pmat | -

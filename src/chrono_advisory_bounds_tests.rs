@@ -8,8 +8,10 @@
 //! * PRESENT exactly while chrono is locked: the row must go when chrono leaves
 //!   `Cargo.lock`, and must exist while it is there.
 //! * EXPIRING: the row carries `added YYYY-MM-DD` and `review by YYYY-MM-DD`;
-//!   the review date must lie within 45 days of the added date (so a far-future
-//!   date cannot pass) and must not be in the past.
+//!   the review date must lie within 134 days of the added date (so a far-future
+//!   date cannot pass) and must not be in the past. It was 45 days until
+//!   2026-12-24, when the owner decided to replace chrono (#2470): the work ends
+//!   later than that, and the last day is 2027-03-31.
 //! * IN SYNC: both files carry the id with the identical reason text, and every
 //!   chrono version in `Cargo.lock` is named in the reason.
 //!
@@ -23,7 +25,7 @@ const ID: &str = "RUSTSEC-2026-0543";
 const CRATE: &str = "chrono";
 const REVIEW_MARK: &str = "review by ";
 const ADDED_MARK: &str = "added ";
-const MAX_WINDOW_DAYS: i64 = 45;
+const MAX_WINDOW_DAYS: i64 = 134;
 
 fn read(rel: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -224,12 +226,14 @@ fn a_far_future_review_by_date_is_red() {
         .and_then(|r| r.get(..10))
         .expect("row carries a review-by date");
     let from = format!("{REVIEW_MARK}{due}");
-    let to = format!("{REVIEW_MARK}2099-12-17");
-    let far = |s: &str| s.replace(&from, &to);
-    assert!(
-        bounded(&lock, &far(&deny), &far(&audit), today_days()).is_err(),
-        "a 2099 review-by date must not pass"
-    );
+    for date in ["2027-04-01", "2099-12-17"] {
+        let to = format!("{REVIEW_MARK}{date}");
+        let far = |s: &str| s.replace(&from, &to);
+        assert!(
+            bounded(&lock, &far(&deny), &far(&audit), today_days()).is_err(),
+            "a review-by date of {date} must not pass"
+        );
+    }
 }
 
 #[test]

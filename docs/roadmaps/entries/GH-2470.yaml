@@ -1,14 +1,16 @@
 - id: GH-2470
   github_issue: 2470
   item_type: task
-  title: "chrono (RUSTSEC-2026-0543): ACCEPT re-reviewed 2026-12-18, next review by 2027-01-01"
-  status: planned
+  title: "chrono (RUSTSEC-2026-0543): ACCEPT re-reviewed 2026-12-24, next review by 2027-03-31"
+  status: inprogress
   priority: medium
   assigned_to: null
   created: "2026-12-18T04:24:38.000000000+00:00"
-  updated: "2026-12-22T21:07:24.879386940+00:00"
+  updated: "2026-12-24T10:24:47+00:00"
   spec: null
-  acceptance_criteria: []
+  acceptance_criteria:
+  - No source file of pmat uses chrono
+  - The ignore row goes when chrono leaves Cargo.lock
   phases: []
   subtasks: []
   estimated_effort: null
