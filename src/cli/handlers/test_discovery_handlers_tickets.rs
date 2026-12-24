@@ -71,6 +71,12 @@ async fn handle_create_tickets(
     repo: Option<&str>,
     labels: Option<Vec<String>>,
 ) -> Result<()> {
+    if create && repo.is_none() {
+        return Err(crate::cli_exit::with_code(
+            crate::cli_exit::ExitCode::MisuseError,
+            anyhow::anyhow!("--create needs --repo owner/repo: no issue was created"),
+        ));
+    }
     println!("🎫 Creating tickets from categorized failures");
     if !create {
         println!("   (DRY RUN - use --create to create GitHub issues)");
@@ -107,22 +113,28 @@ async fn handle_create_tickets(
         println!("   📝 {} ({} tests)", ticket.title, ticket.test_count);
     }
 
-    if create {
-        if let Some(repo_name) = repo {
+    if let Some(repo_name) = repo.filter(|_| create) {
             println!("\n🚀 Creating GitHub issues in {}...", repo_name);
+            let mut failed = 0;
             for ticket in &tickets {
                 match create_github_issue(repo_name, ticket).await {
                     Ok(url) => println!("   ✅ Created: {}", url),
-                    Err(e) => println!("   ❌ Failed: {}", e),
+                    Err(e) => {
+                        failed += 1;
+                        println!("   ❌ Failed: {}", e);
+                    }
                 }
             }
-        } else {
-            println!("\n⚠️  No --repo specified. Use --repo owner/repo to create issues.");
-        }
+        all_created(failed, tickets.len())?;
     } else {
         println!("\n   Run with --create --repo owner/repo to create GitHub issues");
     }
 
+    Ok(())
+}
+
+fn all_created(failed: usize, issues: usize) -> Result<()> {
+    anyhow::ensure!(failed == 0, "{failed} of {issues} issues were not created");
     Ok(())
 }
 

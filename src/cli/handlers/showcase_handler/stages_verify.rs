@@ -194,7 +194,7 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
     validate_all_contracts(repo_path, &yaml_files)
 }
 
-fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResult {
+pub(crate) fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResult {
     let mut passed = 0usize;
     let mut skipped_non_contracts = 0usize;
     let mut failed_names = Vec::new();
@@ -252,6 +252,9 @@ fn build_pv_comply_result(
             ),
             "pv_validate_failed",
         );
+    }
+    if total == 0 {
+        return StageResult::not_measured("no contract to validate in contracts/", "no_contracts");
     }
     let metrics = BTreeMap::from([
         ("contracts_validated".to_string(), json!(total)),

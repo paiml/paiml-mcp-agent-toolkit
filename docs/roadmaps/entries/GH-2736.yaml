@@ -1,0 +1,21 @@
+- id: GH-2736
+  github_issue: 2736
+  item_type: task
+  title: test-discovery, kaizen and CB-304 do less than they say
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-24T01:23:00+00:00"
+  updated: "2026-12-24T01:23:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - "`--timeout` ends the test run and says so"
+  - "`resolve-paths` finds `async` and `pub` tests, and leaves a name that is in several files to the user"
+  - "`kaizen` works in a repository without these labels, and fails when no issue could be created"
+  - CB-304 has a name that says what it counts, or uses the result of `analyze dead-code`
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

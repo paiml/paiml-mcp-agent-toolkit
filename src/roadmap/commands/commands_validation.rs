@@ -174,16 +174,9 @@ async fn quality_check(task_id: &str, config: &RoadmapConfig) -> Result<()> {
     }
     println!("✅ Complexity check passed");
 
-    // Run SATD check
-    let satd_result = std::process::Command::new("pmat")
-        .args(["analyze", "satd", "--strict"])
-        .output()?;
-
-    if !satd_result.status.success() && config.quality_gates.satd_tolerance == 0 {
-        println!("❌ SATD check failed");
-        anyhow::bail!("SATD violations found");
-    }
-    println!("✅ SATD check passed");
+    check_debt(config.quality_gates.satd_tolerance, |args| {
+        std::process::Command::new("pmat").args(args).output()
+    })?;
 
     // Run lint check
     if config.quality_gates.lint_compliance {
@@ -200,9 +193,23 @@ async fn quality_check(task_id: &str, config: &RoadmapConfig) -> Result<()> {
     Ok(())
 }
 
+/// Open debt fails unless the roadmap tolerates it. `pmat` runs pmat with these arguments.
+fn check_debt(
+    tolerance: u32,
+    pmat: impl Fn(&[&str]) -> std::io::Result<std::process::Output>,
+) -> Result<()> {
+    let clean = pmat(&super::quality::SATD_GATE)?.status.success();
+    if !clean && tolerance == 0 {
+        println!("❌ SATD check failed");
+        anyhow::bail!("SATD violations found");
+    }
+    println!("✅ SATD check passed");
+    Ok(())
+}
+
 #[cfg(test)]
 mod validation_verdict_tests {
-    use super::{assess_sprint_readiness, quality_check, RoadmapConfig, SprintReadiness};
+    use super::{assess_sprint_readiness, check_debt, quality_check, RoadmapConfig, SprintReadiness};
 
     #[test]
     fn a_sprint_with_no_tasks_is_not_ready() {
@@ -243,6 +250,14 @@ mod validation_verdict_tests {
     #[test]
     fn ready_requires_tasks_done_and_nothing_left_unevaluated() {
         assert_eq!(assess_sprint_readiness(4, 0, 0, 0), SprintReadiness::Ready);
+    }
+
+    /// The check asked for the list only, and that passes with open debt too.
+    #[test]
+    fn open_debt_fails_the_quality_check() {
+        let check = |tolerance| check_debt(tolerance, crate::roadmap::quality::pmat_with_debt);
+        assert!(check(0).is_err());
+        assert!(check(1).is_ok());
     }
 
     #[tokio::test]

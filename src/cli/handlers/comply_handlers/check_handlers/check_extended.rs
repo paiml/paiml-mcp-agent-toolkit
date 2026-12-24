@@ -215,8 +215,8 @@ pub(crate) fn check_dead_code_percentage(project_path: &Path) -> ComplianceCheck
     if total_items == 0 {
         return ComplianceCheck {
             name: "CB-304: Dead Code Percentage".into(),
-            status: CheckStatus::Pass,
-            message: "No code items found to analyze".into(),
+            status: CheckStatus::Skip,
+            message: "No Rust items found: only Rust code is checked".into(),
             severity: Severity::Info,
         };
     }
@@ -842,6 +842,27 @@ mod check_extended_tests {
             trend: None,
             violations: vec![],
         }
+    }
+
+    /// A project without Rust code passed as if it had no dead code.
+    #[test]
+    fn dead_code_of_other_languages_is_not_checked() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(dir.path().join("src")).expect("src");
+        std::fs::write(dir.path().join("src/a.py"), "def unused():\n    return 1\n").expect("a.py");
+        let check = check_dead_code_percentage(dir.path());
+        assert!(
+            matches!(check.status, CheckStatus::Skip),
+            "{}",
+            check.message
+        );
+        std::fs::write(dir.path().join("src/a.rs"), "pub fn a() {}\n").expect("a.rs");
+        let check = check_dead_code_percentage(dir.path());
+        assert!(
+            matches!(check.status, CheckStatus::Pass),
+            "{}",
+            check.message
+        );
     }
 
     /// The categories came in another order in every run.
