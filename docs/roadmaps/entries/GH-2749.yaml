@@ -2,7 +2,7 @@
   github_issue: 2749
   item_type: task
   title: "perf(query): the first index compiles the same patterns for every function"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-24T12:32:05+00:00"
