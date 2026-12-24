@@ -419,9 +419,12 @@ pub(super) fn cpp_complexity_penalty(source: &str) -> u32 {
 #[allow(clippy::cast_possible_truncation)]
 pub(super) fn count_satd_markers(source: &str) -> u32 {
     use crate::services::satd_detector::SATDDetector;
+    // One for all chunks: a new detector compiles its phrases again, and that was four fifths of
+    // the time that an index takes.
+    static DETECTOR: std::sync::LazyLock<SATDDetector> = std::sync::LazyLock::new(SATDDetector::new);
     // A `.rs` path so the scanner selects Rust comment syntax. The path is not
     // opened — `extract_from_content` reads the string it is handed.
-    SATDDetector::new()
+    DETECTOR
         .extract_from_content(source, std::path::Path::new("chunk.rs"))
         .map_or(0, |debts| debts.len() as u32)
 }
