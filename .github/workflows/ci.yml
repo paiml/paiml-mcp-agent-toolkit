@@ -108,7 +108,7 @@ jobs:
   # `success` exits 1 — so `always()` converts "the check never reported" into
   # a red gate rather than a missing one.
   gate:
-    # Reads results only, no checkout: the light pool. A job with a checkout must not go there.
+    # Reads results only, no checkout: the light pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
     timeout-minutes: 15
     needs: [ci, windows-check, reusable-pin-drift, dp1-dp5-release-lint, roadmap-validate, orphan-files-ledger, traceability, tdg-ratchet]
