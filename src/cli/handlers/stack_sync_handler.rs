@@ -1623,5 +1623,11 @@ mod status_format_tests {
         scan.repos.push(repo("broken"));
         let error = sync_stack(&scan, false).expect_err("broken was not read");
         assert_eq!(crate::cli_exit::code_for(&error) as i32, 5, "{error}");
+
+        scan.repos.pop();
+        assert!(sync_stack(&scan, false).is_ok());
+        scan.unknown.push("trueno".to_string());
+        let error = sync_stack(&scan, false).expect_err("no newest version");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 5, "{error}");
     }
 }

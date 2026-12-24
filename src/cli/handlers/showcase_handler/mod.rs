@@ -233,6 +233,13 @@ pub async fn handle_showcase(args: ShowcaseArgs) -> Result<()> {
     if let Some(serve_dir) = &args.serve {
         return crate::services::showcase_graph_bin::serve_showcase_loopback(serve_dir, args.port);
     }
+    if args.webgpu && args.out.is_none() {
+        let error = anyhow::anyhow!("--webgpu needs --out DIR for its files: nothing was written");
+        return Err(crate::cli_exit::with_code(
+            crate::cli_exit::ExitCode::MisuseError,
+            error,
+        ));
+    }
 
     let bundle = execute_showcase(&args)?;
 

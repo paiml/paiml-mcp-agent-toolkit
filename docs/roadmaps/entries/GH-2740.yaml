@@ -1,0 +1,21 @@
+- id: GH-2740
+  github_issue: 2740
+  item_type: task
+  title: MCP tools take the wrong function, and generated sub-agents name tools that do not exist
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-24T03:06:51+00:00"
+  updated: "2026-12-24T03:06:51+00:00"
+  spec: null
+  acceptance_criteria:
+  - A name that fits several functions is refused with the list of them, and one of them can be chosen
+  - A test compares the tools in the sub-agent templates with the tools of the server
+  - "`scaffold_project` does what its name says, or has another name"
+  - "`proof_status` reads the output while `pv` runs"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

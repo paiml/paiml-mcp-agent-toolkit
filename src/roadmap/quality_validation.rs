@@ -21,8 +21,11 @@ pub(crate) const SATD_GATE: [&str; 4] = ["analyze", "satd", "--strict", "--fail-
 #[cfg(test)]
 pub(crate) fn pmat_with_debt(args: &[&str]) -> std::io::Result<std::process::Output> {
     let args = ["pmat"].iter().chain(args);
-    let cli = <crate::cli::Cli as clap::Parser>::try_parse_from(args).expect("arguments");
-    let fails = format!("{:?}", cli.command).contains("fail_on_violation: true");
+    let args: Vec<String> = args.map(ToString::to_string).collect();
+    let fails = crate::cli::commands::on_big_stack(move || {
+        let cli = <crate::cli::Cli as clap::Parser>::try_parse_from(args).expect("arguments");
+        format!("{:?}", cli.command).contains("fail_on_violation: true")
+    });
     std::process::Command::new(if fails { "false" } else { "true" }).output()
 }
 

@@ -1,0 +1,20 @@
+- id: GH-2739
+  github_issue: 2739
+  item_type: task
+  title: extract, comply and showcase leave out code and do not say so
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-24T03:06:47+00:00"
+  updated: "2026-12-24T03:06:47+00:00"
+  spec: null
+  acceptance_criteria:
+  - "`extract` lists methods, and names the parts of a file that it could not read"
+  - CB-500 reads every crate of a workspace, and CB-900 skips code blocks
+  - "`showcase` checks every `.wasm` file, counts the code after a test module, and has names for its grade and for Lean that say what was measured"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
