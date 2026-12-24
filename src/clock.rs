@@ -1,6 +1,6 @@
 //! Dates and times. chrono is going to be replaced (GH-2470). This file reads the dates that
-//! are stored, and its tests pin every format that pmat reads or writes, so that files and
-//! output stay as they are with another library.
+//! are stored. Its tests pin the format strings in the source, JSON, RFC 3339 and what `{}`
+//! prints, so that files and output stay as they are with another library.
 
 use chrono::{DateTime, Utc};
 
@@ -17,8 +17,8 @@ mod tests {
     use chrono::{NaiveDate, NaiveDateTime, SecondsFormat};
     use std::collections::BTreeSet;
 
-    /// The formats for text, and what each makes of `moment(678_901_234)`.
-    const WRITTEN: [(&str, &str); 12] = [
+    /// The format strings, and what each makes of `moment(678_901_234)`.
+    const FORMATS: [(&str, &str); 14] = [
         ("%H:%M:%S", "03:04:05"),
         ("%Y", "2026"),
         ("%Y%m%d%H%M%S", "20260102030405"),
@@ -30,6 +30,8 @@ mod tests {
         ("%Y-%m-%d %H:%M UTC", "2026-01-02 03:04 UTC"),
         ("%Y-%m-%d %H:%M:%S", "2026-01-02 03:04:05"),
         ("%Y-%m-%d %H:%M:%S UTC", "2026-01-02 03:04:05 UTC"),
+        ("%Y-%m-%dT%H:%M", "2026-01-02T03:04"),
+        ("%Y-%m-%dT%H:%M:%S", "2026-01-02T03:04:05"),
         ("%Y-%m-%dT%H:%M:%SZ", "2026-01-02T03:04:05Z"),
     ];
 
@@ -39,28 +41,44 @@ mod tests {
 
     #[test]
     fn text_formats_stay_as_they_are() {
-        for (format, text) in WRITTEN {
+        for (format, text) in FORMATS {
             assert_eq!(moment(678_901_234).format(format).to_string(), text);
         }
+    }
+
+    /// The date formats among the strings of a source text, also those in a constant.
+    fn formats_in(text: &str) -> BTreeSet<String> {
+        let call = r#"\.format\(\s*"([^"{]*%[^"]*)"\s*\)"#;
+        let string = r#""([^"{\n]*(?:%Y|%H:%M)[^"\n]*)""#;
+        let mut found = BTreeSet::new();
+        for pattern in [call, string] {
+            let pattern = regex::Regex::new(pattern).expect("pattern");
+            found.extend(pattern.captures_iter(text).map(|hit| hit[1].to_string()));
+        }
+        found
     }
 
     /// A format that is not in the table above would change unseen.
     #[test]
     fn every_format_in_the_source_is_pinned() {
+        let seen = formats_in("const DAY: &str = \"%d/%m/%Y\"; date.format(\"%b %d\")");
+        assert_eq!(seen, ["%b %d", "%d/%m/%Y"].map(String::from).into());
         let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let call = regex::Regex::new(r#"\.format\(\s*"([^"{]*%[^"]*)"\s*\)"#).expect("pattern");
         let mut used = BTreeSet::new();
         for file in walkdir::WalkDir::new(source).into_iter().flatten() {
-            if file.path().extension().is_some_and(|end| end == "rs") {
-                let text = std::fs::read_to_string(file.path()).unwrap_or_default();
-                used.extend(call.captures_iter(&text).map(|found| found[1].to_string()));
+            let path = file.path();
+            if path.extension().is_some_and(|end| end == "rs") && !path.ends_with("src/clock.rs") {
+                used.extend(formats_in(
+                    &std::fs::read_to_string(path).unwrap_or_default(),
+                ));
             }
         }
-        let pinned = WRITTEN.map(|(format, _)| format.to_string());
+        let pinned = FORMATS.map(|(format, _)| format.to_string());
         assert_eq!(used, BTreeSet::from(pinned));
     }
 
-    /// JSON ends in `Z`, `to_rfc3339` in `+00:00`. Fractions have 0, 3, 6 or 9 digits.
+    /// JSON ends in `Z`, `to_rfc3339` in `+00:00`, and `{}` prints a space and ` UTC`.
+    /// Fractions have 0, 3, 6 or 9 digits.
     #[test]
     fn stored_dates_stay_as_they_are() {
         for (nanos, json) in [
@@ -72,6 +90,8 @@ mod tests {
             let date = moment(nanos);
             assert_eq!(serde_json::json!(date), json);
             assert_eq!(date.to_rfc3339(), json.replace('Z', "+00:00"));
+            let printed = json.replace('T', " ").replace('Z', " UTC");
+            assert_eq!(date.to_string(), printed);
             let seconds = date.to_rfc3339_opts(SecondsFormat::Secs, true);
             assert_eq!(seconds, "2026-01-02T03:04:05Z");
             for text in [json, &date.to_rfc3339()] {
