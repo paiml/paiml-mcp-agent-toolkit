@@ -63,12 +63,12 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    /// A small project. The tests read all of pmat before, some of them for more than a minute.
+    /// A small project. The tests read all of pmat before, which took 4 to 60 seconds each.
     fn project() -> TempDir {
         let folder = TempDir::new().expect("folder");
         std::fs::write(
             folder.path().join("lib.rs"),
-            "// TODO: test\npub fn issue() {}\n",
+            "// TODO: test\n// memory leak detected\npub fn issue() {}\n",
         )
         .expect("write");
         folder
