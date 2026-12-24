@@ -14,8 +14,7 @@ mod tests {
     // should_use_interactive_mode, should_create_backup, should_remove_files
     include!("refactor_docs_tests_types_patterns.rs");
 
-    // passes_file_filters, calculate_age_days, update_summary_for_cruft,
-    // merge_summary, finalize_summary
+    // passes_file_filters, calculate_age_days, summarize
     include!("refactor_docs_tests_summary.rs");
 
     // format_output, format_summary, format_detailed, format_json,

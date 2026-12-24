@@ -1,0 +1,20 @@
+- id: GH-2718
+  github_issue: 2718
+  item_type: task
+  title: context gives every JavaScript, TypeScript, Python and Go function the complexity of its whole file
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:35+00:00"
+  updated: "2026-12-23T11:51:35+00:00"
+  spec: null
+  acceptance_criteria:
+  - Each function has its own complexity, the same as in `pmat analyze complexity`
+  - No keyword is counted as a function
+  - There is a test per language with a simple and a complex function in one file
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

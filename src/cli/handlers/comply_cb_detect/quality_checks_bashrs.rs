@@ -25,10 +25,10 @@ const CB400_HOOK_NAMES: [&str; 4] = ["pre-commit", "pre-push", "commit-msg", "po
 /// CB-400: Check git hooks with bashrs
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn detect_cb400_git_hooks_quality(project_path: &Path) -> Vec<CbPatternViolation> {
-    let hooks_dir = project_path.join(".git/hooks");
-    if !hooks_dir.exists() {
+    let hooks_dir = crate::services::hook_files::repository_hooks_dir(project_path);
+    let Some(hooks_dir) = hooks_dir.filter(|dir| dir.exists()) else {
         return Vec::new();
-    }
+    };
     let present: Vec<&str> = CB400_HOOK_NAMES
         .into_iter()
         .filter(|name| hooks_dir.join(name).is_file())

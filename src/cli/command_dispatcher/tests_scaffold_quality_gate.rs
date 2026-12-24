@@ -88,14 +88,6 @@
     }
 
     #[tokio::test]
-    // This test is correct; the handler is what must change (#1331, which
-    // tracks the whole class — 32 handler files do this): a nonexistent
-    // template path reaches `handle_validate_agent_template`'s
-    // `std::process::exit(1)` on the error branch
-    // (src/cli/handlers/generation_handlers/agent_scaffold.rs), which kills
-    // the whole test binary instead of returning the `Err` this test wants
-    // to assert on.
-    #[ignore = "reaches handle_validate_agent_template's process::exit(1), which kills the test binary — see #1331"]
     async fn test_scaffold_validate_template_routing() {
         let server = create_test_server();
         let command = Commands::Scaffold {
@@ -103,9 +95,9 @@
                 path: PathBuf::from("/nonexistent/template.yaml"),
             },
         };
-        // Should fail due to nonexistent path
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_err());
+        let error = result.expect_err("there is nothing that could be valid");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2);
     }
 
     #[tokio::test]

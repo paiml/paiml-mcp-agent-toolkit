@@ -209,6 +209,24 @@ pub fn load_hardware_capability(path: Option<&Path>) -> Option<HardwareCapabilit
         .and_then(|content| toml::from_str(&content).ok())
 }
 
+/// The same, with an error for a file that cannot be read, and for a `--hardware` file that
+/// is not there: the budgets were then those of the reference machine, without a word.
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub(crate) fn read_hardware_capability(
+    path: Option<&Path>,
+) -> anyhow::Result<Option<HardwareCapability>> {
+    use anyhow::Context;
+    let default = default_hardware_path();
+    let file = path.unwrap_or(&default);
+    if path.is_none() && !file.exists() {
+        return Ok(None);
+    }
+    let text = fs::read_to_string(file);
+    let text = text.with_context(|| format!("cannot read {}", file.display()))?;
+    let parsed = toml::from_str(&text);
+    parsed.map(Some).with_context(|| format!("cannot read {}", file.display()))
+}
+
 /// Scale budgets based on hardware capability
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn scale_budgets_for_hardware(

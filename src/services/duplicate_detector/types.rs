@@ -84,7 +84,6 @@ impl MinHashSignature {
     ///
     /// - **SIMD-accelerated** (when `simd` feature enabled): Uses trueno vectorized comparison
     /// - **Scalar fallback**: Standard iterator-based comparison
-    /// - **Typical speedup**: 4-8x on AVX2/AVX-512 CPUs (compares 8+ hashes in parallel)
     ///
     /// # Examples
     ///

@@ -115,6 +115,38 @@ mod tests {
         );
     }
 
+    /// The badge went into the first code block with a `# ` comment when the title is HTML,
+    /// and every line end became `\n`.
+    #[test]
+    fn a_badge_changes_nothing_else() {
+        let score = create_test_score(95.0, Grade::A);
+        let html = "<h1>x</h1>\n\n```console\n# install\n```\n~~~\n# more\n~~~\nend";
+        let crlf = "Intro\r\n# Title\r\n\r\nText\r\n";
+        for (text, before) in [
+            (html, ""),
+            (crlf, "Intro\r\n# Title\r\n\r\n"),
+            ("# Title\nText\n", "# Title\n\n"),
+            ("# Title", "# Title\n\n"),
+        ] {
+            let folder = TempDir::new().expect("folder");
+            let readme = folder.path().join("README.md");
+            fs::write(&readme, text).expect("write");
+            for _ in 0..2 {
+                update_readme_badge(folder.path(), &score).expect("badge");
+            }
+            let now = fs::read_to_string(&readme).expect("read");
+            assert!(now.starts_with(&format!("{before}<!-- PMAT-REPO-SCORE:START -->")), "{now}");
+            assert_eq!(now.matches("PMAT-REPO-SCORE:START").count(), 1);
+            assert_eq!(now.contains("\r\n"), text.contains("\r\n"));
+            assert!(!text.contains('\r') || now.matches('\n').count() == now.matches("\r\n").count());
+            let (above, below) = now.split_once("<!-- PMAT-REPO-SCORE:START -->").expect("badge");
+            let below = below.split_once("<!-- PMAT-REPO-SCORE:END -->").expect("end").1;
+            let words = |text: &str| text.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+            assert_eq!(words(&format!("{above}{below}")), words(text));
+            assert_eq!(now.ends_with('\n'), text.ends_with('\n') || text == "# Title");
+        }
+    }
+
     // ========================================================================
     // RED TEST 2: Badge Replacement in Existing README
     // ========================================================================

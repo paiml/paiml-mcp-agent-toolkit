@@ -1,0 +1,19 @@
+- id: GH-2727
+  github_issue: 2727
+  item_type: task
+  title: The documentation has 72 broken links and names commands that do not exist
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:52:03+00:00"
+  updated: "2026-12-23T11:52:03+00:00"
+  spec: null
+  acceptance_criteria:
+  - "`pmat validate-docs --root docs` finds nothing"
+  - A test gives every `pmat` command in the documents, skills and messages to the argument parser, so that this cannot come back
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

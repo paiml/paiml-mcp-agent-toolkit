@@ -109,7 +109,7 @@ fn h_aside(text: &str) -> String {
 /// # Errors
 /// Always, when `ml` is set. That is the point: an honest refusal beats a
 /// silent no-op.
-pub(super) fn reject_unimplemented_ml(ml: bool, command: &str, scores: &str) -> Result<()> {
+pub(crate) fn reject_unimplemented_ml(ml: bool, command: &str, scores: &str) -> Result<()> {
     if !ml {
         return Ok(());
     }

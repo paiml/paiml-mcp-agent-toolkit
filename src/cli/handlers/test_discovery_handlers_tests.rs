@@ -95,12 +95,24 @@ mod tests {
 
     #[test]
     fn test_parse_test_summary() {
-        let stdout = "test result: ok. 100 passed; 5 failed; 20 ignored; 10 filtered out";
-        let stderr = "";
-        let (passed, failed, ignored) = parse_test_summary(stdout, stderr);
-        assert_eq!(passed, 100);
-        assert_eq!(failed, 5);
-        assert_eq!(ignored, 20);
+        let stdout = "test result: ok. 100 passed; 5 failed; 20 ignored; 10 filtered out\n\
+                      running 0 tests\n\
+                      test result: ok. 1 passed; 0 failed; 2 ignored; 0 filtered out";
+        assert_eq!(parse_test_summary(stdout, ""), (101, 5, 22));
+    }
+
+    #[test]
+    fn test_verify_needs_a_complete_test_run() {
+        use std::process::Command;
+        let exit = |code: &str| Command::new("sh").args(["-c", code]).status().expect("sh");
+        let (ok, failed) = (exit("exit 0"), exit("exit 101"));
+        let summary = "test result: ok. 3 passed; 0 failed; 0 ignored; 0 filtered out";
+        let none = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 filtered out";
+
+        check_all_tests_ran(&ok, summary, "").expect("all passed");
+        check_all_tests_ran(&failed, "", "error: could not compile").expect_err("not built");
+        check_all_tests_ran(&failed, summary, "signal: 11").expect_err("one program crashed");
+        check_all_tests_ran(&ok, none, "").expect_err("no tests");
     }
 
     #[test]
@@ -197,6 +209,16 @@ mod tests {
     }
 
     // Phase 5: CreateTickets tests (V2 feature)
+
+    /// Without a repository, and when GitHub refused every issue, this passed.
+    #[tokio::test]
+    async fn issues_that_were_not_created_are_a_failure() {
+        let input = Path::new("no-report.json");
+        let result = handle_create_tickets(input, true, None, None, None).await;
+        let error = result.expect_err("no repository");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+        assert!(all_created(1, 3).is_err() && all_created(0, 3).is_ok());
+    }
 
     #[test]
     fn test_generate_issue_templates_creates_tickets() {

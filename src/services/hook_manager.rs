@@ -3,6 +3,7 @@
 //
 // Manages git hooks for commit message validation and quality gates.
 
+use crate::services::hook_files::{notes, repository_hooks_dir, write_hook, HookWrite};
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::PathBuf;
@@ -60,53 +61,29 @@ fn commit_msg_hook() -> String {
     )
 }
 
-/// Install commit-msg hook in git repository
+/// Install commit-msg hook in git repository. Fails when the user has their own: it is kept.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn install_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
-    let git_dir = project_path.join(".git");
-    if !git_dir.exists() {
-        anyhow::bail!("Not a git repository");
-    }
-
-    let hooks_dir = git_dir.join("hooks");
-    fs::create_dir_all(&hooks_dir).context("Failed to create .git/hooks directory")?;
+    let hooks_dir =
+        repository_hooks_dir(project_path).context("Not the root of a git repository")?;
+    fs::create_dir_all(&hooks_dir).context("Failed to create the hooks directory")?;
 
     let hook_path = hooks_dir.join("commit-msg");
 
-    // Check if hook already exists
-    if hook_path.exists() {
-        let existing = fs::read_to_string(&hook_path)?;
-        if existing == commit_msg_hook() {
-            // Already installed, current
-            return Ok(());
-        }
-        // The strict CB-2113 hook (`comply enforce`, `hooks install --strict`) asks
-        // for more than this one does: `work init` must not replace it.
-        if existing.contains("auto-managed by PMAT") && existing.contains("\nSTRICT=1\n") {
-            return Ok(());
-        }
-        // Ours from an older pmat is rewritten in place, so it gains the current lint.
-        if !existing.contains("PMAT Workflow Commit Message Hook") {
-            // Backup existing hook
-            let backup_path = hooks_dir.join("commit-msg.backup");
-            fs::copy(&hook_path, &backup_path)
-                .context("Failed to backup existing commit-msg hook")?;
-            println!("   ℹ️  Backed up existing hook to commit-msg.backup");
-        }
+    // The strict CB-2113 hook (`comply enforce`, `hooks install --strict`) asks
+    // for more than this one does: `work init` must not replace it.
+    let existing = fs::read_to_string(&hook_path).unwrap_or_default();
+    if existing.contains("auto-managed by PMAT") && existing.contains("\nSTRICT=1\n") {
+        return Ok(());
     }
-
-    // Write hook
-    fs::write(&hook_path, commit_msg_hook()).context("Failed to write commit-msg hook")?;
-
-    // Make executable (Unix only)
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(&hook_path)?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&hook_path, perms)?;
+    // Ours from an older pmat is rewritten in place, so it gains the current lint.
+    let outcome = write_hook(&hook_path, &commit_msg_hook(), false)?;
+    if outcome == HookWrite::Kept {
+        anyhow::bail!("your own commit-msg hook is in place and was kept");
     }
-
+    for note in notes(&[("commit-msg", outcome)]) {
+        println!("   {note}");
+    }
     Ok(())
 }
 
@@ -126,7 +103,7 @@ pub fn uninstall_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
 
     fs::remove_file(&hook_path).context("Failed to remove commit-msg hook")?;
 
-    // Restore backup if exists
+    // Restore the backup that pmat 3.75.0 and older made
     let backup_path = project_path.join(".git/hooks/commit-msg.backup");
     if backup_path.exists() {
         fs::rename(&backup_path, &hook_path).context("Failed to restore backup hook")?;
@@ -188,20 +165,16 @@ mod tests {
     }
 
     #[test]
-    fn test_backup_existing_hook() {
+    fn the_users_own_hook_is_kept() {
         let temp = create_test_repo();
-        let path = temp.path().to_path_buf();
         let hook_path = temp.path().join(".git/hooks/commit-msg");
+        let own = "#!/bin/bash\necho 'existing hook'\n";
+        fs::write(&hook_path, own).expect("own hook");
 
-        // Create existing hook
-        fs::write(&hook_path, "#!/bin/bash\necho 'existing hook'\n").unwrap();
+        let refusal = install_commit_msg_hook(&temp.path().to_path_buf())
+            .expect_err("pmat's hook was not installed, and work init must say so");
 
-        install_commit_msg_hook(&path).unwrap();
-
-        let backup_path = temp.path().join(".git/hooks/commit-msg.backup");
-        assert!(backup_path.exists());
-
-        let backup_content = fs::read_to_string(&backup_path).unwrap();
-        assert!(backup_content.contains("existing hook"));
+        assert!(refusal.to_string().contains("was kept"), "{refusal}");
+        assert_eq!(fs::read_to_string(&hook_path).expect("read"), own);
     }
 }

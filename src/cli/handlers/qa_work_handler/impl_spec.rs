@@ -101,9 +101,7 @@ async fn handle_spec(opts: SpecOpts<'_>, runner: &dyn QaCmdRunner) -> Result<()>
         gateway_threshold,
     } = opts;
     use crate::cli::colors as c;
-    use crate::services::spec_parser::{
-        ClaimCategory, SpecParser, ValidationStatus as SpecValidationStatus,
-    };
+    use crate::services::spec_parser::{ClaimCategory, SpecParser};
 
     println!("{}", c::header("Popperian Specification Validation"));
     println!("{}", c::rule());
@@ -163,25 +161,7 @@ async fn handle_spec(opts: SpecOpts<'_>, runner: &dyn QaCmdRunner) -> Result<()>
         let entry = category_scores.entry(cat_name.clone()).or_insert((0, 0, 0));
         entry.2 += 1; // total
 
-        // Try to validate
-        let (status, evidence) = if claim.automatable {
-            if let Some(ref cmd) = claim.validation_cmd {
-                // Run validation command
-                match run_validation_command(cmd, project_path, runner).await {
-                    Ok(output) => {
-                        evaluate_command_output(output, claim.expected_pattern.as_deref())
-                    }
-                    Err(e) => (
-                        SpecValidationStatus::Falsified,
-                        Some(format!("Error: {}", e)),
-                    ),
-                }
-            } else {
-                (SpecValidationStatus::Unfalsified, None)
-            }
-        } else {
-            (SpecValidationStatus::ManualRequired, None)
-        };
+        let (status, evidence) = judge_claim(claim, project_path, runner).await;
 
         // Update score. Only a claim we actually verified scores; MANUAL claims are
         // tallied separately and reported, but they earn nothing — counting them as
@@ -350,6 +330,25 @@ async fn handle_spec(opts: SpecOpts<'_>, runner: &dyn QaCmdRunner) -> Result<()>
     Ok(())
 }
 
+/// Runs the command of the claim, if it has one, and looks for the expected text in its output.
+async fn judge_claim(
+    claim: &crate::services::spec_parser::ValidationClaim,
+    project_path: &Path,
+    runner: &dyn QaCmdRunner,
+) -> (crate::services::spec_parser::ValidationStatus, Option<String>) {
+    use crate::services::spec_parser::ValidationStatus as S;
+    if !claim.automatable {
+        return (S::ManualRequired, None);
+    }
+    let Some(cmd) = &claim.validation_cmd else {
+        return (S::Unfalsified, None);
+    };
+    match run_validation_command(cmd, project_path, runner).await {
+        Ok(output) => evaluate_command_output(output, claim.expected_pattern.as_deref()),
+        Err(e) => (S::Falsified, Some(format!("Error: {e}"))),
+    }
+}
+
 fn evaluate_command_output(
     output: String,
     expected_pattern: Option<&str>,
@@ -373,6 +372,31 @@ fn format_spec_status(status: &crate::services::spec_parser::ValidationStatus) -
     }
 }
 
+/// `<target>.md`, also with hyphens for underscores, then a file whose name contains the
+/// target, then `gh-<number>.md` for `GH-<number>` or `#<number>`.
+fn find_in_specs(target: &str, specs_dir: &Path) -> Option<PathBuf> {
+    let lower = target.to_lowercase();
+    let existing = |name: &str| Some(specs_dir.join(format!("{name}.md"))).filter(|p| p.exists());
+    let has_target = |path: &PathBuf| {
+        let name = path.file_name().unwrap_or_default();
+        let name = name.to_string_lossy().to_lowercase();
+        name.contains(&lower) && name.ends_with(".md")
+    };
+    let partial = || {
+        let entries = fs::read_dir(specs_dir).ok()?;
+        entries.flatten().map(|e| e.path()).find(has_target)
+    };
+    let issue = || {
+        let is_issue = target.starts_with("GH-") || target.starts_with('#');
+        let number = target.trim_start_matches("GH-").trim_start_matches('#');
+        is_issue.then(|| existing(&format!("gh-{number}"))).flatten()
+    };
+    existing(target)
+        .or_else(|| existing(&lower.replace('_', "-")))
+        .or_else(partial)
+        .or_else(issue)
+}
+
 /// Resolve target to specification file path
 fn resolve_spec_path(target: &str, project_path: &Path) -> Result<PathBuf> {
     // Direct file path
@@ -387,38 +411,8 @@ fn resolve_spec_path(target: &str, project_path: &Path) -> Result<PathBuf> {
         return Ok(project_relative);
     }
 
-    // Look in docs/specifications/
-    let specs_dir = project_path.join("docs/specifications");
-    if specs_dir.exists() {
-        // Try exact match
-        let spec_path = specs_dir.join(format!("{}.md", target));
-        if spec_path.exists() {
-            return Ok(spec_path);
-        }
-
-        // Try with hyphen normalization
-        let normalized = target.to_lowercase().replace('_', "-");
-        let spec_path = specs_dir.join(format!("{}.md", normalized));
-        if spec_path.exists() {
-            return Ok(spec_path);
-        }
-
-        // Search for partial match
-        for entry in std::fs::read_dir(&specs_dir).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().to_lowercase();
-            if name.contains(&target.to_lowercase()) && name.ends_with(".md") {
-                return Ok(entry.path());
-            }
-        }
-    }
-
-    // GitHub issue reference (GH-XXX or #XXX)
-    if target.starts_with("GH-") || target.starts_with('#') {
-        let issue_num = target.trim_start_matches("GH-").trim_start_matches('#');
-        let spec_path = specs_dir.join(format!("gh-{}.md", issue_num));
-        if spec_path.exists() {
-            return Ok(spec_path);
-        }
+    if let Some(spec_path) = find_in_specs(target, &project_path.join("docs/specifications")) {
+        return Ok(spec_path);
     }
 
     anyhow::bail!(
@@ -445,11 +439,11 @@ async fn run_validation_command(
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
-    if output.status.success() {
-        Ok(stdout.to_string())
-    } else {
-        Ok(format!("FAILED: {}{}", stdout, stderr))
+    // A failed command used to be `Ok("FAILED: …")`, and any text proved the claim.
+    if !output.status.success() {
+        anyhow::bail!("`{cmd}` failed ({}): {stdout}{stderr}", output.status);
     }
+    Ok(stdout.to_string())
 }
 
 /// Format spec result as markdown

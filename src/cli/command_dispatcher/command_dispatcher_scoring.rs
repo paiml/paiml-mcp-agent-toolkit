@@ -46,6 +46,12 @@ impl CommandDispatcher {
                 } else {
                     format
                 };
+                let max_complexity_p99 = max_complexity_p99.unwrap_or_else(|| {
+                    crate::cli::analysis_utilities::default_max_complexity(
+                        &project_path,
+                        file.is_some(),
+                    )
+                });
                 crate::cli::analysis_utilities::handle_quality_gate(
                     project_path,
                     file,
@@ -330,10 +336,11 @@ impl CommandDispatcher {
                 explain,
                 threshold,
                 baseline,
-                ml: _,
+                ml,
                 viz,
                 viz_theme,
             } => {
+                handlers::analysis_handlers::reject_unimplemented_ml(ml, "tdg", "TDG scores")?;
                 let tdg_config = handlers::tdg_handlers::TdgCommandConfig {
                     path,
                     command,

@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .example(pmat::cli::registry::ExampleMetadata {
             description: "With custom threshold".to_string(),
-            command: "pmat analyze complexity --threshold 15".to_string(),
+            command: "pmat analyze complexity --max-cyclomatic 15".to_string(),
             expected_exit_code: 0,
             output_patterns: vec![],
             requires_project: false,

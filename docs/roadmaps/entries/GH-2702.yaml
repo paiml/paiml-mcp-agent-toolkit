@@ -1,0 +1,19 @@
+- id: GH-2702
+  github_issue: 2702
+  item_type: task
+  title: Two lib tests fail at random on slow CI runners
+  status: completed
+  priority: medium
+  assigned_to: null
+  created: "2026-12-22T23:08:03+00:00"
+  updated: "2026-12-22T23:08:03+00:00"
+  spec: null
+  acceptance_criteria:
+  - Both tests still fail when the defect they guard is put back
+  - Neither test fails because the runner is slow
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.1 — Green Master

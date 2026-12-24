@@ -1,6 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Agent scaffolding handlers and context builders
 
+use crate::cli_exit::{with_code, ExitCode};
 use anyhow::Result;
 use std::path::Path;
 use std::path::PathBuf;
@@ -22,6 +23,7 @@ pub struct ScaffoldAgentParams {
 /// Handle agent scaffolding command
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_scaffold_agent(params: ScaffoldAgentParams) -> Result<()> {
+    refuse_what_has_no_effect(&params)?;
     let ScaffoldAgentParams {
         name,
         template,
@@ -30,20 +32,10 @@ pub async fn handle_scaffold_agent(params: ScaffoldAgentParams) -> Result<()> {
         output,
         force,
         dry_run,
-        interactive,
+        interactive: _,
         deterministic_core,
         probabilistic_wrapper,
     } = params;
-
-    if interactive {
-        // Interactive mode requires dialoguer crate which was removed to save dependencies
-        // Use explicit CLI arguments instead: --name, --template, --features, --quality
-        return Err(anyhow::anyhow!(
-            "Interactive mode is not available. Use explicit arguments instead:\n  \
-            pmat generate agent --name <NAME> --template mcp-tool-server\n  \
-            Available templates: mcp-tool-server, state-machine, hybrid-agent, monitoring"
-        ));
-    }
 
     let context = build_agent_context(
         &name,
@@ -59,8 +51,30 @@ pub async fn handle_scaffold_agent(params: ScaffoldAgentParams) -> Result<()> {
     execute_scaffold_operation(&context, &output_path, &name, dry_run, force).await
 }
 
-// REMOVED: handle_interactive_scaffold function required dialoguer crate
-// Interactive scaffolding now returns an error directing users to CLI args
+/// An unknown template gave the MCP server without a word, and the options below changed nothing.
+fn refuse_what_has_no_effect(params: &ScaffoldAgentParams) -> Result<()> {
+    let templates = crate::scaffold::agent::TemplateRegistry::new().list_available();
+    let has_spec = params.deterministic_core.is_some() || params.probabilistic_wrapper.is_some();
+    let refusal = if params.interactive {
+        "`--interactive` is not implemented; give `--name` and `--template`".to_string()
+    } else if !templates.contains(&params.template) {
+        let names = templates.join(", ");
+        format!(
+            "there is no template '{}'; there is {names}",
+            params.template
+        )
+    } else if !params.features.is_empty() {
+        "`--features` is not implemented: the generated files are the same without it".to_string()
+    } else if has_spec && params.template != "hybrid" {
+        "`--deterministic-core` and `--probabilistic-wrapper` belong to the template 'hybrid'"
+            .to_string()
+    } else if params.template != "mcp-server" && !params.quality.eq_ignore_ascii_case("strict") {
+        "`--quality` only changes the template 'mcp-server'".to_string()
+    } else {
+        return Ok(());
+    };
+    Err(with_code(ExitCode::MisuseError, anyhow::anyhow!(refusal)))
+}
 
 /// Build agent context from CLI arguments
 pub(super) fn build_agent_context(
@@ -170,7 +184,7 @@ pub(super) fn add_probabilistic_wrapper_spec(
 pub(super) fn validate_output_path(output_path: &Path, force: bool) -> Result<()> {
     if output_path.exists() && !force {
         let error = format!(
-            "ERROR: Directory already exists\n  Location: {}\n\n  Suggestions:\n  - Use --force to overwrite existing directory\n  - Choose a different output directory with --output\n  - Remove the existing directory manually",
+            "ERROR: Directory already exists\n  Location: {}\n\n  Suggestions:\n  - Use --force to write into it; a file that is replaced is kept as <file>.pmat-backup\n  - Choose a different output directory with --output\n  - Remove the existing directory manually",
             output_path.display()
         );
         anyhow::bail!(error);
@@ -220,7 +234,6 @@ pub(super) fn print_dry_run_info(
     eprintln!("  Agent: {}", context.name);
     eprintln!("  Template: {:?}", context.template_type);
     eprintln!("  Quality: {:?}", context.quality_level);
-    eprintln!("  Features: {} enabled", context.features.len());
     eprintln!("  Output: {}", output_path.display());
 }
 
@@ -245,33 +258,13 @@ pub async fn handle_list_agent_templates() -> Result<()> {
     Ok(())
 }
 
-/// Handle validating an agent template
+/// `scaffold validate-template` is not implemented. It called every existing file valid.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn handle_validate_agent_template(path: PathBuf) -> Result<()> {
-    use crate::scaffold::agent::TemplateRegistry;
-
-    let registry = TemplateRegistry::new();
-
-    eprintln!("🔍 Validating template: {}", path.display());
-
-    match registry.validate_template_file(&path) {
-        Ok(()) => {
-            eprintln!("✅ Template is valid!");
-        }
-        Err(e) => {
-            eprintln!("❌ Template validation failed:");
-            eprintln!("   {e}");
-
-            // Print detailed errors
-            let mut source = e.source();
-            while let Some(err) = source {
-                eprintln!("   Caused by: {err}");
-                source = err.source();
-            }
-
-            std::process::exit(1);
-        }
-    }
-
-    Ok(())
+    let checked = crate::scaffold::agent::validate_template(&path);
+    checked.map_err(|error| {
+        let hint = "`pmat scaffold validate-template` is not implemented;\n\
+                    `pmat scaffold list-templates` shows the built-in templates";
+        with_code(ExitCode::MisuseError, anyhow::anyhow!("{error}\n{hint}"))
+    })
 }

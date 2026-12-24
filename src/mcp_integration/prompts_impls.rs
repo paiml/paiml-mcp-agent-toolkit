@@ -209,10 +209,10 @@ as "+10 bonus points" advertised a scale the command does not emit (GH #685).
 **Usage:**
 ```bash
 # Score repository
-pmat repo-score {}
+pmat repo-score --path {}
 
 # Output formats
-pmat repo-score {} --format {}
+pmat repo-score --path {} --format {}
 ```
 
 **Key Features:**

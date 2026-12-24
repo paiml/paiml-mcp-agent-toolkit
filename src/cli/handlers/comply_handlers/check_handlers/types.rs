@@ -478,13 +478,28 @@ pub(crate) fn load_project_config_with_source(
     Ok((toml::from_str(&content)?, VersionSource::PinnedByProject))
 }
 
+/// Write the values that changed to `.pmat/project.toml` and keep everything else in it.
+fn save_project_config(
+    project_path: &Path,
+    before: &ProjectConfig,
+    after: &ProjectConfig,
+) -> anyhow::Result<()> {
+    let config_path = project_path.join(".pmat").join("project.toml");
+    let (before, after) = (
+        toml::Table::try_from(before)?,
+        toml::Table::try_from(after)?,
+    );
+    let text = std::fs::read_to_string(&config_path)?;
+    let text = crate::utils::toml_text::update(&text, &before, &after)?;
+    Ok(std::fs::write(&config_path, text)?)
+}
+
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn update_last_check_timestamp(project_path: &Path) -> anyhow::Result<()> {
-    let config_path = project_path.join(".pmat").join("project.toml");
-    if let Ok(mut config) = load_or_create_project_config(project_path) {
+    if let Ok(before) = load_or_create_project_config(project_path) {
+        let mut config = before.clone();
         config.pmat.last_compliance_check = Some(Utc::now());
-        let content = toml::to_string_pretty(&config)?;
-        std::fs::write(&config_path, &content)?;
+        save_project_config(project_path, &before, &config)?;
     }
     Ok(())
 }
@@ -612,14 +627,14 @@ pub(crate) fn migrate_project_version(
         let config = read_project_config(project_path)?;
         return Ok(config.pmat.version != target);
     }
-    let mut config = load_or_create_project_config(project_path)?;
-    if config.pmat.version == target {
+    let before = load_or_create_project_config(project_path)?;
+    if before.pmat.version == target {
         return Ok(false);
     }
+    let mut config = before.clone();
     config.pmat.version = target.to_string();
     config.pmat.last_compliance_check = Some(Utc::now());
-    let content = toml::to_string_pretty(&config)?;
-    std::fs::write(project_path.join(".pmat").join("project.toml"), &content)?;
+    save_project_config(project_path, &before, &config)?;
     Ok(true)
 }
 
@@ -665,47 +680,58 @@ pub(crate) fn update_project_config(project_path: &Path, dry_run: bool) -> anyho
     migrate_project_version(project_path, PMAT_VERSION, dry_run)
 }
 
-/// Update project hooks to latest templates
+/// What [`update_project_hooks`] did, or would do with `dry_run`.
+#[derive(Debug, PartialEq)]
+pub(crate) enum HookUpdate {
+    Updated,
+    UpToDate,
+    /// Nothing was written, because of [`PRE_COMMIT_KEPT`].
+    Kept,
+    /// Nothing was written: the project is not in a git repository of its own.
+    NoRepository,
+}
+
+/// The hook is the user's, or the stricter one of `pmat comply enforce`.
+pub(crate) const PRE_COMMIT_KEPT: &str = "the pre-commit hook is not from `pmat hooks install`, \
+     so it is kept. `pmat hooks install --force` replaces it and saves a copy";
+
+/// Update project hooks to latest templates. Only the pre-commit hook of
+/// `pmat hooks install` is replaced.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) async fn update_project_hooks(
     project_path: &Path,
     dry_run: bool,
-) -> anyhow::Result<bool> {
-    use crate::cli::handlers::hooks_command_handlers::HooksCommand;
-    let hooks_dir = project_path.join(".git/hooks");
-    if !hooks_dir.exists() {
-        return Ok(false);
-    }
+) -> anyhow::Result<HookUpdate> {
+    use crate::cli::handlers::hooks_command_handlers::{print_install_result, HooksCommand};
+    let Some(hooks_dir) = crate::services::hook_files::repository_hooks_dir(project_path) else {
+        return Ok(HookUpdate::NoRepository);
+    };
     let hooks_cmd = HooksCommand::new(hooks_dir.clone(), project_path.join("pmat.toml"));
     let status = hooks_cmd.status().await?;
-    let action = determine_hook_action(&hooks_cmd, &status).await?;
-    if action == HookAction::UpToDate {
-        return Ok(false);
-    }
-    if dry_run {
-        return Ok(true);
-    }
-    match action {
+    match determine_hook_action(&hooks_cmd, &status).await? {
+        HookAction::UpToDate => return Ok(HookUpdate::UpToDate),
+        HookAction::Foreign => return Ok(HookUpdate::Kept),
+        _ if dry_run => {}
         HookAction::Install => {
             let strict = hooks_cmd.installed_strict();
-            hooks_cmd.install(false, true, false, strict).await?;
-        }
-        HookAction::ForceReplace => {
-            let strict = hooks_cmd.installed_strict();
-            hooks_cmd.install(true, true, false, strict).await?;
+            let result = hooks_cmd.install(false, true, false, strict).await?;
+            print_install_result(&result)?;
         }
         HookAction::Refresh => {
-            hooks_cmd.refresh().await?;
+            let refreshed = hooks_cmd.refresh().await?;
+            for note in refreshed.message.lines().skip(1) {
+                println!("  {}", crate::cli::colors::warn(note));
+            }
         }
-        HookAction::UpToDate => unreachable!(),
     }
-    Ok(true)
+    Ok(HookUpdate::Updated)
 }
 
 #[derive(PartialEq)]
 pub(crate) enum HookAction {
     Install,
-    ForceReplace,
+    /// The pre-commit hook is not from `pmat hooks install`.
+    Foreign,
     Refresh,
     UpToDate,
 }
@@ -719,7 +745,7 @@ pub(crate) async fn determine_hook_action(
         return Ok(HookAction::Install);
     }
     if !status.is_pmat_managed {
-        return Ok(HookAction::ForceReplace);
+        return Ok(HookAction::Foreign);
     }
     let verify = hooks_cmd.verify(false).await?;
     if verify.issues.iter().any(|i| i.contains("outdated")) {

@@ -149,15 +149,15 @@ pub(crate) fn check_assertion_placement(project_path: &Path) -> ComplianceCheck 
     if !generated_dir.exists() {
         ComplianceCheck {
             name: "CB-1343: Assertion Placement".into(),
-            status: CheckStatus::Pass,
+            status: CheckStatus::Skip,
             message: "No generated contract code found (placement N/A)".into(),
             severity: Severity::Info,
         }
     } else {
         ComplianceCheck {
             name: "CB-1343: Assertion Placement".into(),
-            status: CheckStatus::Pass,
-            message: "Generated contract code present (manual review recommended)".into(),
+            status: CheckStatus::Skip,
+            message: "Not implemented: review the generated contract code by hand".into(),
             severity: Severity::Info,
         }
     }
@@ -226,6 +226,13 @@ pub(crate) fn check_forjar_contract(project_path: &Path) -> ComplianceCheck {
     }
 }
 
+/// "NAME (N lines)" for a document of more than 500 lines.
+fn oversized_spec(path: &Path) -> Option<String> {
+    let lines = fs::read_to_string(path).ok()?.lines().count();
+    let name = path.file_name()?.to_string_lossy();
+    (lines > 500).then(|| format!("{name} ({lines} lines)"))
+}
+
 /// CB-1341: Spec Number Accuracy
 ///
 /// Checks that numbers in spec documents match measurable data.
@@ -242,41 +249,13 @@ pub(crate) fn check_spec_number_accuracy(project_path: &Path) -> ComplianceCheck
         };
     }
 
-    let mut total_specs = 0usize;
-    let mut oversized: Vec<String> = Vec::new();
-
-    // Check component specs are under 500 lines (CB-140 cross-validation)
-    let components_dir = spec_dir.join("components");
-    if components_dir.exists() {
-        if let Ok(entries) = fs::read_dir(&components_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().is_none_or(|e| e != "md") {
-                    continue;
-                }
-                total_specs += 1;
-                if let Ok(content) = fs::read_to_string(&path) {
-                    let lines = content.lines().count();
-                    if lines > 500 {
-                        let name = path.file_name().map(|f| f.to_string_lossy().to_string())
-                            .unwrap_or_default();
-                        oversized.push(format!("{} ({} lines)", name, lines));
-                    }
-                }
-            }
-        }
-    }
-
-    // Also check root spec
-    let root_spec = spec_dir.join("pmat-spec.md");
-    if root_spec.exists() {
-        if let Ok(content) = fs::read_to_string(&root_spec) {
-            let lines = content.lines().count();
-            if lines > 500 {
-                oversized.push(format!("pmat-spec.md ({} lines)", lines));
-            }
-        }
-    }
+    // Check component specs are under 500 lines (CB-140 cross-validation), and the root spec
+    let components = fs::read_dir(spec_dir.join("components")).into_iter().flatten();
+    let mut specs: Vec<_> = components.flatten().map(|entry| entry.path()).collect();
+    specs.retain(|path| path.extension().is_some_and(|e| e == "md"));
+    let total_specs = specs.len();
+    specs.push(spec_dir.join("pmat-spec.md"));
+    let oversized: Vec<String> = specs.iter().filter_map(|path| oversized_spec(path)).collect();
 
     if oversized.is_empty() {
         ComplianceCheck {

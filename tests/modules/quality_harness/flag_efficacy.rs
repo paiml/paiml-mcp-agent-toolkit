@@ -288,11 +288,6 @@ const ALLOWED_NOOPS: &[(&str, &str, &str)] = &[
         "--quiet",
         "emits only the CB-13xx contract findings and the '1 pass, 2 warn, 4 skip' tally on stdout (645B), stderr 0B",
     ),
-    (
-        "quality-gate",
-        "--strict-exits",
-        "acts only when the verdict is COULD_NOT_TELL, and the corpus is a git repository with nothing to recover from. On a non-git directory the exit code goes to 5: tests/strict_exits_falsification.rs::quality_gate_strict_exits_non_git_returns_code_5",
-    ),
     // --- flags that modify another flag ---------------------------------------
     (
         "analyze lint-hotspot",
@@ -483,6 +478,17 @@ const PROBE_CONTEXT: &[(&str, &str, &[&str])] = &[
     // design; the coloured renderer is ComplyOutputFormat::Text
     // (migrate_handlers_enforce.rs:140-176).
     ("comply report", "--color", &["--format", "text"]),
+    // `--strict` turns warnings into errors. The corpus fails several checks, so
+    // all of them together exit 1 with and without it; CB-1320 only warns there.
+    ("comply check", "--strict", &["--checks", "CB-1320"]),
+    // `--strict-exits` acts when a check could not tell, as in a folder without git.
+    // CB-1701 fails there: the report of all checks contains a NOT_A_CONTROL phrase.
+    (
+        "comply check",
+        "--strict-exits",
+        &["--checks", "CB-1701", "-p", NO_GIT],
+    ),
+    ("quality-gate", "--strict-exits", &["-p", NO_GIT]),
     // The threshold's only consumer is the gate, and the gate's only consumer
     // is the threshold: `analyze dead-code` reports 3.8% dead against a default
     // limit of 15%, so neither is observable without the other.
@@ -528,6 +534,18 @@ const PROBE_VALUES: &[(&str, &str, &str, &str)] = &[
         "0.5",
     ),
 ];
+
+/// In a probe context: a folder outside of every repository. The corpus is a repository.
+const NO_GIT: &str = "<folder without git>";
+
+/// That folder, when `context` asks for it.
+fn folder_without_git(context: &[&str]) -> Option<tempfile::TempDir> {
+    context.contains(&NO_GIT).then(|| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("lib.rs"), "pub fn a() {}\n").expect("lib.rs");
+        dir
+    })
+}
 
 fn probe_context(path: &str, flag: &str) -> &'static [&'static str] {
     PROBE_CONTEXT
@@ -759,10 +777,14 @@ fn check_flag(
         return Verdict::Skipped("mutating flag".into());
     }
     let path_str = path.join(" ");
-    let extra = probe_context(&path_str, &flag.long);
+    let context = probe_context(&path_str, &flag.long);
+    let no_git = folder_without_git(context);
+    let folder = no_git.as_ref().and_then(|dir| dir.path().to_str());
+    let fill_in = |arg: &&'static str| folder.filter(|_| *arg == NO_GIT).unwrap_or(arg);
+    let extra: Vec<&str> = context.iter().map(fill_in).collect();
     let env = probe_env(&path_str, &flag.long);
     let mut refs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
-    refs.extend_from_slice(extra);
+    refs.extend_from_slice(&extra);
 
     // With a probe context OR a probe environment the control must carry it too,
     // or the comparison measures the context rather than the flag.
@@ -1505,6 +1527,11 @@ fn probe_context_is_declared_for_flags_that_modify_another_flag() {
         Some(("1.0", "50")),
         "0.1 vs 0.9 sit entirely below the corpus's 3.8% dead-code density"
     );
+    assert_eq!(
+        probe_context("comply check", "--strict"),
+        ["--checks", "CB-1320"],
+        "without it the corpus fails other checks, and the exit code is always 1"
+    );
     assert!(
         probe_context("analyze complexity", "--top-files").is_empty(),
         "flags with no declared context must be probed bare"
@@ -1514,6 +1541,37 @@ fn probe_context_is_declared_for_flags_that_modify_another_flag() {
         Some(("1", "1000")),
         "a line-count probe must span whole files, not a handful of items"
     );
+}
+
+/// Both were excused as no-ops: the corpus is a repository, and there the option has nothing to do.
+#[test]
+fn strict_exits_is_judged_where_it_acts() {
+    let cwd = tempfile::tempdir().expect("tempdir");
+    let flag = HelpFlag {
+        long: "--strict-exits".into(),
+        values: None,
+        takes_free_value: false,
+    };
+    let bare = run(&["--version"], cwd.path(), DEFAULT_TIMEOUT);
+    for command in ["comply check", "quality-gate"] {
+        let path: Vec<String> = command.split(' ').map(String::from).collect();
+        let verdict = check_flag(&path, &flag, &bare, cwd.path());
+        assert_eq!(verdict, Verdict::Effective, "{command}");
+    }
+}
+
+/// `comply check` was judged only when its groups happened to finish in the same order twice.
+#[test]
+fn the_order_of_progress_lines_is_no_difference() {
+    let run = |first: &str, second: &str| super::Observable {
+        code: Some(0),
+        stdout: "report".into(),
+        stderr: format!("  [1/2] {first} 9 checks\n  [2/2] {second} 9 checks\n"),
+        timed_out: false,
+    };
+    let (one, two) = ("language", "ratchet");
+    assert_eq!(run(one, two).key(), run(two, one).key());
+    assert_ne!(run(one, two).key(), run(one, one).key());
 }
 
 /// Two probes that agree *and* both failed prove nothing about the option.

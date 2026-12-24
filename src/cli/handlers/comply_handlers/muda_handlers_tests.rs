@@ -38,6 +38,25 @@ mod tests {
         assert_eq!(format!("{}", MudaGrade::Critical), "Critical");
     }
 
+    /// Three of the seven wastes come from files that most projects do not have. The numbers
+    /// are then 0, 0 and 20, and the check showed them as measured.
+    #[test]
+    fn test_a_waste_without_a_measurement_is_named() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let report = calculate_muda_score(dir.path());
+        let names = ["Overproduction", "Waiting", "Over-processing"];
+        assert_eq!(report.not_measured, names);
+        assert_eq!((report.over_processing, report.total_score), (20.0, 3.0));
+
+        std::fs::create_dir_all(dir.path().join(".pmat/hooks-cache")).expect("mkdir");
+        let metrics = r#"{"complexity":{"max_cyclomatic":30},"lint":{"duration_ms":35000}}"#;
+        std::fs::write(dir.path().join(".pmat/hooks-cache/metrics.json"), metrics)
+            .expect("metrics.json");
+        let report = calculate_muda_score(dir.path());
+        assert_eq!(report.not_measured, ["Overproduction"]);
+        assert_eq!((report.waiting, report.over_processing), (25.0, 50.0));
+    }
+
     #[test]
     fn test_transport_empty_project() {
         let path = PathBuf::from("/nonexistent/path");
@@ -244,25 +263,8 @@ fn contains_todo() {} // no marker, just identifier
 
     #[test]
     fn test_estimate_max_complexity_branching() {
-        let content = r#"
-fn complex() {
-    if x > 0 {
-        if y > 0 {
-            for i in 0..10 {
-                match z {
-                    1 => {},
-                    _ => {},
-                }
-            }
-        }
-    }
-    while running {
-        if a && b {
-            break;
-        }
-    }
-}
-"#;
+        let content = "fn complex() {\nif x > 0 {\nif y > 0 {\nfor i in 0..10 {\nmatch z {\n1 => {},\n\
+                       _ => {},\n}\n}\n}\n}\nwhile running {\nif a && b {\nbreak;\n}\n}\n}\n";
         let cc = estimate_max_complexity(content);
         // if + if + for + match + while + if + (&&) = 7 + base 1 = 8
         assert!(cc >= 7, "Expected high complexity, got {}", cc);
@@ -312,6 +314,7 @@ fn complex() {
             total_score: 11.25,
             grade: MudaGrade::Lean,
             file_details,
+            not_measured: Vec::new(),
         };
         let json = serde_json::to_string(&report).unwrap();
         assert!(json.contains("file_details"));
@@ -336,6 +339,7 @@ fn complex() {
             total_score: 0.0,
             grade: MudaGrade::Lean,
             file_details: HashMap::new(),
+            not_measured: Vec::new(),
         };
         let json = serde_json::to_string(&report).unwrap();
         // Empty file_details should be skipped in serialization

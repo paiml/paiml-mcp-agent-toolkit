@@ -9,8 +9,11 @@ pub(super) struct CommitMetadata {
     pub(super) commit_sha: Option<String>,
     pub(super) work_item_id: String,
     pub(super) prompt: String,
-    pub(super) tdg_score: f64,
-    pub(super) repo_score: f64,
+    /// `None` when it was not measured, like the other scores
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) tdg_score: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) repo_score: Option<f64>,
     pub(super) rust_project_score: Option<f64>,
     pub(super) timestamp: chrono::DateTime<chrono::Utc>,
 }

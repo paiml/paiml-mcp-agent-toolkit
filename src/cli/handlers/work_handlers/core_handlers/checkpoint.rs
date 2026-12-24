@@ -4,6 +4,7 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
+use crate::cli::colors as c;
 use crate::cli::handlers::work_contract::{
     compute_drift_metrics, record_trend_snapshot, score_contract, CheckpointRecord, ClauseKind,
     ContractClause, FalsificationMethod, InvariantResult, WorkContract,
@@ -133,6 +134,8 @@ fn format_file_size_result(
     }
 }
 
+/// The results of the invariants that a checkpoint can evaluate. `work complete` tests the others,
+/// as claims. They were counted here as invariants that hold.
 fn evaluate_invariants_with(
     project_path: &Path,
     invariants: &[ContractClause],
@@ -142,7 +145,7 @@ fn evaluate_invariants_with(
     invariants
         .iter()
         .filter(|c| c.kind == ClauseKind::Invariant)
-        .map(|clause| evaluate_single_invariant(project_path, clause, contract, runner))
+        .filter_map(|clause| evaluate_single_invariant(project_path, clause, contract, runner))
         .collect()
 }
 
@@ -151,23 +154,49 @@ fn evaluate_single_invariant(
     clause: &ContractClause,
     contract: &WorkContract,
     runner: CmdRunner<'_>,
-) -> InvariantResult {
-    match clause.falsification_method {
+) -> Option<InvariantResult> {
+    let cargo = || project_path.join("Cargo.toml").exists();
+    Some(match clause.falsification_method {
         FalsificationMethod::FileSizeRegression => {
             check_file_size_invariant(project_path, clause, contract, runner)
         }
-        FalsificationMethod::LintPass => check_lint_invariant(project_path, clause, runner),
-        FalsificationMethod::ManifestIntegrity => {
+        FalsificationMethod::LintPass if cargo() => {
+            check_lint_invariant(project_path, clause, runner)
+        }
+        FalsificationMethod::ManifestIntegrity if cargo() => {
             check_compiles_invariant(project_path, clause, runner)
         }
-        _ => pass_result(
-            &clause.id,
-            &format!(
-                "{}: deferred to completion (not evaluated at checkpoint)",
-                clause.description
-            ),
-        ),
-    }
+        _ => return None,
+    })
+}
+
+/// One line for each invariant of the contract: its result, or that nobody evaluated it.
+pub(super) fn invariant_lines(contract: &WorkContract, results: &[InvariantResult]) -> Vec<String> {
+    let invariants = contract.invariant.iter();
+    invariants
+        .filter(|clause| clause.kind == ClauseKind::Invariant)
+        .map(|clause| {
+            let id = c::label(&clause.id);
+            match results.iter().find(|result| result.clause_id == clause.id) {
+                Some(result) if result.passed => {
+                    format!("  [{id}] {}✓{} {}", c::GREEN, c::RESET, result.explanation)
+                }
+                Some(result) => {
+                    format!("  [{id}] {}✗{} {}", c::RED, c::RESET, result.explanation)
+                }
+                None => {
+                    let why = match clause.falsification_method {
+                        FalsificationMethod::LintPass | FalsificationMethod::ManifestIntegrity => {
+                            "not evaluated, there is no Cargo.toml here"
+                        }
+                        _ => "not evaluated here, `pmat work complete` tests it as a claim",
+                    };
+                    let line = format!("- {}: {why}", clause.description);
+                    format!("  [{id}] {}", c::dim(&line))
+                }
+            }
+        })
+        .collect()
 }
 
 fn check_file_size_invariant(
@@ -177,8 +206,17 @@ fn check_file_size_invariant(
     runner: CmdRunner<'_>,
 ) -> InvariantResult {
     let max_lines = contract.thresholds.max_file_lines;
-    let Ok(output) = runner(project_path, "git", &["diff", "--name-only", "HEAD"]) else {
-        return pass_result(&clause.id, "Could not read git diff");
+    let not_listed = |why: &str| {
+        let why = why.trim().lines().next().unwrap_or("git diff failed");
+        fail_result(
+            &clause.id,
+            &format!("Could not list the changed files: {why}"),
+        )
+    };
+    let output = match runner(project_path, "git", &["diff", "--name-only", "HEAD"]) {
+        Ok(output) if output.success => output,
+        Ok(output) => return not_listed(&output.stderr),
+        Err(e) => return not_listed(&e.to_string()),
     };
 
     let measured: Vec<(String, usize)> = output
@@ -200,9 +238,6 @@ fn check_lint_invariant(
     clause: &ContractClause,
     runner: CmdRunner<'_>,
 ) -> InvariantResult {
-    if !project_path.join("Cargo.toml").exists() {
-        return pass_result(&clause.id, "Not a Rust project, lint skipped");
-    }
     match runner(
         project_path,
         "cargo",
@@ -222,9 +257,6 @@ fn check_compiles_invariant(
     clause: &ContractClause,
     runner: CmdRunner<'_>,
 ) -> InvariantResult {
-    if !project_path.join("Cargo.toml").exists() {
-        return pass_result(&clause.id, "No Cargo.toml found, compile check skipped");
-    }
     match runner(project_path, "cargo", &["check", "--quiet"]) {
         Ok(o) if o.success => pass_result(&clause.id, "Compiles successfully"),
         Ok(_) => fail_result(&clause.id, "Compilation failed"),
@@ -356,7 +388,12 @@ mod tests {
         );
 
         let r_err = check_file_size_invariant(dir.path(), &clause, &contract, &|_, _, _| io_err());
-        assert!(r_err.passed);
+        assert!(!r_err.passed);
+        let r_bad = check_file_size_invariant(dir.path(), &clause, &contract, &|_, _, _| {
+            fail_outcome("fatal: bad revision 'HEAD'\n")
+        });
+        assert!(!r_bad.passed);
+        assert!(r_bad.explanation.contains("bad revision"), "{r_bad:?}");
 
         let r_pass = check_file_size_invariant(dir.path(), &clause, &contract, &|_, _, _| {
             ok_outcome("small.rs\nREADME.md\nmissing.rs\n\n", "")
@@ -383,11 +420,6 @@ mod tests {
             ClauseKind::Invariant,
             FalsificationMethod::ManifestIntegrity,
         );
-
-        assert!(check_lint_invariant(dir.path(), &lint_c, &run_system_cmd).passed);
-        assert!(check_compiles_invariant(dir.path(), &comp_c, &run_system_cmd).passed);
-
-        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"x\"\n").expect("ok");
 
         assert!(check_lint_invariant(dir.path(), &lint_c, &|_, _, _| ok_outcome("", "")).passed);
         let lf = check_lint_invariant(dir.path(), &lint_c, &|_, _, _| {
@@ -437,22 +469,41 @@ mod tests {
             ),
         ];
         contract.save(dir.path()).expect("ok");
+        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname=\"x\"\n").expect("ok");
 
         let rec = run_checkpoint_with(dir.path(), "T-2", &|_, _, _| ok_outcome("cafebabe\n", ""))
             .expect("ok");
         assert_eq!(rec.git_sha, "cafebabe");
-        assert_eq!(rec.invariant_results.len(), 4);
+        // Nobody evaluates `inv.cx` here, and it was one of "4/4 invariants hold".
+        assert_eq!(rec.invariant_results.len(), 3);
         assert!(all_invariants_passed(&rec.invariant_results));
+        let lines = invariant_lines(&contract, &rec.invariant_results);
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.iter().filter(|line| line.contains('✓')).count(), 3);
+        assert!(lines[3].contains("not evaluated here"), "{}", lines[3]);
 
         assert_eq!(get_git_sha_with(dir.path(), &|_, _, _| io_err()), "unknown");
 
         let (results, all_ok) =
             evaluate_final_invariants_with(dir.path(), &contract, &|_, _, _| ok_outcome("", ""));
-        assert!(all_ok && results.len() == 4);
+        assert!(all_ok && results.len() == 3);
 
         // Exercise real shell wrappers on non-Cargo dir (fast, deterministic, no cargo spawn).
+        // It is no git repository either, so nobody knows which files changed. Cargo has nothing
+        // to look at here: "compile check skipped" and "lint skipped" were two passes.
+        std::fs::remove_file(dir.path().join("Cargo.toml")).expect("ok");
         let (real_res, real_ok) = evaluate_final_invariants(dir.path(), &contract);
-        assert!(real_ok && real_res.len() == 4);
+        assert!(!real_ok && real_res.len() == 1);
+        assert!(!real_res[0].passed);
+        assert_eq!(real_res[0].clause_id, "inv.size");
+        let lines = invariant_lines(&contract, &real_res);
+        assert!(lines[0].contains('✗'));
+        for line in &lines[1..3] {
+            assert!(
+                line.contains("not evaluated, there is no Cargo.toml"),
+                "{line}"
+            );
+        }
         assert!(run_system_cmd(dir.path(), "git", &["--version"]).is_ok());
         assert!(run_system_cmd(dir.path(), "cargo", &["--version"]).is_ok());
     }

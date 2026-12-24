@@ -117,6 +117,42 @@ async fn test_qa_validation_all_formats_and_runner_branches() {
     }
 }
 
+/// B1 and B2 passed for every project in which `pmat analyze complexity` ran.
+#[test]
+fn complexity_limits_are_compared_with_the_report() {
+    struct Pmat(i32, &'static str);
+    impl QaCmdRunner for Pmat {
+        fn run(&self, _: &str, args: &[&str], _: &Path) -> std::io::Result<Output> {
+            assert!(args.ends_with(&["--max-cyclomatic", "10", "--max-cognitive", "15"]));
+            Ok(fake_output(self.0, self.1, "no such directory"))
+        }
+    }
+    let check = |pmat: Pmat| {
+        let violations = complexity_violations(Path::new("."), &pmat);
+        let cyclomatic = complexity_item("B1", "Cyclomatic", 10, &violations);
+        let cognitive = complexity_item("B2", "Cognitive", 15, &violations);
+        assert_eq!(cognitive.description, "Cognitive complexity <= 15");
+        [cyclomatic, cognitive]
+    };
+
+    let report = r#"{"violations": [
+        {"rule": "cyclomatic-complexity", "value": 12, "function": "big"},
+        {"rule": "cyclomatic-complexity", "value": 31, "function": "huge"}]}"#;
+    let [cyclomatic, cognitive] = check(Pmat(0, report));
+    assert_eq!(cyclomatic.status, ValidationStatus::Failed);
+    assert_eq!(cyclomatic.value.as_deref(), Some("31"));
+    let evidence = cyclomatic.evidence.expect("evidence");
+    assert_eq!(evidence, "2 function(s) above 10, worst: huge");
+    assert_eq!(cognitive.status, ValidationStatus::Passed);
+
+    for not_measured in [Pmat(5, ""), Pmat(0, "{}"), Pmat(0, "text")] {
+        for item in check(not_measured) {
+            assert_eq!(item.status, ValidationStatus::Skipped);
+            assert!(item.evidence.expect("why").starts_with("not measured: "));
+        }
+    }
+}
+
 #[tokio::test]
 async fn test_qa_epic_summary_and_generate_examples_all_branches() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -176,6 +212,30 @@ async fn test_qa_epic_summary_and_generate_examples_all_branches() {
         .await
         .expect("custom examples");
     assert!(custom_out.join("my_feat_basic.sh").exists());
+}
+
+/// GH-2710: a second run replaced the checklist somebody had filled in, and edited examples.
+#[tokio::test]
+async fn test_generated_files_that_were_edited_stay() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let checklist = dir.path().join(".pmat-qa/T-1/checklist.yaml");
+    let example = dir.path().join("examples/feat/feat_basic.sh");
+    let named = dir.path().join("mine.yaml");
+    for file in [&checklist, &example, &named] {
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(file, "edited\n").expect("write");
+    }
+    let generate =
+        |output| handle_generate_checklist("T-1", QaTaskType::Feature, dir.path(), output);
+    assert!(generate(None).await.is_err());
+    let examples = handle_generate_examples("T-1", "feat", dir.path(), None);
+    assert!(examples.await.is_err());
+    for file in [&checklist, &example] {
+        assert_eq!(fs::read_to_string(file).expect("read"), "edited\n");
+    }
+    // `--output` names the file, so it is replaced.
+    generate(Some(&named)).await.expect("named");
+    assert_ne!(fs::read_to_string(&named).expect("read"), "edited\n");
 }
 
 #[tokio::test]
@@ -324,12 +384,11 @@ async fn test_qa_spec_validation_all_outcomes_and_formats() {
         .await
         .expect("ok")
         .contains("expected-token"));
-    assert!(
-        run_validation_command("echo fail", dir.path(), &fail_runner)
-            .await
-            .expect("fail output")
-            .starts_with("FAILED:")
-    );
+    let failed = run_validation_command("echo fail", dir.path(), &fail_runner).await;
+    let failed = failed
+        .expect_err("a failed command proves nothing")
+        .to_string();
+    assert!(failed.contains("bad"), "{failed}");
     assert!(run_validation_command("echo err", dir.path(), &err_runner)
         .await
         .is_err());

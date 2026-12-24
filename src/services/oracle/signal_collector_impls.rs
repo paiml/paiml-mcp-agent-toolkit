@@ -3,13 +3,30 @@
 
 /// Extract the "message" object from a cargo JSON diagnostic line.
 /// Returns `None` if the line isn't valid JSON, isn't a "compiler-message",
-/// or has no "message" field.
+/// has no "message" field, or only counts the messages before it.
 fn extract_compiler_message(line: &str) -> Option<serde_json::Value> {
     let json: serde_json::Value = serde_json::from_str(line).ok()?;
     if json.get("reason").and_then(|r| r.as_str()) != Some("compiler-message") {
         return None;
     }
-    json.get("message").cloned()
+    let message = json.get("message")?;
+    // "aborting due to 2 previous errors" and "2 warnings emitted" are not findings.
+    let text = message.get("message").and_then(|text| text.as_str());
+    if text.is_some_and(|text| text.starts_with("aborting due to") || text.ends_with(" emitted")) {
+        return None;
+    }
+    Some(message.clone())
+}
+
+/// What cargo reported, or an error when it failed without saying why in its output: then
+/// nothing was measured, and an empty list would read as "no findings".
+fn reported(output: &std::process::Output, signals: Vec<SignalEvidence>) -> Result<Vec<SignalEvidence>> {
+    if !output.status.success() && signals.is_empty() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let error = stderr.lines().find(|line| line.starts_with("error"));
+        anyhow::bail!("{}", error.unwrap_or("cargo failed and gave no reason"));
+    }
+    Ok(signals)
 }
 
 /// Extract error code and rendered text from a cargo diagnostic message object.
@@ -77,7 +94,7 @@ impl SignalCollector for RustcCollector {
             })
             .collect();
 
-        Ok(signals)
+        reported(&output, signals)
     }
 }
 
@@ -113,7 +130,7 @@ impl SignalCollector for ClippyCollector {
             })
             .collect();
 
-        Ok(signals)
+        reported(&output, signals)
     }
 }
 
@@ -125,45 +142,23 @@ impl SignalCollector for TestCollector {
 
     async fn collect(&self, project_path: &Path) -> Result<Vec<SignalEvidence>> {
         let output = Command::new("cargo")
-            .args([
-                "test",
-                "--no-fail-fast",
-                "--",
-                "--format=json",
-                "-Z",
-                "unstable-options",
-            ])
+            .args(["test", "--no-fail-fast"])
             .current_dir(project_path)
             .output()?;
 
+        // `--format=json` needs a nightly compiler, so there was never a failed test.
         let stdout = String::from_utf8_lossy(&output.stdout);
         let signals = stdout
             .lines()
-            .filter_map(|line| {
-                let json: serde_json::Value = serde_json::from_str(line).ok()?;
-                let is_failed_test =
-                    json.get("type").and_then(|t| t.as_str()) == Some("test")
-                        && json.get("event").and_then(|e| e.as_str()) == Some("failed");
-                if !is_failed_test {
-                    return None;
-                }
-                let name = json
-                    .get("name")
-                    .and_then(|n| n.as_str())
-                    .unwrap_or("unknown");
-                let stdout_text = json
-                    .get("stdout")
-                    .and_then(|s| s.as_str())
-                    .unwrap_or("");
-                Some(SignalEvidence {
-                    source: SignalSource::CargoTest,
-                    raw_message: format!("Test failed: {}\n{}", name, stdout_text),
-                    error_code: None,
-                    weight: 1.0,
-                })
+            .filter_map(|line| line.strip_prefix("test ")?.strip_suffix(" ... FAILED"))
+            .map(|name| SignalEvidence {
+                source: SignalSource::CargoTest,
+                raw_message: format!("Test failed: {name}"),
+                error_code: None,
+                weight: 1.0,
             })
             .collect();
 
-        Ok(signals)
+        reported(&output, signals)
     }
 }

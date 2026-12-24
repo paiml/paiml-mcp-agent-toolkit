@@ -1,210 +1,167 @@
 //! Kaizen fixing: automated fix application and AI agent delegation.
 
-use super::git_ops::commit_changes;
-use super::{FindingSource, KaizenFinding};
-use anyhow::{Context, Result};
+use super::scanning::{scan_clippy, scan_rustfmt};
+use super::{FindingSource, Fixed, KaizenConfig, KaizenFinding, Tools};
+use crate::services::git_snapshot::{Snapshot, ALL_FILES};
+use anyhow::{anyhow, bail, Context, Result};
+use std::io::stderr;
 use std::path::Path;
-use std::process::Command;
 
-/// Apply safe deterministic fixes (clippy --fix + cargo fmt), verify with cargo check.
-/// Returns the number of fixes applied.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn apply_safe_fixes(path: &Path, findings: &mut [KaizenFinding]) -> Result<usize> {
-    let has_clippy = findings
-        .iter()
-        .any(|f| f.source == FindingSource::Clippy && f.auto_fixable);
-    let has_fmt = findings
-        .iter()
-        .any(|f| f.source == FindingSource::Rustfmt && f.auto_fixable);
-
-    if !has_clippy && !has_fmt {
-        return Ok(0);
-    }
-
-    // Run clippy --fix
-    if has_clippy {
-        let status = Command::new("cargo")
-            .args([
-                "clippy",
-                "--fix",
-                "--allow-dirty",
-                "--allow-staged",
-                "--quiet",
-            ])
-            .current_dir(path)
-            .status()
-            .context("Failed to run cargo clippy --fix")?;
-
-        if !status.success() {
-            eprintln!("Kaizen: clippy --fix returned non-zero, reverting");
-            let _ = Command::new("git")
-                .args(["checkout", "--", "."])
-                .current_dir(path)
-                .status();
-            return Ok(0);
-        }
-    }
-
-    // Run cargo fmt
-    if has_fmt {
-        let status = Command::new("cargo")
-            .args(["fmt"])
-            .current_dir(path)
-            .status()
-            .context("Failed to run cargo fmt")?;
-
-        if !status.success() {
-            eprintln!("Kaizen: cargo fmt returned non-zero");
-        }
-    }
-
-    // Verify with cargo check
-    let check = Command::new("cargo")
-        .args(["check", "--quiet"])
-        .current_dir(path)
-        .status()
-        .context("Failed to run cargo check")?;
-
-    if !check.success() {
-        eprintln!("Kaizen: cargo check failed after fixes, reverting");
-        let _ = Command::new("git")
-            .args(["checkout", "--", "."])
-            .current_dir(path)
-            .status();
-        return Ok(0);
-    }
-
-    // Mark applied
-    let mut count = 0usize;
-    for f in findings.iter_mut() {
-        if f.auto_fixable
-            && (f.source == FindingSource::Clippy || f.source == FindingSource::Rustfmt)
-        {
-            f.fix_applied = true;
-            count += 1;
-        }
-    }
-
-    Ok(count)
+/// Whether kaizen has a safe fix for this finding of the crate (`None` for a single project).
+pub(crate) fn is_fixable(finding: &KaizenFinding, crate_name: Option<&str>) -> bool {
+    finding.auto_fixable
+        && !finding.fix_applied
+        && matches!(
+            finding.source,
+            FindingSource::Clippy | FindingSource::Rustfmt
+        )
+        && finding.crate_name.as_deref() == crate_name
 }
 
-/// Apply safe fixes for a specific crate's findings within a cross-stack run.
-/// Runs clippy --fix and cargo fmt in the crate directory, then marks matching findings.
+/// The files as they are now. Without that kaizen changes nothing, because it could not
+/// undo a fix that fails.
+pub(crate) fn undo_point(path: &Path, files: &'static [&'static str]) -> Option<Snapshot> {
+    Snapshot::take(path, files)
+        .inspect_err(|e| {
+            eprintln!("Kaizen: no fix is applied, because it could not be undone: {e:#}");
+        })
+        .ok()
+}
+
+/// Apply safe deterministic fixes (clippy --fix + cargo fmt) and verify with cargo check.
+/// When a step fails, or nothing is fixed, every change since `before` is undone.
+///
+/// Marks the findings that are gone afterwards and returns how many there are.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn apply_safe_fixes_for_crate(
-    crate_path: &Path,
-    crate_name: &str,
+pub(crate) fn apply_safe_fixes(
+    path: &Path,
+    crate_name: Option<&str>,
     findings: &mut [KaizenFinding],
+    before: &Snapshot,
+    tools: Tools,
 ) -> Result<usize> {
-    let has_clippy = findings.iter().any(|f| {
-        f.crate_name.as_deref() == Some(crate_name)
-            && f.source == FindingSource::Clippy
-            && f.auto_fixable
-    });
-    let has_fmt = findings.iter().any(|f| {
-        f.crate_name.as_deref() == Some(crate_name)
-            && f.source == FindingSource::Rustfmt
-            && f.auto_fixable
-    });
-
-    if !has_clippy && !has_fmt {
-        return Ok(0);
-    }
-
-    if has_clippy {
-        let status = Command::new("cargo")
-            .args([
-                "clippy",
-                "--fix",
-                "--allow-dirty",
-                "--allow-staged",
-                "--quiet",
-            ])
-            .current_dir(crate_path)
-            .status()
-            .context("Failed to run cargo clippy --fix")?;
-
-        if !status.success() {
-            eprintln!(
-                "Kaizen: clippy --fix returned non-zero for {}, reverting",
-                crate_name
-            );
-            let _ = Command::new("git")
-                .args(["checkout", "--", "."])
-                .current_dir(crate_path)
-                .status();
-            return Ok(0);
+    let has = |source| {
+        findings
+            .iter()
+            .any(|f| f.source == source && is_fixable(f, crate_name))
+    };
+    let (clippy, fmt) = (has(FindingSource::Clippy), has(FindingSource::Rustfmt));
+    let fixed = match fix_and_rescan(path, clippy, fmt, tools) {
+        Ok(left) => mark_gone(findings, crate_name, left),
+        Err(failure) => {
+            eprintln!("Kaizen: {failure:#}");
+            0
         }
+    };
+    if fixed == 0 {
+        before.undo()?;
     }
+    Ok(fixed)
+}
 
-    if has_fmt {
-        let _ = Command::new("cargo")
-            .args(["fmt"])
-            .current_dir(crate_path)
-            .status();
+/// Run the fixers and `cargo check`, and return the findings that are left.
+fn fix_and_rescan(
+    path: &Path,
+    clippy: bool,
+    fmt: bool,
+    tools: Tools,
+) -> Result<Vec<KaizenFinding>> {
+    if clippy {
+        let fix = [
+            "clippy",
+            "--fix",
+            "--allow-dirty",
+            "--allow-staged",
+            "--quiet",
+        ];
+        cargo(path, &fix, tools)?;
     }
+    if fmt {
+        cargo(path, &["fmt"], tools)?;
+    }
+    cargo(path, &["check", "--quiet"], tools)?;
 
-    let check = Command::new("cargo")
-        .args(["check", "--quiet"])
-        .current_dir(crate_path)
+    // clippy --fix skips what it cannot rewrite safely, so only a new scan tells what is fixed.
+    let mut left = Vec::new();
+    if clippy {
+        left.extend(scan_clippy(path, tools)?);
+    }
+    if fmt {
+        left.extend(scan_rustfmt(path, tools)?);
+    }
+    Ok(left)
+}
+
+fn cargo(path: &Path, args: &[&str], tools: Tools) -> Result<()> {
+    let status = tools("cargo")
+        .args(args)
+        .current_dir(path)
+        .stdout(stderr()) // stdout is for kaizen's report
         .status()
-        .context("Failed to run cargo check")?;
-
-    if !check.success() {
-        eprintln!(
-            "Kaizen: cargo check failed after fixes for {}, reverting",
-            crate_name
-        );
-        let _ = Command::new("git")
-            .args(["checkout", "--", "."])
-            .current_dir(crate_path)
-            .status();
-        return Ok(0);
+        .with_context(|| format!("cannot run cargo {}", args[0]))?;
+    if !status.success() {
+        bail!("cargo {} failed ({status})", args[0]);
     }
+    Ok(())
+}
 
-    let mut count = 0usize;
-    for f in findings.iter_mut() {
-        if f.crate_name.as_deref() == Some(crate_name)
-            && f.auto_fixable
-            && (f.source == FindingSource::Clippy || f.source == FindingSource::Rustfmt)
-        {
-            f.fix_applied = true;
-            count += 1;
+/// Mark every fixable finding that is not in `left` any more.
+fn mark_gone(
+    findings: &mut [KaizenFinding],
+    crate_name: Option<&str>,
+    mut left: Vec<KaizenFinding>,
+) -> usize {
+    let mut fixed = 0;
+    for finding in findings.iter_mut().filter(|f| is_fixable(f, crate_name)) {
+        let same = left.iter().position(|l| {
+            l.source == finding.source
+                && l.category == finding.category
+                && l.message == finding.message
+                && l.file == finding.file
+        });
+        match same {
+            // Two equal warnings in one file: each one left covers one of them.
+            Some(index) => drop(left.swap_remove(index)),
+            None => {
+                finding.fix_applied = true;
+                fixed += 1;
+            }
         }
     }
-
-    Ok(count)
+    fixed
 }
 
 /// Spawn AI sub-agents for complex findings. Runs sequentially in v1.
+///
+/// Adds what was fixed and committed to `fixed`. The changes of an agent that
+/// fails, or that breaks the build, are undone.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn spawn_agents(
     path: &Path,
+    crate_name: Option<&str>,
     findings: &mut [KaizenFinding],
-    max_agents: usize,
-    commit: bool,
-) -> Result<usize> {
-    let mut fixed = 0usize;
-    let mut attempted = 0usize;
+    config: &KaizenConfig,
+    tools: Tools,
+    fixed: &mut Fixed,
+) -> Result<()> {
+    let max_agents = config.max_agents;
+    let open = findings
+        .iter_mut()
+        .filter(|f| f.agent_fixable && !f.fix_applied && f.crate_name.as_deref() == crate_name)
+        .filter(|f| f.agent_prompt.is_some())
+        .take(max_agents);
 
-    for finding in findings.iter_mut() {
-        if attempted >= max_agents {
-            break;
-        }
-        if finding.fix_applied || !finding.agent_fixable {
-            continue;
-        }
-        let Some(prompt) = &finding.agent_prompt else {
-            continue;
-        };
-
-        attempted += 1;
+    for (attempt, finding) in open.enumerate() {
         eprintln!(
-            "Kaizen: agent [{}/{}] {}",
-            attempted, max_agents, finding.category
+            "Kaizen: agent [{}/{max_agents}] {}",
+            attempt + 1,
+            finding.category
         );
-
-        let status = Command::new("claude")
+        let Some(before) = undo_point(path, ALL_FILES) else {
+            break;
+        };
+        let prompt = finding.agent_prompt.as_deref().unwrap_or_default();
+        let status = tools("claude")
             .args([
                 "-p",
                 prompt,
@@ -212,122 +169,46 @@ pub(crate) fn spawn_agents(
                 "Bash,Read,Edit,Write,Grep,Glob",
             ])
             .current_dir(path)
+            .stdout(stderr())
             .status();
-
-        match status {
-            Ok(s) if s.success() => {
-                // Verify with cargo check
-                let check = Command::new("cargo")
-                    .args(["check", "--quiet"])
-                    .current_dir(path)
-                    .status();
-
-                if check.map(|s| s.success()).unwrap_or(false) {
-                    finding.fix_applied = true;
-                    fixed += 1;
-
-                    if commit {
-                        let msg = format!("kaizen(agent): fix {}", finding.category);
-                        let _ = commit_changes(path, &msg);
-                    }
-                } else {
-                    eprintln!("Kaizen: agent fix broke cargo check, reverting");
-                    let _ = Command::new("git")
-                        .args(["checkout", "--", "."])
-                        .current_dir(path)
-                        .status();
-                }
-            }
-            Ok(_) => {
-                eprintln!("Kaizen: agent returned non-zero for {}", finding.category);
-            }
+        let status = match status {
+            Ok(status) => status,
             Err(e) => {
                 eprintln!("Kaizen: failed to spawn claude: {e}");
                 break; // claude CLI not available, stop trying
             }
-        }
-    }
-
-    Ok(fixed)
-}
-
-/// Spawn agents for a specific crate's findings in cross-stack mode.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn spawn_agents_for_crate(
-    crate_path: &Path,
-    crate_name: &str,
-    findings: &mut [KaizenFinding],
-    max_agents: usize,
-    commit: bool,
-) -> Result<usize> {
-    let mut fixed = 0usize;
-    let mut attempted = 0usize;
-
-    for finding in findings.iter_mut() {
-        if attempted >= max_agents {
-            break;
-        }
-        if finding.crate_name.as_deref() != Some(crate_name) {
-            continue;
-        }
-        if finding.fix_applied || !finding.agent_fixable {
-            continue;
-        }
-        let Some(prompt) = &finding.agent_prompt else {
-            continue;
         };
 
-        attempted += 1;
-        eprintln!(
-            "Kaizen: agent [{}/{}] {} ({})",
-            attempted, max_agents, finding.category, crate_name
-        );
-
-        let status = Command::new("claude")
-            .args([
-                "-p",
-                prompt,
-                "--allowedTools",
-                "Bash,Read,Edit,Write,Grep,Glob",
-            ])
-            .current_dir(crate_path)
-            .status();
-
-        match status {
-            Ok(s) if s.success() => {
-                let check = Command::new("cargo")
-                    .args(["check", "--quiet"])
-                    .current_dir(crate_path)
-                    .status();
-
-                if check.map(|s| s.success()).unwrap_or(false) {
-                    finding.fix_applied = true;
-                    fixed += 1;
-                    if commit {
-                        let msg =
-                            format!("kaizen(agent): fix {} in {}", finding.category, crate_name);
-                        let _ = commit_changes(crate_path, &msg);
-                    }
-                } else {
-                    eprintln!(
-                        "Kaizen: agent fix broke cargo check for {}, reverting",
-                        crate_name
-                    );
-                    let _ = Command::new("git")
-                        .args(["checkout", "--", "."])
-                        .current_dir(crate_path)
-                        .status();
-                }
-            }
-            Ok(_) => {
-                eprintln!("Kaizen: agent returned non-zero for {}", finding.category);
-            }
-            Err(e) => {
-                eprintln!("Kaizen: failed to spawn claude: {e}");
-                break;
+        let outcome = if status.success() {
+            cargo(path, &["check", "--quiet"], tools)
+        } else {
+            Err(anyhow!("the agent failed ({status})"))
+        };
+        if let Err(failure) = outcome {
+            eprintln!("Kaizen: {}: {failure:#}", finding.category);
+            before.undo()?;
+        } else if before.is_unchanged()? {
+            eprintln!("Kaizen: the agent changed nothing for {}", finding.category);
+        } else {
+            finding.fix_applied = true;
+            fixed.agent += 1;
+            if config.commit {
+                let message = format!("kaizen(agent): fix {}", finding.category);
+                commit_since(&before, &message, fixed);
             }
         }
     }
 
-    Ok(fixed)
+    Ok(())
+}
+
+/// Commit what changed since `before`. A refused commit is reported, and the fixes stay.
+pub(crate) fn commit_since(before: &Snapshot, message: &str, fixed: &mut Fixed) {
+    match before.commit(message) {
+        Ok(commit) => fixed.commit = commit.or(fixed.commit.take()),
+        Err(failure) => {
+            eprintln!("Kaizen: the fixes are not committed: {failure:#}");
+            fixed.commit_failed = true;
+        }
+    }
 }

@@ -58,7 +58,7 @@ impl DocValidator {
             LinkType::Internal => self.validate_internal_link(link).await,
             LinkType::ExternalHttp => self.validate_http_link(link).await,
             LinkType::Anchor => self.validate_anchor_link(link).await,
-            LinkType::Email => (ValidationStatus::Valid, None, None), // Don't validate emails
+            LinkType::Email => (ValidationStatus::Skipped, None, None), // Don't validate emails
             LinkType::Other(_) => (ValidationStatus::Skipped, None, None),
         };
 
@@ -76,12 +76,7 @@ impl DocValidator {
         &self,
         link: &Link,
     ) -> (ValidationStatus, Option<String>, Option<u16>) {
-        // Remove anchor from target
-        let target = link
-            .target
-            .split('#')
-            .next()
-            .expect("split should have at least one element");
+        let (target, anchor) = link.target.split_once('#').unwrap_or((&link.target, ""));
 
         // Skip empty targets (pure anchors)
         if target.is_empty() {
@@ -94,6 +89,9 @@ impl DocValidator {
         let normalized_path = normalize_path(&target_path);
 
         if normalized_path.exists() {
+            if normalized_path.extension().is_some_and(|ext| ext == "md") {
+                return validate_anchor(&normalized_path, anchor).await;
+            }
             (ValidationStatus::Valid, None, None)
         } else {
             (
@@ -249,13 +247,12 @@ impl DocValidator {
         }
     }
 
-    /// Validates an anchor link
+    /// Validates an anchor link: the file it stands in needs a heading with that name
     async fn validate_anchor_link(
         &self,
-        _link: &Link,
+        link: &Link,
     ) -> (ValidationStatus, Option<String>, Option<u16>) {
-        // Anchor validation not yet implemented; assumes valid
-        (ValidationStatus::Valid, None, None)
+        validate_anchor(&link.source_file, link.target.trim_start_matches('#')).await
     }
 
     /// Checks if a path should be excluded

@@ -184,10 +184,12 @@ mod template_generation_coverage_tests {
         .await
         .expect("scaffold rust");
         assert_eq!(ok.files.len(), 1);
+        assert_eq!(ok.errors[0].template, "unknown_tpl");
         let skip_tc = scaffold_project(server.clone(), "cobol", vec!["makefile".into()], json!({}))
             .await
             .expect("scaffold cobol");
         assert!(skip_tc.files.is_empty());
+        assert_eq!(skip_tc.errors.len(), 1);
         // Missing required parameter triggers ScaffoldError push
         let with_err = scaffold_project(server, "rust", vec!["makefile".into()], json!({}))
             .await

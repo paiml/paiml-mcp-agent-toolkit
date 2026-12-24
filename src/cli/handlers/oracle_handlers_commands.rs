@@ -16,75 +16,62 @@ fn notify_results_written(output_path: &Path, format: OracleOutputFormat) {
     }
 }
 
-/// Handle `pmat oracle fix` - Run PDCA fix loop
+/// Nothing proposes a fix yet (`suggested_fixes` is always empty): the loop ran cargo up to
+/// 90 times, changed nothing and exited with 0.
+fn fix_not_implemented(path: &Path) -> anyhow::Error {
+    let path = path.display();
+    with_code(
+        ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "`pmat oracle fix` is not implemented: {path} was not changed.\n\
+             `pmat oracle fix --dry-run -p {path}` counts what rustc, clippy and the tests report, and\n\
+             `cargo clippy --fix` applies the fixes that clippy itself proposes."
+        ),
+    )
+}
+
+/// The dry run makes one iteration, and there is no fix whose confidence a threshold could judge.
+fn refuse_options_of_the_fix(config: &OracleConfig) -> Result<()> {
+    let thresholds = (config.auto_apply_threshold, config.review_threshold);
+    // The defaults of the command line, which are not those of `OracleConfig`.
+    if (config.max_iterations, thresholds) == (10, (0.9, 0.7)) {
+        return Ok(());
+    }
+    Err(with_code(
+        ExitCode::MisuseError,
+        anyhow::anyhow!(
+            "`pmat oracle fix --dry-run` only counts: `--max-iterations`, `--auto-apply-threshold` \
+             and `--review-threshold` change nothing. Run it without them."
+        ),
+    ))
+}
+
+/// Handle `pmat oracle fix`: only the dry run works.
 async fn handle_oracle_fix(
     path: &Path,
-    max_iterations: usize,
-    auto_apply_threshold: f32,
-    review_threshold: f32,
+    config: OracleConfig,
     dry_run: bool,
     format: OracleOutputFormat,
     output: Option<&Path>,
 ) -> Result<()> {
-    if banner_enabled(format) {
-        crate::status_println!("🔮 PMAT Oracle - PDCA Quality Improvement Loop");
-        crate::status_println!("   Path: {}", path.display());
-        crate::status_println!("   Max iterations: {}", max_iterations);
-        crate::status_println!(
-            "   Thresholds: auto={:.2}, review={:.2}",
-            auto_apply_threshold,
-            review_threshold
-        );
-        if dry_run {
-            crate::status_println!("   Mode: DRY RUN (no changes will be applied)");
-        }
-        crate::status_println!();
-    }
-
     // Validate path
     if !path.exists() {
         anyhow::bail!("Project path does not exist: {}", path.display());
     }
+    if !dry_run {
+        return Err(fix_not_implemented(path));
+    }
+    refuse_options_of_the_fix(&config)?;
 
-    // Create config
-    let config = OracleConfig {
-        max_iterations,
-        auto_apply_threshold,
-        review_threshold,
-        ..Default::default()
-    };
-    let targets = ConvergenceTargets::default();
-
-    // Create and run PDCA loop
-    let pdca = PdcaLoop::with_config(config, targets.clone());
-
-    if dry_run {
-        if banner_enabled(format) {
-            crate::status_println!("🔍 Dry run: Collecting signals only...\n");
-        }
-        // Just run one iteration without applying fixes
-        let results = pdca.run_iterations(path, 1).await?;
-        if let Some(result) = results.first() {
-            format_iteration_result(result, &format, output)?;
-        }
-    } else {
-        if banner_enabled(format) {
-            crate::status_println!("🚀 Starting PDCA loop...\n");
-        }
-        let results = pdca.run(path).await?;
-
-        // Format and output results
-        let formatted = format_pdca_results(&results, &targets, format)?;
-
-        if let Some(output_path) = output {
-            std::fs::write(output_path, &formatted)?;
-            notify_results_written(output_path, format);
-        } else {
-            println!("{}", formatted);
-        }
+    if banner_enabled(format) {
+        crate::status_println!("🔮 PMAT Oracle - Dry Run (nothing is changed)");
+        crate::status_println!("   Path: {}", path.display());
+        crate::status_println!();
     }
 
-    Ok(())
+    let pdca = PdcaLoop::with_config(config, ConvergenceTargets::default());
+    let result = pdca.run_single(path).await.map_err(analysis_error)?;
+    format_iteration_result(&result, &format, output)
 }
 
 /// Handle `pmat oracle status` - Show current quality status
@@ -132,6 +119,26 @@ struct CollectedMetrics {
     unmeasured: Vec<&'static str>,
 }
 
+/// The metrics with every gap that has a lower limit set to that limit: the 0 of a gap is no
+/// measurement, so it must not be reported as a missed target. An upper limit is met by 0.
+fn without_gaps(collected: &CollectedMetrics, targets: &ConvergenceTargets) -> ProjectMetrics {
+    let measured = &collected.metrics;
+    let gap = |name: &str| collected.unmeasured.contains(&name);
+    let score = |name, value: f32, limit: f32| if gap(name) { limit } else { value };
+    let project_score = if gap("rust project score") {
+        targets.min_rust_project_score
+    } else {
+        measured.rust_project_score
+    };
+    ProjectMetrics {
+        test_coverage: score("test coverage", measured.test_coverage, targets.test_coverage),
+        mutation_score: score("mutation score", measured.mutation_score, targets.mutation_score),
+        tdg_score: score("TDG score", measured.tdg_score, targets.min_tdg_score),
+        rust_project_score: project_score,
+        ..measured.clone()
+    }
+}
+
 /// Convergence cannot be declared over targets that were never measured, so
 /// every gap is folded into the "remaining" list and Converged is suppressed.
 fn convergence_status_with_gaps(
@@ -140,7 +147,7 @@ fn convergence_status_with_gaps(
 ) -> crate::services::oracle::ConvergenceStatus {
     use crate::services::oracle::ConvergenceStatus;
 
-    let checked = targets.check(&collected.metrics);
+    let checked = targets.check(&without_gaps(collected, targets));
     if collected.unmeasured.is_empty() {
         return checked;
     }
@@ -191,19 +198,21 @@ async fn collect_project_metrics(path: &Path) -> Result<CollectedMetrics> {
         });
     }
 
-    let signals = AggregatedCollector::new().collect_all(path).await?;
-    metrics.compiler_errors = signals
-        .iter()
-        .filter(|s| s.source == SignalSource::Rustc)
-        .count();
-    metrics.clippy_warnings = signals
-        .iter()
-        .filter(|s| s.source == SignalSource::Clippy)
-        .count();
-    metrics.test_failures = signals
-        .iter()
-        .filter(|s| s.source == SignalSource::CargoTest)
-        .count();
+    for (source, signals) in AggregatedCollector::new().collect_each(path).await {
+        let (count, label) = match source {
+            SignalSource::Rustc => (&mut metrics.compiler_errors, "compiler errors"),
+            SignalSource::Clippy => (&mut metrics.clippy_warnings, "clippy warnings"),
+            SignalSource::CargoTest => (&mut metrics.test_failures, "test failures"),
+            _ => continue,
+        };
+        match signals {
+            Ok(signals) => *count = signals.len(),
+            Err(error) => {
+                eprintln!("{label}: not measured: {error:#}");
+                unmeasured.push(label);
+            }
+        }
+    }
 
     Ok(CollectedMetrics {
         metrics,
@@ -289,7 +298,7 @@ async fn handle_oracle_single(
     }
 
     let pdca = PdcaLoop::new();
-    let result = pdca.run_single(path).await?;
+    let result = pdca.run_single(path).await.map_err(analysis_error)?;
 
     let formatted = format_single_result(&result, format)?;
 

@@ -137,33 +137,39 @@ fn run_cargo_build(path: &Path, release: bool) -> Result<()> {
     Ok(())
 }
 
-/// Check for quality regressions against baseline
-fn check_quality_regression(path: &Path) -> Result<()> {
-    let baseline_path = path.join(".pmat/baseline.json");
-    if !baseline_path.exists() {
-        println!(
-            "\u{26a0}\u{fe0f}  No baseline found at {}, skipping regression check",
-            baseline_path.display()
-        );
-        println!("   Run 'pmat tdg baseline create' to create a baseline");
-        return Ok(());
+/// Where `pmat tdg baseline create`, the TDG hooks and older versions keep a project's baseline.
+const BASELINES: [&str; 3] = [
+    ".pmat-baseline.json",
+    ".pmat/tdg-baseline.json",
+    ".pmat/baseline.json",
+];
+
+/// Fail when a file under `path` scores worse than in the project's baseline.
+///
+/// Without a baseline, or when the check could not start, this printed a warning and passed.
+/// It says everything on stderr: stdout holds the report.
+async fn check_quality_regression(path: &Path) -> Result<()> {
+    use crate::cli::handlers::tdg_handlers::regression_since;
+    use crate::tdg::{GateConfig, TdgAnalyzer, TdgConfig};
+
+    let mut baselines = BASELINES.iter().map(|name| path.join(name));
+    let Some(baseline) = baselines.find(|file| file.is_file()) else {
+        return Err(crate::cli_exit::configuration_error(anyhow::anyhow!(
+            "--fail-on-regression needs a baseline, and {} has none. \
+             `pmat tdg baseline create` records one.",
+            path.display()
+        )));
+    };
+    eprintln!("🔍 Comparing with {}...", baseline.display());
+    let analyzer = TdgAnalyzer::with_storage_at(TdgConfig::default(), path)?;
+    let config = GateConfig::default();
+    let result = regression_since(&analyzer, &baseline, path, config, true).await?;
+    for violation in &result.violations {
+        eprintln!("  {}: {}", violation.path.display(), violation.message);
     }
-    println!("\u{1f50d} Checking for quality regressions...");
-    let status = std::process::Command::new("pmat")
-        .args([
-            "tdg",
-            "check-regression",
-            "--baseline",
-            baseline_path.to_str().unwrap_or(".pmat/baseline.json"),
-            "--path",
-            path.to_str().unwrap_or("."),
-            "--fail-on-regression",
-        ])
-        .status();
-    match status {
-        Ok(s) if s.success() => println!("\u{2705} No regressions detected"),
-        Ok(_) => anyhow::bail!("Quality regression detected"),
-        Err(e) => println!("\u{26a0}\u{fe0f}  Could not run regression check: {}", e),
+    eprintln!("{}", result.message);
+    if !result.passed {
+        anyhow::bail!("Quality regression detected");
     }
     Ok(())
 }
@@ -212,7 +218,7 @@ pub(super) async fn route_build_tdg_analysis(cmd: AnalyzeCommands) -> Result<()>
     let result = crate::cli::handlers::new_tdg_handler::handle_analyze_tdg_gated(config).await;
 
     if fail_on_regression {
-        check_quality_regression(&path)?;
+        check_quality_regression(&path).await?;
     }
 
     result
@@ -538,6 +544,42 @@ mod converter_tests {
     //! Wave 39 PR4 — pure-helper tests for advanced_routes.rs.
     //! The async route_* functions remain untested (heavy I/O / handler chains).
     use super::*;
+
+    /// `build-tdg --fail-on-regression` passed when there was no baseline, and it did not
+    /// find the one that `pmat tdg baseline create` writes.
+    #[tokio::test]
+    async fn test_fail_on_regression_needs_a_baseline_and_reads_it() {
+        use crate::tdg::{BaselineEntry, ComponentScores, Grade, TdgBaseline, TdgScore};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        std::fs::write(root.join("a.rs"), "pub fn a() -> i32 {\n    1\n}\n").expect("a.rs");
+        let refusal = check_quality_regression(root).await;
+        let refusal = refusal.expect_err("there is no baseline");
+        assert_eq!(
+            crate::cli_exit::code_for(&refusal),
+            crate::cli_exit::ExitCode::ConfigurationError
+        );
+
+        // The second score is more than any file can have.
+        for (total, passes) in [(0.0, true), (200.0, false)] {
+            let entry = BaselineEntry {
+                content_hash: blake3::hash(b"an older version of the file"),
+                score: TdgScore {
+                    total,
+                    grade: Grade::from_score(total),
+                    ..TdgScore::default()
+                },
+                components: ComponentScores::default(),
+                git_context: None,
+            };
+            let mut baseline = TdgBaseline::new(None);
+            baseline.add_entry("./a.rs".into(), entry);
+            baseline
+                .save(root.join(BASELINES[0]))
+                .expect("save the baseline");
+            assert_eq!(check_quality_regression(root).await.is_ok(), passes);
+        }
+    }
 
     // ── convert_deep_context_dag_type ───────────────────────────────────────
 

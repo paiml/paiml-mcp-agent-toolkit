@@ -709,10 +709,13 @@ async fn test_validate_internal_link_missing() {
 
 #[tokio::test]
 async fn test_validate_anchor_link() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source_file = dir.path().join("test.md");
+    std::fs::write(&source_file, "# Section\n").expect("source");
     let link = Link {
         text: "Section".to_string(),
         target: "#section".to_string(),
-        source_file: PathBuf::from("test.md"),
+        source_file,
         line_number: 1,
         link_type: LinkType::Anchor,
     };
@@ -734,7 +737,7 @@ async fn test_validate_email_link() {
 
     let validator = DocValidator::default();
     let result = validator.validate_link(&link).await.unwrap();
-    assert_eq!(result.status, ValidationStatus::Valid);
+    assert_eq!(result.status, ValidationStatus::Skipped);
 }
 
 #[tokio::test]

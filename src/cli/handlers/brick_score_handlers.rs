@@ -6,7 +6,7 @@
 
 use crate::cli::RepoScoreOutputFormat;
 use crate::services::brick_score::{
-    default_brick_budgets, find_profiler_files, load_hardware_capability, load_profiler_json,
+    default_brick_budgets, find_profiler_files, load_profiler_json, read_hardware_capability,
     scale_budgets_for_hardware, score_brick_profiler, BrickScore,
 };
 use anyhow::{Context, Result};
@@ -41,7 +41,7 @@ pub async fn handle_brick_score(
     }
 
     // Load hardware capability (PMAT-448)
-    let hardware = load_hardware_capability(hardware_path);
+    let hardware = read_hardware_capability(hardware_path)?;
 
     // Find or use provided profiler JSON
     let profiler_output = if let Some(input) = input_file {

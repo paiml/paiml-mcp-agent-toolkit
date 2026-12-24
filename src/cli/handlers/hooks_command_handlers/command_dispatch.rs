@@ -4,16 +4,23 @@
 
 use super::hooks_command::HooksCommand;
 use super::tdg_hooks::install_tdg_hooks_wrapper;
-use super::types::{HookStatus, HookVerificationResult};
+use super::types::{HookInstallResult, HookRunResult, HookStatus, HookVerificationResult};
 use crate::cli::colors as c;
 use crate::cli::commands::HooksCommands;
+use crate::tdg::hooks_cache::{CacheResult, HooksCacheManager};
 use anyhow::Result;
+use std::ffi::OsString;
+use std::path::Path;
 
 /// Handle hooks subcommand
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
-    let hooks_cmd = HooksCommand::for_current_repo()?;
+    run_hooks_command(&HooksCommand::for_current_repo()?, cmd).await
+}
 
+/// [`handle_hooks_command`] on the hooks directory of `hooks_cmd`. Tests pass their own:
+/// the current directory's hooks are the developer's.
+pub(super) async fn run_hooks_command(hooks_cmd: &HooksCommand, cmd: &HooksCommands) -> Result<()> {
     match cmd {
         HooksCommands::Init {
             interactive,
@@ -23,7 +30,7 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
             strict,
         } => {
             handle_install(
-                &hooks_cmd,
+                hooks_cmd,
                 *force,
                 *backup,
                 *interactive,
@@ -59,7 +66,7 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
                 .await;
             }
             handle_install(
-                &hooks_cmd,
+                hooks_cmd,
                 *force,
                 *backup,
                 *interactive,
@@ -69,7 +76,7 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
             .await
         }
         HooksCommands::Uninstall { restore_backup } => {
-            handle_uninstall(&hooks_cmd, *restore_backup).await
+            handle_uninstall(hooks_cmd, *restore_backup).await
         }
         HooksCommands::Status { stack, format } => {
             if *stack {
@@ -78,15 +85,15 @@ pub async fn handle_hooks_command(cmd: &HooksCommands) -> Result<()> {
                 )
                 .await;
             }
-            handle_status(&hooks_cmd).await
+            handle_status(hooks_cmd).await
         }
-        HooksCommands::Verify { fix } => handle_verify(&hooks_cmd, *fix).await,
-        HooksCommands::Refresh => handle_refresh(&hooks_cmd).await,
+        HooksCommands::Verify { fix } => handle_verify(hooks_cmd, *fix).await,
+        HooksCommands::Refresh => handle_refresh(hooks_cmd).await,
         HooksCommands::Run {
             all_files,
             verbose,
             cache,
-        } => handle_run(&hooks_cmd, *all_files, *verbose, *cache).await,
+        } => handle_run(hooks_cmd, *all_files, *verbose, *cache).await,
         HooksCommands::Cache { action } => super::cache_handlers::handle_cache(action).await,
     }
 }
@@ -106,7 +113,7 @@ async fn handle_install(
             "{}",
             c::label("Installing PMAT hooks with TDG enforcement...")
         );
-        return install_tdg_hooks_wrapper().await;
+        return install_tdg_hooks_wrapper(force).await;
     }
 
     println!("{}", c::label("Installing pre-commit hooks..."));
@@ -116,7 +123,6 @@ async fn handle_install(
     if force {
         println!("  {}", c::dim("Force installation enabled"));
     }
-    // Don't print backup message here - only print after actual backup happens
 
     // `--strict` or `[hooks] strict = true` — either turns the warnings into refusals.
     let strict = strict
@@ -133,21 +139,20 @@ async fn handle_install(
     let result = hooks_cmd
         .install(force, backup, interactive, strict)
         .await?;
+    print_install_result(&result)
+}
 
-    if result.success {
-        if result.backup_created {
-            println!(
-                "  {} Backup created: {}",
-                c::pass(""),
-                c::path(".git/hooks/pre-commit.pmat-backup")
-            );
-        }
-        println!("{}", c::pass(&result.message));
-    } else {
+/// Print which hooks were installed, then what happened to the user's own. A refusal is an error.
+pub(crate) fn print_install_result(result: &HookInstallResult) -> Result<()> {
+    if !result.success {
         println!("{}", c::fail(&result.message));
-        return Err(anyhow::anyhow!(result.message));
+        anyhow::bail!(result.message.clone());
     }
-
+    let mut lines = result.message.lines();
+    println!("{}", c::pass(lines.next().unwrap_or_default()));
+    for note in lines {
+        println!("  {}", c::warn(note));
+    }
     Ok(())
 }
 
@@ -160,10 +165,12 @@ async fn handle_uninstall(hooks_cmd: &HooksCommand, restore_backup: bool) -> Res
 
     let result = hooks_cmd.uninstall(restore_backup).await?;
 
+    if result.backup_restored {
+        println!("  {}", c::pass("Backup restored"));
+    } else if restore_backup {
+        println!("  {}", c::skip("No backup of a hook of yours was found"));
+    }
     if result.success {
-        if result.backup_restored {
-            println!("  {}", c::pass("Backup restored"));
-        }
         println!("{}", c::pass(&result.message));
     } else {
         println!("{}", c::fail(&result.message));
@@ -314,46 +321,91 @@ async fn handle_run(
 ) -> Result<()> {
     let start_time = std::time::Instant::now();
 
+    let project_root = super::hooks_command::working_tree_root(&std::env::current_dir()?);
+    let cache_manager = use_cache.then(|| run_cache(&project_root, all_files));
+
     // O(1) cache check if enabled
-    if use_cache {
-        let project_root = std::env::current_dir()?;
-        let cache_manager = crate::tdg::hooks_cache::HooksCacheManager::new(&project_root);
+    if let Some(cache_manager) = &cache_manager {
         // Initialize cache if it doesn't exist
         if !project_root.join(".pmat/hooks-cache").exists() {
             let _ = cache_manager.init();
         }
-        if let Some(outcome) = consult_hooks_cache(&cache_manager, verbose, start_time) {
+        if let Some(outcome) = consult_hooks_cache(cache_manager, verbose, start_time) {
             return outcome;
         }
     }
 
     // Run full hooks
+    let before = cache_manager
+        .as_ref()
+        .and_then(HooksCacheManager::content_key);
     let result = hooks_cmd.run(all_files, verbose).await?;
     let elapsed = start_time.elapsed();
     print_run_results(&result, elapsed, verbose);
+    let verdict = run_verdict(&result);
 
     // Update cache if enabled
-    if use_cache {
-        let project_root = std::env::current_dir()?;
-        let cache_manager = crate::tdg::hooks_cache::HooksCacheManager::new(&project_root);
-        update_hooks_cache(&cache_manager, result.success, elapsed, verbose);
+    if let Some(cache_manager) = &cache_manager {
+        update_hooks_cache(cache_manager, before, verdict, elapsed, verbose);
     }
 
-    if result.success {
-        println!();
-        println!("{}", c::pass("All pre-commit checks passed"));
-        Ok(())
-    } else {
-        println!();
-        println!("{}", c::fail("Pre-commit checks failed"));
-        Err(anyhow::anyhow!("Pre-commit checks failed"))
+    println!();
+    match verdict {
+        CacheResult::Pass => println!("{}", c::pass("All pre-commit checks passed")),
+        CacheResult::Warn => println!("{}", c::warn(OPEN_FINDINGS)),
+        CacheResult::Fail => {
+            println!("{}", c::fail("Pre-commit checks failed"));
+            anyhow::bail!("Pre-commit checks failed");
+        }
+    }
+    Ok(())
+}
+
+/// The cache for the hook that runs in `project`, for the staged files or for all files.
+pub(super) fn run_cache(project: &Path, all_files: bool) -> HooksCacheManager {
+    cache_with(project, all_files, &pmat_settings(std::env::vars_os()))
+}
+
+pub(super) fn cache_with(project: &Path, all_files: bool, settings: &str) -> HooksCacheManager {
+    let hook = super::hooks_command::resolve_hooks_dir(project).join("pre-commit");
+    HooksCacheManager::new(project).for_run(&hook, all_files, settings)
+}
+
+/// The `PMAT_…` variables. The hook reads some of them, and the pmat that it starts reads others.
+pub(super) fn pmat_settings(vars: impl Iterator<Item = (OsString, OsString)>) -> String {
+    let mut settings: Vec<String> = vars
+        .map(|(name, value)| format!("{name:?}={value:?}"))
+        .filter(|setting| setting.starts_with("\"PMAT_"))
+        .collect();
+    settings.sort();
+    settings.join("\n")
+}
+
+const OPEN_FINDINGS: &str = "The hook refuses nothing, but a check found something or did not run";
+
+/// What the hooks of `hooks install` and of `--tdg-enforcement` say when they only warn,
+/// and when the settings switch the checks off.
+const HOOK_WARNS: [&str; 3] = [
+    "Not refused, but",
+    "Commit allowed, but",
+    "TDG enforcement disabled",
+];
+
+/// A hook that only warns exits with 0. That is not "All pre-commit checks passed".
+pub(super) fn run_verdict(result: &HookRunResult) -> CacheResult {
+    let warned = HOOK_WARNS.iter().any(|end| result.output.contains(end));
+    let open = result.checks_failed > 0 || warned;
+    match (result.success, open) {
+        (false, _) => CacheResult::Fail,
+        (true, true) => CacheResult::Warn,
+        (true, false) => CacheResult::Pass,
     }
 }
 
 /// A cache HIT decides the run (`Some(outcome)`); a miss, a partial hit or a cache
 /// error fall through to the full run (`None`).
 fn consult_hooks_cache(
-    cache_manager: &crate::tdg::hooks_cache::HooksCacheManager,
+    cache_manager: &HooksCacheManager,
     verbose: bool,
     start_time: std::time::Instant,
 ) -> Option<Result<()>> {
@@ -405,8 +457,7 @@ fn consult_hooks_cache(
     }
 }
 
-fn cached_outcome(result: crate::tdg::hooks_cache::CacheResult) -> Result<()> {
-    use crate::tdg::hooks_cache::CacheResult;
+fn cached_outcome(result: CacheResult) -> Result<()> {
     match result {
         CacheResult::Pass => {
             println!(
@@ -421,11 +472,7 @@ fn cached_outcome(result: crate::tdg::hooks_cache::CacheResult) -> Result<()> {
             Err(anyhow::anyhow!("Pre-commit checks failed (cached)"))
         }
         CacheResult::Warn => {
-            println!(
-                "{} {}",
-                c::warn("Quality gates passed with warnings"),
-                c::dim("(cached)")
-            );
+            println!("{} {}", c::warn(OPEN_FINDINGS), c::dim("(cached)"));
             Ok(())
         }
     }
@@ -467,19 +514,22 @@ fn print_run_results(
     println!("{}", result.output);
 }
 
-fn update_hooks_cache(
-    cache_manager: &crate::tdg::hooks_cache::HooksCacheManager,
-    success: bool,
+/// Keep the result, unless something changed since `before`, when the checks began.
+pub(super) fn update_hooks_cache(
+    cache_manager: &HooksCacheManager,
+    before: Option<String>,
+    verdict: CacheResult,
     elapsed: std::time::Duration,
     verbose: bool,
 ) {
-    let cache_result = if success {
-        crate::tdg::hooks_cache::CacheResult::Pass
-    } else {
-        crate::tdg::hooks_cache::CacheResult::Fail
-    };
-    // Update cache with results
-    if let Err(e) = cache_manager.update(cache_result, std::collections::HashMap::new()) {
+    if cache_manager.content_key() != before {
+        if verbose {
+            println!(
+                "{}",
+                c::dim("Not cached: a file changed during the checks, or cannot be compared")
+            );
+        }
+    } else if let Err(e) = cache_manager.update(verdict, std::collections::HashMap::new()) {
         if verbose {
             println!("{}", c::warn(&format!("Failed to update cache: {}", e)));
         }

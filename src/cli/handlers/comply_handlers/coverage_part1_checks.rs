@@ -194,8 +194,8 @@
     fn test_check_deprecated_features_none() {
         let temp = create_temp_project();
         let check = check_deprecated_features(temp.path());
-        assert_eq!(check.status, CheckStatus::Pass);
-        assert!(check.message.contains("No deprecated"));
+        assert_eq!(check.status, CheckStatus::Skip);
+        assert!(check.message.contains("Not implemented"));
     }
 
     // check_compute_brick Tests

@@ -2,7 +2,7 @@
 #[derive(Subcommand)]
 #[cfg_attr(test, derive(Debug))]
 pub enum RefactorCommands {
-    /// Run refactor server mode for batch processing
+    /// [NOT IMPLEMENTED] Batch refactoring
     Serve {
         /// Refactor mode (batch or interactive)
         #[arg(long, value_enum, default_value = "batch")]
@@ -49,7 +49,7 @@ pub enum RefactorCommands {
         max_runtime: Option<u64>,
     },
 
-    /// Run interactive refactoring mode
+    /// [NOT IMPLEMENTED] Refactoring step by step
     Interactive {
         /// Project path to analyze (defaults to current directory)
         #[arg(short = 'p', long, default_value = ".")]
@@ -76,7 +76,7 @@ pub enum RefactorCommands {
         config: Option<PathBuf>,
     },
 
-    /// Show current refactoring status
+    /// [NOT IMPLEMENTED] Status of a refactoring
     Status {
         /// Checkpoint file to read state from
         #[arg(long, default_value = "refactor_state.json")]
@@ -87,7 +87,7 @@ pub enum RefactorCommands {
         format: RefactorOutputFormat,
     },
 
-    /// Resume refactoring from checkpoint
+    /// [NOT IMPLEMENTED] Continue a refactoring
     Resume {
         /// Checkpoint file to resume from
         #[arg(long, default_value = "refactor_state.json")]
@@ -102,7 +102,7 @@ pub enum RefactorCommands {
         explain: Option<ExplainLevel>,
     },
 
-    /// AI-powered automated refactoring to achieve RIGID extreme quality standards
+    /// [NOT IMPLEMENTED for source code] Check one Markdown file (`--file README.md`)
     Auto {
         /// Project path to refactor
         #[arg(short = 'p', long, default_value = ".")]
@@ -255,11 +255,11 @@ pub enum RefactorCommands {
         #[arg(short = 'o', long)]
         output: Option<PathBuf>,
 
-        /// Auto-remove files without confirmation (use with caution)
+        /// Remove the files without confirmation. A backup is kept
         #[arg(long)]
         auto_remove: bool,
 
-        /// Create backup before removing files
+        /// Keep a backup in interactive mode too
         #[arg(long)]
         backup: bool,
 

@@ -117,7 +117,7 @@ async fn tdg_enforcement_install_from_a_linked_worktree_succeeds() {
     // used to join `.git/hooks` itself and fail with ENOTDIR in a worktree (#1285).
     let (_tmp, _main, wt) = repo_with_worktree();
     let hooks = git_hooks_dir(&wt, ISOLATED).expect("git answers inside a worktree");
-    install_tdg_hooks_in(&wt, &hooks)
+    install_tdg_hooks_in(&wt, &hooks, false)
         .await
         .expect("tdg hooks install in a linked worktree");
     assert!(
@@ -155,7 +155,7 @@ async fn the_tdg_wrapper_installs_both_hooks_where_git_says() {
     );
     let _restore = CwdGuard(std::env::current_dir().expect("cwd"));
     std::env::set_current_dir(&wt).expect("cd into the worktree");
-    super::tdg_hooks::install_tdg_hooks_wrapper()
+    super::tdg_hooks::install_tdg_hooks_wrapper(false)
         .await
         .expect("the wrapper installs in a linked worktree");
     assert!(

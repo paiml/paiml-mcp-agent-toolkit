@@ -202,16 +202,24 @@ mod tests {
             10,
             "MIGRATION",
         ),
-        (
-            "tests/modules/serve_fail_loud.rs",
-            2,
-            "MIGRATION: already scrubs `MCP_VERSION` and `PMAT_MCP_HTTP_TOKEN` by \
-             hand, with the incident written up at the site. Routing it is a \
-             simplification, not a fix.",
-        ),
     ];
 
-    /// Every `(file, line)` in `tests/` that names the pmat binary directly.
+    /// Every Rust file below `dir`.
+    fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                rust_files(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    /// The lines of one file that name the pmat binary directly.
     ///
     /// Comment lines are skipped: this repo documents the pattern in prose in
     /// several module headers, and `//! env!("CARGO_BIN_EXE_pmat")` is an
@@ -223,23 +231,45 @@ mod tests {
     /// the bare word inside an assertion *message* — `"CARGO_BIN_EXE_pmat must
     /// point at the freshly built binary"` — counts as a call site, and a checker
     /// that miscounts its own subject cannot be a ratchet.
-    fn direct_sites() -> Vec<(String, usize)> {
-        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-            let Ok(entries) = std::fs::read_dir(dir) else {
-                return;
-            };
-            for e in entries.flatten() {
-                let p = e.path();
-                if p.is_dir() {
-                    walk(&p, out);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    out.push(p);
-                }
+    fn sites_in(text: &str) -> Vec<usize> {
+        // Whether this file gets the pmat path from a helper rather than
+        // naming Cargo's variable inline; if so, a bare `Command::new(` in it
+        // is very likely a pmat spawn.
+        let names_pmat_binary =
+            text.contains("pmat_binary_path()") || text.contains("pmat_cmd::pmat_bin()");
+        let mut found = Vec::new();
+        for (i, raw) in text.lines().enumerate() {
+            let line = raw.trim_start();
+            if line.starts_with("//") {
+                continue; // prose, including several module headers
+            }
+            if line.contains("\"CARGO_BIN_EXE_pmat\"") || line.contains("cargo_bin(\"pmat\")") {
+                found.push(i + 1);
+            }
+            // #1228: a spawn whose argv[0] comes from a VARIABLE holding the
+            // pmat path was invisible here — this scanner matched only the
+            // two literal spellings, so `Command::new(test_args[0])` in
+            // tests/modules/cli_documentation_sync.rs passed the gate while
+            // handing the child the whole ambient environment. The gate was
+            // not wrong about what it checked; it was silent about what it
+            // could not see, which reads the same from the outside.
+            //
+            // Any `Command::new(` in a file that also names the pmat binary
+            // is a candidate. False positives are cheap (add the site to
+            // LEDGER with a reason, or route it through `pmat()`); a false
+            // NEGATIVE is what this whole module exists to prevent.
+            if line.contains("Command::new(") && names_pmat_binary {
+                found.push(i + 1);
             }
         }
+        found
+    }
+
+    /// Every `(file, line)` in `tests/` that names the pmat binary directly.
+    fn direct_sites() -> Vec<(String, usize)> {
         let root = repo_root();
         let mut files = Vec::new();
-        walk(&root.join("tests"), &mut files);
+        rust_files(&root.join("tests"), &mut files);
         files.sort();
 
         let mut found = Vec::new();
@@ -252,38 +282,8 @@ mod tests {
             if rel == HELPER {
                 continue; // the hygienic constructor itself
             }
-            let Ok(text) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            // Whether this file gets the pmat path from a helper rather than
-            // naming Cargo's variable inline; if so, a bare `Command::new(` in it
-            // is very likely a pmat spawn.
-            let names_pmat_binary =
-                text.contains("pmat_binary_path()") || text.contains("pmat_cmd::pmat_bin()");
-            for (i, raw) in text.lines().enumerate() {
-                let line = raw.trim_start();
-                if line.starts_with("//") {
-                    continue; // prose, including several module headers
-                }
-                if line.contains("\"CARGO_BIN_EXE_pmat\"") || line.contains("cargo_bin(\"pmat\")") {
-                    found.push((rel.clone(), i + 1));
-                }
-                // #1228: a spawn whose argv[0] comes from a VARIABLE holding the
-                // pmat path was invisible here — this scanner matched only the
-                // two literal spellings, so `Command::new(test_args[0])` in
-                // tests/modules/cli_documentation_sync.rs passed the gate while
-                // handing the child the whole ambient environment. The gate was
-                // not wrong about what it checked; it was silent about what it
-                // could not see, which reads the same from the outside.
-                //
-                // Any `Command::new(` in a file that also names the pmat binary
-                // is a candidate. False positives are cheap (add the site to
-                // LEDGER with a reason, or route it through `pmat()`); a false
-                // NEGATIVE is what this whole module exists to prevent.
-                if line.contains("Command::new(") && names_pmat_binary {
-                    found.push((rel.clone(), i + 1));
-                }
-            }
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            found.extend(sites_in(&text).into_iter().map(|line| (rel.clone(), line)));
         }
         found
     }

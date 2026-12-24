@@ -215,3 +215,52 @@
         assert_eq!(comparison.removed.len(), 1);
     }
 
+
+    /// `--path .` recorded `./src/lib.rs` and `--path /repo` looked for `/repo/src/lib.rs`: no
+    /// file was compared, and the regression gate passed. The tests run in pmat's own folder,
+    /// which has a `src/lib.rs` too; that one is not meant.
+    #[test]
+    fn test_the_same_file_is_compared_however_its_path_was_typed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().to_path_buf();
+        std::fs::create_dir(root.join("src")).expect("src");
+        let file = root.join("src/lib.rs");
+        std::fs::write(&file, "pub fn a() {}\n").expect("lib.rs");
+        let mut new = TdgBaseline::new(None);
+        new.add_entry(file.clone(), create_test_entry(60.0, Grade::C));
+
+        for typed in [Path::new("./src/lib.rs"), Path::new("src/lib.rs"), &file] {
+            let mut old = TdgBaseline::new(None);
+            old.add_entry(typed.to_path_buf(), create_test_entry(90.0, Grade::A));
+            let old = old.aligned_with(&new, std::slice::from_ref(&root));
+            let comparison = old.expect("comparable").compare(&new);
+            assert_eq!(comparison.regressed.len(), 1, "{}", typed.display());
+            assert!(comparison.added.is_empty() && comparison.removed.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_nothing_to_compare_is_an_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = [dir.path().to_path_buf()];
+        let mut new = TdgBaseline::new(None);
+        new.add_entry(dir.path().join("a.rs"), create_test_entry(60.0, Grade::C));
+
+        let mut elsewhere = TdgBaseline::new(None);
+        elsewhere.add_entry(
+            PathBuf::from("/another/machine/src/a.rs"),
+            create_test_entry(90.0, Grade::A),
+        );
+        let refusal = elsewhere.clone().aligned_with(&new, &root);
+        let refusal = refusal.expect_err("no file in common");
+        assert_eq!(
+            crate::cli_exit::code_for(&refusal),
+            crate::cli_exit::ExitCode::AnalysisError
+        );
+        let empty = TdgBaseline::new(None);
+        assert!(elsewhere.aligned_with(&empty, &root).is_err());
+
+        // A new project has an empty baseline, and nothing in it can get worse.
+        assert!(empty.clone().aligned_with(&new, &root).is_ok());
+        assert!(empty.clone().aligned_with(&empty, &root).is_ok());
+    }

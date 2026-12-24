@@ -189,4 +189,33 @@ cpu_arithmetic_intensity = 2.0
         // byte_budget should be None (backward compat)
         assert!(parsed.byte_budget.is_none());
     }
+
+    /// `--hardware` with a typo in the path scored against the default budgets.
+    #[test]
+    fn test_a_hardware_file_that_cannot_be_read_is_an_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("hardware.toml");
+        assert!(read_hardware_capability(Some(&file)).is_err());
+        std::fs::write(&file, "[cpu\n").expect("hardware.toml");
+        assert!(read_hardware_capability(Some(&file)).is_err());
+    }
+
+    #[test]
+    fn test_bricks_that_did_not_run_earn_no_correctness() {
+        let score = |bricks: &str| {
+            let json = format!(r#"{{"bricks":[{bricks}]}}"#);
+            let profile: BrickProfilerOutput = serde_json::from_str(&json).expect("a profile");
+            let score = score_brick_profiler(&profile, &[], std::path::Path::new("."), None);
+            (score.correctness.earned, score.correctness.checks[0].passed)
+        };
+        let brick = |count: usize| {
+            format!(
+                r#"{{"name":"b","count":{count},"total_ns":9,"min_ns":1,"max_ns":2,"total_elements":1}}"#
+            )
+        };
+        assert_eq!(score(""), (0.0, false));
+        assert_eq!(score(&brick(0)), (0.0, false));
+        assert_eq!(score(&[brick(0), brick(4)].join(",")), (10.0, false));
+        assert_eq!(score(&brick(4)), (20.0, true));
+    }
 }

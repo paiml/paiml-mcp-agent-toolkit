@@ -99,7 +99,7 @@ impl RoadmapTodoGenerator {
 
         // Add quality gate validation
         validation_commands.push(format!("pmat roadmap quality-check --task-id {}", task.id));
-        validation_commands.push("pmat quality-gate --file-path .".to_string());
+        validation_commands.push("pmat quality-gate --fail-on-violation".to_string());
 
         // Add quality success criteria
         success_criteria.push("All quality gates pass".to_string());
@@ -115,7 +115,7 @@ impl RoadmapTodoGenerator {
 
         // Add documentation requirement
         if self.quality_config.documentation_required {
-            validation_commands.push("pmat roadmap check-docs".to_string());
+            validation_commands.push("pmat validate-docs".to_string());
             success_criteria.push("Documentation updated".to_string());
         }
 

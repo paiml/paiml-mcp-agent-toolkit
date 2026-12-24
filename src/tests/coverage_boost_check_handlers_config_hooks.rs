@@ -255,6 +255,6 @@ fn test_check_deprecated_features() {
     let temp_dir = TempDir::new().unwrap();
 
     let check = crate::cli::handlers::comply_handlers::check_deprecated_features(temp_dir.path());
-    assert_eq!(check.status, CheckStatus::Pass);
-    assert!(check.message.contains("No deprecated features"));
+    assert_eq!(check.status, CheckStatus::Skip);
+    assert!(check.message.contains("Not implemented"));
 }

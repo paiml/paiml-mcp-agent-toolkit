@@ -414,3 +414,46 @@ fn test_command_restriction_display() {
     assert!(format!("{}", CommandRestriction::BacktickSubstitution).contains("backtick"));
     assert!(format!("{}", CommandRestriction::DollarSubstitution).contains("$()"));
 }
+
+// === what `work start` does with a manifest ===
+
+/// `work start` counted this claim as "checked at completion", and nothing ever ran its command.
+#[test]
+fn a_claim_that_nothing_would_test_is_refused() {
+    let project = tempfile::tempdir().expect("tempdir");
+    let refusal = |without: &[&str]| {
+        let without: Vec<String> = without.iter().map(ToString::to_string).collect();
+        let error = check_contract_settings(project.path(), &without).err()?;
+        Some((crate::cli_exit::code_for(&error) as i32, format!("{error:#}")))
+    };
+    assert_eq!(refusal(&[]), None, "a project without a manifest");
+
+    let manifest = project.path().join(".dbc-stack.toml");
+    let stack = "[stack]\nname = \"web\"\nextends = \"rust\"\n";
+    std::fs::write(&manifest, stack).expect("write");
+    assert_eq!(refusal(&[]), None, "a manifest without claims of its own");
+
+    let claim = "[[ensure]]\nid = \"audit\"\ncheck = \"npm audit\"\n";
+    std::fs::write(&manifest, format!("{stack}{claim}")).expect("write");
+    let (code, message) = refusal(&[]).expect("nothing runs npm audit");
+    assert_eq!(code, 2);
+    assert!(message.contains("--without audit"), "{message}");
+    assert_eq!(refusal(&["audit"]), None);
+
+    // Both had the default claims instead, without a word.
+    for broken in ["not toml [[", "[stack]\nname = \"web\"\nextends = \"rustt\"\n"] {
+        std::fs::write(&manifest, broken).expect("write");
+        let (code, message) = refusal(&[]).expect("broken");
+        assert_eq!(code, 4, "{message}");
+        assert!(message.contains(".dbc-stack.toml"), "{message}");
+    }
+    std::fs::remove_file(&manifest).expect("remove");
+    let settings = project.path().join(".pmat-work");
+    std::fs::create_dir(&settings).expect("mkdir");
+    for broken in ["not toml [[", "[dbc]\nprofile = \"rustt\"", "[dbc.thresholds]\nmax_complexity = \"ten\""] {
+        std::fs::write(settings.join("config.toml"), broken).expect("write");
+        let (code, message) = refusal(&[]).expect("broken");
+        assert_eq!(code, 4, "{message}");
+        assert!(message.contains("config.toml"), "{message}");
+    }
+}

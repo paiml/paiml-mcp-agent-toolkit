@@ -21,7 +21,8 @@ mod types;
 pub use command_dispatch::handle_hooks_command;
 #[allow(unused_imports)]
 pub(crate) use command_dispatch::{
-    print_installed_status, print_verification_fixes, print_verification_issues,
+    print_install_result, print_installed_status, print_verification_fixes,
+    print_verification_issues,
 };
 pub use hooks_command::HooksCommand;
 #[allow(unused_imports)]
@@ -47,6 +48,12 @@ mod gh301_makefile_scan_tests;
 
 #[cfg(test)]
 mod commit_enforcement_tests;
+
+#[cfg(test)]
+mod foreign_hooks_tests;
+
+#[cfg(test)]
+mod hook_script_tests;
 
 #[cfg(test)]
 mod worktree_hooks_dir_tests;

@@ -385,79 +385,65 @@ mod tests {
         assert!(result.is_none());
     }
 
-    #[test]
-    fn test_execute_split_empty_plan() {
-        let plan = SplitPlan {
-            source_file: "test.rs".to_string(),
-            total_lines: 100,
-            clusters: vec![],
-            unclustered: vec![],
-            impact: SplitImpact {
-                importing_files: vec![],
-                circular_risks: vec![],
-            },
-            modularity: 0.0,
-        };
-
-        let temp_dir = std::env::temp_dir().join("pmat_split_test");
-        let _ = std::fs::create_dir_all(&temp_dir);
-        let test_file = temp_dir.join("test.rs");
-        std::fs::write(&test_file, "fn main() {}\n").unwrap();
-
-        let result = execute_split(&plan, &temp_dir);
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_empty());
-
-        let _ = std::fs::remove_dir_all(&temp_dir);
-    }
-
-    #[test]
-    fn test_execute_split_with_cluster() {
-        let plan = SplitPlan {
-            source_file: "test.rs".to_string(),
-            total_lines: 10,
-            clusters: vec![SplitCluster {
-                suggested_name: "helpers".to_string(),
-                naming_signal: "FunctionTheme".to_string(),
-                confidence: 0.8,
-                items: vec![ClusterItem {
-                    name: "helper_fn".to_string(),
-                    definition_type: "Function".to_string(),
-                    line_range: (1, 3),
-                    calls: vec![],
-                    called_by: vec![],
-                }],
-                estimated_lines: 3,
-                cohesion: 1.0,
+    fn plan_with(clusters: &[(&str, (usize, usize))]) -> SplitPlan {
+        let clusters = clusters.iter().map(|(name, line_range)| SplitCluster {
+            suggested_name: name.to_string(),
+            naming_signal: "FunctionTheme".to_string(),
+            confidence: 0.8,
+            items: vec![ClusterItem {
+                name: "helper_fn".to_string(),
+                definition_type: "Function".to_string(),
+                line_range: *line_range,
+                calls: vec![],
+                called_by: vec![],
             }],
+            estimated_lines: 1,
+            cohesion: 1.0,
+        });
+        SplitPlan {
+            source_file: "test.rs".to_string(),
+            total_lines: 3,
+            clusters: clusters.collect(),
             unclustered: vec![],
             impact: SplitImpact {
                 importing_files: vec![],
                 circular_risks: vec![],
             },
             modularity: 0.5,
-        };
+        }
+    }
 
-        let temp_dir = std::env::temp_dir().join("pmat_split_test2");
-        let _ = std::fs::create_dir_all(&temp_dir);
-        let test_file = temp_dir.join("test.rs");
-        std::fs::write(
-            &test_file,
-            "fn helper_fn() {}\nfn other() {}\nfn last() {}\n",
-        )
-        .unwrap();
+    #[test]
+    fn test_execute_split_empty_plan() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("test.rs"), "fn main() {}\n").expect("write");
+        let files = execute_split(&plan_with(&[]), dir.path()).expect("split");
+        assert!(files.is_empty());
+    }
 
-        let result = execute_split(&plan, &temp_dir);
-        assert!(result.is_ok());
-        let files = result.unwrap();
-        assert_eq!(files.len(), 1);
-        assert!(files[0].to_string_lossy().contains("test_helpers.rs"));
+    /// GH-2710: the second cluster replaced the first one of the same name, and both
+    /// replaced a file the user already had.
+    #[test]
+    fn execute_split_overwrites_no_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).expect(name);
+        let source = "fn first() {}\nfn other() {}\nfn last() {}\n";
+        std::fs::write(dir.path().join("test.rs"), source).expect("write");
+        std::fs::write(dir.path().join("test_helpers.rs"), "// mine\n").expect("write");
 
-        // Verify file was created with content
-        let content = std::fs::read_to_string(&files[0]).unwrap();
-        assert!(content.contains("helper_fn"));
-
-        let _ = std::fs::remove_dir_all(&temp_dir);
+        let plan = plan_with(&[("helpers", (1, 1)), ("helpers", (3, 9))]);
+        let files = execute_split(&plan, dir.path()).expect("split");
+        assert_eq!(
+            files,
+            [
+                dir.path().join("test_helpers_2.rs"),
+                dir.path().join("test_helpers_3.rs")
+            ]
+        );
+        assert_eq!(read("test_helpers.rs"), "// mine\n");
+        assert_eq!(read("test_helpers_2.rs"), "fn first() {}\n");
+        assert_eq!(read("test_helpers_3.rs"), "fn last() {}\n");
+        assert_eq!(read("test.rs"), source);
     }
 
     #[test]

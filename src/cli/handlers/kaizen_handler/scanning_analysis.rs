@@ -3,30 +3,29 @@
 
 /// Scan for PMAT compliance violations
 fn scan_comply(path: &Path) -> Result<Vec<KaizenFinding>> {
-    let output = Command::new("pmat")
-        .args([
-            "comply",
-            "check",
-            "-p",
-            &path.to_string_lossy(),
-            "-f",
-            "json",
-        ])
-        .current_dir(path)
-        .output();
-
-    let output = match output {
-        Ok(o) => o,
-        Err(_) => return Ok(Vec::new()), // pmat not available
-    };
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let json: serde_json::Value = match serde_json::from_str(&stdout) {
-        Ok(v) => v,
-        Err(_) => return Ok(Vec::new()),
-    };
-
+    let json = printed_json(
+        "pmat comply check",
+        Command::new("pmat")
+            .args(["comply", "check", "-f", "json", "-p"])
+            .arg(path)
+            .current_dir(path),
+    )?;
     Ok(comply_findings_from_json(&json))
+}
+
+/// Run a command that prints JSON and return what it printed. Anything else is an error:
+/// a scan that did not run is not a scan that found nothing.
+fn printed_json(name: &str, command: &mut Command) -> Result<serde_json::Value> {
+    let output = command
+        .output()
+        .with_context(|| format!("cannot run {name}"))?;
+    serde_json::from_slice(&output.stdout)
+        .ok()
+        .with_context(|| {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let reason = first_line(stderr.trim());
+            format!("{name} printed no JSON ({}): {reason}", output.status)
+        })
 }
 
 /// Turn a `pmat comply check -f json` report into kaizen findings.
@@ -103,28 +102,13 @@ fn comply_check_severity(check: &serde_json::Value) -> FindingSeverity {
 
 /// Scan for known defect patterns (batuta bug-hunt: unwrap, panic, unsafe, etc.)
 fn scan_defects(path: &Path) -> Result<Vec<KaizenFinding>> {
-    let output = Command::new("pmat")
-        .args([
-            "analyze",
-            "defects",
-            "-p",
-            &path.to_string_lossy(),
-            "--format",
-            "json",
-        ])
-        .current_dir(path)
-        .output();
-
-    let output = match output {
-        Ok(o) => o,
-        Err(_) => return Ok(Vec::new()),
-    };
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let json: serde_json::Value = match serde_json::from_str(&stdout) {
-        Ok(v) => v,
-        Err(_) => return Ok(Vec::new()),
-    };
+    let json = printed_json(
+        "pmat analyze defects",
+        Command::new("pmat")
+            .args(["analyze", "defects", "--format", "json", "-p"])
+            .arg(path)
+            .current_dir(path),
+    )?;
 
     let mut findings = Vec::new();
 
@@ -194,38 +178,17 @@ fn scan_defects(path: &Path) -> Result<Vec<KaizenFinding>> {
 
 /// Scan for open GitHub issues
 fn scan_github_issues(path: &Path) -> Result<Vec<KaizenFinding>> {
-    let output = Command::new("gh")
-        .args([
-            "issue",
-            "list",
-            "--json",
-            "number,title,labels",
-            "--state",
-            "open",
-            "--limit",
-            "20",
-        ])
-        .current_dir(path)
-        .output();
-
-    let output = match output {
-        Ok(o) => o,
-        Err(_) => return Ok(Vec::new()), // gh not available
-    };
-
-    if !output.status.success() {
-        return Ok(Vec::new());
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let issues: Vec<serde_json::Value> = match serde_json::from_str(&stdout) {
-        Ok(v) => v,
-        Err(_) => return Ok(Vec::new()),
-    };
+    let issues = printed_json(
+        "gh issue list",
+        Command::new("gh")
+            .args(["issue", "list", "--state", "open", "--limit", "20"])
+            .args(["--json", "number,title,labels"])
+            .current_dir(path),
+    )?;
 
     let mut findings = Vec::new();
 
-    for issue in &issues {
+    for issue in issues.as_array().into_iter().flatten() {
         let number = issue.get("number").and_then(|n| n.as_u64()).unwrap_or(0);
         let title = issue
             .get("title")
@@ -274,28 +237,17 @@ fn scan_github_issues(path: &Path) -> Result<Vec<KaizenFinding>> {
 }
 
 /// Scan custom project scores from .pmat.yaml scoring plugins
-fn scan_custom_scores(path: &Path) -> Vec<KaizenFinding> {
-    let config = match crate::models::comply_config::PmatYamlConfig::load(path) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
-
-    if config.scoring.custom_scores.is_empty() {
-        return Vec::new();
-    }
-
+fn scan_custom_scores(path: &Path) -> Result<Vec<KaizenFinding>> {
+    let config = crate::models::comply_config::PmatYamlConfig::load(path)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
     let mut findings = Vec::new();
 
     for score_def in &config.scoring.custom_scores {
         let output = Command::new("sh")
             .args(["-c", &score_def.command])
             .current_dir(path)
-            .output();
-
-        let output = match output {
-            Ok(o) => o,
-            Err(_) => continue,
-        };
+            .output()
+            .context("cannot run sh")?;
 
         if !output.status.success() {
             findings.push(KaizenFinding {
@@ -356,7 +308,7 @@ fn scan_custom_scores(path: &Path) -> Vec<KaizenFinding> {
         }
     }
 
-    findings
+    Ok(findings)
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

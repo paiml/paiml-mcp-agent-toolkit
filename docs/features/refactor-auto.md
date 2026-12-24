@@ -1,5 +1,11 @@
 # AI-Powered Automated Refactoring Guide
 
+> **Not implemented.** This page describes a plan. `pmat refactor auto`, `serve`, `interactive`,
+> `status` and `resume` refuse with exit code 2 since 3.75.1; before, they printed results that
+> nothing had computed. `pmat analyze complexity` names the functions to simplify, and
+> `pmat refactor docs` (removing leftover files) works.
+
+
 The `pmat refactor auto` command represents a breakthrough in automated code refactoring, leveraging AI to transform codebases to meet **EXTREME quality standards** without manual intervention.
 
 ## Table of Contents

@@ -225,7 +225,7 @@ pub fn execute_rescue(
         RescueStrategy::ComplexityReduction => RescueDiagnosis {
             summary: "Complexity exceeds threshold — extract methods/functions".to_string(),
             suggested_actions: vec![
-                "Run: pmat analyze complexity --violations-only".to_string(),
+                "Run: pmat analyze complexity".to_string(),
                 "Apply extract-method refactoring on high-complexity functions".to_string(),
                 "Re-run: pmat work complete <id>".to_string(),
             ],

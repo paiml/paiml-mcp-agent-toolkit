@@ -759,168 +759,60 @@ pmat analyze symbol-table --format json -o symbols.json
 
 #### Subcommands
 
-##### `refactor auto`
+##### `refactor auto`, `interactive`, `serve`, `status`, `resume`
 
-**AI-powered automated refactoring** that enforces extreme quality standards.
+Not implemented for source code: they refuse with exit code 2 and read or change nothing. The one
+part that works checks a Markdown file for headers, for code blocks without a language and for
+broken relative links:
 
-**Arguments:**
-- **-p, --project-path**: Project path to refactor (default: current directory)
-- **--max-iterations**: Maximum iterations to run (default: 10)
-- **--quality-profile**: Quality profile (`standard`, `strict`, `extreme`) (default: extreme)
-- **--format**: Output format (`summary`, `detailed`, `json`) (default: detailed)
-- **--dry-run**: Show what would be done without making changes
-- **--skip-compilation**: Skip compilation checks (faster but less safe)
-- **--skip-tests**: Skip test execution (not recommended)
-- **--checkpoint**: Checkpoint file for resumable refactoring
-- **-v, --verbose**: Enable verbose output
-
-**Quality Standards (Extreme Profile):**
-- Test coverage ≥ 80% per file
-- Cyclomatic complexity ≤ 10 (target: 5)
-- Zero SATD (no TODO, FIXME, HACK)
-- Zero lint violations (pedantic + nursery)
-
-**Prioritization:**
-1. Compilation errors (highest priority)
-2. Lint violations (sorted by count)
-3. High complexity functions (>10)
-4. SATD items
-5. Coverage gaps (<80%)
-
-**Examples:**
 ```bash
-# Run automated refactoring
-pmat refactor auto
-
-# Dry run with JSON output
-pmat refactor auto --dry-run --format json
-
-# Resume from checkpoint
-pmat refactor auto --checkpoint refactor-state.json
-
-# Limited iterations
-pmat refactor auto --max-iterations 5 --verbose
+pmat refactor auto --file README.md
 ```
-
-##### `refactor interactive`
-
-Interactive refactoring with step-by-step guidance.
-
-**Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
-- **--explain**: Explanation level (`minimal`, `normal`, `detailed`)
-- **--checkpoint**: Checkpoint file for state persistence
-- **--target-complexity**: Target complexity threshold
-- **--steps**: Maximum steps to execute
-- **--config**: Configuration file path
-
-**Examples:**
-```bash
-# Start interactive session
-pmat refactor interactive
-
-# Limited steps with target
-pmat refactor interactive --steps 5 --target-complexity 15
-```
-
-##### `refactor serve`
-
-Batch refactoring server for large-scale operations.
-
-**Arguments:**
-- **--refactor-mode**: Mode (`batch`, `interactive`)
-- **-c, --config**: JSON configuration file
-- **-p, --project**: Project directory
-- **--parallel**: Number of parallel workers
-- **--memory-limit**: Memory limit in MB
-- **--batch-size**: Files per batch
-- **--priority**: Priority expression
-- **--checkpoint-dir**: Checkpoint directory
-- **--resume**: Resume from checkpoint
-- **--auto-commit**: Auto-commit template
-- **--max-runtime**: Maximum runtime in seconds
-
-**Examples:**
-```bash
-# Batch refactoring
-pmat refactor serve --config refactor.json
-
-```
-
-##### `refactor status`
-
-Show current refactoring status.
-
-**Arguments:**
-- **--checkpoint**: Checkpoint file
-- **--format**: Output format (`json`, `yaml`, `summary`)
-
-##### `refactor resume`
-
-Resume refactoring from checkpoint.
-
-**Arguments:**
-- **--checkpoint**: Checkpoint file
-- **--steps**: Maximum steps
-- **--explain**: Override explanation level
 
 ##### `refactor docs`
 
-**NEW**: AI-assisted documentation cleanup and refactoring that enforces Zero Tolerance Quality Standards.
+Finds temporary scripts, status reports and build output by their file names, and removes them if you ask for it.
+
+It searches the project folder and `docs/`, but no hidden folders such as `.git` and `.github`, no `target` or `node_modules` folders, no older backups, and it follows no links. `--additional-dirs` names other folders to search.
 
 **Arguments:**
 - **-p, --project-path**: Project path to analyze (default: current directory)
-- **--dry-run**: Show what would be done without making changes
-- **--auto-remove**: Automatically remove files without confirmation
-- **--backup**: Create backup before removing files (default: true when auto-removing)
-- **--backup-dir**: Directory for backups (default: .pmat-backup)
-- **--format**: Output format (`summary`, `detailed`, `json`, `interactive`)
-- **--include-docs**: Include docs directory in cleanup (default: true)
-- **--include-root**: Include root directory files in cleanup (default: true)
-- **--include-scripts**: Include scripts directory in cleanup (default: true)
-- **--min-age-days**: Minimum file age in days before considering for removal (default: 0)
-- **--temp-patterns**: Additional temporary file patterns to match
-- **--status-patterns**: Additional status file patterns to match
-- **--artifact-patterns**: Additional artifact patterns to match
-- **--preservation-patterns**: Patterns for files to always preserve
-- **--show-reasons**: Show detailed reasons for each file classification
-- **--verbose**: Enable verbose output
+- **--additional-dirs**: Other folders to search
+- **--dry-run**: Show what would be removed without making changes
+- **--auto-remove**: Remove the files without confirmation. A backup is kept
+- **--backup**: Keep a backup in interactive mode too
+- **--backup-dir**: Folder for the backups (default: `.refactor-docs-backup`)
+- **-f, --format**: Output format (`summary`, `detailed`, `json`, `interactive`)
+- **--min-age-days**: Minimum age in days of a file to remove (default: 0)
+- **--max-size-mb**: Skip files larger than this (default: 10)
+- **--temp-patterns**, **--status-patterns**, **--artifact-patterns**: Replace the file name patterns below
+- **--custom-patterns**: Further patterns
+- **--preserve-patterns**: Names of files to keep (default: `README.md,LICENSE*,CHANGELOG*,CONTRIBUTING*`)
+- **-o, --output**: Write the report to a file
 
 **Pattern Categories:**
 
-1. **Temporary Scripts**: Files matching patterns like `fix-*`, `test-*`, `temp-*`, `tmp-*`, `quick-*`
-2. **Status Reports**: Files matching `*_STATUS.md`, `*_PROGRESS.md`, `*_COMPLETE.md`, `*_SUCCESS.md`
-3. **Build Artifacts**: Generated files like `*.mmd`, `optimization_state.json`, `complexity_report.json`
-4. **Outdated Documentation**: Files with names like `OLD_*`, `DEPRECATED_*`, `OBSOLETE_*`
+1. **Temporary Scripts**: `fix-*`, `test-*`, `temp-*`, `tmp-*`, `*_TEMP*`, `*_TMP*`, `FAST_*`, `FIX_*`, `ZERO_DEFECTS_*`
+2. **Status Reports**: `*_STATUS.md`, `*_PROGRESS.md`, `*_COMPLETE.md`, `final_verification.md`, `overnight-*.md`
+3. **Build Artifacts**: `*.mmd`, `optimization_state.json`, `complexity_report.json`, `satd_report.json`
 
-**Interactive Mode Features:**
-- Review each file before removal
-- See file content preview
-- Choose actions: keep, remove, skip
-- Batch operations: keep all, remove all
+The exit code is 1 when a file could not be removed, or when files were found and nobody was asked about them. `--dry-run` only lists the files and exits with 0.
 
 **Examples:**
 ```bash
-# Dry run to see what would be removed
+# List what would be removed
 pmat refactor docs --dry-run
 
-# Interactive review mode
+# Ask about each file
 pmat refactor docs --format interactive
 
-# Auto-remove with backup
-pmat refactor docs --auto-remove --backup
-
-# Only remove files older than 7 days
+# Remove what is older than 7 days, and keep a backup
 pmat refactor docs --min-age-days 7 --auto-remove
 
-# Custom patterns with preservation
-pmat refactor docs \
+# Other patterns
+pmat refactor docs --dry-run \
   --temp-patterns "cleanup-*,old-*" \
-  --preservation-patterns "*.spec.md,*.design.md" \
-  --show-reasons
-
-# Verbose JSON output for automation
-pmat refactor docs --format json --verbose --dry-run
+  --preserve-patterns "*.spec.md,*.design.md"
 ```
 
 ### `quality-gate`
@@ -1314,7 +1206,7 @@ pmat memory --help
 
 ### `oracle`
 
-PMAT Oracle - PDCA loop for automated quality improvement (Toyota Way) Converges ANY Rust project toward perfect quality using CITL signals
+PMAT Oracle - counts what rustc, clippy and cargo test report, against quality targets. `oracle fix` is not implemented and refuses; `oracle fix --dry-run` counts.
 
 Aliases: `fix`, `pdca`
 

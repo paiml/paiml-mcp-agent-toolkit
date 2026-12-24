@@ -7,9 +7,10 @@
 use crate::cli::OutputFormat;
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 /// Configuration for roadmap maintenance operations
 #[derive(Debug, Clone)]
@@ -96,7 +97,7 @@ include!("roadmap_handler_commands.rs");
 include!("roadmap_handler_display.rs");
 
 // Parsing utilities: parse_roadmap_tickets, get_ticket_status, parse_sprint_info,
-// extract_sprint_for_ticket, generate_ticket_template, build_checkbox_pattern, apply_roadmap_changes
+// extract_sprint_for_ticket, generate_ticket_template, with_checkbox, apply_roadmap_changes
 include!("roadmap_handler_parsing.rs");
 
 // Unit tests and property tests

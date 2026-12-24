@@ -1,38 +1,83 @@
 // Parsing and utility functions for roadmap/ticket data
 // Included by roadmap_handler.rs - shares parent module scope
 
+/// A line such as `- [ ] TICKET-PMAT-1001: Title`.
+static TICKET_LINE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"- \[([ xX])\] (TICKET-PMAT-\d+)").expect("valid regex")
+});
+
+/// The ticket of the line, and whether its box is ticked.
+fn ticket_of(line: &str) -> Option<(String, bool)> {
+    let found = TICKET_LINE.captures(line)?;
+    Some((found[2].to_string(), &found[1] != " "))
+}
+
+/// The line with the box of its ticket ticked or not.
+fn with_checkbox(line: &str, ticked: bool) -> String {
+    let ticket = if ticked { "- [x] $2" } else { "- [ ] $2" };
+    TICKET_LINE.replace(line, ticket).into_owned()
+}
+
 /// Parse ticket IDs and checkbox status from roadmap
-fn parse_roadmap_tickets(content: &str) -> Result<HashMap<String, bool>> {
-    let mut tickets = HashMap::new();
-    let checkbox_re = regex::Regex::new(r"- \[([ x])\] (TICKET-PMAT-\d+)")?;
+fn parse_roadmap_tickets(content: &str) -> BTreeMap<String, bool> {
+    content.lines().filter_map(ticket_of).collect()
+}
 
-    for line in content.lines() {
-        if let Some(captures) = checkbox_re.captures(line) {
-            let checked = &captures[1] == "x";
-            let ticket_id = captures[2].to_string();
-            tickets.insert(ticket_id, checked);
-        }
+/// The text of the roadmap and its tickets. A roadmap in which pmat finds no ticket is an
+/// error: "passed" and "up-to-date" would say something about a file nobody understood.
+fn read_roadmap_tickets(roadmap_path: &Path) -> Result<(String, BTreeMap<String, bool>)> {
+    let content = fs::read_to_string(roadmap_path).map_err(|_| {
+        let error = crate::cli::error_context::roadmap_not_found(roadmap_path);
+        anyhow::anyhow!(error.format_detailed())
+    })?;
+    let tickets = parse_roadmap_tickets(&content);
+    if tickets.is_empty() {
+        return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
+            "no ticket in {}: pmat reads lines such as `- [ ] TICKET-PMAT-1001: Title`",
+            roadmap_path.display()
+        )));
     }
+    Ok((content, tickets))
+}
 
-    Ok(tickets)
+/// Whether the ticket is finished. `None` when its file is missing or does not say it clearly.
+fn is_finished(tickets_dir: &Path, ticket_id: &str) -> Result<Option<bool>> {
+    let file = tickets_dir.join(format!("{ticket_id}.md"));
+    if !file.exists() {
+        return Ok(None);
+    }
+    let status = get_ticket_status(&file)?;
+    Ok((status != TicketStatus::Unknown).then_some(status == TicketStatus::Green))
 }
 
 /// Get ticket status from ticket file
 fn get_ticket_status(ticket_path: &Path) -> Result<TicketStatus> {
     let content = fs::read_to_string(ticket_path)?;
+    let status = content.lines().take(10).find_map(|line| {
+        let status = line.strip_prefix("**Status**:");
+        status.or_else(|| line.strip_prefix("**Status:**"))
+    });
+    Ok(status.map_or(TicketStatus::Unknown, parse_ticket_status))
+}
 
-    for line in content.lines().take(10) {
-        if line.starts_with("**Status**:") {
-            return Ok(match line {
-                l if l.contains("GREEN") => TicketStatus::Green,
-                l if l.contains("RED") => TicketStatus::Red,
-                l if l.contains("YELLOW") => TicketStatus::Yellow,
-                _ => TicketStatus::Unknown,
-            });
-        }
+/// The first word decides. "90% COMPLETE" and "PARTIALLY COMPLETE" are not finished, so another
+/// first word is `Unknown` and no guess.
+fn parse_ticket_status(status: &str) -> TicketStatus {
+    let status = status.to_uppercase();
+    let mut words = status.split(|c: char| !c.is_alphanumeric());
+    match words.find(|word| !word.is_empty()) {
+        Some("GREEN" | "COMPLETE" | "COMPLETED" | "DONE") => TicketStatus::Green,
+        Some("RED" | "TODO" | "OPEN" | "PLANNED") => TicketStatus::Red,
+        Some("YELLOW" | "REFACTOR" | "IN") => TicketStatus::Yellow,
+        _ => TicketStatus::Unknown,
     }
+}
 
-    Ok(TicketStatus::Unknown)
+/// Whether the box of a list item is ticked. A link at the start of an item is no box.
+fn checkbox_of(line: &str) -> Option<bool> {
+    let item = line.strip_prefix("- [")?;
+    let ticked = item.starts_with("x]") || item.starts_with("X]");
+    (ticked || item.starts_with(" ]")).then_some(ticked)
 }
 
 /// Parse sprint information from roadmap
@@ -49,13 +94,9 @@ fn parse_sprint_info(content: &str, _tickets_dir: &Path) -> Result<Vec<SprintInf
                 completed_tickets: 0,
                 status: SprintStatus::NotStarted,
             });
-        } else if line.starts_with("- [") {
-            if let Some(sprint) = sprints.last_mut() {
-                sprint.total_tickets += 1;
-                if line.contains("[x]") {
-                    sprint.completed_tickets += 1;
-                }
-            }
+        } else if let (Some(sprint), Some(ticked)) = (sprints.last_mut(), checkbox_of(line)) {
+            sprint.total_tickets += 1;
+            sprint.completed_tickets += usize::from(ticked);
         }
     }
 
@@ -150,15 +191,6 @@ fn generate_ticket_template(ticket_id: &str, sprint: &str, status: &str) -> Stri
 **Target Release:** [TBD]
 "#
     )
-}
-
-/// Build checkbox markdown pattern for a ticket
-fn build_checkbox_pattern(ticket_id: &str, checked: bool) -> String {
-    if checked {
-        format!("- [x] {ticket_id}")
-    } else {
-        format!("- [ ] {ticket_id}")
-    }
 }
 
 /// Apply and report roadmap changes

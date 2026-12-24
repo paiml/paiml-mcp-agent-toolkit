@@ -190,9 +190,9 @@ impl GitContext {
         // Get remote URL
         let remote_url = Self::git_cmd(repo_path, &["remote", "get-url", "origin"]).ok();
 
-        // Check working directory status
-        let status_output =
-            Self::git_cmd(repo_path, &["status", "--porcelain"]).unwrap_or_default();
+        // Check working directory status. A `git status` that fails is not a clean tree, and new
+        // files count even when the user's settings hide them.
+        let status_output = Self::git_cmd(repo_path, &["status", "--porcelain", "-unormal"])?;
         let uncommitted_files = status_output.lines().filter(|s| !s.is_empty()).count();
         let is_clean = uncommitted_files == 0;
 
@@ -444,6 +444,35 @@ mod tests {
     fn test_try_from_current_dir_returns_none_for_non_git_dir() {
         let temp_dir = TempDir::new().unwrap();
         assert!(GitContext::try_from_current_dir(temp_dir.path()).is_none());
+    }
+
+    /// The tree was called clean when `git status` had failed.
+    #[test]
+    fn test_a_failed_git_status_is_not_a_clean_tree() {
+        let dir = TempDir::new().expect("tempdir");
+        let git = |args: &[&str]| {
+            let run = crate::services::git_snapshot::git_command(dir.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(["-c", "core.hooksPath=.git/hooks"])
+                .args(args)
+                .output()
+                .expect("git");
+            assert!(run.status.success(), "git {args:?}: {run:?}");
+        };
+        git(&["init", "-q", "--template="]);
+        git(&["commit", "-q", "--allow-empty", "-m", "start"]);
+        let context = GitContext::from_current_dir(dir.path()).expect("a clean tree");
+        assert!(context.is_clean);
+
+        git(&["config", "status.showUntrackedFiles", "no"]);
+        std::fs::write(dir.path().join("new.txt"), "x").expect("new.txt");
+        let context = GitContext::from_current_dir(dir.path()).expect("a new file");
+        assert_eq!((context.is_clean, context.uncommitted_files), (false, 1));
+
+        std::fs::write(dir.path().join(".git/index"), "not an index").expect("index");
+        let status = GitContext::from_current_dir(dir.path());
+        assert!(status.is_err(), "{status:?}");
     }
 
     #[test]

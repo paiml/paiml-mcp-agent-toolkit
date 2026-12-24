@@ -1,128 +1,64 @@
 # Agent Scaffolding Guide
 
-Create Model Context Protocol (MCP) agents with PMAT scaffolding.
+`pmat scaffold agent` creates a small Rust project for an agent.
 
 ## Quick Start
 
 ```bash
-# Basic agent
-pmat scaffold agent --name my_agent --template basic
-
-# Stateful agent with features
-pmat scaffold agent --name smart_agent \
-  --template stateful \
-  --features logging,metrics \
-  --quality extreme
-
-# Dry run to preview
-pmat scaffold agent --name test_agent --template basic --dry-run
+pmat scaffold agent --name my_agent --template mcp-server
+cd my_agent
+cargo test
+cargo run
 ```
 
-## Command Options
-
-**Required:**
-- `--name <NAME>`: Agent name (kebab-case recommended)
-- `--template <TEMPLATE>`: Template type (basic, stateful, hybrid)
-
-**Optional:**
-- `--features <FEATURES>`: Comma-separated (logging, metrics, tracing)
-- `--quality <LEVEL>`: standard, strict, extreme (default: strict)
-- `--output <PATH>`: Output directory
-- `--force`: Overwrite existing
-- `--dry-run`: Preview only
+`my_agent` is an MCP server on standard input and output. It has one example tool, `analyze`.
+Your logic goes into `src/agent/core.rs`, more tools go into `src/mcp/tools.rs`, and
+`src/mcp/server.rs` registers them.
 
 ## Templates
 
-### Basic Agent
+`pmat scaffold list-templates` lists them.
 
-Simple MCP server for straightforward use cases.
+| Template | What you get | Files |
+|---|---|---|
+| `mcp-server` | An MCP server with one example tool | `Cargo.toml`, `README.md`, `.pmat/`, `src/main.rs`, `src/agent/`, `src/mcp/`, `src/quality/` (not with `--quality standard`), `tests/integration.rs`, `tests/deterministic.rs` |
+| `state-machine` | States, transitions and invariants, with tests | `Cargo.toml`, `src/main.rs`, `src/agent/`, `tests/invariants.rs`, `tests/state_transitions.rs` |
+| `hybrid` | A deterministic core and a probabilistic wrapper around it | `Cargo.toml`, `src/main.rs`, `src/core.rs`, `src/wrapper.rs` |
+| `calculator` | A deterministic calculator | `Cargo.toml`, `src/main.rs` |
 
-**Structure:**
-```
-my_agent/
-├── src/
-│   ├── main.rs
-│   ├── server.rs
-│   ├── handlers.rs
-│   └── lib.rs
-├── tests/
-├── Cargo.toml
-├── README.md
-└── .pmat-gates.toml
-```
-
-**Next Steps:**
-```bash
-cd my_agent
-cargo build && cargo test
-pmat quality-gates
-```
-
-### Stateful Agent
-
-Agent with state management.
-
-**Additional:**
-- State machine patterns
-- Persistence layer
-- Event sourcing
-- Transaction support
-
-### Hybrid Agent
-
-Deterministic core + LLM wrapper.
-
-**Architecture:**
-- Deterministic core (property-tested)
-- LLM wrapper (probabilistic)
-- Fallback to deterministic
-- Confidence thresholds
-
-## Features
-
-### Logging
-Structured logging with `tracing` crate.
-
-### Metrics
-Metrics collection with Prometheus exporter.
-
-### Tracing
-Distributed tracing with OpenTelemetry.
-
-## Quality Levels
-
-- **Standard**: Coverage ≥60%, Complexity ≤15
-- **Strict** (default): Coverage ≥80%, Complexity ≤10
-- **Extreme**: Coverage ≥85%, Mutation testing, Property tests
-
-## Examples
+`hybrid` needs both of its options. Their text is not used yet:
 
 ```bash
-# Simple echo agent
-pmat scaffold agent --name echo_agent --template basic
-
-# File system agent
-pmat scaffold agent --name fs_agent --template stateful \
-  --features logging,metrics
-
-# Code assistant
-pmat scaffold agent --name code_assistant --template hybrid \
-  --features logging,metrics,tracing --quality extreme
+pmat scaffold agent --name analyzer --template hybrid \
+  --deterministic-core "rules" \
+  --probabilistic-wrapper "llm"
 ```
 
-## Workflow
+## Options
 
-1. **Scaffold**: `pmat scaffold agent --name my_agent --template basic`
-2. **Build**: `cd my_agent && cargo build`
-3. **Test**: `cargo test`
-4. **Quality**: `pmat quality-gates`
-5. **Develop**: Add your agent logic
-6. **Iterate**: Test, refactor, improve
+- `--name <NAME>`: letters, digits and underscores
+- `--template <TEMPLATE>`: one of the four templates
+- `--output <PATH>`: the directory of the project; without it, a directory with the name of the agent
+- `--dry-run`: show what would be created, and create nothing
+- `--force`: write into an existing directory; a file that is replaced is kept as `<file>.pmat-backup`
+- `--quality <LEVEL>`: `standard`, `strict` (default) or `extreme`; only for `mcp-server`
+
+`--quality` chooses the limits in `.pmat/quality-gates.toml` of the new project. pmat does not
+check them by itself.
+
+| Level | Cyclomatic complexity | Cognitive complexity | Line coverage |
+|---|---|---|---|
+| `standard` | 20 | 15 | 70% |
+| `strict` | 15 | 10 | 80% |
+| `extreme` | 10 | 7 | 90% |
+
+`--features`, `--interactive` and templates of your own are not implemented. pmat refuses them
+with exit code 2.
 
 ## Troubleshooting
 
-**Directory exists**: Use `--force` or different `--output`
-**Unknown template**: Run `pmat scaffold list-templates`
+- **"Directory already exists"**: choose another `--output`, or use `--force`.
+- **"there is no template"**: run `pmat scaffold list-templates`.
 
 ## More Information
 

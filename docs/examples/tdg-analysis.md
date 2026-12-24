@@ -237,8 +237,8 @@ Based on the primary factor:
 
 ### For High Complexity
 ```bash
-# Use automated refactoring
-pmat refactor auto --file high-complexity-file.rs
+# Name the functions to split
+pmat analyze complexity --file high-complexity-file.rs
 ```
 
 ### For High Churn
@@ -275,4 +275,3 @@ pmat tdg src/core
 - [Complexity Analysis](./complexity-analysis.md)
 - [Code Churn Analysis](./churn-analysis.md)
 - [Quality Gate](./quality-gate.md)
-- [Automated Refactoring](./refactor-auto.md)

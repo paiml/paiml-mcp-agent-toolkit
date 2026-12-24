@@ -20,14 +20,22 @@ impl GitHookManager {
         // Install pre-push hook
         self.install_pre_push_hook(&hooks_dir)?;
 
-        println!("✅ Git hooks installed successfully");
+        println!("✅ Git hooks installed");
+        Ok(())
+    }
+
+    /// Write one hook, unless the user has their own there.
+    fn write_hook(hooks_dir: &Path, name: &str, content: &str) -> Result<()> {
+        use crate::services::hook_files;
+        let outcome = hook_files::write_hook(&hooks_dir.join(name), content, false)?;
+        for note in hook_files::notes(&[(name, outcome)]) {
+            println!("⚠️  {note}");
+        }
         Ok(())
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     fn install_pre_commit_hook(&self, hooks_dir: &Path) -> Result<()> {
-        let hook_path = hooks_dir.join("pre-commit");
-
         let hook_content = r#"#!/usr/bin/env bash
 # PMAT Quality Gate Pre-Commit Hook
 # auto-managed by PMAT — DO NOT EDIT
@@ -74,27 +82,11 @@ fi
 echo "✅ All quality gates passed!"
 "#;
 
-        let mut file = fs::File::create(&hook_path).context("Failed to create pre-commit hook")?;
-
-        file.write_all(hook_content.as_bytes())
-            .context("Failed to write pre-commit hook")?;
-
-        // Make executable
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&hook_path)?.permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&hook_path, perms)?;
-        }
-
-        Ok(())
+        Self::write_hook(hooks_dir, "pre-commit", hook_content)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     fn install_commit_msg_hook(&self, hooks_dir: &Path) -> Result<()> {
-        let hook_path = hooks_dir.join("commit-msg");
-
         let hook_content = r#"#!/usr/bin/env bash
 # PMAT Commit Message Quality Hook
 # auto-managed by PMAT — DO NOT EDIT
@@ -132,24 +124,11 @@ echo "✅ Commit message format valid"
             crate::services::closing_keywords::LINT_SH,
         );
 
-        let mut file = fs::File::create(&hook_path)?;
-        file.write_all(hook_content.as_bytes())?;
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&hook_path)?.permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&hook_path, perms)?;
-        }
-
-        Ok(())
+        Self::write_hook(hooks_dir, "commit-msg", &hook_content)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     fn install_pre_push_hook(&self, hooks_dir: &Path) -> Result<()> {
-        let hook_path = hooks_dir.join("pre-push");
-
         let hook_content = r#"#!/usr/bin/env bash
 # PMAT Pre-Push Quality Gate (O(1))
 # auto-managed by PMAT — DO NOT EDIT
@@ -195,17 +174,6 @@ echo ""
 echo "✅ Pre-push gate passed"
 "#;
 
-        let mut file = fs::File::create(&hook_path)?;
-        file.write_all(hook_content.as_bytes())?;
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&hook_path)?.permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&hook_path, perms)?;
-        }
-
-        Ok(())
+        Self::write_hook(hooks_dir, "pre-push", hook_content)
     }
 }

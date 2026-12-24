@@ -20,7 +20,9 @@ on:
     - cron: "17 6 * * *"
 
 concurrency:
-  group: quality-gate-${{ github.event.pull_request.number || github.ref }}
+  # The event name keeps the nightly and manual runs out of the push group: GitHub keeps one
+  # pending run per group, so a merge would otherwise cancel a waiting nightly (#2691).
+  group: quality-gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'train/') && !startsWith(github.head_ref, 'batch/') }}
 
 env:
@@ -335,6 +337,41 @@ jobs:
       - name: Ladder gate — pmat comply
         continue-on-error: true
         run: pmat comply check --failures-only
+
+  # Runs the full lib suite and requires the tree to be unchanged afterwards (PMAT-1329).
+  # It repeats the suite `ci / test` already runs, so it runs once a day and on demand,
+  # not on every push (#2691). Its falsifiers still run on every event, in ci.yml traceability.
+  tests-dont-write:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    name: the test suite does not write to the repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+      - name: the lib suite leaves the whole tree as it found it
+        id: control
+        run: |
+          set +e
+          bash scripts/tests-dont-write-control.sh 2>&1 | tee "$RUNNER_TEMP/tests-dont-write.out"
+          exit "${PIPESTATUS[0]}"
+      # No gate needs this job, so a red run must say so somewhere: one issue, refreshed.
+      - name: Open or refresh the issue
+        if: failure() && steps.control.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="tests-dont-write: the nightly check that the test suite leaves the repository unchanged is red"
+          body="$(printf 'Last lines of the run:\n\n```\n%s\n```\n\nRun: %s/%s/actions/runs/%s' "$(tail -n 30 "$RUNNER_TEMP/tests-dont-write.out")" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --label no-roadmap --title "$title" --body "$body"; fi
 
   # AD-01 (docs/specifications/agentic-delivery-pmat.md section 3.5 / 9.1): the
   # version Cargo.toml declares must be tagged, released on GitHub and on

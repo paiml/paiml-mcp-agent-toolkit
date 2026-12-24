@@ -388,6 +388,7 @@
             pattern_matched: "*.txt".to_string(),
         }];
         assert!(!should_create_backup(false, false, &files, false));
+        assert!(should_create_backup(false, false, &files, true));
     }
 
     #[test]
@@ -399,7 +400,7 @@
     #[test]
     fn test_should_create_backup_empty_files_with_auto_remove() {
         let files: Vec<CruftFile> = vec![];
-        assert!(should_create_backup(true, false, &files, true));
+        assert!(!should_create_backup(true, false, &files, true));
     }
 
     // ========== should_remove_files Tests ==========

@@ -51,9 +51,4 @@ jobs:
     with:
       repo: ${{ github.event.repository.name }}
       run_benchmarks: true
-      # X64 is required, not decoration: from the pinned revision on, the sovereign-ci
-      # image is published for amd64 only (its predecessor also had arm64), and ARM64
-      # runners carry the `clean-room` label too. With the workflow's default labels a
-      # container job can land on one and die at "Initialize containers" (#2692).
-      runs_on: '["self-hosted", "X64", "Linux", "clean-room"]'
     secrets: inherit

@@ -68,7 +68,8 @@ pmat cuda-tdg score --breakdown .
 # Generate detailed report
 pmat cuda-tdg report . --format markdown --output report.md
 
-# Check barrier safety (PARITY-114 detection)
+# Check barrier safety (PARITY-114 detection), for CUDA, PTX and WGSL: reports a barrier
+# that comes after a `return` in the same function
 pmat cuda-tdg barrier-check kernel.cu
 
 # Validate FlashAttention tile dimensions

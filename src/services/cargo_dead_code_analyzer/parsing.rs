@@ -196,7 +196,7 @@ impl CargoDeadCodeAnalyzer {
         None
     }
 
-    /// Group dead items by file
+    /// Group dead items by file, the file with the most dead code first
     fn group_by_file(&self, items: Vec<(PathBuf, DeadItem)>) -> Vec<FileDeadCode> {
         let mut file_map: HashMap<PathBuf, Vec<DeadItem>> = HashMap::new();
 
@@ -204,7 +204,7 @@ impl CargoDeadCodeAnalyzer {
             file_map.entry(path).or_default().push(item);
         }
 
-        file_map
+        let mut files: Vec<_> = file_map
             .into_iter()
             .map(|(file_path, items)| {
                 // SPLIT, DO NOT MERGE: unreachable findings must not reach any
@@ -229,7 +229,13 @@ impl CargoDeadCodeAnalyzer {
                     total_lines,
                 }
             })
-            .collect()
+            .collect();
+        // Every reader takes the first few, and the map has no order.
+        files.sort_by(|a, b| {
+            let by_share = b.file_dead_percentage.total_cmp(&a.file_dead_percentage);
+            by_share.then_with(|| a.file_path.cmp(&b.file_path))
+        });
+        files
     }
 
     /// Physical line count for a file, or `None` when it cannot be read.
@@ -467,6 +473,30 @@ mod unreachable_lint_tests {
             unreachable[0].1.name, "let y = x * 2;",
             "the source line is the only name rustc gives this lint"
         );
+    }
+
+    /// `quality-gate` reads the first five files. The files came in no order, so it found a file
+    /// with 60% dead code in some runs only.
+    #[test]
+    fn the_file_with_the_most_dead_code_comes_first() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let names = ["worst.rs", "a.rs", "b.rs", "c.rs", "d.rs", "e.rs", "f.rs"];
+        let mut items = Vec::new();
+        for name in names.iter().rev() {
+            let lines = if *name == "worst.rs" { 8 } else { 80 };
+            std::fs::write(project.path().join(name), "// line\n".repeat(lines)).expect("write");
+            let item = DeadItem {
+                name: "unused".to_string(),
+                kind: DeadCodeKind::Function,
+                line: 1,
+                column: 1,
+                message: String::new(),
+            };
+            items.push((PathBuf::from(name), item));
+        }
+        let files = CargoDeadCodeAnalyzer::new(project.path()).group_by_file(items);
+        let path = |file: &FileDeadCode| file.file_path.display().to_string();
+        assert_eq!(files.iter().map(path).collect::<Vec<_>>(), names);
     }
 
     /// The split is what keeps a default run byte-identical: an unreachable

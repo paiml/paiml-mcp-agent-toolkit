@@ -77,6 +77,12 @@ async fn handle_report(
 async fn handle_barrier_check(path: &PathBuf, config: &CudaTdgCommandConfig) -> Result<()> {
     let analyzer = CudaSimdAnalyzer::new();
     let result = analyzer.analyze(path)?;
+    if report_if_unmeasured(&result, config)? {
+        return Err(crate::cli_exit::analysis_error(anyhow!(
+            "no analysable source files found under {}, so no barrier was checked",
+            path.display()
+        )));
+    }
 
     let output = format_barrier_safety(&result, config)?;
     write_output(&output, config)?;
@@ -219,7 +225,7 @@ mod validate_tiles_verdict_tests {
             path: PathBuf::from("."),
             command: None,
             format: CudaTdgOutputFormat::Terminal,
-            min_score: 0.0,
+            min_score: None,
             fail_on_p0: false,
             simd: false,
             wgpu: false,

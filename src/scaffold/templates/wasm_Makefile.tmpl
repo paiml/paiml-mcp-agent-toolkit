@@ -31,12 +31,8 @@ quality: test
 	@echo "🔬 Running quality gates..."
 	cargo fmt --check
 	cargo clippy --all-targets -- -D warnings
-	@if command -v pmat &> /dev/null; then \
-		pmat analyze complexity --max-cyclomatic 10 --path $(CURDIR); \
-		pmat analyze satd --strict --path $(CURDIR); \
-	else \
-		echo "⚠️  PMAT not installed - skipping complexity/SATD checks"; \
-	fi
+	pmat analyze complexity --max-cyclomatic 10 --fail-on-violation --path $(CURDIR)
+	pmat analyze satd --strict --fail-on-violation --path $(CURDIR)
 	@echo "✓ Quality gates passed"
 
 wasm-full: build

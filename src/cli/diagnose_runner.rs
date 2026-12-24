@@ -33,6 +33,7 @@ impl SelfDiagnostic {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn run_diagnostic(&self, args: &DiagnoseArgs) -> DiagnosticReport {
         let start = Instant::now();
+        let end = tokio::time::Instant::now() + Duration::from_secs(args.timeout);
         let mut features = BTreeMap::new();
 
         for test in &self.tests {
@@ -57,9 +58,9 @@ impl SelfDiagnostic {
 
             let test_start = Instant::now();
             let result =
-                match timeout(Duration::from_secs(args.timeout.min(10)), test.execute()).await {
+                match tokio::time::timeout_at(end, test.execute()).await {
                     Ok(Ok(metrics)) => FeatureResult {
-                        status: FeatureStatus::Ok,
+                        status: status_of(&metrics),
                         duration_us: test_start.elapsed().as_micros() as u64,
                         error: None,
                         metrics: Some(metrics),
@@ -72,8 +73,8 @@ impl SelfDiagnostic {
                     },
                     Err(_) => FeatureResult {
                         status: FeatureStatus::Failed,
-                        duration_us: 10_000_000, // timeout
-                        error: Some("Test timeout after 10s".into()),
+                        duration_us: test_start.elapsed().as_micros() as u64,
+                        error: Some(format!("timeout: all checks have {} s", args.timeout)),
                         metrics: None,
                     },
                 };
@@ -257,6 +258,26 @@ pub async fn handle_diagnose(args: DiagnoseArgs) -> Result<()> {
         }
     }
 
+    exit_status(&report.summary)
+}
+
+/// A check that says "skipped" did not pass.
+fn status_of(metrics: &serde_json::Value) -> FeatureStatus {
+    let text = |key: &str| metrics.get(key).and_then(|value| value.as_str());
+    match text("status") {
+        Some("skipped") => {
+            FeatureStatus::Skipped(text("reason").unwrap_or("no reason given").to_string())
+        }
+        _ => FeatureStatus::Ok,
+    }
+}
+
+/// A failed check fails the command. The exit code was 0 whatever the report said.
+fn exit_status(summary: &DiagnosticSummary) -> Result<()> {
+    if !summary.all_passed {
+        let (failed, total) = (summary.failed + summary.degraded, summary.total);
+        anyhow::bail!("{failed} of {total} checks did not pass");
+    }
     Ok(())
 }
 

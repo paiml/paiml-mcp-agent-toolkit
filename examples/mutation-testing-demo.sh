@@ -25,21 +25,12 @@ if ! command -v pmat &> /dev/null; then
     exit 1
 fi
 
-# Check version (should be >= 2.136.0 for bug-free mutation testing)
-PMAT_VERSION=$(pmat --version | grep -oP '\d+\.\d+\.\d+' || echo "0.0.0")
-echo -e "${GREEN}✓${NC} Using pmat version: $PMAT_VERSION"
-
-# Check if version is >= 2.136.0
-MAJOR=$(echo $PMAT_VERSION | cut -d. -f1)
-MINOR=$(echo $PMAT_VERSION | cut -d. -f2)
-PATCH=$(echo $PMAT_VERSION | cut -d. -f3)
-
-if [ "$MAJOR" -lt 2 ] || ([ "$MAJOR" -eq 2 ] && [ "$MINOR" -lt 136 ]); then
-    echo -e "${YELLOW}⚠️  Warning: You're using pmat $PMAT_VERSION${NC}"
-    echo -e "${YELLOW}   Versions before 2.136.0 had a file corruption bug (Issue #64)${NC}"
-    echo -e "${YELLOW}   Please upgrade: cargo install pmat${NC}"
-    echo ""
+if ! pmat analyze mutate --help > /dev/null 2>&1; then
+    echo -e "${RED}Error: this build of pmat has no mutation testing${NC}"
+    echo "Install with: cargo install pmat --features mutation-testing"
+    exit 1
 fi
+echo -e "${GREEN}✓${NC} Using $(pmat --version)"
 
 # Find the example calculator file
 CALCULATOR_FILE="examples/cli-usage/calculator.rs"
@@ -73,7 +64,11 @@ echo "Command: pmat analyze mutate --path $CALCULATOR_FILE"
 echo ""
 
 # Run mutation testing and save output
-MUTATION_OUTPUT=$(pmat analyze mutate --path "$CALCULATOR_FILE" 2>&1 || true)
+if ! MUTATION_OUTPUT=$(pmat analyze mutate --path "$CALCULATOR_FILE" 2>&1); then
+    echo "$MUTATION_OUTPUT"
+    echo -e "${RED}Error: mutation testing failed${NC}"
+    exit 1
+fi
 echo "$MUTATION_OUTPUT"
 
 # Extract mutation score
@@ -130,18 +125,12 @@ echo ""
 echo "3. Re-run mutation testing to verify improvements"
 echo ""
 
-# Step 5: Performance comparison
-echo -e "${BLUE}Step 5: Performance highlights${NC}"
+# Step 5: Highlights
+echo -e "${BLUE}Step 5: Highlights${NC}"
 echo "----------------------------------------"
 echo "PMAT Mutation Testing features:"
 echo ""
-echo -e "${GREEN}✓${NC} 20× faster than cargo-mutants"
-echo "  - Smart test filtering (only runs relevant tests)"
-echo "  - Module-based execution optimization"
-echo ""
-echo -e "${GREEN}✓${NC} Better mutation coverage"
-echo "  - Generates 7× more mutants than cargo-mutants"
-echo "  - Finds more test gaps"
+echo -e "${GREEN}✓${NC} Smart test filtering: only the tests of the changed module run"
 echo ""
 echo -e "${GREEN}✓${NC} Human-readable output"
 echo "  - Properly formatted mutant source code"

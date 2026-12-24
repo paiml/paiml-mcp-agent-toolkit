@@ -1,15 +1,19 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Work contract and quality gate helpers
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-use crate::cli::handlers::work_contract::{FileManifest, WorkContract};
-use crate::cli::handlers::work_falsification::{capture_baseline, run_falsification_tests};
+use crate::cli::handlers::work_contract::{
+    ClauseKind, FileManifest, SubcontractingViolation, WorkContract,
+};
+use crate::cli::handlers::work_falsification::{
+    baseline_numbers, capture_baseline, run_falsification_tests,
+};
 use crate::cli::handlers::work_ledger::{
     FalsificationLedger, FalsificationReceipt, FalsificationTrigger,
 };
-use crate::cli::handlers::work_quality_handlers::run_quality_gates;
+use crate::cli::handlers::work_quality_handlers::run_quality_gates_since;
 
 use super::helpers::filter_unoverriden_failures;
 use super::resolution::{print_blocked_result, print_warning_failures};
@@ -26,6 +30,8 @@ pub(super) async fn create_work_contract(
     agent: Option<crate::cli::handlers::work_ledger::AgentProvenance>,
     level: Option<crate::cli::handlers::work_verification_level::VerificationLevel>,
 ) -> Result<()> {
+    crate::cli::handlers::work_contract::check_excluded_ids(project_path, without)?;
+
     println!();
     println!("📋 Creating Work Contract (Popperian Falsification)...");
 
@@ -46,8 +52,9 @@ pub(super) async fn create_work_contract(
 
     // Write --profile override to config.toml if specified
     if let Some(profile_str) = profile_override {
-        write_profile_override(project_path, item_id, profile_str);
+        write_profile_override(project_path, profile_str)?;
     }
+    crate::cli::handlers::work_contract::check_contract_settings(project_path, without)?;
 
     // Create v5.0 contract with DbC triad
     let mut contract = match WorkContract::with_dbc(
@@ -58,10 +65,17 @@ pub(super) async fn create_work_contract(
         iteration,
     ) {
         Ok(c) => c,
+        // A flat contract would test the weaker limits without a word.
+        Err(e) if e.is::<SubcontractingViolation>() => return Err(e),
         Err(e) => {
             println!("   ⚠️  DbC contract creation failed: {}", e);
             println!("   Falling back to v4.0 flat contract");
-            WorkContract::new(item_id.to_string(), baseline_commit)
+            let mut contract = WorkContract::new(item_id.to_string(), baseline_commit);
+            contract.leave_out(project_path, without);
+            for claim in &contract.excluded_claims {
+                println!("   Left out: {} ({})", claim.id, claim.flag);
+            }
+            contract
         }
     };
 
@@ -98,19 +112,11 @@ pub(super) async fn create_work_contract(
     }
 
     // Capture baseline metrics
-    println!("   📊 Capturing baseline metrics...");
     match capture_baseline(project_path).await {
         Ok((tdg, coverage, rust_score)) => {
             contract.baseline_tdg = tdg;
             contract.baseline_coverage = coverage;
             contract.baseline_rust_score = rust_score;
-            println!("      TDG: {:.1}, Coverage: {:.1}%", tdg, coverage);
-            if let Some(rs) = rust_score {
-                println!(
-                    "      Rust Score: {rs:.1}/{:.0}",
-                    crate::services::rust_project_score::rubric_max_points()
-                );
-            }
         }
         Err(e) => {
             println!("   ⚠️  Could not capture baseline metrics: {}", e);
@@ -128,60 +134,62 @@ pub(super) async fn create_work_contract(
     Ok(())
 }
 
-/// Evaluate require clauses at work start (Meyer triad §Start phase).
-///
-/// Require clauses are client obligations that must hold before work begins.
-/// We evaluate them as lightweight precondition checks (compile, manifest).
+/// Print what `work start` knows about the preconditions (Meyer triad §Start phase).
 fn evaluate_require_clauses_at_start(project_path: &Path, contract: &WorkContract) {
-    use crate::cli::colors as c;
-    use crate::cli::handlers::work_contract::{ClauseKind, FalsificationMethod};
+    let lines = require_lines(project_path, contract);
+    if !lines.is_empty() {
+        println!("\n{}", lines.join("\n"));
+    }
+}
 
-    let require_clauses: Vec<_> = contract
+/// One line for each precondition, and the verdict. `work start` looks only for the `Cargo.toml`
+/// of `require.compiles`. The others had a check mark and "precondition accepted".
+fn require_lines(project_path: &Path, contract: &WorkContract) -> Vec<String> {
+    use crate::cli::colors as c;
+    let clauses: Vec<_> = contract
         .require
         .iter()
-        .filter(|c| c.kind == ClauseKind::Require)
+        .filter(|clause| clause.kind == ClauseKind::Require)
         .collect();
-
-    if require_clauses.is_empty() {
-        return;
+    if clauses.is_empty() {
+        return Vec::new();
     }
-
-    println!();
-    println!(
-        "   {} Evaluating {} require clause(s)...",
-        c::label("🔍"),
-        require_clauses.len()
-    );
-
-    let mut all_pass = true;
-    for clause in &require_clauses {
-        let (passed, explanation) = match clause.falsification_method {
-            FalsificationMethod::ManifestIntegrity => {
-                let cargo_toml = project_path.join("Cargo.toml");
-                if cargo_toml.exists() {
-                    (true, "Cargo.toml exists".to_string())
-                } else {
-                    (false, "Cargo.toml not found".to_string())
-                }
-            }
-            _ => (true, "precondition accepted".to_string()),
-        };
-
-        let icon = if passed { c::pass("") } else { c::fail("") };
-        println!("      {} {}: {}", icon, clause.id, c::dim(&explanation));
-        if !passed && clause.blocking {
-            all_pass = false;
-        }
+    let count = clauses.len();
+    let mut lines = vec![format!(
+        "   {} Evaluating {count} require clause(s)...",
+        c::label("🔍")
+    )];
+    let found = project_path.join("Cargo.toml").exists();
+    let (mut checked, mut violated) = (0, false);
+    for clause in clauses {
+        let id = &clause.id;
+        lines.push(if id != "require.compiles" {
+            let line = format!("- {id}: {}, not checked here", clause.description);
+            format!("      {}", c::dim(&line))
+        } else if found {
+            format!(
+                "      {} {id}: {}",
+                c::pass(""),
+                c::dim("Cargo.toml exists")
+            )
+        } else {
+            violated |= clause.blocking;
+            format!(
+                "      {} {id}: {}",
+                c::fail(""),
+                c::dim("Cargo.toml not found")
+            )
+        });
+        checked += usize::from(id == "require.compiles");
     }
-
-    if all_pass {
-        println!("   {}", c::pass("All require clauses satisfied"));
+    lines.push(if violated {
+        let warning = "Some require clauses failed — work may not complete cleanly";
+        format!("   {}", c::warn(warning))
     } else {
-        println!(
-            "   {}",
-            c::warn("Some require clauses failed — work may not complete cleanly")
-        );
-    }
+        let verdict = format!("{checked} of {count} require clauses checked, none violated");
+        format!("   {}", c::pass(&verdict))
+    });
+    lines
 }
 
 /// Display DbC triad summary after contract creation
@@ -235,18 +243,119 @@ fn print_dbc_summary(contract: &WorkContract, without: &[String]) {
     }
 }
 
-/// Write profile override to .pmat-work/config.toml
-fn write_profile_override(project_path: &Path, _item_id: &str, profile_str: &str) {
+/// Write the profile to .pmat-work/config.toml, and leave the other settings there as they are.
+fn write_profile_override(project_path: &Path, profile: &str) -> Result<()> {
     let config_dir = project_path.join(".pmat-work");
-    if std::fs::create_dir_all(&config_dir).is_ok() {
-        let config_path = config_dir.join("config.toml");
-        let content = format!("[dbc]\nprofile = \"{}\"\n", profile_str);
-        if std::fs::write(&config_path, content).is_ok() {
-            println!(
-                "   Profile override: {} (written to config.toml)",
-                profile_str
+    std::fs::create_dir_all(&config_dir)?;
+    let config_path = config_dir.join("config.toml");
+    let text = match std::fs::read_to_string(&config_path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| format!("read {}", config_path.display())),
+    };
+    let not_changed = || format!("{} is not changed", config_path.display());
+    let old: toml::Table = toml::from_str(&text).with_context(not_changed)?;
+    let mut new = old.clone();
+    let dbc = new
+        .entry("dbc")
+        .or_insert_with(|| toml::Table::new().into());
+    let dbc = dbc.as_table_mut().context("`dbc` is not a section");
+    dbc.with_context(not_changed)?
+        .insert("profile".to_string(), profile.into());
+    let text = crate::utils::toml_text::update(&text, &old, &new).with_context(not_changed)?;
+    std::fs::write(&config_path, text)?;
+    println!("   Profile override: {profile} (written to config.toml)");
+    Ok(())
+}
+
+#[cfg(test)]
+mod require_tests {
+    use super::*;
+    use crate::cli::handlers::work_contract::{claims_for_profile, ContractProfile, DbcConfig};
+
+    /// `work start` named the violation, started the work all the same and tested the lower limit.
+    #[tokio::test]
+    async fn an_iteration_that_asks_for_less_is_refused() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let root = project.path();
+        std::fs::create_dir(root.join(".pmat-work")).expect("mkdir");
+        let set = |profile: &str, percent: u32| {
+            let text = format!(
+                "[dbc]\nprofile = \"{profile}\"\nclaims = [\"ensure.coverage\"]\n\
+                 [dbc.thresholds]\ncoverage_pct = {percent}\n"
             );
-        }
+            std::fs::write(root.join(".pmat-work/config.toml"), text).expect("write");
+        };
+        let contract =
+            |iteration| WorkContract::with_dbc("T-1".into(), "abc".into(), root, &[], iteration);
+        let saved = || WorkContract::load(root, "T-1").expect("load");
+        set("custom", 85);
+        contract(1).expect("contract").save(root).expect("save");
+
+        set("rust", 60);
+        let refused = create_work_contract(root, "T-1", None, &[], 2, &[], None, None).await;
+        let refused = format!("{:#}", refused.expect_err("60 is less than 85"));
+        assert!(refused.contains("weakened: ensure.coverage"), "{refused}");
+        assert_eq!(saved().thresholds.min_coverage_pct, 85.0);
+
+        set("custom", 90);
+        let second = contract(2).expect("90 is more than 85");
+        assert_eq!(second.inherited_postconditions.len(), 1);
+    }
+
+    /// "✓ require.tests_exist: precondition accepted" stood there for a project without a test.
+    #[test]
+    fn a_precondition_that_nobody_checked_has_no_check_mark() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let mut contract = WorkContract::new("T-1".into(), "abc".into());
+        assert_eq!(
+            require_lines(project.path(), &contract),
+            Vec::<String>::new()
+        );
+        contract.require = claims_for_profile(&ContractProfile::Universal, &DbcConfig::default());
+
+        let lines = require_lines(project.path(), &contract).join("\n");
+        assert!(lines.contains("Cargo.toml not found"), "{lines}");
+        assert!(
+            lines.contains("At least one test exists, not checked here"),
+            "{lines}"
+        );
+        assert!(lines.contains("Some require clauses failed"), "{lines}");
+        assert!(!lines.contains('✓'), "{lines}");
+
+        std::fs::write(project.path().join("Cargo.toml"), "").expect("write");
+        let lines = require_lines(project.path(), &contract).join("\n");
+        assert!(
+            lines.contains("1 of 2 require clauses checked, none violated"),
+            "{lines}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod profile_override_tests {
+    use super::*;
+
+    /// The file was replaced: the user's thresholds and comments were gone.
+    #[test]
+    fn other_settings_are_kept() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let config = project.path().join(".pmat-work/config.toml");
+        let read = || std::fs::read_to_string(&config).expect("read");
+        write_profile_override(project.path(), "rust").expect("new file");
+        assert_eq!(read(), "[dbc]\nprofile = \"rust\"\n");
+
+        let mine = "# mine\n[dbc.thresholds]\ncoverage_pct = 80.0\n";
+        std::fs::write(&config, mine).expect("write");
+        write_profile_override(project.path(), "universal").expect("existing file");
+        assert!(read().starts_with(mine), "{}", read());
+        let kept = crate::cli::handlers::work_contract::DbcConfig::load(project.path());
+        assert!(kept.profile_override.is_some());
+        assert_eq!(kept.thresholds.coverage_pct, Some(80.0));
+
+        std::fs::write(&config, "[dbc\n").expect("write");
+        write_profile_override(project.path(), "rust").expect_err("broken file");
+        assert_eq!(read(), "[dbc\n");
     }
 }
 
@@ -281,8 +390,13 @@ pub(super) fn save_contract(project_path: &Path, contract: &WorkContract) {
     }
 }
 
-/// Run quality gates and report results (helper for handle_work_complete)
-pub(super) async fn run_quality_check(project_path: &PathBuf, skip_quality: bool) -> Result<()> {
+/// Run quality gates and report results (helper for handle_work_complete). `since` is the
+/// commit at which the work started.
+pub(super) async fn run_quality_check(
+    project_path: &PathBuf,
+    skip_quality: bool,
+    since: &str,
+) -> Result<()> {
     if skip_quality {
         println!("⚠️  Quality gates SKIPPED (--skip-quality)");
         println!();
@@ -292,7 +406,7 @@ pub(super) async fn run_quality_check(project_path: &PathBuf, skip_quality: bool
     println!("🔍 Running quality gates...");
     println!();
 
-    match run_quality_gates(project_path).await {
+    match run_quality_gates_since(project_path, since).await {
         Ok(passed) => {
             if passed {
                 println!("✅ All quality gates passed");
@@ -302,9 +416,9 @@ pub(super) async fn run_quality_check(project_path: &PathBuf, skip_quality: bool
             }
         }
         Err(e) => {
-            println!("⚠️  Quality gates error: {}", e);
-            println!("   Continuing (use strict mode to block on errors)");
-            println!();
+            anyhow::bail!(
+                "Quality gates could not run: {e:#}. Fix that or use --skip-quality to bypass."
+            );
         }
     }
     Ok(())
@@ -334,13 +448,12 @@ pub(super) async fn run_contract_falsification(
     match WorkContract::load(project_path, item_id) {
         Ok(contract) => {
             println!(
-                "   Baseline: {} (TDG: {:.1}, Coverage: {:.1}%)",
+                "   Baseline: {} ({})",
                 contract
                     .baseline_commit
                     .get(..8.min(contract.baseline_commit.len()))
                     .unwrap_or(&contract.baseline_commit),
-                contract.baseline_tdg,
-                contract.baseline_coverage
+                baseline_numbers(contract.baseline_tdg, contract.baseline_coverage)
             );
             run_contract_tests(project_path, &contract, override_claims, ticket, id, agent).await
         }
@@ -443,13 +556,15 @@ pub(super) async fn run_contract_tests(
         );
 
         anyhow::bail!(
-            "Work blocked: {} falsification(s) found. Fix issues or use --override-claims with --ticket.",
+            "Work blocked: {} claim(s) failed or could not be measured. Fix them or use --override-claims with --ticket.",
             unoverrideable.len()
         )
     }
 }
 
 /// Attempt rescue protocol for failed postconditions (DbC §6.2).
+///
+/// A claim that could not be measured gets no diagnosis: its own message names what is missing.
 ///
 /// For each blocking failure, determines the rescue strategy and executes
 /// a diagnosis. Rescue never modifies code — it produces actionable guidance.
@@ -477,7 +592,7 @@ fn attempt_rescue_for_failures(
     }
 
     let mut any_rescue = false;
-    for failure in failures {
+    for failure in failures.iter().filter(|f| f.result.falsified) {
         if let Some(strategy) = rescue_strategy_for(&failure.method) {
             if !any_rescue {
                 println!();
@@ -505,6 +620,40 @@ fn attempt_rescue_for_failures(
             3
         );
         println!();
+    }
+}
+
+#[cfg(test)]
+mod rescue_tests {
+    use super::*;
+    use crate::cli::handlers::work_contract::{
+        ContractProfile, EvidenceType, FalsificationMethod, FalsificationResult, RescueRecord,
+    };
+    use crate::cli::handlers::work_falsification::types::ClaimResult;
+
+    /// "Dead code detected — remove unused functions" was the advice when nothing had looked.
+    #[test]
+    fn a_claim_that_was_not_measured_gets_no_diagnosis() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let claim = |result| ClaimResult {
+            index: 1,
+            hypothesis: "No dead code".to_string(),
+            method: FalsificationMethod::DeadCodeDetection,
+            result,
+            is_blocking: true,
+        };
+        let records = |claim: &ClaimResult| {
+            attempt_rescue_for_failures(dir.path(), "T-1", &Some(ContractProfile::Pmat), &[claim]);
+            RescueRecord::load_all(dir.path(), "T-1").len()
+        };
+        let unmeasured = FalsificationResult::unmeasured("no source file was found");
+        assert_eq!(records(&claim(unmeasured)), 0);
+        let evidence = EvidenceType::NumericComparison {
+            actual: 1.0,
+            threshold: 0.0,
+        };
+        let failed = FalsificationResult::failed("1 unused function", evidence);
+        assert_eq!(records(&claim(failed)), 1);
     }
 }
 

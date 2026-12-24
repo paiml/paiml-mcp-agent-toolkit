@@ -149,7 +149,10 @@ fn format_explain_output_table(
         ));
         output.push_str("├───────────────────────────────────────────────────────────────┤\n");
 
-        for func in explained.functions.iter().take(10) {
+        let shown = explained.functions.iter().take(10);
+        let longest = shown.clone().map(|func| func.name.len()).max();
+        let width = longest.unwrap_or(0).clamp(30, 70);
+        for func in shown {
             let severity_icon = match func.severity {
                 crate::tdg::explain::ComplexitySeverity::Low => "🟢",
                 crate::tdg::explain::ComplexitySeverity::Medium => "🟡",
@@ -157,9 +160,9 @@ fn format_explain_output_table(
                 crate::tdg::explain::ComplexitySeverity::Critical => "🔴",
             };
             output.push_str(&format!(
-                "│  {} {:30} [line {:4}] CC={:2} TDG={:.1} │\n",
+                "│  {} {} [line {:4}] CC={:2} TDG={:.1} │\n",
                 severity_icon,
-                truncate_string(&func.name, 30),
+                truncate_string(&func.name, width),
                 func.line_number,
                 func.cyclomatic,
                 func.tdg_impact
@@ -182,12 +185,15 @@ fn format_explain_output_table(
         output.push_str("│  💡 Recommendations                                           │\n");
         output.push_str("├───────────────────────────────────────────────────────────────┤\n");
 
-        for (i, rec) in explained.recommendations.iter().take(5).enumerate() {
+        let shown = explained.recommendations.iter().take(5);
+        let longest = shown.clone().map(|rec| rec.action.len()).max();
+        let width = longest.unwrap_or(0).clamp(40, 100);
+        for (i, rec) in shown.enumerate() {
             output.push_str(&format!(
                 "│  {}. [+{:.1} pts] {}                     │\n",
                 i + 1,
                 rec.expected_impact,
-                truncate_string(&rec.action, 40)
+                truncate_string(&rec.action, width)
             ));
         }
     }

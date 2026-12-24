@@ -66,7 +66,7 @@ fn test_format_detailed_verbose_with_profiling() {
     let output = result.unwrap();
     assert!(output.contains("Detailed Analysis"));
     assert!(output.contains("Instruction Breakdown:"));
-    assert!(output.contains("Hot Functions:"));
+    assert!(output.contains("Largest Functions"));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn test_append_hot_functions_empty() {
     };
     append_hot_functions(&mut output, &profiling);
 
-    assert!(!output.contains("Hot Functions:"));
+    assert!(!output.contains("Largest Functions"));
 }
 
 #[test]
@@ -143,10 +143,10 @@ fn test_append_hot_functions_with_data() {
     let profiling = mock_profiling_report();
     append_hot_functions(&mut output, &profiling);
 
-    assert!(output.contains("Hot Functions:"));
+    assert!(output.contains("Largest Functions"));
     assert!(output.contains("func_0"));
     assert!(output.contains("50.0%"));
-    assert!(output.contains("500 samples"));
+    assert!(output.contains("500 bytes"));
 }
 
 #[test]

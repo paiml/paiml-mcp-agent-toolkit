@@ -1,0 +1,20 @@
+- id: GH-2721
+  github_issue: 2721
+  item_type: task
+  title: pmat query ignores --changed-since, --coverage-file and --min-pagerank when they cannot be applied
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:51:44+00:00"
+  updated: "2026-12-23T11:51:44+00:00"
+  spec: null
+  acceptance_criteria:
+  - No changed file means no result
+  - A coverage file that the user names and that cannot be read is an error; without a measurement there is no number
+  - "`--min-pagerank` works without a text, too"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

@@ -96,31 +96,20 @@ fn resolve_test_path(
     None
 }
 
-/// Parse test summary from output
+/// Passed, failed and ignored tests: the sum of all `test result:` lines, because `cargo test`
+/// prints one for each test program.
 fn parse_test_summary(stdout: &str, stderr: &str) -> (usize, usize, usize) {
-    let combined = format!("{}\n{}", stdout, stderr);
-
-    // Look for "X passed; Y failed; Z ignored" pattern
-    let mut passed = 0;
-    let mut failed = 0;
-    let mut ignored = 0;
-
-    for line in combined.lines() {
-        if line.contains("passed") && line.contains("filtered") {
-            // Parse: "test result: ok. X passed; Y failed; Z ignored; W filtered out"
-            if let Some(p) = extract_number(line, "passed") {
-                passed = p;
-            }
-            if let Some(f) = extract_number(line, "failed") {
-                failed = f;
-            }
-            if let Some(i) = extract_number(line, "ignored") {
-                ignored = i;
-            }
-        }
-    }
-
-    (passed, failed, ignored)
+    let summaries = stdout.lines().chain(stderr.lines());
+    summaries
+        .filter(|line| line.trim_start().starts_with("test result:"))
+        .fold((0, 0, 0), |(passed, failed, ignored), line| {
+            let count = |word| extract_number(line, word).unwrap_or(0);
+            (
+                passed + count("passed"),
+                failed + count("failed"),
+                ignored + count("ignored"),
+            )
+        })
 }
 
 /// Extract number before keyword

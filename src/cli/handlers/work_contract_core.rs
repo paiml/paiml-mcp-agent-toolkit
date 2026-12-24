@@ -21,10 +21,10 @@ pub struct WorkContract {
     /// Git SHA of baseline commit (tamper-proof)
     pub baseline_commit: String,
 
-    /// TDG score at baseline
+    /// TDG score at baseline, 0.0 when it was not measured
     pub baseline_tdg: f64,
 
-    /// Coverage percentage at baseline
+    /// Coverage percentage at baseline, 0.0 when it was not measured
     pub baseline_coverage: f64,
 
     /// Rust project score at baseline (if Rust project)
@@ -309,6 +309,13 @@ impl WorkContract {
         }
     }
 
+    /// Leave out the claims the user excluded, for a contract without a triad.
+    pub(crate) fn leave_out(&mut self, project_path: &Path, without: &[String]) {
+        let config = DbcConfig::load(project_path);
+        self.thresholds = config.tested_limits();
+        (self.claims, self.excluded_claims) = chosen_claims(&config, without);
+    }
+
     /// Create a v5.0 contract with Design by Contract triad.
     ///
     /// Detects the project profile, generates claims, verifies toolchain,
@@ -325,23 +332,6 @@ impl WorkContract {
         let config = DbcConfig::load(project_path);
         let profile = config.profile_override.clone()
             .unwrap_or_else(|| ContractProfile::detect(project_path));
-
-        // §2.4: Verify toolchain preconditions (fail-fast, no silent skipping)
-        let missing_tools = check_toolchain(&profile, project_path);
-        if !missing_tools.is_empty() {
-            let missing_names: Vec<_> = missing_tools.iter().map(|t| t.name.as_str()).collect();
-            anyhow::bail!(
-                "Toolchain precondition failure for {} profile: {} missing tool(s): {}\n\
-                 Options:\n\
-                 1. Install missing tools\n\
-                 2. Downgrade: pmat work start <id> --profile universal\n\
-                 3. Exclude: pmat work start <id> --without {}",
-                profile.name(),
-                missing_tools.len(),
-                missing_names.join(", "),
-                missing_tools.iter().map(|t| t.claim_id.as_str()).collect::<Vec<_>>().join(","),
-            );
-        }
 
         // Generate claims for the detected profile
         let all_clauses = claims_for_profile(&profile, &config);
@@ -360,8 +350,8 @@ impl WorkContract {
         let active_count = require.len() + ensure.len() + invariant.len();
         let quality = ContractQuality::calculate(active_count, applicable_count);
 
-        // Also generate the flat v4.0 claims for backward compat
-        let flat_claims = Self::default_claims();
+        // The flat claims are the ones tested at completion
+        let (flat_claims, _) = chosen_claims(&config, without);
 
         let mut contract = Self {
             version: "5.0".to_string(),
@@ -372,7 +362,7 @@ impl WorkContract {
             baseline_coverage: 0.0,
             baseline_rust_score: None,
             baseline_file_manifest: FileManifest::default(),
-            thresholds: ContractThresholds::default(),
+            thresholds: config.tested_limits(),
             claims: flat_claims,
             profile: Some(profile),
             require,
@@ -390,31 +380,30 @@ impl WorkContract {
             agent: None,
         };
 
-        // §5.3-5.4: Subcontracting validation for iteration > 1
-        if iteration > 1 {
-            let prior_iteration = iteration - 1;
-            // Load the prior contract to inherit postconditions
-            if let Ok(prior) = Self::load(project_path, &contract.work_item_id) {
-                if prior.iteration == prior_iteration {
-                    // Validate monotonic postcondition strengthening
-                    if let Err(violation) = validate_subcontracting(&prior.ensure, &contract.ensure) {
-                        anyhow::bail!(
-                            "Subcontracting violation (iteration {} vs {}): {}\n\
-                             Postconditions must not weaken between iterations.\n\
-                             Fix: strengthen or maintain all postconditions from iteration {}.",
-                            prior_iteration,
-                            iteration,
-                            violation,
-                            prior_iteration,
-                        );
-                    }
-                    // Inherit postconditions from prior iteration
-                    contract.inherited_postconditions = prior.ensure.clone();
-                }
-            }
+        contract.inherit_postconditions(project_path)?;
+        if let Some(profile) = &contract.profile {
+            require_tools(profile, project_path, without)?;
         }
-
         Ok(contract)
+    }
+
+    /// Take over the postconditions of the iteration before this one (§5.3-5.4), which must not
+    /// ask for more than this one does.
+    fn inherit_postconditions(&mut self, project_path: &Path) -> Result<()> {
+        let Ok(prior) = Self::load(project_path, &self.work_item_id) else {
+            return Ok(());
+        };
+        if prior.iteration + 1 != self.iteration {
+            return Ok(());
+        }
+        validate_subcontracting(&prior.ensure, &self.ensure).map_err(|violation| {
+            anyhow::Error::new(violation).context(format!(
+                "iteration {} must not ask for less than iteration {}",
+                self.iteration, prior.iteration
+            ))
+        })?;
+        self.inherited_postconditions = prior.ensure;
+        Ok(())
     }
 
     /// Check if this is a v5.0 (triad) contract

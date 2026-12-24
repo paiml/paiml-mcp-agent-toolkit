@@ -4,8 +4,7 @@
 // Sprint 89 GREEN Phase: Refactored handle_refactor_status function
 // BEFORE: Complexity 14 (High entropy, mixed concerns)
 // AFTER: Complexity 5 (A+ standard, single responsibility)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_refactor_status(
+async fn run_refactor_status(
     checkpoint: PathBuf,
     format: RefactorOutputFormat,
 ) -> anyhow::Result<()> {

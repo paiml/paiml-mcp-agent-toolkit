@@ -1,57 +1,36 @@
+/// A JSON file that another pmat command or the project's hooks left in `.pmat/`.
+fn read_cached(project_path: &Path, file: &str) -> Option<serde_json::Value> {
+    let content = std::fs::read_to_string(project_path.join(".pmat").join(file)).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
 /// Overproduction waste: dead code percentage
 /// Uses cached dead-code analysis if available
-fn measure_overproduction(project_path: &Path) -> f64 {
-    let cache_path = project_path.join(".pmat/dead-code-cache.json");
-    if let Ok(content) = std::fs::read_to_string(&cache_path) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            // Look for dead code percentage in cache
-            if let Some(pct) = json.get("dead_code_percentage").and_then(|v| v.as_f64()) {
-                // Scale: 0% dead = 0 waste, 10%+ dead = 100 waste
-                return (pct * 10.0).clamp(0.0, 100.0);
-            }
-            // Alternative: count dead items
-            if let Some(items) = json.get("dead_items").and_then(|v| v.as_array()) {
-                let count = items.len();
-                return ((count as f64) * 2.0).clamp(0.0, 100.0);
-            }
-        }
-    }
-    0.0 // No data = assume no waste (conservative)
+fn measure_overproduction(project_path: &Path) -> Option<f64> {
+    let json = read_cached(project_path, "dead-code-cache.json")?;
+    // Scale: 0% dead = 0 waste, 10%+ dead = 100 waste
+    let percentage = json.get("dead_code_percentage").and_then(|v| v.as_f64());
+    // Alternative: count dead items
+    let items = json.get("dead_items").and_then(|v| v.as_array());
+    percentage
+        .map(|percentage| percentage * 10.0)
+        .or_else(|| items.map(|items| items.len() as f64 * 2.0))
+        .map(|waste| waste.clamp(0.0, 100.0))
 }
 
 /// Waiting waste: slow tests and builds
 /// Checks cached test timing and build metrics
-fn measure_waiting(project_path: &Path) -> f64 {
-    let mut score = 0.0;
-
-    // Check test timing from hooks cache
-    let metrics_path = project_path.join(".pmat/hooks-cache/metrics.json");
-    if let Ok(content) = std::fs::read_to_string(&metrics_path) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            // Check test-fast duration
-            if let Some(test_ms) = json
-                .get("test-fast")
-                .and_then(|v| v.get("duration_ms"))
-                .and_then(|v| v.as_f64())
-            {
-                let test_secs = test_ms / 1000.0;
-                // Scale: <30s = 0 waste, >300s = 100 waste
-                score += ((test_secs - 30.0) / 270.0 * 100.0).clamp(0.0, 100.0) * 0.5;
-            }
-            // Check lint duration
-            if let Some(lint_ms) = json
-                .get("lint")
-                .and_then(|v| v.get("duration_ms"))
-                .and_then(|v| v.as_f64())
-            {
-                let lint_secs = lint_ms / 1000.0;
-                // Scale: <10s = 0 waste, >60s = 100 waste
-                score += ((lint_secs - 10.0) / 50.0 * 100.0).clamp(0.0, 100.0) * 0.5;
-            }
-        }
+fn measure_waiting(project_path: &Path) -> Option<f64> {
+    let json = read_cached(project_path, "hooks-cache/metrics.json")?;
+    let seconds = |step: &str| Some(json.get(step)?.get("duration_ms")?.as_f64()? / 1000.0);
+    // Scale: tests <30s = 0 waste, >300s = 100 waste
+    let tests = seconds("test-fast").map(|s| ((s - 30.0) / 270.0 * 100.0).clamp(0.0, 100.0));
+    // Scale: lint <10s = 0 waste, >60s = 100 waste
+    let lint = seconds("lint").map(|s| ((s - 10.0) / 50.0 * 100.0).clamp(0.0, 100.0));
+    if tests.is_none() && lint.is_none() {
+        return None;
     }
-
-    score.clamp(0.0, 100.0)
+    Some(tests.unwrap_or(0.0) * 0.5 + lint.unwrap_or(0.0) * 0.5)
 }
 
 /// Inventory waste: stale SATD markers (TODO/FIXME/HACK)
@@ -194,51 +173,36 @@ fn strip_quoted_strings(s: &str) -> String {
 /// Collect top files with dead code from the dead-code cache.
 /// Returns up to 5 file paths sorted by dead item count descending.
 fn collect_overproduction_files(project_path: &Path) -> Vec<String> {
-    let cache_path = project_path.join(".pmat/dead-code-cache.json");
-    if let Ok(content) = std::fs::read_to_string(&cache_path) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            // Try "files" map: { "path": { "dead_count": N } }
-            if let Some(files) = json.get("files").and_then(|v| v.as_object()) {
-                let mut file_scores: Vec<(&str, u64)> = files
-                    .iter()
-                    .filter_map(|(path, val)| {
-                        let count = val
-                            .get("dead_count")
-                            .and_then(|c| c.as_u64())
-                            .unwrap_or(0);
-                        if count > 0 {
-                            Some((path.as_str(), count))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                file_scores.sort_by_key(|b| std::cmp::Reverse(b.1));
-                return file_scores
-                    .into_iter()
-                    .take(5)
-                    .map(|(p, c)| format!("{} ({} dead)", p, c))
-                    .collect();
-            }
-            // Try "dead_items" array: [{ "file": "path", ... }]
-            if let Some(items) = json.get("dead_items").and_then(|v| v.as_array()) {
-                let mut file_counts: HashMap<&str, usize> = HashMap::new();
-                for item in items {
-                    if let Some(file) = item.get("file").and_then(|f| f.as_str()) {
-                        *file_counts.entry(file).or_insert(0) += 1;
-                    }
-                }
-                let mut sorted: Vec<(&&str, &usize)> = file_counts.iter().collect();
-                sorted.sort_by(|a, b| b.1.cmp(a.1));
-                return sorted
-                    .into_iter()
-                    .take(5)
-                    .map(|(p, c)| format!("{} ({} dead)", p, c))
-                    .collect();
-            }
+    let cache = std::fs::read_to_string(project_path.join(".pmat/dead-code-cache.json")).ok();
+    let json = cache.and_then(|content| serde_json::from_str(&content).ok());
+    let mut counts = json.map_or_else(Vec::new, |json| dead_items_per_file(&json));
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    counts
+        .into_iter()
+        .take(5)
+        .map(|(path, count)| format!("{path} ({count} dead)"))
+        .collect()
+}
+
+/// From the "files" map (`{ "path": { "dead_count": N } }`), or else from the "dead_items"
+/// array (`[{ "file": "path", … }]`).
+fn dead_items_per_file(json: &serde_json::Value) -> Vec<(String, u64)> {
+    if let Some(files) = json.get("files").and_then(|v| v.as_object()) {
+        let dead = |value: &serde_json::Value| value.get("dead_count").and_then(|c| c.as_u64());
+        return files
+            .iter()
+            .map(|(path, value)| (path.clone(), dead(value).unwrap_or(0)))
+            .filter(|(_, count)| *count > 0)
+            .collect();
+    }
+    let items = json.get("dead_items").and_then(|v| v.as_array());
+    let mut counts = std::collections::BTreeMap::new();
+    for item in items.into_iter().flatten() {
+        if let Some(file) = item.get("file").and_then(|f| f.as_str()) {
+            *counts.entry(file.to_string()).or_insert(0u64) += 1;
         }
     }
-    Vec::new()
+    counts.into_iter().collect()
 }
 
 /// Collect top files with stale SATD markers (TODO/FIXME/HACK).

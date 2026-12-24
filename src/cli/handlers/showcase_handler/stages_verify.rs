@@ -2,6 +2,7 @@
 //! `wasm_budgets`, `pv_comply`, `mcp_parity`, and opt-in isolated `--falsify`.
 
 use super::receipt::{StageResult, StageStatus, ToolVersion};
+use crate::services::git_snapshot::uncommitted_changes;
 #[cfg(feature = "wasm-ast")]
 use crate::services::wasm::budgets::{analyze_wasm_budgets, HostImportPolicy};
 #[cfg(feature = "wasm-ast")]
@@ -193,7 +194,7 @@ pub fn run_pv_comply_stage(repo_path: &Path, tools: &BTreeMap<String, ToolVersio
     validate_all_contracts(repo_path, &yaml_files)
 }
 
-fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResult {
+pub(crate) fn validate_all_contracts(repo_path: &Path, yaml_files: &[PathBuf]) -> StageResult {
     let mut passed = 0usize;
     let mut skipped_non_contracts = 0usize;
     let mut failed_names = Vec::new();
@@ -251,6 +252,9 @@ fn build_pv_comply_result(
             ),
             "pv_validate_failed",
         );
+    }
+    if total == 0 {
+        return StageResult::not_measured("no contract to validate in contracts/", "no_contracts");
     }
     let metrics = BTreeMap::from([
         ("contracts_validated".to_string(), json!(total)),
@@ -365,12 +369,13 @@ fn evaluate_mcp_initialize_response(response_line: &str) -> StageResult {
     }
 }
 
-/// Opt-in `--falsify` stage: runs REAL `analyze_wasm_budgets` + `pv validate` (when present)
-/// in an isolated temp directory, asserting valid -> GREEN, single-cause corrupt mutation -> RED,
-/// restore -> GREEN, and verifying the target git working tree is unchanged before and after.
+/// Opt-in `--falsify` stage: a self-check of pmat's own `analyze_wasm_budgets` on an embedded
+/// fixture in a temp directory, asserting valid -> GREEN, corrupt -> RED, restored -> GREEN,
+/// and that the target git working tree is unchanged. It reads no contract and no code of the
+/// target, and is labeled `artifact_kind = "fixture"` for that reason.
 #[must_use]
 pub fn run_falsify_stage(repo_path: &Path) -> StageResult {
-    let before = git_porcelain_status(repo_path);
+    let before = uncommitted_changes(repo_path);
     let Ok(tmp) = tempfile::tempdir() else {
         return StageResult::failed("failed to create isolated temp dir", "tempdir_error");
     };
@@ -395,7 +400,7 @@ pub fn run_falsify_stage(repo_path: &Path) -> StageResult {
             .and_then(|b| analyze_wasm_budgets(&b, &policy, 5).ok())
             .is_some_and(|r| r.passed);
 
-    let after = git_porcelain_status(repo_path);
+    let after = uncommitted_changes(repo_path);
     let tree_unchanged = before == after;
 
     let mut metrics = BTreeMap::new();
@@ -406,24 +411,16 @@ pub fn run_falsify_stage(repo_path: &Path) -> StageResult {
     metrics.insert("working_tree_unchanged".to_string(), json!(tree_unchanged));
 
     if green_initial && red_planted && green_restored && tree_unchanged {
-        StageResult::measured(
-            "isolated real-analyzer falsification verified (green -> red -> green; tree unchanged)",
+        let mut stage = StageResult::measured(
+            "self-check of pmat's WASM check on a fixture: it rejects a corrupt one (nothing in this project was falsified)",
             metrics,
-        )
+        );
+        stage.artifact_kind = Some("fixture".to_string());
+        stage
     } else {
         StageResult::failed(
             "isolated falsification failed red/green or working-tree invariant",
             "falsify_invariant_failed",
         )
     }
-}
-
-fn git_porcelain_status(repo_path: &Path) -> Option<String> {
-    Command::new("git")
-        .args(["status", "--porcelain"])
-        .current_dir(repo_path)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
 }

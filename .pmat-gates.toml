@@ -144,7 +144,10 @@ exclude = [
 # 2026-12-16, LOWERED 1662 -> 1661 (GH-2205, PR #2369). CI measured 1661 on the branch head; banked with zero slack.
 # 2026-12-17, LOWERED 1661 -> 1659 (GH-2367). Table-driven Language::{from_extension,name,extensions} brought 2 below-A definitions to grade A+; banked with zero slack.
 # 2026-12-20, LOWERED 1659 -> 1656 (GH-2599, PR #2616). Removing 5 unreferenced ml_quality_scorer*.rs files eliminated 3 below-A definitions; banked with zero slack.
-baseline = 1647
+# 2026-12-23, LOWERED 1647 -> 1646 (GH-2707, PR #2708). Splitting direct_sites in test_env_hygiene.rs brought one below-A definition to grade A; CI measured 1646 on the branch head; banked with zero slack.
+# 2026-12-23, LOWERED 1646 -> 1638 (GH-2710). The commands that overwrote files were rewritten in smaller functions; measured with scripts/cb200-ratchet-gate.sh on the branch; banked with zero slack.
+# 2026-12-23, LOWERED 1638 -> 1627 (GH-2714). Checks that can say "not measured" were split into smaller functions; measured with scripts/cb200-ratchet-gate.sh on the branch; banked with zero slack.
+baseline = 1627
 
 [entropy]
 # Entropy analysis configuration (#227)

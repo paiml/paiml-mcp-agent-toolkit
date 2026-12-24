@@ -33,8 +33,19 @@
 /// is the same defect as two implementations under one name.
 pub const GATE_DEFAULT_MAX_DEAD_CODE: f64 = 15.0;
 
-/// `--max-complexity-p99`'s default. Pinned to clap the same way.
+/// The cyclomatic limit for a single file when nobody set one.
 pub const GATE_DEFAULT_MAX_COMPLEXITY_P99: u32 = 50;
+
+/// The cyclomatic limit of a run without `--max-complexity-p99`: the one of the project's
+/// `pmat.toml`, else the built-in default for a project or for a single file.
+pub(crate) fn default_max_complexity(project_path: &Path, single_file: bool) -> u32 {
+    let project = load_complexity_thresholds(project_path);
+    if single_file && !project.cyclomatic_is_set {
+        GATE_DEFAULT_MAX_COMPLEXITY_P99
+    } else {
+        project.max_cyclomatic
+    }
+}
 
 /// Why a single file cannot answer a project-wide check.
 ///
@@ -173,7 +184,7 @@ async fn run_project_suite(project_path: &Path) -> Result<GateSuite> {
         project_path,
         GATE_DEFAULT_MAX_DEAD_CODE,
         None,
-        GATE_DEFAULT_MAX_COMPLEXITY_P99,
+        default_max_complexity(project_path, false),
         &mut violations,
         &mut results,
         false,
@@ -280,7 +291,7 @@ async fn run_file_suite(file_path: &Path) -> Result<GateSuite> {
     run_all_single_file_checks(
         project_path,
         file_path,
-        GATE_DEFAULT_MAX_COMPLEXITY_P99,
+        default_max_complexity(project_path, true),
         &mut violations,
         &mut results,
     )
@@ -372,8 +383,8 @@ mod quality_gate_suite_tests {
             "the MCP gate must fail dead code at the threshold the CLI fails it at"
         );
         assert_eq!(
-            max_complexity_p99, GATE_DEFAULT_MAX_COMPLEXITY_P99,
-            "the MCP gate must fail complexity at the threshold the CLI fails it at"
+            max_complexity_p99, None,
+            "the project config decides, as `default_max_complexity` does for the suite"
         );
         assert_eq!(
             min_entropy, None,
@@ -496,6 +507,98 @@ mod quality_gate_suite_tests {
              replaced by a second constant: {:?}",
             measured.violations
         );
+    }
+
+    /// `--checks all` had its own copy of each check, without what the check had not read.
+    #[tokio::test]
+    async fn all_checks_say_the_same_as_each_check_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source =
+            "/// Adds.\npub fn add(a: i32) -> i32 {\n    // FIXME: overflow\n    a + 1\n}\n";
+        std::fs::write(dir.path().join("lib.rs"), source).expect("write fixture");
+        let checks = project_suite_checks();
+
+        let (mut all, mut alone) = (Vec::new(), Vec::new());
+        let mut of_all = QualityGateResults::default();
+        let mut of_alone = QualityGateResults::default();
+        let every = [QualityCheckType::All];
+        for (checks, violations, results) in [
+            (&every[..], &mut all, &mut of_all),
+            (&checks[..], &mut alone, &mut of_alone),
+        ] {
+            let root = dir.path();
+            run_project_checks(root, checks, 15.0, None, 30, violations, results, false)
+                .await
+                .expect("the checks report");
+        }
+
+        let rows = |violations: &[QualityViolation]| {
+            let row = |v: &QualityViolation| (v.check_type.clone(), v.message.clone());
+            let mut rows: Vec<_> = violations.iter().map(row).collect();
+            rows.sort();
+            rows
+        };
+        assert_eq!(rows(&all), rows(&alone));
+        assert!(all.iter().any(|v| v.check_type == "scope"), "{all:?}");
+        assert!(of_all.files_not_read.contains_key("satd"));
+        for (all, alone) in [
+            (&of_all.not_measured, &of_alone.not_measured),
+            (&of_all.not_applicable, &of_alone.not_applicable),
+        ] {
+            let names = |rows: &[UnmeasuredCheck]| {
+                let mut names: Vec<_> = rows.iter().map(|row| row.check.clone()).collect();
+                names.sort();
+                names
+            };
+            assert_eq!(names(all), names(alone));
+        }
+    }
+
+    /// A project without Rust code got the score 0.85, and so it passed.
+    #[tokio::test]
+    async fn a_project_without_rust_functions_has_no_provability() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("a.py"), "def a():\n    return 1\n").expect("a.py");
+        let (mut violations, mut results) = (Vec::new(), QualityGateResults::default());
+        execute_provability_check(dir.path(), &mut violations, &mut results)
+            .await
+            .expect("the check reports");
+        assert!(violations.is_empty(), "{violations:?}");
+        assert_eq!(results.not_applicable, [no_provability(dir.path())]);
+        assert!(calculate_provability_score(dir.path()).await.is_err());
+
+        std::fs::write(dir.path().join("a.rs"), "pub fn a() -> i32 { 1 }\n").expect("a.rs");
+        assert!(calculate_provability_score(dir.path()).await.is_ok());
+    }
+
+    /// The limit of the command line was read and then replaced by that of `pmat.toml`.
+    #[tokio::test]
+    async fn the_complexity_limit_that_was_given_is_the_one_that_counts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        let branches: String = (0..12)
+            .map(|n| format!("    if a == {n} {{ return {n}; }}\n"))
+            .collect();
+        let source = format!("pub fn many(a: i32) -> i32 {{\n{branches}    a\n}}\n");
+        std::fs::write(root.join("lib.rs"), source).expect("lib.rs");
+        let cyclomatic = |found: Vec<QualityViolation>| {
+            let of_many = |v: &&QualityViolation| v.message.contains("cyclomatic");
+            found.iter().filter(of_many).count()
+        };
+
+        assert_eq!(
+            default_max_complexity(root, true),
+            GATE_DEFAULT_MAX_COMPLEXITY_P99
+        );
+        let found = check_complexity(root, 5).await.expect("measured");
+        assert_eq!(cyclomatic(found), 1, "the limit is 5");
+        let found = check_complexity(root, 25).await.expect("measured");
+        assert_eq!(cyclomatic(found), 0, "the limit is 25");
+
+        std::fs::write(root.join("pmat.toml"), "[quality]\nmax_complexity = 7\n").expect("toml");
+        for single_file in [true, false] {
+            assert_eq!(default_max_complexity(root, single_file), 7);
+        }
     }
 
     /// The same file named twice must not double its findings.

@@ -61,22 +61,40 @@ impl AggregatedCollector {
         self.collectors.len()
     }
 
-    /// Collect signals from all sources
+    /// Collect signals from all sources. A collector that fails is an error: the count would be
+    /// too low. Only code that does not compile has no lints and no tests to count.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn collect_all(&self, project_path: &Path) -> Result<Vec<SignalEvidence>> {
         let mut all_signals = Vec::new();
+        let mut failed = Vec::new();
 
-        for collector in &self.collectors {
-            match collector.collect(project_path).await {
+        for (source, signals) in self.collect_each(project_path).await {
+            match signals {
                 Ok(signals) => all_signals.extend(signals),
                 Err(e) => {
-                    // Log but continue with other collectors (Jidoka - don't stop entirely)
-                    eprintln!("Warning: {:?} collector failed: {}", collector.source(), e);
+                    eprintln!("Warning: {source:?} collector failed: {e:#}");
+                    failed.push(format!("{source:?}: {e:#}"));
                 }
             }
         }
+        let is_error = |signal: &SignalEvidence| signal.source == SignalSource::Rustc;
+        if !failed.is_empty() && !all_signals.iter().any(is_error) {
+            anyhow::bail!("not measured: {}", failed.join("; "));
+        }
 
         Ok(all_signals)
+    }
+
+    /// The signals of each source, or why it has none.
+    pub(crate) async fn collect_each(
+        &self,
+        project_path: &Path,
+    ) -> Vec<(SignalSource, Result<Vec<SignalEvidence>>)> {
+        let mut each = Vec::new();
+        for collector in &self.collectors {
+            each.push((collector.source(), collector.collect(project_path).await));
+        }
+        each
     }
 
     /// Convert signals to defect reports

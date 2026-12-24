@@ -157,6 +157,13 @@ pub(crate) fn check_changelog_contract(project_path: &Path) -> ComplianceCheck {
     }
 }
 
+/// How long ago the file was written; `None` when it is not there.
+fn file_age(path: &Path) -> Option<std::time::Duration> {
+    let metadata = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+    let written = metadata.modified().ok()?;
+    std::time::SystemTime::now().duration_since(written).ok()
+}
+
 /// CB-1332: Cache Staleness
 ///
 /// Checks .pmat/ cache files for staleness.
@@ -177,33 +184,18 @@ pub(crate) fn check_cache_staleness(project_path: &Path) -> ComplianceCheck {
     let mut stale_warns: Vec<String> = Vec::new();
     let mut stale_errors: Vec<String> = Vec::new();
 
-    let now = std::time::SystemTime::now();
     let seven_days = std::time::Duration::from_secs(7 * 24 * 3600);
     let thirty_days = std::time::Duration::from_secs(30 * 24 * 3600);
 
     for file in &cache_files {
-        let path = pmat_dir.join(file);
-        if !path.is_file() {
+        let Some(age) = file_age(&pmat_dir.join(file)) else {
             continue;
-        }
-        if let Ok(metadata) = fs::metadata(&path) {
-            if let Ok(modified) = metadata.modified() {
-                if let Ok(age) = now.duration_since(modified) {
-                    if age > thirty_days {
-                        stale_errors.push(format!(
-                            "{} ({} days old)",
-                            file,
-                            age.as_secs() / 86400
-                        ));
-                    } else if age > seven_days {
-                        stale_warns.push(format!(
-                            "{} ({} days old)",
-                            file,
-                            age.as_secs() / 86400
-                        ));
-                    }
-                }
-            }
+        };
+        let row = format!("{file} ({} days old)", age.as_secs() / 86400);
+        if age > thirty_days {
+            stale_errors.push(row);
+        } else if age > seven_days {
+            stale_warns.push(row);
         }
     }
 
@@ -243,15 +235,15 @@ pub(crate) fn check_cache_staleness(project_path: &Path) -> ComplianceCheck {
 /// Checks for timestamps, HashMap iteration, and random values in hook files.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_hook_determinism(project_path: &Path) -> ComplianceCheck {
-    let hooks_dir = project_path.join(".git/hooks");
-    if !hooks_dir.exists() {
+    let hooks_dir = crate::services::hook_files::repository_hooks_dir(project_path);
+    let Some(hooks_dir) = hooks_dir.filter(|dir| dir.exists()) else {
         return ComplianceCheck {
             name: "CB-1335: Hook Determinism".into(),
             status: CheckStatus::Skip,
             message: "No .git/hooks/ directory".into(),
             severity: Severity::Info,
         };
-    }
+    };
 
     let hook_files = ["pre-commit", "pre-push", "post-commit"];
     let mut nondeterministic: Vec<String> = Vec::new();
@@ -324,17 +316,15 @@ pub(crate) fn check_hook_determinism(project_path: &Path) -> ComplianceCheck {
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_hook_performance(project_path: &Path) -> ComplianceCheck {
     const CB1337: &str = "CB-1337: Hook Cold-Start Commands";
-    let hooks_dir = project_path.join(".git/hooks");
-    let pre_commit = hooks_dir.join("pre-commit");
-
-    if !pre_commit.exists() {
+    let pre_commit = crate::services::hook_files::repository_hook(project_path, "pre-commit");
+    let Some(pre_commit) = pre_commit else {
         return ComplianceCheck {
             name: CB1337.into(),
             status: CheckStatus::Skip,
             message: "No pre-commit hook installed".into(),
             severity: Severity::Info,
         };
-    }
+    };
 
     let content = match fs::read_to_string(&pre_commit) {
         Ok(c) => c,

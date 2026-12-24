@@ -1,0 +1,21 @@
+- id: GH-2715
+  github_issue: 2715
+  item_type: task
+  title: Commands report work they did not do or accept options without effect
+  status: completed
+  priority: critical
+  assigned_to: null
+  created: "2026-12-23T11:27:00+00:00"
+  updated: "2026-12-23T11:46:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - A command does what it says, or refuses with a message that says what is missing
+  - An option that these commands accept has an effect, or is refused
+  - Every item of the ticket has a test that fails without the fix; every pmat command in the changed documents is accepted by the argument parser
+  - The CHANGELOG names every command that now refuses or fails, with its exit code
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.1 — Green Master

@@ -152,36 +152,53 @@ async fn run_coverage_check(project_dir: &PathBuf) -> Result<HealthCheck> {
 
     let duration = start.elapsed();
 
-    match output {
-        Ok(result) if result.status.success() => {
-            let stdout = String::from_utf8_lossy(&result.stdout);
-            // Parse coverage percentage from output
-            let coverage = parse_coverage_percentage(&stdout);
+    let check = match &output {
+        Ok(result) => coverage_health(
+            result.status.success(),
+            &String::from_utf8_lossy(&result.stdout),
+            &String::from_utf8_lossy(&result.stderr),
+        ),
+        Err(error) => coverage_not_measured(&format!("cannot run cargo: {error}")),
+    };
+    let message = format!("{} ({:.1}s)", check.message, duration.as_secs_f64());
+    if check.status == CheckStatus::Fail {
+        progress.finish_with_error(&message);
+    } else {
+        progress.finish_with_message(&message);
+    }
+    Ok(check)
+}
 
-            let status = classify_coverage_status(coverage);
+/// Judge a finished `cargo llvm-cov`. When the tests failed, it said that the tool was not
+/// installed, and the project stayed healthy.
+fn coverage_health(succeeded: bool, stdout: &str, stderr: &str) -> HealthCheck {
+    if !succeeded && stderr.contains("no such command") {
+        return HealthCheck {
+            name: "Coverage".to_string(),
+            status: CheckStatus::Skip,
+            message: "cargo-llvm-cov not available".to_string(),
+            details: Some("Install with: cargo install cargo-llvm-cov".to_string()),
+        };
+    }
+    match parse_coverage_percentage(stdout).filter(|_| succeeded) {
+        Some(coverage) => HealthCheck {
+            name: "Coverage".to_string(),
+            status: classify_coverage_status(coverage),
+            message: format!("Coverage: {coverage:.1}%"),
+            details: Some(format!("Target: ≥80%, Current: {coverage:.1}%")),
+        },
+        None => coverage_not_measured(stderr),
+    }
+}
 
-            progress.finish_with_message(&format!(
-                "Coverage: {:.1}% ({:.1}s)",
-                coverage,
-                duration.as_secs_f64()
-            ));
-
-            Ok(HealthCheck {
-                name: "Coverage".to_string(),
-                status,
-                message: format!("Coverage: {:.1}%", coverage),
-                details: Some(format!("Target: ≥80%, Current: {:.1}%", coverage)),
-            })
-        }
-        _ => {
-            progress.finish_with_message("cargo-llvm-cov not available");
-            Ok(HealthCheck {
-                name: "Coverage".to_string(),
-                status: CheckStatus::Skip,
-                message: "cargo-llvm-cov not available".to_string(),
-                details: Some("Install with: cargo install cargo-llvm-cov".to_string()),
-            })
-        }
+fn coverage_not_measured(reason: &str) -> HealthCheck {
+    let mut last: Vec<_> = reason.lines().rev().take(5).collect();
+    last.reverse();
+    HealthCheck {
+        name: "Coverage".to_string(),
+        status: CheckStatus::Fail,
+        message: "Coverage could not be measured".to_string(),
+        details: Some(last.join("\n")),
     }
 }
 
@@ -213,6 +230,15 @@ async fn run_complexity_check(project_dir: &PathBuf) -> Result<HealthCheck> {
             let (total_functions, violations, max_complexity) =
                 count_complexity_violations(&file_metrics);
 
+            if total_functions == 0 {
+                progress.finish_with_message("Complexity: no function found");
+                return Ok(HealthCheck {
+                    name: "Complexity".to_string(),
+                    status: CheckStatus::Skip,
+                    message: "No function found to analyze".to_string(),
+                    details: None,
+                });
+            }
             let status = classify_complexity_status(violations);
 
             progress.finish_with_message(&format!(
@@ -236,12 +262,12 @@ async fn run_complexity_check(project_dir: &PathBuf) -> Result<HealthCheck> {
                 },
             })
         }
-        Err(_) => {
-            progress.finish_with_message("Complexity check skipped");
+        Err(error) => {
+            progress.finish_with_error("Complexity check failed");
             Ok(HealthCheck {
                 name: "Complexity".to_string(),
-                status: CheckStatus::Skip,
-                message: "Could not analyze project complexity".to_string(),
+                status: CheckStatus::Fail,
+                message: format!("Could not analyze project complexity: {error:#}"),
                 details: Some(
                     "Use 'pmat analyze complexity' for detailed analysis".to_string(),
                 ),
@@ -287,8 +313,21 @@ async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     let result = processor.detect_satd(project_dir).await;
 
     let duration = start.elapsed();
+    let check = |status, message, details| {
+        Ok(HealthCheck {
+            name: "SATD".to_string(),
+            status,
+            message,
+            details,
+        })
+    };
 
     match result {
+        Ok(satd_result) if satd_result.total_files_analyzed == 0 => {
+            progress.finish_with_message("SATD: no source file found");
+            let message = "No source file found to analyze".to_string();
+            check(CheckStatus::Skip, message, None)
+        }
         Ok(satd_result) => {
             // Count SATD items by severity
             let total_items = satd_result.items.len();
@@ -307,31 +346,21 @@ async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
                 duration.as_secs_f64()
             ));
 
-            Ok(HealthCheck {
-                name: "SATD".to_string(),
-                status,
-                message: format!(
-                    "{} technical debt items ({} high severity)",
-                    total_items, high_severity
-                ),
-                details: if total_items > 0 {
-                    Some(format!(
-                        "Files with debt: {}. Run 'pmat analyze satd' for details",
-                        satd_result.files_with_debt
-                    ))
-                } else {
-                    None
-                },
-            })
+            let message =
+                format!("{total_items} technical debt items ({high_severity} high severity)");
+            let details = (total_items > 0).then(|| {
+                format!(
+                    "Files with debt: {}. Run 'pmat analyze satd' for details",
+                    satd_result.files_with_debt
+                )
+            });
+            check(status, message, details)
         }
-        Err(_) => {
-            progress.finish_with_message("SATD check skipped");
-            Ok(HealthCheck {
-                name: "SATD".to_string(),
-                status: CheckStatus::Skip,
-                message: "Could not analyze technical debt".to_string(),
-                details: Some("Use 'pmat analyze satd' for detailed analysis".to_string()),
-            })
+        Err(error) => {
+            progress.finish_with_error("SATD check failed");
+            let message = format!("Could not analyze technical debt: {error:#}");
+            let details = "Use 'pmat analyze satd' for detailed analysis".to_string();
+            check(CheckStatus::Fail, message, Some(details))
         }
     }
 }

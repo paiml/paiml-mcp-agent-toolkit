@@ -87,7 +87,7 @@ async fn handle_generate_examples(
     // Write each example
     for example in &examples {
         let path = output_dir.join(&example.name);
-        fs::write(&path, &example.content)?;
+        crate::services::hook_files::write_if_free(&path, &example.content, |_| false)?;
 
         // Make executable on Unix
         #[cfg(unix)]

@@ -1,6 +1,6 @@
 //! MCP Agent Context Demo — Drive the 4 `pmat_*` tools over stdio JSON-RPC.
 //!
-//! Spawns `PMAT_PMCP_MCP=1 pmat` as a subprocess and exercises the 4
+//! Spawns `pmat --mode mcp` as a subprocess and exercises the 4
 //! AgentContextTools added in KAIZEN-0165 (PR #349):
 //!   - `pmat_query_code`    — semantic code search
 //!   - `pmat_get_function`  — full function metadata by id
@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Spawn pmat in MCP mode over stdio.
     let mut child = Command::new(&pmat)
-        .env("PMAT_PMCP_MCP", "1")
+        .args(["--mode", "mcp"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

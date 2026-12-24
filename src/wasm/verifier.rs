@@ -1,19 +1,19 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! Incremental formal verification for WASM modules
+//! Checks of a WASM module: the specification's own rules, and accesses outside the memory
 
-use anyhow::{anyhow, Result};
+use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
-use wasmparser::{Operator, ValType};
+use wasmparser::{
+    Encoding, FunctionBody, ImportSectionReader, MemArg, MemArgTarget, MemoryType, Operator,
+    Parser, Payload, TypeRef,
+};
 
 // ---------------------------------------------------------------------------
 // Type definitions
 // ---------------------------------------------------------------------------
 
-/// Incremental verifier for property-based safety checks
-pub struct IncrementalVerifier {
-    invariants: InvariantChecker,
-    stack_analyzer: StackAnalyzer,
-}
+/// Verifier of a module: see [`IncrementalVerifier::verify_module`]
+pub struct IncrementalVerifier;
 
 /// Verification result types
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,35 +31,6 @@ pub enum VerificationResult {
     StackOverflow,
     InvalidIndirectCall,
     IntegerOverflow,
-}
-
-/// Invariant checker for safety properties
-#[derive(Debug, Clone)]
-struct InvariantChecker {
-    invariants: Vec<SafetyInvariant>,
-}
-
-/// Safety invariant types
-#[derive(Debug, Clone)]
-enum SafetyInvariant {
-    MemoryBounds,
-    StackBalance,
-    TypeSafety,
-    NoIntegerOverflow,
-}
-
-/// Invariant violation record
-#[derive(Debug, Clone)]
-struct InvariantViolation {
-    invariant: SafetyInvariant,
-    location: usize,
-    description: String,
-}
-
-/// Stack type analyzer for type checking
-#[derive(Debug, Clone)]
-struct StackAnalyzer {
-    type_stack: Vec<ValType>,
 }
 
 /// Differential testing for cross-runtime validation
@@ -93,7 +64,5 @@ pub enum DifferentialResult {
 // ---------------------------------------------------------------------------
 
 include!("verifier_core.rs");
-include!("verifier_stack.rs");
 include!("verifier_differential.rs");
 include!("verifier_tests.rs");
-include!("verifier_tests_stack.rs");

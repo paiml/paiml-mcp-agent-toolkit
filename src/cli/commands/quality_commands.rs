@@ -40,7 +40,7 @@ pub enum QddCommands {
         output_file: Option<PathBuf>,
     },
 
-    /// Refactor existing code to meet quality standards  
+    /// [NOT IMPLEMENTED] Refactor code to meet a quality profile — exits with an error.
     Refactor {
         /// File to refactor
         #[arg(short, long)]
@@ -62,7 +62,7 @@ pub enum QddCommands {
         #[arg(long)]
         min_coverage: Option<u32>,
 
-        /// Output file path (default: overwrite original)
+        /// Output file path
         #[arg(short, long)]
         output: Option<PathBuf>,
 

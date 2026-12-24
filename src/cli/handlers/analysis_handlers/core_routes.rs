@@ -165,14 +165,16 @@ pub(super) async fn route_dead_code_analysis(cmd: AnalyzeCommands) -> Result<()>
 
 /// Route defects analysis command
 pub(super) async fn route_defects_analysis(cmd: AnalyzeCommands) -> Result<()> {
-    use crate::cli::handlers::analyze_defects_handler::{handle_analyze_defects, OutputFormat};
+    use crate::cli::handlers::analyze_defects_handler::{
+        handler::analyze_defects_to, OutputFormat,
+    };
 
     if let AnalyzeCommands::Defects {
         path,
         file,
         severity,
         format,
-        output: _,
+        output,
     } = cmd
     {
         // Convert format enum to handler's OutputFormat
@@ -185,7 +187,8 @@ pub(super) async fn route_defects_analysis(cmd: AnalyzeCommands) -> Result<()> {
         // Parse severity filter if provided
         let severity_filter = parse_defect_severity_filter(severity.as_deref())?;
 
-        let exit_code = handle_analyze_defects(
+        let exit_code = analyze_defects_to(
+            output.as_deref(),
             path.as_deref(),
             file.as_deref(),
             severity_filter,

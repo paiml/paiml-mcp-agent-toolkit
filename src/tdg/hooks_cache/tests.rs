@@ -4,14 +4,13 @@ use super::*;
 use tempfile::TempDir;
 
 fn create_test_repo() -> anyhow::Result<TempDir> {
-    use std::process::Command;
+    use crate::services::git_snapshot::git_command;
 
     let temp = TempDir::new()?;
 
     // Initialize git repo
-    let init_out = Command::new("git")
-        .args(["init"])
-        .current_dir(temp.path())
+    let init_out = git_command(temp.path())
+        .args(["init", "-q", "--template="])
         .output()?;
     if !init_out.status.success() {
         anyhow::bail!(
@@ -20,22 +19,21 @@ fn create_test_repo() -> anyhow::Result<TempDir> {
         );
     }
 
-    // Configure git user (required for commit)
-    let _ = Command::new("git")
-        .args(["config", "user.email", "test@test.com"])
-        .current_dir(temp.path())
-        .output()?;
-    let _ = Command::new("git")
-        .args(["config", "user.name", "Test User"])
-        .current_dir(temp.path())
-        .output()?;
+    // Required for a commit, also when the developer signs commits or has hooks for all of them
+    for (name, value) in [
+        ("user.email", "test@test.com"),
+        ("user.name", "Test User"),
+        ("commit.gpgsign", "false"),
+        ("core.hooksPath", ".git/hooks"),
+    ] {
+        let _ = git_command(temp.path())
+            .args(["config", name, value])
+            .output()?;
+    }
 
     // Create a file and commit
     std::fs::write(temp.path().join("test.rs"), "fn main() {}")?;
-    let add_out = Command::new("git")
-        .args(["add", "."])
-        .current_dir(temp.path())
-        .output()?;
+    let add_out = git_command(temp.path()).args(["add", "."]).output()?;
     if !add_out.status.success() {
         anyhow::bail!(
             "git add failed: {}",
@@ -43,9 +41,8 @@ fn create_test_repo() -> anyhow::Result<TempDir> {
         );
     }
 
-    let commit_out = Command::new("git")
+    let commit_out = git_command(temp.path())
         .args(["commit", "-m", "initial"])
-        .current_dir(temp.path())
         .output()?;
     if !commit_out.status.success() {
         anyhow::bail!(
@@ -435,14 +432,12 @@ fn test_cache_miss_tree_hash_changed() {
         "fn main() { println!(\"changed\"); }",
     )
     .unwrap();
-    let _ = std::process::Command::new("git")
+    let _ = crate::services::git_snapshot::git_command(temp.path())
         .args(["add", "."])
-        .current_dir(temp.path())
         .output()
         .unwrap();
-    let _ = std::process::Command::new("git")
+    let _ = crate::services::git_snapshot::git_command(temp.path())
         .args(["commit", "-m", "change"])
-        .current_dir(temp.path())
         .output()
         .unwrap();
 
@@ -605,7 +600,10 @@ fn test_cache_miss_reason_display() {
     assert!(tree_str.contains("def45678"));
 
     let config_changed = CacheMissReason::ConfigHashChanged;
-    assert_eq!(format!("{}", config_changed), "Config file changed");
+    assert_eq!(
+        format!("{}", config_changed),
+        "Settings, baseline, hook or --all-files changed"
+    );
 
     let stale = CacheMissReason::CacheStale { age_hours: 48 };
     let stale_str = format!("{}", stale);

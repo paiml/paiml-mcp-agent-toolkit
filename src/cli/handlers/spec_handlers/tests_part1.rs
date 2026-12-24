@@ -550,6 +550,17 @@
         assert!(content.contains("issue_refs:"));
     }
 
+    /// GH-2710: the template replaced an existing specification.
+    #[tokio::test]
+    async fn spec_create_keeps_an_existing_specification() {
+        let dir = TempDir::new().expect("tempdir");
+        let file = dir.path().join("my-feature.md");
+        fs::write(&file, "# Written by hand\n").expect("write");
+        let result = handle_spec_create("My Feature", None, None, Some(dir.path())).await;
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&file).expect("read"), "# Written by hand\n");
+    }
+
     #[tokio::test]
     async fn test_handle_spec_create_with_issue() {
         let temp_dir = TempDir::new().unwrap();

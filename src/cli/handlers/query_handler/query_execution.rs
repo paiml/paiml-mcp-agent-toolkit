@@ -78,8 +78,8 @@ pub async fn handle_query(
     max_lines_per_result: usize,
     quiet_flag: bool,
 ) -> anyhow::Result<()> {
-    debug_assert!(!query.is_empty() || coverage_gaps || extract_candidates,
-        "query string required unless --coverage-gaps or --extract-candidates");
+    let modes = [coverage_gaps, extract_candidates, suggest_rename, ptx_flow, ptx_diagnostics];
+    let has_mode = modes.contains(&true);
 
     // #2107: reject an unknown --language before any mode dispatches (coverage-gaps
     // and extract-candidates never reach the search wiring).
@@ -102,8 +102,7 @@ pub async fn handle_query(
     check_files_flag(
         &files,
         search_mode.as_deref(),
-        raw || docs_only || coverage_gaps || extract_candidates || suggest_rename
-            || ptx_flow || ptx_diagnostics || regex || literal || git_history,
+        has_mode || [raw, docs_only, regex, literal, git_history].contains(&true),
     )?;
     let doc_files = files.clone();
 
@@ -115,17 +114,9 @@ pub async fn handle_query(
         resolve_search_mode(search_mode.as_deref(), regex, literal);
 
     // -- Raw search mode (or --literal/--regex text fallback when no index exists, #2074) --
-    // Keep `--format json` on the indexed path so machine callers (e.g. issue-closure-gate)
-    // always receive function-level JSON fields (`file_path`, `start_line`, `function_name`).
-    let fallback_raw = !raw
-        && (literal || regex)
-        && !rebuild_index
-        && !matches!(format, QueryOutputFormat::Json)
-        && !project_has_index(&project_path);
-    if fallback_raw && !quiet {
-        eprintln!("No index found; falling back to raw file scan for --literal/--regex");
-    }
-    if raw || fallback_raw {
+    let is_regex_or_literal = regex || literal;
+    let may_scan = is_regex_or_literal && !rebuild_index;
+    if raw || (may_scan && falls_back_to_raw(&format, &project_path, quiet)) {
         return handle_raw_search_mode(
             &query,
             limit,
@@ -157,7 +148,6 @@ pub async fn handle_query(
         load_query_index(&project_path, rebuild_index, &include_project, quiet, max_files)?;
     profile.phase("load_index");
 
-    let is_regex_or_literal = regex || literal;
     let is_ptx = ptx_flow || ptx_diagnostics;
     prepare_index_for_mode(&mut index, is_regex_or_literal, is_ptx, &rank_by);
     profile.phase("source_load");
@@ -289,6 +279,20 @@ pub async fn handle_query(
 
     profile.emit(quiet);
     fail_on_empty_verdict(fail_on_empty, has_hits, &query)
+}
+
+/// Without an index `--literal` and `--regex` scan the files (#2074).
+///
+/// `--format json` stays on the indexed path so machine callers (e.g. issue-closure-gate)
+/// always receive function-level JSON fields (`file_path`, `start_line`, `function_name`).
+fn falls_back_to_raw(format: &QueryOutputFormat, project_path: &Path, quiet: bool) -> bool {
+    if matches!(format, QueryOutputFormat::Json) || project_has_index(project_path) {
+        return false;
+    }
+    if !quiet {
+        eprintln!("No index found; falling back to raw file scan for --literal/--regex");
+    }
+    true
 }
 
 /// #2226: refuse `--files` with a mode it does not apply to. `mode_flag_set` is
@@ -634,8 +638,7 @@ mod fail_on_empty_special_mode_tests {
         fail_on_empty: bool,
         coverage_file: Option<PathBuf>,
     ) -> anyhow::Result<()> {
-        // handle_query requires a query string unless coverage-gaps or extract-candidates.
-        let query = if suggest_rename { "part" } else { "" };
+        let query = "";
         tokio::runtime::Runtime::new()
             .expect("a tokio runtime for the test")
             .block_on(handle_query(
@@ -711,6 +714,17 @@ mod fail_on_empty_special_mode_tests {
         pub fn parse_body(s: &str) -> usize { s.len() + 1 }\n\
         pub fn parse_footer(s: &str) -> usize { s.len() + 2 }\n\
         pub fn parse_trailer(s: &str) -> usize { s.len() + 3 }\n";
+
+    /// Browse mode: without a text every function matches. A debug build panicked here.
+    #[test]
+    fn a_query_without_a_text_lists_the_functions() {
+        let dir = project(&[("src/lib.rs", PARSERS)]);
+        run(dir.path(), false, false, true, None).expect("four functions are listed");
+        run_with(dir.path(), false, false, true, false, None).expect("--suggest-rename");
+        let empty = project(NO_FUNCTIONS);
+        let none = run(empty.path(), false, false, true, None).expect_err("nothing to list");
+        assert!(none.to_string().contains("no matches for"), "got {none}");
+    }
 
     /// #2225: `--coverage-gaps --fail-on-empty` exits 1 when nothing has a gap.
     #[test]

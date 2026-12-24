@@ -30,44 +30,30 @@
     }
 
     #[tokio::test]
-    async fn test_process_directory_nonexistent() {
-        let result = process_directory(
-            Path::new("/nonexistent/directory"),
-            &[],
-            &[],
-            0,
-            u64::MAX,
-            false,
-            &SystemTime::now(),
-        )
-        .await
-        .unwrap();
+    async fn test_scan_directory_nonexistent() {
+        let missing = PathBuf::from("/nonexistent/directory");
+        let result = scan_for_cruft(&[missing], &[], &[], 0, u64::MAX, false)
+            .await
+            .expect("works");
 
         assert!(result.cruft_files.is_empty());
-        assert_eq!(result.files_scanned, 0);
+        assert_eq!(result.summary.total_files_scanned, 0);
         assert!(!result.errors.is_empty());
         assert!(result.errors[0].contains("does not exist"));
     }
 
     #[tokio::test]
-    async fn test_process_directory_with_matches() {
+    async fn test_scan_directory_with_matches() {
         let temp_dir = TempDir::new().unwrap();
         std::fs::write(temp_dir.path().join("fix-bug.sh"), "#!/bin/bash").unwrap();
         std::fs::write(temp_dir.path().join("normal.txt"), "content").unwrap();
 
         let patterns = vec![("fix-*.sh".to_string(), FileCategory::TemporaryScript)];
 
-        let result = process_directory(
-            temp_dir.path(),
-            &patterns,
-            &[],
-            0,
-            u64::MAX,
-            false,
-            &SystemTime::now(),
-        )
-        .await
-        .unwrap();
+        let dirs = [temp_dir.path().to_path_buf()];
+        let result = scan_for_cruft(&dirs, &patterns, &[], 0, u64::MAX, false)
+            .await
+            .expect("works");
 
         assert_eq!(result.cruft_files.len(), 1);
         assert!(result.cruft_files[0]
@@ -77,24 +63,17 @@
     }
 
     #[tokio::test]
-    async fn test_process_directory_with_preservation() {
+    async fn test_scan_directory_with_preservation() {
         let temp_dir = TempDir::new().unwrap();
         std::fs::write(temp_dir.path().join("fix-important.sh"), "#!/bin/bash").unwrap();
 
         let patterns = vec![("fix-*.sh".to_string(), FileCategory::TemporaryScript)];
         let preserve = vec!["*-important.sh".to_string()];
 
-        let result = process_directory(
-            temp_dir.path(),
-            &patterns,
-            &preserve,
-            0,
-            u64::MAX,
-            false,
-            &SystemTime::now(),
-        )
-        .await
-        .unwrap();
+        let dirs = [temp_dir.path().to_path_buf()];
+        let result = scan_for_cruft(&dirs, &patterns, &preserve, 0, u64::MAX, false)
+            .await
+            .expect("works");
 
         assert!(result.cruft_files.is_empty());
         assert_eq!(result.preserved_files.len(), 1);
@@ -172,26 +151,25 @@
             pattern_matched: "*.txt".to_string(),
         }];
 
-        remove_files(&files).await.unwrap();
+        assert!(remove_files(&files).await.is_empty());
 
         assert!(!file_path.exists());
     }
 
+    /// A file that cannot be removed is named, and the command fails.
     #[tokio::test]
     async fn test_remove_files_nonexistent() {
-        let files = vec![CruftFile {
-            path: PathBuf::from("/nonexistent/file.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 0,
-            modified: SystemTime::now(),
-            age_days: 0,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        }];
+        let mut result = RefactorDocsResult {
+            cruft_files: vec![cruft("/nonexistent/file.txt", 0)],
+            ..Default::default()
+        };
+        let format = RefactorDocsOutputFormat::Summary;
 
-        // Should not panic, just log errors
-        let result = remove_files(&files).await;
-        assert!(result.is_ok());
+        handle_file_removal_processing(&mut result, false, true, format).await;
+
+        assert_eq!(result.errors.len(), 1);
+        assert!(result.errors[0].contains("/nonexistent/file.txt"));
+        assert!(verdict(&result, format, true, false).is_err());
     }
 
     #[tokio::test]
@@ -264,18 +242,135 @@
 
     #[tokio::test]
     async fn test_handle_file_removal_processing_skipped() {
-        let result = RefactorDocsResult {
-            cruft_files: vec![],
-            summary: CleanupSummary::default(),
-            preserved_files: vec![],
-            errors: vec![],
+        let temp_dir = TempDir::new().unwrap();
+        let file_path = temp_dir.path().join("fix-a.md");
+        std::fs::write(&file_path, "text").expect("write");
+        let mut result = RefactorDocsResult {
+            cruft_files: vec![cruft(&file_path.to_string_lossy(), 0)],
+            ..Default::default()
         };
+        let format = RefactorDocsOutputFormat::Summary;
 
         // Dry run should skip removal
-        let removal_result =
-            handle_file_removal_processing(&result, true, false, RefactorDocsOutputFormat::Summary)
-                .await;
-        assert!(removal_result.is_ok());
+        handle_file_removal_processing(&mut result, true, true, format).await;
+
+        assert!(result.errors.is_empty());
+        assert!(file_path.exists());
+    }
+
+    // ========== The files of the user (GH-2710) ==========
+
+    fn cruft(path: &str, age_days: u32) -> CruftFile {
+        CruftFile {
+            path: PathBuf::from(path),
+            category: FileCategory::TemporaryScript,
+            size_bytes: 1,
+            modified: SystemTime::now(),
+            age_days,
+            reason: "test".to_string(),
+            pattern_matched: "fix-*".to_string(),
+        }
+    }
+
+    /// `pmat refactor docs --auto-remove` on `project`, with the pattern `fix-*`.
+    async fn auto_remove(project: &Path, backup_dir: &Path) -> Result<()> {
+        handle_refactor_docs(
+            project.to_path_buf(),
+            true,
+            true,
+            vec![],
+            RefactorDocsOutputFormat::Summary,
+            false,
+            vec!["fix-*".to_string()],
+            vec![],
+            vec![],
+            vec![],
+            0,
+            10,
+            true,
+            vec![],
+            Some(backup_dir.join("report.md")),
+            true,
+            false,
+            backup_dir.to_path_buf(),
+            false,
+        )
+        .await
+    }
+
+    fn write(dir: &Path, name: &str) {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("make the folder");
+        std::fs::write(path, name).expect("write the file");
+    }
+
+    #[tokio::test]
+    async fn auto_remove_stays_out_of_git_builds_and_links_and_keeps_a_copy() {
+        let (project, other) = (TempDir::new().expect("tempdir"), TempDir::new().expect("tempdir"));
+        let kept = [
+            ".git/refs/heads/fix-login",
+            ".github/workflows/fix-ci.yml",
+            "node_modules/a/fix-a.js",
+            "target/debug/fix-a.d",
+            "refactor_docs_20260101_000000/docs/fix-old.md",
+        ];
+        kept.iter().for_each(|name| write(project.path(), name));
+        write(project.path(), "docs/fix-a.md");
+        write(other.path(), "fix-theirs.md");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(other.path(), project.path().join("link")).expect("link");
+        let backups = TempDir::new().expect("tempdir");
+
+        auto_remove(project.path(), backups.path()).await.expect("one file is removed");
+
+        for name in kept {
+            assert!(project.path().join(name).exists(), "{name} is gone");
+        }
+        assert!(other.path().join("fix-theirs.md").exists());
+        assert!(!project.path().join("docs/fix-a.md").exists());
+        let found = collect_files_recursive(backups.path()).await.expect("search");
+        assert_eq!(found, [backups.path().join("report.md")], "a backup is not searched");
+        let copies: Vec<_> = walkdir::WalkDir::new(backups.path())
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_name() == "fix-a.md")
+            .collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read_to_string(copies[0].path()).expect("read"), "docs/fix-a.md");
+        let report = std::fs::read_to_string(backups.path().join("report.md")).expect("read");
+        assert!(report.contains("**Cruft Files Found**: 1\n"), "{report}");
+        assert!(report.contains("docs/fix-a.md\n"), "{report}");
+    }
+
+    #[tokio::test]
+    async fn interactive_mode_removes_what_was_chosen() {
+        let found = || RefactorDocsResult {
+            cruft_files: vec![cruft("a", 0), cruft("b", 0), cruft("c", 0)],
+            ..Default::default()
+        };
+        for (answers, chosen) in [
+            ("y\nn\ny\n", vec!["a", "c"]),
+            ("n\na\n", vec!["b", "c"]),
+            ("y\nq\n", vec![]),
+            ("", vec![]),
+        ] {
+            let result = handle_interactive_mode(found(), answers.as_bytes()).await.expect("run");
+            let names: Vec<_> = result.cruft_files.iter().map(|f| f.path.to_str().expect("works")).collect();
+            assert_eq!(names, chosen, "{answers:?}");
+            let format = RefactorDocsOutputFormat::Interactive;
+            assert!(verdict(&result, format, false, false).is_ok());
+        }
+    }
+
+    #[test]
+    fn cruft_that_nobody_was_asked_about_is_a_failure() {
+        let mut result = RefactorDocsResult::default();
+        let format = RefactorDocsOutputFormat::Summary;
+        assert!(verdict(&result, format, false, false).is_ok());
+        result.cruft_files.push(cruft("a", 0));
+        assert!(verdict(&result, format, false, false).is_err());
+        assert!(verdict(&result, format, false, true).is_ok());
+        assert!(verdict(&result, format, true, false).is_ok());
     }
 
     // ========== Edge Case Tests ==========
@@ -296,7 +391,7 @@
     #[test]
     fn test_calculate_age_days_future_modification() {
         // Create a file with current metadata
-        let temp_dir = TempDir::new().unwrap();
+        let temp_dir = TempDir::new().expect("tempdir");
         let file_path = temp_dir.path().join("test.txt");
         std::fs::write(&file_path, "test").unwrap();
         let metadata = std::fs::metadata(&file_path).unwrap();
@@ -310,50 +405,11 @@
     }
 
     #[test]
-    fn test_update_summary_oldest_newest_tracking() {
-        let mut summary = CleanupSummary::default();
-
-        // First file: 10 days old
-        let cruft1 = CruftFile {
-            path: PathBuf::from("/tmp/a.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 100,
-            modified: SystemTime::now(),
-            age_days: 10,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft1);
-        assert_eq!(summary.oldest_file_days, 10);
-        assert_eq!(summary.newest_file_days, 10);
-
-        // Second file: 5 days old (newer)
-        let cruft2 = CruftFile {
-            path: PathBuf::from("/tmp/b.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 100,
-            modified: SystemTime::now(),
-            age_days: 5,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft2);
-        assert_eq!(summary.oldest_file_days, 10);
-        assert_eq!(summary.newest_file_days, 5);
-
-        // Third file: 20 days old (older)
-        let cruft3 = CruftFile {
-            path: PathBuf::from("/tmp/c.txt"),
-            category: FileCategory::TemporaryScript,
-            size_bytes: 100,
-            modified: SystemTime::now(),
-            age_days: 20,
-            reason: "test".to_string(),
-            pattern_matched: "*.txt".to_string(),
-        };
-        update_summary_for_cruft(&mut summary, &cruft3);
+    fn test_summary_oldest_newest_tracking() {
+        let files = [cruft("/tmp/a.txt", 0), cruft("/tmp/b.txt", 5), cruft("/tmp/c.txt", 20)];
+        let summary = summarize(3, &files);
         assert_eq!(summary.oldest_file_days, 20);
-        assert_eq!(summary.newest_file_days, 5);
+        assert_eq!(summary.newest_file_days, 0);
     }
 
     // ========== Serialization Tests ==========

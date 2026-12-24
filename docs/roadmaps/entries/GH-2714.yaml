@@ -1,0 +1,21 @@
+- id: GH-2714
+  github_issue: 2714
+  item_type: task
+  title: Checks report a pass although they could not run or did not look
+  status: completed
+  priority: critical
+  assigned_to: null
+  created: "2026-12-23T11:25:00+00:00"
+  updated: "2026-12-23T11:46:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - A check that cannot run says "not measured" or fails, and says why
+  - An option that these commands accept has an effect, or is refused
+  - Every item of the ticket has a test that fails without the fix
+  - The CHANGELOG names every command whose exit code changes
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.1 — Green Master

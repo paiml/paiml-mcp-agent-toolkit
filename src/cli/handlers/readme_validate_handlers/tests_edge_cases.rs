@@ -315,6 +315,29 @@ Supported languages:
     assert_eq!(result.unwrap(), ExitCode::FAILURE);
 }
 
+/// A claim was extracted, and there were no functions to compare it with: exit 0.
+#[test]
+fn test_execute_fails_when_no_claim_could_be_checked() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (context, readme) = (dir.path().join("context.md"), dir.path().join("README.md"));
+    std::fs::write(&context, "# Nothing\n").expect("context");
+    std::fs::write(&readme, "Wired by `run_server()`.\n").expect("readme");
+    for output in [OutputFormat::Text, OutputFormat::Json, OutputFormat::Junit] {
+        let cmd = ValidateReadmeCmd {
+            targets: vec![readme.clone()],
+            deep_context: context.clone(),
+            verified_threshold: 0.9,
+            contradiction_threshold: 0.3,
+            fail_on_contradiction: true,
+            fail_on_unverified: false,
+            output,
+            failures_only: false,
+            verbose: true,
+        };
+        assert_eq!(cmd.execute().expect("run"), ExitCode::FAILURE);
+    }
+}
+
 /// REGRESSION (blocker: `pmat validate-readme` certified fabricated docs).
 ///
 /// A document citing a file that does not exist must fail the gate. Before the

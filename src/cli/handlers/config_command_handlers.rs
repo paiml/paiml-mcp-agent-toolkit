@@ -6,7 +6,7 @@
 //! docs/specifications/pre-commit-hooks-spec.md
 
 use crate::cli::commands::{ConfigCommands, ConfigFormat};
-use crate::services::configuration_service::{configuration, ConfigurationService, PmatConfig};
+use crate::services::configuration_service::{ConfigLoadStatus, ConfigurationService, PmatConfig};
 use anyhow::Result;
 use std::path::PathBuf;
 
@@ -55,7 +55,15 @@ impl ConfigCommand {
     /// Validate configuration file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn validate(&self) -> Result<ValidationResult> {
-        let config = self.config()?;
+        let service = ConfigurationService::new(Some(self.config_path.clone()));
+        if let ConfigLoadStatus::Unparsable(reason) = service.load_status() {
+            return Ok(ValidationResult {
+                is_valid: false,
+                errors: vec![reason.clone()],
+                warnings: Vec::new(),
+            });
+        }
+        let config = service.get_config()?;
 
         let mut errors = Vec::new();
         let warnings = Vec::new();
@@ -92,9 +100,20 @@ impl ConfigCommand {
     fn to_env_format(&self, config: &PmatConfig) -> Result<String> {
         let mut env_vars = Vec::new();
 
-        // Hooks configuration
-        env_vars.push("PMAT_HOOKS_ENABLED=true".to_string());
-        env_vars.push("PMAT_HOOKS_AUTO_INSTALL=true".to_string());
+        // Hooks configuration: pmat has no such settings of its own
+        for (name, key) in [
+            ("PMAT_HOOKS_ENABLED", "hooks.enabled"),
+            ("PMAT_HOOKS_AUTO_INSTALL", "hooks.auto_install"),
+            (
+                "PMAT_MAX_SATD_COMMENTS",
+                "hooks.quality_gates.max_satd_comments",
+            ),
+        ] {
+            env_vars.extend(
+                self.value_in_file(key)
+                    .map(|value| format!("{name}={value}")),
+            );
+        }
 
         // Quality gates configuration
         env_vars.push(format!(
@@ -105,13 +124,21 @@ impl ConfigCommand {
             "PMAT_MAX_COGNITIVE_COMPLEXITY={}",
             config.quality.max_cognitive_complexity
         ));
-        env_vars.push("PMAT_MAX_SATD_COMMENTS=5".to_string());
         env_vars.push(format!(
             "PMAT_MIN_TEST_COVERAGE={}",
             config.quality.min_coverage as u32
         ));
 
         Ok(env_vars.join("\n"))
+    }
+
+    /// A value that is in the configuration file but that pmat has no setting for, such as
+    /// `hooks.auto_install`. These were printed as constants, whatever the file said.
+    fn value_in_file(&self, key: &str) -> Option<String> {
+        let text = std::fs::read_to_string(&self.config_path).ok()?;
+        let root: toml::Value = toml::from_str(&text).ok()?;
+        let value = key.split('.').try_fold(&root, |at, part| at.get(part))?;
+        Some(value.as_str().map_or(value.to_string(), str::to_string))
     }
 
     /// Get specific configuration value by dot notation path
@@ -125,7 +152,6 @@ impl ConfigCommand {
         let parts: Vec<&str> = key.split('.').collect();
 
         match parts.as_slice() {
-            ["hooks", "auto_install"] => return Ok("true".to_string()),
             ["hooks", "quality_gates", "max_cyclomatic_complexity"] => {
                 return Ok(config.quality.max_complexity.to_string())
             }
@@ -135,7 +161,11 @@ impl ConfigCommand {
             ["hooks", "quality_gates", "min_test_coverage"] => {
                 return Ok(config.quality.min_coverage.to_string())
             }
-            ["hooks", "documentation", "task_id_pattern"] => return Ok("PMAT-[0-9]{4}".to_string()),
+            ["hooks", ..] => {
+                return self
+                    .value_in_file(key)
+                    .ok_or_else(|| anyhow::anyhow!("Configuration key '{key}' not found"))
+            }
             _ => {}
         }
 
@@ -280,40 +310,35 @@ fn apply_single_fix(fix_info: &ConfigFixInfo, config: &mut PmatConfig) {
     }
 }
 
-/// Save configuration changes to file (complexity ≤10)
-/// Updates the config file with applied fixes
-async fn save_config_changes(config: &PmatConfig, fixed_issues: &[String]) -> Result<()> {
-    if fixed_issues.is_empty() {
-        return Ok(());
-    }
-
-    println!("✅ Fixed issues: {}", fixed_issues.join(", "));
-
-    let config_path = std::env::current_dir()?.join("pmat.toml");
-    let toml_content = toml::to_string_pretty(config)?;
-    std::fs::write(&config_path, toml_content)?;
-    println!("📝 Updated configuration file: {}", config_path.display());
-
-    Ok(())
-}
-
 /// Handle config validate command (refactored with complexity ≤10)
 async fn handle_validate(fix: bool) -> Result<()> {
-    let config_path = std::env::current_dir()?.join("pmat.toml");
-    let config_cmd = ConfigCommand::new(config_path);
-    let result = config_cmd.validate().await?;
+    validate_file(&std::env::current_dir()?.join("pmat.toml"), fix).await
+}
 
-    if fix && !result.errors.is_empty() {
+/// Validate a configuration file, after fixing the values that have a fix if `fix` is set.
+async fn validate_file(config_path: &std::path::Path, fix: bool) -> Result<()> {
+    let config_cmd = ConfigCommand::new(config_path.to_path_buf());
+    let mut result = config_cmd.validate().await?;
+
+    if fix && !result.is_valid {
         println!("🔧 Auto-fix enabled, attempting to fix configuration issues...");
-        let config_service = configuration();
-        let mut config = config_service.get_config()?;
-
-        let fixed_issues = apply_config_fixes(&result.errors, &mut config).await?;
-        save_config_changes(&config, &fixed_issues).await?;
+        let service = ConfigurationService::new(Some(config_path.to_path_buf()));
+        let mut fixed_config = service.get_config()?;
+        let fixed_issues = apply_config_fixes(&result.errors, &mut fixed_config).await?;
+        if !fixed_issues.is_empty() {
+            service
+                .update_config(|config| {
+                    *config = fixed_config;
+                    Ok(())
+                })
+                .await?;
+            println!("✅ Fixed issues: {}", fixed_issues.join(", "));
+            println!("📝 Updated configuration file: {}", config_path.display());
+            result = config_cmd.validate().await?;
+        }
     }
 
-    print_validation_result(&result)?;
-    Ok(())
+    print_validation_result(&result)
 }
 
 /// Print validation result
@@ -419,6 +444,30 @@ request_timeout_seconds = 30
         );
     }
 
+    /// `hooks.auto_install` was "true" and the pattern `PMAT-[0-9]{4}` for every project.
+    #[tokio::test]
+    async fn test_hook_settings_come_from_the_file() {
+        let (_temp_dir, config_path) = create_test_config();
+        let config_cmd = ConfigCommand::new(config_path.clone());
+        assert!(config_cmd.get("hooks.auto_install").await.is_err());
+        let shown = config_cmd.show(ConfigFormat::Env).await.expect("env");
+        assert!(!shown.contains("PMAT_HOOKS_"), "{shown}");
+        assert!(!shown.contains("PMAT_MAX_SATD_COMMENTS"), "{shown}");
+
+        let mut text = std::fs::read_to_string(&config_path).expect("pmat.toml");
+        text.push_str("\n[hooks]\nauto_install = false\n");
+        text.push_str("[hooks.documentation]\ntask_id_pattern = \"ABC-[0-9]+\"\n");
+        std::fs::write(&config_path, text).expect("pmat.toml");
+        for (key, value) in [
+            ("hooks.auto_install", "false"),
+            ("hooks.documentation.task_id_pattern", "ABC-[0-9]+"),
+        ] {
+            assert_eq!(config_cmd.get(key).await.expect(key), value);
+        }
+        let shown = config_cmd.show(ConfigFormat::Env).await.expect("env");
+        assert!(shown.contains("PMAT_HOOKS_AUTO_INSTALL=false"), "{shown}");
+    }
+
     #[tokio::test]
     async fn test_config_get_values() {
         let (_temp_dir, config_path) = create_test_config();
@@ -479,6 +528,34 @@ request_timeout_seconds = 30
     }
 
     // ── Wave 39 PR28: extract_config_error_handler + apply_single_fix ───────
+
+    /// GH-2710: `--fix` changes the broken value and nothing else.
+    #[tokio::test]
+    async fn validate_fix_changes_only_the_broken_value() {
+        let (_dir, path) = create_test_config();
+        let read = || std::fs::read_to_string(&path).expect("read");
+        let good = read() + "\n[custom]\nteam = \"blue\" # ours\n";
+        let broken = good.replace("max_complexity = 30", "max_complexity = 0 # why?");
+        std::fs::write(&path, &broken).expect("write");
+
+        assert!(validate_file(&path, false).await.is_err());
+        assert_eq!(read(), broken);
+        validate_file(&path, true).await.expect("fixed");
+        assert_eq!(
+            read(),
+            broken.replace("max_complexity = 0", "max_complexity = 20")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_with_a_syntax_error_is_invalid_and_stays() {
+        let (_dir, path) = create_test_config();
+        std::fs::write(&path, "max = ][\n").expect("write");
+        for fix in [false, true] {
+            assert!(validate_file(&path, fix).await.is_err());
+            assert_eq!(std::fs::read_to_string(&path).expect("read"), "max = ][\n");
+        }
+    }
 
     #[test]
     fn test_extract_config_error_handler_max_complexity() {

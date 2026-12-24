@@ -449,7 +449,7 @@ mod tests {
         assert!(md.contains("**Exit Code**: 1"));
         assert!(md.contains("## Steps to Reproduce"));
         assert!(md.contains("## Expected Behavior"));
-        assert!(md.contains("Generated automatically by `pmat bug-report`"));
+        assert!(md.contains("Generated automatically by `pmat maintain bug-report`"));
     }
 
     /// Test generate_issue_markdown default title

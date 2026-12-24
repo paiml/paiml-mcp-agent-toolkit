@@ -13,9 +13,9 @@ fn update_readme_badge(repo_path: &Path, score: &RepoScore) -> Result<()> {
     let content = fs::read_to_string(&readme_path).context("Failed to read README.md")?;
 
     let badge_url = generate_badge_url(score);
+    let end = line_end(&content);
     let badge_markdown = format!(
-        "<!-- PMAT-REPO-SCORE:START -->\n![Repository Health]({})\n<!-- PMAT-REPO-SCORE:END -->",
-        badge_url
+        "<!-- PMAT-REPO-SCORE:START -->{end}![Repository Health]({badge_url}){end}<!-- PMAT-REPO-SCORE:END -->"
     );
 
     let updated = if content.contains("<!-- PMAT-REPO-SCORE:START -->") {
@@ -76,30 +76,41 @@ fn replace_badge_section(content: &str, new_badge: &str) -> String {
     format!("{}\n\n{}", content, new_badge)
 }
 
-/// Insert badge after main title (first # heading)
+fn line_end(content: &str) -> &'static str {
+    if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
+/// Insert badge after main title (first # heading), or at the top. Everything else stays as it is.
 fn insert_badge_after_title(content: &str, badge: &str) -> String {
-    let lines: Vec<&str> = content.lines().collect();
+    let end = line_end(content);
+    let Some(at) = end_of_title(content) else {
+        return format!("{badge}{end}{end}{content}");
+    };
+    let (title, rest) = content.split_at(at);
+    let title_end = if title.ends_with('\n') { "" } else { end };
+    let blank_line = if rest.is_empty() || rest.starts_with(['\r', '\n']) {
+        ""
+    } else {
+        end
+    };
+    format!("{title}{title_end}{end}{badge}{end}{blank_line}{rest}")
+}
 
-    // Find first heading line
-    for (i, line) in lines.iter().enumerate() {
-        if line.trim_start().starts_with("# ") {
-            // Insert badge after heading and any immediate blank lines
-            let mut insert_pos = i + 1;
-            while insert_pos < lines.len() && lines[insert_pos].trim().is_empty() {
-                insert_pos += 1;
-            }
-
-            let mut result = Vec::with_capacity(lines.len() + 3);
-            result.extend_from_slice(&lines[..insert_pos]);
-            result.push("");
-            result.push(badge);
-            result.push("");
-            result.extend_from_slice(&lines[insert_pos..]);
-
-            return result.join("\n");
+/// Where the line after the first `# ` heading starts. A `# ` in a code block is a comment.
+fn end_of_title(content: &str) -> Option<usize> {
+    let (mut in_code, mut offset) = (false, 0);
+    for line in content.split_inclusive('\n') {
+        offset += line.len();
+        let text = line.trim_start();
+        if text.starts_with("```") || text.starts_with("~~~") {
+            in_code = !in_code;
+        } else if !in_code && text.starts_with("# ") {
+            return Some(offset);
         }
     }
-
-    // No heading found - prepend badge
-    format!("{}\n\n{}", badge, content)
+    None
 }

@@ -42,63 +42,15 @@ cargo run --example complexity_demo          # Complexity analysis
 cargo run --example split_demo              # Function extraction
 ```
 
-## Available Scaffolding Commands
-
-### 1. Agent Scaffolding
-
-Create Model Context Protocol (MCP) agents with built-in quality gates.
+## Scaffolding Commands
 
 ```bash
-pmat scaffold agent --name my_agent --template basic
+pmat scaffold agent --name my_agent --template mcp-server   # An MCP agent
+pmat scaffold wasm --name my_wasm                           # A WebAssembly library
 ```
 
-**Features:**
-- MCP server setup
-- State machine patterns
-- Quality gates pre-configured
-- Testing infrastructure
-- Multiple templates available
-
-**Templates:**
-- `basic` - Simple MCP server
-- `stateful` - Server with state management
-- `hybrid` - Deterministic core + LLM wrapper
-
-### 2. WASM Scaffolding
-
-Create WebAssembly projects optimized for local development.
-
-```bash
-pmat scaffold wasm --name my_wasm --framework wasm-labs
-```
-
-**Features:**
-- WasmLabs or PureWasm frameworks
-- Local development setup
-- Quality gates (85%+ coverage, mutation testing)
-- Makefile automation
-- localhost:8000 testing
-
-**Frameworks:**
-- `wasm-labs` - Full-featured WASM development
-- `pure-wasm` - Minimal WASM setup
-
-## Project Structure
-
-All scaffolded projects follow PMAT quality standards:
-- ✅ Extreme TDD (85%+ coverage)
-- ✅ Complexity <10
-- ✅ Mutation testing
-- ✅ Property-based testing
-- ✅ Quality gate enforcement
-
-## Next Steps
-
-1. Choose your project type (agent or WASM)
-2. Read the relevant guide
-3. Run the scaffold command
-4. Follow the generated README
-5. Start building!
+The agent templates are `mcp-server`, `state-machine`, `hybrid` and `calculator`. The guides at the
+top of this page describe the files and the options.
 
 ## Support
 

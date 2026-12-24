@@ -709,7 +709,7 @@ fn compute_dbc(path: &Path) -> Dimension {
 
 /// Pass rate of the most recently recorded test run.
 ///
-/// Records come from `pmat test-record`; a project that has never recorded one
+/// Records come from `pmat test --record`; a project that has never recorded one
 /// has no test history to score. The record is chosen by file name rather than
 /// by `read_dir` order, which is not defined and made the result depend on the
 /// filesystem when several commits were recorded.
@@ -725,7 +725,7 @@ fn compute_evoscore(path: &Path) -> Dimension {
 
     if test_records.is_empty() {
         return Err(format!(
-            "no test history: {} holds no commit-<sha>-tests.json (written by `pmat test-record`)",
+            "no test history: {} holds no commit-<sha>-tests.json (written by `pmat test --record`)",
             metrics_dir.display()
         ));
     }
@@ -1655,7 +1655,8 @@ mod tests {
     fn test_evoscore_without_history_is_not_measured_and_with_history_is() {
         let tmp = TempDir::new().unwrap();
         let reason = compute_evoscore(tmp.path()).expect_err("no records ⇒ no test history");
-        assert!(reason.contains("test-record"), "reason: {reason}");
+        let refused = crate::cli::readme_commands_tests::refused_commands(&reason);
+        assert_eq!(refused, Vec::<String>::new());
 
         mkdir(&tmp.path().join(".pmat-metrics"));
         write(
@@ -1663,6 +1664,28 @@ mod tests {
             r#"{"commit":"deadbee","pass":7,"total":10}"#,
         );
         assert_eq!(compute_evoscore(tmp.path()), Ok(70.0));
+    }
+
+    #[test]
+    fn the_score_history_is_in_order_and_holds_only_scores() {
+        let tmp = TempDir::new().expect("tempdir");
+        mkdir(&tmp.path().join(".pmat-metrics"));
+        for (file, time, composite) in [
+            ("commit-a-meta.json", "2026-12-03", "70.0"),
+            ("commit-b-meta.json", "2026-12-01", "50.0"),
+            ("commit-c-meta.json", "2026-12-04", "null"),
+            ("commit-d-tests.json", "2026-12-05", "90.0"),
+        ] {
+            write(
+                &tmp.path().join(".pmat-metrics").join(file),
+                &format!(
+                    r#"{{"sha":"{file}","timestamp":"{time}","composite":{composite},"grade":"B","sub_scores":{{}},"rps_categories":{{}}}}"#
+                ),
+            );
+        }
+        let history = load_score_history(tmp.path());
+        let composites: Vec<_> = history.iter().map(|score| score.composite).collect();
+        assert_eq!(composites, [Some(50.0), Some(70.0)]);
     }
 
     #[test]

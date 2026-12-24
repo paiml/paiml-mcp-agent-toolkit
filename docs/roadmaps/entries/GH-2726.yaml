@@ -1,0 +1,20 @@
+- id: GH-2726
+  github_issue: 2726
+  item_type: task
+  title: roadmap status ignores --format, and work start accepts an empty name
+  status: planned
+  priority: medium
+  assigned_to: null
+  created: "2026-12-23T11:52:00+00:00"
+  updated: "2026-12-23T11:52:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - Each format works or is refused
+  - An empty id is refused
+  - The changelog entry is in a new section under "Unreleased", and the rest of the file is unchanged
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

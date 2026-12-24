@@ -115,6 +115,20 @@ fn roadmap_sync_route_work_store_check_follows_the_rendered_file() {
 }
 
 #[test]
+fn roadmap_sync_route_replaces_only_its_own_roadmap_file() {
+    let (dir, _) = project(false);
+    let sync = || super::super::sync::handle_roadmap_sync(dir.path(), None, false, "T");
+    for _ in 0..2 {
+        sync().expect("new, then its own");
+    }
+    let file = dir.path().join("ROADMAP.yaml");
+    std::fs::write(&file, "ours: true\n").expect("write");
+    let refusal = sync().expect_err("not from `pmat roadmap sync`");
+    assert!(refusal.to_string().contains("is not changed"), "{refusal}");
+    assert_eq!(read(&file), "ours: true\n");
+}
+
+#[test]
 fn roadmap_sync_route_first_differing_line_is_one_based() {
     assert_eq!(first_differing_line("a\nb\n", "a\nb\n"), None);
     assert_eq!(first_differing_line("a\nb\n", "a\nc\n"), Some(2));

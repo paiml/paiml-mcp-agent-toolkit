@@ -26,15 +26,15 @@ pub enum ScaffoldCommands {
         #[arg(short, long)]
         name: String,
 
-        /// Template type (mcp-server, state-machine, hybrid, calculator, custom:<path>)
+        /// Template (mcp-server, state-machine, hybrid, calculator)
         #[arg(short, long)]
         template: String,
 
-        /// Features to include (comma-separated)
+        /// [NOT IMPLEMENTED] Features to include (comma-separated)
         #[arg(short, long, value_delimiter = ',')]
         features: Vec<String>,
 
-        /// Quality level (standard, strict, extreme)
+        /// Limits in the quality gates file of the template mcp-server (standard, strict, extreme)
         #[arg(short = 'l', long, default_value = "strict")]
         quality: String,
 
@@ -42,7 +42,7 @@ pub enum ScaffoldCommands {
         #[arg(short, long)]
         output: Option<PathBuf>,
 
-        /// Overwrite existing directory
+        /// Write into an existing directory; a file that is replaced is kept as <file>.pmat-backup
         #[arg(long)]
         force: bool,
 
@@ -50,15 +50,15 @@ pub enum ScaffoldCommands {
         #[arg(long)]
         dry_run: bool,
 
-        /// Interactive mode for guided creation
+        /// [NOT IMPLEMENTED] Interactive mode for guided creation
         #[arg(short, long)]
         interactive: bool,
 
-        /// Deterministic core specification (for hybrid agents)
+        /// Required by the template hybrid; its text is not used yet
         #[arg(long)]
         deterministic_core: Option<String>,
 
-        /// Probabilistic wrapper specification (for hybrid agents)
+        /// Required by the template hybrid; its text is not used yet
         #[arg(long)]
         probabilistic_wrapper: Option<String>,
     },
@@ -69,23 +69,23 @@ pub enum ScaffoldCommands {
         #[arg(short, long)]
         name: String,
 
-        /// WASM framework (wasm-labs, pure-wasm)
+        /// WASM framework: wasm-labs is the only one that is implemented
         #[arg(short = 'w', long, default_value = "wasm-labs")]
         framework: String,
 
-        /// Features to include (comma-separated)
+        /// [NOT IMPLEMENTED] Features to include (comma-separated)
         #[arg(short, long, value_delimiter = ',')]
         features: Vec<String>,
 
-        /// Quality level (standard, strict, extreme)
+        /// Quality level: strict is the only one that is implemented
         #[arg(short = 'l', long, default_value = "strict")]
         quality: String,
 
-        /// Output directory
+        /// The directory in which the project's directory is created
         #[arg(short, long)]
         output: Option<PathBuf>,
 
-        /// Overwrite existing directory
+        /// Write into an existing directory; a file that is replaced is kept as <file>.pmat-backup
         #[arg(long)]
         force: bool,
 
@@ -97,7 +97,8 @@ pub enum ScaffoldCommands {
     /// List available agent templates
     ListTemplates,
 
-    /// Validate an agent template
+    /// [NOT IMPLEMENTED] Validate an agent template; refused, because there is no format for
+    /// template files yet
     ValidateTemplate {
         /// Path to template file
         path: PathBuf,

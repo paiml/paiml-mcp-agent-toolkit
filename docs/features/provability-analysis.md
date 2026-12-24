@@ -318,15 +318,6 @@ pmat analyze deep-context \
   --min-confidence 0.8
 ```
 
-### Refactoring Integration
-
-```bash
-# Preserve proven properties during refactoring
-pmat refactor serve \
-  --preserve-properties \
-  --property-confidence 0.9
-```
-
 ### CI/CD Integration
 
 ```yaml
@@ -498,5 +489,4 @@ Start with high-value properties:
 
 - `pmat analyze complexity` - Identify complex code needing verification
 - `pmat analyze deep-context` - Include provability in analysis
-- `pmat refactor interactive` - Refactor while preserving properties
 - `pmat analyze defect-prediction` - Correlate properties with defects

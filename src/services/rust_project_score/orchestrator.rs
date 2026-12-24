@@ -223,7 +223,7 @@ impl RustProjectScoreOrchestrator {
         // Kaizen Round 4: Create FileCache once, share across all scorers
         // ═══════════════════════════════════════════════════════════════
         // BEFORE: Each scorer read filesystem independently (22 walks!)
-        // AFTER: Single filesystem walk, cache shared (3x faster)
+        // AFTER: Single filesystem walk, cache shared (1.7x faster, CHANGELOG 2.196.0)
         let file_cache = match FileCache::populate(project_path) {
             Ok(cache) => {
                 let (files, bytes) = cache.stats();
@@ -240,7 +240,7 @@ impl RustProjectScoreOrchestrator {
         };
 
         // Run all scorers and collect results
-        // **Kaizen Round 5**: Parallel scorer execution for 2-3x speedup
+        // **Kaizen Round 5**: Parallel scorer execution
         let mut category_map: HashMap<String, CategoryScore> = HashMap::new();
         let mut all_recommendations: Vec<String> = Vec::new();
 

@@ -33,7 +33,7 @@ pub enum EmbedCommands {
         #[arg(short, long, default_value = ".")]
         path: PathBuf,
 
-        /// Filter by language
+        /// Index only files of this language: rust, typescript, python, c, cpp or go
         #[arg(long)]
         language: Option<String>,
 

@@ -395,7 +395,7 @@ mod annotations_tests {
             &meta.to_string(),
         );
         let q = load_commit_quality(tmp.path(), "abc1234567").expect("some");
-        assert!((q.tdg_score - 85.5).abs() < 1e-9);
+        assert_eq!(q.tdg_score, Some(85.5));
     }
 
     // --- aggregate_bug_hunter_faults ---

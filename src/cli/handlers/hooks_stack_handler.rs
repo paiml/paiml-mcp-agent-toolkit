@@ -6,8 +6,9 @@
 
 use crate::cli::colors as c;
 use crate::cli::OutputFormat;
+use crate::services::hook_files::{self, HookWrite};
 use anyhow::Result;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// PMAT marker comment embedded in generated hooks for identification.
 const PMAT_STACK_MARKER: &str = "# PMAT Standardized Pre-Commit Hook (auto-installed)";
@@ -84,29 +85,19 @@ fn discover_stack_repos() -> Vec<StackRepo> {
         .collect()
 }
 
-/// Generate the standardized pre-commit hook shell script.
+/// Generate the standardized pre-commit hook shell script. It checks the formatting.
 fn generate_hook_content() -> String {
     format!(
         r#"#!/bin/sh
 {PMAT_STACK_MARKER}
 set -e
 
-# 1. Cargo fmt check (Rust projects only)
+# Cargo fmt check (Rust projects only)
 if [ -f Cargo.toml ]; then
     cargo fmt --all -- --check 2>/dev/null || {{
         echo "cargo fmt failed. Run: cargo fmt --all"
         exit 1
     }}
-fi
-
-# 2. Orphan test detection (check for #[test] in files not in module tree)
-if command -v pmat >/dev/null 2>&1; then
-    pmat comply check --check orphan-tests --quiet 2>/dev/null || true
-fi
-
-# 3. TDG baseline update (fast, O(1) check)
-if command -v pmat >/dev/null 2>&1 && [ -f .pmat/baseline.json ]; then
-    pmat baseline update --quiet 2>/dev/null || true
 fi
 "#
     )
@@ -347,26 +338,18 @@ fn print_status_json(repos: &[StackRepo]) {
     println!("[\n{}\n]", entries.join(",\n"));
 }
 
-/// Write hook content to disk atomically (temp + rename, CB-1334).
-fn write_hook(hook_path: &PathBuf, content: &str) -> Result<()> {
+/// Write hook content to disk atomically (temp + rename, CB-1334), and say where the copy of
+/// an edited hook went.
+fn write_hook(hook_path: &Path, content: &str) -> Result<()> {
     // Ensure the hooks directory exists
     if let Some(parent) = hook_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-
-    // Atomic write: temp file + rename
-    let tmp_path = hook_path.with_extension("tmp");
-    std::fs::write(&tmp_path, content)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&tmp_path, perms)?;
+    let outcome = hook_files::write_hook(hook_path, content, false)?;
+    anyhow::ensure!(outcome != HookWrite::Kept, "the hook there is not PMAT's");
+    for note in hook_files::notes(&[("pre-commit", outcome)]) {
+        println!("  {}", c::warn(&note));
     }
-
-    std::fs::rename(&tmp_path, hook_path)?;
-
     Ok(())
 }
 
@@ -402,10 +385,8 @@ mod tests {
         assert!(content.contains(PMAT_STACK_MARKER));
         // Must contain cargo fmt check
         assert!(content.contains("cargo fmt --all -- --check"));
-        // Must contain orphan test detection
-        assert!(content.contains("orphan-tests"));
-        // Must contain TDG baseline update
-        assert!(content.contains("pmat baseline update"));
+        // Two more steps called pmat commands that do not exist, and hid the error.
+        assert!(!content.contains("|| true"));
     }
 
     #[test]
@@ -452,10 +433,18 @@ mod tests {
         // Modify the hook slightly to make it outdated
         std::fs::write(&hook_path, format!("{}\n# extra", content)).unwrap();
         assert_eq!(detect_hook_state(&tmp), HookState::Outdated);
+        write_hook(&hook_path, &content).expect("update");
+        let copy = std::fs::read_to_string(git_hooks.join("pre-commit.pmat-backup"));
+        assert!(copy
+            .expect("a copy of the edited hook")
+            .ends_with("# extra"));
 
         // Write a non-PMAT hook
-        std::fs::write(&hook_path, "#!/bin/sh\necho hello\n").unwrap();
+        let own = "#!/bin/sh\necho hello\n";
+        std::fs::write(&hook_path, own).unwrap();
         assert_eq!(detect_hook_state(&tmp), HookState::NonPmat);
+        assert!(write_hook(&hook_path, &content).is_err());
+        assert_eq!(std::fs::read_to_string(&hook_path).expect("hook"), own);
 
         // Cleanup
         let _ = std::fs::remove_dir_all(&tmp);

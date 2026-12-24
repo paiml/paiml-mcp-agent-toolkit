@@ -39,6 +39,10 @@ pub mod progress;
 pub mod proof_annotation_formatter;
 pub mod proof_annotation_helpers;
 pub mod provability_helpers;
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+#[path = "readme_commands_tests.rs"]
+pub(crate) mod readme_commands_tests;
 pub mod registry;
 pub mod report_paths;
 pub mod semantic_commands;

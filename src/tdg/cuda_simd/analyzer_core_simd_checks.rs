@@ -8,10 +8,7 @@ impl CudaSimdAnalyzer {
     }
 
     fn analyze_wgpu_content(&self, content: &str, path: &Path, analysis: &mut FileAnalysis) {
-        let barrier_count =
-            content.matches("workgroupBarrier").count() + content.matches("storageBarrier").count();
-        analysis.barrier_safety.total_barriers += barrier_count;
-        analysis.barrier_safety.safe_barriers += barrier_count;
+        self.detect_barrier_issues(content, path, analysis);
         self.detect_wgpu_memory_patterns(content, path, analysis);
     }
 

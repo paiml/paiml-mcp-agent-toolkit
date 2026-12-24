@@ -87,13 +87,12 @@ pub async fn handle_markdown_analysis(
     crate::status_eprintln!("📊 Found {} quality issues in markdown", issues.len());
 
     let refactor_request = create_markdown_refactor_request(file_path, &issues, &content);
-    // For now, just print the results since the function signature changed
     match format {
         RefactorAutoOutputFormat::Json => {
             println!("{}", serde_json::to_string_pretty(&refactor_request)?);
         }
-        _ => {
-            eprintln!("📝 Markdown refactor request created");
+        RefactorAutoOutputFormat::Summary | RefactorAutoOutputFormat::Detailed => {
+            print_markdown_summary(&refactor_request);
         }
     }
 
@@ -129,26 +128,61 @@ pub fn has_proper_headers(content: &str) -> bool {
 /// Check if content has code blocks without language specification
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn has_unspecified_code_blocks(content: &str) -> bool {
-    content.contains("```\n") && !content.contains("```rust") && !content.contains("```bash")
+    // Every second fence closes a block and has no language.
+    content
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("```"))
+        .step_by(2)
+        .any(|language| language.trim().is_empty())
 }
 
-/// Check if content has broken relative links
+/// Check if content links to a file that does not exist. This looked only at the first link of
+/// a line, and only when it began with `./` or `../`.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn has_broken_relative_links(file_path: &Path, content: &str) -> Result<bool> {
-    for line in content.lines() {
-        if line.contains("](../") || line.contains("](./") {
-            if let Some(path) = extract_link_path(line) {
-                let full_path = file_path
-                    .parent()
-                    .unwrap_or_else(|| Path::new("."))
-                    .join(path);
-                if !full_path.exists() {
-                    return Ok(true);
-                }
-            }
-        }
+    use crate::services::doc_validator::{extract_links, LinkType};
+    let file = std::path::absolute(file_path)?;
+    let folder = file.parent().unwrap_or(&file);
+    // `calls[0](args)` in code is no link.
+    let mut code = false;
+    let is_text = |line: &&str| {
+        let line = line.trim_start();
+        let fence = line.starts_with("```") || line.starts_with("~~~");
+        code ^= fence;
+        !code && !fence
+    };
+    let text = content.lines().filter(is_text).map(without_inline_code);
+    let text = text.collect::<Vec<_>>().join("\n");
+    Ok(extract_links(&text, file_path)
+        .iter()
+        .filter(|link| link.link_type == LinkType::Internal)
+        .any(|link| !link_target_exists(folder, &link.target)))
+}
+
+/// The line without what stands between two backticks.
+fn without_inline_code(line: &str) -> String {
+    let parts: Vec<&str> = line.split('`').collect();
+    let text = parts
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % 2 == 0 || i + 1 == parts.len());
+    text.map(|(_, part)| *part).collect::<Vec<_>>().join("`")
+}
+
+/// `target` is all that stands in the parentheses: `a.md#part`, `a.md "Title"`, `<a b.md>`.
+fn link_target_exists(folder: &Path, target: &str) -> bool {
+    let target = target.trim();
+    let path = match target.strip_prefix('<') {
+        Some(rest) => rest.split('>').next(),
+        None => target.split_whitespace().next(),
+    };
+    let path = path.and_then(|path| path.split(['#', '?']).next());
+    let path = path.unwrap_or_default().replace("%20", " ");
+    match path.strip_prefix('/') {
+        // From the top of the repository, as GitHub reads it.
+        Some(path) => folder.ancestors().any(|top| top.join(path).exists()),
+        None => folder.join(path).exists(),
     }
-    Ok(false)
 }
 
 /// Extract link path from markdown line
@@ -176,20 +210,18 @@ pub fn create_markdown_refactor_request(
 /// Print markdown analysis summary
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn print_markdown_summary(refactor_request: &serde_json::Value) {
-    eprintln!("📄 Markdown Analysis:");
-    if let Some(issues) = refactor_request["issues"].as_array() {
-        for issue in issues {
-            if let Some(issue_str) = issue.as_str() {
-                eprintln!("  ⚠️  {issue_str}");
-            }
-        }
+    let issues = refactor_request["issues"].as_array();
+    let issues: Vec<&str> = issues
+        .into_iter()
+        .flatten()
+        .filter_map(|i| i.as_str())
+        .collect();
+    if issues.is_empty() {
+        println!("No issue found (checked: headers, languages of code blocks, links to files)");
     }
-
-    eprintln!("\n💡 Suggested fixes:");
-    eprintln!("  • Add proper header hierarchy");
-    eprintln!("  • Specify languages for all code blocks");
-    eprintln!("  • Fix any broken links");
-    eprintln!("  • Ensure consistent formatting");
+    for issue in issues {
+        println!("⚠️  {issue}");
+    }
 }
 
 // ============================================================================

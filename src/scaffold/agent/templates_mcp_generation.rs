@@ -61,6 +61,9 @@ impl TemplateGenerator for MCPServerTemplate {
     }
 }
 
+/// The version of `pmcp` the generated server is written for.
+const PMCP_VERSION: &str = "2.27.2";
+
 /// The manifest declares only targets the scaffold actually writes.
 ///
 /// It used to end with `[[bench]] name = "performance"` while no `benches/`
@@ -70,6 +73,9 @@ impl TemplateGenerator for MCPServerTemplate {
 /// code was compiled. A declared target with no file (and the criterion
 /// dev-dependency that only existed to serve it) is a promise the scaffold does
 /// not keep.
+///
+/// It also asked for a `pmcp` whose API the generated server did not match.
+/// [`PMCP_VERSION`] is the version pmat itself uses.
 fn generate_mcp_cargo_toml(ctx: &AgentContext) -> String {
     format!(
         r#"[package]
@@ -78,7 +84,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-pmcp = "0.3.1"
+pmcp = "{PMCP_VERSION}"
 tokio = {{ version = "1.40", features = ["full"] }}
 serde = {{ version = "1.0", features = ["derive"] }}
 serde_json = "1.0"
@@ -106,11 +112,11 @@ use tracing_subscriber::EnvFilter;
 mod agent;
 mod mcp;
 {}
-
 #[tokio::main]
 async fn main() -> Result<()> {{
-    // Initialize tracing
+    // Initialize tracing. Stdout belongs to the MCP protocol.
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::from_default_env())
         .init();
 
@@ -124,7 +130,7 @@ async fn main() -> Result<()> {{
         if ctx.quality_level == QualityLevel::Standard {
             ""
         } else {
-            "mod quality;"
+            "mod quality;\n"
         },
         ctx.name
     )
@@ -151,27 +157,22 @@ fn generate_mcp_server(ctx: &AgentContext) -> String {
         r#"//! MCP server implementation for {}.
 
 use anyhow::Result;
-use pmcp::{{Server, ServerBuilder}};
+use pmcp::Server;
 use tracing::info;
 
+use super::{{tools, transport}};
 use crate::agent::core::AgentCore;
-use super::tools::register_tools;
-use super::transport::create_transport;
 
 /// Run the MCP server.
 pub async fn run() -> Result<()> {{
-    let transport = create_transport().await?;
-    let agent = AgentCore::new();
-
-    let server = ServerBuilder::new()
+    let server = Server::builder()
         .name("{}")
         .version(env!("CARGO_PKG_VERSION"))
-        .build();
-
-    register_tools(&server, agent)?;
+        .tool("analyze", tools::analyze(AgentCore::new()))
+        .build()?;
 
     info!("MCP server listening");
-    server.serve(transport).await?;
+    server.run(transport::create_transport()).await?;
 
     Ok(())
 }}
@@ -183,37 +184,31 @@ pub async fn run() -> Result<()> {{
 fn generate_mcp_tools() -> String {
     r#"//! Tool definitions for MCP server.
 
-use anyhow::Result;
-use pmcp::{Server, Tool};
-use serde_json::Value;
+use pmcp::{Error, SimpleTool, ToolHandler};
+use serde_json::{json, Value};
 
 use crate::agent::core::AgentCore;
 
-/// Register all tools with the MCP server.
-pub fn register_tools(server: &Server, agent: AgentCore) -> Result<()> {
-    // Register analyze tool
-    server.register_tool(Tool {
-        name: "analyze".to_string(),
-        description: "Analyze input data".to_string(),
-        input_schema: serde_json::json!({
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "string",
-                    "description": "Data to analyze"
-                }
-            },
-            "required": ["data"]
-        }),
-        handler: Box::new(move |params: Value| {
-            let agent = agent.clone();
-            Box::pin(async move {
-                agent.analyze(params).await
-            })
-        }),
-    });
-
-    Ok(())
+/// The tool `analyze`: analyze input data.
+pub fn analyze(agent: AgentCore) -> impl ToolHandler {
+    SimpleTool::new("analyze", move |params: Value, _extra| {
+        let agent = agent.clone();
+        Box::pin(async move {
+            let result = agent.analyze(params).await;
+            result.map_err(|error| Error::internal(error.to_string()))
+        })
+    })
+    .with_description("Analyze input data")
+    .with_schema(json!({
+        "type": "object",
+        "properties": {
+            "data": {
+                "type": "string",
+                "description": "Data to analyze"
+            }
+        },
+        "required": ["data"]
+    }))
 }
 "#
     .to_string()
@@ -222,12 +217,11 @@ pub fn register_tools(server: &Server, agent: AgentCore) -> Result<()> {
 fn generate_mcp_transport() -> String {
     r#"//! Transport layer for MCP server.
 
-use anyhow::Result;
-use pmcp::transport::{StdioTransport, Transport};
+use pmcp::StdioTransport;
 
-/// Create the transport layer for the MCP server.
-pub async fn create_transport() -> Result<Box<dyn Transport>> {
-    Ok(Box::new(StdioTransport::new()))
+/// Create the transport layer for the MCP server: stdin and stdout.
+pub fn create_transport() -> StdioTransport {
+    StdioTransport::new()
 }
 "#
     .to_string()
@@ -529,6 +523,31 @@ mod mcp_scaffold_manifest_tests {
                 );
             }
         }
+    }
+
+    /// The generated project asked for `pmcp` 0.3.1 and used an API that no version had, so
+    /// it did not compile. A new version here means: build a generated project again.
+    #[test]
+    fn the_generated_server_uses_the_pmcp_version_of_pmat() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let manifest = std::fs::read_to_string(path).expect("Cargo.toml");
+        let manifest: toml::Table = toml::from_str(&manifest).expect("manifest");
+        let ours = manifest["dependencies"]["pmcp"]["version"].as_str();
+        assert_eq!(ours, Some(PMCP_VERSION));
+
+        let files = generate_mcp_project(QualityLevel::Strict).files;
+        let text = |name: &str| files[&PathBuf::from(name)].as_str().expect(name).to_string();
+        let generated: toml::Table = toml::from_str(&text("Cargo.toml")).expect("generated");
+        assert_eq!(
+            generated["dependencies"]["pmcp"].as_str(),
+            Some(PMCP_VERSION)
+        );
+        for name in ["main", "mcp/server", "mcp/tools", "mcp/transport"] {
+            let source = text(&format!("src/{name}.rs"));
+            syn::parse_file(&source).expect(name);
+        }
+        // A log line on stdout would break the protocol.
+        assert!(text("src/main.rs").contains(".with_writer(std::io::stderr)"));
     }
 
     /// `src/mcp/server.rs` (and four more generated files) carried

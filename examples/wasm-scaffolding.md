@@ -1,136 +1,60 @@
 # WASM Scaffolding Guide
 
-Create WebAssembly projects with PMAT scaffolding.
+`pmat scaffold wasm` creates a small Rust library for WebAssembly.
 
 ## Quick Start
 
 ```bash
-# WasmLabs project
-pmat scaffold wasm --name my-wasm --framework wasm-labs
-
-# PureWasm project
-pmat scaffold wasm --name minimal-wasm --framework pure-wasm
-
-# With features
-pmat scaffold wasm --name quality-wasm \
-  --framework wasm-labs \
-  --features logging,metrics \
-  --quality extreme
-
-# Dry run
-pmat scaffold wasm --name test --framework wasm-labs --dry-run
+pmat scaffold wasm --name my_wasm
+cd my_wasm
+make test
 ```
 
-## Command Options
+To build the WebAssembly module you need the compiler target and the `wasm-bindgen` tool. Its
+version must be the one of the `wasm-bindgen` crate in `Cargo.lock`.
 
-**Required:**
-- `--name <NAME>`: Project name (kebab-case)
-- `--framework <FRAMEWORK>`: wasm-labs or pure-wasm
-
-**Optional:**
-- `--features <FEATURES>`: logging, metrics, tracing
-- `--quality <LEVEL>`: standard, strict, extreme
-- `--output <PATH>`: Output directory
-- `--force`: Overwrite existing
-- `--dry-run`: Preview only
-
-## Frameworks
-
-### WasmLabs
-
-Full-featured WASM for local development.
-
-**Structure:**
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli
+make wasm-full
 ```
-my-wasm/
-├── src/lib.rs
-├── tests/
-├── www/
-│   ├── index.html
-│   ├── index.js
-│   └── styles.css
+
+`make wasm-full` writes the module and its JavaScript to `pkg/`.
+
+## What You Get
+
+```
+my_wasm/
 ├── Cargo.toml
 ├── Makefile
-└── .pmat-gates.toml
+├── src/
+│   ├── lib.rs
+│   └── vfs.rs
+├── tests/
+└── benches/
 ```
 
-**Build:**
-```bash
-cd my-wasm
-make wasm-full          # Build
-python3 -m http.server 8000  # Serve
-# Open: http://localhost:8000
-```
+The project is a new git repository. Its pre-commit hook runs clippy, the tests and the
+WebAssembly build.
 
-### PureWasm
+| Target | What it does |
+|---|---|
+| `make build` | Compiles for `wasm32-unknown-unknown` |
+| `make test` | Runs the tests |
+| `make coverage` | Writes a coverage report with `cargo llvm-cov` |
+| `make quality` | Runs the tests, `cargo fmt`, clippy, and the complexity and debt checks of `pmat`; fails when one of them does |
+| `make wasm-full` | Builds, then runs `wasm-bindgen` |
+| `make clean` | Removes the build output |
 
-Minimal WASM for learning.
+## Options
 
-**Build:**
-```bash
-cd minimal-wasm
-cargo build --target wasm32-unknown-unknown --release
-cargo test
-```
+- `--name <NAME>`: the name of the project
+- `--output <PATH>`: the directory in which the project's directory is created
+- `--dry-run`: show what would be created, and create nothing
+- `--force`: write into an existing directory; a file that is replaced is kept as `<file>.pmat-backup`
 
-## Features
-
-- **Logging**: Console logging for browser
-- **Metrics**: Performance metrics
-- **Tracing**: Execution tracing for debugging
-
-## Quality Levels
-
-- **Standard**: Coverage ≥60%, Basic tests
-- **Strict**: Coverage ≥80%, Browser + headless tests
-- **Extreme**: Coverage ≥85%, Mutation + property tests
-
-## Local Development
-
-```bash
-# 1. Scaffold
-pmat scaffold wasm --name my-app --framework wasm-labs
-cd my-app
-
-# 2. Build
-make wasm-full
-
-# 3. Serve
-python3 -m http.server 8000
-
-# 4. Develop
-# Edit src/lib.rs → make wasm-full → refresh browser
-
-# 5. Test
-make wasm-test
-make wasm-quality
-```
-
-## Examples
-
-```bash
-# Hello WASM
-pmat scaffold wasm --name hello-wasm --framework wasm-labs
-
-# Calculator
-pmat scaffold wasm --name calc-wasm --framework wasm-labs \
-  --features logging --quality strict
-
-# Game engine
-pmat scaffold wasm --name game-wasm --framework wasm-labs \
-  --features logging,metrics,tracing --quality extreme
-```
-
-## Troubleshooting
-
-**wasm-pack not found**: `cargo install wasm-pack`
-**Build fails**: `rustup target add wasm32-unknown-unknown`
-**Tests fail**: `wasm-pack test --headless --firefox`
-
-## Deployment Note
-
-Deployment (S3, CloudFront, CI/CD) is out of MVP scope.
-Focus: Perfect local development with extreme quality.
+`--framework` has one value, `wasm-labs`, and `--quality` has one, `strict`. Both are the default.
+pmat refuses other values, and `--features`, with exit code 2.
 
 ## More Information
 

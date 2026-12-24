@@ -253,7 +253,14 @@ epic: "{epic_name}"
         fs::create_dir_all(parent)?;
     }
 
-    fs::write(&file_path, template)?;
+    let mut file = fs::File::create_new(&file_path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => anyhow::anyhow!(
+            "{} exists already and is not changed. Give the specification another name.",
+            file_path.display()
+        ),
+        _ => e.into(),
+    })?;
+    std::io::Write::write_all(&mut file, template.as_bytes())?;
     {
         use crate::cli::colors as c;
         println!("{}", c::pass(&format!("Created specification: {}", c::path(&file_path.display().to_string()))));
@@ -264,8 +271,8 @@ epic: "{epic_name}"
             c::label(&format!("pmat spec score {}", file_path.display()))
         );
         println!(
-            "  3. Run `{}` to fix issues",
-            c::label(&format!("pmat spec comply {}", file_path.display()))
+            "  3. Run `{}` to list what is missing",
+            c::label(&format!("pmat spec comply --dry-run {}", file_path.display()))
         );
     }
 

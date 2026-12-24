@@ -36,6 +36,9 @@ fn print_health_console(sprints: &[SprintInfo]) {
     use crate::cli::colors as c;
     eprintln!("{}", c::header("Roadmap Health Report"));
     eprintln!();
+    if sprints.is_empty() {
+        eprintln!("No sprint found: pmat reads headings such as `### Sprint 1: Name`");
+    }
 
     for sprint in sprints {
         let progress = if sprint.total_tickets > 0 {

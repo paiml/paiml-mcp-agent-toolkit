@@ -25,6 +25,25 @@ mod coverage_tests {
         RequestHandlerExtra::new("test-request".to_string(), CancellationToken::new())
     }
 
+    /// Every path after the first one was dropped without a word.
+    #[tokio::test]
+    async fn a_tool_for_one_project_refuses_two_paths() {
+        let (one, two) = (fixture_dir(), fixture_dir());
+        let paths = json!({ "paths": [one.path(), two.path()] });
+        let tools: [Box<dyn ToolHandler>; 3] = [
+            Box::new(AnalyzeDagTool::new()),
+            Box::new(AnalyzeBigOTool::new()),
+            Box::new(AnalyzeDeepContextTool::new()),
+        ];
+        for tool in tools {
+            let result = tool.handle(paths.clone(), test_extra()).await;
+            let error = result
+                .expect_err("the second path would be ignored")
+                .to_string();
+            assert!(error.contains("one path per call"), "{error}");
+        }
+    }
+
     // === ComplexityTool Tests ===
 
     #[test]

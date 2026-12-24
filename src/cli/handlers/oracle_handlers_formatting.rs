@@ -1,138 +1,3 @@
-/// Format PDCA results based on output format
-fn format_pdca_results(
-    results: &[crate::services::oracle::PdcaIterationResult],
-    targets: &ConvergenceTargets,
-    format: OracleOutputFormat,
-) -> Result<String> {
-    match format {
-        OracleOutputFormat::Text => format_pdca_text(results, targets),
-        OracleOutputFormat::Json => format_pdca_json(results),
-        OracleOutputFormat::Markdown => format_pdca_markdown(results, targets),
-    }
-}
-
-fn format_pdca_text(
-    results: &[crate::services::oracle::PdcaIterationResult],
-    targets: &ConvergenceTargets,
-) -> Result<String> {
-    let mut output = String::new();
-    output.push_str("=== PDCA Loop Results ===\n\n");
-
-    for result in results {
-        output.push_str(&format!("Iteration {}\n", result.iteration));
-        output.push_str(&format!("  Defects found: {}\n", result.defects_found));
-        output.push_str(&format!("  Defects fixed: {}\n", result.defects_fixed));
-        output.push_str(&format!("  Defects skipped: {}\n", result.defects_skipped));
-        output.push_str(&format!(
-            "  Converged: {}\n\n",
-            if result.converged { "YES" } else { "NO" }
-        ));
-    }
-
-    // Summary
-    if let Some(last) = results.last() {
-        output.push_str("=== Summary ===\n");
-        output.push_str(&format!("Total iterations: {}\n", results.len()));
-        output.push_str(&format!(
-            "Final status: {}\n",
-            if last.converged {
-                "CONVERGED"
-            } else {
-                "NOT CONVERGED"
-            }
-        ));
-
-        // Show targets
-        output.push_str("\nConvergence Targets:\n");
-        output.push_str(&format!(
-            "  Coverage: ≥{:.0}%\n",
-            targets.test_coverage * 100.0
-        ));
-        output.push_str(&format!(
-            "  Mutation score: ≥{:.0}%\n",
-            targets.mutation_score * 100.0
-        ));
-        output.push_str(&format!(
-            "  Compiler errors: ≤{}\n",
-            targets.max_compiler_errors
-        ));
-        output.push_str(&format!(
-            "  Clippy warnings: ≤{}\n",
-            targets.max_clippy_warnings
-        ));
-        output.push_str(&format!(
-            "  Test failures: ≤{}\n",
-            targets.max_test_failures
-        ));
-    }
-
-    Ok(output)
-}
-
-fn format_pdca_json(results: &[crate::services::oracle::PdcaIterationResult]) -> Result<String> {
-    let json_results: Vec<_> = results
-        .iter()
-        .map(|r| {
-            serde_json::json!({
-                "iteration": r.iteration,
-                "defects_found": r.defects_found,
-                "defects_fixed": r.defects_fixed,
-                "defects_skipped": r.defects_skipped,
-                "converged": r.converged
-            })
-        })
-        .collect();
-
-    Ok(serde_json::to_string_pretty(&serde_json::json!({
-        "iterations": json_results,
-        "total_iterations": results.len(),
-        "converged": results.last().map(|r| r.converged).unwrap_or(false)
-    }))?)
-}
-
-fn format_pdca_markdown(
-    results: &[crate::services::oracle::PdcaIterationResult],
-    targets: &ConvergenceTargets,
-) -> Result<String> {
-    let mut output = String::new();
-    output.push_str("# PMAT Oracle - PDCA Loop Results\n\n");
-
-    output.push_str("## Iterations\n\n");
-    output.push_str("| Iteration | Defects Found | Fixed | Skipped | Converged |\n");
-    output.push_str("|-----------|---------------|-------|---------|----------|\n");
-
-    for result in results {
-        output.push_str(&format!(
-            "| {} | {} | {} | {} | {} |\n",
-            result.iteration,
-            result.defects_found,
-            result.defects_fixed,
-            result.defects_skipped,
-            if result.converged { "✅" } else { "❌" }
-        ));
-    }
-
-    output.push_str("\n## Convergence Targets\n\n");
-    output.push_str(&format!(
-        "- **Test Coverage**: ≥{:.0}%\n",
-        targets.test_coverage * 100.0
-    ));
-    output.push_str(&format!(
-        "- **Mutation Score**: ≥{:.0}%\n",
-        targets.mutation_score * 100.0
-    ));
-    output.push_str(&format!(
-        "- **Compiler Errors**: ≤{}\n",
-        targets.max_compiler_errors
-    ));
-    output.push_str(&format!(
-        "- **Clippy Warnings**: ≤{}\n",
-        targets.max_clippy_warnings
-    ));
-
-    Ok(output)
-}
-
 fn format_iteration_result(
     result: &crate::services::oracle::PdcaIterationResult,
     format: &OracleOutputFormat,
@@ -164,6 +29,57 @@ fn format_iteration_result(
     Ok(())
 }
 
+/// One line of the status: its name, the value and the target as text, and whether the
+/// value meets the target. A gap (see `CollectedMetrics`) is `None`.
+struct StatusRow {
+    name: &'static str,
+    value: String,
+    target: String,
+    ok: Option<bool>,
+}
+
+fn status_rows(
+    metrics: &ProjectMetrics,
+    targets: &ConvergenceTargets,
+    unmeasured: &[&str],
+) -> Vec<StatusRow> {
+    let row = |name: &'static str, value: String, target: String, ok: bool| {
+        let gap = unmeasured.iter().any(|gap| gap.eq_ignore_ascii_case(name));
+        StatusRow {
+            name,
+            value: if gap { "not measured".into() } else { value },
+            target,
+            ok: (!gap).then_some(ok),
+        }
+    };
+    let at_least = |name, value: f32, target: f32| {
+        let percent = |share: f32| format!("{:.1}%", share * 100.0);
+        row(name, percent(value), format!("≥{}", percent(target)), value >= target)
+    };
+    let at_most = |name, value: usize, target: usize| {
+        row(name, value.to_string(), format!("≤{target}"), value <= target)
+    };
+    vec![
+        at_least("Test Coverage", metrics.test_coverage, targets.test_coverage),
+        at_least("Mutation Score", metrics.mutation_score, targets.mutation_score),
+        at_most("Compiler Errors", metrics.compiler_errors, targets.max_compiler_errors),
+        at_most("Clippy Warnings", metrics.clippy_warnings, targets.max_clippy_warnings),
+        at_most("Test Failures", metrics.test_failures, targets.max_test_failures),
+        row(
+            "TDG Score",
+            format!("{:.1}", metrics.tdg_score),
+            format!("≥{:.1}", targets.min_tdg_score),
+            metrics.tdg_score >= targets.min_tdg_score,
+        ),
+        row(
+            "Rust Project Score",
+            metrics.rust_project_score.to_string(),
+            format!("≥{}", targets.min_rust_project_score),
+            metrics.rust_project_score >= targets.min_rust_project_score,
+        ),
+    ]
+}
+
 /// `unmeasured` names the targets nothing actually measured (see
 /// `CollectedMetrics`). It has to reach the renderers: `ProjectMetrics` stores
 /// every field as a plain number, so by the time the value arrives here a gap
@@ -180,36 +96,11 @@ fn format_status(
             let mut output = String::new();
             output.push_str("=== Project Quality Status ===\n\n");
 
-            output.push_str(&format!(
-                "Test Coverage:     {:.1}% (target: ≥{:.1}%)\n",
-                metrics.test_coverage * 100.0,
-                targets.test_coverage * 100.0
-            ));
-            output.push_str(&format!(
-                "Mutation Score:    {:.1}% (target: ≥{:.1}%)\n",
-                metrics.mutation_score * 100.0,
-                targets.mutation_score * 100.0
-            ));
-            output.push_str(&format!(
-                "Compiler Errors:   {} (target: ≤{})\n",
-                metrics.compiler_errors, targets.max_compiler_errors
-            ));
-            output.push_str(&format!(
-                "Clippy Warnings:   {} (target: ≤{})\n",
-                metrics.clippy_warnings, targets.max_clippy_warnings
-            ));
-            output.push_str(&format!(
-                "Test Failures:     {} (target: ≤{})\n",
-                metrics.test_failures, targets.max_test_failures
-            ));
-            output.push_str(&format!(
-                "TDG Score:         {:.1} (target: ≥{:.1})\n",
-                metrics.tdg_score, targets.min_tdg_score
-            ));
-            output.push_str(&format!(
-                "Rust Project Score: {} (target: ≥{})\n",
-                metrics.rust_project_score, targets.min_rust_project_score
-            ));
+            for row in status_rows(metrics, targets, unmeasured) {
+                let name = format!("{}:", row.name);
+                let line = format!("{name:<18} {} (target: {})\n", row.value, row.target);
+                output.push_str(&line);
+            }
 
             output.push('\n');
             match status {
@@ -269,29 +160,15 @@ fn format_status(
             output.push_str("| Metric | Current | Target | Status |\n");
             output.push_str("|--------|---------|--------|--------|\n");
 
-            let coverage_ok = metrics.test_coverage >= targets.test_coverage;
-            output.push_str(&format!(
-                "| Test Coverage | {:.1}% | ≥{:.1}% | {} |\n",
-                metrics.test_coverage * 100.0,
-                targets.test_coverage * 100.0,
-                if coverage_ok { "✅" } else { "❌" }
-            ));
-
-            let mutation_ok = metrics.mutation_score >= targets.mutation_score;
-            output.push_str(&format!(
-                "| Mutation Score | {:.1}% | ≥{:.1}% | {} |\n",
-                metrics.mutation_score * 100.0,
-                targets.mutation_score * 100.0,
-                if mutation_ok { "✅" } else { "❌" }
-            ));
-
-            let errors_ok = metrics.compiler_errors <= targets.max_compiler_errors;
-            output.push_str(&format!(
-                "| Compiler Errors | {} | ≤{} | {} |\n",
-                metrics.compiler_errors,
-                targets.max_compiler_errors,
-                if errors_ok { "✅" } else { "❌" }
-            ));
+            for row in status_rows(metrics, targets, unmeasured) {
+                let mark = match row.ok {
+                    Some(true) => "✅",
+                    Some(false) => "❌",
+                    None => "❓",
+                };
+                let line = format!("| {} | {} | {} | {mark} |\n", row.name, row.value, row.target);
+                output.push_str(&line);
+            }
 
             Ok(output)
         }

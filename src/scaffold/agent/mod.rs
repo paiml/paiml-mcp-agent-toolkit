@@ -83,7 +83,7 @@ pub fn list_templates() -> Vec<String> {
     registry.list_available()
 }
 
-/// Validate a template file.
+/// Not implemented: always an error, because there is no format for template files yet.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn validate_template(path: &Path) -> Result<()> {
     let registry = TemplateRegistry::new();

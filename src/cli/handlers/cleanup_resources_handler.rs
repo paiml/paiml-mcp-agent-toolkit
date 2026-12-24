@@ -95,14 +95,18 @@ pub async fn handle_cleanup_resources(
     // Parse targets
     let parsed_targets: Vec<CleanupTarget> = targets
         .iter()
-        .filter_map(|t| CleanupTarget::parse(t))
-        .collect();
-
-    if parsed_targets.is_empty() {
-        println!("⚠️  No valid cleanup targets specified");
-        println!("   Valid targets: {}", SCANNABLE_TARGETS.join(", "));
-        return Ok(());
-    }
+        .map(|target| {
+            CleanupTarget::parse(target).ok_or_else(|| {
+                crate::cli_exit::with_code(
+                    crate::cli_exit::ExitCode::MisuseError,
+                    anyhow::anyhow!(
+                        "cannot clean '{target}'. Valid targets: {}",
+                        SCANNABLE_TARGETS.join(", ")
+                    ),
+                )
+            })
+        })
+        .collect::<Result<_>>()?;
 
     let has_all = parsed_targets.contains(&CleanupTarget::All);
 
@@ -161,6 +165,9 @@ fn finalize_cleanup(execute: bool, result: &mut CleanupResult) -> Result<()> {
             result.items_cleaned,
             result.space_freed_bytes / (1024 * 1024)
         );
+        if !result.errors.is_empty() {
+            anyhow::bail!("{} item(s) could not be cleaned", result.errors.len());
+        }
     } else if !execute && !result.candidates.is_empty() {
         println!();
         println!("💡 Run with --execute to perform cleanup");

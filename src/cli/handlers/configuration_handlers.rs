@@ -261,6 +261,53 @@ mod tests {
         assert!(config.system.verbose);
     }
 
+    /// GH-2710: only the values somebody asked for change in the user's file.
+    #[tokio::test]
+    async fn set_and_reset_keep_the_rest_of_the_file() {
+        let temp_dir = tempdir().expect("tempdir");
+        let path = temp_dir.path().join("pmat.toml");
+        let file = "# ours\n[quality]\nmax_complexity = 12 # since May\n\n\
+                    [my_tool]\nkey = \"kept\"\n\n[custom]\nteam = \"blue\"\n";
+        std::fs::write(&path, file).expect("write fixture");
+        let text = || std::fs::read_to_string(&path).expect("read");
+        let run = |reset, set: &[&str]| {
+            let set = set.iter().map(ToString::to_string).collect();
+            handle_configuration(false, false, false, reset, None, set, Some(path.clone()))
+        };
+
+        // `false` is the default, and written because it was asked for.
+        run(false, &["quality.max_complexity=9", "system.verbose=false"])
+            .await
+            .expect("set");
+        let verbose = "\n[system]\nverbose = false\n";
+        assert_eq!(text(), file.replace("12", "9") + verbose);
+
+        run(true, &[]).await.expect("reset");
+        assert_eq!(text(), file.replace("12", "30") + verbose);
+    }
+
+    /// GH-2710: a file pmat cannot read was replaced by the defaults, exit code 0.
+    #[tokio::test]
+    async fn set_edit_and_reset_refuse_a_file_with_a_syntax_error() {
+        let temp_dir = tempdir().expect("tempdir");
+        let path = temp_dir.path().join("pmat.toml");
+        std::fs::write(&path, "max = ][\n").expect("write fixture");
+        for change in ["set", "edit", "reset"] {
+            let (edit, reset) = (change == "edit", change == "reset");
+            let set = ["quality.max_complexity=9".to_string()];
+            let set = set.into_iter().filter(|_| change == "set").collect();
+            let error =
+                handle_configuration(false, edit, false, reset, None, set, Some(path.clone()))
+                    .await
+                    .expect_err(change);
+            assert_eq!(
+                crate::cli_exit::code_for(&error),
+                crate::cli_exit::ExitCode::ConfigurationError
+            );
+            assert_eq!(std::fs::read_to_string(&path).expect("read"), "max = ][\n");
+        }
+    }
+
     #[tokio::test]
     async fn test_show_configuration_section() {
         let config = crate::services::configuration_service::ConfigurationService::default_config();

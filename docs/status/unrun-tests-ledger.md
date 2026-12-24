@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-25270 of 28366 lib tests are executed; 3096 are compiled by no leg.
+25360 of 28456 lib tests are executed; 3096 are compiled by no leg.
 
 ## `<unsatisfiable>` — 2092 test(s)
 
@@ -3239,7 +3239,7 @@ crate::cli::handlers::timeline_mode::coverage_tests::check_feature_availability_
 
 ## Residual — what this walk could not reach
 
-127 `#[ignore]`d test(s) are compiled by some leg and executed by none.
+125 `#[ignore]`d test(s) are compiled by some leg and executed by none.
 `cargo test` prints its own "N ignored" line, so they are declared, not
 hidden, and are not ledgered here.
 

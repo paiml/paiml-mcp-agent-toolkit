@@ -2,6 +2,12 @@
 
 This example demonstrates how to use PMAT's mutation testing feature to measure test suite quality.
 
+`pmat analyze mutate` is only in a build with the feature `mutation-testing`:
+
+```bash
+cargo install pmat --features mutation-testing
+```
+
 ## Quick Start
 
 ### 1. Basic Mutation Testing
@@ -161,7 +167,7 @@ PMAT uses **smart test filtering** for speed:
 
 - **File**: `server/src/services/mutation/types.rs`
 - **Filter**: Runs tests in `services::mutation` module only
-- **Result**: 20× faster than running entire test suite
+- **Result**: fewer tests to run for each mutant
 
 ### Before (v2.134.0):
 ```
@@ -289,17 +295,6 @@ true   →  false
 let x = calculate();  →  // deleted
 process(x);
 ```
-
-## Benchmarks
-
-PMAT vs cargo-mutants (pforge validator.rs):
-
-| Tool | Mutants | Time | Per Mutant | Score |
-|------|---------|------|------------|-------|
-| **PMAT** | 28 | 10.8s | 0.39s | 21.43% |
-| cargo-mutants | 4 | 31s | 7.75s | 100% |
-
-**PMAT is 20× faster** and generates **7× more mutants** (better coverage)!
 
 ## Next Steps
 

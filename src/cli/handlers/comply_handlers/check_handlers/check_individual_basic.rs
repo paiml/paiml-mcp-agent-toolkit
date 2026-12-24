@@ -118,8 +118,8 @@ pub(crate) fn check_hooks_installed(project_path: &Path) -> ComplianceCheck {
         "project_path must exist: {}",
         project_path.display()
     );
-    let pre_commit = project_path.join(".git").join("hooks").join("pre-commit");
-    if pre_commit.exists() {
+    let pre_commit = crate::services::hook_files::repository_hook(project_path, "pre-commit");
+    if let Some(pre_commit) = pre_commit {
         if let Ok(content) = fs::read_to_string(&pre_commit) {
             if content.contains("pmat") || content.contains("PMAT") {
                 return ComplianceCheck {
@@ -281,8 +281,8 @@ pub(crate) fn check_deprecated_features(_project_path: &Path) -> ComplianceCheck
     );
     ComplianceCheck {
         name: "Deprecated Features".into(),
-        status: CheckStatus::Pass,
-        message: "No deprecated features detected".into(),
+        status: CheckStatus::Skip,
+        message: "Not implemented: nothing was checked".into(),
         severity: Severity::Info,
     }
 }

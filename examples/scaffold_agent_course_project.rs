@@ -269,12 +269,11 @@ fn show_deployment_checklist() -> Result<()> {
     println!("   # Build the agent");
     println!("   pmat scaffold agent --name code_quality_analyzer \\");
     println!("     --template mcp-server \\");
-    println!("     --features complexity,satd,monitoring,tracing \\");
     println!("     --quality extreme");
     println!();
-    println!("   # Run with Docker");
-    println!("   docker build -t analyzer .");
-    println!("   docker run -p 8080:8080 analyzer");
+    println!("   # Run it: an MCP server on standard input and output");
+    println!("   cd code_quality_analyzer");
+    println!("   cargo run --release");
     println!("   ```");
 
     Ok(())

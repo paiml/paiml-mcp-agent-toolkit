@@ -68,7 +68,7 @@ fn append_verification_status(output: &mut String, verification: Option<&Verific
         output.push_str(&format!(
             "\nVerification: {}\n",
             if ver.is_safe() {
-                "✅ SAFE"
+                "✅ SAFE (valid module, no load or store with a fixed offset outside the memory)"
             } else {
                 "❌ UNSAFE"
             }
@@ -108,7 +108,7 @@ fn count_by_severity(
 /// Append profiling summary (Complexity: 3)
 fn append_profiling_summary(output: &mut String, profiling: Option<&ProfilingReport>) {
     if let Some(prof) = profiling {
-        output.push_str("\nPerformance Profile:\n");
+        output.push_str("\nInstruction Mix (static, nothing was run):\n");
 
         let control_pct = calculate_percentage(
             prof.instruction_mix.control_flow,
@@ -237,10 +237,10 @@ fn append_detailed_profiling(output: &mut String, profiling: Option<&ProfilingRe
 /// Append hot functions list (Complexity: 3)
 fn append_hot_functions(output: &mut String, prof: &ProfilingReport) {
     if !prof.hot_functions.is_empty() {
-        output.push_str("\nHot Functions:\n");
+        output.push_str("\nLargest Functions (share of the code):\n");
         for func in &prof.hot_functions {
             output.push_str(&format!(
-                "  {} - {:.1}% ({} samples)\n",
+                "  {} - {:.1}% ({} bytes)\n",
                 func.name, func.percentage, func.samples
             ));
         }

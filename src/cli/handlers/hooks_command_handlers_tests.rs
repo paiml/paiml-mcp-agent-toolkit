@@ -12,46 +12,6 @@ use std::path::PathBuf;
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn test_hooks_install() {
-        let cmd = HooksCommands::Install {
-            interactive: false,
-            force: false,
-            backup: true,
-            tdg_enforcement: false,
-
-            strict: false,
-            stack: false,
-            update: false,
-        };
-
-        let result = handle_hooks_command(&cmd).await;
-        // May fail if not in a git repository - just ensure no panic
-        let _ = result;
-    }
-
-    #[tokio::test]
-    async fn test_hooks_status() {
-        let cmd = HooksCommands::Status {
-            stack: false,
-            format: crate::cli::enums::OutputFormat::Table,
-        };
-
-        let result = handle_hooks_command(&cmd).await;
-        // May fail if not in a git repository - just ensure no panic
-        let _ = result;
-    }
-
-    #[tokio::test]
-    async fn test_hooks_verify() {
-        let cmd = HooksCommands::Verify { fix: false };
-
-        let result = handle_hooks_command(&cmd).await;
-        // Verify might fail if no hooks are installed or no git directory exists
-        // Just check it doesn't panic
-        let _ = result;
-    }
-
     #[test]
     fn test_normalize_hook_content_removes_timestamp() {
         // TICKET-PMAT-6011: Test that timestamp normalization works
@@ -419,8 +379,10 @@ mod coverage_tests {
         let cmd = HooksCommand::new(hooks_dir.clone(), config_path);
         let result = cmd.install(false, true, false, false).await.unwrap();
 
-        assert!(result.success);
-        assert!(!result.backup_created); // Backup already existed
+        assert!(result.success && result.backup_created);
+        let read = |name: &str| fs::read_to_string(hooks_dir.join(name)).expect(name);
+        assert!(read("pre-commit.pmat-backup").contains("old backup"));
+        assert!(read("pre-commit.pmat-backup.1").contains("auto-managed by PMAT"));
     }
 
     // Uninstall tests
@@ -756,7 +718,7 @@ mod coverage_tests {
         fs::create_dir_all(&hooks_dir).unwrap();
         fs::write(
             hooks_dir.join("pre-commit"),
-            "#!/bin/bash\necho 'running all'\nexit 0",
+            "#!/bin/bash\ntest \"$PMAT_HOOKS_ALL_FILES\" = 1",
         )
         .unwrap();
         #[cfg(unix)]
@@ -951,7 +913,7 @@ mod coverage_tests {
         let temp_dir = TempDir::new().unwrap();
         // No .git directory
 
-        let result = install_tdg_hooks(temp_dir.path()).await;
+        let result = install_tdg_hooks(temp_dir.path(), false).await;
         assert!(result.is_err());
         assert!(result
             .unwrap_err()
@@ -965,7 +927,7 @@ mod coverage_tests {
         let git_dir = temp_dir.path().join(".git");
         fs::create_dir_all(&git_dir).unwrap();
 
-        let result = install_tdg_hooks(temp_dir.path()).await;
+        let result = install_tdg_hooks(temp_dir.path(), false).await;
         assert!(result.is_ok());
 
         // Check hooks were created
@@ -983,7 +945,7 @@ mod coverage_tests {
         fs::create_dir_all(&hooks_dir).unwrap();
 
         let config = TdgHooksConfig::default();
-        let result = install_tdg_pre_commit_hook(&hooks_dir, &config);
+        let result = install_tdg_pre_commit_hook(&hooks_dir, &config, false);
         assert!(result.is_ok());
 
         let hook_path = hooks_dir.join("pre-commit");
@@ -1001,7 +963,7 @@ mod coverage_tests {
         fs::create_dir_all(&hooks_dir).unwrap();
 
         let config = TdgHooksConfig::default();
-        let result = install_tdg_post_commit_hook(&hooks_dir, &config);
+        let result = install_tdg_post_commit_hook(&hooks_dir, &config, false);
         assert!(result.is_ok());
 
         let hook_path = hooks_dir.join("post-commit");
@@ -1082,60 +1044,6 @@ mod coverage_tests {
         };
         // Just verify it doesn't panic
         print_verification_fixes(&result);
-    }
-
-    // Handle command integration tests
-
-    #[tokio::test]
-    async fn test_handle_hooks_command_init() {
-        let cmd = HooksCommands::Init {
-            interactive: false,
-            force: false,
-            backup: false,
-            tdg_enforcement: false,
-
-            strict: false,
-        };
-        // This may fail depending on environment, but shouldn't panic
-        let _ = handle_hooks_command(&cmd).await;
-    }
-
-    #[tokio::test]
-    async fn test_handle_hooks_command_uninstall() {
-        let cmd = HooksCommands::Uninstall {
-            restore_backup: false,
-        };
-        // This may fail depending on environment, but shouldn't panic
-        let _ = handle_hooks_command(&cmd).await;
-    }
-
-    #[tokio::test]
-    async fn test_handle_hooks_command_refresh() {
-        let cmd = HooksCommands::Refresh;
-        // This may fail depending on environment, but shouldn't panic
-        let _ = handle_hooks_command(&cmd).await;
-    }
-
-    #[tokio::test]
-    async fn test_handle_hooks_command_run() {
-        let cmd = HooksCommands::Run {
-            all_files: false,
-            verbose: false,
-            cache: true,
-        };
-        // This may fail depending on environment, but shouldn't panic
-        let _ = handle_hooks_command(&cmd).await;
-    }
-
-    #[tokio::test]
-    async fn test_handle_hooks_command_run_verbose() {
-        let cmd = HooksCommands::Run {
-            all_files: true,
-            verbose: true,
-            cache: false,
-        };
-        // This may fail depending on environment, but shouldn't panic
-        let _ = handle_hooks_command(&cmd).await;
     }
 
     // Normalize content tests

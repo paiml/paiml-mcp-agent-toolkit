@@ -43,7 +43,7 @@ fn print_stack_quality(path: &Path) {
     for (name, has_local, has_score) in &found {
         let status = if *has_score {
             let metrics = path.join(format!("../{name}/.pmat-metrics"));
-            let score = read_latest_composite(&metrics);
+            let score = composite_scores(&metrics).pop();
             match score.and_then(|s| s.composite.map(|c| (c, s.grade))) {
                 Some((composite, grade)) => format!("{composite:.0}/100 ({grade})"),
                 None => "no composite".to_string(),
@@ -57,51 +57,28 @@ fn print_stack_quality(path: &Path) {
     }
 }
 
-fn read_latest_composite(metrics_dir: &Path) -> Option<CompositeScore> {
-    let mut latest: Option<CompositeScore> = None;
-    if let Ok(entries) = std::fs::read_dir(metrics_dir) {
-        for entry in entries.flatten() {
+/// The composite scores in `metrics_dir` (`commit-*-meta.json`), oldest first.
+fn composite_scores(metrics_dir: &Path) -> Vec<CompositeScore> {
+    let mut scores: Vec<CompositeScore> = std::fs::read_dir(metrics_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
             let name = entry.file_name();
-            let name_str = name.to_string_lossy();
-            if name_str.starts_with("commit-") && name_str.ends_with("-meta.json") {
-                if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                    if let Ok(score) = serde_json::from_str::<CompositeScore>(&content) {
-                        if score.composite.is_some_and(|c| c > 0.0)
-                            && latest
-                                .as_ref()
-                                .is_none_or(|l| score.timestamp > l.timestamp)
-                        {
-                            latest = Some(score);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    latest
+            let name = name.to_string_lossy();
+            name.starts_with("commit-") && name.ends_with("-meta.json")
+        })
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .filter_map(|content| serde_json::from_str::<CompositeScore>(&content).ok())
+        .filter(|score| score.composite.is_some_and(|c| c > 0.0))
+        .collect();
+    scores.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+    scores
 }
 
 /// Load historical composite scores from .pmat-metrics/commit-*-meta.json.
 fn load_score_history(path: &Path) -> Vec<CompositeScore> {
-    let metrics_dir = path.join(".pmat-metrics");
-    let mut scores = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&metrics_dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name_str = name.to_string_lossy();
-            if name_str.starts_with("commit-") && name_str.ends_with("-meta.json") {
-                if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                    if let Ok(score) = serde_json::from_str::<CompositeScore>(&content) {
-                        if score.composite.is_some_and(|c| c > 0.0) {
-                            scores.push(score);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    scores.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-    scores
+    composite_scores(&path.join(".pmat-metrics"))
 }
 
 /// Check regression against previous commit score. Returns delta (negative = worse).

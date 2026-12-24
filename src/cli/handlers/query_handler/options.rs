@@ -160,9 +160,9 @@ pub(super) struct CommitQualityMeta {
     #[serde(default)]
     pub(super) work_item_id: String,
     #[serde(default)]
-    pub(super) tdg_score: f64,
+    pub(super) tdg_score: Option<f64>,
     #[serde(default)]
-    pub(super) repo_score: f64,
+    pub(super) repo_score: Option<f64>,
     #[serde(default)]
     pub(super) rust_project_score: Option<f64>,
 }

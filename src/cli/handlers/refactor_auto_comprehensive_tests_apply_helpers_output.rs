@@ -339,6 +339,32 @@
         assert!(result.unwrap());
     }
 
+    /// `[x](nope.md)` was not looked at, and `[x](./other.md#part)` was called broken.
+    #[test]
+    fn test_every_link_to_a_file_is_checked() {
+        let temp_dir = TempDir::new().expect("tempdir");
+        let md_file = temp_dir.path().join("test.md");
+        std::fs::write(temp_dir.path().join("other.md"), "# Part").expect("other.md");
+        std::fs::write(temp_dir.path().join("my file.md"), "").expect("my file.md");
+        for (content, broken) in [
+            ("See [x](nope.md).", true),
+            ("See [a](./other.md) and [b](./nope.md).", true),
+            ("See [x](./other.md#part), [y](other.md) and [z](https://example.com/a.md).", false),
+            ("```rust\ncalls[0](args);\n```\nSee [y](other.md).", false),
+            ("```rust\ncalls[0](args);\n```\nSee [x](nope.md).", true),
+            ("~~~\ncalls[0](args);\n~~~\nSee `map[k](v)` and [`y`](other.md).", false),
+            ("The `map[k](v)` of [`x`](nope.md).", true),
+            ("A lone ` and [x](nope.md).", true),
+            ("See [y](other.md \"Title\"), [z](/other.md) and [a](<my file.md>).", false),
+            ("See [a](my%20file.md#part).", false),
+            ("See [x](nope.md \"Title\").", true),
+            ("See [x](/nope.md).", true),
+        ] {
+            let result = has_broken_relative_links(&md_file, content).expect(content);
+            assert_eq!(result, broken, "{content}");
+        }
+    }
+
     #[test]
     fn test_has_broken_relative_links_with_valid_link() {
         let temp_dir = TempDir::new().unwrap();

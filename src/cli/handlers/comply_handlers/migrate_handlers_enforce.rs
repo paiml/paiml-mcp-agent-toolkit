@@ -4,80 +4,52 @@
 // which itself is include!()'d into comply_handlers/mod.rs.
 // No `use` imports or `#!` inner attributes allowed.
 
-/// Install git hooks for mandatory work tracking (W-006)
-/// Implements master-plan-pmat-work-system.md enforcement
-fn remove_pmat_hook(hook_path: &Path, markers: &[&str], hook_name: &str) -> Result<()> {
+/// What each hook of `comply enforce` checks.
+const ENFORCED: [(&str, &str); 3] = [
+    ("pre-commit", "commits require an active work ticket"),
+    (
+        "pre-push",
+        "pushes validate CB-2113 commit traceability and ComputeBrick compliance",
+    ),
+    (
+        "commit-msg",
+        "CB-2113 is checked at commit time (Pmat-Ticket trailer)",
+    ),
+];
+
+/// Remove a hook pmat generated. Any other hook is the user's, also when it mentions pmat.
+fn remove_pmat_hook(hook_path: &Path, hook_name: &str) -> Result<()> {
     use crate::cli::colors as c;
     if !hook_path.exists() {
         return Ok(());
     }
-    let content = fs::read_to_string(hook_path)?;
-    if markers.iter().any(|m| content.contains(m)) {
-        fs::remove_file(hook_path)?;
-        crate::status_println!("{}", c::pass(&format!("Removed PMAT {hook_name} hook")));
-    } else {
+    if crate::services::hook_files::is_foreign(hook_path) {
         println!(
             "{}",
             c::warn(&format!(
                 "{hook_name} hook exists but is not PMAT - not removed"
             ))
         );
+    } else {
+        fs::remove_file(hook_path)?;
+        crate::status_println!("{}", c::pass(&format!("Removed PMAT {hook_name} hook")));
     }
     Ok(())
 }
 
-fn make_hook_executable(_path: &Path) -> Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(_path)?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(_path, perms)?;
-    }
-    Ok(())
-}
-
-/// CB-2113 at commit time: the strict `commit-msg` hook that
-/// `pmat hooks install --strict` writes. A hook pmat did not write is left
-/// alone. Returns whether pmat's hook is in place.
-fn install_enforced_commit_msg_hook(project_path: &Path, hooks_dir: &Path) -> Result<bool> {
-    let hook_path = hooks_dir.join("commit-msg");
-    // A dangling symlink is the user's too: writing would go through it.
-    if hook_path.symlink_metadata().is_ok() {
-        let bytes = fs::read(&hook_path).unwrap_or_default();
-        let existing = String::from_utf8_lossy(&bytes);
-        let ours = ["auto-managed by PMAT", "PMAT Workflow Commit Message Hook"];
-        if !ours.iter().any(|marker| existing.contains(marker)) {
-            return Ok(false);
+fn print_enforce_text(hooks_dir: &Path, installed: &[&str]) {
+    use crate::cli::colors as c;
+    println!("\n{}", c::pass("PMAT enforcement hooks installed!"));
+    for (hook, check) in ENFORCED {
+        if installed.contains(&hook) {
+            println!(
+                "   {} {}",
+                c::label(&format!("{hook}:")),
+                c::path(&hooks_dir.join(hook).display().to_string())
+            );
+            println!("      {check}");
         }
     }
-    crate::cli::handlers::hooks_command_handlers::HooksCommand::new(
-        hooks_dir.to_path_buf(),
-        project_path.join("pmat.toml"),
-    )
-    .install_commit_msg_hook(true)?;
-    Ok(true)
-}
-
-fn print_enforce_text(hooks_dir: &Path, commit_msg: bool) {
-    use crate::cli::colors as c;
-    let mut rows = vec![
-        ("Pre-commit hook:", "pre-commit"),
-        ("Pre-push hook:  ", "pre-push"),
-    ];
-    if commit_msg {
-        rows.push(("Commit-msg hook:", "commit-msg"));
-    }
-    println!("\n{}", c::pass("PMAT enforcement hooks installed!"));
-    for (title, hook) in rows {
-        println!(
-            "   {} {}",
-            c::label(title),
-            c::path(&hooks_dir.join(hook).display().to_string())
-        );
-    }
-    println!("\nCommits will now require an active work ticket.");
-    println!("Pushes will validate CB-2113 commit traceability and ComputeBrick compliance.");
     println!(
         "Use '{}' to remove hooks.",
         c::label("pmat comply enforce --disable")
@@ -96,26 +68,38 @@ fn print_enforce_markdown(installed: &[&str]) {
 fn print_enforce_result(
     format: &ComplyOutputFormat,
     hooks_dir: &Path,
-    commit_msg: bool,
+    hooks: &[(&str, crate::services::hook_files::HookWrite)],
 ) -> Result<()> {
     use crate::cli::colors as c;
-    let mut installed = vec!["pre-commit", "pre-push"];
-    if commit_msg {
-        installed.push("commit-msg");
-    } else {
+    use crate::services::hook_files::HookWrite;
+    let installed = crate::services::hook_files::installed(hooks);
+    let not_installed = ENFORCED
+        .iter()
+        .filter(|(hook, _)| !installed.contains(hook));
+    let kept: Vec<&str> = not_installed.clone().map(|(hook, _)| *hook).collect();
+    for (hook, check) in not_installed {
         eprintln!(
             "{}",
-            c::warn(
-                "commit-msg hook exists but is not PMAT - kept; CB-2113 is not checked at commit time"
-            )
+            c::warn(&format!(
+                "{hook} hook exists but is not PMAT - kept; not enforced: {check}"
+            ))
         );
     }
+    if installed.is_empty() {
+        anyhow::bail!("No enforcement hook was installed: all three hooks are your own");
+    }
+    let updated = |(_, hook): &&(&str, HookWrite)| matches!(hook, HookWrite::Updated { .. });
+    let updated: Vec<_> = hooks.iter().filter(updated).cloned().collect();
+    for note in crate::services::hook_files::notes(&updated) {
+        eprintln!("{}", c::warn(&note));
+    }
     match format {
-        ComplyOutputFormat::Text => print_enforce_text(hooks_dir, commit_msg),
+        ComplyOutputFormat::Text => print_enforce_text(hooks_dir, &installed),
         ComplyOutputFormat::Json | ComplyOutputFormat::Sarif => {
             let result = serde_json::json!({
-                "status": "success",
+                "status": if kept.is_empty() { "success" } else { "partial" },
                 "hooks_installed": installed,
+                "hooks_kept": kept,
                 "path": hooks_dir.display().to_string(),
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
@@ -125,32 +109,25 @@ fn print_enforce_result(
     Ok(())
 }
 
+/// Install git hooks for mandatory work tracking (W-006), or remove them with `disable`.
+/// Implements master-plan-pmat-work-system.md enforcement. A hook pmat did not write is kept.
 async fn handle_enforce(
     project_path: &Path,
     yes: bool,
     disable: bool,
     format: ComplyOutputFormat,
 ) -> Result<()> {
-    let hooks_dir = project_path.join(".git").join("hooks");
-
-    if !hooks_dir.exists() {
-        anyhow::bail!("Not a git repository (no .git/hooks directory)");
-    }
+    let Some(hooks_dir) = crate::services::hook_files::repository_hooks_dir(project_path) else {
+        anyhow::bail!("Not the root of a git repository: {}", project_path.display());
+    };
 
     if disable {
-        remove_pmat_hook(&hooks_dir.join("pre-commit"), &["PMAT"], "pre-commit")?;
-        remove_pmat_hook(
-            &hooks_dir.join("pre-push"),
-            &["PMAT", "ComputeBrick"],
-            "pre-push",
-        )?;
-        remove_pmat_hook(
-            &hooks_dir.join("commit-msg"),
-            &["auto-managed by PMAT"],
-            "commit-msg",
-        )?;
+        for (hook, _) in ENFORCED {
+            remove_pmat_hook(&hooks_dir.join(hook), hook)?;
+        }
         return Ok(());
     }
+    fs::create_dir_all(&hooks_dir)?;
 
     if !yes {
         use crate::cli::colors as c;
@@ -167,29 +144,32 @@ async fn handle_enforce(
             "  - {}: Refuse non-merge commits CB-2113 would refuse (Pmat-Ticket trailer)",
             c::label("commit-msg")
         );
-        crate::status_println!("\nProceed? [y/N] ");
-        crate::status_println!(
-            "{}",
-            c::dim("(Auto-proceeding due to non-interactive mode)")
-        );
+        crate::status_println!("Hooks PMAT did not write are kept.");
     }
 
-    let pre_commit_content = include_str!("../../templates/pre_commit_hook.sh");
-    let pre_push_content = include_str!("../../templates/pre_push_hook.sh");
-
-    let pre_commit_path = hooks_dir.join("pre-commit");
-    let pre_push_path = hooks_dir.join("pre-push");
-
-    fs::write(&pre_commit_path, pre_commit_content)?;
-    fs::write(&pre_push_path, pre_push_content)?;
-
-    make_hook_executable(&pre_commit_path)?;
-    make_hook_executable(&pre_push_path)?;
-
-    let commit_msg = install_enforced_commit_msg_hook(project_path, &hooks_dir)?;
-
-    print_enforce_result(&format, &hooks_dir, commit_msg)?;
-    Ok(())
+    let write = |hook: &str, content: &str| {
+        crate::services::hook_files::write_hook(&hooks_dir.join(hook), content, false)
+    };
+    // CB-2113 at commit time: the strict hook that `pmat hooks install --strict` writes.
+    let commit_msg = crate::cli::handlers::hooks_command_handlers::HooksCommand::new(
+        hooks_dir.clone(),
+        project_path.join("pmat.toml"),
+    );
+    let hooks = [
+        (
+            "pre-commit",
+            write(
+                "pre-commit",
+                include_str!("../../templates/pre_commit_hook.sh"),
+            )?,
+        ),
+        (
+            "pre-push",
+            write("pre-push", include_str!("../../templates/pre_push_hook.sh"))?,
+        ),
+        ("commit-msg", commit_msg.install_commit_msg_hook(true)?),
+    ];
+    print_enforce_result(&format, &hooks_dir, &hooks)
 }
 
 /// Debt tickets under `.pmat-tickets/`, newest filename last.

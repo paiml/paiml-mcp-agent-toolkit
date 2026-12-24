@@ -2,7 +2,7 @@
 schema_version: "1.0"
 kind: spec
 entrypoints: [docs/SPECIFICATION.md]
-contract_count: 176
+contract_count: 194
 ---
 
 # PMAT Documentation
@@ -33,7 +33,7 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 #### Features
 - **[features/](./features/)** - Feature documentation
   - [README.md](./features/README.md) - Feature overview
-  - **[SCAFFOLDING-AND-MAINTENANCE.md](./features/SCAFFOLDING-AND-MAINTENANCE.md)** - **🆕 v2.139.0** Project Scaffolding & Maintenance System (Complete Guide)
+  - **[SCAFFOLDING-AND-MAINTENANCE.md](./features/SCAFFOLDING-AND-MAINTENANCE.md)** - Project scaffolding and maintenance
   - **[SEMANTIC-SEARCH-GUIDE.md](./SEMANTIC-SEARCH-GUIDE.md)** - **🆕 v2.159.0** Semantic Code Search - Complete User Guide
   - [claude-agent-sdk-guide.md](./claude-agent-sdk-guide.md) - Claude Agent SDK Integration Guide
   - [deep-wasm-usage.md](./deep-wasm-usage.md) - Deep WASM Pipeline Inspection (Phases 1-2.7 Complete)
@@ -198,7 +198,7 @@ pmat analyze cluster --method kmeans --k 5
 ### Mutation Testing Engine
 Empirical mutation testing with actual test execution and optional ML prediction. **[Full Guide →](./mutation-testing.md)**
 
-- ⚡ **20× faster than cargo-mutants** with smart test filtering (v2.135.0)
+- Smart test filtering: only the tests of the changed module run (v2.135.0)
 - ✨ **Properly formatted output** using prettyplease (v2.136.0)
 - 🔧 **CRITICAL BUG FIXED**: File corruption issue resolved (Issue #64, v2.136.0)
 - 🧪 Real test execution with `cargo test --lib` on each mutant
@@ -271,4 +271,4 @@ The second command grades `README.md` and every `docs/**/README.md`, then plants
 
 ## Contracts
 
-pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
+pmat carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.

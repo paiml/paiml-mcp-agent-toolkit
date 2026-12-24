@@ -51,6 +51,74 @@ mod coverage_tests {
         assert_eq!(collector.collector_count(), 4);
     }
 
+    /// A crate with one failing test had 0 test failures, and one that cargo cannot read
+    /// had no defects.
+    #[tokio::test]
+    async fn test_what_cargo_reports_is_counted_and_a_failed_cargo_is_an_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let write = |name: &str, text: &str| {
+            std::fs::write(dir.path().join(name), text).expect(name);
+        };
+        let failed = AggregatedCollector::new().collect_all(dir.path()).await;
+        assert!(failed.is_err(), "there is no Cargo.toml");
+
+        std::fs::create_dir(dir.path().join("src")).expect("src");
+        let manifest = "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n";
+        write("Cargo.toml", manifest);
+        let test = "#[test]\nfn fails() { assert_eq!(1, 2); }\n#[test]\nfn passes() {}\n";
+        write("src/lib.rs", test);
+        let tests = TestCollector.collect(dir.path()).await.expect("tests");
+        assert_eq!(tests.len(), 1);
+        assert_eq!(tests[0].raw_message, "Test failed: fails");
+
+        write("src/lib.rs", "pub fn a() -> u8 { \"\" }\n");
+        let errors = RustcCollector.collect(dir.path()).await.expect("build");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(TestCollector.collect(dir.path()).await.is_err());
+    }
+
+    /// The number of signals of a source; `None` when its tool failed.
+    struct Fixed(SignalSource, Option<usize>);
+
+    #[async_trait]
+    impl SignalCollector for Fixed {
+        fn source(&self) -> SignalSource {
+            self.0
+        }
+
+        async fn collect(&self, _: &Path) -> Result<Vec<SignalEvidence>> {
+            let count = self.1.ok_or_else(|| anyhow::anyhow!("cargo failed"))?;
+            let signal = SignalEvidence {
+                source: self.0,
+                raw_message: String::new(),
+                error_code: None,
+                weight: 1.0,
+            };
+            Ok(vec![signal; count])
+        }
+    }
+
+    /// One clippy warning, and tests that do not compile: that was "Defects found: 1".
+    #[tokio::test]
+    async fn test_a_count_that_lacks_a_source_is_an_error() {
+        for (errors, lints, tests, total) in [
+            (Some(0), Some(1), None, None),
+            (Some(0), None, Some(1), None),
+            (Some(0), Some(1), Some(1), Some(2)),
+            // Code that does not compile has no tests.
+            (Some(2), None, None, Some(2)),
+        ] {
+            let collectors: Vec<Box<dyn SignalCollector>> = vec![
+                Box::new(Fixed(SignalSource::Rustc, errors)),
+                Box::new(Fixed(SignalSource::Clippy, lints)),
+                Box::new(Fixed(SignalSource::CargoTest, tests)),
+            ];
+            let all = AggregatedCollector { collectors };
+            let found = all.collect_all(Path::new(".")).await;
+            assert_eq!(found.ok().map(|found| found.len()), total);
+        }
+    }
+
     // ==================== SignalEvidence Tests ====================
 
     #[test]

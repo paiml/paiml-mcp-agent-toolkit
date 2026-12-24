@@ -560,3 +560,22 @@
         let result = CommandDispatcher::execute_work_command(&command).await;
         assert!(result.is_ok());
     }
+
+    /// `tdg --ml` showed the usual scores as those of a trained model, and `work start` went on
+    /// without a profile that it did not know.
+    #[tokio::test]
+    async fn test_options_without_an_effect_are_refused() {
+        let parsed = |args: &'static [&'static str]| {
+            crate::cli::commands::on_big_stack(move || {
+                <crate::cli::Cli as clap::Parser>::try_parse_from(args).map(|cli| cli.command)
+            })
+        };
+        let command = parsed(&["pmat", "tdg", ".", "--ml"]).expect("parsed");
+        let refused = CommandDispatcher::execute_command(command, create_test_server()).await;
+        let error = refused.expect_err("--ml changes no score").to_string();
+        assert!(error.starts_with("--ml is not implemented"), "{error}");
+
+        let unknown = parsed(&["pmat", "work", "start", "T-1", "--profile", "rusty"]);
+        let error = unknown.expect_err("there is no such profile").kind();
+        assert_eq!(error, clap::error::ErrorKind::InvalidValue);
+    }

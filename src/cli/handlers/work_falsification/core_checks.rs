@@ -7,6 +7,7 @@ use crate::cli::handlers::work_falsification::pre_run_tree::{
     dirty_file_paths, has_upstream, parse_ahead_count, pre_run_status, read_porcelain_status,
 };
 use crate::cli::handlers::work_quality_handlers::gate_output;
+use crate::services::git_snapshot::PLAIN_DIFF;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -102,7 +103,8 @@ pub(crate) async fn test_differential_coverage(
 
     // -U0 so hunk headers describe exactly the lines this work introduced.
     let diff = Command::new("git")
-        .args(["diff", "-U0", baseline_commit, "HEAD", "--", "*.rs"])
+        .args(PLAIN_DIFF)
+        .args(["-U0", baseline_commit, "HEAD", "--", "*.rs"])
         .current_dir(project_path)
         .output()
         .context("Failed to get git diff for differential coverage")?;
@@ -186,12 +188,7 @@ pub(crate) async fn test_absolute_coverage(
     // file in the working tree: appending {"value": 100.0} to it satisfied a
     // 95% gate regardless of the lcov data sitting beside it. A gate whose
     // evidence can be edited by the thing under test is not evidence.
-    let measured = coverage_source::load(project_path)
-        .as_ref()
-        .and_then(coverage_source::total_percent)
-        .or_else(|| read_trend_coverage(project_path));
-
-    Ok(match measured {
+    Ok(match measured_coverage(project_path) {
         Some(pct) => judge_coverage(pct, threshold),
         None => FalsificationResult::unmeasured(format!(
             "No coverage data (threshold {:.1}%) — {}",
@@ -223,60 +220,66 @@ fn judge_coverage(pct: f64, threshold: f64) -> FalsificationResult {
     )
 }
 
-/// Test TDG score regression
+/// The project's coverage from its coverage artifact, or from the recorded trend.
+pub(super) fn measured_coverage(project_path: &Path) -> Option<f64> {
+    coverage_source::load(project_path)
+        .as_ref()
+        .and_then(coverage_source::total_percent)
+        .or_else(|| read_trend_coverage(project_path))
+}
+
+/// The project's average TDG score as it is now. `None` when it has no file to score.
+pub(super) async fn measure_tdg_score(project_path: &Path) -> Result<Option<f64>> {
+    let analyzer = crate::tdg::TdgAnalyzer::new()?;
+    let project = analyzer.analyze_project(project_path).await?;
+    Ok(project.average_score.map(f64::from))
+}
+
+/// Test TDG score regression against the score measured at the start (0.0: none was).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) async fn test_tdg_regression(
     project_path: &Path,
     baseline_tdg: f64,
+    max_regression: f64,
 ) -> Result<FalsificationResult> {
-    print!("Checking TDG score... ");
+    print!("Measuring TDG score... ");
 
-    // Nothing writes .pmat-metrics/tdg-score.json, so that path alone made this
-    // claim permanently vacuous. `.pmat/baseline.json` carries the same score
-    // under `summary.avg_score` and IS written — by `pmat analyze tdg
-    // --update-baseline`, which the pre-commit hook runs on every commit.
-    let Some(current_tdg) = read_tdg_score(project_path) else {
-        return Ok(FalsificationResult::unmeasured(format!(
-            "No TDG data (baseline: {:.1}); run 'pmat analyze tdg --update-baseline'",
-            baseline_tdg
-        )));
+    let has_baseline = baseline_tdg > 0.0;
+    let current_tdg = match measure_tdg_score(project_path).await {
+        Ok(Some(score)) if has_baseline => score,
+        Ok(Some(score)) => {
+            return Ok(FalsificationResult::unmeasured(format!(
+                "TDG score is {score:.1}, but none was recorded when the work started; \
+                 'pmat work start' records one"
+            )))
+        }
+        Ok(None) if has_baseline => {
+            return Ok(FalsificationResult::unmeasured(
+                "no source file is left to score",
+            ))
+        }
+        Ok(None) => return Ok(FalsificationResult::passed("No source file to score")),
+        Err(e) => {
+            return Ok(FalsificationResult::unmeasured(format!(
+                "TDG score could not be measured: {e:#}"
+            )))
+        }
     };
 
-    if current_tdg >= baseline_tdg {
+    // Half of the last digit shown: the same tree must not fail over rounding.
+    if current_tdg + max_regression + 0.05 >= baseline_tdg {
         Ok(FalsificationResult::passed(format!(
-            "{:.1} >= {:.1} (baseline)",
-            current_tdg, baseline_tdg
+            "{current_tdg:.1} >= {baseline_tdg:.1} (baseline)"
         )))
     } else {
         Ok(FalsificationResult::failed(
-            format!("{:.1} < {:.1} (regression)", current_tdg, baseline_tdg),
+            format!("{current_tdg:.1} < {baseline_tdg:.1} (regression)"),
             EvidenceType::NumericComparison {
                 actual: current_tdg,
                 threshold: baseline_tdg,
             },
         ))
     }
-}
-
-/// Current project TDG score, from whichever artifact carries one.
-///
-/// `.pmat-metrics/tdg-score.json` is the documented location but has no writer
-/// anywhere; `.pmat/baseline.json` is written by `pmat analyze tdg
-/// --update-baseline`, which the pre-commit hook runs on every commit, and
-/// records the same figure as `summary.avg_score`.
-fn read_tdg_score(project_path: &Path) -> Option<f64> {
-    let read_json = |path: PathBuf| -> Option<serde_json::Value> {
-        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
-    };
-
-    read_json(project_path.join(".pmat-metrics/tdg-score.json"))
-        .and_then(|j| j.get("score").and_then(serde_json::Value::as_f64))
-        .or_else(|| {
-            read_json(project_path.join(".pmat/baseline.json"))?
-                .get("summary")?
-                .get("avg_score")?
-                .as_f64()
-        })
 }
 
 /// Test complexity regression: no function should exceed threshold

@@ -2,7 +2,7 @@
 schema_version: "1.0"
 kind: spec
 entrypoints: [docs/features/README.md]
-contract_count: 176
+contract_count: 194
 ---
 
 # PMAT Features Documentation
@@ -20,9 +20,9 @@ This directory contains comprehensive documentation for all PMAT features, cross
 - [**Documentation Enforcement**](./documentation-enforcement.md) - ✨ NEW v2.142.0 - Automated CLI/MCP documentation quality validation ⭐
 
 ### 🚀 Refactoring & Optimization
-- [**Refactor Auto**](./refactor-auto.md) - AI-powered automated refactoring with extreme quality standards ⭐
+- [**Refactor Auto**](./refactor-auto.md) - Not implemented: a plan for automated refactoring
 - [**Single File Mode**](./single-file-mode.md) - Targeted quality improvements following Toyota Way principles ⭐
-- [**Emit-Refactor Engine**](./emit-refactor-engine.md) - Real-time defect emission and interactive refactoring
+- [**Emit-Refactor Engine**](./emit-refactor-engine.md) - Not implemented: a plan for interactive refactoring
 ### 📊 Analysis Tools
 - [**Deep Context Analysis**](./deep-context-analysis.md) - Comprehensive codebase analysis with AST
 - [**Technical Debt Gradient (TDG)**](./technical-debt-gradient.md) - Quantitative technical debt measurement
@@ -41,7 +41,7 @@ Production-ready AST-based mutation testing quantifying test suite quality acros
 
 ### 🌐 Protocol Support
 - [**MCP Protocol**](./mcp-protocol.md) - Model Context Protocol implementation
-- [**HTTP API**](../../rust-docs/http-api.md) - RESTful API interface
+- [**HTTP API**](../../rust-docs/http-api.md) - Not available: `pmat serve` serves MCP over HTTP
 - [**CLI Interface**](../../rust-docs/cli-reference.md) - Command-line interface reference
 
 ### 📈 Visualization & Reporting
@@ -116,4 +116,4 @@ The second command grades `README.md` and every `docs/**/README.md`, then plants
 
 ## Contracts
 
-pmat carries <!-- CONTRACT_COUNT_START -->176<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
+pmat carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](../../contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.

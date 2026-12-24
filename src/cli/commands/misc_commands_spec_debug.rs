@@ -75,7 +75,7 @@ pub enum SpecCommands {
         format: SpecOutputFormat,
     },
 
-    /// Sync specs with roadmap (bidirectional ticket linking)
+    /// Write the specs that name a ticket into the roadmap, and list those that name none
     #[command(visible_aliases = &["sy", "link"])]
     Sync {
         /// Specifications directory
@@ -135,9 +135,9 @@ pub enum SpecCommands {
 pub enum SpecSyncDirection {
     /// Update roadmap from spec tickets
     SpecToRoadmap,
-    /// Update spec frontmatter from roadmap
+    /// List the specs that need a `Ticket:` line [NOT IMPLEMENTED without --dry-run]
     RoadmapToSpec,
-    /// Bidirectional sync
+    /// Update the roadmap, and list the specs that need a `Ticket:` line
     #[default]
     Both,
 }
@@ -225,7 +225,7 @@ pub enum DebugCommands {
 pub enum QualityGatesCommand {
     /// Initialize .pmat-gates.toml with defaults
     Init {
-        /// Force overwrite existing file
+        /// Replace an existing file, and save it as <file>.pmat-backup
         #[arg(long)]
         force: bool,
     },
@@ -348,7 +348,7 @@ pub enum MaintainCommands {
         #[arg(long, default_value = ".")]
         project_dir: PathBuf,
 
-        /// Cleanup targets: rust, docker, node, git, logs, caches, all
+        /// Cleanup targets: rust, node, git, logs, all
         #[arg(long, value_delimiter = ',', default_value = "rust")]
         targets: Vec<String>,
 
@@ -364,7 +364,7 @@ pub enum MaintainCommands {
         #[arg(long)]
         exclude: Vec<String>,
 
-        /// Minimum age in days for cleanup candidates
+        /// Clean only what was not changed for this many days
         #[arg(long, default_value = "0")]
         min_age_days: u32,
 

@@ -669,9 +669,10 @@ pub enum Commands {
         #[arg(long)]
         min_entropy: Option<f64>,
 
-        /// Maximum allowed cyclomatic complexity p99
-        #[arg(long, default_value = "50")]
-        max_complexity_p99: u32,
+        /// Maximum allowed cyclomatic complexity of a function [default:
+        /// `[quality] max_complexity` from pmat.toml, else 30, or 50 with --file]
+        #[arg(long)]
+        max_complexity_p99: Option<u32>,
 
         /// Include provability checks
         #[arg(long)]
@@ -1124,7 +1125,7 @@ pub enum Commands {
         #[arg(long, default_value = "127.0.0.1")]
         host: String,
 
-        /// Enable CORS for cross-origin requests
+        /// [NOT IMPLEMENTED] Answer cross-origin requests of browsers; refused
         #[arg(long)]
         cors: bool,
 
@@ -1146,7 +1147,7 @@ pub enum Commands {
     #[command(subcommand, visible_aliases = &["enf"])]
     Enforce(EnforceCommands),
 
-    /// Refactor code with real-time analysis or interactive mode
+    /// Find and remove leftover files (`refactor docs`); refactoring itself is [NOT IMPLEMENTED]
     #[command(subcommand, visible_aliases = &["ref", "rf"])]
     Refactor(RefactorCommands),
 
@@ -1383,15 +1384,11 @@ pub enum Commands {
         #[arg(long, default_value = "10")]
         threshold: u32,
 
-        /// Baseline git ref (commit/branch/tag) for progress tracking in --explain mode
+        /// [NOT IMPLEMENTED] Refused; `pmat tdg check-regression --baseline FILE` compares
         #[arg(long)]
         baseline: Option<String>,
 
-        /// Use ML-based scoring (aprender LinearRegression)
-        ///
-        /// When enabled, TDG scores are calculated using trained ML models
-        /// instead of heuristic weighted sums. This provides more accurate,
-        /// data-driven scores that can learn from project history.
+        /// [NOT IMPLEMENTED] ML-based scoring; refused, because the scores would be the same
         #[arg(long)]
         ml: bool,
 
@@ -1550,8 +1547,7 @@ pub enum Commands {
         auto_analyze: bool,
     },
 
-    /// PMAT Oracle - PDCA loop for automated quality improvement (Toyota Way)
-    /// Converges ANY Rust project toward perfect quality using CITL signals
+    /// PMAT Oracle - counts what rustc, clippy and cargo test report, against quality targets
     #[command(name = "oracle", visible_aliases = &["fix", "pdca"])]
     Oracle {
         #[command(subcommand)]
@@ -1641,7 +1637,8 @@ pub enum Commands {
     },
 
     /// Autonomous continuous improvement (Toyota Way Kaizen)
-    /// Scans, fixes, commits, and files GitHub issues for remaining findings
+    /// Scans, fixes, commits, and files GitHub issues for remaining findings.
+    /// Your own uncommitted changes are neither undone nor committed
     #[command(visible_aliases = &["improve"])]
     Kaizen {
         /// Project path to analyze
@@ -1668,7 +1665,7 @@ pub enum Commands {
         #[arg(long)]
         agent: bool,
 
-        /// Maximum concurrent AI sub-agents
+        /// At most this many AI sub-agents, one after another (with --cross-stack: per crate)
         #[arg(long, default_value_t = 3)]
         max_agents: usize,
 
@@ -1842,7 +1839,7 @@ pub enum Commands {
         /// Optional output directory for showcase-receipt.json, showcase.md, and zero-JS showcase.html
         #[arg(long)]
         out: Option<PathBuf>,
-        /// Run opt-in isolated CB-1203 contract-binding falsification (never mutates target tree)
+        /// Also check that pmat's own WASM check rejects a corrupt fixture (tests nothing in PATH)
         #[arg(long)]
         falsify: bool,
         /// Fail if any of the 5 core stages is not_measured
@@ -1872,8 +1869,9 @@ pub enum Commands {
     ///
     /// Examines function call graphs within a file and clusters related functions.
     /// Each cluster gets a semantic name based on dominant types, themes, or prefixes.
-    /// Use --execute to create split files with include!() pattern.
-    /// Use --auto to scan the project and split all oversized files.
+    /// Use --execute to write each cluster to a new file; the source file is not changed.
+    /// Use --auto to plan splits for all oversized files, and --auto --execute to write
+    /// them: the moved items are replaced by include!() lines.
     #[command(visible_aliases = &["sp"])]
     Split {
         /// File to analyze for splitting (required unless --auto is used)
@@ -1883,15 +1881,15 @@ pub enum Commands {
         #[arg(short = 'p', long, default_value = ".")]
         path: PathBuf,
 
-        /// Execute the split (create files). Default is dry-run.
+        /// Write the split. By default only the plan is shown.
         #[arg(long)]
         execute: bool,
 
-        /// Output format (text, json)
+        /// Output format: text, or json (not with --auto)
         #[arg(short = 'f', long, default_value = "text")]
         format: String,
 
-        /// Write output to file
+        /// Write output to file (not with --auto)
         #[arg(short = 'o', long)]
         output: Option<PathBuf>,
 
@@ -1899,11 +1897,11 @@ pub enum Commands {
         #[arg(long, default_value_t = 50)]
         min_cluster_lines: usize,
 
-        /// Louvain resolution parameter (higher = more clusters)
+        /// Louvain resolution parameter (higher = more clusters; not with --auto)
         #[arg(long, default_value_t = 1.0)]
         resolution: f64,
 
-        /// Automatically find and split all oversized files in the project
+        /// Find all oversized files in the project (or take FILE) and split by size
         #[arg(long)]
         auto: bool,
 
@@ -1911,11 +1909,11 @@ pub enum Commands {
         #[arg(long, default_value_t = 500)]
         max_lines: usize,
 
-        /// Preview split plan without making changes (used with --auto)
+        /// Only show the plan, even with --execute
         #[arg(long)]
         dry_run: bool,
 
-        /// Auto-commit each split (used with --auto)
+        /// Commit each split (used with --auto --execute)
         #[arg(long)]
         commit: bool,
     },
@@ -1937,19 +1935,19 @@ pub enum Commands {
         #[arg(short = 'f', long, value_enum, default_value = "terminal")]
         format: CudaTdgOutputFormat,
 
-        /// Minimum score to pass quality gate (0-100)
-        #[arg(long, default_value = "85")]
-        min_score: f64,
+        /// Fail when the score is below this number (0-100)
+        #[arg(long)]
+        min_score: Option<f64>,
 
         /// Fail on P0 (critical) defects
         #[arg(long)]
         fail_on_p0: bool,
 
-        /// Include SIMD analysis (AVX2/AVX-512/NEON)
+        /// Accepted, but changes nothing: SIMD code (AVX2/AVX-512/NEON) is always analyzed
         #[arg(long)]
         simd: bool,
 
-        /// Include WGPU analysis
+        /// Accepted, but changes nothing: WGPU code is always analyzed
         #[arg(long)]
         wgpu: bool,
 

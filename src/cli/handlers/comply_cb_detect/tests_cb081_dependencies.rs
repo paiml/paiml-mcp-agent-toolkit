@@ -119,6 +119,37 @@ fn test_cb081_no_cargo_toml() {
     assert_eq!(report.transitive_count, 0);
 }
 
+/// The change since the last run was always 0, and the limit was read from the folder in
+/// which pmat was started.
+#[test]
+fn test_cb081_compares_with_the_last_run_and_reads_the_projects_limit() {
+    let temp = TempDir::new().expect("tempdir");
+    let lock = |packages: usize| {
+        let package = |n| format!("[[package]]\nname = \"p{n}\"\nversion = \"1.0.0\"\n");
+        let text: String = (0..packages).map(package).collect();
+        fs::write(temp.path().join("Cargo.lock"), text).expect("Cargo.lock");
+        // The cache of the last run is found by this time, in whole seconds.
+        let _ = fs::remove_file(super::cb081_state_dir(temp.path()).join("deps-cache.json"));
+        detect_cb081_dependency_count(temp.path())
+    };
+    // A broken manifest: `cargo tree` fails in every run, so both counts are the lock file's.
+    fs::write(temp.path().join("Cargo.toml"), "[dependencies]\n").expect("Cargo.toml");
+    assert!(lock(100).trend.is_none());
+    let grown = lock(130);
+    assert_eq!(grown.trend.expect("a trend").transitive_delta, 30);
+    let ids = |report: &DependencyCountReport| {
+        let ids = report.violations.iter().map(|v| v.pattern_id.clone());
+        ids.collect::<Vec<_>>()
+    };
+    let creep = lock(180);
+    assert!(ids(&creep).contains(&"CB-081-E".to_string()), "{creep:?}");
+    assert!(!ids(&lock(181)).contains(&"CB-081-E".to_string()));
+
+    let gates = "[dependency_health]\nmax_transitive = 90\n";
+    fs::write(temp.path().join(".pmat-gates.toml"), gates).expect(".pmat-gates.toml");
+    assert!(ids(&lock(181)).contains(&"CB-081-A".to_string()));
+}
+
 /// Every path under `root`, relative and sorted — a fingerprint of the tree.
 fn tree_fingerprint(root: &std::path::Path) -> Vec<String> {
     let mut out = Vec::new();
