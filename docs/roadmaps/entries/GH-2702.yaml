@@ -2,7 +2,7 @@
   github_issue: 2702
   item_type: task
   title: Two lib tests fail at random on slow CI runners
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-22T23:08:03+00:00"

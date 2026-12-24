@@ -2,7 +2,7 @@
   github_issue: 2715
   item_type: task
   title: Commands report work they did not do or accept options without effect
-  status: inprogress
+  status: completed
   priority: critical
   assigned_to: null
   created: "2026-12-23T11:27:00+00:00"

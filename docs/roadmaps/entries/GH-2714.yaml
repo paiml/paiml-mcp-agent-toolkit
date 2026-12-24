@@ -2,7 +2,7 @@
   github_issue: 2714
   item_type: task
   title: Checks report a pass although they could not run or did not look
-  status: inprogress
+  status: completed
   priority: critical
   assigned_to: null
   created: "2026-12-23T11:25:00+00:00"

@@ -2,7 +2,7 @@
   github_issue: 2707
   item_type: task
   title: A freed index lock can still look taken, and an outdated serve test hangs CI
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-23T01:53:44+00:00"

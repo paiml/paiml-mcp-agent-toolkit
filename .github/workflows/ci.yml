@@ -514,6 +514,21 @@ jobs:
       - name: Verify DP-1/DP-5 release policy
         shell: bash
         run: bash scripts/lint-dp1-dp5-release.sh
+      # A PR that changes the crate version must run the full suite; every other PR stays fast.
+      # HEAVY is the same expression the `gate` job uses.
+      - name: Self-test version-bump lint (falsifiers)
+        shell: bash
+        run: bash scripts/lint-version-bump-full-suite.sh --self-test
+      - name: A version bump must run the full suite
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAVY: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:Cargo.toml" > "$RUNNER_TEMP/base-Cargo.toml"
+          bash scripts/lint-version-bump-full-suite.sh "$RUNNER_TEMP/base-Cargo.toml" Cargo.toml "$HEAVY"
 
   # GH #625: `cargo install pmat` was broken on Windows for every published
   # version, because no CI leg ever compiled for it — aprender's default `cli`

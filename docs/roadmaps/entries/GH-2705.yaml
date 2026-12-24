@@ -2,7 +2,7 @@
   github_issue: 2705
   item_type: task
   title: README shows commands the binary refuses and numbers nothing measured
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-23T00:16:59+00:00"
