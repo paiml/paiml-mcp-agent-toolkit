@@ -146,8 +146,12 @@ check_repo() {
   if ! printf '%s\n' "$rel_active" | grep -qE 'gh[[:space:]]+api.*/(jobs|check-runs)'; then
     err "R283" "release.yml must verify the 'gate' job/check-run concluded success"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE 'if ! [A-Z_]+=\$\(.*bash scripts/matrix-verdict\.sh "\$TAG_SHA"\); then'; then
-    err "R283" "release.yml must refuse a tag without a green Feature Matrix run (scripts/matrix-verdict.sh \"\$TAG_SHA\")"
+  # A plain command: under `set -e` a refusal ends the step. With `if`, `||`, `;` or `set +e` it might not.
+  if ! printf '%s\n' "$rel_active" | grep -qxE '[[:space:]]+GH_REPO="\$GITHUB_REPOSITORY" bash scripts/matrix-verdict\.sh "\$TAG_SHA"'; then
+    err "R283" "release.yml must run scripts/matrix-verdict.sh \"\$TAG_SHA\" as a plain command, so that a commit without a green Feature Matrix run is refused"
+  fi
+  if printf '%s\n' "$rel_active" | grep -qE 'set[[:space:]]+\+[a-z]*e|set[[:space:]]+\+o[[:space:]]+errexit'; then
+    err "FAIL-CLOSED" "release.yml switches off set -e, so a refusal no longer ends the step"
   fi
   if ! printf '%s\n' "$rel_active" | grep -qE '["'\'']gate["'\'']'; then
     err "R283" "release.yml provenance check does not assert the 'gate' check/job name"
@@ -364,7 +368,7 @@ jobs:
           RUN_ID=$(printf '%s\n' "$CI_RUN" | jq -r '.id')
           GATE_CONCLUSION=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" | jq -rs '[.[].jobs[] | select(.name == "gate" and .status == "completed")] | last | .conclusion // "missing"')
           if [ "$GATE_CONCLUSION" != "success" ]; then exit 1; fi
-          if ! MATRIX=$(GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"); then exit 1; fi
+          GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"
           { echo "tag=$TAG"; echo "is_prerelease=$IS_PRERELEASE"; } >> "$GITHUB_OUTPUT"
 
   create-release:
@@ -500,9 +504,13 @@ run_self_test() {
   sed -i '/matrix-verdict\.sh/d' "${tmp}/no-matrix/.github/workflows/release.yml"
   expect_red "R283: removing the Feature Matrix verdict refused" "${tmp}/no-matrix"
 
-  write_clean_fixture "${tmp}/matrix-ignored"
-  sed -i 's/if ! MATRIX=\(.*\); then exit 1; fi/MATRIX=\1/' "${tmp}/matrix-ignored/.github/workflows/release.yml"
-  expect_red "R283: a Feature Matrix verdict without a refusal refused" "${tmp}/matrix-ignored"
+  local how
+  for how in 's/\(GH_REPO=.*TAG_SHA"\)$/if ! \1; then echo red; fi/' 's/\(GH_REPO=.*TAG_SHA"\)$/\1 || echo red/' \
+    's/\(GH_REPO=.*TAG_SHA"\)$/\1; echo done/' 's/\( *\)\(GH_REPO=.*TAG_SHA"\)$/\1set +e\n\1\2/'; do
+    write_clean_fixture "${tmp}/matrix-ignored"
+    sed -i "$how" "${tmp}/matrix-ignored/.github/workflows/release.yml"
+    expect_red "R283: a Feature Matrix refusal that ends nothing refused" "${tmp}/matrix-ignored"
+  done
 
   # 11. Runner policy: GitHub-hosted runner ubuntu-24.04 in release.yml turns RED.
   write_clean_fixture "${tmp}/hosted-runner"
@@ -532,7 +540,7 @@ run_self_test() {
     printf 'lint-dp1-dp5-release.sh: --self-test FAILED\n' >&2
     return 1
   fi
-  printf 'lint-dp1-dp5-release.sh: all 18 self-test arms PASSED\n'
+  printf 'lint-dp1-dp5-release.sh: all 21 self-test arms PASSED\n'
   return 0
 }
 

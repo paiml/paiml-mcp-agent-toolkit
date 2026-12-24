@@ -157,13 +157,9 @@ jobs:
             exit 1
           fi
 
-          # R283 part 4: without a green Feature Matrix run on this exact commit there is no release;
-          # the message says what is wrong and how to start a run.
-          if ! MATRIX=$(GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"); then
-            echo "::error::R283 provenance failed: Feature Matrix on $TAG_SHA is not green (${MATRIX:-not measured})"
-            exit 1
-          fi
-          echo "$MATRIX"
+          # R283 part 4: without a green Feature Matrix run on this exact commit there is no release.
+          # A plain command on purpose: any answer but green ends this step, and the script says why.
+          GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"
 
           {
             echo "tag=$TAG"
