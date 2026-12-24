@@ -31,10 +31,6 @@ jobs:
     with:
       repo: ${{ github.event.repository.name }}
       heavy_on: train
-      # `ci / coverage` runs the same suite as `ci / test`: on 7a43e75c both ran the same
-      # 23,348 tests by name (23,231 passed, 117 ignored). So wherever coverage runs, it is
-      # the test verdict, and a coverage job that does not succeed fails `ci / gate` (#2692).
-      test_via_coverage: true
       # PMAT-1313 — nextest is OFF here, and the measurement that turned it off is
       # the point of this comment. Do not re-enable it without re-reading this.
       #

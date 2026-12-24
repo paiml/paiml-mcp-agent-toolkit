@@ -51,6 +51,4 @@ jobs:
     with:
       repo: ${{ github.event.repository.name }}
       run_benchmarks: true
-      # As in ci.yml: `ci / coverage` runs the same suite, so it is the test verdict (#2692).
-      test_via_coverage: true
     secrets: inherit
