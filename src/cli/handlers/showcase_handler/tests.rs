@@ -230,3 +230,32 @@ fn test_stages_on_temp_repo_and_wasm_self_test_fixture() {
     assert!(out_dir.join("showcase.md").is_file());
     assert!(out_dir.join("showcase.html").is_file());
 }
+
+/// With only other YAML files the stage said "0/0 contract YAML(s) passed" and counted as measured.
+#[test]
+fn a_folder_without_contracts_is_not_measured() {
+    let folder = tempfile::tempdir().expect("folder");
+    let other = folder.path().join("other.yaml");
+    std::fs::write(&other, "a: 1\n").expect("yaml");
+    let stage = super::stages_verify::validate_all_contracts(folder.path(), &[other]);
+    assert_eq!(stage.status, StageStatus::NotMeasured, "{}", stage.summary);
+}
+
+/// Without a folder `--webgpu` wrote no file and passed.
+#[tokio::test]
+async fn webgpu_without_a_folder_is_refused() {
+    let args = super::ShowcaseArgs {
+        path: std::path::PathBuf::from("/nonexistent"),
+        out: None,
+        falsify: false,
+        strict_all: false,
+        self_test: false,
+        json: false,
+        webgpu: true,
+        serve: None,
+        port: 0,
+        export_mp4: None,
+    };
+    let error = super::handle_showcase(args).await.expect_err("no --out");
+    assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+}

@@ -19,14 +19,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("✅ Server created successfully");
     println!("\nThe unified server provides:");
-    println!("  • 6 Analysis tools (complexity, SATD, dead code, etc.)");
-    println!("  • 4 Refactoring tools (start, next, state, stop)");
-    println!("  • 2 Quality tools (quality_gate, quality_proxy)");
-    println!("  • 3 Context tools (git, generate_context, scaffold)");
+    println!("  • Analysis tools (complexity, SATD, dead code, etc.)");
+    println!("  • Quality tools (quality_gate, quality_proxy)");
+    println!("  • Context tools (git, generate_context, scaffold)");
     println!("\nKey features:");
     println!("  • Single implementation using pmcp SDK");
-    println!("  • Quality proxy integration for all operations");
-    println!("  • 10x performance improvement");
     println!("  • Type-safe tool handlers");
 
     // Demonstrate quality proxy configuration
@@ -49,7 +46,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("analyze_dead_code", "Find unused code"),
         ("quality_proxy", "Proxy code changes through quality gates"),
         ("quality_gate", "Run comprehensive quality checks"),
-        ("refactor.start", "Start a refactoring session"),
         ("generate_context", "Generate project context"),
     ];
 
@@ -70,23 +66,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Request to quality_proxy tool:");
     println!("{}", serde_json::to_string_pretty(&proxy_request)?);
 
-    println!("\n=== Server Architecture ===");
-    println!("The unified server consolidates:");
-    println!("  1. Standard MCP server (template tools)");
-    println!("  2. Refactor MCP server (refactoring tools)");
-    println!("  3. pmcp server (analysis tools)");
-    println!("\nInto ONE unified implementation using pmcp SDK");
-
-    println!("\n=== Benefits ===");
-    println!("  • Reduced code duplication (~30% less code)");
-    println!("  • Consistent quality enforcement");
-    println!("  • Single maintenance point");
-    println!("  • Better performance");
-    println!("  • Simplified configuration");
-
     println!("\n=== Running the Server ===");
     println!("To run the unified MCP server:");
-    println!("  $ pmat  # Automatically uses unified server");
+    println!("  $ pmat --mode mcp");
     println!("\nOr programmatically:");
     println!("  let server = UnifiedServer::new()?;");
     println!("  server.run().await?;");

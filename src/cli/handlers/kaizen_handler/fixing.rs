@@ -1,7 +1,7 @@
 //! Kaizen fixing: automated fix application and AI agent delegation.
 
 use super::scanning::{scan_clippy, scan_rustfmt};
-use super::{FindingSource, KaizenFinding, Tools};
+use super::{FindingSource, Fixed, KaizenConfig, KaizenFinding, Tools};
 use crate::services::git_snapshot::{Snapshot, ALL_FILES};
 use anyhow::{anyhow, bail, Context, Result};
 use std::io::stderr;
@@ -133,19 +133,18 @@ fn mark_gone(
 
 /// Spawn AI sub-agents for complex findings. Runs sequentially in v1.
 ///
-/// Returns how many findings were fixed and the last commit. The changes of an agent that
+/// Adds what was fixed and committed to `fixed`. The changes of an agent that
 /// fails, or that breaks the build, are undone.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn spawn_agents(
     path: &Path,
     crate_name: Option<&str>,
     findings: &mut [KaizenFinding],
-    max_agents: usize,
-    commit: bool,
+    config: &KaizenConfig,
     tools: Tools,
-) -> Result<(usize, Option<String>)> {
-    let mut fixed = 0usize;
-    let mut last_commit = None;
+    fixed: &mut Fixed,
+) -> Result<()> {
+    let max_agents = config.max_agents;
     let open = findings
         .iter_mut()
         .filter(|f| f.agent_fixable && !f.fix_applied && f.crate_name.as_deref() == crate_name)
@@ -192,21 +191,24 @@ pub(crate) fn spawn_agents(
             eprintln!("Kaizen: the agent changed nothing for {}", finding.category);
         } else {
             finding.fix_applied = true;
-            fixed += 1;
-            if commit {
+            fixed.agent += 1;
+            if config.commit {
                 let message = format!("kaizen(agent): fix {}", finding.category);
-                last_commit = commit_since(&before, &message).or(last_commit);
+                commit_since(&before, &message, fixed);
             }
         }
     }
 
-    Ok((fixed, last_commit))
+    Ok(())
 }
 
 /// Commit what changed since `before`. A refused commit is reported, and the fixes stay.
-pub(crate) fn commit_since(before: &Snapshot, message: &str) -> Option<String> {
-    before.commit(message).unwrap_or_else(|failure| {
-        eprintln!("Kaizen: the fixes are not committed: {failure:#}");
-        None
-    })
+pub(crate) fn commit_since(before: &Snapshot, message: &str, fixed: &mut Fixed) {
+    match before.commit(message) {
+        Ok(commit) => fixed.commit = commit.or(fixed.commit.take()),
+        Err(failure) => {
+            eprintln!("Kaizen: the fixes are not committed: {failure:#}");
+            fixed.commit_failed = true;
+        }
+    }
 }

@@ -407,7 +407,7 @@ pmat comply migrate                    # Update to latest version
 
 **Key Checks:**
 - **CB-200**: TDG Grade Gate — blocks on definitions below the minimum grade (default `A`). Reads the index `pmat query` built in `.pmat/context.db`; when there is none it builds its own in your user cache directory, never in the project
-- **CB-304**: Dead code percentage enforcement
+- **CB-304**: Limit for Rust code that is marked `allow(dead_code)` or `allow(unused…)`, or commented out
 - **CB-400**: Shell/Makefile quality via bashrs
 - **CB-500**: Rust best practices (30+ patterns)
 - **CB-600**: Lua best practices
@@ -586,7 +586,7 @@ The test suite reads this file too: `src/cli/readme_commands_tests.rs` gives eve
 
 ## Contracts
 
-`pmat` carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](contracts/). `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
+`pmat` carries <!-- CONTRACT_COUNT_START -->194<!-- CONTRACT_COUNT_END --> contract files under [`contracts/`](contracts/) in its repository. `pv-readme --write` renders that number by walking the directory for regular `*.yaml` files; the frontmatter `contract_count:` is `contracts/census.json` `n_files`.
 
 ## License
 

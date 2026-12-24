@@ -442,6 +442,18 @@ impl StackScan {
             mismatches,
         })
     }
+
+    /// Why "no mismatch" does not mean "up to date" here.
+    fn not_compared(&self) -> Option<&'static str> {
+        let found = |repo: &&RepoInfo| repo.exists;
+        let read = |repo: &RepoInfo| self.deps.contains_key(&repo.name);
+        if !self.repos.iter().any(|repo| repo.exists) {
+            return Some("none of the stack repositories was found, so nothing was compared");
+        }
+        let all_read = self.repos.iter().filter(found).all(read);
+        (!all_read || !self.unknown.is_empty())
+            .then_some("cannot say whether all stack dependencies are up to date")
+    }
 }
 
 fn find_repos(manifest: &StackManifest) -> Vec<RepoInfo> {
@@ -920,26 +932,28 @@ fn xml_escape(value: &str) -> String {
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_stack_sync(apply: bool, dry_run: bool) -> Result<()> {
-    let scan = StackScan::run()?;
+    sync_stack(&StackScan::run()?, apply && !dry_run)
+}
+
+/// Show the updates, or apply them. Fails when the scan did not see everything, too.
+fn sync_stack(scan: &StackScan, apply: bool) -> Result<()> {
+    let not_compared = scan.not_compared().map(|why| anyhow::anyhow!(why));
+    let complete = not_compared.map_or(Ok(()), |why| Err(crate::cli_exit::analysis_error(why)));
     if scan.mismatches.is_empty() {
-        if !scan.unknown.is_empty() {
-            return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
-                "cannot say whether the stack dependencies are up to date"
-            )));
-        }
+        complete?;
         let up_to_date = c::pass("All batuta stack dependencies are up to date");
         println!("\n{up_to_date}\n");
         return Ok(());
     }
 
-    print_sync_plan(&scan);
-    if dry_run || !apply {
+    print_sync_plan(scan);
+    if !apply {
         println!(
             "  {} Run with {} to apply changes\n",
             c::dim("Dry run."),
             c::subheader("--apply"),
         );
-        return Ok(());
+        return complete;
     }
 
     println!("  {}", c::subheader("Applying changes..."));
@@ -962,7 +976,7 @@ pub async fn handle_stack_sync(apply: bool, dry_run: bool) -> Result<()> {
     if failed > 0 {
         anyhow::bail!("{failed} step(s) of the stack sync failed");
     }
-    Ok(())
+    complete
 }
 
 fn print_sync_plan(scan: &StackScan) {
@@ -1561,5 +1575,59 @@ mod status_format_tests {
         let batuta = batuta_deps(&deps["a"]);
         assert_eq!(batuta.len(), 1);
         assert_eq!(batuta[0].name, "trueno");
+
+        // Without a mismatch, both of these passed as "All ... up to date".
+        let why = |repos, deps| {
+            let scan = StackScan {
+                repos,
+                deps,
+                latest: BTreeMap::new(),
+                unknown: Vec::new(),
+                mismatches: Vec::new(),
+            };
+            scan.not_compared().unwrap_or("compared")
+        };
+        let mut readable = find_repos(&manifest);
+        readable.retain(|repo| repo.name != "broken");
+        assert_eq!(why(readable, read_dependencies(&repos)), "compared");
+        assert!(why(repos, deps).contains("cannot say"));
+        let missing = find_repos(&StackManifest {
+            repos: vec!["missing".to_string()],
+            ..manifest
+        });
+        assert!(why(missing, BTreeMap::new()).contains("none of the stack"));
+    }
+
+    /// One repository with an old dependency hid that another one was not read.
+    #[test]
+    fn a_repository_that_was_not_read_fails_next_to_a_mismatch() {
+        let repo = |name: &str| RepoInfo {
+            name: name.to_string(),
+            path: PathBuf::from(name),
+            exists: true,
+        };
+        let old = DepMismatch {
+            repo: "a".to_string(),
+            crate_name: "trueno".to_string(),
+            current_version: "0.4".to_string(),
+            latest_version: "0.5".to_string(),
+        };
+        let mut scan = StackScan {
+            repos: vec![repo("a")],
+            deps: BTreeMap::from([("a".to_string(), Vec::new())]),
+            latest: BTreeMap::new(),
+            unknown: Vec::new(),
+            mismatches: vec![old],
+        };
+        assert!(sync_stack(&scan, false).is_ok());
+        scan.repos.push(repo("broken"));
+        let error = sync_stack(&scan, false).expect_err("broken was not read");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 5, "{error}");
+
+        scan.repos.pop();
+        assert!(sync_stack(&scan, false).is_ok());
+        scan.unknown.push("trueno".to_string());
+        let error = sync_stack(&scan, false).expect_err("no newest version");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 5, "{error}");
     }
 }

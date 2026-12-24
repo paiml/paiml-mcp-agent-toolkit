@@ -264,6 +264,7 @@ fn a_refused_commit_keeps_the_fixes_and_the_index() {
     let mut findings = project.scan();
     let fixed = project.fix(&mut findings, false);
     assert_eq!((fixed.auto, fixed.commit), (1, None));
+    assert!(fixed.commit_failed);
     assert_eq!(project.read("src/a.rs"), "committed\nfixed\n");
     let status = "A  notes.txt\n M src/a.rs\n M src/b.rs\n?? src/c.rs\n?? src/made.rs\n";
     assert_eq!(project.status(), status);
@@ -306,6 +307,31 @@ fn an_agent_fixed_something_only_if_it_worked_and_changed_files() {
         assert_eq!(project.read("notes.txt"), "mine\n");
         assert_eq!(project.read("src/b.rs"), "committed\nmine\n");
     }
+}
+
+/// The commit of the safe fixes hid that the next one was refused.
+#[test]
+fn a_refused_commit_after_another_one_is_known() {
+    let project = Project::new();
+    let hooks = project.dir.join(".git/hooks");
+    std::fs::create_dir_all(&hooks).expect("hooks");
+    write(
+        &hooks.join("commit-msg"),
+        "#!/bin/sh\n! grep -q agent \"$1\"\n",
+    );
+    run("chmod", &hooks, &["+x", "commit-msg"]);
+    project.warn_about(&["src/a.rs"]);
+    project.cargo(": > \"$T/warnings\"; echo fixed >> src/a.rs", "exit 0");
+    project.tool("claude", "echo made > src/made.rs");
+    let mut findings = project.scan();
+    findings.extend(work_for_an_agent());
+    let fixed = project.fix(&mut findings, true);
+    assert_eq!((fixed.auto, fixed.agent), (1, 1));
+    assert!(fixed.commit.is_some() && fixed.commit_failed);
+    assert_eq!(
+        project.last_commit(),
+        "kaizen: auto-fix 1 issues\n\nsrc/a.rs\n"
+    );
 }
 
 #[test]

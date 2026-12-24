@@ -756,13 +756,15 @@ mod coverage_tests {
         let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
 
         let result = handle_barrier_check(&temp_dir.path().to_path_buf(), &config).await;
-        // Empty dir should pass (no unsafe barriers)
-        assert!(result.is_ok());
+        // Nothing was read, so there is no "0 unsafe barriers".
+        let error = result.expect_err("nothing to check");
+        assert_eq!(crate::cli_exit::code_for(&error) as i32, 5, "{error}");
     }
 
     #[tokio::test]
     async fn test_handle_barrier_check_json() {
         let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("a.cu"), "void f() {}\n").expect("a.cu");
         let config = create_config_with_format(CudaTdgOutputFormat::Json);
 
         let result = handle_barrier_check(&temp_dir.path().to_path_buf(), &config).await;
@@ -996,6 +998,7 @@ mod coverage_tests {
     #[tokio::test]
     async fn test_handle_cuda_tdg_subcommand_barrier_check() {
         let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("a.cu"), "void f() {}\n").expect("a.cu");
         let config = create_config_with_format(CudaTdgOutputFormat::Terminal);
         let cmd = CudaTdgCommand::BarrierCheck {
             path: temp_dir.path().to_path_buf(),
