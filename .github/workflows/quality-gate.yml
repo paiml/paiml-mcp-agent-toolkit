@@ -125,6 +125,13 @@ jobs:
       - name: Supply chain gate — cargo deny (blocking, all families)
         run: cargo deny check
 
+      # The image has `pv` 0.3.1, which cannot read many of our contracts, and `pmat score` would use
+      # it. Without `pv` it estimates `pv_lint` from the project, as it always did in this job (#2725).
+      - name: Remove the outdated pv of the image
+        run: |
+          rm -f -- /usr/local/cargo/bin/pv
+          ! command -v pv
+
       - name: Run unified quality gate
         run: pmat score --gate 60 --format json -o score.json
 
