@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`make release-ready` runs every check that must be green before a tag (`#2742`)**, on exactly one commit. It names everything that is missing in one call and ends with `READY <commit>` or `NOT READY`. A check that did not run counts as missing.
 - **`make clean-room-install` installs a commit the way a stranger does (`#2742`)**: it packages the commit, installs the package in a fresh container and tries the commands a first user tries.
 
+### Changed
+
+- **The make targets that released from the working folder are deleted (`#2742`)**: `release-patch`, `-minor`, `-major`, `-auto`, `crate-release` and five helpers. A version is published only from its tag, with `make publish-from-tag`.
+
 ## [3.75.2] - 2026-12-25
 
 ### Changed

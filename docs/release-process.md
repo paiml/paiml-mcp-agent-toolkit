@@ -2,7 +2,7 @@
 
 How pmat reaches users. Source of truth: `.github/workflows/release.yml` (header
 comment), `scripts/publish-from-tag.sh`, `scripts/release-check.sh`, `CHANGELOG.md`.
-Last verified against v3.45.1.
+Last verified against v3.75.1.
 
 ## Policy
 
@@ -10,12 +10,12 @@ Last verified against v3.45.1.
   secrets, and `--allow-dirty` is never used.
 - The crate is published from a detached worktree of the tag, on the release
   workstation, with `make publish-from-tag`.
-- Nothing is tagged or published off a red clean-room gate.
+- Nothing is tagged before `make release-ready` says `READY` for that commit.
 
 ## Channels
 
 1. **Git tag** `vX.Y.Z` on `master`.
-2. **GitHub release** `pmat X.Y.Z`, created by `release.yml` as a prerelease, with
+2. **GitHub release** `pmat X.Y.Z`, created by `release.yml` and marked "Latest", with
    binaries attached by `binary-release.yml`.
 3. **crates.io** `pmat`, published by `make publish-from-tag`.
 
@@ -71,20 +71,16 @@ and superseded by v3.45.1).
 
 ### 4. release.yml (triggered by the tag)
 
-Runs on `[self-hosted, clean-room]`. Jobs, in order, each gating the next:
+It tests and packages nothing again; that happened before the tag. Two jobs:
 
-1. `create-release`: parses the tag, checks tag == `Cargo.toml` version. Creates
-   nothing.
-2. `gate`: the fleet `unified-gate.yml` clean-room gate at the tagged sha.
-3. `verify`: `cargo package --locked` (the package builds from its own tarball).
-4. `prerelease`: only after 2 and 3 are green. `gh release create --prerelease
-   --verify-tag --generate-notes`, then dispatches `binary-release.yml` (builds
-   and attaches binaries) and `post-release.yml` (tag == `Cargo.toml`, MSRV
-   check). A release made with `GITHUB_TOKEN` raises no `release: published`
-   event, which is why the dispatch is explicit.
+1. `provenance`: the tag is `vX.Y.Z` and equals the version in `Cargo.toml`, the commit is on
+   `origin/master`, `ci.yml` and its `gate` are green on it, and so is Feature Matrix. A red,
+   unfinished or missing run is refused.
+2. `create-release`: creates the GitHub release and marks it "Latest" (`-rc`, `-alpha` and `-beta`
+   become prereleases), then starts `binary-release.yml` (builds and attaches the binaries) and
+   `post-release.yml`. A release made with `GITHUB_TOKEN` starts no other workflow by itself.
 
-A red `gate` or `verify` creates no release. Re-run against an existing tag with
-`workflow_dispatch` (input `tag`).
+To run it again for an existing tag: `gh workflow run release.yml -f tag=vX.Y.Z`.
 
 ### 5. Publish from the tag
 
@@ -99,15 +95,7 @@ The script refuses (exit 2) a malformed or missing tag, a tag not on
 `origin/master`, or a version mismatch, and exits 3 on a dirty worktree. It runs
 under `env -u CARGO_REGISTRY_TOKEN` and uses cargo's own credentials file.
 
-### 6. Promote to Latest
-
-The prerelease is promoted only after the crate is on crates.io:
-
-```bash
-gh release edit vX.Y.Z --prerelease=false --latest
-```
-
-### 7. Verify
+### 6. Verify
 
 ```bash
 make release-check                       # version in Cargo.toml: tagged, released, on crates.io
@@ -119,13 +107,12 @@ make dogfood-published VERSION=X.Y.Z     # install from crates.io, run the relea
 ```
 
 `release-check` exits 1 naming the first missing channel (tag, GitHub release,
-crates.io) and 3 when a read failed (not measured, never "missing"). The
-`nightly` pre-release in the list is the rolling nightly build, not a release.
+crates.io) and 3 when a read failed (not measured, never "missing").
 
 ## Failure handling
 
-- **Gate or verify red:** no release exists. Fix on `master` through a PR, bump
-  the patch version, tag again with the new version.
+- **`provenance` red:** no release exists. If a check was still running, start `release.yml`
+  again with the tag. Otherwise fix it on `master` through a PR and tag the next patch version.
 - **Published version is broken:** a bad version cannot be un-published. Fix
   forward with a patch release. Yanking follows the standing operator rules
   (`cargo yank --version X.Y.Z`), not this document.
