@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Feature Matrix runs on a clock instead of after every merge (`#2742`)**: every 3 hours, for the newest commit of master, if that commit has no result yet. If it is red, one issue is opened.
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.
+- **The ledger of unrun tests lists only the tests that nothing runs (`#2742`)**. It also held the number of all tests, so any two changes with a new test were in conflict. `pmat analyze unrun-tests` still prints that number.
 
 ### Fixed
 

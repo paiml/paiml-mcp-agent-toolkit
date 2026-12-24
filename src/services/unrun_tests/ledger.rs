@@ -6,6 +6,10 @@
 //! defect being gated. The ledger therefore records the FULL MODULE PATH of
 //! every unrun test, so a new arrival is named in the diff and an
 //! identically-named twin under a different module is a different line.
+//!
+//! It does not say how many tests there are in total. That number changed with
+//! every new test, so any two pull requests with a test were in conflict. The
+//! command prints it.
 
 use super::{reasons, Report};
 use std::path::Path;
@@ -34,9 +38,7 @@ pub fn render(report: &Report) -> String {
         s.push_str(&format!("- `{leg}`\n"));
     }
     s.push_str(&format!(
-        "\n{} of {} lib tests are executed; {} are compiled by no leg.\n",
-        report.executed,
-        report.total_tests,
+        "\n{} lib tests are compiled by no leg.\n",
         report.unrun.len()
     ));
     for (bucket, members) in report.buckets() {
