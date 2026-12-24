@@ -407,7 +407,7 @@ pmat comply migrate                    # Update to latest version
 
 **Key Checks:**
 - **CB-200**: TDG Grade Gate — blocks on definitions below the minimum grade (default `A`). Reads the index `pmat query` built in `.pmat/context.db`; when there is none it builds its own in your user cache directory, never in the project
-- **CB-304**: Limit for Rust code that is marked `allow(dead_code)` or commented out
+- **CB-304**: Limit for Rust code that is marked `allow(dead_code)` or `allow(unused…)`, or commented out
 - **CB-400**: Shell/Makefile quality via bashrs
 - **CB-500**: Rust best practices (30+ patterns)
 - **CB-600**: Lua best practices

@@ -148,7 +148,7 @@ fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<(u
             missing += 1;
             continue;
         };
-        if attributes_above(&lines, at).any(|line| line.contains("#[ignore")) {
+        if attributes(&lines, at).any(|attribute| attribute.starts_with("ignore")) {
             continue; // Already marked
         }
         let line = &lines[at];
@@ -165,16 +165,31 @@ fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<(u
     Ok((modified, missing))
 }
 
-/// The attribute lines right above a line.
-fn attributes_above(lines: &[String], at: usize) -> impl Iterator<Item = &String> {
-    let above = lines[..at].iter().rev();
-    above.take_while(|line| line.trim_start().starts_with("#["))
+/// The attributes of the function in a line, without their `#[`. Comments, blank lines and the
+/// other lines of a long attribute can be between them and the function.
+fn attributes(lines: &[String], at: usize) -> impl Iterator<Item = &str> {
+    let is_other_code = |line: &&String| {
+        let code = line.split("//").next().unwrap_or_default().trim_end();
+        code.ends_with(['{', '}', ';'])
+    };
+    let above = lines[..at].iter().rev().take_while(move |line| !is_other_code(line));
+    std::iter::once(&lines[at])
+        .chain(above)
+        .filter(|line| line.trim_start().starts_with("#["))
+        .flat_map(|line| line.split("#[").skip(1))
+}
+
+/// `#[test]`, `#[tokio::test(…)]`, `#[rstest]`, but not `#[cfg(test)]`.
+fn is_test_attribute(attribute: &str) -> bool {
+    let is_path = |c: char| c.is_alphanumeric() || c == '_' || c == ':';
+    let path = attribute.split(|c| !is_path(c)).next();
+    path.unwrap_or_default().contains("test")
 }
 
 /// The line of `fn name(` when that is a test. Other functions of that name do not count.
 fn find_test(lines: &[String], name: &str) -> Result<Option<usize>> {
     let pattern = format!("fn {name}(");
-    let is_test = |at: &usize| attributes_above(lines, *at).any(|line| line.contains("test"));
+    let is_test = |at: &usize| attributes(lines, *at).any(is_test_attribute);
     let functions = (0..lines.len()).filter(|at| lines[*at].contains(&pattern));
     let tests: Vec<_> = functions.filter(is_test).collect();
     match tests[..] {
@@ -349,6 +364,37 @@ mod tests {
         let helper = "fn load() {}\n";
         let (marked, now) = mark(helper, &["tests::load"]).expect("mark");
         assert_eq!((marked, now.as_str()), ((0, 1), helper));
+    }
+
+    /// Only the lines right above the function were read, and `#[cfg(test)]` counted as a test.
+    #[test]
+    fn a_test_is_known_by_its_attributes_wherever_they_are() {
+        for test in [
+            "#[test]\n// slow: network\nfn load() {}\n",
+            "#[test]\n\n/// Loads; then saves;\nfn load() {}\n",
+            "#[tokio::test(\n    flavor = \"multi_thread\",\n)]\nasync fn load() {}\n",
+            "#[test_case::test_case(1; \"one\")]\n#[test_case::test_case(2; \"two\")]\nfn load(n: u8) {}\n",
+            "#[test] fn load() {}\n",
+            "#[rstest]\n#[case(1)]\npub fn load(#[case] n: u8) {}\n",
+        ] {
+            let (marked, now) = mark(test, &["load"]).expect("mark");
+            assert_eq!(marked, (1, 0), "{test}");
+            let (before, function) = now.split_once("#[ignore = \"slow\"]\n").expect("mark");
+            assert_eq!(format!("{before}{function}"), test);
+            assert!(function.contains("fn load("), "{now}");
+        }
+        for other in [
+            "#[cfg(test)]\nfn load() {}\n",
+            "#[cfg_attr(test, inline)]\nfn load() {}\n",
+            "#[test]\nfn a() {}\nfn load() {}\n",
+            "#[test]\nfn a() {\n    b()\n} // end\nfn load() {}\n",
+            "// #[test]\nfn load() {}\n",
+        ] {
+            let (marked, now) = mark(other, &["load"]).expect("mark");
+            assert_eq!((marked, now.as_str()), ((0, 1), other));
+        }
+        let ignored = "#[test]\n#[ignore]\n// slow\nfn load() {}\n";
+        assert_eq!(mark(ignored, &["load"]).expect("mark").0, (0, 0));
     }
 
     /// `test-discovery run` does not know the files, and then `mark` marked nothing and passed.

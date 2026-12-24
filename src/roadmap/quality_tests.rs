@@ -194,12 +194,7 @@ mod tests {
         struct Satd;
         impl RoadmapCmdRunner for Satd {
             fn run(&self, _: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
-                let args = ["pmat"].iter().chain(args);
-                let cli = <crate::cli::Cli as clap::Parser>::try_parse_from(args);
-                let asked_to_fail = format!("{:?}", cli.expect("arguments").command)
-                    .contains("fail_on_violation: true");
-                let answer = if asked_to_fail { "false" } else { "true" };
-                std::process::Command::new(answer).output()
+                pmat_with_debt(args)
             }
         }
         let config = QualityGateConfig {
