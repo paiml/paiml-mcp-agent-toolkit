@@ -225,7 +225,7 @@ impl FalsificationReceipt {
         if self.git_sha != current_sha {
             return false;
         }
-        let Ok(receipt_time) = chrono::DateTime::parse_from_rfc3339(&self.timestamp) else {
+        let Some(receipt_time) = crate::clock::read(&self.timestamp) else {
             return false;
         };
         let age = chrono::Utc::now()

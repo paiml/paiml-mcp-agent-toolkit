@@ -194,8 +194,7 @@ pub fn parse_snapshot(
         };
         let updated_at = v["updatedAt"]
             .as_str()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|d| d.with_timezone(&Utc))
+            .and_then(crate::clock::read)
             .with_context(|| format!("issue #{number}: updatedAt is not RFC 3339"))?;
         out.push(IssueSnapshot {
             number,

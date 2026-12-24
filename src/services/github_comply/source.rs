@@ -330,8 +330,7 @@ pub fn parse_pr(node: &Value) -> Result<PrRec> {
         number,
         title: node["title"].as_str().unwrap_or_default().to_string(),
         is_draft: node["isDraft"].as_bool().unwrap_or(false),
-        created_at: created
-            .parse::<DateTime<Utc>>()
+        created_at: crate::clock::read(created)
             .with_context(|| format!("PR #{number}: bad createdAt {created:?}"))?,
         head_ref: node["headRefName"].as_str().unwrap_or_default().to_string(),
         labels: label_names(node),

@@ -358,11 +358,11 @@ fn short_sha(sha: &str) -> &str {
 }
 
 fn format_built_at_age(built_at: &str) -> String {
-    let Ok(ts) = chrono::DateTime::parse_from_rfc3339(built_at) else {
+    let Some(ts) = crate::clock::read(built_at) else {
         return built_at.to_string();
     };
     let secs = chrono::Utc::now()
-        .signed_duration_since(ts.with_timezone(&chrono::Utc))
+        .signed_duration_since(ts)
         .num_seconds()
         .max(0);
     if secs < 60 {

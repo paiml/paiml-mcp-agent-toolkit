@@ -173,7 +173,7 @@ fn check_mtime_reusable(
 ///
 /// Returns None if the string can't be parsed (graceful fallback to SHA256-only path).
 fn parse_built_at(built_at: &str) -> Option<std::time::SystemTime> {
-    let dt = chrono::DateTime::parse_from_rfc3339(built_at).ok()?;
+    let dt = crate::clock::read(built_at)?;
     let nanos = u64::try_from(dt.timestamp_nanos_opt()?).ok()?;
     // Sub-second precision is kept: truncating to whole seconds made a build
     // and a write in the same second indistinguishable, which is exactly the
