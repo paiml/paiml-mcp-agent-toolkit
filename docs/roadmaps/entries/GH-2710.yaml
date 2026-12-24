@@ -2,7 +2,7 @@
   github_issue: 2710
   item_type: task
   title: Some commands delete or overwrite the user's own files
-  status: inprogress
+  status: completed
   priority: critical
   assigned_to: null
   created: "2026-12-23T05:09:00+00:00"

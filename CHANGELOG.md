@@ -7,10 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.75.1] - 2026-12-22
+## [3.75.1] - 2026-12-24
+
+### Added
+
+- **A version bump must run the full suite before merge (`#2690`)**: `gate` now fails a pull request that changes the crate version unless it is on a `train/*` or `batch/*` branch or carries the `full-ci` label. 3.75.0 was tagged on a commit whose tests were red, because its release PR had only run the short PR checks.
 
 ### Changed
 
+- **`pmcp` is updated to 2.27.2 (`#2735`)**, for pmat and for the servers that `pmat scaffold agent` generates.
 - **Some commands now stop where they used to overwrite, fail where they used to report success, or do what they only said they did (`#2710`)**; the reasons are under "Fixed". The exit code is 1 where no other is named:
   - `pmat hooks install` stops at a pre-commit hook pmat did not write. `--force` replaces it and keeps a backup. `pmat comply update --hooks` stops there too, at the stricter hook of `pmat comply enforce`, and outside a git repository. `pmat comply enforce` and `pmat comply upgrade` stop when all three hooks are yours.
   - The `pre-commit` hook that `pmat comply enforce` installs now refuses a commit when no work ticket is in progress, unless the branch names one (`work/PMAT-<number>`). It always said that it did, but it let the commit through, because the command it asked succeeds without a ticket too. Run `pmat comply enforce` again to replace an installed hook.
