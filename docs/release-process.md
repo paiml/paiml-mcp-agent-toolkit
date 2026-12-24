@@ -39,6 +39,9 @@ Merge it through the normal gates (`ci / gate`, `workspace-test`), squash.
 Before tagging, on the merged commit:
 
 - `master` is green.
+- Feature Matrix is green on exactly this commit: `bash scripts/matrix-verdict.sh "$(git rev-parse HEAD)"`.
+  `release.yml` asks the same script and refuses the tag otherwise. The matrix runs every 3 hours
+  on the newest commit of `master`. To start it now: `gh workflow run matrix-clock.yml`.
 - The last mutation (diff) nightly verdict is green. It is a release gate, not a
   merge gate (BSE-06).
 
