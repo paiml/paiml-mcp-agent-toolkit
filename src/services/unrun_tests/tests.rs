@@ -522,7 +522,7 @@ fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
 fn the_tests_that_do_run_are_not_flagged() {
     let r = this_repo();
     assert!(
-        r.executed > 20_000,
+        r.executed > 25_000,
         "{} executed — the analysis has stopped seeing the tests that run",
         r.executed
     );
@@ -612,9 +612,8 @@ fn only_an_unrun_test_changes_the_ledger() {
     fixture_into(d.path(), &[("src/lib.rs", runs)]);
     assert!(!drift().text_differs);
 
-    let hidden =
-        format!("{runs}#[cfg(all(test, feature = \"full\"))]\nmod off { #[test]\nfn u() {} }\n");
-    fixture_into(d.path(), &[("src/lib.rs", &hidden)]);
+    let hidden = "#[cfg(all(test, feature = \"full\"))]\nmod off { #[test]\nfn u() {} }\n";
+    fixture_into(d.path(), &[("src/lib.rs", &[runs, hidden].concat())]);
     assert_eq!(drift().added, ["crate::off::u"]);
 }
 

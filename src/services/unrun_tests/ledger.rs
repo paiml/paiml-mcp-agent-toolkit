@@ -8,8 +8,8 @@
 //! identically-named twin under a different module is a different line.
 //!
 //! It does not say how many tests there are in total. That number changed with
-//! every new test, so any two pull requests with a test were in conflict. The
-//! command prints it.
+//! every new test, so two pull requests with tests were in conflict, or merged
+//! into a wrong number. The command prints it, and a test holds a minimum.
 
 use super::{reasons, Report};
 use std::path::Path;
