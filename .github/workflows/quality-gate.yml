@@ -34,29 +34,39 @@ jobs:
   score:
     # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    # Never for a fork: this job builds and runs the code of the pull request on our own machine.
+    if: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')))) && github.event.pull_request.draft != true }}
     name: pmat score
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: [self-hosted, clean-room]
+    # In a container, because the job installs programs. The image is the one of `ci / test`,
+    # for x86-64 and arm64. It has no python3, jq or gh.
+    container:
+      image: localhost:5000/sovereign-ci:stable@sha256:70f2cdc9e537fe4447306d33c317fea33017f78f1ffa3b7af99095391419ef36
+      options: --cpus 8
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash  # /bin/sh of the image has no `pipefail`
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # Full history for git churn/evoscore
 
+      # The container runs as root and the workspace belongs to the runner. Git would refuse it.
+      - name: Trust the checked-out workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Checkout provable-contracts (path dep)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: paiml/provable-contracts
           path: provable-contracts
 
+      # -n: the machine keeps its folders, and an old link would otherwise get a new one inside.
       - name: Symlink provable-contracts for Cargo path deps
-        run: ln -sf "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
+        run: ln -sfn "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
 
       - uses: dtolnay/rust-toolchain@1.98.1
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
 
       - name: Install pmat
         run: cargo install --path . --locked
@@ -125,59 +135,23 @@ jobs:
           path: score.json
         if: always()
 
+      # `null` in it means "not measured", never 0.
       - name: Post score summary
         if: always()
         run: |
-          # `composite` is null when a dimension could not be measured, and a
-          # sub-score is null when THAT dimension could not be measured — an
-          # unmeasured thing is no longer reported as 0.0, because "measured,
-          # terrible" and "never ran" are not the same claim (paiml/aprender
-          # #2463). This step still formatted both with `:.1f` and died with
-          # `TypeError: unsupported format string passed to NoneType.__format__`,
-          # so the producer changed and this consumer did not — the one-rule-two-
-          # implementations defect, in the reporting layer this time.
-          if [ -f score.json ]; then
-            python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json
-          d = json.load(open("score.json"))
+          [ -s score.json ] || exit 0
+          { echo '### PMAT score'; echo '~~~json'; cat score.json; echo; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
-          def num(v):
-              """A number, or why there isn't one. Never a fabricated 0.0."""
-              if isinstance(v, (int, float)):
-                  return f"{v:.1f}"
-              if isinstance(v, dict):          # Result-shaped: {"Ok": x} / {"Err": "reason"}
-                  if "Ok" in v:
-                      return num(v["Ok"])
-                  return f"not measured — {v.get('Err', 'reason unrecorded')}"
-              return "not measured"
-
-          gated = d.get("gated_by") or []
-          grade = d.get("grade", "?")
-          composite = d.get("composite")
-          headline = (
-              f"{composite:.1f}/100"
-              if isinstance(composite, (int, float))
-              else "not measured"          # never "0.0/100", which reads as a verdict
-          )
-          print(f"### PMAT Score: {headline} ({grade})")
-          print()
-          if gated:
-              print(f"**Gated by:** {', '.join(gated)} — a measured zero gates the verdict "
-                    f"rather than averaging into it, so one red dimension cannot masquerade "
-                    f"as a uniformly bad project.")
-              print()
-          for nm in d.get("not_measured") or []:
-              name = nm.get("dimension", nm) if isinstance(nm, dict) else nm
-              why = nm.get("reason", "") if isinstance(nm, dict) else ""
-              print(f"- **not measured:** {name}{f' — {why}' if why else ''}")
-          if d.get("not_measured"):
-              print()
-          print("| Sub-Score | Value |")
-          print("|-----------|-------|")
-          for k, v in (d.get("sub_scores") or {}).items():
-              print(f"| {k} | {num(v)} |")
-          PY
-          fi
+      # The machine is kept: no build folder stays on it, and no file that belongs to root. The next
+      # job here would fail on those.
+      - name: Give the workspace back to the runner
+        if: always()
+        run: |
+          rm -rf -- "${GITHUB_WORKSPACE:?}/target"
+          owner=$(stat -c %u:%g "$GITHUB_WORKSPACE/..")
+          chown -hR "$owner" "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP"
+          left=$(find "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP" ! -user "${owner%%:*}" | wc -l)
+          [ "$left" = 0 ] || { echo "::error::$left files still belong to root"; exit 1; }
 
   # Provable-contracts L1–L5 ladder gate.
   # audit: docs/specifications/audit-pmat-support-l1-l5-aprender-provable-contracts.md (ALADR-001/006).
