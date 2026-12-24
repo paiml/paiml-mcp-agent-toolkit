@@ -157,10 +157,6 @@ jobs:
             exit 1
           fi
 
-          # R283 part 4: without a green Feature Matrix run on this exact commit there is no release.
-          # A plain command on purpose: any answer but green ends this step, and the script says why.
-          GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"
-
           {
             echo "tag=$TAG"
             echo "version=$TAG_VER"
@@ -168,6 +164,15 @@ jobs:
             echo "is_prerelease=$IS_PRERELEASE"
           } >> "$GITHUB_OUTPUT"
           echo "R283 provenance verified: $TAG ($TAG_SHA) on origin/master, ci.yml run $RUN_ID gate=success"
+
+      # R283 part 4: without a green Feature Matrix run on this exact commit there is no release.
+      # A step of its own with one command: any answer but green ends the job, and the script says why.
+      - name: Feature Matrix is green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_SHA: ${{ steps.validate.outputs.sha }}
+        shell: bash
+        run: bash scripts/matrix-verdict.sh "$TAG_SHA"
 
       - name: Probe — fail provenance on request
         if: ${{ github.event.inputs.probe_fail_provenance == 'true' }}
