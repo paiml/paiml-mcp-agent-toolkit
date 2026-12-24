@@ -309,10 +309,7 @@ fn apply_release(active: &mut Vec<ActiveFileClaim>, record: &FileClaimRecord) {
 /// expiry counts as expired: a claim whose lifetime cannot be read must not
 /// block the pool forever.
 pub fn is_expired(expires_at: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
-    match chrono::DateTime::parse_from_rfc3339(expires_at) {
-        Ok(t) => now >= t.with_timezone(&chrono::Utc),
-        Err(_) => true,
-    }
+    crate::clock::read(expires_at).is_none_or(|expiry| now >= expiry)
 }
 
 /// Build an acquire record (id and timestamps filled in here).

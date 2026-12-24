@@ -7,7 +7,6 @@ use super::findings::{PrState, TicketRec};
 use super::rubric::{self, Ticket};
 use crate::services::github_comply::source::{check_budget, pages, parse_issue, Graphql};
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -56,8 +55,7 @@ pub fn parse_ticket(node: &Value) -> Result<TicketRec> {
     Ok(TicketRec {
         rec,
         body: node["body"].as_str().unwrap_or_default().to_string(),
-        updated_at: updated
-            .parse::<DateTime<Utc>>()
+        updated_at: crate::clock::read(updated)
             .with_context(|| format!("issue #{n}: bad updatedAt {updated:?}"))?,
         parent_open: node["parent"]["state"].as_str().map(|s| s == "OPEN"),
         linked_prs,

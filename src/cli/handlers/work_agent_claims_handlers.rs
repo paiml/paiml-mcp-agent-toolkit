@@ -79,9 +79,8 @@ fn conflict_from(
     held: &ActiveFileClaim,
     now: chrono::DateTime<chrono::Utc>,
 ) -> FileClaimConflict {
-    let seconds_remaining = chrono::DateTime::parse_from_rfc3339(&held.expires_at)
-        .map(|t| (t.with_timezone(&chrono::Utc) - now).num_seconds())
-        .unwrap_or(0);
+    let seconds_remaining =
+        crate::clock::read(&held.expires_at).map_or(0, |expiry| (expiry - now).num_seconds());
     FileClaimConflict {
         path: requested.to_string(),
         held_path: held.path.clone(),

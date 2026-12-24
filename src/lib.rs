@@ -130,6 +130,8 @@ pub mod ast; // Unified AST module for all language parsing
 #[cfg(feature = "standard-deps")]
 pub mod cli;
 pub mod cli_exit;
+#[cfg(feature = "standard-deps")]
+pub(crate) mod clock;
 
 /// Parity recording of an original program's behaviour (GH-1947).
 #[cfg(feature = "standard-deps")]

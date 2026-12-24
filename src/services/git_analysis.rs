@@ -322,12 +322,9 @@ impl GitAnalysisService {
                     additions: stats.total_additions,
                     deletions: stats.total_deletions,
                     churn_score: 0.0,
-                    last_modified: DateTime::parse_from_rfc3339(&stats.last_modified)
-                        .unwrap_or_else(|_| Utc::now().into())
-                        .with_timezone(&Utc),
-                    first_seen: DateTime::parse_from_rfc3339(&stats.first_seen)
-                        .unwrap_or_else(|_| Utc::now().into())
-                        .with_timezone(&Utc),
+                    last_modified: crate::clock::read(&stats.last_modified)
+                        .unwrap_or_else(Utc::now),
+                    first_seen: crate::clock::read(&stats.first_seen).unwrap_or_else(Utc::now),
                 };
                 metric.calculate_churn_score(max_commits, max_changes);
                 metric

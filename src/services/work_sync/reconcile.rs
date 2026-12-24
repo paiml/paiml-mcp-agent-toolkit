@@ -120,10 +120,8 @@ pub fn check(roadmap: &Roadmap, snapshot: &GithubSnapshot, settings: &Settings) 
         let release_differs = item.release != issue.milestone;
 
         if title_differs || release_differs {
-            let item_dt = chrono::DateTime::parse_from_rfc3339(&item.updated)
-                .map(|dt| dt.with_timezone(&Utc));
-            let age_minutes = match item_dt {
-                Ok(dt) => {
+            let age_minutes = match crate::clock::read(&item.updated) {
+                Some(dt) => {
                     let max_dt = if dt > issue.updated_at {
                         dt
                     } else {
@@ -131,7 +129,7 @@ pub fn check(roadmap: &Roadmap, snapshot: &GithubSnapshot, settings: &Settings) 
                     };
                     (settings.now - max_dt).num_minutes()
                 }
-                Err(_) => i64::MAX,
+                None => i64::MAX,
             };
 
             if age_minutes < settings.grace.num_minutes() {

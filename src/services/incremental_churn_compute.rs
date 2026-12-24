@@ -41,9 +41,7 @@ impl IncrementalChurnAnalyzer {
                 commits.push(hash);
                 authors.insert(author);
 
-                let parsed_date = DateTime::parse_from_rfc3339(&date)
-                    .unwrap_or_else(|_| Utc::now().into())
-                    .with_timezone(&Utc);
+                let parsed_date = crate::clock::read(&date).unwrap_or_else(Utc::now);
 
                 if first_seen.is_none() {
                     first_seen = Some(parsed_date);
