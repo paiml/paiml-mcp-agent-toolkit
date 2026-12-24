@@ -80,8 +80,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-        with:
-          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           key: featmatrix-shard-${{ matrix.shard }}
@@ -137,16 +135,27 @@ jobs:
           fi
           echo "all features in shard ${{ matrix.shard }} compile"
 
-      # benches/ and examples/ are the two target classes `cargo check --bin pmat`
-      # never touches, and both were broken this release by a field added to a
-      # public struct. `--all-targets` is the only invocation that sees them.
-      # In one shard, because a job of its own compiled every dependency once more.
+  # benches/ and examples/ are the two target classes `cargo check --bin pmat`
+  # never touches, and both were broken this release by a field added to a
+  # public struct. `--all-targets` is the only invocation that sees them.
+  all-targets:
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
+    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
+    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    name: clippy --all-targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
       - name: clippy --all-targets (compiles benches and examples)
-        if: ${{ !cancelled() && matrix.shard == 5 }}
         run: cargo clippy --all-targets --locked -- -D warnings
 
   # `cargo check` proves a feature COMPILES. It never runs a line of it, and it
-  # never lints it. The job above only checks, and `ci.yml`'s reusable workflow
+  # never lints it. Both jobs above are checks, and `ci.yml`'s reusable workflow
   # runs `cargo test --lib` + `clippy` on DEFAULT FEATURES ONLY — so a feature
   # outside `default` has its test bodies compiled and then thrown away.
   #
@@ -699,7 +708,7 @@ jobs:
   #
   # Default features on purpose — that is what `make gate-differential` runs. The
   # harness resolves the binary through `env!("CARGO_BIN_EXE_pmat")`, so cargo
-  # builds `pmat` for the integration test itself; no separate build step.
+  # builds `pmat` for the integration test itself.
   #
   # It lives HERE, not in quality-gate.yml, because `feature-gate` below is the
   # aggregator this repository already uses to make a leg blocking — and it is a
@@ -709,7 +718,8 @@ jobs:
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
   # The falsification gates and the size band drive the same test program, tests/all, so one job
-  # builds it once. Each gate still runs when an earlier one failed: one red gate does not hide another.
+  # builds it once. Every step keeps the time limit that its job had. Each gate still runs when an
+  # earlier one failed: one red gate does not hide another.
   falsification:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
@@ -734,7 +744,7 @@ jobs:
           key: falsification
       # First, because unrun-tests and reachability-ledger run this same binary.
       - name: cargo build --release --bin pmat
-        id: release
+        timeout-minutes: 45
         run: cargo build --release --locked --bin pmat
       - name: share the release pmat with the ledger jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -747,9 +757,10 @@ jobs:
       - name: build tests/all once
         id: build
         if: ${{ !cancelled() }}
+        timeout-minutes: 30
         run: |
           set -euo pipefail
-          all=$(env -u RUST_MIN_STACK cargo test --test all --no-run --message-format=json \
+          all=$(env -u RUST_MIN_STACK cargo test --test all --locked --no-run --message-format=json-render-diagnostics \
             | jq -r 'select(.reason == "compiler-artifact" and .target.name == "all" and .executable != null) | .executable')
           test -x "$all"
           echo "all=$all" >> "$GITHUB_OUTPUT"
@@ -778,6 +789,7 @@ jobs:
       # this repo did exactly that before it was noticed.
       - name: the shipped binary stays inside its size band
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
         env:
           PMAT_REQUIRE_BINARY_SIZE: "1"
           ALL_TESTS: ${{ steps.build.outputs.all }}
@@ -787,6 +799,7 @@ jobs:
           grep -q '^test result: ok. 1 passed' size.log
       - name: every metric must differ between an empty and a defect-rich project
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
         run: make gate-differential
       # ── The second falsification gate, wired up now that it is green.
       #
@@ -810,6 +823,7 @@ jobs:
       # ~6 minutes: it spawns several hundred processes against three corpora.
       - name: every CLI flag must change something observable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 40
         run: make gate-flag-efficacy
       - name: upload the reports when a gate fails
         if: failure()
@@ -832,6 +846,7 @@ jobs:
       - name: green, and measuring something
         id: docs
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 15
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
         run: |
@@ -850,6 +865,7 @@ jobs:
           done
       - name: RED with the document removed
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        timeout-minutes: 15
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
         run: |
@@ -899,7 +915,7 @@ jobs:
     # Roll-up only: portable ci capability pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
     timeout-minutes: 15
-    needs: [individual, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
+    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -911,6 +927,7 @@ jobs:
           # and there anything but success is red. A leg that RAN and failed is red everywhere.
           rc=0; unmeasured=0
           for j in "individual:${{ needs.individual.result }}" \
+                   "all-targets:${{ needs.all-targets.result }}" \
                    "feature-tests:${{ needs.feature-tests.result }}" \
                    "orphan-ledger:${{ needs.orphan-ledger.result }}" \
                    "package-size:${{ needs.package-size.result }}" \

@@ -66,8 +66,8 @@ cmd     | make gate | gate-control | scripts/gate-control.sh | - | bash scripts/
 #    reached through ci.yml job `ci`. That file is not in this tree, so these rows are `cmd`.
 cmd     | ci / gate | fmt | sovereign-ci.yml lint "Format check" | - | cargo fmt --all -- --check
 # clippy: sovereign-ci.yml lint runs `cargo clippy --all-targets -- -D warnings -A unused-variables`;
-# feature-matrix.yml individual (shard 5) runs the same without `-A unused-variables`. The stricter one covers both.
-cmd     | ci / gate;feature-gate | clippy-all-targets | feature-matrix.yml individual "clippy --all-targets (compiles benches and examples)" | CI runs it in shard 5 only | cargo clippy --all-targets --locked -- -D warnings
+# feature-matrix.yml all-targets runs the same without `-A unused-variables`. The stricter one covers both.
+step    | ci / gate;feature-gate | clippy-all-targets | .github/workflows/feature-matrix.yml#all-targets#clippy --all-targets (compiles benches and examples) | - | -
 # lib-tests: `cargo test --lib` takes ~20 min on this machine and nextest under 5 (ci.yml PMAT-1313 comment).
 # The `gate` profile in .config/nextest.toml kills a test only after 10 min, as CI's cargo test kills none.
 cmd     | ci / gate | lib-tests | sovereign-ci.yml test "Run tests" | CI runs `cargo test --lib`; this runs nextest (profile gate), one process per test, excluding none (PMAT-1314 removed the eof_drain exclusion) | cargo nextest run --lib --locked --no-fail-fast --profile gate
