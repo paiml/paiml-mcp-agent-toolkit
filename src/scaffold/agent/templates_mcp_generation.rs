@@ -62,7 +62,7 @@ impl TemplateGenerator for MCPServerTemplate {
 }
 
 /// The version of `pmcp` the generated server is written for.
-const PMCP_VERSION: &str = "2.27";
+const PMCP_VERSION: &str = "2.27.2";
 
 /// The manifest declares only targets the scaffold actually writes.
 ///
