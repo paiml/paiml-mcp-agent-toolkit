@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.
 
+### Fixed
+
+- **All parameters of the MCP tools are described (`#2728`)**. 25 of them had no useful description, or did not name their default. `strict` of `quality_gate` was described as "fail on any violation"; it asks for a TDG score of 70 and grade B instead of 50 and D. `top_files` of `analyze_big_o` and `analyze_complexity` limits functions, not files. `zero_satd_tolerance` of `pdmt_deterministic_todos` had no effect; with `false`, the todos allow debt comments now.
+
 ## [3.75.1] - 2026-12-24
 
 ### Added

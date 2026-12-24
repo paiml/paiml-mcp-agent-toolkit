@@ -69,7 +69,7 @@ impl PdmtService {
                 property_test_requirement: quality_config.require_property_tests,
                 example_requirement: quality_config.require_examples,
                 complexity_limit: quality_config.max_complexity,
-                satd_tolerance: false, // Always zero tolerance
+                satd_tolerance: !quality_config.zero_satd_tolerance,
             },
             validation_commands: self.generate_validation_commands(requirement, quality_config),
             success_criteria: self.generate_success_criteria(quality_config),

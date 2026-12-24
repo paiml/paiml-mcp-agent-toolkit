@@ -18,20 +18,20 @@
       "min_grade": {
         "type": "string",
         "enum": ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "F"],
-        "description": "Minimum TDG grade filter (A+ is best). Case-insensitive."
+        "description": "Only functions with this TDG grade or a better one, A+ is best; case does not matter (default: every grade)"
       },
       "max_complexity": {
         "type": "integer",
-        "description": "Maximum cyclomatic complexity filter."
+        "description": "Only functions up to this cyclomatic complexity (default: no limit)"
       },
       "language": {
         "type": "string",
         "enum": ["rust", "typescript", "python", "go", "c", "cpp", "lean", "rattle", "antt"],
-        "description": "Language filter."
+        "description": "Only functions in this language (default: every language)"
       },
       "path_pattern": {
         "type": "string",
-        "description": "Path glob pattern filter."
+        "description": "Only files whose path matches this glob pattern (default: every file)"
       },
       "project_path": {
         "type": "string",

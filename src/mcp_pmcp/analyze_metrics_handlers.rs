@@ -300,7 +300,7 @@ impl ToolHandler for AnalyzeBigOTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "top_files": { "type": "integer", "description": "Return only the top N files by algorithmic complexity" }
+            "top_files": { "type": "integer", "description": "Return at most N functions, those with the highest complexity class (default: 25)" }
         });
         Some(build_tool_info(
             "analyze_big_o",
