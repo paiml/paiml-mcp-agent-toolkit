@@ -54,6 +54,7 @@ jobs:
           path: target/release/pmat
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
   score:
     # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only

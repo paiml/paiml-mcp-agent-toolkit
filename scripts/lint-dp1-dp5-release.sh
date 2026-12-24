@@ -165,7 +165,9 @@ check_repo() {
   # `continue-on-error:`) or a continued line is no longer the same step.
   local want="" body=""
   want="$(matrix_step)"
-  body="$(printf '%s\n' "$rel_active" | awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ {on = ($1 == "provenance:")} on && NF')"
+  # Anything at the level of a job ends the job before it, also `"name":` and `name: # comment`.
+  body="$(printf '%s\n' "$rel_active" | awk '/^[^[:space:]]/ {jobs = ($1 == "jobs:"); on = 0}
+    /^  [^[:space:]#]/ {on = (jobs && $0 ~ /^  provenance:[[:space:]]*$/)} on && NF')"
   if [[ "$body" != *$'\n'"$want"$'\n      - '* && "$body" != *$'\n'"$want" ]]; then
     err "R283" "the job provenance of release.yml must hold this step, unchanged: ${want}"
   fi
@@ -529,7 +531,10 @@ run_self_test() {
     's/run: bash scripts.matrix-verdict/run: true || bash scripts\/matrix-verdict/' \
     's/^.*matrix-verdict.*$/&\n          || true/' \
     's/^\( *\)shell: bash$/\1shell: bash -c "bash {0}; true"/' \
-    's/^      - name: Feature Matrix is green.*$/  nobody-needs-this:\n    steps:\n&/'; do
+    's/^      - name: Feature Matrix is green.*$/  nobody-needs-this:\n    steps:\n&/' \
+    's/^      - name: Feature Matrix is green.*$/  nobody-needs-this: # side job\n    steps:\n&/' \
+    's/^      - name: Feature Matrix is green.*$/  "nobody-needs-this":\n    steps:\n&/' \
+    's/^      - name: Feature Matrix is green.*$/defaults:\n  provenance2:\n&/'; do
     write_clean_fixture "${tmp}/matrix-ignored"
     sed -i "$how" "${tmp}/matrix-ignored/.github/workflows/release.yml"
     expect_red "R283: Feature Matrix step changed by: $how" "${tmp}/matrix-ignored"
@@ -563,7 +568,7 @@ run_self_test() {
     printf 'lint-dp1-dp5-release.sh: --self-test FAILED\n' >&2
     return 1
   fi
-  printf 'lint-dp1-dp5-release.sh: all 23 self-test arms PASSED\n'
+  printf 'lint-dp1-dp5-release.sh: all 26 self-test arms PASSED\n'
   return 0
 }
 
