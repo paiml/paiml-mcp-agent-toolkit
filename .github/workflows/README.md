@@ -1,92 +1,24 @@
-# GitHub Actions Workflows
+# Workflows
 
-This directory contains the CI/CD workflows for the MCP Agent Toolkit project.
+What decides a merge and a release. The comment at the top of each file says why it is the way it is.
 
-## Workflow Architecture
+| File | Runs | Does |
+|---|---|---|
+| `ci.yml` | pull request, push to `master` | lint, tests, coverage, security and the quick checks of the repository. `gate` sums it up |
+| `quality-gate.yml` | pull request, push to `master`, daily | `pmat score` and the ladder of contracts |
+| `docsrs.yml` | push to `master`, weekly; on pull requests only for `train/*`, `batch/*` and `full-ci` | documentation in the environment of docs.rs |
+| `pr-checks.yml` | pull request | title, size, conflicts, roadmap entry |
+| `pr-gate.yml` | pull request opened | asks whether the author may open pull requests here. It does not start today (`startup_failure`) |
+| `feature-matrix.yml` | started by the clock or by hand; on pull requests only for `train/*`, `batch/*` and `full-ci` | every feature by itself, the full test suite, the checks of the finished program |
+| `matrix-clock.yml` | every 3 hours | starts Feature Matrix if the newest commit of `master` has no result yet |
+| `mutation-diff.yml` | every night | planted defects in changed code. A release needs it green |
+| `ratchet-lower.yml` | weekly | lowers recorded limits that have slack |
+| `roadmap-orphan-sweep.yml` | every hour | open issues and roadmap entries must match |
+| `cancel-queued-predecessors.yml` | new commit on a pull request | cancels queued runs of older commits |
+| `docs.yml` | push to `master` | publishes the documentation |
+| `nightly-bench.yml` | by hand | benchmarks |
+| `release.yml` | tag `v*` | checks the commit of the tag and creates the GitHub release |
+| `binary-release.yml` | started by `release.yml` | builds and attaches the binaries |
+| `post-release.yml` | started by `release.yml` | compares the tag with `Cargo.toml` and builds with the oldest Rust release that pmat supports |
 
-### 🎯 Main Orchestrator (`main.yml`)
-**The primary workflow that gates all other checks**
-- **Triggers**: Push to main branches, Pull requests
-- **Staged Execution**:
-  1. **Stage 1: CI** (Must pass first)
-     - Format checking
-     - Linting  
-     - Type checking
-     - Tests with coverage
-     - Build
-  2. **Stage 2: Additional Checks** (Only run if CI passes)
-     - Security audit
-     - Code quality
-     - Benchmarks
-     - Dependency analysis
-
-This staged approach prevents wasting CI resources when basic checks are failing.
-
-## Individual Workflows
-
-### 🔄 Continuous Integration (`ci.yml`)
-- **Triggers**: Manual dispatch only (orchestrated by main.yml)
-- **Jobs**:
-  - Lint (rustfmt, clippy, deno)
-  - Test with coverage reporting
-  - Build binary
-  - Security audit
-
-### 📦 Release Workflows
-- **`release.yml`**: Triggered by version tags (v*)
-- **`cargo-dist.yml`**: Manages binary distribution
-- **`automated-release.yml`**: Handles automated releases
-- **`auto-tag-release.yml`**: Creates version tags
-
-### 🔐 Dependencies (`dependencies.yml`)
-- **Triggers**: Weekly schedule, Manual dispatch
-- **Jobs**:
-  - Updates Rust dependencies
-  - Runs security audit
-  - Creates PRs for updates
-  - Creates issues for vulnerabilities
-
-### 📊 Code Quality (`code-quality.yml`)
-- **Triggers**: Manual dispatch only (orchestrated by main.yml)
-- **Jobs**:
-  - Code coverage analysis (60% minimum)
-  - Complexity metrics
-  - Documentation checks
-
-### 🧪 Property Testing (`property-tests.yml` & `property-test-validation.yml`)
-- **property-test-validation.yml** (NEW - Sprint 88)
-  - **Triggers**: Push/PR on Rust changes, Daily schedule, Manual dispatch
-  - **Purpose**: Enforces 80% property test file coverage threshold
-  - **Jobs**:
-    - Counts files with property tests (target: 431/539 files)
-    - Validates all property tests compile and pass
-    - Performance monitoring (5-minute timeout)
-    - PR commenting with coverage status
-- **property-tests.yml**
-  - **Triggers**: Push/PR on Rust changes, Manual dispatch
-  - **Jobs**:
-    - Comprehensive property test execution
-    - Coverage analysis with cargo-llvm-cov
-    - Platform matrix testing (Linux, macOS, Windows)
-    - QuickCheck fuzzing for PRs
-
-### 🚀 Performance (`benchmark.yml`)
-- **Triggers**: Manual dispatch only (orchestrated by main.yml)
-- **Jobs**:
-  - Performance benchmarks
-  - Memory usage analysis
-  - Startup time measurements
-
-### ✅ PR Checks (`pr-checks.yml`)
-- **Triggers**: Pull request events
-- **Jobs**:
-  - PR title validation (conventional commits)
-  - Branch naming checks
-  - PR size analysis
-
-## Best Practices
-
-1. **Always use the root Makefile** - Never use `cd server && make`
-2. **Check main.yml first** - Most workflows are orchestrated through it
-3. **CI gates everything** - No point running other checks if CI fails
-4. **Manual dispatch available** - All workflows can be run manually if needed
+How to release: [release process](../../docs/release-process.md).
