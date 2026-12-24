@@ -516,6 +516,10 @@ jobs:
       - name: Self-test the Feature Matrix verdict (falsifiers)
         shell: bash
         run: bash scripts/matrix-verdict.sh --self-test
+      # This judges a release before the tag, so its falsifiers run on every push too.
+      - name: Self-test the clean-room install (falsifiers)
+        shell: bash
+        run: bash scripts/clean-room-install.sh --self-test
       - name: Verify DP-1/DP-5 release policy
         shell: bash
         run: bash scripts/lint-dp1-dp5-release.sh

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`make clean-room-install` installs a commit the way a stranger does (`#2742`)**: it packages the commit, installs the package in a fresh container and tries the commands a first user tries.
+
 ## [3.75.2] - 2026-12-25
 
 ### Changed
