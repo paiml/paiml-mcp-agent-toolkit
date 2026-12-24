@@ -34,23 +34,33 @@ jobs:
   score:
     # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    # Never for a fork: this job builds and runs the code of the pull request on our own machine.
-    if: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')))) && github.event.pull_request.draft != true }}
+    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: pmat score
     runs-on: [self-hosted, clean-room]
+    permissions:
+      contents: read
     # In a container, because the job installs programs. The image is the one of `ci / test`,
     # for x86-64 and arm64. It has no python3, jq or gh.
     container:
       image: localhost:5000/sovereign-ci:stable@sha256:70f2cdc9e537fe4447306d33c317fea33017f78f1ffa3b7af99095391419ef36
       options: --cpus 8
-    timeout-minutes: 45
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash  # /bin/sh of the image has no `pipefail`
     steps:
+      # This job builds and runs the code of the pull request on our own machine. Red and not
+      # skipped, because a skipped check would count as passed.
+      - name: Refuse a pull request from a fork
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          echo "::error::this check does not run the code of a fork"
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # Full history for git churn/evoscore
+          persist-credentials: false
 
       # The container runs as root and the workspace belongs to the runner. Git would refuse it.
       - name: Trust the checked-out workspace
@@ -61,12 +71,16 @@ jobs:
         with:
           repository: paiml/provable-contracts
           path: provable-contracts
+          persist-credentials: false
 
-      # -n: the machine keeps its folders, and an old link would otherwise get a new one inside.
+      # The machine is kept, and another job may have left its own clone here. `ln` would put the
+      # link into that folder and succeed, and the score would then read the old clone.
       - name: Symlink provable-contracts for Cargo path deps
-        run: ln -sfn "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
+        run: |
+          rm -rf -- "${GITHUB_WORKSPACE:?}/../provable-contracts"
+          ln -sT "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
 
-      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63  # 1.98.1
 
       - name: Install pmat
         run: cargo install --path . --locked
@@ -136,7 +150,7 @@ jobs:
         run: pmat score --gate 60 --format json -o score.json
 
       - name: Upload score artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: pmat-score
           path: score.json
@@ -149,13 +163,16 @@ jobs:
           [ -s score.json ] || exit 0
           { echo '### PMAT score'; echo '~~~json'; cat score.json; echo; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
-      # The machine is kept: no build folder stays on it, and no file that belongs to root. The next
-      # job here would fail on those.
+      # The machine is kept: no build folder stays on it, no link into this workspace, and no file
+      # that belongs to root. The next job here would fail on those.
       - name: Give the workspace back to the runner
         if: always()
         run: |
           rm -rf -- "${GITHUB_WORKSPACE:?}/target"
+          link="$GITHUB_WORKSPACE/../provable-contracts"
+          [ ! -L "$link" ] || rm -f -- "$link"
           owner=$(stat -c %u:%g "$GITHUB_WORKSPACE/..")
+          [ "${owner%%:*}" != 0 ] || { echo "::error::the folder of the runner belongs to root"; exit 1; }
           chown -hR "$owner" "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP"
           left=$(find "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP" ! -user "${owner%%:*}" | wc -l)
           [ "$left" = 0 ] || { echo "::error::$left files still belong to root"; exit 1; }
