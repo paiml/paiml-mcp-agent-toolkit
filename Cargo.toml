@@ -135,7 +135,7 @@ minijinja = { version = "2.16", default-features = false, optional = true }
 
 # MCP SDK - now core dependency for MCP server functionality
 # Sprint 46 Phase 4: Switched from "full" to explicit features (saves 150-250 KB)
-pmcp = { version = "2.27", features = ["http", "sse", "validation"] }
+pmcp = { version = "2.27.2", features = ["http", "sse", "validation"] }
 # Streamable-HTTP MCP transport (EV-6, #999). It is the only thing that needs
 # pmcp's `streamable-http`, which adds axum 0.8, axum-core, matchit and
 # tower-http 0.7. It moved INTO `default` for 3.32.0 — see the `mcp-http`
