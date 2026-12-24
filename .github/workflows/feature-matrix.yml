@@ -718,8 +718,8 @@ jobs:
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
   # The falsification gates and the size band drive the same test program, tests/all, so one job
-  # builds it once. Every step keeps the time limit that its job had. Each gate still runs when an
-  # earlier one failed: one red gate does not hide another.
+  # builds it once. The steps of an old job together have no more time than that job had. Each gate
+  # still runs when an earlier one failed: one red gate does not hide another.
   falsification:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
@@ -744,7 +744,7 @@ jobs:
           key: falsification
       # First, because unrun-tests and reachability-ledger run this same binary.
       - name: cargo build --release --bin pmat
-        timeout-minutes: 45
+        timeout-minutes: 30
         run: cargo build --release --locked --bin pmat
       - name: share the release pmat with the ledger jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -757,7 +757,7 @@ jobs:
       - name: build tests/all once
         id: build
         if: ${{ !cancelled() }}
-        timeout-minutes: 30
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           all=$(env -u RUST_MIN_STACK cargo test --test all --locked --no-run --message-format=json-render-diagnostics \
@@ -789,7 +789,7 @@ jobs:
       # this repo did exactly that before it was noticed.
       - name: the shipped binary stays inside its size band
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 5
         env:
           PMAT_REQUIRE_BINARY_SIZE: "1"
           ALL_TESTS: ${{ steps.build.outputs.all }}
@@ -846,7 +846,7 @@ jobs:
       - name: green, and measuring something
         id: docs
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 10
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
           # The program that users get, as before: without this the tests take the debug build.
@@ -856,6 +856,8 @@ jobs:
           "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples:: \
             --nocapture 2>&1 | tee before.log
+          # A renamed module would end green with no test at all.
+          grep -qE '^test result: ok\. [1-9][0-9]* passed' before.log
           # Three ways this suite has reported ok while measuring nothing (#1228).
           # All three are now impossible in code; assert it, because "impossible"
           # is exactly what was believed about the last five.
@@ -867,7 +869,7 @@ jobs:
           done
       - name: RED with the document removed
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 10
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
           PMAT_BIN: ${{ github.workspace }}/target/release/pmat
@@ -907,7 +909,7 @@ jobs:
           fi
       - name: green again once restored
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 10
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
           PMAT_BIN: ${{ github.workspace }}/target/release/pmat
