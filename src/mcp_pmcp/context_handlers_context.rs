@@ -70,7 +70,7 @@ impl ToolHandler for ContextGenerateTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "format":               { "type": "string", "enum": ["json"], "description": "Output format; JSON is the only one and the default" },
+            "format":               { "type": "string", "enum": ["json"], "description": "Format of the output; JSON is the only one and the default" },
             "max_depth":            { "type": "integer", "description": "Leave out files more than N levels below the given paths (default: no limit)" },
             "include_dependencies": { "type": "boolean", "description": "List the modules that the files import in `dependencies` (default: false)" }
         });
