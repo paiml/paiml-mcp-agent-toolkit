@@ -117,9 +117,7 @@ ci-only | feature-gate | individual | feature-matrix.yml individual | cost: carg
 ci-only | feature-gate | feature-tests | feature-matrix.yml feature-tests | cost: clippy and the whole lib suite rebuilt once per feature set | -
 ci-only | feature-gate | package-size | feature-matrix.yml package-size | cost: cargo package verifies the tarball with a from-scratch build | -
 ci-only | feature-gate | binary-size | feature-matrix.yml binary-size | cost: a release build of pmat | -
-ci-only | feature-gate | differential-corpus | feature-matrix.yml differential-corpus | cost: make gate-differential builds and sweeps generated corpora | -
-ci-only | feature-gate | flag-efficacy | feature-matrix.yml flag-efficacy | cost: make gate-flag-efficacy exercises every CLI flag | -
-ci-only | feature-gate | cli-doc-sync-falsifier | feature-matrix.yml cli-doc-sync-falsifier | cost: three release-mode runs of tests/all | -
+ci-only | feature-gate | falsification | feature-matrix.yml falsification | cost: builds tests/all, sweeps generated corpora and exercises every CLI flag | -
 
 # ── pmat score — quality-gate.yml job score (cargo-deny, above, is its first step)
 cmd     | pmat score | pmat-score | quality-gate.yml score "Run unified quality gate" | CI runs a release `cargo install --path .`; this runs the tree's debug build and writes score.json to the log directory, not the tree | "$PMAT_BIN" score --gate 60 --format json -o "$GATE_LOGDIR/score.json"

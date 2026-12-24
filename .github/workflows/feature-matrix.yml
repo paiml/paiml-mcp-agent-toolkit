@@ -773,13 +773,15 @@ jobs:
   # which is the exact defect this gate exists to catch. `feature-gate` already
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
-  differential-corpus:
+  # The three falsification gates drive the same test program, tests/all, so one job builds it
+  # once. Each gate still runs when an earlier one failed: one red gate does not hide another.
+  falsification:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: falsification / differential-corpus
+    name: falsification
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     # Pinned so the report path is a fact rather than a coincidence: the harness
     # writes to `std::env::temp_dir()` (differential_corpus.rs:665), which honours
     # TMPDIR, while the upload step below names /tmp. They agree by default on
@@ -794,94 +796,67 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
         with:
-          key: differential-corpus
+          key: falsification
+      - name: build tests/all once
+        id: build
+        run: |
+          set -euo pipefail
+          all=$(env -u RUST_MIN_STACK cargo test --test all --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "all" and .executable != null) | .executable')
+          test -x "$all"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
       - name: every metric must differ between an empty and a defect-rich project
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: make gate-differential
-      - name: upload the per-leaf report when the gate fails
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: differential-corpus-report
-          path: /tmp/pmat-differential-corpus-report.txt
-          if-no-files-found: warn
-
-  # ── The second falsification gate, wired up now that it is green.
-  #
-  # `make gate-flag-efficacy` asserts that every CLI flag changes something
-  # observable. It went 19 no-ops -> 0 over this release:
-  #
-  #   19  starting point
-  #   15  --lower denied (it rewrites a tracked baseline), --color fixed on four
-  #       analyze commands
-  #   13  --fail-on-violation discloses itself instead of being accepted silently
-  #    6  RUST_LOG scrubbed in the harness and declared per-flag in PROBE_ENV —
-  #       seven --quiet "no-ops" were the sweep reading the developer's shell
-  #    2  the corpus given a machine path, a vacuous test and an unrun lib test,
-  #       so the four --fail-on-* flags have something to fail on
-  #    0  --mutation-threshold enforced, coverage-improve --color honoured
-  #
-  # Same placement reasoning as differential-corpus: it is in `feature-gate`'s
-  # needs, which is a required branch-protection context, so a red result blocks
-  # the merge. A gate that reports and cannot block is not a gate.
-  #
-  # ~6 minutes: it spawns several hundred processes against three corpora.
-  flag-efficacy:
-    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: falsification / flag-efficacy
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    env:
-      TMPDIR: /tmp
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: flag-efficacy
+      # ── The second falsification gate, wired up now that it is green.
+      #
+      # `make gate-flag-efficacy` asserts that every CLI flag changes something
+      # observable. It went 19 no-ops -> 0 over this release:
+      #
+      #   19  starting point
+      #   15  --lower denied (it rewrites a tracked baseline), --color fixed on four
+      #       analyze commands
+      #   13  --fail-on-violation discloses itself instead of being accepted silently
+      #    6  RUST_LOG scrubbed in the harness and declared per-flag in PROBE_ENV —
+      #       seven --quiet "no-ops" were the sweep reading the developer's shell
+      #    2  the corpus given a machine path, a vacuous test and an unrun lib test,
+      #       so the four --fail-on-* flags have something to fail on
+      #    0  --mutation-threshold enforced, coverage-improve --color honoured
+      #
+      # Same placement reasoning as differential-corpus: it is in `feature-gate`'s
+      # needs, which is a required branch-protection context, so a red result blocks
+      # the merge. A gate that reports and cannot block is not a gate.
+      #
+      # ~6 minutes: it spawns several hundred processes against three corpora.
       - name: every CLI flag must change something observable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: make gate-flag-efficacy
-      - name: upload the per-flag report when the gate fails
+      - name: upload the reports when a gate fails
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: flag-efficacy-report
-          path: /tmp/pmat-flag-efficacy-report.txt
+          name: falsification-reports
+          path: |
+            /tmp/pmat-differential-corpus-report.txt
+            /tmp/pmat-flag-efficacy-report.txt
           if-no-files-found: warn
-
-  # ── #1228: the CLI drift guard reported 5/5 green while asserting nothing.
-  # Three independent defects each made it vacuous on their own (two `.parent()`
-  # climbs out of the repo, plus a section marker that matched zero times in the
-  # document), so "the suite is green" carried no information at all.
-  #
-  # The fix is only trustworthy if the suite can still FAIL, so this leg proves it
-  # can, on every run: take the document away and the suite must go red naming the
-  # missing file; put it back and it must go green. A guard nobody has watched fail
-  # is indistinguishable from the one this replaced.
-  cli-doc-sync-falsifier:
-    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: falsification / cli-doc-sync
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      TMPDIR: /tmp
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: cli-doc-sync-falsifier
+      # ── #1228: the CLI drift guard reported 5/5 green while asserting nothing.
+      # Three independent defects each made it vacuous on their own (two `.parent()`
+      # climbs out of the repo, plus a section marker that matched zero times in the
+      # document), so "the suite is green" carried no information at all.
+      #
+      # The fix is only trustworthy if the suite can still FAIL, so this leg proves it
+      # can, on every run: take the document away and the suite must go red naming the
+      # missing file; put it back and it must go green. A guard nobody has watched fail
+      # is indistinguishable from the one this replaced.
       - name: green, and measuring something
+        id: docs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
         run: |
           set -o pipefail
-          # Both filters go AFTER `--`: cargo takes ONE positional TESTNAME, libtest
-          # takes many. `cargo test --test all a:: b::` is a cargo usage error.
-          cargo test --test all --release -- \
+          "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples:: \
             --nocapture 2>&1 | tee before.log
           # Three ways this suite has reported ok while measuring nothing (#1228).
@@ -894,13 +869,16 @@ jobs:
             fi
           done
       - name: RED with the document removed
+        if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
         run: |
           mv rust-docs/cli-reference.md "$RUNNER_TEMP/cli-reference.md"
           rc=0
           # BOTH modules, matching the green step. Falsifying only one leaves the
           # other free to go vacuous while this job still reports ok — which is
           # the exact shape of the defect being fixed.
-          cargo test --test all --release -- \
+          "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples:: \
             > after.log 2>&1 || rc=$?
           if [ "$rc" -eq 0 ]; then
@@ -929,8 +907,11 @@ jobs:
             mv "$RUNNER_TEMP/cli-reference.md" rust-docs/cli-reference.md
           fi
       - name: green again once restored
+        if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
         run: |
-          cargo test --test all --release -- \
+          "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples::
 
   feature-gate:
@@ -938,7 +919,7 @@ jobs:
     # Roll-up only: portable ci capability pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
     timeout-minutes: 15
-    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, differential-corpus, flag-efficacy, cli-doc-sync-falsifier]
+    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -958,9 +939,7 @@ jobs:
                    "dependabot-alerts:${{ needs.dependabot-alerts.result }}" \
                    "unrun-tests:${{ needs.unrun-tests.result }}" \
                    "reachability-ledger:${{ needs.reachability-ledger.result }}" \
-                   "differential-corpus:${{ needs.differential-corpus.result }}" \
-                   "flag-efficacy:${{ needs.flag-efficacy.result }}" \
-                   "cli-doc-sync-falsifier:${{ needs.cli-doc-sync-falsifier.result }}"; do
+                   "falsification:${{ needs.falsification.result }}"; do
             name=${j%%:*}
             result=${j#*:}
             if [ "$result" = "skipped" ] && [ "$HEAVY" != "true" ]; then
