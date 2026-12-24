@@ -718,8 +718,8 @@ jobs:
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
   # The falsification gates and the size band drive the same test program, tests/all, so one job
-  # builds it once. The steps of an old job together have no more time than that job had. Each gate
-  # still runs when an earlier one failed: one red gate does not hide another.
+  # builds it once. Each check, with the 10 minutes for that build, has no more time than its old job
+  # had. Each gate still runs when an earlier one failed: one red gate does not hide another.
   falsification:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
@@ -799,8 +799,11 @@ jobs:
           grep -q '^test result: ok. 1 passed' size.log
       - name: every metric must differ between an empty and a defect-rich project
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 30
-        run: make gate-differential
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          make gate-differential 2>&1 | tee "$RUNNER_TEMP/gate.log"
+          grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/gate.log"
       # ── The second falsification gate, wired up now that it is green.
       #
       # `make gate-flag-efficacy` asserts that every CLI flag changes something
@@ -820,11 +823,14 @@ jobs:
       # needs, which is a required branch-protection context, so a red result blocks
       # the merge. A gate that reports and cannot block is not a gate.
       #
-      # ~6 minutes: it spawns several hundred processes against three corpora.
+      # 10 to 17 minutes: it spawns several hundred processes against three corpora.
       - name: every CLI flag must change something observable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 40
-        run: make gate-flag-efficacy
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          make gate-flag-efficacy 2>&1 | tee "$RUNNER_TEMP/gate.log"
+          grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/gate.log"
       - name: upload the reports when a gate fails
         if: failure()
         uses: actions/upload-artifact@v7
@@ -846,7 +852,7 @@ jobs:
       - name: green, and measuring something
         id: docs
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 5
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
           # The program that users get, as before: without this the tests take the debug build.
@@ -857,7 +863,9 @@ jobs:
             modules::cli_documentation_sync:: modules::documentation_examples:: \
             --nocapture 2>&1 | tee before.log
           # A renamed module would end green with no test at all.
-          grep -qE '^test result: ok\. [1-9][0-9]* passed' before.log
+          for module in cli_documentation_sync documentation_examples; do
+            grep -q "^test modules::$module::.* ok$" before.log
+          done
           # Three ways this suite has reported ok while measuring nothing (#1228).
           # All three are now impossible in code; assert it, because "impossible"
           # is exactly what was believed about the last five.
@@ -869,7 +877,7 @@ jobs:
           done
       - name: RED with the document removed
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 5
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
           PMAT_BIN: ${{ github.workspace }}/target/release/pmat
@@ -909,7 +917,7 @@ jobs:
           fi
       - name: green again once restored
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 5
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
           PMAT_BIN: ${{ github.workspace }}/target/release/pmat
