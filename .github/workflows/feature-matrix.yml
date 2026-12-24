@@ -849,6 +849,8 @@ jobs:
         timeout-minutes: 15
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
+          # The program that users get, as before: without this the tests take the debug build.
+          PMAT_BIN: ${{ github.workspace }}/target/release/pmat
         run: |
           set -o pipefail
           "$ALL_TESTS" \
@@ -868,6 +870,7 @@ jobs:
         timeout-minutes: 15
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
+          PMAT_BIN: ${{ github.workspace }}/target/release/pmat
         run: |
           mv rust-docs/cli-reference.md "$RUNNER_TEMP/cli-reference.md"
           rc=0
@@ -904,8 +907,10 @@ jobs:
           fi
       - name: green again once restored
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        timeout-minutes: 15
         env:
           ALL_TESTS: ${{ steps.build.outputs.all }}
+          PMAT_BIN: ${{ github.workspace }}/target/release/pmat
         run: |
           "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples::
