@@ -8,6 +8,8 @@
 #   3. Tagged commit SHA is an ancestor of `origin/master` (R283).
 #   4. The latest completed `ci.yml` run on `master` for that exact SHA AND its `gate`
 #      job concluded `success` (R283, fail closed).
+#   5. The newest Feature Matrix run on `master` for that exact SHA is green (#2742).
+#      A red, unfinished or missing run is refused.
 # Only after `provenance` succeeds does `create-release` publish a FULL GitHub Release
 # marked `--latest` (or `--prerelease --latest=false` strictly for -rc./-alpha/-beta).
 #
@@ -154,6 +156,14 @@ jobs:
             echo "::error::R283 provenance failed: 'gate' job in ci.yml run $RUN_ID for $TAG_SHA concluded '$GATE_CONCLUSION'"
             exit 1
           fi
+
+          # R283 part 4: without a green Feature Matrix run on this exact commit there is no release;
+          # the message says what is wrong and how to start a run.
+          if ! MATRIX=$(GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"); then
+            echo "::error::R283 provenance failed: Feature Matrix on $TAG_SHA is not green (${MATRIX:-not measured})"
+            exit 1
+          fi
+          echo "$MATRIX"
 
           {
             echo "tag=$TAG"

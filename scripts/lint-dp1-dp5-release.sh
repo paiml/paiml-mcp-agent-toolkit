@@ -146,6 +146,9 @@ check_repo() {
   if ! printf '%s\n' "$rel_active" | grep -qE 'gh[[:space:]]+api.*/(jobs|check-runs)'; then
     err "R283" "release.yml must verify the 'gate' job/check-run concluded success"
   fi
+  if ! printf '%s\n' "$rel_active" | grep -qE 'if ! [A-Z_]+=\$\(.*bash scripts/matrix-verdict\.sh "\$TAG_SHA"\); then'; then
+    err "R283" "release.yml must refuse a tag without a green Feature Matrix run (scripts/matrix-verdict.sh \"\$TAG_SHA\")"
+  fi
   if ! printf '%s\n' "$rel_active" | grep -qE '["'\'']gate["'\'']'; then
     err "R283" "release.yml provenance check does not assert the 'gate' check/job name"
   fi
@@ -361,6 +364,7 @@ jobs:
           RUN_ID=$(printf '%s\n' "$CI_RUN" | jq -r '.id')
           GATE_CONCLUSION=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" | jq -rs '[.[].jobs[] | select(.name == "gate" and .status == "completed")] | last | .conclusion // "missing"')
           if [ "$GATE_CONCLUSION" != "success" ]; then exit 1; fi
+          if ! MATRIX=$(GH_REPO="$GITHUB_REPOSITORY" bash scripts/matrix-verdict.sh "$TAG_SHA"); then exit 1; fi
           { echo "tag=$TAG"; echo "is_prerelease=$IS_PRERELEASE"; } >> "$GITHUB_OUTPUT"
 
   create-release:
@@ -491,6 +495,15 @@ run_self_test() {
   sed -i '/actions\/workflows\/ci\.yml\/runs/d; /actions\/runs\/.*\/jobs/d' "${tmp}/no-gate-api/.github/workflows/release.yml"
   expect_red "R283: removing clean-room CI gate provenance query refused" "${tmp}/no-gate-api"
 
+  # 10b. R283: a release.yml that does not ask for the matrix, or ignores the answer, turns RED.
+  write_clean_fixture "${tmp}/no-matrix"
+  sed -i '/matrix-verdict\.sh/d' "${tmp}/no-matrix/.github/workflows/release.yml"
+  expect_red "R283: removing the Feature Matrix verdict refused" "${tmp}/no-matrix"
+
+  write_clean_fixture "${tmp}/matrix-ignored"
+  sed -i 's/if ! MATRIX=\(.*\); then exit 1; fi/MATRIX=\1/' "${tmp}/matrix-ignored/.github/workflows/release.yml"
+  expect_red "R283: a Feature Matrix verdict without a refusal refused" "${tmp}/matrix-ignored"
+
   # 11. Runner policy: GitHub-hosted runner ubuntu-24.04 in release.yml turns RED.
   write_clean_fixture "${tmp}/hosted-runner"
   sed -i 's/runs-on: \[self-hosted, clean-room, release\]/runs-on: ubuntu-24.04/' "${tmp}/hosted-runner/.github/workflows/release.yml"
@@ -519,7 +532,7 @@ run_self_test() {
     printf 'lint-dp1-dp5-release.sh: --self-test FAILED\n' >&2
     return 1
   fi
-  printf 'lint-dp1-dp5-release.sh: all 16 self-test arms PASSED\n'
+  printf 'lint-dp1-dp5-release.sh: all 18 self-test arms PASSED\n'
   return 0
 }
 
