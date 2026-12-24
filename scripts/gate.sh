@@ -119,7 +119,7 @@ ci-only | feature-gate | package-size | feature-matrix.yml package-size | cost: 
 ci-only | feature-gate | falsification | feature-matrix.yml falsification | cost: a release build of pmat for the size band, then builds tests/all, sweeps generated corpora and exercises every CLI flag | -
 
 # ── pmat score — quality-gate.yml job score (cargo-deny, above, is its first step)
-cmd     | pmat score | pmat-score | quality-gate.yml score "Run unified quality gate" | CI runs a release `cargo install --path .`; this runs the tree's debug build and writes score.json to the log directory, not the tree | "$PMAT_BIN" score --gate 60 --format json -o "$GATE_LOGDIR/score.json"
+cmd     | pmat score | pmat-score | quality-gate.yml score "Run unified quality gate" | CI runs the release build of its build-pmat job; this runs the tree's debug build and writes score.json to the log directory, not the tree | "$PMAT_BIN" score --gate 60 --format json -o "$GATE_LOGDIR/score.json"
 
 # ── provable ladder — quality-gate.yml job provable-ladder
 cmd     | provable ladder | lean-build | quality-gate.yml provable-ladder "L5 — build Lean proofs (lake build)" | CI uses lean-action; this runs lake build on a scratch copy of contracts/lean so .lake/ never lands in the tree | work=$(mktemp -d) && cp -R contracts/lean/. "$work" && cd "$work" && lake build

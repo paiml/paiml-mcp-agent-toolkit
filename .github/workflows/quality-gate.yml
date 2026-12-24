@@ -31,14 +31,47 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # `score` and `provable-ladder` each ran `cargo install --path .` (301 s and 275 s on one
+  # push, #2742). They now download this one release build.
+  build-pmat:
+    if: ${{ github.event.pull_request.draft != true }}
+    name: build pmat for the quality gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          cache-on-failure: true
+      # The same profile as `cargo install`. build.rs panics on a contract binding that is not
+      # implemented (L1 of the ladder), so a red binding is a red build here.
+      - name: Build pmat
+        run: cargo build --release --bin pmat --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pmat-release-bin
+          path: target/release/pmat
+          if-no-files-found: error
+          retention-days: 1
+
   score:
     # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    needs: build-pmat
     name: pmat score
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # Both jobs are required checks, and GitHub counts a skipped required check as passed.
+      # So they start even when the build failed, and this step turns them red.
+      - name: The build of pmat succeeded
+        env:
+          BUILD: ${{ needs.build-pmat.result }}
+        run: |
+          echo "build-pmat: $BUILD"
+          [ "$BUILD" = success ]
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # Full history for git churn/evoscore
@@ -58,8 +91,16 @@ jobs:
         with:
           cache-on-failure: true
 
-      - name: Install pmat
-        run: cargo install --path . --locked
+      - name: Fetch the pmat built for this run (build-pmat)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: pmat-release-bin
+          path: ${{ runner.temp }}/pmat-bin
+      - name: Put pmat on the PATH
+        run: |
+          chmod +x "$RUNNER_TEMP/pmat-bin/pmat"
+          echo "$RUNNER_TEMP/pmat-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/pmat-bin/pmat" --version
 
       # CB-1701 (supply chain). `pmat score` is a REQUIRED status check, so a
       # blocking cargo-deny here is the only thing making a supply-chain failure
@@ -183,11 +224,20 @@ jobs:
   # audit: docs/specifications/audit-pmat-support-l1-l5-aprender-provable-contracts.md (ALADR-001/006).
   # This wires the ladder engine into CI — the audit's highest-leverage move (R0).
   provable-ladder:
-    if: ${{ github.event.pull_request.draft != true }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     name: provable ladder
+    needs: build-pmat
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # Both jobs are required checks, and GitHub counts a skipped required check as passed.
+      # So they start even when the build failed, and this step turns them red.
+      - name: The build of pmat succeeded
+        env:
+          BUILD: ${{ needs.build-pmat.result }}
+        run: |
+          echo "build-pmat: $BUILD"
+          [ "$BUILD" = success ]
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -243,13 +293,21 @@ jobs:
       - name: Symlink provable-contracts for Cargo path deps
         run: ln -sf "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
 
-      - name: Install pmat
-        run: cargo install --path . --locked
+      - name: Fetch the pmat built for this run (build-pmat)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: pmat-release-bin
+          path: ${{ runner.temp }}/pmat-bin
+      - name: Put pmat on the PATH
+        run: |
+          chmod +x "$RUNNER_TEMP/pmat-bin/pmat"
+          echo "$RUNNER_TEMP/pmat-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/pmat-bin/pmat" --version
 
-      # ── L1: the AllImplemented binding gate rides on `cargo install` above
+      # ── L1: the AllImplemented binding gate rides on the build in `build-pmat`
       # (build.rs panics on any disallowed binding status). This step makes the
       # dogfood intent explicit.
-      - name: L1 — binding registry AllImplemented (build.rs, already enforced by install)
+      - name: L1 — binding registry AllImplemented (build.rs, already enforced by build-pmat)
         run: echo "contracts/binding.yaml AllImplemented enforced at build time (build.rs)."
 
       # ── L2/L3: the contracts must be readable BY THE TOOL THAT AUDITS THEM.
