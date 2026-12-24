@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.
 
+### Fixed
+
+- **The first `pmat query` in a project is about five times as fast (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself, the first query always ran into the limit of 60 seconds.
+
 ## [3.75.1] - 2026-12-24
 
 ### Added
