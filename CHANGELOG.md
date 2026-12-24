@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`make clean-room-install` installs a commit the way a stranger does (`#2742`)**: it packages the commit, installs the package in a fresh container and tries the commands a first user tries.
+
 ### Changed
 
 - **Feature Matrix runs on a clock instead of after every merge (`#2742`)**: every 3 hours, for the newest commit of master, if that commit has no result yet. If it is red, one issue is opened.

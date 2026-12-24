@@ -1667,6 +1667,9 @@ release-dry:
 	@echo "🧪 Dry run for release..."
 	@cargo release patch --dry-run
 
+clean-room-install: ## package COMMIT and install it in a fresh container, then use it (make clean-room-install [COMMIT=HEAD])
+	@bash scripts/clean-room-install.sh "$(or $(COMMIT),HEAD)"
+
 # PMAT-678 (#1274): the one crates.io publish path release.yml names. Publishes
 # from a detached worktree of TAG, with cargo's credentials file, never the env token.
 publish-from-tag: ## PMAT-678: publish TAG to crates.io from a detached worktree of it (make publish-from-tag TAG=vX.Y.Z [DRY_RUN=1])
