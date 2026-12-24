@@ -14,10 +14,24 @@
 #   0 — all invariants hold (or all --self-test arms behaved as expected)
 #   1 — policy breach, anti-vacuity failure, or self-test arm mismatch
 #   2 — invalid CLI usage
-set -euo pipefail
+# No pipefail: the rules ask `printf | grep -q`, and grep leaves at the first match. A busy machine then
+# stops printf with SIGPIPE, and pipefail would report the match as "not found".
+set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEFAULT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# The step that asks for Feature Matrix, exactly as release.yml must have it.
+matrix_step() {
+  cat <<'YAML'
+      - name: Feature Matrix is green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_SHA: ${{ steps.validate.outputs.sha }}
+        shell: bash
+        run: bash scripts/matrix-verdict.sh "$TAG_SHA"
+YAML
+}
 
 strip_comments() {
   # Remove full-line YAML/shell comments (preserving in-line strings like ${TAG#v}).
@@ -145,6 +159,15 @@ check_repo() {
   fi
   if ! printf '%s\n' "$rel_active" | grep -qE 'gh[[:space:]]+api.*/(jobs|check-runs)'; then
     err "R283" "release.yml must verify the 'gate' job/check-run concluded success"
+  fi
+  # Feature Matrix is asked in a step of its own in the job `provenance`: exactly these lines, then the next
+  # step or job. One command has nothing around it that could lose its exit code, and one more key (`if:`,
+  # `continue-on-error:`) or a continued line is no longer the same step.
+  local want="" body=""
+  want="$(matrix_step)"
+  body="$(printf '%s\n' "$rel_active" | awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ {on = ($1 == "provenance:")} on && NF')"
+  if [[ "$body" != *$'\n'"$want"$'\n      - '* && "$body" != *$'\n'"$want" ]]; then
+    err "R283" "the job provenance of release.yml must hold this step, unchanged: ${want}"
   fi
   if ! printf '%s\n' "$rel_active" | grep -qE '["'\'']gate["'\'']'; then
     err "R283" "release.yml provenance check does not assert the 'gate' check/job name"
@@ -340,6 +363,12 @@ jobs:
             exit 1
           fi
           { echo "tag=$TAG"; echo "is_prerelease=$IS_PRERELEASE"; } >> "$GITHUB_OUTPUT"
+      - name: Feature Matrix is green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_SHA: ${{ steps.validate.outputs.sha }}
+        shell: bash
+        run: bash scripts/matrix-verdict.sh "$TAG_SHA"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: refs/tags/${{ steps.validate_tag.outputs.tag }}
@@ -491,6 +520,21 @@ run_self_test() {
   sed -i '/actions\/workflows\/ci\.yml\/runs/d; /actions\/runs\/.*\/jobs/d' "${tmp}/no-gate-api/.github/workflows/release.yml"
   expect_red "R283: removing clean-room CI gate provenance query refused" "${tmp}/no-gate-api"
 
+  # 10b. R283: a release.yml that does not ask for the matrix, or can go on after a refusal, turns RED.
+  # Each edit works on the step: dropped, skipped, tolerated, wrapped, continued, another shell, another job.
+  local how
+  for how in '/matrix-verdict\.sh/d' \
+    's/^\( *\)shell: bash$/&\n\1if: false/' \
+    's/^\( *\)shell: bash$/&\n\1continue-on-error: ${{ true }}/' \
+    's/run: bash scripts.matrix-verdict/run: true || bash scripts\/matrix-verdict/' \
+    's/^.*matrix-verdict.*$/&\n          || true/' \
+    's/^\( *\)shell: bash$/\1shell: bash -c "bash {0}; true"/' \
+    's/^      - name: Feature Matrix is green.*$/  nobody-needs-this:\n    steps:\n&/'; do
+    write_clean_fixture "${tmp}/matrix-ignored"
+    sed -i "$how" "${tmp}/matrix-ignored/.github/workflows/release.yml"
+    expect_red "R283: Feature Matrix step changed by: $how" "${tmp}/matrix-ignored"
+  done
+
   # 11. Runner policy: GitHub-hosted runner ubuntu-24.04 in release.yml turns RED.
   write_clean_fixture "${tmp}/hosted-runner"
   sed -i 's/runs-on: \[self-hosted, clean-room, release\]/runs-on: ubuntu-24.04/' "${tmp}/hosted-runner/.github/workflows/release.yml"
@@ -519,7 +563,7 @@ run_self_test() {
     printf 'lint-dp1-dp5-release.sh: --self-test FAILED\n' >&2
     return 1
   fi
-  printf 'lint-dp1-dp5-release.sh: all 16 self-test arms PASSED\n'
+  printf 'lint-dp1-dp5-release.sh: all 23 self-test arms PASSED\n'
   return 0
 }
 

@@ -167,6 +167,7 @@ jobs:
 
       # R283 part 4: without a green Feature Matrix run on this exact commit there is no release.
       # A step of its own with one command: any answer but green ends the job, and the script says why.
+      # scripts/lint-dp1-dp5-release.sh demands exactly these lines.
       - name: Feature Matrix is green on this commit
         env:
           GH_TOKEN: ${{ github.token }}
