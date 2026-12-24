@@ -58,43 +58,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
-  # The user-facing bundles: what someone actually types after
-  # `cargo install pmat --features …`. Fast, and blocking.
-  bundles:
-    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: bundle / ${{ matrix.feature }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        feature:
-          - default
-          - full
-          - all-languages
-          - most-languages
-          - core-languages
-          - extended-languages
-          - rust-only
-          - advanced-analysis
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: featmatrix-${{ matrix.feature }}
-      # --tests for the same reason as the individual shards below: `--lib`
-      # cannot see a feature whose test targets do not compile.
-      - name: cargo check --lib --tests --features ${{ matrix.feature }}
-        run: cargo check --lib --tests --locked --features '${{ matrix.feature }}'
-      # The bin is what `cargo install` builds; a lib that compiles and a binary
-      # that does not is still a broken install.
-      - name: cargo check --bin pmat --features ${{ matrix.feature }}
-        run: cargo check --bin pmat --locked --features '${{ matrix.feature }}'
-
-  # Every individual feature, sharded so the wall clock stays reasonable.
+  # Every individual feature, sharded so the wall clock stays reasonable, and the binary of
+  # every bundle people install with `cargo install pmat --features …`.
   # Deps compile once per shard; each feature after that is a lib recompile.
   #
   # The list is derived from Cargo.toml at run time rather than duplicated here,
@@ -128,18 +93,19 @@ jobs:
           # One feature per group is compiled: 72 features were 47 different builds.
           bash scripts/feature-build-plan.sh --self-test || exit 1
           plan=$(bash scripts/feature-build-plan.sh) || exit 1
-          mapfile -t FEATURES < <(cut -f1 <<< "$plan")
+          commands=$(bash scripts/feature-build-plan.sh --commands) || exit 1
+          mapfile -t COMMANDS <<< "$commands"
           total=$(cut -f2 <<< "$plan" | wc -w)
-          echo "::notice::${total} features in ${#FEATURES[@]} distinct builds; this is shard ${{ matrix.shard }} of 6"
+          echo "::notice::${total} features in $(wc -l <<< "$plan") distinct builds, ${#COMMANDS[@]} checks; this is shard ${{ matrix.shard }} of 6"
           if [ "$total" -lt 40 ]; then
             echo "::error::only ${total} features read from Cargo.toml — the plan is broken, not the crate"
             exit 1
           fi
-          printf '%s\n' "$plan"
+          printf '%s\n' "$plan" "$commands"
           failed=()
-          for i in "${!FEATURES[@]}"; do
+          for i in "${!COMMANDS[@]}"; do
             if [ $(( i % 6 )) -ne ${{ matrix.shard }} ]; then continue; fi
-            f="${FEATURES[$i]}"
+            IFS=$'\t' read -r f targets <<< "${COMMANDS[$i]}"
             # --tests, not just --lib. `cargo check --lib` does not build test
             # targets, so a feature whose TESTS have rotted looks perfectly
             # healthy here. `src/agents_md/` — 27 files, 4,299 lines, 255 test
@@ -153,11 +119,12 @@ jobs:
             # A feature-gated module is exactly where this hides: nothing else
             # compiles it, so "the feature compiles" is the only signal there
             # is, and --lib makes that signal blind to half the code.
-            echo "::group::cargo check --lib --tests --features $f"
-            if cargo check --lib --tests --locked --features "$f"; then
-              echo "ok $f"
+            echo "::group::cargo check $targets --features $f"
+            # shellcheck disable=SC2086 # $targets is two arguments
+            if cargo check $targets --locked --features "$f"; then
+              echo "ok $f $targets"
             else
-              echo "::error::feature '$f' does not compile (lib or tests); same build as: $(grep "^$f"$'\t' <<< "$plan" | cut -f2)"
+              echo "::error::feature '$f' does not compile ($targets); same build as: $(grep "^$f"$'\t' <<< "$plan" | cut -f2)"
               failed+=("$f")
             fi
             echo "::endgroup::"
@@ -242,6 +209,7 @@ jobs:
           # lands red blocks every PR and gets reverted, which is how the last
           # one stopped covering anything.
           - features: unified-protocol
+            only: "unified_protocol::"
 
           # `full` is the bundle `cargo install pmat --features full` builds,
           # and until this commit NOTHING had ever executed a line of its
@@ -272,10 +240,11 @@ jobs:
           #
           # Per-PR rather than nightly, deliberately: 303s of test time is the
           # same order as the `unified-protocol` leg already running here, and
-          # the `bundles` job above already pays for `full`'s dependency
+          # the shards above already pay for `full`'s dependency
           # compile. A nightly-only gate reports a break to nobody who can
           # still fix it cheaply.
           - features: full
+            only: "demo::"
 
           # `mcp-integration` gates 910 lib tests that no invocation had ever
           # run, INCLUDING three regression tests added in this very release
@@ -296,6 +265,7 @@ jobs:
           #   cargo test --lib --features mcp-integration
           #     -> 21,056 passed; 0 failed; 145 ignored; finished in 302.10s
           - features: mcp-integration
+            only: "mcp_integration::"
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -313,15 +283,14 @@ jobs:
           set -uo pipefail
           # A feature whose test bodies do not run is not tested, however green
           # `cargo check` is. Print the count so the log carries the evidence.
-          # Floor, not an equality: a feature build is default + delta, so this
-          # only trips when the flag silently did nothing. Measured at
-          # f47d75170 with `cargo test --lib -- --list | grep -c ': test$'`.
-          default_tests=20291
-          n=$(cargo test --lib --locked --features '${{ matrix.features }}' -- --list \
-                | grep -c ': test$')
-          echo "::notice::${{ matrix.features }} -> ${n} lib tests"
-          if [ "$n" -le "$default_tests" ]; then
-            echo "::error::${n} tests is not more than the ${default_tests} a default build already runs — the feature flag did not take effect, so this job is measuring nothing"
+          # `only` names a module whose tests no default build has. None of them listed: the
+          # flag did nothing. A number (20291) stood here and was 3,057 below the default.
+          list=$(cargo test --lib --locked --features '${{ matrix.features }}' -- --list) || exit 1
+          n=$(grep -c ': test$' <<< "$list" || true)
+          own=$(grep -c '^${{ matrix.only }}.*: test$' <<< "$list" || true)
+          echo "::notice::${{ matrix.features }} -> ${n} lib tests, ${own} in ${{ matrix.only }}"
+          if [ "$own" -eq 0 ]; then
+            echo "::error::no test in ${{ matrix.only }}: the feature flag did not take effect, so this job is measuring nothing"
             exit 1
           fi
           # Two tests assert tree-wide state (the committed ratchet and the orphan
@@ -332,7 +301,7 @@ jobs:
             --skip the_committed_ratchet_holds_at_head \
             --skip the_committed_ledger_matches_the_tree
 
-  # A feature reachable from neither `default` nor `full` is one no bundle job
+  # A feature reachable from neither `default` nor `full` is one no bundle
   # ever tests. That set is derived here rather than hand-listed, because a
   # hand-copied list silently stops covering features added later — the same
   # defect the `individual` job exists to catch, one level up.
@@ -703,7 +672,7 @@ jobs:
   # printed the name while the hidden copy compiled in no invocation. This job
   # keys on the full module path, never the bare name.
   #
-  # `cargo check --features X` — what `bundles` and `individual` run — is not
+  # `cargo check --features X` — what `individual` runs — is not
   # coverage here and is not counted as a leg: it compiles no `#[cfg(test)]`
   # item and executes no body.
   #
@@ -969,7 +938,7 @@ jobs:
     # Roll-up only: portable ci capability pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
     timeout-minutes: 15
-    needs: [bundles, individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, differential-corpus, flag-efficacy, cli-doc-sync-falsifier]
+    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, differential-corpus, flag-efficacy, cli-doc-sync-falsifier]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -980,8 +949,7 @@ jobs:
           # reports NOT MEASURED (never a pass of the legs); the train/* batch and master run them,
           # and there anything but success is red. A leg that RAN and failed is red everywhere.
           rc=0; unmeasured=0
-          for j in "bundles:${{ needs.bundles.result }}" \
-                   "individual:${{ needs.individual.result }}" \
+          for j in "individual:${{ needs.individual.result }}" \
                    "all-targets:${{ needs.all-targets.result }}" \
                    "feature-tests:${{ needs.feature-tests.result }}" \
                    "orphan-ledger:${{ needs.orphan-ledger.result }}" \
