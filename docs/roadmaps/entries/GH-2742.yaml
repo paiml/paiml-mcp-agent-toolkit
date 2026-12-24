@@ -1,0 +1,21 @@
+- id: GH-2742
+  github_issue: 2742
+  item_type: task
+  title: "ci: run the full matrix on a clock, and release with one command"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T09:12:59+00:00"
+  updated: "2026-12-24T09:12:59+00:00"
+  spec: null
+  acceptance_criteria:
+  - release.yml refuses a tag whose commit has no green Feature Matrix run
+  - The matrix runs on a clock, at most one at a time, and not again for a commit that has a result
+  - A red matrix on master opens one issue
+  - One command runs every check before a tag and names what is missing
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

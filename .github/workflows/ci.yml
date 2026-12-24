@@ -511,6 +511,10 @@ jobs:
       - name: Self-test DP-1/DP-5 release lint (falsifiers)
         shell: bash
         run: bash scripts/lint-dp1-dp5-release.sh --self-test
+      # release.yml trusts this verdict, so its falsifiers run on every push.
+      - name: Self-test the Feature Matrix verdict (falsifiers)
+        shell: bash
+        run: bash scripts/matrix-verdict.sh --self-test
       - name: Verify DP-1/DP-5 release policy
         shell: bash
         run: bash scripts/lint-dp1-dp5-release.sh
