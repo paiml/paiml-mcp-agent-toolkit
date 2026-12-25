@@ -244,11 +244,7 @@ impl BigOAnalyzer {
         // not the rest of the file, so there is nothing to truncate away.
         let lines: Vec<&str> = function_body.lines().collect();
 
-        // Get language-specific loop keywords
-        let loop_keywords = Self::get_loop_keywords(language);
-
-        // Calculate loop depth
-        let max_loop_depth = Self::calculate_loop_depth(&lines, &loop_keywords);
+        let max_loop_depth = Self::calculate_loop_depth(function_body, language);
 
         // Check for iterator patterns in Rust (these are linear operations)
         let mut has_iterator_pattern = false;
@@ -260,15 +256,15 @@ impl BigOAnalyzer {
         }
 
         // Check for patterns
-        let mut has_recursion = false;
         let mut has_sorting = false;
+        let has_recursion = Self::after_signature(function_body, language)
+            .lines()
+            .any(|line| Self::detect_recursive_call(line, function_name));
+        if has_recursion {
+            notes.push("Recursive function detected".to_string());
+        }
 
         for line in &lines {
-            if Self::detect_recursive_call(line, function_name) {
-                has_recursion = true;
-                notes.push("Recursive function detected".to_string());
-            }
-
             if Self::detect_sorting_operation(line) {
                 has_sorting = true;
                 notes.push("Pattern: Sorting operation".to_string());

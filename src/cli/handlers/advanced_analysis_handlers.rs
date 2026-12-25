@@ -301,8 +301,9 @@ async fn deep_context_sarif(
     include_patterns: &[String],
     exclude_patterns: &[String],
 ) -> Result<String> {
-    use crate::services::deep_context::{DeepContextAnalyzer, DeepContextConfig};
+    use crate::services::deep_context::{scope::FileScope, DeepContextAnalyzer, DeepContextConfig};
 
+    FileScope::check(include_patterns, exclude_patterns)?;
     let config = DeepContextConfig {
         period_days,
         include_patterns: include_patterns.to_vec(),
