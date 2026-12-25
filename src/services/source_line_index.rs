@@ -70,7 +70,11 @@ impl FunctionSpans {
             let Some(name) = extract_fn_name(trimmed) else {
                 continue;
             };
-            let end = definition_end(&lines, idx, trimmed);
+            // The callers ask for functions with a body; the declaration in a trait is none (GH-2747).
+            if !has_body(&lines, idx) {
+                continue;
+            }
+            let end = find_brace_balanced_end(&lines, idx, true);
             by_name.entry(name).or_default().push_back(LineSpan {
                 start: idx as u32 + 1,
                 end: end as u32 + 1,
@@ -101,24 +105,28 @@ impl FunctionSpans {
     }
 }
 
-/// Last line of the definition beginning at `start`.
-///
-/// A body-less declaration (a trait method signature, `fn f(&self);`) ends on
-/// its own line — without this check the brace scan would run to EOF and report
-/// the whole rest of the file as the function's extent.
-fn definition_end(lines: &[&str], start: usize, trimmed: &str) -> usize {
-    if is_bodyless_declaration(trimmed) {
-        return start;
+/// Whether the `fn` in line `start` has a body: a `{` comes before the `;`, not counting those inside
+/// of `(…)` and `[…]`, as in `fn f(key: [u8; 4]) {`.
+fn has_body(lines: &[&str], start: usize) -> bool {
+    let mut depth = 0;
+    for (at, line) in lines[start..].iter().enumerate() {
+        let code = line.split("//").next().unwrap_or_default();
+        // The `{` of a trait or `impl` can be in front of the function: `trait T { fn go(&self); }`.
+        let code = match code.split_once("fn ") {
+            Some((_, after)) if at == 0 => after,
+            _ => code,
+        };
+        for c in code.chars() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                '{' if depth == 0 => return true,
+                ';' if depth == 0 => return false,
+                _ => {}
+            }
+        }
     }
-    find_brace_balanced_end(lines, start, true)
-}
-
-fn is_bodyless_declaration(trimmed: &str) -> bool {
-    match (trimmed.find('{'), trimmed.find(';')) {
-        (Some(brace), Some(semi)) => semi < brace,
-        (None, Some(_)) => true,
-        _ => false,
-    }
+    false
 }
 
 /// Extract a function name from a trimmed source line, if it defines one.
@@ -195,8 +203,20 @@ mod tests {
     fn bodyless_trait_method_does_not_swallow_the_file() {
         let src = "trait T {\n    fn required(&self) -> u8;\n}\n\nfn after() {}\n";
         let spans = FunctionSpans::from_source(src);
-        assert_eq!(spans.peek("required"), Some(LineSpan { start: 2, end: 2 }));
+        assert_eq!(spans.peek("required"), None);
         assert_eq!(spans.peek("after"), Some(LineSpan { start: 5, end: 5 }));
+    }
+
+    /// GH-2747: `go` of `A` had line 2, and a function with a `;` in its signature ended there.
+    #[test]
+    fn a_method_has_its_own_line_and_not_that_of_the_trait() {
+        let src = "trait T {\n    fn go(\n        &self,\n    );\n}\nimpl T for A {\n    \
+                   fn go(&self) {}\n}\nfn f(key: [u8; 4]) {\n    ()\n}\n";
+        let spans = FunctionSpans::from_source(src);
+        assert_eq!(spans.peek("go"), Some(LineSpan { start: 7, end: 7 }));
+        assert_eq!(spans.peek("f"), Some(LineSpan { start: 9, end: 11 }));
+        let spans = FunctionSpans::from_source("trait T { fn go(); }\nimpl T for A { fn go() {} }");
+        assert_eq!(spans.peek("go"), Some(LineSpan { start: 2, end: 2 }));
     }
 
     #[test]
