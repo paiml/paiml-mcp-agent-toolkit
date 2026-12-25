@@ -12,6 +12,13 @@ impl BigOAnalyzer {
         }
     }
 
+    /// The function without its signature. In C and Java `int add(int a) {` looks like
+    /// a call of `add`, so every function seemed to be recursive (GH-2761).
+    fn after_signature<'a>(function: &'a str, language: &str) -> &'a str {
+        let body = function.find('{').filter(|_| language != "python");
+        body.and_then(|at| function.get(at..)).unwrap_or(function)
+    }
+
     /// True when `line` calls `function_name` somewhere other than its own
     /// definition.
     ///
@@ -87,30 +94,76 @@ impl BigOAnalyzer {
         })
     }
 
-    fn calculate_loop_depth(lines: &[&str], loop_keywords: &[&str]) -> usize {
-        let mut loop_depth = 0;
-        let mut max_loop_depth = 0;
+    /// Does a loop begin on this line? A word boundary is required: `format!(..)`
+    /// starts with "for". In Rust a loop can have a name: `'outer: for`.
+    fn is_loop(line: &str, language: &str) -> bool {
+        let named = line
+            .strip_prefix('\'')
+            .and_then(|rest| rest.split_once(": "));
+        let line = named.map_or(line, |(_, rest)| rest);
+        let mut keywords = Self::get_loop_keywords(language).into_iter();
+        keywords.any(|keyword| Self::starts_with_keyword(line, keyword))
+    }
 
-        for line in lines {
-            let trimmed = line.trim();
+    /// The function without its comments and strings, line by line.
+    fn code_only(function: &str, language: &str) -> String {
+        use crate::cli::analysis::symbol_table::{mask_non_code, CommentSyntax};
+        use crate::cli::language_analyzer::PythonAnalyzer;
+        if language == "python" {
+            let mut docstring = None;
+            let lines = function.lines();
+            return lines
+                .map(|line| PythonAnalyzer::live_code(line, &mut docstring) + "\n")
+                .collect();
+        }
+        let syntax = match language {
+            "go" => CommentSyntax::Go,
+            _ => CommentSyntax::CStyle,
+        };
+        String::from_utf8_lossy(&mask_non_code(function, syntax)).into_owned()
+    }
 
-            // Track loop depth
-            for keyword in loop_keywords {
-                // Word boundary required: `format!(..)` starts with "for" but
-                // is not a loop, and counting it reported loop-free functions
-                // as O(n).
-                if Self::starts_with_keyword(trimmed, keyword) {
-                    loop_depth += 1;
-                    max_loop_depth = max_loop_depth.max(loop_depth);
-                }
+    /// How many loops are inside of each other at the deepest place. A loop ends where
+    /// its own block ends: in Python by the indentation, elsewhere at its `}`, or at the
+    /// `;` of `for (…) x();` (GH-2761).
+    fn calculate_loop_depth(function_body: &str, language: &str) -> usize {
+        let code = Self::code_only(function_body, language);
+        // For each open loop: its indentation in Python, elsewhere the `{` open before it.
+        let mut open: Vec<usize> = Vec::new();
+        let (mut braces, mut deepest) = (0usize, 0);
+
+        for line in code.lines().filter(|line| !line.trim().is_empty()) {
+            let text = line.trim();
+            let is_loop = Self::is_loop(text, language);
+            if language == "python" {
+                let indent = line.len() - line.trim_start().len();
+                open.retain(|loop_indent| *loop_indent < indent);
+                open.extend(is_loop.then_some(indent));
+                deepest = deepest.max(open.len());
+                continue;
             }
-
-            if trimmed.contains('}') && loop_depth > 0 {
-                loop_depth -= 1;
+            let before = braces;
+            let mut lowest = braces;
+            for brace in text.chars().filter(|c| matches!(c, '{' | '}')) {
+                braces = if brace == '{' {
+                    braces + 1
+                } else {
+                    braces.saturating_sub(1)
+                };
+                lowest = lowest.min(braces);
+            }
+            if is_loop {
+                deepest = deepest.max(open.len() + 1);
+                let ends_here = braces <= before && text.ends_with(['}', ';']);
+                open.extend((!ends_here).then_some(before));
+            } else if text.contains('}') {
+                open.retain(|loop_braces| *loop_braces < lowest);
+            } else if text.ends_with(';') {
+                open.retain(|loop_braces| *loop_braces < braces);
             }
         }
 
-        max_loop_depth
+        deepest
     }
 
     fn determine_time_complexity(max_loop_depth: usize, has_recursion: bool) -> ComplexityBound {

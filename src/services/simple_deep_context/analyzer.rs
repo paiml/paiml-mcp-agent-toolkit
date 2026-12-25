@@ -107,49 +107,12 @@ impl SimpleDeepContext {
         Ok(report)
     }
 
-    /// Check if a path matches any include pattern
-    fn matches_include_patterns(path: &Path, ext: &str, patterns: &[String]) -> bool {
-        let path_str = path.to_string_lossy();
-        patterns.iter().any(|pattern| {
-            // Glob pattern: extract extension from "**/*.rs"
-            if let Some(ext_from_pattern) = pattern
-                .strip_prefix("**/")
-                .and_then(|p| p.strip_prefix("*."))
-            {
-                return ext == ext_from_pattern;
-            }
-            // Simple pattern: check if filename or path contains the pattern
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| name.contains(pattern) || path_str.contains(pattern))
-        })
-    }
-
-    /// Build the matcher for `--exclude-pattern` (and the common exclusions the
-    /// handler appends).
-    ///
-    /// `analyze deep-context --exclude-pattern '**/*.py'` used to produce a
-    /// byte-identical report to a run without it — `SimpleAnalysisConfig` stored
-    /// `exclude_patterns` and nothing ever read them. An unparseable pattern is
-    /// an error rather than a silently dropped filter, for the same reason.
-    pub(super) fn build_exclude_matcher(patterns: &[String]) -> Result<Option<globset::GlobSet>> {
-        if patterns.is_empty() {
-            return Ok(None);
-        }
-        let mut builder = globset::GlobSetBuilder::new();
-        for pattern in patterns {
-            let glob = globset::Glob::new(pattern)
-                .map_err(|e| anyhow::anyhow!("invalid --exclude-pattern '{pattern}': {e}"))?;
-            builder.add(glob);
-        }
-        Ok(Some(builder.build()?))
-    }
-
     /// Discover source files in the project
     pub(super) async fn discover_source_files(
         &self,
         config: &SimpleAnalysisConfig,
     ) -> Result<Vec<PathBuf>> {
+        use crate::services::deep_context::scope::FileScope;
         use ignore::WalkBuilder;
 
         let source_extensions = [
@@ -164,7 +127,8 @@ impl SimpleDeepContext {
             std::env::current_dir()?.join(&config.project_path)
         };
 
-        let excludes = Self::build_exclude_matcher(&config.exclude_patterns)?;
+        FileScope::check(&config.include_patterns, &config.exclude_patterns)?;
+        let scope = FileScope::new(&config.include_patterns, &config.exclude_patterns);
 
         let mut files = Vec::new();
         // Gitignore-aware walk. A bare `WalkDir` here counted every file under
@@ -185,8 +149,10 @@ impl SimpleDeepContext {
             .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
         {
             let path = entry.path();
+            // A folder above the project says nothing about its files.
+            let relative = path.strip_prefix(&abs_project_path).unwrap_or(path);
 
-            let should_exclude = path.components().any(|comp| {
+            let should_exclude = relative.components().any(|comp| {
                 comp.as_os_str()
                     .to_str()
                     .is_some_and(|name| exclude_dirs.contains(&name))
@@ -202,16 +168,7 @@ impl SimpleDeepContext {
                 continue;
             }
 
-            if let Some(excludes) = &excludes {
-                let relative = path.strip_prefix(&abs_project_path).unwrap_or(path);
-                if excludes.is_match(path) || excludes.is_match(relative) {
-                    continue;
-                }
-            }
-
-            if config.include_patterns.is_empty()
-                || Self::matches_include_patterns(path, ext, &config.include_patterns)
-            {
+            if scope.contains_file(relative) {
                 files.push(path.to_path_buf());
             }
         }
@@ -694,6 +651,31 @@ mod discovery_regression_tests {
             "a gitignored duplicate checkout must not double the file count: {files:?}"
         );
         assert!(files[0].ends_with("main.rs"));
+    }
+
+    #[tokio::test]
+    async fn only_the_path_inside_of_the_project_counts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let project = dir.path().join("build/toolkit");
+        std::fs::create_dir_all(project.join("build"))?;
+        for file in ["tool.py", "main.rs", "build/made.rs"] {
+            std::fs::write(project.join(file), "\n")?;
+        }
+        let found = |include: &str, exclude: &str| {
+            let mut config = config(&project, vec![exclude.to_string()]);
+            config.include_patterns = vec![include.to_string()];
+            async move {
+                let analyzer = SimpleDeepContext::new();
+                let files = analyzer.discover_source_files(&config).await?;
+                let names = files.iter().filter_map(|f| f.file_name()?.to_str());
+                anyhow::Ok(names.map(String::from).collect::<Vec<_>>())
+            }
+        };
+        assert_eq!(found("", "").await?, ["main.rs", "tool.py"]);
+        assert_eq!(found("tool", "").await?, ["tool.py"]);
+        assert_eq!(found("*.py", "").await?, ["tool.py"]);
+        assert_eq!(found("", "tool").await?, ["main.rs"]);
+        Ok(())
     }
 
     #[tokio::test]

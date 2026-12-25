@@ -247,7 +247,7 @@ impl PythonAnalyzer {
     /// The part of `line` that is executable code: comments and the contents of
     /// triple-quoted strings removed, `fence` carrying the open-string state to
     /// the next line.
-    fn live_code(line: &str, fence: &mut Option<char>) -> String {
+    pub(crate) fn live_code(line: &str, fence: &mut Option<char>) -> String {
         let chars: Vec<char> = line.chars().collect();
         let mut out = String::new();
         let mut i = 0;

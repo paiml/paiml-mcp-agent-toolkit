@@ -20,13 +20,11 @@
 //! shrink) — which keeps the count and the findings describing the same set of
 //! files.
 //!
-//! The include matcher deliberately reproduces
-//! `SimpleDeepContext::matches_include_patterns` verbatim, because the CLI's
-//! text/json path runs through `SimpleDeepContext` and the SARIF path runs
-//! through `DeepContextAnalyzer`: two matchers that disagree would recreate the
-//! contradiction this module exists to remove. `simple_deep_context` should be
-//! switched to call `FileScope` and delete its private copy.
+//! `SimpleDeepContext` (text and json) uses it too, so that every format reads
+//! a pattern in the same way (GH-2762).
 
+use anyhow::{Context, Result};
+use globset::{Glob, GlobMatcher};
 use std::path::Path;
 
 use super::DeepContextConfig;
@@ -37,8 +35,45 @@ use super::DeepContextConfig;
 /// filter **or** it matches the include filter).
 #[derive(Debug, Clone, Default)]
 pub struct FileScope {
-    include_patterns: Vec<String>,
-    exclude_patterns: Vec<String>,
+    include_patterns: Vec<Pattern>,
+    exclude_patterns: Vec<Pattern>,
+}
+
+/// One `--include-pattern` or `--exclude-pattern`.
+#[derive(Debug, Clone)]
+enum Pattern {
+    /// `*.py`, `src/*.rs`, `**/tests/**`: in any folder, as in `.gitignore`.
+    Glob(GlobMatcher),
+    /// `parser`: any path with this text.
+    Text(String),
+}
+
+impl Pattern {
+    fn parse(pattern: &str) -> Result<Self> {
+        if !pattern.contains(['*', '?', '[', '{']) {
+            return Ok(Self::Text(pattern.to_string()));
+        }
+        let anywhere = match pattern.starts_with("**/") || pattern.starts_with('/') {
+            true => pattern.to_string(),
+            false => format!("**/{pattern}"),
+        };
+        Ok(Self::Glob(Glob::new(&anywhere)?.compile_matcher()))
+    }
+
+    /// The patterns that are not empty. One that cannot be read is plain text.
+    fn list(patterns: &[String]) -> Vec<Self> {
+        let patterns = patterns.iter().filter(|p| !p.trim().is_empty());
+        patterns
+            .map(|p| Self::parse(p).unwrap_or_else(|_| Self::Text(p.clone())))
+            .collect()
+    }
+
+    fn matches(&self, path: &Path) -> bool {
+        match self {
+            Self::Glob(glob) => glob.is_match(path),
+            Self::Text(text) => path.to_string_lossy().contains(text.as_str()),
+        }
+    }
 }
 
 impl FileScope {
@@ -52,17 +87,22 @@ impl FileScope {
     #[must_use]
     pub fn new(include_patterns: &[String], exclude_patterns: &[String]) -> Self {
         Self {
-            include_patterns: include_patterns
-                .iter()
-                .filter(|p| !p.trim().is_empty())
-                .cloned()
-                .collect(),
-            exclude_patterns: exclude_patterns
-                .iter()
-                .filter(|p| !p.trim().is_empty())
-                .cloned()
-                .collect(),
+            include_patterns: Pattern::list(include_patterns),
+            exclude_patterns: Pattern::list(exclude_patterns),
         }
+    }
+
+    /// Refuse a pattern that cannot be read, instead of reporting other files than asked for.
+    pub fn check(include_patterns: &[String], exclude_patterns: &[String]) -> Result<()> {
+        for (option, patterns) in [
+            ("--include-pattern", include_patterns),
+            ("--exclude-pattern", exclude_patterns),
+        ] {
+            for pattern in patterns {
+                Pattern::parse(pattern).with_context(|| format!("invalid {option} '{pattern}'"))?;
+            }
+        }
+        Ok(())
     }
 
     /// Whether the user narrowed the scope with `--include-pattern`.
@@ -81,42 +121,16 @@ impl FileScope {
     }
 
     /// Whether `path` is excluded.
-    ///
-    /// This is the rule `DeepContextAnalyzer::should_exclude_path` has always
-    /// applied — substring containment against the pattern with its `*`
-    /// wrapping trimmed — kept verbatim so wiring the include half in does not
-    /// silently change the exclude half.
     #[must_use]
     pub fn is_excluded(&self, path: &Path) -> bool {
-        let path_str = path.to_string_lossy();
-        self.exclude_patterns
-            .iter()
-            .any(|pattern| path_str.contains(pattern.trim_matches('*')))
+        self.exclude_patterns.iter().any(|p| p.matches(path))
     }
 
     /// Whether `path` satisfies the include filter (vacuously true when there
     /// is no include filter).
     #[must_use]
     pub fn matches_include(&self, path: &Path) -> bool {
-        if self.include_patterns.is_empty() {
-            return true;
-        }
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        let path_str = path.to_string_lossy();
-        self.include_patterns.iter().any(|pattern| {
-            // Glob shorthand: "**/*.rs" selects by extension.
-            if let Some(ext_from_pattern) = pattern
-                .strip_prefix("**/")
-                .and_then(|p| p.strip_prefix("*."))
-            {
-                return ext == ext_from_pattern;
-            }
-            // Plain pattern: substring of the file name or of the full path.
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|name| name.contains(pattern.as_str()))
-                || path_str.contains(pattern.as_str())
-        })
+        self.include_patterns.is_empty() || self.include_patterns.iter().any(|p| p.matches(path))
     }
 
     /// Whether a **file** is in scope.
@@ -197,5 +211,30 @@ mod tests {
             s.contains_file(&PathBuf::from("/p/hot.py")),
             s.contains_file_str("/p/hot.py")
         );
+    }
+
+    #[test]
+    fn a_pattern_is_read_like_in_gitignore() {
+        let both = |pattern: &str, path: &str| {
+            let included = scope(&[pattern], &[]).contains_file(Path::new(path));
+            let excluded = scope(&[], &[pattern]).is_excluded(Path::new(path));
+            assert_eq!(included, excluded, "{pattern} on {path}");
+            included
+        };
+        for pattern in [
+            "*.py",
+            "**/*.py",
+            "lib/*.py",
+            "**/*.{py,rs}",
+            "to?l.py",
+            "tool",
+        ] {
+            assert!(both(pattern, "lib/tool.py"), "{pattern}");
+            assert!(!both(pattern, "lib/main.js"), "{pattern}");
+        }
+        assert!(both("*.d.ts", "types/a.d.ts"));
+        assert!(!both("*.py", "lib/tool.pyc"));
+        // Not a pattern that can be read, so it is plain text.
+        assert!(both("lib/[tool", "lib/[tool].py"));
     }
 }
