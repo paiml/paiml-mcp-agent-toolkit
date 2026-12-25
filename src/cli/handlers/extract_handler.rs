@@ -16,6 +16,12 @@ pub async fn handle_extract_list(file_path: &Path) -> Result<()> {
     let language = detect_chunker_language(file_path)?;
     let result = chunker::extract_file_details(&file_path.display().to_string(), &source, language)
         .map_err(|e| anyhow::anyhow!("tree-sitter parse failed: {e}"))?;
+    for [first, last] in &result.unreadable_lines {
+        eprintln!(
+            "warning: {}: syntax error in lines {first}-{last}; what is there is not listed",
+            file_path.display()
+        );
+    }
 
     println!("{}", serde_json::to_string_pretty(&result)?);
     Ok(())

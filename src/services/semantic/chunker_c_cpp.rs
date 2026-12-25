@@ -129,7 +129,11 @@ fn parse_cpp(_source: &str) -> Result<Tree, String> {
 fn extract_cpp_function_name<'a>(node: Node<'a>, source: &str) -> Option<String> {
     let declarator = node.child_by_field_name("declarator")?;
     let name_node = find_function_declarator_name(declarator, source)?;
-    Some(source[name_node.byte_range()].to_string())
+    let mut name = &source[name_node.byte_range()];
+    if name_node.kind() == "operator_cast" {
+        name = name.split('(').next().unwrap_or(name); // `operator bool() const`
+    }
+    Some(name.to_string())
 }
 
 /// Extract items from C++ AST with namespace/class qualification

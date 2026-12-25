@@ -5,19 +5,29 @@ fn chunk_typescript_file(source: &str) -> Result<Vec<CodeChunk>, String> {
     let mut chunks = Vec::new();
 
     extract_typescript_items(root, source, &mut chunks);
+    extract_class_members(root, "", false, "", source, &mut chunks);
 
     Ok(chunks)
 }
 
 /// Parse TypeScript source code
 fn parse_typescript(source: &str) -> Result<Tree, String> {
-    let mut parser = Parser::new();
-    parser
-        .set_language(&tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())
-        .map_err(|e| format!("Failed to set TypeScript language: {e}"))?;
-    parser
-        .parse(source, None)
-        .ok_or_else(|| "Failed to parse TypeScript source".to_string())
+    let parse = |grammar: tree_sitter::Language| {
+        let mut parser = Parser::new();
+        parser
+            .set_language(&grammar)
+            .map_err(|e| format!("Failed to set TypeScript language: {e}"))?;
+        parser
+            .parse(source, None)
+            .ok_or_else(|| "Failed to parse TypeScript source".to_string())
+    };
+    let tree = parse(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into())?;
+    if !tree.root_node().has_error() {
+        return Ok(tree);
+    }
+    // JSX is a syntax error in the grammar for TypeScript
+    let tsx = parse(tree_sitter_typescript::LANGUAGE_TSX.into())?;
+    Ok(if tsx.root_node().has_error() { tree } else { tsx })
 }
 
 /// Extract TypeScript class declaration
@@ -119,9 +129,11 @@ fn extract_ts_arrow_function(node: Node, source: &str, chunks: &mut Vec<CodeChun
 /// Extract items from TypeScript AST
 fn extract_typescript_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
     match node.kind() {
-        "class_declaration" => extract_ts_class(node, source, chunks),
+        "class_declaration" | "abstract_class_declaration" => extract_ts_class(node, source, chunks),
         "interface_declaration" => extract_ts_interface(node, source, chunks),
-        "function_declaration" | "function" => extract_ts_function(node, source, chunks),
+        "function_declaration" | "function" | "generator_function_declaration" => {
+            extract_ts_function(node, source, chunks)
+        }
         "lexical_declaration" | "variable_declaration" => {
             extract_ts_arrow_function(node, source, chunks)
         }

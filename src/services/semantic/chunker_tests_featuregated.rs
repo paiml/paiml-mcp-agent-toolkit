@@ -16,9 +16,10 @@
     fn test_python_class() {
         let source = "class MyClass:\n    def __init__(self, value):\n        self.value = value\n";
         let chunks = chunk_code(source, Language::Python).unwrap();
-        assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].chunk_type, ChunkType::Class);
         assert_eq!(chunks[0].chunk_name, "MyClass");
+        assert_eq!(chunks[1].chunk_name, "MyClass::__init__");
+        assert_eq!(chunks.len(), 2);
     }
 
     #[cfg(feature = "python-ast")]

@@ -199,6 +199,8 @@ fn test_is_test_chunk() {
     assert!(!is_test_chunk("handle_error", "src/handler.rs"));
     assert!(!is_test_chunk("build", "src/lib.rs"));
     assert!(!is_test_chunk("testing_utils", "src/utils.rs")); // "testing_" != "test_"
+    assert!(is_test_chunk("TestApi::test_get", "src/api.py"));
+    assert!(!is_test_chunk("test_kit::Api::fetch", "src/api.cpp"));
 }
 
 #[test]
