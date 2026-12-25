@@ -70,7 +70,7 @@ fn bash(dir: &Path, script: &str, vars: &[(&str, &str)]) -> (bool, String) {
         .env("GITHUB_RUN_ID", "4242")
         .envs(vars.iter().copied())
         .output()
-        .unwrap();
+        .expect("bash runs");
     let said = [out.stdout, out.stderr].concat();
     (out.status.success(), String::from_utf8_lossy(&said).into())
 }
@@ -78,10 +78,10 @@ fn bash(dir: &Path, script: &str, vars: &[(&str, &str)]) -> (bool, String) {
 /// The job as a runner runs it: step after step, and the first red step ends it.
 /// Returns whether it ended green, what it said, and what it asked of `gh`.
 fn night(prep: &str, tickets: &str, issue: &str, pmat: &str) -> (bool, String, String) {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().expect("a temp folder");
     let dir = tmp.path();
     for (name, text) in [("tickets", tickets), ("issue", issue), ("env", "")] {
-        fs::write(dir.join(name), text).unwrap();
+        fs::write(dir.join(name), text).expect("a fixture file is written");
     }
     let (ok, said) = bash(dir, SETUP, &[("PMAT_BODY", pmat)]);
     assert!(ok, "setup: {said}");
@@ -89,7 +89,9 @@ fn night(prep: &str, tickets: &str, issue: &str, pmat: &str) -> (bool, String, S
     assert!(ok, "prep: {said}");
     let file = ".github/workflows/roadmap-orphan-sweep.yml";
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-    let workflow: Value = crate::yaml::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+    let workflow: Value =
+        crate::yaml::from_str(&fs::read_to_string(file).expect("the workflow file is read"))
+            .expect("the workflow is YAML");
     let job = &workflow["jobs"]["cb-2115"];
     // Hourly, one run at a time, on our own runner, allowed to write the ticket.
     let set = [
@@ -103,7 +105,7 @@ fn night(prep: &str, tickets: &str, issue: &str, pmat: &str) -> (bool, String, S
     // The checkout leaves no token behind on our own runner.
     assert_eq!(job["steps"][1]["with"]["persist-credentials"], false);
     let (mut green, mut log) = (true, String::new());
-    for step in job["steps"].as_array().unwrap() {
+    for step in job["steps"].as_array().expect("a list of steps") {
         // A step that may be skipped, or may fail and pass, is a check that reads green.
         for part in [job, step] {
             assert!(part.get("if").is_none() && part.get("continue-on-error").is_none());
@@ -112,7 +114,7 @@ fn night(prep: &str, tickets: &str, issue: &str, pmat: &str) -> (bool, String, S
             continue;
         };
         assert!(!script.contains("${{"), "a runner's value: {script}");
-        let env = fs::read_to_string(dir.join("env")).unwrap();
+        let env = fs::read_to_string(dir.join("env")).expect("the env file is there");
         let env: Vec<_> = env.lines().filter_map(|l| l.split_once('=')).collect();
         let (ok, said) = bash(dir, script, &env);
         log += &said;
