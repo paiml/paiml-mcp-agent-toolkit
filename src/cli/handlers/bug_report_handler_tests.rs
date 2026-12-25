@@ -7,6 +7,18 @@ mod tests {
     use super::*;
     use serial_test::serial;
 
+    impl CapturedError {
+        fn with_exit_code(mut self, code: i32) -> Self {
+            self.exit_code = Some(code);
+            self
+        }
+
+        fn with_backtrace(mut self, backtrace: &str) -> Self {
+            self.backtrace = Some(backtrace.to_string());
+            self
+        }
+    }
+
     // Tests below that call `capture_command_error*`, `clear_error`, or
     // `handle_bug_report` all touch the same on-disk file at
     // ~/.pmat/last_error.json. Under cargo's threaded runner they race —
@@ -128,34 +140,6 @@ mod tests {
     fn test_capture_command_error_with_unicode() {
         // Should handle unicode in error messages
         capture_command_error("pmat", &["test".to_string()], "Error: 日本語 эррор 🚫");
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code() {
-        // Test capturing error with exit code
-        capture_command_error_with_code("pmat", &["work".to_string()], "exit error", 1);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code_zero() {
-        // Edge case: zero exit code
-        capture_command_error_with_code("pmat", &["work".to_string()], "success but captured", 0);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code_negative() {
-        // Edge case: negative exit code (signal-based termination)
-        capture_command_error_with_code("pmat", &["work".to_string()], "signal error", -9);
-    }
-
-    #[test]
-    #[serial(bug_report_error_file)]
-    fn test_capture_command_error_with_code_large() {
-        // Edge case: large exit code
-        capture_command_error_with_code("pmat", &["work".to_string()], "error", 255);
     }
 
     #[test]

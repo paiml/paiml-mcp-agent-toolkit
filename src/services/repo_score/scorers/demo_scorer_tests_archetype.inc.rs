@@ -19,12 +19,6 @@
         assert_eq!(RepoArchetype::Boilerplate.name(), "Boilerplate");
     }
 
-    #[test]
-    fn test_demo_scorer_default() {
-        let scorer = DemoScorer;
-        assert_eq!(scorer.category_name(), "Demo Quality");
-        assert_eq!(scorer.max_score(), 10.0);
-    }
 
     // Archetype Detection Tests - Coverage for detect_archetype
 

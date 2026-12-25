@@ -1,23 +1,3 @@
-    #[test]
-    fn test_cosine_similarity() {
-        // Identical vectors
-        let v1 = vec![1.0, 2.0, 3.0];
-        let v2 = vec![1.0, 2.0, 3.0];
-        let sim = TursoVectorDB::cosine_similarity(&v1, &v2);
-        assert!((sim - 1.0).abs() < 0.001);
-
-        // Orthogonal vectors
-        let v3 = vec![1.0, 0.0, 0.0];
-        let v4 = vec![0.0, 1.0, 0.0];
-        let sim2 = TursoVectorDB::cosine_similarity(&v3, &v4);
-        assert!((sim2 - 0.0).abs() < 0.001);
-
-        // Opposite vectors
-        let v5 = vec![1.0, 0.0, 0.0];
-        let v6 = vec![-1.0, 0.0, 0.0];
-        let sim3 = TursoVectorDB::cosine_similarity(&v5, &v6);
-        assert!((sim3 + 1.0).abs() < 0.001);
-    }
 
     #[test]
     fn test_embedding_serialization() {
@@ -138,45 +118,10 @@
 
     // ============ Cosine Similarity Edge Cases ============
 
-    #[test]
-    fn test_cosine_similarity_empty_vectors() {
-        let v1: Vec<f32> = vec![];
-        let v2: Vec<f32> = vec![];
-        let sim = TursoVectorDB::cosine_similarity(&v1, &v2);
-        assert!(sim.is_nan() || sim == 0.0);
-    }
 
-    #[test]
-    fn test_cosine_similarity_single_element() {
-        let v1 = vec![1.0];
-        let v2 = vec![1.0];
-        let sim = TursoVectorDB::cosine_similarity(&v1, &v2);
-        assert!((sim - 1.0).abs() < 0.001);
-    }
 
-    #[test]
-    fn test_cosine_similarity_large_vectors() {
-        let v1: Vec<f32> = (0..1536).map(|i| (i as f32) * 0.001).collect();
-        let v2: Vec<f32> = (0..1536).map(|i| (i as f32) * 0.001).collect();
-        let sim = TursoVectorDB::cosine_similarity(&v1, &v2);
-        assert!((sim - 1.0).abs() < 0.001);
-    }
 
-    #[test]
-    fn test_cosine_similarity_different_magnitudes() {
-        let v1 = vec![1.0, 2.0, 3.0];
-        let v2 = vec![2.0, 4.0, 6.0]; // Same direction, 2x magnitude
-        let sim = TursoVectorDB::cosine_similarity(&v1, &v2);
-        assert!((sim - 1.0).abs() < 0.001);
-    }
 
-    #[test]
-    fn test_cosine_similarity_negative_values() {
-        let v1 = vec![-1.0, -2.0, -3.0];
-        let v2 = vec![-1.0, -2.0, -3.0];
-        let sim = TursoVectorDB::cosine_similarity(&v1, &v2);
-        assert!((sim - 1.0).abs() < 0.001);
-    }
 
     // ============ Database Operations Tests (In-Memory) ============
 
@@ -242,6 +187,7 @@
         assert_eq!(stats.unique_files, 2);
     }
 
+
     #[tokio::test]
     async fn test_get_entry() {
         let db = TursoVectorDB::new_local(":memory:").await.unwrap();
@@ -262,6 +208,7 @@
         let result = db.get_entry("test.rs", "test_fn").await;
         assert!(result.is_ok());
     }
+
 
     #[tokio::test]
     async fn test_similarity_search() {
@@ -288,6 +235,7 @@
         assert!(results.len() <= 3);
     }
 
+
     #[tokio::test]
     async fn test_delete_file_entries() {
         let db = TursoVectorDB::new_local(":memory:").await.unwrap();
@@ -308,6 +256,7 @@
         let deleted = db.delete_file_entries("to_delete.rs").await.unwrap();
         assert_eq!(deleted, 1);
     }
+
 
     #[tokio::test]
     async fn test_get_stats() {
@@ -334,69 +283,5 @@
         assert_eq!(stats.unique_files, 3);
     }
 
-    #[tokio::test]
-    async fn test_query_by_language() {
-        let db = TursoVectorDB::new_local(":memory:").await.unwrap();
 
-        // Insert Rust entries
-        for i in 0..3 {
-            let entry = EmbeddingEntry {
-                file_path: format!("file{}.rs", i),
-                chunk_name: format!("func{}", i),
-                chunk_type: "function".to_string(),
-                language: "rust".to_string(),
-                start_line: 0,
-                end_line: 10,
-                content_checksum: format!("cs{}", i),
-                embedding: vec![0.1, 0.2, 0.3],
-                model: "test".to_string(),
-            };
-            db.insert(&entry).await.unwrap();
-        }
-
-        // Insert Python entry
-        let py_entry = EmbeddingEntry {
-            file_path: "script.py".to_string(),
-            chunk_name: "main".to_string(),
-            chunk_type: "function".to_string(),
-            language: "python".to_string(),
-            start_line: 0,
-            end_line: 5,
-            content_checksum: "py_cs".to_string(),
-            embedding: vec![0.1, 0.2, 0.3],
-            model: "test".to_string(),
-        };
-        db.insert(&py_entry).await.unwrap();
-
-        let rust_results = db.query_by_language("rust").await.unwrap();
-        assert_eq!(rust_results.len(), 3);
-
-        let python_results = db.query_by_language("python").await.unwrap();
-        assert_eq!(python_results.len(), 1);
-    }
-
-    #[tokio::test]
-    async fn test_batch_insert() {
-        let db = TursoVectorDB::new_local(":memory:").await.unwrap();
-
-        let entries: Vec<EmbeddingEntry> = (0..5)
-            .map(|i| EmbeddingEntry {
-                file_path: format!("batch{}.rs", i),
-                chunk_name: format!("func{}", i),
-                chunk_type: "function".to_string(),
-                language: "rust".to_string(),
-                start_line: i,
-                end_line: i + 10,
-                content_checksum: format!("batch_cs{}", i),
-                embedding: vec![i as f32 * 0.1, 0.5],
-                model: "test".to_string(),
-            })
-            .collect();
-
-        let ids = db.batch_insert(&entries).await.unwrap();
-        assert_eq!(ids.len(), 5);
-
-        let stats = db.get_stats().await.unwrap();
-        assert_eq!(stats.total_entries, 5);
-    }
 

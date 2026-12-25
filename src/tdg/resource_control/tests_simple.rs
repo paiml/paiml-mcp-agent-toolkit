@@ -179,59 +179,6 @@ mod simple_tests {
     }
 
     #[test]
-    fn test_resource_enforcement_stats_format_diagnostic() {
-        let stats = ResourceEnforcementStats {
-            total_requests: 100,
-            allowed_requests: 85,
-            throttled_requests: 5,
-            queued_requests: 7,
-            rejected_requests: 3,
-            current_active_operations: 10,
-        };
-
-        let output = stats.format_diagnostic();
-        assert!(output.contains("Total requests: 100"));
-        assert!(output.contains("85.0%")); // Success rate
-        assert!(output.contains("Allowed: 85"));
-        assert!(output.contains("Throttled: 5"));
-        assert!(output.contains("Queued: 7"));
-        assert!(output.contains("Rejected: 3"));
-        assert!(output.contains("Active operations: 10"));
-    }
-
-    #[test]
-    fn test_resource_enforcement_stats_empty() {
-        let stats = ResourceEnforcementStats {
-            total_requests: 0,
-            allowed_requests: 0,
-            throttled_requests: 0,
-            queued_requests: 0,
-            rejected_requests: 0,
-            current_active_operations: 0,
-        };
-
-        let output = stats.format_diagnostic();
-        assert!(output.contains("Total requests: 0"));
-        assert!(output.contains("100.0%")); // 100% when no requests
-    }
-
-    #[test]
-    fn test_resource_enforcement_stats_clone() {
-        let stats = ResourceEnforcementStats {
-            total_requests: 50,
-            allowed_requests: 40,
-            throttled_requests: 5,
-            queued_requests: 3,
-            rejected_requests: 2,
-            current_active_operations: 5,
-        };
-
-        let cloned = stats.clone();
-        assert_eq!(cloned.total_requests, 50);
-        assert_eq!(cloned.allowed_requests, 40);
-    }
-
-    #[test]
     fn test_enforcement_event_creation() {
         let usage = ResourceUsage {
             timestamp: Instant::now(),
@@ -275,24 +222,6 @@ mod simple_tests {
     fn test_factory_create_default() {
         let controller = ResourceControllerFactory::create_default();
         // Just verify it creates without panic
-        let _ = controller;
-    }
-
-    #[test]
-    fn test_factory_create_dev_optimized() {
-        let controller = ResourceControllerFactory::create_dev_optimized();
-        let _ = controller;
-    }
-
-    #[test]
-    fn test_factory_create_prod_optimized() {
-        let controller = ResourceControllerFactory::create_prod_optimized();
-        let _ = controller;
-    }
-
-    #[test]
-    fn test_factory_create_ci_optimized() {
-        let controller = ResourceControllerFactory::create_ci_optimized();
         let _ = controller;
     }
 

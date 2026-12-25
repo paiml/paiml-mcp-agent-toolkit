@@ -1,27 +1,4 @@
 impl UnifiedNode {
-    /// Create a new basic unified node with minimal information
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(kind: NodeKind, name: &str, language: Language) -> Self {
-        let id = format!("{}:{}:{}", language.name(), kind.as_str(), name);
-        Self {
-            id,
-            kind,
-            name: name.to_string(),
-            fqn: name.to_string(),
-            language,
-            file_path: std::path::PathBuf::new(),
-            position: SourcePosition::default(),
-            attributes: HashMap::new(),
-            children: Vec::new(),
-            parent: None,
-            references: Vec::new(),
-            type_info: None,
-            signature: None,
-            documentation: None,
-            original_item: None,
-            metadata: HashMap::new(),
-        }
-    }
 
     /// Create a new unified node from an AST item
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -155,27 +132,7 @@ impl UnifiedNode {
         }
     }
 
-    // Helper to extract name from any AstItem
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Extract name from item.
-    pub fn extract_name_from_item(item: &AstItem) -> String {
-        match item {
-            AstItem::Function { name, .. } => name.clone(),
-            AstItem::Struct { name, .. } => name.clone(),
-            AstItem::Enum { name, .. } => name.clone(),
-            AstItem::Trait { name, .. } => name.clone(),
-            AstItem::Impl { type_name, .. } => type_name.clone(),
-            AstItem::Use { path, .. } => path.clone(),
-            AstItem::Module { name, .. } => name.clone(),
-            AstItem::Import { module, .. } => module.clone(),
-        }
-    }
 
-    /// Get the access/visibility modifier of this node
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn access(&self) -> Option<&str> {
-        self.attributes.get("access").map(AsRef::as_ref)
-    }
 
     /// Check if this node has a specific modifier
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -184,68 +141,31 @@ impl UnifiedNode {
             .contains_key(&format!("modifier:{}", modifier))
     }
 
-    /// Check if this node is abstract
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_abstract(&self) -> bool {
-        self.has_modifier("abstract")
-    }
 
-    /// Check if this node is static
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_static(&self) -> bool {
-        self.has_modifier("static")
-    }
 
-    /// Check if this node is final
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_final(&self) -> bool {
-        self.has_modifier("final")
-    }
 
-    /// Add a child node
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_child(&mut self, child_id: String) {
-        self.children.push(child_id);
-    }
 
-    /// Set the parent node
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_parent(&mut self, parent_id: String) {
-        self.parent = Some(parent_id);
-    }
 
-    /// Add a reference to another node
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_reference(
-        &mut self,
-        kind: ReferenceKind,
-        target_name: String,
-        target_id: Option<String>,
-    ) {
-        let reference = NodeReference {
-            kind,
-            target_id: target_id.unwrap_or_default(),
-            target_name,
-            target_language: None, // To be resolved later
-        };
-        self.references.push(reference);
-    }
 
-    /// Get all references of a specific kind
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_references_by_kind(&self, kind: ReferenceKind) -> Vec<&NodeReference> {
-        self.references.iter().filter(|r| r.kind == kind).collect()
-    }
 
-    /// Set type information
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_type_info(&mut self, type_info: TypeInfo) {
-        self.type_info = Some(type_info);
-    }
 
     /// Add language-specific metadata
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn add_metadata(&mut self, key: &str, value: &str) {
         self.metadata.insert(key.to_string(), value.to_string());
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl UnifiedNode {
+    /// Add a child node
+    pub fn add_child(&mut self, child_id: String) {
+        self.children.push(child_id);
+    }
+
+    /// Get all references of a specific kind
+    pub fn get_references_by_kind(&self, kind: ReferenceKind) -> Vec<&NodeReference> {
+        self.references.iter().filter(|r| r.kind == kind).collect()
     }
 }

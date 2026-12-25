@@ -74,25 +74,6 @@ impl MutationProgress {
             failed: 0,
         }
     }
-
-    /// Calculate completion percentage
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn percentage(&self) -> f64 {
-        if self.total == 0 {
-            return 100.0;
-        }
-        (self.completed as f64 / self.total as f64) * 100.0
-    }
-
-    /// Calculate mutation score (killed / total non-equivalent)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-    pub fn mutation_score(&self) -> f64 {
-        let total_tested = self.killed + self.survived;
-        if total_tested == 0 {
-            return 0.0;
-        }
-        (self.killed as f64 / total_tested as f64) * 100.0
-    }
 }
 
 /// Distributed mutation executor

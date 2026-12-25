@@ -1,6 +1,6 @@
 use super::engine::{is_test_function, parse_query_prefixes};
 use super::enrichment::enrich_with_churn;
-use super::formatters::{format_json, format_markdown, format_text, format_text_with_code};
+use super::formatters::{format_json, format_markdown, format_text, format_text_with_code_capped};
 use super::types::{QueryOptions, QueryResult, RankBy};
 use crate::services::agent_context::function_index::DefinitionType;
 use crate::services::agent_context::{AgentContextIndex, FunctionEntry, QualityMetrics};

@@ -12,13 +12,12 @@ use crate::mcp_pmcp::pdmt_handler::PdmtTool;
 use crate::mcp_pmcp::quality_handlers::QualityGateTool;
 use crate::mcp_pmcp::quality_proxy_handler::QualityProxyTool;
 use crate::mcp_pmcp::stdio_frames::RawFrameStdioTransport;
-use crate::mcp_server::state_manager::StateManager;
 use async_trait::async_trait;
 use pmcp::shared::{Transport, TransportMessage};
 use pmcp::{Server, ServerCapabilities};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::oneshot;
 use tracing::info;
 
 /// Stdio transport wrapper that signals session end when the read side fails.
@@ -318,9 +317,7 @@ impl<T: Transport> Transport for EofSignalingTransport<T> {
 ///
 /// This is a transitional implementation that provides the most critical tools
 /// while we complete the full unification.
-pub struct SimpleUnifiedServer {
-    state_manager: Arc<Mutex<StateManager>>,
-}
+pub struct SimpleUnifiedServer;
 
 /// Forwards an `Arc<dyn AuthProvider>` to `ServerBuilder::auth_provider`,
 /// which takes `impl AuthProvider + 'static` and so will not accept the trait
@@ -347,9 +344,7 @@ impl SimpleUnifiedServer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {
-            state_manager: Arc::new(Mutex::new(StateManager::new())),
-        })
+        Ok(Self)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -695,7 +690,6 @@ mod active_tests {
     #[test]
     fn test_server_size() {
         let size = std::mem::size_of::<SimpleUnifiedServer>();
-        // Arc<Mutex<T>> is typically 8 bytes on 64-bit systems
         assert!(
             size <= 16,
             "Server struct is larger than expected: {} bytes",
@@ -708,25 +702,6 @@ mod active_tests {
         let _ = std::panic::catch_unwind(|| {
             let _ = SimpleUnifiedServer::new();
         });
-    }
-
-    #[tokio::test]
-    async fn test_state_manager_accessible() {
-        let server = SimpleUnifiedServer::new().unwrap();
-        let state = server.state_manager.lock().await;
-        drop(state);
-    }
-
-    #[tokio::test]
-    async fn test_state_manager_thread_safety() {
-        let server = SimpleUnifiedServer::new().unwrap();
-        let state_clone = server.state_manager.clone();
-        {
-            let _state1 = server.state_manager.lock().await;
-        }
-        {
-            let _state2 = state_clone.lock().await;
-        }
     }
 
     /// v3.18.2: every tool registered on the live SimpleUnifiedServer must
@@ -742,7 +717,6 @@ mod active_tests {
     fn test_all_live_tools_advertise_description_and_schema() {
         use pmcp::ToolHandler;
 
-        let _state_manager = Arc::new(Mutex::new(StateManager::new()));
         let index_manager = Arc::new(IndexManager::new(PathBuf::from(".")));
 
         // (registered name, metadata, takes_arguments) — mirrors the

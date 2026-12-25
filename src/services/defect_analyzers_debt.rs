@@ -37,14 +37,6 @@ impl DefectAnalyzer for SATDDefectAnalyzer {
 
         Ok(defects)
     }
-
-    fn category(&self) -> DefectCategory {
-        DefectCategory::TechnicalDebt
-    }
-
-    fn supports_incremental(&self) -> bool {
-        true
-    }
 }
 
 impl SATDDefectAnalyzer {

@@ -6,28 +6,7 @@
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn test_detection_registry_creation() {
-        let registry = DetectionRegistry::new();
-        let detectors = registry.list_detectors();
 
-        // Should have all three detectors
-        assert!(detectors.contains(&"duplicates"));
-        assert!(detectors.contains(&"satd"));
-        assert!(detectors.contains(&"polyglot"));
-        assert_eq!(detectors.len(), 3);
-    }
-
-    #[tokio::test]
-    async fn test_unified_processor() {
-        let processor = UnifiedDetectionProcessor::new();
-        let available = processor.available_detectors();
-
-        assert!(available.contains(&"duplicates"));
-        assert!(available.contains(&"satd"));
-        assert!(available.contains(&"polyglot"));
-        assert_eq!(available.len(), 3);
-    }
 
     #[test]
     fn test_detection_config_default() {
@@ -42,20 +21,6 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn test_detector_capabilities() {
-        let caps = DetectorCapabilities {
-            supports_batch: true,
-            supports_streaming: false,
-            language_agnostic: true,
-            requires_ast: false,
-        };
-
-        assert!(caps.supports_batch);
-        assert!(!caps.supports_streaming);
-        assert!(caps.language_agnostic);
-        assert!(!caps.requires_ast);
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -65,20 +30,6 @@ mod additional_tests {
     use std::fs;
     use tempfile::TempDir;
 
-    #[test]
-    fn test_detector_capabilities() {
-        let caps = DetectorCapabilities {
-            supports_batch: true,
-            supports_streaming: false,
-            language_agnostic: true,
-            requires_ast: false,
-        };
-
-        assert!(caps.supports_batch);
-        assert!(!caps.supports_streaming);
-        assert!(caps.language_agnostic);
-        assert!(!caps.requires_ast);
-    }
 
     #[test]
     fn test_detection_config_custom() {
@@ -126,31 +77,7 @@ mod additional_tests {
         assert!(matches!(content, DetectionInput::Content(_)));
     }
 
-    #[tokio::test]
-    async fn test_unified_detection_processor_creation() {
-        let processor = UnifiedDetectionProcessor::new();
-        let detectors = processor.available_detectors();
 
-        assert_eq!(detectors.len(), 3);
-        assert!(detectors.contains(&"duplicates"));
-        assert!(detectors.contains(&"satd"));
-        assert!(detectors.contains(&"polyglot"));
-    }
-
-    #[tokio::test]
-    async fn test_detect_duplicates_empty_list() {
-        let processor = UnifiedDetectionProcessor::new();
-        let result = processor.detect_duplicates(vec![]).await;
-
-        match result {
-            Ok(_duplicates) => {
-                // Should handle empty input gracefully
-            }
-            Err(_) => {
-                // Graceful failure is also acceptable
-            }
-        }
-    }
 
     #[tokio::test]
     async fn test_detect_satd_with_temp_project() {
@@ -183,40 +110,7 @@ mod additional_tests {
         }
     }
 
-    #[tokio::test]
-    async fn test_analyze_polyglot_project() {
-        let temp_dir = TempDir::new().unwrap();
 
-        // Create files in different languages
-        fs::write(temp_dir.path().join("main.rs"), "fn main() {}").unwrap();
-        fs::write(temp_dir.path().join("script.py"), "def main(): pass").unwrap();
-        fs::write(temp_dir.path().join("app.js"), "function main() {}").unwrap();
-
-        let processor = UnifiedDetectionProcessor::new();
-        let result = processor.analyze_polyglot(temp_dir.path()).await;
-
-        match result {
-            Ok(polyglot_analysis) => {
-                // Should detect multiple languages
-                assert!(!polyglot_analysis.languages.is_empty());
-            }
-            Err(_) => {
-                // Graceful failure is acceptable
-            }
-        }
-    }
-
-    #[test]
-    fn test_registry_list_detectors() {
-        let registry = DetectionRegistry::new();
-        let detectors = registry.list_detectors();
-
-        assert_eq!(detectors.len(), 3);
-        let detector_set: std::collections::HashSet<_> = detectors.into_iter().collect();
-        assert!(detector_set.contains("duplicates"));
-        assert!(detector_set.contains("satd"));
-        assert!(detector_set.contains("polyglot"));
-    }
 
     #[tokio::test]
     async fn test_registry_detect_with_unknown_detector() {

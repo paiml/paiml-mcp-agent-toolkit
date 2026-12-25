@@ -91,33 +91,6 @@ impl TemplateRegistry {
         templates
     }
 
-    /// Register a custom template from a filesystem path.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn register_custom(&mut self, name: impl Into<String>, path: impl Into<PathBuf>) {
-        self.custom.insert(name.into(), path.into());
-    }
-
-    /// Register a remote template from a URL.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn register_remote(&mut self, name: impl Into<String>, url: Url) {
-        self.remote.insert(name.into(), url);
-    }
-
-    /// Fetch a remote template.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn fetch_remote(&self, name: &str) -> ScaffoldResult<Arc<dyn TemplateGenerator>> {
-        let url = self
-            .remote
-            .get(name)
-            .ok_or_else(|| ScaffoldError::TemplateNotFound(format!("Remote template '{name}'")))?;
-
-        // Remote templates require network access which is disabled for security
-        // Templates should be installed locally or use built-in templates
-        Err(ScaffoldError::NetworkError(format!(
-            "Remote template '{url}' requires network access. Please use a local or built-in template"
-        )))
-    }
-
     /// Not implemented: there is no format for template files yet, so this is always an
     /// error. It used to call every file that exists valid.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -161,15 +134,6 @@ impl TemplateRegistry {
                 path.display()
             )))
         }
-    }
-
-    /// Check if a template exists.
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn has_template(&self, name: &str) -> bool {
-        self.builtin.contains_key(name)
-            || self.custom.contains_key(name)
-            || self.remote.contains_key(name)
     }
 
     /// Get template metadata.
@@ -394,20 +358,25 @@ pub async fn probabilistic_enhance(input: &str) -> String {
     }
 }
 
+/// Only tests need these.
+#[cfg(test)]
+impl TemplateRegistry {
+    /// Register a custom template from a filesystem path.
+    pub fn register_custom(&mut self, name: impl Into<String>, path: impl Into<PathBuf>) {
+        self.custom.insert(name.into(), path.into());
+    }
+
+    /// Register a remote template from a URL.
+    pub fn register_remote(&mut self, name: impl Into<String>, url: Url) {
+        self.remote.insert(name.into(), url);
+    }
+}
+
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scaffold::agent::templates::AgentTemplate;
-
-    #[test]
-    fn test_registry_creation() {
-        let registry = TemplateRegistry::new();
-        assert!(registry.has_template("mcp-server"));
-        assert!(registry.has_template("state-machine"));
-        assert!(registry.has_template("calculator"));
-        assert!(registry.has_template("hybrid"));
-    }
 
     #[test]
     fn test_list_available() {
@@ -426,21 +395,6 @@ mod tests {
 
         let result = registry.get(&AgentTemplate::StateMachineWorkflow);
         assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_register_custom() {
-        let mut registry = TemplateRegistry::new();
-        registry.register_custom("my-template", "/path/to/template");
-        assert!(registry.has_template("my-template"));
-    }
-
-    #[test]
-    fn test_register_remote() {
-        let mut registry = TemplateRegistry::new();
-        let url = Url::parse("https://example.com/template").unwrap();
-        registry.register_remote("remote-template", url);
-        assert!(registry.has_template("remote-template"));
     }
 
     #[test]
@@ -629,26 +583,6 @@ mod tests {
         assert!(err.to_string().contains("was not checked"), "{err}");
     }
 
-    #[tokio::test]
-    async fn test_fetch_remote_unregistered_name() {
-        let registry = TemplateRegistry::new();
-        let err = scaffold_err(registry.fetch_remote("does-not-exist").await);
-        assert!(matches!(err, ScaffoldError::TemplateNotFound(_)));
-    }
-
-    #[tokio::test]
-    async fn test_fetch_remote_registered_returns_network_error() {
-        let mut registry = TemplateRegistry::new();
-        let url = Url::parse("https://example.com/t").unwrap();
-        registry.register_remote("remote-x", url);
-        let err = scaffold_err(registry.fetch_remote("remote-x").await);
-        assert!(
-            matches!(err, ScaffoldError::NetworkError(_)),
-            "expected NetworkError, got {err:?}"
-        );
-        assert!(err.to_string().contains("requires network access"));
-    }
-
     #[test]
     fn test_get_template_info_none_for_unknown() {
         let registry = TemplateRegistry::new();
@@ -674,20 +608,20 @@ mod tests {
         bl.sort();
         assert_eq!(al, bl);
         assert_eq!(al.len(), 4);
-    }
 
-    #[test]
-    fn test_list_available_is_sorted_and_includes_custom_remote() {
-        let mut registry = TemplateRegistry::new();
-        registry.register_custom("zz-custom", "/p");
-        registry.register_remote("aa-remote", Url::parse("https://x.example").unwrap());
-        let list = registry.list_available();
-        let mut sorted = list.clone();
-        sorted.sort();
-        assert_eq!(list, sorted, "list_available must be sorted");
-        assert!(list.contains(&"zz-custom".to_string()));
-        assert!(list.contains(&"aa-remote".to_string()));
-        assert_eq!(list.len(), 6);
+        #[test]
+        fn test_list_available_is_sorted_and_includes_custom_remote() {
+            let mut registry = TemplateRegistry::new();
+            registry.register_custom("zz-custom", "/p");
+            registry.register_remote("aa-remote", Url::parse("https://x.example").unwrap());
+            let list = registry.list_available();
+            let mut sorted = list.clone();
+            sorted.sort();
+            assert_eq!(list, sorted, "list_available must be sorted");
+            assert!(list.contains(&"zz-custom".to_string()));
+            assert!(list.contains(&"aa-remote".to_string()));
+            assert_eq!(list.len(), 6);
+        }
     }
 
     #[test]

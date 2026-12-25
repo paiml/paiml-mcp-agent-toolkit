@@ -19,21 +19,11 @@
 //! # Example Usage
 //!
 //! ```rust
-//! use pmat::services::memory_manager::{MemoryManager, PoolType};
-//! use std::path::Path;
+//! use pmat::services::memory_manager::MemoryManager;
 //!
-//! # fn example() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut manager = MemoryManager::new()?;
-//!
-//! // Configure pools based on expected workload
-//! manager.configure_pool(PoolType::AstParsing, 32 * 1024 * 1024)?; // 32MB
-//! manager.configure_pool(PoolType::StringIntern, 8 * 1024 * 1024)?;  // 8MB
-//!
-//! // Use pooled allocation for analysis
-//! let buffer = manager.allocate_buffer(PoolType::AstParsing, 4096)?;
-//! let interned_string = manager.intern_string("common_identifier")?;
-//!
-//! // Automatic cleanup when manager is dropped
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let manager = MemoryManager::new()?;
+//! assert_eq!(manager.stats().total_allocated, 0);
 //! # Ok(())
 //! # }
 //! ```
@@ -44,7 +34,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tracing::{debug, info, trace, warn};
+use tracing::{debug, info};
 
 /// Memory pool types for different allocation patterns
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -59,17 +49,6 @@ pub enum PoolType {
     FileContent,
     /// Graph construction (connected components, DAGs)
     GraphConstruction,
-}
-
-/// Memory allocation strategy based on size and usage patterns
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AllocationStrategy {
-    /// Use memory pool for small, frequent allocations
-    Pooled,
-    /// Direct allocation for large or infrequent allocations
-    Direct,
-    /// Memory-mapped allocation for very large data
-    MemoryMapped,
 }
 
 /// Configuration for memory management behavior
@@ -108,13 +87,6 @@ impl Default for MemoryConfig {
             enable_tracking: true,
         }
     }
-}
-
-/// Memory buffer with automatic pool return
-pub struct PooledBuffer {
-    data: Vec<u8>,
-    pool_type: PoolType,
-    manager: Option<Arc<MemoryManager>>,
 }
 
 /// String interning for memory-efficient identifier storage

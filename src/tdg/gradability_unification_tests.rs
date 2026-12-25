@@ -85,15 +85,9 @@ fn both_analyzer_policies_refuse_the_same_test_sources() {
 /// RED before the fix: `grades_source` tested the extension alone, answered
 /// `true` for `tests/bad.rs`, and the 90.0/A followed.
 #[test]
-fn grades_source_refuses_test_sources_and_says_why() {
+fn test_sources_are_refused_with_the_published_reason() {
     let dir = tempfile::tempdir().expect("tempdir");
     for path in test_source_paths(dir.path()) {
-        assert!(
-            !crate::tdg::grades_source(&path),
-            "{} is test source; grading it is how MCP produced 90.0/A for a file \
-             `pmat tdg` reports as skipped",
-            path.display()
-        );
         assert_eq!(
             crate::tdg::analyzer_simple::not_gradable_reason(&path).as_deref(),
             Some(TEST_SOURCE_SKIP_REASON),

@@ -46,27 +46,6 @@ mod integration_tests {
         assert!(filter3.should_include(Path::new("src/main.rs")));
         assert!(filter3.should_include(Path::new("script.py")));
         assert!(filter3.should_include(Path::new("tests/unit.rs")));
-
-        // Scenario 4: Default patterns
-        let defaults = default_exclude_patterns();
-        let filter4 = FileFilter::new(vec![], defaults).unwrap();
-
-        assert!(filter4.should_include(Path::new("src/main.rs")));
-        assert!(!filter4.should_include(Path::new("target/debug/app")));
-        assert!(!filter4.should_include(Path::new("node_modules/package/index.js")));
-        assert!(!filter4.should_include(Path::new(".git/HEAD")));
-
-        // Scenario 5: Common code patterns
-        let code_patterns = common_code_patterns();
-        let filter5 = FileFilter::new(code_patterns, vec![]).unwrap();
-
-        assert!(filter5.should_include(Path::new("src/main.rs")));
-        assert!(filter5.should_include(Path::new("script.py")));
-        assert!(filter5.should_include(Path::new("app.js")));
-        assert!(filter5.should_include(Path::new("types.ts")));
-        assert!(filter5.should_include(Path::new("main.cpp")));
-        assert!(!filter5.should_include(Path::new("README.md")));
-        assert!(!filter5.should_include(Path::new("image.png")));
     }
 
     #[test]
@@ -113,69 +92,5 @@ mod integration_tests {
                 path.display()
             );
         }
-    }
-
-    #[test]
-    fn test_command_interface_examples() {
-        // Examples showing how different command interfaces would use the unified system
-
-        // Example 1: analyze duplicates command (currently Option<String>)
-        fn analyze_duplicates_example(
-            include: Option<String>,
-            exclude: Option<String>,
-        ) -> anyhow::Result<FileFilter> {
-            FileFilter::from_optional(&include, &exclude)
-        }
-
-        let filter1 =
-            analyze_duplicates_example(Some("**/*.rs".to_string()), Some("target/**".to_string()))
-                .unwrap();
-
-        assert!(filter1.should_include(Path::new("src/main.rs")));
-        assert!(!filter1.should_include(Path::new("target/debug/app")));
-
-        // Example 2: analyze complexity command (currently Vec<String>)
-        fn analyze_complexity_example(
-            include: Vec<String>,
-            exclude: Vec<String>,
-        ) -> anyhow::Result<FileFilter> {
-            FileFilter::new(include, exclude)
-        }
-
-        let filter2 = analyze_complexity_example(
-            vec!["**/*.rs".to_string(), "**/*.py".to_string()],
-            vec!["target/**".to_string(), "node_modules/**".to_string()],
-        )
-        .unwrap();
-
-        assert!(filter2.should_include(Path::new("src/main.rs")));
-        assert!(filter2.should_include(Path::new("script.py")));
-        assert!(!filter2.should_include(Path::new("target/debug/app")));
-        assert!(!filter2.should_include(Path::new("node_modules/pkg/index.js")));
-
-        // Example 3: Future unified interface (recommended)
-        fn unified_command_example(
-            include: Vec<String>,
-            exclude: Vec<String>,
-            use_defaults: bool,
-        ) -> anyhow::Result<FileFilter> {
-            let mut final_exclude = exclude;
-            if use_defaults {
-                final_exclude.extend(default_exclude_patterns());
-            }
-            FileFilter::new(include, final_exclude)
-        }
-
-        let filter3 = unified_command_example(
-            vec!["**/*.rs".to_string()],
-            vec!["benches/**".to_string()],
-            true, // use default excludes
-        )
-        .unwrap();
-
-        assert!(filter3.should_include(Path::new("src/main.rs")));
-        assert!(!filter3.should_include(Path::new("benches/benchmark.rs")));
-        assert!(!filter3.should_include(Path::new("target/debug/app"))); // default exclude
-        assert!(!filter3.should_include(Path::new(".git/config"))); // default exclude
     }
 }

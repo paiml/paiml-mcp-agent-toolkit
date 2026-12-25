@@ -128,6 +128,6 @@ fn the_cargo_check_command_names_the_isolated_target_dir() {
     assert!(at.is_some(), "no --target-dir in cargo {args:?}");
     assert_eq!(
         at.and_then(|i| args.get(i + 1)).map(PathBuf::from),
-        Some(isolated_target_dir(analyzer.cargo_root()))
+        Some(isolated_target_dir(&analyzer.cargo_root))
     );
 }

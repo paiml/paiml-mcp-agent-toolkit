@@ -4,7 +4,6 @@
 use anyhow::Result;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tokio::task::JoinHandle;
 use wasmparser::{Operator, Payload};
 
 use super::{HotFunction, InstructionMix, MemoryProfile, ProfilingReport};
@@ -14,9 +13,6 @@ include!("profiler_types.rs");
 
 // AsyncProfiler struct and implementation
 include!("profiler_async.rs");
-
-// ProfileAggregator struct and implementation
-include!("profiler_aggregator.rs");
 
 // Tests: property tests and async profiler coverage tests
 include!("profiler_tests.rs");

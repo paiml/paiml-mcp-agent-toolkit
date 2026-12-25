@@ -231,13 +231,6 @@ impl DocAccuracyValidator {
         Ok(results)
     }
 
-    /// Check if results contain any contradictions
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn has_contradictions(&self, results: &[ValidationResult]) -> bool {
-        results
-            .iter()
-            .any(|r| r.status == ValidationStatus::Contradiction)
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -364,23 +357,5 @@ Supported languages:
         assert_eq!(result.status, ValidationStatus::Inconclusive);
     }
 
-    #[test]
-    fn test_semantic_similarity_high_overlap() {
-        let sim = SemanticSimilarity::new();
-        let score = sim.calculate(
-            "PMAT can analyze Rust code",
-            "Rust language analysis supported",
-        );
-        assert!(score > 0.3, "Expected high similarity, got {}", score);
-    }
 
-    #[test]
-    fn test_semantic_similarity_low_overlap() {
-        let sim = SemanticSimilarity::new();
-        let score = sim.calculate(
-            "PMAT can compile Rust",
-            "PMAT analyzes code but does not compile",
-        );
-        assert!(score < 0.5, "Expected low similarity, got {}", score);
-    }
 }

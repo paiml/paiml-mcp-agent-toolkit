@@ -20,60 +20,6 @@ impl ShowcaseGallery {
 
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get repositories by category.
-    pub fn get_repositories_by_category(
-        &self,
-        category: &RepositoryCategory,
-    ) -> Vec<&ShowcaseRepository> {
-        if let Some(repo_names) = self.categories.get(category) {
-            repo_names
-                .iter()
-                .filter_map(|name| self.repositories.get(name))
-                .collect()
-        } else {
-            Vec::new()
-        }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get repositories by complexity.
-    pub fn get_repositories_by_complexity(
-        &self,
-        tier: &ComplexityTier,
-    ) -> Vec<&ShowcaseRepository> {
-        self.repositories
-            .values()
-            .filter(|repo| repo.complexity_tier == *tier)
-            .collect()
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get repositories by language.
-    pub fn get_repositories_by_language(&self, language: &str) -> Vec<&ShowcaseRepository> {
-        let lang_lower = language.to_lowercase();
-        self.repositories
-            .values()
-            .filter(|repo| {
-                repo.primary_language.to_lowercase() == lang_lower
-                    || repo
-                        .languages
-                        .iter()
-                        .any(|l| l.to_lowercase() == lang_lower)
-            })
-            .collect()
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get repository by name.
-    pub fn get_repository_by_name(&self, name: &str) -> Option<&ShowcaseRepository> {
-        self.repositories.get(name)
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Get categories.
     pub fn get_categories(&self) -> Vec<&RepositoryCategory> {
         self.categories.keys().collect()

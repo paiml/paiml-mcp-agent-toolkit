@@ -56,14 +56,6 @@ impl DefectAnalyzer for PerformanceDefectAnalyzer {
 
         Ok(defects)
     }
-
-    fn category(&self) -> DefectCategory {
-        DefectCategory::Performance
-    }
-
-    fn supports_incremental(&self) -> bool {
-        true
-    }
 }
 
 impl PerformanceDefectAnalyzer {
@@ -163,13 +155,5 @@ impl DefectAnalyzer for ArchitectureDefectAnalyzer {
         // This is a placeholder for actual architecture analysis
 
         Ok(defects)
-    }
-
-    fn category(&self) -> DefectCategory {
-        DefectCategory::Architecture
-    }
-
-    fn supports_incremental(&self) -> bool {
-        false
     }
 }

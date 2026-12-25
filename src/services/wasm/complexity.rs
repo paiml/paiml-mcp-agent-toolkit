@@ -4,29 +4,8 @@
 //! This module provides complexity analysis for WebAssembly modules.
 
 use super::types::WasmComplexity;
-use crate::models::unified_ast::{AstDag, NodeKey};
+use crate::models::unified_ast::AstDag;
 use anyhow::Result;
-
-/// Memory cost model for complexity calculation
-#[derive(Debug, Clone)]
-pub struct MemoryCostModel {
-    /// Cost of memory load operations
-    pub load_cost: f64,
-    /// Cost of memory store operations
-    pub store_cost: f64,
-    /// Cost of memory grow operations
-    pub grow_cost: f64,
-}
-
-impl Default for MemoryCostModel {
-    fn default() -> Self {
-        Self {
-            load_cost: 3.0,
-            store_cost: 5.0,
-            grow_cost: 100.0,
-        }
-    }
-}
 
 /// WebAssembly complexity analyzer
 pub struct WasmComplexityAnalyzer {
@@ -58,26 +37,6 @@ impl WasmComplexityAnalyzer {
         })
     }
 
-    /// Analyze a single function's complexity
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn analyze_function(&self, _dag: &AstDag, _func_id: NodeKey) -> WasmComplexity {
-        // Basic complexity estimation
-        // Since AstDag doesn't expose edge/node access methods,
-        // we'll use a simple heuristic
-        let cyclomatic = 1; // Base complexity
-        let max_depth = 0u32;
-
-        WasmComplexity {
-            cyclomatic,
-            cognitive: cyclomatic,
-            memory_pressure: cyclomatic as f32 * 0.1,
-            hot_path_score: cyclomatic as f32,
-            estimated_gas: f64::from(cyclomatic) * 1000.0,
-            indirect_call_overhead: 1.0,
-            max_loop_depth: max_depth,
-        }
-    }
-
     /// Analyze text complexity  
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn analyze_text(&self, content: &str) -> Result<WasmComplexity> {
@@ -107,6 +66,7 @@ impl Default for WasmComplexityAnalyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::unified_ast::NodeKey;
 
     #[test]
     fn test_complexity_analyzer_new() {
@@ -148,45 +108,11 @@ mod tests {
     }
 
     #[test]
-    fn test_memory_cost_model_default() {
-        let model = MemoryCostModel::default();
-        assert_eq!(model.load_cost, 3.0);
-        assert_eq!(model.store_cost, 5.0);
-        assert_eq!(model.grow_cost, 100.0);
-    }
-
-    #[test]
-    fn test_memory_cost_model_clone() {
-        let model = MemoryCostModel::default();
-        let cloned = model.clone();
-        assert_eq!(model.load_cost, cloned.load_cost);
-        assert_eq!(model.store_cost, cloned.store_cost);
-        assert_eq!(model.grow_cost, cloned.grow_cost);
-    }
-
-    #[test]
-    fn test_memory_cost_model_debug() {
-        let model = MemoryCostModel::default();
-        let debug_str = format!("{:?}", model);
-        assert!(debug_str.contains("MemoryCostModel"));
-    }
-
-    #[test]
     fn test_analyze_ast() {
         let analyzer = WasmComplexityAnalyzer::new();
         let dag = AstDag::new();
         let complexity = analyzer.analyze_ast(&dag).unwrap();
         assert_eq!(complexity.cyclomatic, 5);
         assert_eq!(complexity.cognitive, 5);
-    }
-
-    #[test]
-    fn test_analyze_function() {
-        let analyzer = WasmComplexityAnalyzer::new();
-        let dag = AstDag::new();
-        let func_id: NodeKey = 0;
-        let complexity = analyzer.analyze_function(&dag, func_id);
-        assert_eq!(complexity.cyclomatic, 1);
-        assert_eq!(complexity.cognitive, 1);
     }
 }

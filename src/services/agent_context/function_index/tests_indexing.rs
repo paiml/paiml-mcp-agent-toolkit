@@ -99,6 +99,7 @@ fn test_build_call_graph() {
     assert!(!calls.get(&1).is_some_and(|v| v.contains(&0)));
 }
 
+
 #[test]
 fn test_get_calls_and_called_by() {
     let functions = vec![
@@ -188,6 +189,8 @@ fn test_get_calls_and_called_by() {
     assert!(index.get_called_by(999).is_empty());
 }
 
+
+
 #[test]
 fn test_find_function_index() {
     let functions = vec![FunctionEntry {
@@ -245,6 +248,7 @@ fn test_find_function_index() {
     assert_eq!(index.find_function_index("a.rs", "bar"), None);
     assert_eq!(index.find_function_index("b.rs", "foo"), None);
 }
+
 
 #[test]
 fn test_compute_graph_metrics_empty() {

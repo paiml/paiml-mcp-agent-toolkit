@@ -102,24 +102,6 @@
         assert_eq!(deserialized.arguments, params.arguments);
     }
 
-    #[test]
-    fn test_prompt_serialization() {
-        let prompt = Prompt {
-            name: "test-prompt".to_string(),
-            description: "A test prompt".to_string(),
-            arguments: vec![PromptArgument {
-                name: "arg1".to_string(),
-                description: Some("First arg".to_string()),
-                required: true,
-            }],
-        };
-
-        let json = serde_json::to_string(&prompt).unwrap();
-        let deserialized: Prompt = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(deserialized.name, prompt.name);
-        assert_eq!(deserialized.arguments.len(), 1);
-    }
 
     // === Edge Case Tests ===
 

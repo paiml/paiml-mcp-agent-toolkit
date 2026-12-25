@@ -6,54 +6,6 @@ mod coverage_tests {
     use super::*;
     use std::path::PathBuf;
 
-    // Test PythonStrategy construction and defaults
-    #[test]
-    fn test_python_strategy_new() {
-        let strategy = PythonStrategy::new();
-        assert_eq!(strategy.language(), Language::Python);
-    }
-
-    #[test]
-    fn test_python_strategy_default() {
-        let strategy = PythonStrategy::default();
-        assert_eq!(strategy.language(), Language::Python);
-    }
-
-    // Test can_parse for various file extensions
-    #[test]
-    fn test_can_parse_py_file() {
-        let strategy = PythonStrategy::new();
-        assert!(strategy.can_parse(Path::new("test.py")));
-        assert!(strategy.can_parse(Path::new("/path/to/module.py")));
-        assert!(strategy.can_parse(Path::new("script.py")));
-    }
-
-    #[test]
-    fn test_can_parse_pyi_file() {
-        let strategy = PythonStrategy::new();
-        assert!(strategy.can_parse(Path::new("test.pyi")));
-        assert!(strategy.can_parse(Path::new("stub.pyi")));
-    }
-
-    #[test]
-    fn test_can_parse_non_python_files() {
-        let strategy = PythonStrategy::new();
-        assert!(!strategy.can_parse(Path::new("test.rs")));
-        assert!(!strategy.can_parse(Path::new("test.ts")));
-        assert!(!strategy.can_parse(Path::new("test.js")));
-        assert!(!strategy.can_parse(Path::new("test.c")));
-        assert!(!strategy.can_parse(Path::new("test")));
-        assert!(!strategy.can_parse(Path::new("")));
-        assert!(!strategy.can_parse(Path::new("test.pyc")));
-    }
-
-    #[test]
-    fn test_can_parse_no_extension() {
-        let strategy = PythonStrategy::new();
-        assert!(!strategy.can_parse(Path::new("Makefile")));
-        assert!(!strategy.can_parse(Path::new("README")));
-    }
-
     // Test extract_imports
     #[test]
     fn test_extract_imports_empty() {

@@ -5,10 +5,6 @@
 struct RustDeadCodeStrategy;
 
 impl DeadCodeStrategy for RustDeadCodeStrategy {
-    fn language(&self) -> &str {
-        "rust"
-    }
-
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
         debug!("Running Rust dead code analysis (no cargo)");
 
@@ -44,10 +40,6 @@ impl DeadCodeStrategy for RustDeadCodeStrategy {
 struct CDeadCodeStrategy;
 
 impl DeadCodeStrategy for CDeadCodeStrategy {
-    fn language(&self) -> &str {
-        "c"
-    }
-
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
         debug!("Running C dead code analysis (AST-based)");
 
@@ -91,10 +83,6 @@ impl DeadCodeStrategy for CDeadCodeStrategy {
 struct CppDeadCodeStrategy;
 
 impl DeadCodeStrategy for CppDeadCodeStrategy {
-    fn language(&self) -> &str {
-        "cpp"
-    }
-
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
         debug!("Running C++ dead code analysis (AST-based)");
 
@@ -144,10 +132,6 @@ impl DeadCodeStrategy for CppDeadCodeStrategy {
 struct PythonDeadCodeStrategy;
 
 impl DeadCodeStrategy for PythonDeadCodeStrategy {
-    fn language(&self) -> &str {
-        "python"
-    }
-
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
         debug!("Running Python dead code analysis (AST-based)");
 
@@ -192,10 +176,6 @@ impl DeadCodeStrategy for PythonDeadCodeStrategy {
 struct LuaDeadCodeStrategy;
 
 impl DeadCodeStrategy for LuaDeadCodeStrategy {
-    fn language(&self) -> &str {
-        "lua"
-    }
-
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
         debug!("Running Lua dead code analysis (module-export-aware)");
 

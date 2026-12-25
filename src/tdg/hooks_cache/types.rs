@@ -7,7 +7,6 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 /// Level 0: Repo-wide cache entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -131,88 +130,3 @@ impl std::fmt::Display for CacheMissReason {
 // =========================================================================
 // Phase 2 & 3: Gate Definition and Results
 // =========================================================================
-
-/// Definition of a quality gate for Phase 2/3
-#[derive(Debug, Clone)]
-pub struct GateDefinition {
-    /// Gate name (e.g., "complexity", "satd", "format")
-    pub name: String,
-    /// Files this gate operates on
-    pub files: Vec<PathBuf>,
-    /// File patterns (e.g., "*.rs", "*.py")
-    pub patterns: Vec<String>,
-}
-
-impl GateDefinition {
-    /// Create a new gate definition
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn new(name: impl Into<String>, files: Vec<PathBuf>) -> Self {
-        Self {
-            name: name.into(),
-            files,
-            patterns: vec![],
-        }
-    }
-
-    /// Create with file patterns
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_patterns(name: impl Into<String>, patterns: Vec<String>) -> Self {
-        Self {
-            name: name.into(),
-            files: vec![],
-            patterns,
-        }
-    }
-}
-
-/// Result of running a single gate
-#[derive(Debug, Clone)]
-pub struct GateRunResult {
-    /// Gate result
-    pub result: CacheResult,
-    /// Execution time in milliseconds
-    pub duration_ms: u64,
-    /// Warnings generated
-    pub warnings: Vec<String>,
-    /// Whether result came from cache
-    pub from_cache: bool,
-}
-
-/// Result of checking which gates are cached (Phase 2)
-#[derive(Debug)]
-pub struct GateCheckResult {
-    /// Gates with valid cache entries
-    pub cached: Vec<(String, GateCacheEntry)>,
-    /// Gates that need to run
-    pub uncached: Vec<GateDefinition>,
-}
-
-/// Results of parallel gate execution (Phase 3)
-#[derive(Debug)]
-pub struct ParallelGateResults {
-    /// Overall result
-    pub overall: CacheResult,
-    /// Individual gate results
-    pub results: Vec<(String, GateRunResult)>,
-    /// Errors from failed gates
-    pub errors: Vec<(String, String)>,
-    /// Total execution time
-    pub total_duration_ms: u64,
-}
-
-/// Results of smart gate execution (Phase 2 + 3 combined)
-#[derive(Debug)]
-pub struct SmartGateResults {
-    /// Overall result
-    pub overall: CacheResult,
-    /// Individual gate results (cached + freshly run)
-    pub results: Vec<(String, GateRunResult)>,
-    /// Errors from failed gates
-    pub errors: Vec<(String, String)>,
-    /// Number of gates that used cache
-    pub gates_cached: usize,
-    /// Number of gates that had to run
-    pub gates_run: usize,
-    /// Total execution time
-    pub total_duration_ms: u64,
-}

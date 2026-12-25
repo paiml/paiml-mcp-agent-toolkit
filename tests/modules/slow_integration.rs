@@ -7,8 +7,6 @@
 #[cfg(test)]
 mod slow_integration_tests {
     use anyhow::Result;
-    use pmat::demo::config::{ConfigManager, DisplayConfig};
-    use pmat::demo::export::{create_export_report, ExportService};
     use pmat::demo::DemoRunner;
     use pmat::stateless_server::StatelessTemplateServer;
     use std::path::Path;

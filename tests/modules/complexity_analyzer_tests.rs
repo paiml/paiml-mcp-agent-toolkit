@@ -1,5 +1,4 @@
 use pmat::quality::complexity::ComplexityAnalyzer;
-use pmat::quality::complexity_enhanced::ControlFlowGraph;
 use proptest::prelude::*;
 
 #[cfg(test)]
@@ -131,65 +130,6 @@ mod complexity_analyzer_tests {
         let metrics = analyzer.analyze_string(deeply_nested).unwrap();
         // ComplexityMetrics now only has cyclomatic and cognitive fields
         assert!(metrics.cognitive > 0);
-    }
-
-    #[test]
-    fn test_function_metrics() {
-        let analyzer = ComplexityAnalyzer::new();
-
-        let code = r#"
-            fn short() { }
-
-            fn medium(x: i32, y: i32) -> i32 {
-                if x > y {
-                    x
-                } else {
-                    y
-                }
-            }
-
-            fn long(data: &[i32]) -> i32 {
-                let mut sum = 0;
-                for val in data {
-                    sum += val;
-                    if sum > 100 {
-                        break;
-                    }
-                }
-                sum
-            }
-        "#;
-
-        let ast = syn::parse_file(code).unwrap();
-        let functions = analyzer.analyze_functions(&ast);
-
-        assert_eq!(functions.len(), 3);
-        assert!(functions[0].complexity < functions[2].complexity);
-    }
-
-    #[test]
-    fn test_halstead_metrics() {
-        let analyzer = ComplexityAnalyzer::new();
-
-        let code = r#"
-            fn calculate(x: i32, y: i32) -> i32 {
-                let sum = x + y;
-                let product = x * y;
-                if sum > product {
-                    sum
-                } else {
-                    product
-                }
-            }
-        "#;
-
-        let metrics = analyzer.calculate_halstead_metrics(code);
-
-        assert!(metrics.vocabulary > 0);
-        assert!(metrics.length > 0);
-        assert!(metrics.volume > 0.0);
-        assert!(metrics.difficulty > 0.0);
-        assert!(metrics.effort > 0.0);
     }
 
     // Benchmark test

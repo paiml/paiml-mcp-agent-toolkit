@@ -156,13 +156,11 @@ async = ["tokio"]
 
         // Should get high score: deps(5) + features(4) + pruning(3) = 12
         assert!(result.earned >= 10.0);
-        assert_eq!(result.max, 12.0);
-    }
 
-    #[test]
-    fn test_score_with_cache() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_content = r#"
+        #[test]
+        fn test_score_with_cache() {
+            let temp_dir = TempDir::new().unwrap();
+            let cargo_content = r#"
 [package]
 name = "test"
 
@@ -172,20 +170,23 @@ serde = "1.0"
 [features]
 default = []
 "#;
-        fs::write(temp_dir.path().join("Cargo.toml"), cargo_content).unwrap();
+            fs::write(temp_dir.path().join("Cargo.toml"), cargo_content).unwrap();
 
-        let mut cache = FileCache::new();
-        cache.insert(
-            temp_dir.path().join("Cargo.toml"),
-            cargo_content.to_string(),
-        );
+            let mut cache = FileCache::new();
+            cache.insert(
+                temp_dir.path().join("Cargo.toml"),
+                cargo_content.to_string(),
+            );
 
-        let scorer = DependencyScorer::new();
-        let result = scorer
-            .score_with_cache(temp_dir.path(), ScoringMode::Fast, Some(&cache))
-            .unwrap();
+            let scorer = DependencyScorer::new();
+            let result = scorer
+                .score_with_cache(temp_dir.path(), ScoringMode::Fast, Some(&cache))
+                .unwrap();
 
-        assert!(result.earned > 0.0);
+            assert!(result.earned > 0.0);
+            assert_eq!(result.max, 12.0);
+        }
+
         assert_eq!(result.max, 12.0);
     }
 

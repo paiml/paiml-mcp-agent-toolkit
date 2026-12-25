@@ -208,76 +208,7 @@ fn check_codecov_changes(
     Ok(())
 }
 
-/// Detect test file deletions by comparing against baseline manifest
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn detect_test_deletions(
-    project_path: &Path,
-    baseline_files: &HashSet<PathBuf>,
-) -> Vec<GamingViolation> {
-    let mut violations = Vec::new();
 
-    for baseline_file in baseline_files {
-        let full_path = project_path.join(baseline_file);
-
-        // Check if it was a test file
-        let is_test = baseline_file.to_string_lossy().contains("test")
-            || baseline_file.to_string_lossy().contains("_test")
-            || baseline_file.to_string_lossy().contains("/tests/");
-
-        if is_test && !full_path.exists() {
-            violations.push(GamingViolation {
-                file: baseline_file.clone(),
-                line: 0,
-                pattern: GamingPattern::TestFileDeletion,
-                severity: Severity::Critical,
-                explanation: format!(
-                    "Test file {} was deleted during this work item",
-                    baseline_file.display()
-                ),
-            });
-        }
-    }
-
-    violations
-}
-
-/// Detect critical file removals (CUDA, AVX, etc.)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn detect_critical_file_removals(
-    project_path: &Path,
-    baseline_files: &HashSet<PathBuf>,
-) -> Vec<GamingViolation> {
-    let mut violations = Vec::new();
-
-    for baseline_file in baseline_files {
-        let full_path = project_path.join(baseline_file);
-        let ext = baseline_file
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("");
-
-        // Critical file types that cannot be removed
-        let is_critical = matches!(ext, "cu" | "cuh")  // CUDA
-            || baseline_file.to_string_lossy().contains("simd")
-            || baseline_file.to_string_lossy().contains("avx")
-            || baseline_file.to_string_lossy().contains("neon");
-
-        if is_critical && !full_path.exists() {
-            violations.push(GamingViolation {
-                file: baseline_file.clone(),
-                line: 0,
-                pattern: GamingPattern::CriticalFileRemoved,
-                severity: Severity::Critical,
-                explanation: format!(
-                    "Critical file {} (CUDA/SIMD) was removed during this work item",
-                    baseline_file.display()
-                ),
-            });
-        }
-    }
-
-    violations
-}
 
 /// Check if path is an excluded directory
 fn is_excluded_dir(path: &Path) -> bool {

@@ -1,14 +1,10 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use crate::cli::DagType;
-use crate::models::churn::CodeChurnAnalysis;
-use crate::models::dag::DependencyGraph;
-use crate::models::template::TemplateResource;
 use crate::services::cache::{
     config::CacheConfig,
     content_cache::ContentCache,
     diagnostics::{CacheDiagnostics, CacheEffectiveness, CacheStatsSnapshot},
     strategies::{
-        AstCacheStrategy, ChurnCacheStrategy, DagCacheStrategy, GitStats, GitStatsCacheStrategy,
+        AstCacheStrategy, ChurnCacheStrategy, DagCacheStrategy, GitStatsCacheStrategy,
         TemplateCacheStrategy,
     },
 };
@@ -76,106 +72,6 @@ impl SessionCacheManager {
         Ok(Arc::new(ast))
     }
 
-    /// Get or compute template
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-    pub async fn get_or_compute_template<F, Fut>(
-        &self,
-        uri: &str,
-        compute: F,
-    ) -> Result<Arc<TemplateResource>>
-    where
-        F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = Result<TemplateResource>>,
-    {
-        let uri_string = uri.to_string();
-
-        // Try cache first
-        if let Some(template) = self.template_cache.read().get(&uri_string) {
-            return Ok(template);
-        }
-
-        // Compute and cache
-        let template = compute().await?;
-        self.template_cache
-            .write()
-            .put(uri_string, template.clone());
-        Ok(Arc::new(template))
-    }
-
-    /// Get or compute DAG
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn get_or_compute_dag<F, Fut>(
-        &self,
-        path: &Path,
-        dag_type: DagType,
-        compute: F,
-    ) -> Result<Arc<DependencyGraph>>
-    where
-        F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = Result<DependencyGraph>>,
-    {
-        let key = (path.to_path_buf(), dag_type);
-
-        // Try cache first
-        if let Some(dag) = self.dag_cache.read().get(&key) {
-            return Ok(dag);
-        }
-
-        // Compute and cache
-        let dag = compute().await?;
-        self.dag_cache.write().put(key, dag.clone());
-        Ok(Arc::new(dag))
-    }
-
-    /// Get or compute code churn analysis
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn get_or_compute_churn<F, Fut>(
-        &self,
-        repo: &Path,
-        period_days: u32,
-        compute: F,
-    ) -> Result<Arc<CodeChurnAnalysis>>
-    where
-        F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = Result<CodeChurnAnalysis>>,
-    {
-        let key = (repo.to_path_buf(), period_days);
-
-        // Try cache first
-        if let Some(churn) = self.churn_cache.read().get(&key) {
-            return Ok(churn);
-        }
-
-        // Compute and cache
-        let churn = compute().await?;
-        self.churn_cache.write().put(key, churn.clone());
-        Ok(Arc::new(churn))
-    }
-
-    /// Get or compute git statistics
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn get_or_compute_git_stats<F, Fut>(
-        &self,
-        repo: &Path,
-        compute: F,
-    ) -> Result<Arc<GitStats>>
-    where
-        F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = Result<GitStats>>,
-    {
-        let path_buf = repo.to_path_buf();
-
-        // Try cache first
-        if let Some(stats) = self.git_stats_cache.read().get(&path_buf) {
-            return Ok(stats);
-        }
-
-        // Compute and cache
-        let stats = compute().await?;
-        self.git_stats_cache.write().put(path_buf, stats.clone());
-        Ok(Arc::new(stats))
-    }
-
     /// Calculate memory pressure (0.0 to 1.0)
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -195,71 +91,6 @@ impl SessionCacheManager {
         let git_stats_size = self.git_stats_cache.read().stats.memory_usage();
 
         ast_size + template_size + dag_size + churn_size + git_stats_size
-    }
-
-    /// Evict least recently used entries if memory pressure is high
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn evict_if_needed(&self) {
-        if self.memory_pressure() > 0.8 {
-            // Evict from each cache type
-            for _ in 0..self.config.eviction_batch_size {
-                self.ast_cache.write().evict_lru();
-                self.template_cache.write().evict_lru();
-                self.dag_cache.write().evict_lru();
-                self.churn_cache.write().evict_lru();
-                self.git_stats_cache.write().evict_lru();
-
-                // Check if we've freed enough memory
-                if self.memory_pressure() < 0.7 {
-                    break;
-                }
-            }
-        }
-    }
-
-    /// Clear all caches
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn clear_all(&self) {
-        self.ast_cache.write().clear();
-        self.template_cache.write().clear();
-        self.dag_cache.write().clear();
-        self.churn_cache.write().clear();
-        self.git_stats_cache.write().clear();
-    }
-
-    /// Invalidate entries for a specific file
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn invalidate_file(&self, path: &Path) {
-        let path_str = path.to_string_lossy();
-
-        // Invalidate AST cache for this file
-        self.ast_cache
-            .write()
-            .invalidate_matching(|key| key.contains(&*path_str));
-
-        // Invalidate DAG cache that might include this file
-        self.dag_cache
-            .write()
-            .invalidate_matching(|key| key.contains(&*path_str));
-    }
-
-    /// Invalidate entries for a directory
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn invalidate_directory(&self, dir: &Path) {
-        let dir_str = dir.to_string_lossy();
-
-        // Invalidate all caches that might reference this directory
-        self.ast_cache
-            .write()
-            .invalidate_matching(|key| key.contains(&*dir_str));
-
-        self.dag_cache
-            .write()
-            .invalidate_matching(|key| key.contains(&*dir_str));
-
-        self.churn_cache
-            .write()
-            .invalidate_matching(|key| key.contains(&*dir_str));
     }
 
     /// Get cache diagnostics
@@ -367,31 +198,6 @@ mod tests {
         let manager = SessionCacheManager::new(config);
 
         assert!(manager.created.elapsed().as_secs() < 1);
-    }
-
-    #[test]
-    fn test_clear_all() {
-        let config = CacheConfig::default();
-        let manager = SessionCacheManager::new(config);
-
-        // Add some data to caches
-        let test_path = std::path::PathBuf::from("test.rs");
-        manager.ast_cache.write().put(
-            test_path,
-            FileContext {
-                path: "test.rs".to_string(),
-                language: "rust".to_string(),
-                items: vec![],
-                complexity_metrics: None,
-            },
-        );
-
-        assert_eq!(manager.ast_cache.read().len(), 1);
-
-        // Clear all
-        manager.clear_all();
-
-        assert_eq!(manager.ast_cache.read().len(), 0);
     }
 
     #[test]

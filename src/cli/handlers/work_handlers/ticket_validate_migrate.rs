@@ -214,25 +214,7 @@ fn locate_parse_error(error: &crate::yaml::Error, roadmap_path: &Path) -> anyhow
     }
 }
 
-/// Every `id` key line of the raw roadmap text, 1-based, in file order.
-///
-/// PMAT-676: a thin wrapper over `services::roadmap_text::id_lines`, which is
-/// now the ONE scanner. It used to live here, beside a second, laxer copy in
-/// the `work add` allocator (PMAT-673); the two disagreed about what an id
-/// line is, and that disagreement is exactly how `add` came to accept a
-/// roadmap this function's caller rejects. Kept as a name at this path because
-/// the PMAT-674 tests address it here.
-pub(crate) fn collect_id_lines(raw: &str) -> Vec<(usize, String)> {
-    crate::services::roadmap_text::id_lines(raw)
-}
 
-/// Ids declared on more than one line, ordered by first occurrence, each with
-/// every line it was declared on.
-///
-/// PMAT-676: a thin wrapper over `services::roadmap_text::duplicate_ids`.
-pub(crate) fn duplicate_ids(raw: &str) -> Vec<(String, Vec<usize>)> {
-    crate::services::roadmap_text::duplicate_ids(raw)
-}
 
 /// A schema violation in a single roadmap row, located by index and id.
 #[derive(Debug, PartialEq, Eq)]

@@ -106,29 +106,3 @@ fn collect_neighbors(
         }
     }
 }
-
-/// Find the longest common prefix among a set of strings, trimmed to underscore boundary.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn longest_common_prefix(names: &[&str]) -> String {
-    if names.is_empty() {
-        return String::new();
-    }
-    let first = names[0];
-    let len = names[1..]
-        .iter()
-        .fold(first.len(), |acc, name| common_prefix_len(first, name, acc));
-    let prefix = &first[..len];
-    match prefix.rfind('_') {
-        Some(pos) => first[..pos].to_string(),
-        None => prefix.to_string(),
-    }
-}
-
-fn common_prefix_len(a: &str, b: &str, max: usize) -> usize {
-    let limit = max.min(b.len());
-    a.bytes()
-        .zip(b.bytes())
-        .take(limit)
-        .position(|(x, y)| x != y)
-        .unwrap_or(limit)
-}

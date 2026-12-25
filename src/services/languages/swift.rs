@@ -18,23 +18,10 @@ pub struct SwiftSourceAnalyzer {
     method_count: usize,
 }
 
-/// Swift complexity analyzer for Swift-specific metrics (complexity ≤10)
-pub struct SwiftComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-}
-
-impl Default for SwiftComplexityAnalyzer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 // SwiftSourceAnalyzer implementation: constructor, analysis, and extraction methods
 include!("swift_analysis.rs");
 
 // SwiftComplexityAnalyzer implementation: constructor and complexity analysis
-include!("swift_complexity.rs");
 
 // Unit tests for Swift analysis and complexity
 include!("swift_tests.rs");

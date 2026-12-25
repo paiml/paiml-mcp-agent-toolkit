@@ -21,7 +21,6 @@ use pmcp::types::ToolInfo;
 use pmcp::{Error, RequestHandlerExtra, Result, ToolHandler};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::PathBuf;
 use tracing::debug;
 
 // Re-export for convenience.
@@ -33,8 +32,7 @@ use tracing::debug;
 // MCP tools (see R15 #3 bench matrix).
 pub use self::{
     ComplexityTool as AnalyzeComplexityTool, DeadCodeTool as AnalyzeDeadCodeTool,
-    SatdTool as AnalyzeSatdTool, TdgCompareTool as AnalyzeTdgCompareTool,
-    TdgTool as AnalyzeTdgTool,
+    SatdTool as AnalyzeSatdTool,
 };
 
 // Complexity analysis tool handler
@@ -45,9 +43,6 @@ include!("analyze_debt_handlers.rs");
 
 // Lint hotspot, churn, and coupling analysis tool handlers
 include!("analyze_metrics_handlers.rs");
-
-// TDG scoring and comparison tool handlers
-include!("analyze_tdg_tool_handlers.rs");
 
 // #1029: reachability, hardcoded-path and vacuous-test tool handlers — the
 // three analyzers that were CLI-only by omission.

@@ -123,11 +123,6 @@ pub enum DebtVerdict {
 }
 
 impl DebtVerdict {
-    #[must_use]
-    pub fn is_allowed(&self) -> bool {
-        matches!(self, DebtVerdict::Allowed)
-    }
-
     /// Every offender line, in the order the hook prints them.
     #[must_use]
     pub fn rendered(&self) -> Vec<String> {
@@ -207,15 +202,6 @@ fn range_from_hunk(start: u32, count: u32) -> TouchedRange {
         start,
         end: start + count - 1,
     }
-}
-
-/// The functions of `functions` whose spans overlap a touched range.
-#[must_use]
-pub fn touched_functions<'a>(
-    functions: &'a [MeasuredFn],
-    ranges: &[TouchedRange],
-) -> Vec<&'a MeasuredFn> {
-    functions.iter().filter(|f| f.overlaps(ranges)).collect()
 }
 
 /// The hook's verdict: a function of the diff's TOUCHED functions only.

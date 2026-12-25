@@ -186,7 +186,7 @@ fn test_version_absent_is_rendered_as_absent_not_as_a_default() {
 fn test_scan_of_an_empty_work_dir_is_empty_not_a_pass() {
     let temp = tempfile::TempDir::new().expect("tempdir");
     let inv = ContractInventory::scan(temp.path()).expect("scan");
-    assert!(inv.is_empty());
+    assert!(inv.contracts.is_empty() && inv.unreadable.is_empty());
     assert_eq!(inv.bytes_read, 0);
 
     let report = render(&inv);

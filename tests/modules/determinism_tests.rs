@@ -4,9 +4,6 @@
 //! system produces byte-identical output across multiple runs, ensuring complete
 //! determinism as specified in deterministic-graphs-mmd-spec.md
 
-use pmat::services::artifact_writer::ArtifactWriter;
-use pmat::services::deterministic_mermaid_engine::{DeterministicMermaidEngine, SimpleStableGraph};
-use pmat::services::dogfooding_engine::DogfoodingEngine;
 use pmat::services::unified_ast_engine::UnifiedAstEngine;
 use std::collections::HashMap;
 use std::fs;
@@ -17,35 +14,6 @@ use tempfile::TempDir;
 const CANONICAL_TREE_HASH: &str = "placeholder_canonical_hash";
 #[allow(dead_code)]
 const CANONICAL_MERMAID_HASH: &str = "placeholder_mermaid_hash";
-
-#[tokio::test]
-async fn test_unified_ast_engine_determinism() {
-    // Create a deterministic test project
-    let temp_dir = create_test_project().await;
-    let engine = UnifiedAstEngine::new();
-
-    // Generate artifacts multiple times
-    let mut tree_hashes = Vec::new();
-    for iteration in 0..5 {
-        println!("Iteration {}: Generating artifacts...", iteration + 1);
-        let tree = engine.generate_artifacts(temp_dir.path()).await.unwrap();
-        let hash = compute_tree_hash(&tree);
-        tree_hashes.push(hash);
-    }
-
-    // All hashes must be identical
-    for window in tree_hashes.windows(2) {
-        assert_eq!(
-            window[0], window[1],
-            "Artifact generation must be deterministic across runs"
-        );
-    }
-
-    println!(
-        "✅ UnifiedAstEngine determinism verified: {} identical runs",
-        tree_hashes.len()
-    );
-}
 
 #[test]
 fn test_mermaid_generation_determinism() {
@@ -237,51 +205,6 @@ fn test_hash_collision_resistance() {
     );
 }
 
-#[tokio::test]
-async fn test_file_ordering_stability() {
-    // Test that file traversal order is deterministic
-    let temp_dir = TempDir::new().unwrap();
-
-    // Create files in non-alphabetical order
-    let files = vec!["z.rs", "a.rs", "m.rs", "b.rs", "y.rs"];
-    for file in &files {
-        let path = temp_dir.path().join(file);
-        fs::write(&path, "pub fn test() {}").unwrap();
-    }
-
-    let engine = UnifiedAstEngine::new();
-
-    // Parse project multiple times
-    let mut file_orders = Vec::new();
-    for _ in 0..5 {
-        let forest = engine.parse_project(temp_dir.path()).await.unwrap();
-        let file_paths: Vec<String> = forest
-            .files()
-            .map(|(path, _)| path.display().to_string())
-            .collect();
-        file_orders.push(file_paths);
-    }
-
-    // File order should be consistent across runs
-    for window in file_orders.windows(2) {
-        assert_eq!(
-            window[0], window[1],
-            "File traversal order must be deterministic"
-        );
-    }
-
-    // Should be in sorted order
-    let first_order = &file_orders[0];
-    let mut sorted_order = first_order.clone();
-    sorted_order.sort();
-    assert_eq!(
-        *first_order, sorted_order,
-        "Files should be processed in sorted order"
-    );
-
-    println!("✅ File ordering stability verified");
-}
-
 #[test]
 fn test_edge_case_determinism() {
     // Test determinism with edge cases
@@ -310,32 +233,6 @@ fn test_edge_case_determinism() {
     assert_eq!(cyclic1, cyclic2);
 
     println!("✅ Edge case determinism verified");
-}
-
-#[tokio::test]
-async fn test_concurrent_generation_determinism() {
-    // Test that sequential generation produces identical results
-    // (Concurrent disabled due to syn::File Send limitations)
-    let temp_dir = create_test_project().await;
-    let engine = UnifiedAstEngine::new();
-
-    // Run generations sequentially
-    let mut results = Vec::new();
-    for _ in 0..4 {
-        let tree = engine.generate_artifacts(temp_dir.path()).await.unwrap();
-        let hash = compute_tree_hash(&tree);
-        results.push(hash);
-    }
-
-    // All results should be identical
-    for window in results.windows(2) {
-        assert_eq!(
-            window[0], window[1],
-            "Sequential generation must be deterministic"
-        );
-    }
-
-    println!("✅ Sequential generation determinism verified");
 }
 
 // Helper functions
@@ -418,182 +315,6 @@ async fn create_test_project() -> TempDir {
     .unwrap();
 
     temp_dir
-}
-
-fn create_test_dependency_graph(
-) -> SimpleStableGraph<pmat::services::unified_ast_engine::ModuleNode, pmat::models::dag::EdgeType>
-{
-    use pmat::models::dag::EdgeType;
-    use pmat::services::unified_ast_engine::{ModuleMetrics, ModuleNode};
-    use std::path::PathBuf;
-
-    let mut graph = SimpleStableGraph::new();
-
-    // Add test nodes
-    let main_node = graph.add_node(ModuleNode {
-        name: "main".to_string(),
-        path: PathBuf::from("src/main.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics {
-            complexity: 5,
-            lines: 20,
-            functions: 1,
-            classes: 0,
-        },
-    });
-
-    let lib_node = graph.add_node(ModuleNode {
-        name: "lib".to_string(),
-        path: PathBuf::from("src/lib.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics {
-            complexity: 8,
-            lines: 40,
-            functions: 3,
-            classes: 2,
-        },
-    });
-
-    let utils_node = graph.add_node(ModuleNode {
-        name: "utils".to_string(),
-        path: PathBuf::from("src/utils.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics {
-            complexity: 3,
-            lines: 15,
-            functions: 2,
-            classes: 1,
-        },
-    });
-
-    // Add edges
-    graph.add_edge(main_node, lib_node, EdgeType::Uses);
-    graph.add_edge(lib_node, utils_node, EdgeType::Imports);
-
-    graph
-}
-
-fn create_large_test_graph(
-) -> SimpleStableGraph<pmat::services::unified_ast_engine::ModuleNode, pmat::models::dag::EdgeType>
-{
-    use pmat::models::dag::EdgeType;
-    use pmat::services::unified_ast_engine::{ModuleMetrics, ModuleNode};
-    use std::path::PathBuf;
-
-    let mut graph = SimpleStableGraph::new();
-
-    // Create 20 nodes for more interesting PageRank
-    let mut nodes = Vec::new();
-    for i in 0..20 {
-        let node = graph.add_node(ModuleNode {
-            name: format!("module_{i}"),
-            path: PathBuf::from(format!("src/module_{i}.rs")),
-            visibility: "public".to_string(),
-            metrics: ModuleMetrics {
-                complexity: (i % 10) + 1,
-                lines: ((i * 10) + 20) as usize,
-                functions: ((i % 5) + 1) as usize,
-                classes: (i % 3) as usize,
-            },
-        });
-        nodes.push(node);
-    }
-
-    // Add various edge patterns
-    for i in 0..nodes.len() {
-        if i + 1 < nodes.len() {
-            graph.add_edge(nodes[i], nodes[i + 1], EdgeType::Uses);
-        }
-        if i + 3 < nodes.len() {
-            graph.add_edge(nodes[i], nodes[i + 3], EdgeType::Imports);
-        }
-        if i >= 2 {
-            graph.add_edge(nodes[i], nodes[i - 2], EdgeType::Calls);
-        }
-    }
-
-    graph
-}
-
-fn create_single_node_graph(
-) -> SimpleStableGraph<pmat::services::unified_ast_engine::ModuleNode, pmat::models::dag::EdgeType>
-{
-    use pmat::services::unified_ast_engine::{ModuleMetrics, ModuleNode};
-    use std::path::PathBuf;
-
-    let mut graph = SimpleStableGraph::new();
-    graph.add_node(ModuleNode {
-        name: "single".to_string(),
-        path: PathBuf::from("single.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics::default(),
-    });
-    graph
-}
-
-fn create_cyclic_graph(
-) -> SimpleStableGraph<pmat::services::unified_ast_engine::ModuleNode, pmat::models::dag::EdgeType>
-{
-    use pmat::models::dag::EdgeType;
-    use pmat::services::unified_ast_engine::{ModuleMetrics, ModuleNode};
-    use std::path::PathBuf;
-
-    let mut graph = SimpleStableGraph::new();
-
-    let a = graph.add_node(ModuleNode {
-        name: "a".to_string(),
-        path: PathBuf::from("a.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics::default(),
-    });
-
-    let b = graph.add_node(ModuleNode {
-        name: "b".to_string(),
-        path: PathBuf::from("b.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics::default(),
-    });
-
-    let c = graph.add_node(ModuleNode {
-        name: "c".to_string(),
-        path: PathBuf::from("c.rs"),
-        visibility: "public".to_string(),
-        metrics: ModuleMetrics::default(),
-    });
-
-    // Create cycle: a -> b -> c -> a
-    graph.add_edge(a, b, EdgeType::Uses);
-    graph.add_edge(b, c, EdgeType::Uses);
-    graph.add_edge(c, a, EdgeType::Uses);
-
-    graph
-}
-
-fn create_test_artifact_tree() -> pmat::services::unified_ast_engine::ArtifactTree {
-    use pmat::services::unified_ast_engine::{ArtifactTree, MermaidArtifacts, Template};
-    use std::collections::BTreeMap;
-    use std::path::PathBuf;
-
-    let mut dogfooding = BTreeMap::new();
-    dogfooding.insert("test.md".to_string(), "# Test".to_string());
-
-    let mermaid = MermaidArtifacts {
-        ast_generated: BTreeMap::new(),
-        non_code: BTreeMap::new(),
-    };
-
-    let templates = vec![Template {
-        name: "test".to_string(),
-        content: "test content".to_string(),
-        hash: blake3::hash(b"test content"),
-        source_location: PathBuf::from("test.rs"),
-    }];
-
-    ArtifactTree {
-        dogfooding,
-        mermaid,
-        templates,
-    }
 }
 
 fn compute_tree_hash(tree: &pmat::services::unified_ast_engine::ArtifactTree) -> blake3::Hash {

@@ -210,40 +210,6 @@ pub async fn analyze_ocaml_language(
 
 // --- Fallback / simple analysis functions ---
 
-/// Simple TypeScript/JavaScript file analysis
-async fn analyze_typescript_file(
-    _file_path: &Path,
-) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
-    #[cfg(feature = "typescript-ast")]
-    {
-        use crate::services::ast_typescript::analyze_typescript_file as analyze_ts;
-
-        match analyze_ts(_file_path).await {
-            Ok(file_context) => Ok(file_context.items),
-            Err(_) => Ok(Vec::new()), // Return empty vec on parse error
-        }
-    }
-    #[cfg(not(feature = "typescript-ast"))]
-    Ok(Vec::new())
-}
-
-/// Simple Python file analysis
-async fn analyze_python_file(
-    _file_path: &Path,
-) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
-    #[cfg(feature = "python-ast")]
-    {
-        use crate::services::ast_python::analyze_python_file_with_classifier;
-
-        match analyze_python_file_with_classifier(_file_path, None).await {
-            Ok(file_context) => Ok(file_context.items),
-            Err(_) => Ok(Vec::new()), // Return empty vec on parse error
-        }
-    }
-    #[cfg(not(feature = "python-ast"))]
-    Ok(Vec::new())
-}
-
 /// Simple Bash script file analysis
 #[cfg(feature = "shell-ast")]
 async fn analyze_bash_file(

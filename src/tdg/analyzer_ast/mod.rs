@@ -7,10 +7,10 @@ use std::time::{Duration, SystemTime};
 
 use crate::tdg::{
     config::TdgConfig, AdaptiveThresholdFactory, AdaptiveThresholdManager, AnalysisMetadata,
-    ComponentScores, FileIdentity, FullTdgRecord, Grade, Language, MetricCategory,
-    OperationPriority, PenaltyTracker, PlatformResourceController, ProjectScore,
-    ResourceControllerFactory, SchedulerFactory, SemanticSignature, SimpleFairScheduler, TdgScore,
-    TieredStorageFactory, TieredStore,
+    ComponentScores, FileIdentity, FullTdgRecord, Language, MetricCategory, OperationPriority,
+    PenaltyTracker, PlatformResourceController, ProjectScore, ResourceControllerFactory,
+    SchedulerFactory, SemanticSignature, SimpleFairScheduler, TdgScore, TieredStorageFactory,
+    TieredStore,
 };
 
 /// AST-based TDG analyzer - proper implementation per specification

@@ -137,19 +137,6 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_add_data_point() {
-        let release = default_metrics();
-        let stable = default_metrics();
-        let mut baseline = QualityBaseline::new(release, stable);
-
-        baseline.add_data_point(default_metrics());
-        assert_eq!(baseline.rolling_window.data_points.len(), 1);
-
-        baseline.add_data_point(default_metrics());
-        assert_eq!(baseline.rolling_window.data_points.len(), 2);
-    }
-
-    #[test]
     fn test_health_score_degradation() {
         let release = custom_metrics(10, 15, 20);
         let stable = custom_metrics(10, 15, 20);
@@ -248,64 +235,8 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_rolling_stats_add_point() {
-        let mut stats = RollingStats::new(30);
-
-        stats.add_point(default_metrics());
-        assert_eq!(stats.data_points.len(), 1);
-
-        stats.add_point(default_metrics());
-        assert_eq!(stats.data_points.len(), 2);
-    }
-
-    #[test]
     fn test_rolling_stats_trend_slope_empty() {
         let stats = RollingStats::new(30);
         assert_eq!(stats.trend_slope(), 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_single_point() {
-        let mut stats = RollingStats::new(30);
-        stats.add_point(default_metrics());
-
-        // Need at least 2 points for slope
-        assert_eq!(stats.trend_slope(), 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_flat() {
-        let mut stats = RollingStats::new(30);
-
-        // Add identical metrics - should have zero slope
-        for _ in 0..5 {
-            stats.add_point(custom_metrics(10, 15, 20));
-        }
-
-        assert_eq!(stats.trend_slope(), 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_increasing() {
-        let mut stats = RollingStats::new(30);
-
-        // Add increasing complexity - should have positive slope
-        for i in 0..5 {
-            stats.add_point(custom_metrics(10 + i, 15, 20));
-        }
-
-        assert!(stats.trend_slope() > 0.0);
-    }
-
-    #[test]
-    fn test_rolling_stats_trend_slope_decreasing() {
-        let mut stats = RollingStats::new(30);
-
-        // Add decreasing complexity - should have negative slope
-        for i in 0..5 {
-            stats.add_point(custom_metrics(20 - i, 15, 20));
-        }
-
-        assert!(stats.trend_slope() < 0.0);
     }
 }

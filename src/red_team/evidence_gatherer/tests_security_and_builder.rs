@@ -1,5 +1,6 @@
     // ==================== Security Evidence Tests ====================
 
+
     #[test]
     fn test_gather_security_evidence_no_vulnerabilities() {
         let gatherer = EvidenceGatherer::new();
@@ -22,6 +23,8 @@
         assert!(audit_evidence.supports_claim);
         assert!(audit_evidence.details.contains("No vulnerabilities found"));
     }
+
+
 
     #[test]
     fn test_gather_security_evidence_with_vulnerabilities() {
@@ -46,6 +49,8 @@
         assert!(audit_evidence.details.contains("3 vulnerabilities found"));
     }
 
+
+
     #[test]
     fn test_gather_security_evidence_with_security_fixes() {
         let gatherer = EvidenceGatherer::new();
@@ -69,24 +74,10 @@
         assert!(!git_evidence.supports_claim);
     }
 
+
     // ==================== RepositoryContext Builder Tests ====================
 
-    #[test]
-    fn test_repository_context_with_commit_timestamps() {
-        let timestamps = vec![1000, 2000, 3000];
-        let context = RepositoryContext::new_mock().with_commit_timestamps(timestamps.clone());
 
-        assert_eq!(context.commit_timestamps, Some(timestamps));
-        assert_eq!(context.latest_commit_timestamp, Some(3000));
-    }
-
-    #[test]
-    fn test_repository_context_with_empty_commit_timestamps() {
-        let context = RepositoryContext::new_mock().with_commit_timestamps(vec![]);
-
-        assert_eq!(context.commit_timestamps, Some(vec![]));
-        assert_eq!(context.latest_commit_timestamp, None);
-    }
 
     #[test]
     fn test_repository_context_new_mock_defaults() {
@@ -124,23 +115,8 @@
         assert!(context.get_test_files().is_empty());
     }
 
-    #[test]
-    fn test_repository_context_get_coverage_percentage_no_report() {
-        let context = RepositoryContext::new_mock();
-        // Mock context has no coverage_path, should return 0.0
-        assert!((context.get_coverage_percentage() - 0.0).abs() < f64::EPSILON);
-    }
 
-    #[test]
-    fn test_repository_context_get_test_execution_info_no_results() {
-        let context = RepositoryContext::new_mock();
-        let info = context.get_test_execution_info();
-        // Mock context has no test_results_path
-        assert!(!info.has_results);
-        assert_eq!(info.passed_count, 0);
-        assert_eq!(info.failed_count, 0);
-        assert_eq!(info.ignored_count, 0);
-    }
+
 
     #[test]
     fn test_repository_context_grep_codebase() {
@@ -159,13 +135,7 @@
         );
     }
 
-    #[test]
-    fn test_repository_context_get_recent_commits_no_repo() {
-        let context = RepositoryContext::new_mock();
-        // Mock context has no git_repo set
-        let commits = context.get_recent_commits(10);
-        assert!(commits.is_empty());
-    }
+
 
     // ==================== EvidenceSource Tests ====================
 
@@ -215,18 +185,6 @@
 
     // ==================== CommitInfo Tests ====================
 
-    #[test]
-    fn test_commit_info_fields() {
-        let info = CommitInfo {
-            message: "Fix bug".to_string(),
-            timestamp: 1234567890,
-            author: "Test Author".to_string(),
-        };
-
-        assert_eq!(info.message, "Fix bug");
-        assert_eq!(info.timestamp, 1234567890);
-        assert_eq!(info.author, "Test Author");
-    }
 
     // ==================== TestExecutionInfo Tests ====================
 
@@ -265,7 +223,7 @@
             )
             .expect("write lcov");
         }
-        let ctx = RepositoryContext::from_path(dir.path()).expect("context");
+        let ctx = RepositoryContext::from_path_with_config(dir.path(), false).expect("context");
         (dir, ctx)
     }
 
@@ -330,7 +288,7 @@
     fn an_empty_lcov_is_unreadable_not_zero_percent() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("lcov.info"), "TN:\nend_of_record\n").expect("write");
-        let ctx = RepositoryContext::from_path(dir.path()).expect("context");
+        let ctx = RepositoryContext::from_path_with_config(dir.path(), false).expect("context");
         assert_eq!(ctx.actual_coverage, None);
         assert!(ctx.has_coverage_report(), "the path still exists");
         assert!(ctx
@@ -382,6 +340,6 @@
             "test result: ok. 10 passed; 0 failed; 3 ignored; 0 measured\n",
         )
         .expect("write");
-        let ctx = RepositoryContext::from_path(dir.path()).expect("context");
+        let ctx = RepositoryContext::from_path_with_config(dir.path(), false).expect("context");
         assert_eq!(ctx.test_results, Some((true, 3)));
     }

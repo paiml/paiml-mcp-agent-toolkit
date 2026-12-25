@@ -30,37 +30,12 @@
 //! let mut progress = MultiStageProgress::new(stages);
 //!
 //! progress.next_stage("Extracting data");
-//! progress.set_progress(10, 100);  // 10% complete
 //! // ... work ...
 //!
 //! progress.next_stage("Processing");
-//! progress.set_progress(50, 100);  // 50% complete
 //! // ... work ...
 //!
-//! let eta = progress.get_eta();
-//! println!("ETA: {:?}", eta);
-//!
 //! progress.finish("Done");
-//! ```
-//!
-//! ## Category-Based Progress
-//!
-//! ```rust
-//! use pmat::cli::progress::CategoryProgress;
-//!
-//! let categories = vec![
-//!     "Code Quality".to_string(),
-//!     "Testing".to_string(),
-//!     "Documentation".to_string(),
-//! ];
-//! let mut progress = CategoryProgress::new(categories);
-//!
-//! progress.next_category("Code Quality");
-//! progress.set_file_progress(50, 100);  // 50 of 100 files
-//! println!("Category: {:.1}%", progress.category_percent());
-//! println!("Overall: {:.1}%", progress.overall_percent());
-//!
-//! progress.finish();
 //! ```
 //!
 //! ## Environment Detection
@@ -195,16 +170,6 @@ impl ProgressIndicator {
         std::io::stdout().is_terminal()
     }
 
-    /// Update the progress message
-    ///
-    /// CC=1: Simple delegation
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_message(&self, message: &str) {
-        if let Some(ref pb) = self.progress_bar {
-            pb.set_message(message.to_string());
-        }
-    }
-
     /// Finish with success message
     ///
     /// CC=2: Conditional finish
@@ -233,24 +198,6 @@ impl ProgressIndicator {
         if let Some(ref pb) = self.progress_bar {
             pb.finish_and_clear();
         }
-    }
-
-    /// Check if progress is enabled
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_enabled(&self) -> bool {
-        self.progress_bar.is_some()
-    }
-
-    /// Check if colors are being used
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn uses_color(&self) -> bool {
-        Self::should_show_progress() && std::env::var("NO_COLOR").is_err()
-    }
-
-    /// Check if running in a TTY
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_tty() -> bool {
-        std::io::stdout().is_terminal()
     }
 }
 
@@ -294,50 +241,6 @@ impl MultiStageProgress {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Current stage.
-    pub fn current_stage(&self) -> &str {
-        &self.stages[self.current_stage_index]
-    }
-
-    /// Current stage index.
-    pub fn current_stage_index(&self) -> usize {
-        self.current_stage_index
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Set progress.
-    pub fn set_progress(&mut self, current: u64, total: u64) {
-        self.completed_items = current;
-        self.total_items = total;
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Completed items.
-    pub fn completed_items(&self) -> u64 {
-        self.completed_items
-    }
-
-    /// Total items.
-    pub fn total_items(&self) -> u64 {
-        self.total_items
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get eta.
-    pub fn get_eta(&self) -> Duration {
-        if self.completed_items == 0 || self.total_items == 0 {
-            return Duration::from_secs(0);
-        }
-
-        let elapsed = self.start_time.elapsed();
-        let items_remaining = self.total_items.saturating_sub(self.completed_items);
-        let time_per_item = elapsed.as_secs_f64() / self.completed_items as f64;
-        let estimated_seconds = (items_remaining as f64 * time_per_item) as u64;
-
-        Duration::from_secs(estimated_seconds)
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Finalize the operation.
     pub fn finish(&self, _message: &str) {
         if let Some(ref pb) = self.progress_bar {
@@ -346,139 +249,19 @@ impl MultiStageProgress {
     }
 }
 
-/// Category-based progress for operations analyzing multiple categories
-pub struct CategoryProgress {
-    categories: Vec<String>,
-    current_category_index: usize,
-    files_processed: usize,
-    total_files: usize,
-    progress_bar: Option<ProgressBar>,
-    start_time: Instant,
-}
-
-impl CategoryProgress {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(categories: Vec<String>) -> Self {
-        Self {
-            categories,
-            current_category_index: 0,
-            files_processed: 0,
-            total_files: 0,
-            progress_bar: None,
-            start_time: Instant::now(),
-        }
+/// Only tests need these.
+#[cfg(test)]
+impl ProgressIndicator {
+    /// Check if progress is enabled
+    pub fn is_enabled(&self) -> bool {
+        self.progress_bar.is_some()
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Next category.
-    pub fn next_category(&mut self, _name: &str) {
-        if self.current_category_index < self.categories.len() - 1 {
-            self.current_category_index += 1;
-        }
-        // Reset file progress for new category
-        self.files_processed = 0;
-        self.total_files = 0;
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Current category.
-    pub fn current_category(&self) -> &str {
-        &self.categories[self.current_category_index]
-    }
-
-    /// Current category index.
-    pub fn current_category_index(&self) -> usize {
-        self.current_category_index
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Set file progress.
-    pub fn set_file_progress(&mut self, current: usize, total: usize) {
-        self.files_processed = current;
-        self.total_files = total;
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Files processed.
-    pub fn files_processed(&self) -> usize {
-        self.files_processed
-    }
-
-    /// Total files.
-    pub fn total_files(&self) -> usize {
-        self.total_files
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Category percent.
-    pub fn category_percent(&self) -> f64 {
-        if self.total_files == 0 {
-            return 0.0;
-        }
-        (self.files_processed as f64 / self.total_files as f64) * 100.0
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Overall percent.
-    pub fn overall_percent(&self) -> f64 {
-        if self.categories.is_empty() {
-            return 0.0;
-        }
-
-        // Calculate progress: completed categories + current category progress
-        let completed_categories = self.current_category_index as f64;
-        let current_category_progress = self.category_percent() / 100.0;
-        let total_progress = completed_categories + current_category_progress;
-
-        (total_progress / self.categories.len() as f64) * 100.0
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Elapsed.
-    pub fn elapsed(&self) -> Duration {
-        self.start_time.elapsed()
-    }
-
-    /// Finalize the operation.
-    pub fn finish(&self) {
+    /// Update the progress message
+    pub fn set_message(&self, message: &str) {
         if let Some(ref pb) = self.progress_bar {
-            pb.finish_and_clear();
+            pb.set_message(message.to_string());
         }
-    }
-}
-
-/// Spinner animation for indeterminate progress
-pub struct Spinner {
-    frames: Vec<char>,
-    current_frame_index: usize,
-}
-
-impl Spinner {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self {
-            frames: vec!['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
-            current_frame_index: 0,
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Advance one frame or step.
-    pub fn tick(&mut self) {
-        self.current_frame_index = (self.current_frame_index + 1) % self.frames.len();
-    }
-
-    /// Current frame.
-    pub fn current_frame(&self) -> char {
-        self.frames[self.current_frame_index]
-    }
-}
-
-impl Default for Spinner {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -491,13 +274,13 @@ mod tests {
     fn test_progress_indicator_creation() {
         let progress = ProgressIndicator::new("Testing...");
         assert!(progress.progress_bar.is_none() || progress.progress_bar.is_some());
-    }
 
-    #[test]
-    fn test_progress_indicator_messages() {
-        let progress = ProgressIndicator::new("Initial");
-        progress.set_message("Updated");
-        progress.finish_with_message("Done");
+        #[test]
+        fn test_progress_indicator_messages() {
+            let progress = ProgressIndicator::new("Initial");
+            progress.set_message("Updated");
+            progress.finish_with_message("Done");
+        }
     }
 
     #[test]

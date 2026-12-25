@@ -241,29 +241,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_discovery_stats() {
-        let temp_dir = TempDir::new().unwrap();
-        let root = temp_dir.path();
-
-        fs::create_dir_all(root.join("src")).unwrap();
-        fs::write(root.join("src/main.rs"), "fn main() {}").unwrap();
-        fs::write(root.join("src/lib.rs"), "pub fn lib() {}").unwrap();
-
-        fs::create_dir_all(root.join("tests")).unwrap();
-        fs::write(root.join("tests/test.rs"), "#[test] fn test() {}").unwrap();
-
-        fs::write(root.join("app.js"), "console.log('app')").unwrap();
-
-        let discovery = ProjectFileDiscovery::new(root.to_path_buf());
-        let stats = discovery.get_discovery_stats().unwrap();
-
-        assert_eq!(stats.total_files, 4);
-        assert_eq!(stats.files_by_extension.get("rs"), Some(&3));
-        assert_eq!(stats.files_by_extension.get("js"), Some(&1));
-        assert_eq!(stats.files_by_category.get("src"), Some(&2));
-        assert_eq!(stats.files_by_category.get("tests"), Some(&1));
-    }
 
     /// The fixture the four hand-rolled walks fell into: a gitignored directory
     /// that is NOT hidden, holding a copy of the project. `.claude/worktrees/`

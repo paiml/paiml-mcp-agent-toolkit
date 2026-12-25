@@ -55,26 +55,6 @@ impl DefectCategory {
 }
 
 impl Defect {
-    /// Create a new defect ID with the given prefix and index
-    /// Generates a unique defect ID with prefix and index
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::defect_report::Defect;
-    ///
-    /// let id = Defect::generate_id("TEST", 0);
-    /// assert_eq!(id, "TEST-001");
-    ///
-    /// let id2 = Defect::generate_id("BUG", 99);
-    /// assert_eq!(id2, "BUG-100");
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn generate_id(prefix: &str, index: usize) -> DefectId {
-        format!("{}-{:03}", prefix, index + 1)
-    }
-
     /// Calculate severity weight for scoring
     ///
     /// # Examples
@@ -109,25 +89,6 @@ impl Defect {
             Severity::High => 5.0,
             Severity::Medium => 3.0,
             Severity::Low => 1.0,
-        }
-    }
-}
-
-impl Default for FileRankingConfig {
-    fn default() -> Self {
-        let mut category_weights = HashMap::new();
-        category_weights.insert(DefectCategory::Complexity, 1.5);
-        category_weights.insert(DefectCategory::Performance, 2.0);
-        category_weights.insert(DefectCategory::Architecture, 1.8);
-        category_weights.insert(DefectCategory::TechnicalDebt, 1.2);
-        category_weights.insert(DefectCategory::DeadCode, 1.0);
-        category_weights.insert(DefectCategory::Duplication, 1.3);
-        category_weights.insert(DefectCategory::TestCoverage, 0.8);
-
-        Self {
-            use_severity: true,
-            use_count: true,
-            category_weights,
         }
     }
 }

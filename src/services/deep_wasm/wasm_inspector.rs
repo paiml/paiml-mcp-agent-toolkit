@@ -95,14 +95,6 @@ impl WasmInspector {
         }
     }
 
-    /// Creates a new WASM inspector with custom size limit
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_size_limit(max_size: u64) -> Self {
-        Self {
-            max_module_size: max_size,
-        }
-    }
-
     /// Inspects a WASM binary file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn inspect_file<P: AsRef<Path>>(&self, path: P) -> DeepWasmResult<WasmModuleAnalysis> {
@@ -159,33 +151,22 @@ impl WasmInspector {
 
         Ok(analysis)
     }
-
-    /// Extracts custom section by name
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn extract_custom_section<'a>(
-        &self,
-        bytes: &'a [u8],
-        section_name: &str,
-    ) -> DeepWasmResult<Option<&'a [u8]>> {
-        let parser = Parser::new(0);
-
-        for payload in parser.parse_all(bytes) {
-            if let Payload::CustomSection(reader) =
-                payload.map_err(|e| DeepWasmError::WasmParse(e.to_string()))?
-            {
-                if reader.name() == section_name {
-                    return Ok(Some(reader.data()));
-                }
-            }
-        }
-
-        Ok(None)
-    }
 }
 
 impl Default for WasmInspector {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl WasmInspector {
+    /// Creates a new WASM inspector with custom size limit
+    pub fn with_size_limit(max_size: u64) -> Self {
+        Self {
+            max_module_size: max_size,
+        }
     }
 }
 
@@ -198,12 +179,6 @@ mod tests {
     fn test_inspector_creation() {
         let inspector = WasmInspector::new();
         assert_eq!(inspector.max_module_size, 10_485_760);
-    }
-
-    #[test]
-    fn test_inspector_with_custom_limit() {
-        let inspector = WasmInspector::with_size_limit(1_000_000);
-        assert_eq!(inspector.max_module_size, 1_000_000);
     }
 
     #[test]
@@ -242,20 +217,6 @@ mod tests {
         let result = inspector.inspect_bytes(&invalid_bytes);
         assert!(result.is_err());
         assert!(matches!(result.unwrap_err(), DeepWasmError::WasmParse(_)));
-    }
-
-    #[test]
-    fn test_extract_missing_custom_section() {
-        let minimal_wasm = vec![
-            0x00, 0x61, 0x73, 0x6D, // Magic number
-            0x01, 0x00, 0x00, 0x00, // Version
-        ];
-
-        let inspector = WasmInspector::new();
-        let result = inspector.extract_custom_section(&minimal_wasm, ".debug_info");
-
-        assert!(result.is_ok());
-        assert!(result.unwrap().is_none());
     }
 
     // Property-based test: Any valid WASM should not panic

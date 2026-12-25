@@ -38,14 +38,6 @@ impl CorrelationEngine {
             confidence_threshold: 0.7, // 70% confidence minimum
         }
     }
-
-    /// Create correlation engine with custom confidence threshold
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_confidence_threshold(threshold: f64) -> Self {
-        Self {
-            confidence_threshold: threshold.clamp(0.0, 1.0),
-        }
-    }
 }
 
 impl Default for CorrelationEngine {
@@ -56,6 +48,46 @@ impl Default for CorrelationEngine {
 
 // --- Submodule includes (semantic split) ---
 include!("correlation_engine_correlate.rs");
-include!("correlation_engine_line_programs.rs");
-include!("correlation_engine_lookups.rs");
 include!("correlation_engine_unit_tests.rs");
+
+/// Only tests need these.
+#[cfg(test)]
+impl CorrelationEngine {
+    /// Create correlation engine with custom confidence threshold
+    pub fn with_confidence_threshold(threshold: f64) -> Self {
+        Self {
+            confidence_threshold: threshold.clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl CorrelationEngine {
+    /// The WASM addresses of a source line.
+    pub fn lookup_wasm_addresses(
+        &self,
+        source_line: u32,
+        line_program_mappings: &[(u64, Location)],
+    ) -> DeepWasmResult<Vec<u64>> {
+        let addresses: Vec<u64> = line_program_mappings
+            .iter()
+            .filter(|(_, loc)| loc.line == source_line)
+            .map(|(addr, _)| *addr)
+            .collect();
+
+        Ok(addresses)
+    }
+
+    /// The source location of a WASM address.
+    pub fn lookup_source_location(
+        &self,
+        wasm_address: u64,
+        line_program_mappings: &[(u64, Location)],
+    ) -> Option<Location> {
+        line_program_mappings
+            .iter()
+            .find(|(addr, _)| *addr == wasm_address)
+            .map(|(_, loc)| loc.clone())
+    }
+}

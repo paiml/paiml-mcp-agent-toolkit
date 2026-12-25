@@ -76,65 +76,6 @@ impl PlatformResourceController {
         Ok(ResourceAction::Allow)
     }
 
-    /// Measure current system resource usage
-    async fn measure_current_usage(
-        limits: &ResourceLimits,
-        active_ops: &Arc<RwLock<HashMap<String, OperationContext>>>,
-    ) -> ResourceUsage {
-        let ops = active_ops.read().await;
-        let active_count = ops.len();
-
-        // Estimate memory usage from active operations
-        let estimated_memory: f64 =
-            ops.values().map(|ctx| ctx.estimated_memory_mb).sum::<f64>() + 100.0; // Base memory usage
-
-        // Estimate CPU usage based on operation types and age
-        let estimated_cpu = ops
-            .values()
-            .map(|ctx| {
-                let age_factor = (ctx.started_at.elapsed().as_secs() as f64 / 60.0).min(1.0);
-                match ctx.operation_type {
-                    OperationType::Analysis => 0.3 * age_factor,
-                    OperationType::Commit => 0.1 * age_factor,
-                    OperationType::Background => 0.2 * age_factor,
-                    OperationType::Storage => 0.15 * age_factor,
-                    OperationType::Cleanup => 0.05 * age_factor,
-                }
-            })
-            .sum::<f64>()
-            .min(1.0);
-
-        // Calculate pressure levels
-        let memory_pressure = if estimated_memory > limits.max_memory_mb {
-            ResourcePressure::Critical
-        } else if estimated_memory > limits.max_memory_mb * 0.9 {
-            ResourcePressure::High
-        } else if estimated_memory > limits.max_memory_mb * limits.memory_warning_threshold {
-            ResourcePressure::Medium
-        } else {
-            ResourcePressure::Low
-        };
-
-        let cpu_pressure = if estimated_cpu > limits.max_cpu_utilization {
-            ResourcePressure::Critical
-        } else if estimated_cpu > limits.max_cpu_utilization * 0.9 {
-            ResourcePressure::High
-        } else if estimated_cpu > limits.max_cpu_utilization * limits.cpu_warning_threshold {
-            ResourcePressure::Medium
-        } else {
-            ResourcePressure::Low
-        };
-
-        ResourceUsage {
-            timestamp: Instant::now(),
-            memory_mb: estimated_memory,
-            cpu_utilization: estimated_cpu,
-            active_operations: active_count,
-            memory_pressure,
-            cpu_pressure,
-        }
-    }
-
     /// Estimate time to wait for resources to become available
     async fn estimate_resource_wait_time(&self) -> u64 {
         let ops = self.active_operations.read().await;
@@ -215,63 +156,6 @@ impl PlatformResourceController {
         // Keep only recent events
         if history.len() > 1000 {
             history.drain(..500); // Keep last 500 events
-        }
-    }
-
-    /// Get current resource usage
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_current_usage(&self) -> ResourceUsage {
-        self.current_usage.read().await.clone()
-    }
-
-    /// Get resource enforcement statistics
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_enforcement_stats(&self) -> ResourceEnforcementStats {
-        let history = self.enforcement_history.read().await;
-        let recent_events: Vec<_> = history
-            .iter()
-            .filter(|e| e.timestamp.elapsed() < Duration::from_secs(300)) // Last 5 minutes
-            .collect();
-
-        let total_requests = recent_events.len();
-        let allowed = recent_events
-            .iter()
-            .filter(|e| matches!(e.action, ResourceAction::Allow))
-            .count();
-        let throttled = recent_events
-            .iter()
-            .filter(|e| matches!(e.action, ResourceAction::Throttle { .. }))
-            .count();
-        let queued = recent_events
-            .iter()
-            .filter(|e| matches!(e.action, ResourceAction::Queue { .. }))
-            .count();
-        let rejected = recent_events
-            .iter()
-            .filter(|e| matches!(e.action, ResourceAction::Reject { .. }))
-            .count();
-
-        ResourceEnforcementStats {
-            total_requests,
-            allowed_requests: allowed,
-            throttled_requests: throttled,
-            queued_requests: queued,
-            rejected_requests: rejected,
-            current_active_operations: {
-                let ops = self.active_operations.read().await;
-                ops.len()
-            },
-        }
-    }
-
-    /// Update resource limits at runtime
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn update_limits(&mut self, new_limits: ResourceLimits) {
-        self.limits = new_limits.clone();
-
-        // Update semaphore if concurrent ops limit changed
-        if new_limits.max_concurrent_ops != self.limits.max_concurrent_ops {
-            self.operation_semaphore = Arc::new(Semaphore::new(new_limits.max_concurrent_ops));
         }
     }
 }

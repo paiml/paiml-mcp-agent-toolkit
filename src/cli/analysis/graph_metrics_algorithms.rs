@@ -228,50 +228,7 @@ fn calculate_betweenness_all(graph: &SimpleGraph) -> Vec<f64> {
     centrality
 }
 
-// Calculate betweenness centrality (simplified)
-fn calculate_betweenness(graph: &SimpleGraph, node: NodeIndex) -> f64 {
-    // Simplified betweenness - count paths through node
-    let mut count = 0;
-    for source in graph.node_indices() {
-        for target in graph.node_indices() {
-            if source != target && source != node && target != node {
-                // Check if node is on shortest path
-                if is_on_shortest_path(graph, source, target, node) {
-                    count += 1;
-                }
-            }
-        }
-    }
 
-    let n = graph.node_count();
-    if n > 2 {
-        f64::from(count) / ((n - 1) * (n - 2)) as f64
-    } else {
-        0.0
-    }
-}
-
-// Check if node is on shortest path
-fn is_on_shortest_path(
-    graph: &SimpleGraph,
-    source: NodeIndex,
-    target: NodeIndex,
-    node: NodeIndex,
-) -> bool {
-    let from_source = graph.dijkstra(source, Some(target));
-    let from_node = graph.dijkstra(node, Some(target));
-    let to_node = graph.dijkstra(source, Some(node));
-
-    if let (Some(&dist_st), Some(&dist_nt), Some(&dist_sn)) = (
-        from_source.get(&target),
-        from_node.get(&target),
-        to_node.get(&node),
-    ) {
-        dist_sn + dist_nt == dist_st
-    } else {
-        false
-    }
-}
 
 // Closeness centrality, Wasserman-Faust normalised.
 //

@@ -50,14 +50,6 @@ impl DefectAnalyzer for DeadCodeDefectAnalyzer {
 
         Ok(defects)
     }
-
-    fn category(&self) -> DefectCategory {
-        DefectCategory::DeadCode
-    }
-
-    fn supports_incremental(&self) -> bool {
-        false // Requires full graph analysis
-    }
 }
 
 impl DeadCodeDefectAnalyzer {

@@ -189,6 +189,10 @@ mod tests {
     use super::*;
     use std::path::Path;
 
+    fn format_human_output(report: &DuplicateReport) -> Result<String> {
+        format_text_output(report, 10, TextDetail::Human)
+    }
+
     fn strip_ansi(s: &str) -> String {
         let re = regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap();
         re.replace_all(s, "").to_string()

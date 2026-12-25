@@ -2,26 +2,8 @@
 // Part of TICKET-PMAT-5001 - RED Phase
 
 use super::*;
-use crate::scaffold::config::{AgentFramework, Feature};
-use serial_test::serial;
+use crate::scaffold::config::AgentFramework;
 use tempfile::TempDir;
-
-/// Enters `dir` and puts the previous directory back on drop. The cwd is process-wide, so a
-/// test that left it inside a deleted tempdir broke every later test that reads a
-/// cwd-relative path (`lint_hotspot` `test_sloc_path_resolution_ignores_the_process_cwd`).
-struct CwdGuard(std::path::PathBuf);
-
-impl Drop for CwdGuard {
-    fn drop(&mut self) {
-        let _ = std::env::set_current_dir(&self.0);
-    }
-}
-
-fn enter_dir(dir: &std::path::Path) -> CwdGuard {
-    let guard = CwdGuard(std::env::current_dir().unwrap());
-    std::env::set_current_dir(dir).unwrap();
-    guard
-}
 
 #[test]
 fn test_scaffold_engine_creation() {
@@ -90,50 +72,6 @@ fn test_validate_config_invalid_too_long() {
 }
 
 #[test]
-#[serial] // Process-global CWD modification requires serial execution
-fn test_create_directory_success() {
-    let temp_dir = TempDir::new().unwrap();
-    let project_name = "test-project";
-    let project_path = temp_dir.path().join(project_name);
-
-    // Ensure it doesn't exist
-    assert!(!project_path.exists());
-
-    let engine = ScaffoldEngine::new().unwrap();
-
-    // Change CWD directly for isolated test
-    let _cwd = enter_dir(temp_dir.path());
-
-    let result = engine.create_directory(project_name);
-
-    assert!(result.is_ok());
-
-    let created_path = result.unwrap();
-    assert!(created_path.exists());
-    assert!(created_path.is_dir());
-}
-
-#[test]
-#[serial] // Process-global CWD modification requires serial execution
-fn test_create_directory_already_exists() {
-    let temp_dir = TempDir::new().unwrap();
-    let project_name = "existing-project";
-    let project_path = temp_dir.path().join(project_name);
-
-    // Create the directory first
-    std::fs::create_dir_all(&project_path).unwrap();
-
-    let engine = ScaffoldEngine::new().unwrap();
-
-    // Change CWD directly for isolated test
-    let _cwd = enter_dir(temp_dir.path());
-
-    let result = engine.create_directory(project_name);
-
-    assert!(result.is_err());
-}
-
-#[test]
 fn test_init_git_success() {
     let temp_dir = TempDir::new().unwrap();
     let project_dir = temp_dir.path().join("git-project");
@@ -146,107 +84,7 @@ fn test_init_git_success() {
     assert!(project_dir.join(".git").exists());
 }
 
-#[test]
-#[ignore] // Flaky - depends on environment setup
-#[serial] // Process-global CWD modification requires serial execution
-fn test_scaffold_full_workflow() {
-    let temp_dir = TempDir::new().unwrap();
-    let _cwd = enter_dir(temp_dir.path());
-
-    let config = ScaffoldConfig {
-        project_name: "full-test-project".into(),
-        template_type: TemplateType::Agent {
-            based_on: AgentFramework::Pforge,
-        },
-        features: vec![Feature::Logging],
-        quality_gates: QualityGateConfig::extreme_tdd(),
-    };
-
-    let engine = ScaffoldEngine::new().unwrap();
-    let result = engine.scaffold(config);
-
-    assert!(result.is_ok());
-
-    let project_dir = result.unwrap();
-    assert!(project_dir.exists());
-    assert!(project_dir.is_dir());
-    assert!(project_dir.join(".git").exists());
-}
-
 // TICKET-PMAT-5004: Project structure generation tests
-
-#[test]
-#[ignore] // Flaky - depends on environment setup
-#[serial] // Process-global CWD modification requires serial execution
-fn test_scaffold_pforge_project() {
-    let temp_dir = TempDir::new().unwrap();
-    let _cwd = enter_dir(temp_dir.path());
-
-    let config = ScaffoldConfig {
-        project_name: "my-agent".into(),
-        template_type: TemplateType::Agent {
-            based_on: AgentFramework::Pforge,
-        },
-        features: vec![],
-        quality_gates: QualityGateConfig::default(),
-    };
-
-    let engine = ScaffoldEngine::new().unwrap();
-    let project_dir = engine.scaffold(config).unwrap();
-
-    // Verify directory structure
-    assert!(project_dir.join("src/handlers").exists());
-    assert!(project_dir.join("tests").exists());
-    assert!(project_dir.join("docs").exists());
-    assert!(project_dir.join(".git").exists());
-
-    // Verify files
-    assert!(project_dir.join("pforge.yaml").exists());
-    assert!(project_dir.join("Cargo.toml").exists());
-    assert!(project_dir.join("README.md").exists());
-    assert!(project_dir.join("src/handlers/example.rs").exists());
-
-    // Verify file contents
-    let cargo_toml = std::fs::read_to_string(project_dir.join("Cargo.toml")).unwrap();
-    assert!(cargo_toml.contains("name = \"my-agent\""));
-}
-
-#[test]
-#[ignore] // Flaky - WASM scaffold not fully implemented
-#[serial] // Process-global CWD modification requires serial execution
-fn test_scaffold_wasm_project() {
-    let temp_dir = TempDir::new().unwrap();
-    let _cwd = enter_dir(temp_dir.path());
-
-    let config = ScaffoldConfig {
-        project_name: "my-wasm".into(),
-        template_type: TemplateType::Wasm {
-            based_on: WasmFramework::WasmLabs,
-        },
-        features: vec![],
-        quality_gates: QualityGateConfig::default(),
-    };
-
-    let engine = ScaffoldEngine::new().unwrap();
-    let project_dir = engine.scaffold(config).unwrap();
-
-    // Verify directory structure
-    assert!(project_dir.join("src").exists());
-    assert!(project_dir.join("tests").exists());
-    assert!(project_dir.join("benches").exists());
-    assert!(project_dir.join(".git").exists());
-
-    // Verify files (WASM templates: Cargo.toml, Makefile, lib.rs, vfs.rs)
-    assert!(project_dir.join("Cargo.toml").exists());
-    assert!(project_dir.join("Makefile").exists());
-    assert!(project_dir.join("src/lib.rs").exists());
-    assert!(project_dir.join("src/vfs.rs").exists());
-
-    // Verify file contents
-    let cargo_toml = std::fs::read_to_string(project_dir.join("Cargo.toml")).unwrap();
-    assert!(cargo_toml.contains("name = \"my-wasm\""));
-    assert!(cargo_toml.contains("cdylib"));
-}
 
 #[test]
 fn test_create_project_structure_agent() {
@@ -299,75 +137,6 @@ fn test_write_file() {
 
 // TICKET-PMAT-5005: Pre-commit hook installation tests
 
-#[test]
-#[ignore] // Flaky - depends on environment setup
-#[serial] // Process-global CWD modification requires serial execution
-fn test_scaffold_pforge_installs_hooks() {
-    let temp_dir = TempDir::new().unwrap();
-    let _cwd = enter_dir(temp_dir.path());
-
-    let config = ScaffoldConfig {
-        project_name: "hook-test-agent".into(),
-        template_type: TemplateType::Agent {
-            based_on: AgentFramework::Pforge,
-        },
-        features: vec![],
-        quality_gates: QualityGateConfig::default(),
-    };
-
-    let engine = ScaffoldEngine::new().unwrap();
-    let project_dir = engine.scaffold(config).unwrap();
-
-    // Verify hook exists
-    let hook_path = project_dir.join(".git/hooks/pre-commit");
-    assert!(hook_path.exists());
-
-    // Verify hook content
-    let hook_content = std::fs::read_to_string(&hook_path).unwrap();
-    assert!(hook_content.contains("#!/bin/bash"));
-    assert!(hook_content.contains("cargo clippy"));
-    assert!(hook_content.contains("cargo test"));
-
-    // Verify executable on Unix
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = std::fs::metadata(&hook_path).unwrap().permissions();
-        assert!(perms.mode() & 0o111 != 0, "Hook should be executable");
-    }
-}
-
-#[test]
-#[ignore] // Flaky - WASM scaffold not fully implemented
-#[serial] // Process-global CWD modification requires serial execution
-fn test_scaffold_wasm_installs_hooks() {
-    let temp_dir = TempDir::new().unwrap();
-    let _cwd = enter_dir(temp_dir.path());
-
-    let config = ScaffoldConfig {
-        project_name: "hook-test-wasm".into(),
-        template_type: TemplateType::Wasm {
-            based_on: WasmFramework::WasmLabs,
-        },
-        features: vec![],
-        quality_gates: QualityGateConfig::default(),
-    };
-
-    let engine = ScaffoldEngine::new().unwrap();
-    let project_dir = engine.scaffold(config).unwrap();
-
-    // Verify hook exists
-    let hook_path = project_dir.join(".git/hooks/pre-commit");
-    assert!(hook_path.exists());
-
-    // Verify hook content includes WASM-specific checks
-    let hook_content = std::fs::read_to_string(&hook_path).unwrap();
-    assert!(hook_content.contains("#!/bin/bash"));
-    assert!(hook_content.contains("cargo clippy"));
-    assert!(hook_content.contains("cargo test"));
-    assert!(hook_content.contains("wasm32-unknown-unknown"));
-}
-
 /// `git init` makes no `hooks` folder when the user has a template without one.
 #[test]
 fn test_a_hook_is_installed_when_git_made_no_hooks_folder() {
@@ -384,4 +153,93 @@ fn test_a_hook_is_installed_when_git_made_no_hooks_folder() {
     let engine = ScaffoldEngine::new().expect("engine");
     engine.install_hooks(dir.path(), &config).expect("hook");
     assert!(dir.path().join(".git/hooks/pre-commit").is_file());
+}
+
+/// Scaffolds `template_type` as `name` into a temporary folder.
+fn scaffolded(name: &str, template_type: TemplateType) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    let config = ScaffoldConfig {
+        project_name: name.into(),
+        template_type,
+        features: vec![],
+        quality_gates: QualityGateConfig::default(),
+    };
+    let engine = ScaffoldEngine::new().unwrap();
+    engine.scaffold_in(&config, dir.path()).unwrap();
+    dir
+}
+
+fn assert_files(dir: &TempDir, files: &[&str]) {
+    let missing: Vec<_> = files
+        .iter()
+        .filter(|f| !dir.path().join(f).exists())
+        .collect();
+    assert!(missing.is_empty(), "not written: {missing:?}");
+}
+
+/// The pre-commit hook of `dir`; it has to be executable.
+fn pre_commit_hook(dir: &TempDir) -> String {
+    let path = dir.path().join(".git/hooks/pre-commit");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert!(mode & 0o111 != 0, "the hook is not executable: {mode:o}");
+    }
+    std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn a_scaffolded_agent_has_its_files_and_an_executable_hook() {
+    let dir = scaffolded(
+        "my-agent",
+        TemplateType::Agent {
+            based_on: AgentFramework::Pforge,
+        },
+    );
+    assert_files(
+        &dir,
+        &[
+            ".git",
+            "tests",
+            "docs",
+            "pforge.yaml",
+            "Cargo.toml",
+            "README.md",
+            "src/handlers/example.rs",
+        ],
+    );
+    let cargo_toml = std::fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
+    assert!(cargo_toml.contains("name = \"my-agent\""), "{cargo_toml}");
+    let hook = pre_commit_hook(&dir);
+    for part in ["#!/bin/bash", "cargo clippy", "cargo test"] {
+        assert!(hook.contains(part), "{part} is missing: {hook}");
+    }
+}
+
+#[test]
+fn a_scaffolded_wasm_project_has_its_files_and_a_wasm_hook() {
+    let dir = scaffolded(
+        "my-wasm",
+        TemplateType::Wasm {
+            based_on: WasmFramework::WasmLabs,
+        },
+    );
+    assert_files(
+        &dir,
+        &[
+            ".git",
+            "tests",
+            "benches",
+            "Cargo.toml",
+            "Makefile",
+            "src/lib.rs",
+            "src/vfs.rs",
+        ],
+    );
+    let cargo_toml = std::fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
+    assert!(cargo_toml.contains("name = \"my-wasm\""), "{cargo_toml}");
+    assert!(cargo_toml.contains("cdylib"), "{cargo_toml}");
+    let hook = pre_commit_hook(&dir);
+    assert!(hook.contains("wasm32-unknown-unknown"), "{hook}");
 }

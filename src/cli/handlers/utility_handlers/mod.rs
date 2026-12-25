@@ -52,32 +52,6 @@ impl MarkdownBuilder {
             content: String::new(),
         }
     }
-
-    fn add_header(&mut self, level: usize, text: &str) {
-        for _ in 0..level {
-            self.content.push('#');
-        }
-        self.content.push(' ');
-        self.content.push_str(text);
-        self.content.push_str("\n\n");
-    }
-
-    fn add_metric(&mut self, label: &str, value: impl std::fmt::Display) {
-        self.content.push_str(&format!("- **{label}**: {value}\n"));
-    }
-
-    fn add_percentage_metric(&mut self, label: &str, value: f64) {
-        self.content
-            .push_str(&format!("- **{label}**: {value:.1}%\n"));
-    }
-
-    fn add_newline(&mut self) {
-        self.content.push('\n');
-    }
-
-    fn build(self) -> String {
-        self.content
-    }
 }
 
 /// Handle template search command
@@ -248,16 +222,9 @@ fn canonical_language(name: &str) -> String {
 }
 
 include!("context_generation.rs");
-include!("project_analysis.rs");
 include!("context_output.rs");
 
 pub use super::utility_serve_handlers::handle_serve;
-
-/// Handle diagnose command
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn handle_diagnose(args: crate::cli::diagnose::DiagnoseArgs) -> Result<()> {
-    crate::cli::diagnose::handle_diagnose(args).await
-}
 
 // Tests extracted to utility_handlers_tests.rs for file health compliance (CB-040)
 #[cfg(test)]

@@ -425,12 +425,6 @@ mod storage_impl_tests {
     // TieredStorageFactory Tests
     // ============================================================================
 
-    #[test]
-    fn test_tiered_storage_factory_in_memory() {
-        let store = TieredStorageFactory::create_in_memory();
-        let stats = store.get_statistics();
-        assert_eq!(stats.hot_entries, 0);
-    }
 
     // ============================================================================
     // Debug Trait Tests

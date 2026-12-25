@@ -2,36 +2,6 @@
 // Included by generator.rs - shares parent module scope
 
 impl RoadmapTodoGenerator {
-    /// Format todos as markdown
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_todos_as_markdown(&self, todos: &[QualityEnforcedTodo]) -> String {
-        let mut output = String::new();
-        output.push_str("# Quality-Enforced Todo List\n\n");
-
-        for todo in todos {
-            output.push_str(&format!("## {} - {}\n\n", todo.task_id, todo.description));
-            output.push_str(&format!(
-                "**Implementation**: {}\n\n",
-                todo.implementation_spec
-            ));
-
-            output.push_str("### Validation Commands\n");
-            for cmd in &todo.validation_commands {
-                output.push_str(&format!("- `{cmd}`\n"));
-            }
-            output.push('\n');
-
-            output.push_str("### Success Criteria\n");
-            for criterion in &todo.success_criteria {
-                output.push_str(&format!("- {criterion}\n"));
-            }
-            output.push_str("\n---\n\n");
-        }
-
-        output
-    }
-
     /// Generate todos for an entire sprint (async version)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn generate_sprint_todos(&self, sprint: &Sprint) -> Result<Vec<QualityEnforcedTodo>> {
@@ -275,14 +245,15 @@ mod generator_formatting_coverage_tests {
             quality_gates: vec![],
         };
 
-        let mut todos = gen.generate_sprint_todos(&sprint).await.expect("sprint todos");
+        let mut todos = gen
+            .generate_sprint_todos(&sprint)
+            .await
+            .expect("sprint todos");
         assert!(!todos.is_empty());
         // Ensure implementation_spec and dependencies branches are both covered
         todos[0].implementation_spec = "src/lib.rs".into();
         todos[0].dependencies = vec!["PMAT-0".into()];
 
-        let md1 = gen.format_todos_as_markdown(&todos);
-        assert!(md1.contains("# Quality-Enforced Todo List"));
         let md2 = gen.export_todos_markdown(&todos);
         assert!(md2.contains("# Sprint Todos (PDMT Generated)"));
         assert!(md2.contains("**Dependencies:**"));

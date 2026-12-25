@@ -3,7 +3,6 @@
 mod export_integration_tests {
     use anyhow::Result;
     use chrono::Utc;
-    use pmat::demo::export::*;
     use pmat::demo::Hotspot;
     use pmat::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
     use pmat::models::dag::{DependencyGraph, Edge, EdgeType, NodeInfo, NodeType};

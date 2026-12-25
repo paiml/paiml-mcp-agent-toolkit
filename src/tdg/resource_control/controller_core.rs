@@ -24,55 +24,6 @@ impl PlatformResourceController {
         }
     }
 
-    /// Start resource monitoring background task
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn start_monitoring(&self) -> Result<()> {
-        let mut monitoring_guard = self.monitoring_active.write().await;
-        if *monitoring_guard {
-            return Ok(()); // Already monitoring
-        }
-        *monitoring_guard = true;
-        drop(monitoring_guard);
-
-        let usage_arc = self.current_usage.clone();
-        let limits = self.limits.clone();
-        let monitoring_flag = self.monitoring_active.clone();
-        let active_ops = self.active_operations.clone();
-
-        tokio::spawn(async move {
-            let mut interval = interval(Duration::from_secs(limits.check_interval_secs));
-
-            loop {
-                interval.tick().await;
-
-                // Check if monitoring should continue
-                {
-                    let monitoring = monitoring_flag.read().await;
-                    if !*monitoring {
-                        break;
-                    }
-                }
-
-                // Update resource usage
-                let new_usage = Self::measure_current_usage(&limits, &active_ops).await;
-
-                {
-                    let mut usage = usage_arc.write().await;
-                    *usage = new_usage;
-                }
-            }
-        });
-
-        Ok(())
-    }
-
-    /// Stop resource monitoring
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn stop_monitoring(&self) {
-        let mut monitoring_guard = self.monitoring_active.write().await;
-        *monitoring_guard = false;
-    }
-
     /// Request resource allocation for operation
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn request_resources(

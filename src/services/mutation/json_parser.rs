@@ -20,9 +20,7 @@
 //! ## Example
 //!
 //! ```rust
-//! use pmat::services::mutation::json_parser::CargoMutantsReport;
-//! use pmat::services::mutation::types::MutantStatus;
-//! use std::path::PathBuf;
+//! use pmat::services::mutation::json_parser::{CargoMutantsReport, MutantOutcome};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let output_dir = std::env::temp_dir().join("pmat_doc_mutation_overview");
@@ -30,21 +28,15 @@
 //! # std::fs::write(output_dir.join("outcomes.json"), r#"{"outcomes":[{"scenario":"Baseline","summary":"Success"},{"scenario":{"Mutant":{"package":"demo","file":"src/lib.rs","function":{"function_name":"add"},"span":{"start":{"line":10}},"replacement":"()","genre":"FnValue"}},"summary":"CaughtMutant"}]}"#)?;
 //! // `output_dir` is a cargo-mutants `mutants.out/` directory holding `outcomes.json`.
 //! let report = CargoMutantsReport::from_output_dir(&output_dir)?;
-//! let pmat_report = report.to_pmat_report();
 //!
-//! assert_eq!(pmat_report.len(), 1);
-//! assert_eq!(pmat_report[0].original_file, PathBuf::from("src/lib.rs"));
-//! assert_eq!(pmat_report[0].status, MutantStatus::Killed);
+//! assert_eq!(report.mutants.len(), 1);
+//! assert_eq!(report.mutants[0].file, "src/lib.rs");
+//! assert_eq!(report.mutants[0].outcome, MutantOutcome::Caught);
 //! # Ok(())
 //! # }
 //! ```
 
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-use std::path::PathBuf;
-
-use super::types::{Mutant, MutantStatus, MutationOperatorType, SourceLocation};
 
 /// Type alias for Result with boxed error
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -221,71 +213,6 @@ impl CargoMutantsReport {
         Ok(CargoMutantsReport { mutants })
     }
 
-    /// Parse cargo-mutants JSON output (DEPRECATED - for backward compatibility)
-    ///
-    /// # Arguments
-    /// * `json` - JSON string from cargo-mutants output
-    ///
-    /// # Returns
-    /// * `Ok(CargoMutantsReport)` - Successfully parsed report
-    /// * `Err(...)` - Parse error with description
-    ///
-    /// # Example
-    /// ```rust
-    /// # #![allow(deprecated)]
-    /// use pmat::services::mutation::json_parser::CargoMutantsReport;
-    ///
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let json = r#"{"mutants": []}"#;
-    /// let report = CargoMutantsReport::from_json(json)?;
-    /// assert_eq!(report.mutants.len(), 0);
-    /// # Ok(())
-    /// # }
-    /// ```
-    #[deprecated(
-        note = "Use from_output_dir() instead - matches actual cargo-mutants v25.3.1 format"
-    )]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// From json.
-    pub fn from_json(json: &str) -> Result<Self> {
-        serde_json::from_str(json)
-            .map_err(|e| format!("Failed to parse cargo-mutants JSON: {}", e).into())
-    }
-
-    /// Convert cargo-mutants report to PMAT mutation report
-    ///
-    /// Maps cargo-mutants outcomes to PMAT MutantStatus:
-    /// - caught → Killed
-    /// - missed → Survived
-    /// - timeout → Timeout
-    /// - unviable → CompileError
-    ///
-    /// # Returns
-    /// Vector of PMAT Mutant structs
-    ///
-    /// # Example
-    /// ```rust
-    /// # #![allow(deprecated)]
-    /// use pmat::services::mutation::json_parser::CargoMutantsReport;
-    /// use pmat::services::mutation::types::MutantStatus;
-    ///
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let json = r#"{"mutants": [{"outcome": "caught", "file": "src/lib.rs", "line": 10}]}"#;
-    /// let report = CargoMutantsReport::from_json(json)?;
-    /// let pmat_report = report.to_pmat_report();
-    /// assert_eq!(pmat_report[0].status, MutantStatus::Killed);
-    /// # Ok(())
-    /// # }
-    /// ```
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn to_pmat_report(&self) -> Vec<Mutant> {
-        self.mutants
-            .iter()
-            .enumerate()
-            .map(|(idx, cargo_mutant)| Self::convert_mutant(cargo_mutant, idx))
-            .collect()
-    }
-
     /// Calculate mutation score (percentage of caught mutants)
     ///
     /// # Returns
@@ -327,126 +254,12 @@ impl CargoMutantsReport {
     pub fn count_by_outcome(&self, outcome: MutantOutcome) -> usize {
         self.mutants.iter().filter(|m| m.outcome == outcome).count()
     }
-
-    /// Convert a single cargo mutant to PMAT format
-    ///
-    /// # Arguments
-    /// * `cargo_mutant` - The cargo-mutants mutant to convert
-    /// * `idx` - Index for generating unique ID
-    ///
-    /// # Returns
-    /// PMAT Mutant struct
-    fn convert_mutant(cargo_mutant: &CargoMutant, idx: usize) -> Mutant {
-        let status = Self::map_outcome(&cargo_mutant.outcome);
-        let id = Self::generate_id(cargo_mutant, idx);
-        let location = Self::create_location(cargo_mutant);
-        let mutated_source = Self::format_mutated_source(cargo_mutant);
-        let hash = Self::generate_hash(cargo_mutant);
-
-        Mutant {
-            id,
-            original_file: PathBuf::from(&cargo_mutant.file),
-            mutated_source,
-            location,
-            operator: MutationOperatorType::Custom("cargo-mutants".to_string()),
-            hash,
-            status,
-        }
-    }
-
-    /// Map cargo-mutants outcome to PMAT status
-    fn map_outcome(outcome: &MutantOutcome) -> MutantStatus {
-        match outcome {
-            MutantOutcome::Caught => MutantStatus::Killed,
-            MutantOutcome::Missed => MutantStatus::Survived,
-            MutantOutcome::Timeout => MutantStatus::Timeout,
-            MutantOutcome::Unviable => MutantStatus::CompileError,
-        }
-    }
-
-    /// Generate unique ID for mutant
-    fn generate_id(cargo_mutant: &CargoMutant, idx: usize) -> String {
-        format!(
-            "cargo-mutants-{}-{}-{}",
-            cargo_mutant.file.replace('/', "_").replace(".rs", ""),
-            cargo_mutant.line,
-            idx
-        )
-    }
-
-    /// Create source location from cargo mutant
-    fn create_location(cargo_mutant: &CargoMutant) -> SourceLocation {
-        SourceLocation {
-            line: cargo_mutant.line,
-            column: 0, // cargo-mutants doesn't provide column
-            end_line: cargo_mutant.line,
-            end_column: 0,
-        }
-    }
-
-    /// Format mutated source description
-    fn format_mutated_source(cargo_mutant: &CargoMutant) -> String {
-        if let Some(ref replacement) = cargo_mutant.replacement {
-            format!("Replacement: {}", replacement)
-        } else {
-            "Unknown mutation".to_string()
-        }
-    }
-
-    /// Generate hash for mutant
-    fn generate_hash(cargo_mutant: &CargoMutant) -> String {
-        let mut hasher = DefaultHasher::new();
-        cargo_mutant.file.hash(&mut hasher);
-        cargo_mutant.line.hash(&mut hasher);
-        format!("{:?}", cargo_mutant.outcome).hash(&mut hasher);
-        format!("{:x}", hasher.finish())
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    #[allow(deprecated)]
-    fn test_parse_simple_json() {
-        let json = r#"{"mutants": []}"#;
-        let report = CargoMutantsReport::from_json(json).unwrap();
-        assert_eq!(report.mutants.len(), 0);
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn test_outcome_deserialization() {
-        let json = r#"{"mutants": [
-            {"outcome": "caught", "file": "src/lib.rs", "line": 10},
-            {"outcome": "missed", "file": "src/lib.rs", "line": 15},
-            {"outcome": "timeout", "file": "src/lib.rs", "line": 20},
-            {"outcome": "unviable", "file": "src/lib.rs", "line": 25}
-        ]}"#;
-
-        let report = CargoMutantsReport::from_json(json).unwrap();
-        assert_eq!(report.mutants.len(), 4);
-        assert_eq!(report.mutants[0].outcome, MutantOutcome::Caught);
-        assert_eq!(report.mutants[1].outcome, MutantOutcome::Missed);
-        assert_eq!(report.mutants[2].outcome, MutantOutcome::Timeout);
-        assert_eq!(report.mutants[3].outcome, MutantOutcome::Unviable);
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn test_to_pmat_conversion() {
-        let json = r#"{"mutants": [
-            {"outcome": "caught", "file": "src/lib.rs", "line": 10}
-        ]}"#;
-
-        let report = CargoMutantsReport::from_json(json).unwrap();
-        let pmat_report = report.to_pmat_report();
-
-        assert_eq!(pmat_report.len(), 1);
-        assert_eq!(pmat_report[0].status, MutantStatus::Killed);
-        assert_eq!(pmat_report[0].original_file, PathBuf::from("src/lib.rs"));
-        assert_eq!(pmat_report[0].location.line, 10);
-    }
+    use crate::services::mutation::MutantStatus;
+    use std::path::PathBuf;
 }

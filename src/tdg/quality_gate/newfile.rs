@@ -15,11 +15,6 @@ impl NewFileGate {
     pub fn new(config: GateConfig) -> Self {
         Self { config }
     }
-
-    /// With defaults.
-    pub fn with_defaults() -> Self {
-        Self::new(GateConfig::default())
-    }
 }
 
 impl QualityGate for NewFileGate {
@@ -127,49 +122,6 @@ mod tests {
     }
 
     #[test]
-    fn test_new_file_gate_detects_low_quality_new_files() {
-        let baseline =
-            create_test_baseline(vec![(PathBuf::from("src/existing.rs"), 90.0, Grade::A)]);
-
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/existing.rs"), 90.0, Grade::A),
-            (PathBuf::from("src/new_bad.rs"), 65.0, Grade::D),
-        ]);
-
-        let gate = NewFileGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
-        assert_eq!(
-            result.violations[0].violation_type,
-            ViolationType::NewFileBelowThreshold
-        );
-    }
-
-    #[test]
-    fn test_new_file_gate_allows_good_new_files() {
-        let baseline =
-            create_test_baseline(vec![(PathBuf::from("src/existing.rs"), 90.0, Grade::A)]);
-
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/existing.rs"), 90.0, Grade::A),
-            (PathBuf::from("src/new_good.rs"), 85.0, Grade::BPlus),
-        ]);
-
-        let gate = NewFileGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-    }
-
-    #[test]
-    fn test_new_file_gate_name() {
-        let gate = NewFileGate::with_defaults();
-        assert_eq!(gate.name(), "NewFileGate");
-    }
-
-    #[test]
     fn test_new_file_gate_new() {
         let config = GateConfig::default();
         let gate = NewFileGate::new(config);
@@ -190,20 +142,6 @@ mod tests {
         let result = gate.check(&baseline, &current).unwrap();
         assert!(result.passed);
         assert!(result.message.contains("disabled"));
-    }
-
-    #[test]
-    fn test_new_file_gate_no_new_files() {
-        let baseline =
-            create_test_baseline(vec![(PathBuf::from("src/existing.rs"), 90.0, Grade::A)]);
-        let current =
-            create_test_baseline(vec![(PathBuf::from("src/existing.rs"), 90.0, Grade::A)]);
-
-        let gate = NewFileGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-        assert!(result.message.contains("No new files"));
     }
 
     #[test]
@@ -261,27 +199,5 @@ mod tests {
         let gate = NewFileGate::new(config);
         let result = gate.check(&baseline, &current).unwrap();
         assert!(result.passed);
-    }
-
-    #[test]
-    fn test_new_file_gate_mixed_quality_new_files() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/old.rs"), 90.0, Grade::A)]);
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/old.rs"), 90.0, Grade::A),
-            (PathBuf::from("src/new_good.rs"), 92.0, Grade::A),
-            (PathBuf::from("src/new_bad.rs"), 55.0, Grade::D),
-        ]);
-
-        let gate = NewFileGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
-        assert!(result
-            .message
-            .contains("1 new file(s) below quality threshold"));
-        assert!(result.violations[0]
-            .message
-            .contains("New file below minimum grade"));
     }
 }

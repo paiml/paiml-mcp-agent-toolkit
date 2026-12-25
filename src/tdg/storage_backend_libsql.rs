@@ -108,17 +108,6 @@ impl StorageBackend for LibsqlBackend {
         Ok(())
     }
 
-    fn contains(&self, key: &[u8]) -> Result<bool> {
-        let db = self.db.lock();
-        let mut stmt = db.prepare_cached("SELECT 1 FROM tdg_storage WHERE key = ? LIMIT 1")?;
-        let result = stmt.query_row([key], |_row| Ok(()));
-
-        match result {
-            Ok(()) => Ok(true),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(false),
-            Err(e) => Err(e.into()),
-        }
-    }
 
     fn iter(&self) -> Result<StorageIterator<'_>> {
         // For iteration, we need to collect all data first since we can't hold
@@ -176,11 +165,6 @@ impl StorageBackend for LibsqlBackend {
         Ok(())
     }
 
-    fn clear(&self) -> Result<()> {
-        let db = self.db.lock();
-        db.execute("DELETE FROM tdg_storage", [])?;
-        Ok(())
-    }
 
     fn backend_name(&self) -> &'static str {
         "libsql"

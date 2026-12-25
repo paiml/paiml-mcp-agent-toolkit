@@ -337,16 +337,6 @@ async fn analyze_file_by_toolchain(
     }
 }
 
-async fn analyze_deno_file(path: &Path) -> Option<FileContext> {
-    let ext = path.extension().and_then(|s| s.to_str());
-    match ext {
-        #[cfg(feature = "typescript-ast")]
-        Some("ts" | "tsx") => ast_typescript::analyze_typescript_file(path).await.ok(),
-        #[cfg(feature = "typescript-ast")]
-        Some("js" | "jsx") => ast_typescript::analyze_javascript_file(path).await.ok(),
-        _ => None,
-    }
-}
 
 async fn build_project_summary(
     files: &[FileContext],

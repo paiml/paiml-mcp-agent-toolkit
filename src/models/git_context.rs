@@ -97,37 +97,6 @@ impl GitContext {
         }
     }
 
-    /// Extract git context from a specific commit SHA
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn from_commit_sha(repo_path: &Path, sha: &str) -> Result<Self, GitContextError> {
-        #[cfg(feature = "git-lib")]
-        {
-            Self::from_commit_sha_git2(repo_path, sha)
-        }
-        #[cfg(not(feature = "git-lib"))]
-        {
-            Self::from_commit_sha_shell(repo_path, sha)
-        }
-    }
-
-    /// Check if we're in a git repository
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn is_git_repo(path: &Path) -> bool {
-        #[cfg(feature = "git-lib")]
-        {
-            git2::Repository::open(path).is_ok()
-        }
-        #[cfg(not(feature = "git-lib"))]
-        {
-            Command::new("git")
-                .args(["rev-parse", "--git-dir"])
-                .current_dir(path)
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false)
-        }
-    }
-
     /// Get git context or return None if not in a git repo
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn try_from_current_dir(repo_path: &Path) -> Option<Self> {
@@ -403,18 +372,6 @@ mod tests {
                 return manifest_dir.parent().unwrap().to_path_buf();
             }
         }
-    }
-
-    #[test]
-    fn test_is_git_repo_returns_true_for_git_repo() {
-        let repo_path = get_repo_root();
-        assert!(GitContext::is_git_repo(&repo_path));
-    }
-
-    #[test]
-    fn test_is_git_repo_returns_false_for_non_git_dir() {
-        let temp_dir = TempDir::new().unwrap();
-        assert!(!GitContext::is_git_repo(temp_dir.path()));
     }
 
     #[test]

@@ -68,18 +68,6 @@
 
     // ==================== NodeFlags Tests ====================
 
-    #[test]
-    fn test_node_flags_new_is_empty() {
-        let flags = NodeFlags::new();
-        assert!(!flags.has(NodeFlags::ASYNC));
-        assert!(!flags.has(NodeFlags::GENERATOR));
-        assert!(!flags.has(NodeFlags::ABSTRACT));
-        assert!(!flags.has(NodeFlags::STATIC));
-        assert!(!flags.has(NodeFlags::CONST));
-        assert!(!flags.has(NodeFlags::EXPORTED));
-        assert!(!flags.has(NodeFlags::PRIVATE));
-        assert!(!flags.has(NodeFlags::DEPRECATED));
-    }
 
     #[test]
     fn test_node_flags_default() {
@@ -87,104 +75,15 @@
         assert!(!flags.has(NodeFlags::ASYNC));
     }
 
-    #[test]
-    fn test_node_flags_set_single() {
-        let mut flags = NodeFlags::new();
-        flags.set(NodeFlags::ASYNC);
-        assert!(flags.has(NodeFlags::ASYNC));
-        assert!(!flags.has(NodeFlags::GENERATOR));
-    }
 
-    #[test]
-    fn test_node_flags_set_multiple() {
-        let mut flags = NodeFlags::new();
-        flags.set(NodeFlags::ASYNC | NodeFlags::EXPORTED);
-        assert!(flags.has(NodeFlags::ASYNC));
-        assert!(flags.has(NodeFlags::EXPORTED));
-        assert!(!flags.has(NodeFlags::PRIVATE));
-    }
 
-    #[test]
-    fn test_node_flags_unset() {
-        let mut flags = NodeFlags::new();
-        flags.set(NodeFlags::ASYNC | NodeFlags::EXPORTED);
-        flags.unset(NodeFlags::ASYNC);
-        assert!(!flags.has(NodeFlags::ASYNC));
-        assert!(flags.has(NodeFlags::EXPORTED));
-    }
 
-    #[test]
-    fn test_node_flags_unset_not_set() {
-        let mut flags = NodeFlags::new();
-        flags.set(NodeFlags::ASYNC);
-        flags.unset(NodeFlags::EXPORTED); // Unset a flag that was never set
-        assert!(flags.has(NodeFlags::ASYNC));
-        assert!(!flags.has(NodeFlags::EXPORTED));
-    }
 
-    #[test]
-    fn test_node_flags_has_any() {
-        let mut flags = NodeFlags::new();
-        flags.set(NodeFlags::ASYNC);
-        // has() returns true if ANY of the specified flags are set
-        assert!(flags.has(NodeFlags::ASYNC | NodeFlags::EXPORTED));
-    }
 
-    #[test]
-    fn test_node_flags_all_modifier_constants() {
-        // Verify all modifier flag constants have unique non-zero values
-        assert_eq!(NodeFlags::ASYNC, 0b0000_0001);
-        assert_eq!(NodeFlags::GENERATOR, 0b0000_0010);
-        assert_eq!(NodeFlags::ABSTRACT, 0b0000_0100);
-        assert_eq!(NodeFlags::STATIC, 0b0000_1000);
-        assert_eq!(NodeFlags::CONST, 0b0001_0000);
-        assert_eq!(NodeFlags::EXPORTED, 0b0010_0000);
-        assert_eq!(NodeFlags::PRIVATE, 0b0100_0000);
-        assert_eq!(NodeFlags::DEPRECATED, 0b1000_0000);
-    }
 
-    #[test]
-    fn test_node_flags_all_type_constants() {
-        // Node type flags
-        assert_eq!(NodeFlags::FUNCTION, 0b0000_0001);
-        assert_eq!(NodeFlags::STRUCT, 0b0000_0010);
-        assert_eq!(NodeFlags::CLASS, 0b0000_0100);
-        assert_eq!(NodeFlags::ENUM, 0b0000_1000);
-        assert_eq!(NodeFlags::TRAIT, 0b0001_0000);
-        assert_eq!(NodeFlags::INTERFACE, 0b0010_0000);
-        assert_eq!(NodeFlags::IMPORT, 0b0100_0000);
-        assert_eq!(NodeFlags::CONTROL_FLOW, 0b1000_0000);
-        assert_eq!(NodeFlags::TYPE_ALIAS, 0b0000_0001);
-        assert_eq!(NodeFlags::IMPL, 0b0000_0010);
-    }
 
-    #[test]
-    fn test_node_flags_c_specific() {
-        assert_eq!(NodeFlags::INLINE, 0b00000001);
-        assert_eq!(NodeFlags::VOLATILE, 0b00000010);
-        assert_eq!(NodeFlags::RESTRICT, 0b00000100);
-        assert_eq!(NodeFlags::EXTERN, 0b00001000);
-    }
 
-    #[test]
-    fn test_node_flags_cpp_specific() {
-        assert_eq!(NodeFlags::VIRTUAL, 0b00000001);
-        assert_eq!(NodeFlags::OVERRIDE, 0b00000010);
-        assert_eq!(NodeFlags::FINAL, 0b00000100);
-        assert_eq!(NodeFlags::MUTABLE, 0b00001000);
-        assert_eq!(NodeFlags::CONSTEXPR, 0b00010000);
-        assert_eq!(NodeFlags::NOEXCEPT, 0b00100000);
-    }
 
-    #[test]
-    fn test_node_flags_clone_copy() {
-        let mut flags = NodeFlags::new();
-        flags.set(NodeFlags::ASYNC);
-        let cloned = flags;
-        let copied = flags;
-        assert!(cloned.has(NodeFlags::ASYNC));
-        assert!(copied.has(NodeFlags::ASYNC));
-    }
 
     // ==================== AstKind Tests ====================
 

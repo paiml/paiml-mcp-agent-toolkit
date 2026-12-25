@@ -4,7 +4,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     // =========================================================================
     // Default Configuration Tests
@@ -47,66 +46,6 @@ mod tests {
     // =========================================================================
     // TTL Duration Conversion Tests
     // =========================================================================
-
-    #[test]
-    fn test_ast_ttl_conversion() {
-        let config = CacheConfig::default();
-        assert_eq!(config.ast_ttl(), Duration::from_secs(300));
-
-        let custom_config = CacheConfig {
-            ast_ttl_secs: 60,
-            ..Default::default()
-        };
-        assert_eq!(custom_config.ast_ttl(), Duration::from_secs(60));
-    }
-
-    #[test]
-    fn test_template_ttl_conversion() {
-        let config = CacheConfig::default();
-        assert_eq!(config.template_ttl(), Duration::from_secs(600));
-
-        let custom_config = CacheConfig {
-            template_ttl_secs: 1200,
-            ..Default::default()
-        };
-        assert_eq!(custom_config.template_ttl(), Duration::from_secs(1200));
-    }
-
-    #[test]
-    fn test_dag_ttl_conversion() {
-        let config = CacheConfig::default();
-        assert_eq!(config.dag_ttl(), Duration::from_secs(180));
-
-        let custom_config = CacheConfig {
-            dag_ttl_secs: 360,
-            ..Default::default()
-        };
-        assert_eq!(custom_config.dag_ttl(), Duration::from_secs(360));
-    }
-
-    #[test]
-    fn test_churn_ttl_conversion() {
-        let config = CacheConfig::default();
-        assert_eq!(config.churn_ttl(), Duration::from_secs(1800));
-
-        let custom_config = CacheConfig {
-            churn_ttl_secs: 3600,
-            ..Default::default()
-        };
-        assert_eq!(custom_config.churn_ttl(), Duration::from_secs(3600));
-    }
-
-    #[test]
-    fn test_git_stats_ttl_conversion() {
-        let config = CacheConfig::default();
-        assert_eq!(config.git_stats_ttl(), Duration::from_secs(900));
-
-        let custom_config = CacheConfig {
-            git_stats_ttl_secs: 450,
-            ..Default::default()
-        };
-        assert_eq!(custom_config.git_stats_ttl(), Duration::from_secs(450));
-    }
 
     // =========================================================================
     // Memory Calculation Tests
@@ -173,147 +112,6 @@ mod tests {
         fn drop(&mut self) {
             Self::clear();
         }
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_with_no_env_vars() {
-        let _guard = EnvGuard::new();
-
-        let config = CacheConfig::from_env();
-
-        assert_eq!(config.max_memory_mb, 100);
-        assert_eq!(config.ast_ttl_secs, 300);
-        assert!(config.enable_watch);
-        assert!(config.git_cache_by_branch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_with_max_mb_override() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_MAX_MB", "512");
-
-        assert_eq!(CacheConfig::from_env().max_memory_mb, 512);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_with_invalid_max_mb() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_MAX_MB", "not_a_number");
-
-        // Unparseable values are ignored, leaving the default intact.
-        assert_eq!(CacheConfig::from_env().max_memory_mb, 100);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_with_ast_ttl_override() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_TTL_AST", "120");
-
-        assert_eq!(CacheConfig::from_env().ast_ttl_secs, 120);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_with_invalid_ast_ttl() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_TTL_AST", "invalid");
-
-        assert_eq!(CacheConfig::from_env().ast_ttl_secs, 300);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_enable_watch_true() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_ENABLE_WATCH", "true");
-
-        assert!(CacheConfig::from_env().enable_watch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_enable_watch_false() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_ENABLE_WATCH", "false");
-
-        assert!(!CacheConfig::from_env().enable_watch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_enable_watch_one() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_ENABLE_WATCH", "1");
-
-        assert!(CacheConfig::from_env().enable_watch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_enable_watch_zero() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_ENABLE_WATCH", "0");
-
-        // Only "true" (any case) and "1" enable it; everything else disables.
-        assert!(!CacheConfig::from_env().enable_watch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_enable_watch_uppercase() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_ENABLE_WATCH", "TRUE");
-
-        assert!(CacheConfig::from_env().enable_watch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_git_branch_aware_true() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_GIT_BRANCH_AWARE", "true");
-
-        assert!(CacheConfig::from_env().git_cache_by_branch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_git_branch_aware_false() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_GIT_BRANCH_AWARE", "false");
-
-        assert!(!CacheConfig::from_env().git_cache_by_branch);
-    }
-
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_from_env_git_branch_aware_one() {
-        let _guard = EnvGuard::new();
-        std::env::set_var("PAIML_CACHE_GIT_BRANCH_AWARE", "1");
-
-        assert!(CacheConfig::from_env().git_cache_by_branch);
-    }
-
-    /// The guard must leave the environment clean even when a test panics,
-    /// otherwise one failure cascades into unrelated ones.
-    #[test]
-    #[serial_test::serial(paiml_cache_env)]
-    fn test_env_guard_clears_on_unwind() {
-        let _outer = EnvGuard::new();
-
-        let result = std::panic::catch_unwind(|| {
-            let _guard = EnvGuard::new();
-            std::env::set_var("PAIML_CACHE_MAX_MB", "999");
-            panic!("simulated test failure");
-        });
-
-        assert!(result.is_err());
-        assert!(std::env::var("PAIML_CACHE_MAX_MB").is_err());
-        assert_eq!(CacheConfig::from_env().max_memory_mb, 100);
     }
 
     // =========================================================================
@@ -444,34 +242,6 @@ mod tests {
     // =========================================================================
     // Edge Case Tests
     // =========================================================================
-
-    #[test]
-    fn test_zero_ttl_values() {
-        let config = CacheConfig {
-            ast_ttl_secs: 0,
-            template_ttl_secs: 0,
-            dag_ttl_secs: 0,
-            churn_ttl_secs: 0,
-            git_stats_ttl_secs: 0,
-            ..Default::default()
-        };
-
-        assert_eq!(config.ast_ttl(), Duration::from_secs(0));
-        assert_eq!(config.template_ttl(), Duration::from_secs(0));
-        assert_eq!(config.dag_ttl(), Duration::from_secs(0));
-        assert_eq!(config.churn_ttl(), Duration::from_secs(0));
-        assert_eq!(config.git_stats_ttl(), Duration::from_secs(0));
-    }
-
-    #[test]
-    fn test_large_ttl_values() {
-        let config = CacheConfig {
-            ast_ttl_secs: u64::MAX,
-            ..Default::default()
-        };
-
-        assert_eq!(config.ast_ttl(), Duration::from_secs(u64::MAX));
-    }
 
     #[test]
     fn test_empty_warmup_patterns() {

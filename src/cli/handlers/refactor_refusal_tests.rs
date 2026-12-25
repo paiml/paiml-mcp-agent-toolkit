@@ -1,8 +1,8 @@
 //! The refactor commands that do nothing say so, and touch no file.
-
 use super::*;
 use crate::cli::commands::Cli;
 use clap::Parser;
+use std::path::PathBuf;
 
 fn refactor_command(args: &[&str]) -> RefactorCommands {
     let command = [&["pmat", "refactor"], args].concat();

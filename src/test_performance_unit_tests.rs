@@ -130,25 +130,6 @@ mod tests {
 
     // ============ get_memory_usage_mb Tests ============
 
-    #[test]
-    fn test_get_memory_usage_mb() {
-        // This function returns 0 on non-Linux or if reading fails
-        let _usage = get_memory_usage_mb();
-        // u64 is always >= 0; on non-Linux we expect exactly 0
-        #[cfg(not(target_os = "linux"))]
-        assert_eq!(_usage, 0, "Expected 0 on non-Linux platforms");
-    }
-
-    #[test]
-    fn test_get_memory_usage_mb_multiple_calls() {
-        // Call multiple times to ensure consistency
-        let usage1 = get_memory_usage_mb();
-        let usage2 = get_memory_usage_mb();
-        // Values should be similar (within a reasonable range)
-        let diff = usage1.abs_diff(usage2);
-        assert!(diff < 100); // Within 100MB variance
-    }
-
     // ============ PerformanceTargets Field Tests ============
 
     #[test]
@@ -341,35 +322,6 @@ mod tests {
     }
 
     // ============ Memory Usage Tests ============
-
-    #[test]
-    fn test_get_memory_usage_returns_consistent() {
-        // Memory usage shouldn't fluctuate wildly between immediate calls
-        let usage1 = get_memory_usage_mb();
-        let usage2 = get_memory_usage_mb();
-        let usage3 = get_memory_usage_mb();
-
-        // All calls should return similar values (or 0 on non-Linux)
-        if usage1 > 0 {
-            let max = usage1.max(usage2).max(usage3);
-            let min = usage1.min(usage2).min(usage3);
-            // Should be within 50MB of each other
-            assert!(max - min < 50, "Memory variance too high: {}-{}", min, max);
-        }
-    }
-
-    #[test]
-    fn test_get_memory_usage_after_allocation() {
-        let before = get_memory_usage_mb();
-
-        // Allocate some memory (this may or may not show up depending on platform)
-        let _large_vec: Vec<u8> = vec![0u8; 1024 * 1024]; // 1MB
-
-        let after = get_memory_usage_mb();
-
-        // On Linux, should show increase; on other platforms, both will be 0
-        assert!(after >= before || (before == 0 && after == 0));
-    }
 
     // ============ Code Generation Line Count Tests ============
 

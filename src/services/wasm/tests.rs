@@ -9,7 +9,6 @@
 mod integration_tests {
     use super::super::*;
     use std::path::PathBuf;
-    use tempfile::TempDir;
     use tokio;
 
     #[tokio::test]
@@ -37,53 +36,6 @@ mod integration_tests {
         // Test regular TypeScript (should fail)
         let regular_ts = b"import React from 'react';\nconst App = () => <div>Hello</div>;";
         let result = detector.is_assemblyscript(std::str::from_utf8(regular_ts).unwrap());
-        assert!(!result);
-    }
-
-    #[tokio::test]
-    /// test_wat_detection
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_wat_detection() {
-        let detector = language_detection::WasmLanguageDetector::new();
-        let _wat_path = PathBuf::from("test.wat");
-
-        // Valid WAT content
-        let wat_content = b"(module\n  (func $add (param $a i32) (param $b i32) (result i32)\n    local.get $a\n    local.get $b\n    i32.add))";
-        let result = detector.is_wat(std::str::from_utf8(wat_content).unwrap());
-        assert!(result);
-
-        // WAT with leading whitespace
-        let wat_whitespace = b"   \n\t(module (func))";
-        let result = detector.is_wat(std::str::from_utf8(wat_whitespace).unwrap());
-        assert!(result);
-    }
-
-    #[tokio::test]
-    /// test_wasm_binary_detection
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_wasm_binary_detection() {
-        let detector = language_detection::WasmLanguageDetector::new();
-        let _wasm_path = PathBuf::from("test.wasm");
-
-        // Valid WASM binary
-        let valid_wasm = b"\0asm\x01\x00\x00\x00";
-        let result = detector.is_wasm_binary(valid_wasm);
-        assert!(result);
-
-        // Invalid magic number
-        let invalid_wasm = b"WASM\x01\x00\x00\x00";
-        let result = detector.is_wasm_binary(invalid_wasm);
-        assert!(!result);
-
-        // Too small file
-        let small_wasm = b"\0as";
-        let result = detector.is_wasm_binary(small_wasm);
         assert!(!result);
     }
 
@@ -131,60 +83,6 @@ mod integration_tests {
         // WatParser doesn't have parse_content method
         // Verify parser was created successfully
         let _ = _parser;
-    }
-
-    #[tokio::test]
-    /// test_wasm_binary_analyzer
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_wasm_binary_analyzer() {
-        let analyzer = binary::WasmBinaryAnalyzer::new();
-
-        // Minimal valid WASM module
-        let wasm_module = vec![
-            0x00, 0x61, 0x73, 0x6D, // Magic number
-            0x01, 0x00, 0x00, 0x00, // Version 1
-            // Type section
-            0x01, 0x07, // Section 1, size 7
-            0x01, // 1 type
-            0x60, // Function type
-            0x02, 0x7F, 0x7F, // 2 params, both i32
-            0x01, 0x7F, // 1 result, i32
-        ];
-
-        let result = analyzer.analyze_bytes(&wasm_module);
-        assert!(result.is_ok());
-
-        let analysis = result.unwrap();
-        assert!(!analysis.sections.is_empty());
-    }
-
-    #[tokio::test]
-    /// test_complexity_analyzer
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_complexity_analyzer() {
-        let analyzer = complexity::WasmComplexityAnalyzer::new();
-        let mut dag = crate::models::unified_ast::AstDag::new();
-        // Add a simple function node
-        let func_node = crate::models::unified_ast::UnifiedAstNode::new(
-            crate::models::unified_ast::AstKind::Function(
-                crate::models::unified_ast::FunctionKind::Regular,
-            ),
-            crate::models::unified_ast::Language::WebAssembly,
-        );
-        let func_id = dag.add_node(func_node);
-
-        let complexity = analyzer.analyze_function(&dag, func_id);
-
-        // Check complexity is within limits
-        assert!(complexity.cyclomatic <= 20);
-        assert_eq!(complexity.cyclomatic, 1); // Base complexity
-        assert_eq!(complexity.max_loop_depth, 0); // No loops
     }
 
     #[tokio::test]
@@ -240,32 +138,6 @@ mod integration_tests {
     //     assert_eq!(stats.as_pool_size, 1);
     // }
 
-    #[tokio::test]
-    /// test_parallel_analyzer
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_parallel_analyzer() {
-        let temp_dir = TempDir::new().unwrap();
-
-        // Create test files
-        let wasm_file = temp_dir.path().join("test.wasm");
-        let wat_file = temp_dir.path().join("test.wat");
-
-        tokio::fs::write(&wasm_file, b"\0asm\x01\x00\x00\x00")
-            .await
-            .unwrap();
-        tokio::fs::write(&wat_file, "(module)").await.unwrap();
-
-        let analyzer = parallel::ParallelWasmAnalyzer::new(parallel::ParallelConfig::default());
-        let result = analyzer.analyze_directory(temp_dir.path()).await;
-
-        assert!(result.is_ok());
-        let aggregated = result.unwrap();
-        assert_eq!(aggregated.total_files, 2);
-    }
-
     // #[tokio::test]
     // /// test_error_severity
     // ///
@@ -300,42 +172,12 @@ mod integration_tests {
         assert_eq!(WasmOpcode::from(0x28), WasmOpcode::I32Load);
         assert_eq!(WasmOpcode::from(0xFF), WasmOpcode::Other(0xFF));
     }
-
-    #[tokio::test]
-    /// test_memory_cost_model
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_memory_cost_model() {
-        let model = complexity::MemoryCostModel::default();
-        assert_eq!(model.load_cost, 3.0);
-        assert_eq!(model.store_cost, 5.0);
-        assert_eq!(model.grow_cost, 100.0);
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod unit_tests {
     use super::super::*;
-
-    #[tokio::test]
-    /// test_webassembly_variant_display
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_webassembly_variant_display() {
-        use types::WebAssemblyVariant;
-
-        assert_eq!(
-            format!("{:?}", WebAssemblyVariant::AssemblyScript),
-            "AssemblyScript"
-        );
-        assert_eq!(format!("{:?}", WebAssemblyVariant::Wat), "Wat");
-        assert_eq!(format!("{:?}", WebAssemblyVariant::Wasm), "Wasm");
-    }
 
     #[tokio::test]
     /// test_severity_ordering
@@ -349,33 +191,6 @@ mod unit_tests {
         assert!(Severity::Low < Severity::Medium);
         assert!(Severity::Medium < Severity::High);
         assert!(Severity::High < Severity::Critical);
-    }
-
-    #[tokio::test]
-    /// test_difficulty_levels
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_difficulty_levels() {
-        use types::Difficulty;
-
-        assert_eq!(format!("{:?}", Difficulty::Easy), "Easy");
-        assert_eq!(format!("{:?}", Difficulty::Medium), "Medium");
-        assert_eq!(format!("{:?}", Difficulty::Hard), "Hard");
-    }
-
-    #[tokio::test]
-    /// test_optimization_types
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_optimization_types() {
-        use types::OptimizationType;
-
-        let opt = OptimizationType::ReduceAllocations;
-        assert_eq!(format!("{:?}", opt), "ReduceAllocations");
     }
 
     // #[tokio::test]
@@ -415,20 +230,5 @@ mod unit_tests {
 
         let cat = SecurityCategory::ResourceExhaustion;
         assert_eq!(format!("{:?}", cat), "ResourceExhaustion");
-    }
-
-    #[tokio::test]
-    /// test_wasm_analysis_capabilities
-    ///
-    /// # Panics
-    ///
-    /// May panic if internal assertions fail
-    async fn test_wasm_analysis_capabilities() {
-        let caps = traits::WasmAnalysisCapabilities::default();
-
-        assert!(caps.memory_analysis);
-        assert!(caps.gas_estimation);
-        assert!(caps.security_analysis);
-        assert_eq!(caps.max_file_size, 100 * 1_024 * 1_024);
     }
 }

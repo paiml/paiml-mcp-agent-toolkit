@@ -845,23 +845,6 @@ fn create_dead_code_ranking_result(
     }
 }
 
-/// Convert cargo dead code files to metrics format, then apply
-/// `--min-dead-lines`.
-///
-/// `include_unreachable` is the ONLY thing that lets an unreachable finding into
-/// the report: with it off the rows are exactly what they were before the
-/// analyzer started collecting rustc's `unreachable_code` lint, down to the
-/// `unreachable_blocks: 0`.
-fn convert_cargo_files_to_metrics(
-    cargo_files: Vec<crate::services::cargo_dead_code_analyzer::FileDeadCode>,
-    min_dead_lines: usize,
-    include_unreachable: bool,
-) -> Vec<crate::models::dead_code::FileDeadCodeMetrics> {
-    let mut rows = cargo_files_to_metric_rows(cargo_files, include_unreachable);
-    rows.retain(|file| passes_min_dead_lines(file, min_dead_lines));
-    rows
-}
-
 /// One metrics row per file the analyzer flagged, before any report filter.
 fn cargo_files_to_metric_rows(
     cargo_files: Vec<crate::services::cargo_dead_code_analyzer::FileDeadCode>,

@@ -115,72 +115,8 @@ mod coverage_tests {
     }
 
     #[tokio::test]
-    async fn test_analyze_lint_hotspots_empty_paths() {
-        let result = analyze_lint_hotspots(&[], None).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_analyze_churn_empty_paths() {
-        let result = analyze_churn(&[], None, None).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_analyze_coupling_empty_paths() {
-        let result = analyze_coupling(&[], None).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
     async fn test_check_quality_gates_empty_paths() {
         let result = check_quality_gates(&[], false).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_empty_paths() {
-        let result = quality_gate_summary(&[]).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_baseline_empty_paths() {
-        let result = quality_gate_baseline(&[], None).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_compare_empty_paths() {
-        let temp_file = TempDir::new().unwrap();
-        let baseline_path = temp_file.path().join("baseline.json");
-        fs::write(&baseline_path, "{}").unwrap();
-
-        let result = quality_gate_compare(&baseline_path, &[]).await;
         assert!(result.is_err());
         assert!(result
             .unwrap_err()
@@ -281,64 +217,6 @@ mod coverage_tests {
         );
     }
 
-    /// GH #703: MCP rendered grades with `format!("{:?}", ..)`, so the shipped
-    /// stdio server answered `"grade":"AMinus"` for a score that
-    /// `pmat tdg --format json` reported as `"grade":"A-"` — one binary, two
-    /// spellings, and no machine consumer able to match on either. The grade a
-    /// tool returns must be exactly what `Grade` serialises to.
-    #[tokio::test]
-    async fn test_mcp_grade_is_the_one_wire_spelling_not_a_variant_name() {
-        use crate::tdg::Grade;
-
-        // A single documented function grades A+ — one of the six grades whose
-        // variant name ("APlus") and wire spelling ("A+") DIFFER, without which
-        // this test would pass against the defect it exists to catch.
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("graded.rs");
-        fs::write(&file_path, "/// Doc.\npub fn a() -> i32 { 1 }\n").unwrap();
-
-        let file_result = check_quality_gate_file(&file_path, false).await.unwrap();
-        let paths = vec![temp_dir.path().to_path_buf()];
-        let project_result = check_quality_gates(&paths, false).await.unwrap();
-        let summary = quality_gate_summary(&paths).await.unwrap();
-
-        let observed = [
-            file_result["grade"].as_str().unwrap().to_string(),
-            project_result["grade"].as_str().unwrap().to_string(),
-            summary["summary"]["average_grade"]
-                .as_str()
-                .unwrap()
-                .to_string(),
-        ];
-
-        // "A", "B", "C", "D" and "F" spell the same both ways, so a fixture that
-        // only ever hits those proves nothing. Fail loudly rather than pass
-        // vacuously if the scoring ever moves off the +/- bands.
-        let mut discriminating = 0;
-        for grade_str in &observed {
-            let parsed: Grade = serde_json::from_str(&format!("\"{grade_str}\""))
-                .unwrap_or_else(|e| panic!("MCP grade {grade_str:?} is not a Grade: {e}"));
-            if format!("{parsed:?}") != parsed.to_string() {
-                discriminating += 1;
-            }
-            assert_eq!(
-                *grade_str,
-                parsed.to_string(),
-                "MCP must emit the Display/Serialize spelling, not the Rust variant name"
-            );
-            assert_eq!(
-                serde_json::to_string(&parsed).unwrap(),
-                format!("\"{grade_str}\""),
-                "MCP grade must be byte-identical to what serde writes for the same grade"
-            );
-        }
-        assert!(
-            discriminating > 0,
-            "fixture graded {observed:?} — no +/- grade, so this test could not \
-             tell the two spellings apart"
-        );
-    }
-
     #[tokio::test]
     async fn test_check_quality_gates_project_verdict_not_inverted() {
         let temp_dir = TempDir::new().unwrap();
@@ -374,47 +252,8 @@ mod coverage_tests {
     }
 
     #[tokio::test]
-    async fn test_quality_gate_summary_counts_passing_files() {
-        let temp_dir = TempDir::new().unwrap();
-        write_clean_rust_file(temp_dir.path());
-
-        let paths = vec![temp_dir.path().to_path_buf()];
-        let result = quality_gate_summary(&paths).await.unwrap();
-        let summary = &result["summary"];
-
-        assert_eq!(summary["total_files"].as_u64().unwrap(), 1);
-        // With the inverted comparison a passing file was counted as failed.
-        assert_eq!(
-            summary["passed_files"].as_u64().unwrap(),
-            1,
-            "clean file must count as passed: {summary}"
-        );
-        assert_eq!(summary["failed_files"].as_u64().unwrap(), 0);
-    }
-
-    #[tokio::test]
     async fn test_generate_context_empty_paths() {
         let result = generate_context(&[], None, false).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_generate_deep_context_empty_paths() {
-        let result = generate_deep_context(&[], None).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
-    #[tokio::test]
-    async fn test_analyze_context_empty_paths() {
-        let result = analyze_context(&[], &[]).await;
         assert!(result.is_err());
         assert!(result
             .unwrap_err()
@@ -432,148 +271,11 @@ mod coverage_tests {
             .contains("At least one path"));
     }
 
-    #[tokio::test]
-    async fn test_analyze_tdg_empty_paths() {
-        let result = analyze_tdg(&[], None, None, None, None).await;
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("At least one path"));
-    }
-
     // ==================== GIT CLONE TESTS ====================
-
-    #[tokio::test]
-    async fn test_git_clone_extracts_repo_name() {
-        let result = git_clone("https://github.com/user/test-repo.git", None, None, None).await;
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), PathBuf::from("test-repo"));
-    }
-
-    #[tokio::test]
-    async fn test_git_clone_with_target_dir() {
-        let target = Path::new("/tmp/my-target");
-        let result = git_clone("https://github.com/user/repo.git", Some(target), None, None).await;
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), PathBuf::from("/tmp/my-target"));
-    }
-
-    #[tokio::test]
-    async fn test_git_clone_url_without_git_suffix() {
-        let result = git_clone("https://github.com/user/some-repo", None, None, None).await;
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), PathBuf::from("some-repo"));
-    }
 
     // ==================== STORAGE BACKEND TESTS ====================
 
-    #[test]
-    fn test_create_storage_backend_inmemory() {
-        let result = create_storage_backend(Some("inmemory"));
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_create_storage_backend_libsql() {
-        let result = create_storage_backend(Some("libsql"));
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_create_storage_backend_default() {
-        let result = create_storage_backend(None);
-        assert!(result.is_ok()); // Defaults to libsql
-    }
-
-    #[test]
-    fn test_create_storage_backend_unsupported() {
-        let result = create_storage_backend(Some("nonexistent_backend"));
-        assert!(result.is_err());
-        assert!(result
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("Unsupported storage backend"));
-    }
-
     // ==================== RECORD CREATION TESTS ====================
-
-    #[test]
-    fn test_create_file_identity() {
-        let path = Path::new("/tmp/test.rs");
-        let content = b"fn main() {}";
-        let hash = blake3::hash(content);
-
-        let identity = create_file_identity(path, &hash, content);
-
-        assert_eq!(identity.path, PathBuf::from("/tmp/test.rs"));
-        assert_eq!(identity.content_hash, hash);
-        assert_eq!(identity.size_bytes, 12);
-    }
-
-    #[test]
-    fn test_create_component_scores() {
-        let scores = create_component_scores();
-
-        assert!(scores.complexity_breakdown.is_empty());
-        assert!(scores.duplication_sources.is_empty());
-        assert!(scores.coupling_dependencies.is_empty());
-        assert!(scores.doc_missing_items.is_empty());
-        assert!(scores.consistency_violations.is_empty());
-    }
-
-    #[test]
-    fn test_create_semantic_signature() {
-        let content = b"fn main() {}";
-        let hash = blake3::hash(content);
-
-        let signature = create_semantic_signature(&hash);
-
-        assert_eq!(signature.identifier_pattern, "mcp_analysis");
-        assert_eq!(signature.control_flow_pattern, "function_call");
-        assert!(signature.import_dependencies.is_empty());
-    }
-
-    #[test]
-    fn test_create_analysis_metadata() {
-        let score = crate::tdg::TdgScore::default();
-
-        let metadata = create_analysis_metadata(&score);
-
-        assert_eq!(metadata.analyzer_version, "2.38.0-mcp");
-        assert_eq!(metadata.analysis_duration_ms, 10);
-        assert!(!metadata.cache_hit);
-    }
-
-    #[test]
-    fn test_create_success_result() {
-        let path = Path::new("/tmp/test");
-        let project_score = crate::tdg::ProjectScore::default();
-
-        let result = create_success_result(path, &project_score);
-
-        assert!(result.get("path").is_some());
-        assert!(result.get("total_files").is_some());
-        assert!(result.get("average_score").is_some());
-        assert!(result.get("average_grade").is_some());
-    }
-
-    #[test]
-    fn test_create_error_result() {
-        let path = Path::new("/tmp/test");
-        let error = anyhow::anyhow!("Test error message");
-
-        let result = create_error_result(path, &error);
-
-        assert_eq!(result.get("status").unwrap(), "failed");
-        assert!(result
-            .get("error")
-            .unwrap()
-            .as_str()
-            .unwrap()
-            .contains("Test error message"));
-    }
 
     // ==================== QDD OPERATION TESTS ====================
 
@@ -621,92 +323,13 @@ mod coverage_tests {
 
     // ==================== DEFECT AWARE PROMPT TESTS ====================
 
-    #[tokio::test]
-    async fn test_generate_defect_aware_prompt_missing_file() {
-        let result = generate_defect_aware_prompt(
-            "test task".to_string(),
-            "test context".to_string(),
-            PathBuf::from("/tmp/nonexistent_summary_12345.yaml"),
-        )
-        .await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert_eq!(json.get("status").unwrap(), "failed");
-        assert!(json
-            .get("error")
-            .unwrap()
-            .as_str()
-            .unwrap()
-            .contains("FILE_NOT_FOUND"));
-    }
-
     // ==================== TDG STORAGE MANAGEMENT TESTS ====================
-
-    #[tokio::test]
-    async fn test_tdg_storage_management_unknown_action() {
-        let result = tdg_storage_management("unknown_action".to_string(), json!({})).await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert_eq!(json.get("status").unwrap(), "error");
-        assert!(json
-            .get("message")
-            .unwrap()
-            .as_str()
-            .unwrap()
-            .contains("Unknown storage action"));
-    }
 
     // ==================== TDG CONFIGURE STORAGE TESTS ====================
 
-    #[tokio::test]
-    async fn test_tdg_configure_storage_unsupported_backend() {
-        let result =
-            tdg_configure_storage("unsupported_backend".to_string(), None, None, None).await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert_eq!(json.get("status").unwrap(), "error");
-    }
-
-    #[tokio::test]
-    async fn test_tdg_configure_storage_inmemory() {
-        let result =
-            tdg_configure_storage("inmemory".to_string(), None, Some(64), Some(true)).await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert_eq!(json.get("status").unwrap(), "completed");
-    }
-
     // ==================== TDG PERFORMANCE METRICS TESTS ====================
 
-    #[tokio::test]
-    async fn test_tdg_performance_metrics() {
-        let result = tdg_performance_metrics().await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert_eq!(json.get("status").unwrap(), "completed");
-        assert!(json.get("adaptive_thresholds").is_some());
-        assert!(json.get("performance_stats").is_some());
-        assert!(json.get("scheduler_stats").is_some());
-    }
-
     // ==================== TDG HEALTH CHECK TESTS ====================
-
-    #[tokio::test]
-    async fn test_tdg_health_check() {
-        let result = tdg_health_check().await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert_eq!(json.get("status").unwrap(), "completed");
-        assert!(json.get("overall_status").is_some());
-        assert!(json.get("health_score").is_some());
-        assert!(json.get("components").is_some());
-    }
 
     // ==================== FILE-BASED TESTS (REQUIRE TEMP FILES) ====================
 
@@ -851,19 +474,6 @@ mod coverage_tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn test_quality_gate_compare_missing_baseline() {
-        let paths = vec![PathBuf::from("/tmp")];
-        let result =
-            quality_gate_compare(Path::new("/tmp/nonexistent_baseline_12345.json"), &paths).await;
-
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("Baseline file not found"));
-    }
-
     // ==================== PROPERTY-BASED TESTS ====================
 
     proptest! {
@@ -877,105 +487,13 @@ mod coverage_tests {
             let _ = parse_code_type(Some(&code_type));
         }
 
-        #[test]
-        fn prop_create_file_identity_with_any_content(content in proptest::collection::vec(any::<u8>(), 0..1000)) {
-            let path = Path::new("/tmp/test.rs");
-            let hash = blake3::hash(&content);
-            let identity = create_file_identity(path, &hash, &content);
 
-            prop_assert_eq!(identity.size_bytes, content.len() as u64);
-            prop_assert_eq!(identity.content_hash, hash);
-        }
 
-        #[test]
-        fn prop_create_semantic_signature_deterministic(content in proptest::collection::vec(any::<u8>(), 0..100)) {
-            let hash = blake3::hash(&content);
-            let sig1 = create_semantic_signature(&hash);
-            let sig2 = create_semantic_signature(&hash);
-
-            prop_assert_eq!(sig1.ast_structure_hash, sig2.ast_structure_hash);
-            prop_assert_eq!(sig1.identifier_pattern, sig2.identifier_pattern);
-        }
-
-        #[test]
-        fn prop_git_clone_url_parsing(repo_name in "[a-zA-Z0-9-]+") {
-            let url = format!("https://github.com/user/{}.git", repo_name);
-            let rt = tokio::runtime::Runtime::new().unwrap();
-            let result = rt.block_on(git_clone(&url, None, None, None));
-
-            prop_assert!(result.is_ok());
-            prop_assert_eq!(result.unwrap(), PathBuf::from(&repo_name));
-        }
     }
 
     // ==================== TDG SYSTEM DIAGNOSTICS TESTS ====================
 
-    #[tokio::test]
-    async fn test_tdg_system_diagnostics_all_components() {
-        let result = tdg_system_diagnostics(true, vec!["all".to_string()]).await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        // Result status depends on system state
-        assert!(json.get("status").is_some());
-    }
-
-    #[tokio::test]
-    async fn test_tdg_system_diagnostics_specific_components() {
-        let result = tdg_system_diagnostics(false, vec!["storage".to_string()]).await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert!(json.get("status").is_some());
-    }
-
-    #[tokio::test]
-    async fn test_tdg_system_diagnostics_empty_components() {
-        let result = tdg_system_diagnostics(false, vec![]).await;
-
-        assert!(result.is_ok());
-        let json = result.unwrap();
-        assert!(json.get("status").is_some());
-    }
-
     // ==================== EDGE CASE TESTS ====================
-
-    #[test]
-    fn test_create_file_identity_empty_content() {
-        let path = Path::new("/tmp/empty.rs");
-        let content = b"";
-        let hash = blake3::hash(content);
-
-        let identity = create_file_identity(path, &hash, content);
-
-        assert_eq!(identity.size_bytes, 0);
-    }
-
-    #[test]
-    fn test_create_semantic_signature_hash_bytes() {
-        // Test that the AST structure hash is computed from first 8 bytes
-        let content = b"deterministic content";
-        let hash = blake3::hash(content);
-        let signature = create_semantic_signature(&hash);
-
-        // Verify the hash is computed (non-zero for non-trivial content)
-        // The actual value depends on blake3 hash of the content
-        assert!(signature.ast_structure_hash > 0 || content.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_lint_hotspots_file_path_error() {
-        // Pass a file path instead of directory
-        let temp_dir = TempDir::new().unwrap();
-        let file_path = temp_dir.path().join("test.rs");
-        fs::write(&file_path, "fn main() {}").unwrap();
-
-        let paths = vec![file_path];
-        let result = analyze_lint_hotspots(&paths, None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("directory"));
-    }
 
     #[tokio::test]
     async fn test_analyze_complexity_with_threshold() -> Result<()> {

@@ -19,7 +19,7 @@ fn test_real_codebase_graph_metrics_and_action_ranking() {
     }
     std::fs::write(&debt, heavy).expect("write debt");
 
-    let graph = build_real_codebase_graph_3d(tmp.path(), &[hub, debt]);
+    let graph = build_real_codebase_graph_3d_with_total(tmp.path(), &[hub, debt], 2);
     assert_eq!(graph.total_files, 2);
     assert_eq!(graph.total_edges, 1);
     assert_eq!(graph.top_actions[0], 1, "debt_monster.rs must rank #1");

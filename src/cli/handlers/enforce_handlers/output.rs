@@ -206,12 +206,6 @@ pub fn render_progress_bar(result: &EnforcementResult) -> String {
     )
 }
 
-/// Print visual progress bar
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn print_progress_bar(result: &EnforcementResult) {
-    print!("{}", render_progress_bar(result));
-}
-
 /// Print enforcement header
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn print_enforcement_header(project_path: &std::path::Path) {

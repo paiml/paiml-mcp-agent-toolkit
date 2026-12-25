@@ -145,15 +145,6 @@ async fn handle_analyze_lint_hotspot_with_params(params: LintHotspotParams) -> R
     Ok(())
 }
 
-/// Write the machine/human "clean project" report to stdout (or `--output`).
-///
-/// Uses the same sink as `output_results` so a clean run and a dirty run of the
-/// same command land in the same place.
-async fn emit_clean_output(params: &LintHotspotParams, elapsed: std::time::Duration) -> Result<()> {
-    let content = output::format_clean_output(&params.format, params.perf, elapsed)?;
-    write_output(&content, params).await
-}
-
 /// Single stdout/`--output` sink for every lint-hotspot report.
 async fn write_output(content: &str, params: &LintHotspotParams) -> Result<()> {
     if let Some(output_path) = &params.output {

@@ -151,108 +151,18 @@ impl Default for QualityGateResults {
     }
 }
 
-// Comprehensive analysis types
-#[derive(Debug, Default, serde::Serialize)]
-struct ComprehensiveReport {
-    complexity: Option<ComplexityReport>,
-    satd: Option<SatdReport>,
-    tdg: Option<TdgReport>,
-    dead_code: Option<DeadCodeReport>,
-    defects: Option<DefectReport>,
-    duplicates: Option<DuplicateReport>,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct ComplexityReport {
-    total_functions: usize,
-    high_complexity_count: usize,
-    average_complexity: f64,
-    p99_complexity: u32,
-    hotspots: Vec<ComplexityHotspot>,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct ComplexityHotspot {
-    function: String,
-    file: String,
-    complexity: u32,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct SatdReport {
-    total_items: usize,
-    by_type: HashMap<String, usize>,
-    by_severity: HashMap<String, usize>,
-    items: Vec<SatdItem>,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct SatdItem {
-    file: String,
-    line: usize,
-    text: String,
-    satd_type: String,
-    severity: String,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct TdgReport {
-    average_tdg: f64,
-    critical_files: Vec<TdgFile>,
-    hotspot_count: usize,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct TdgFile {
-    file: String,
-    tdg_score: f64,
-    complexity: u32,
-    churn: u32,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct DeadCodeReport {
-    total_items: usize,
-    dead_code_percentage: f64,
-    items: Vec<DeadCodeItem>,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct DeadCodeItem {
-    name: String,
-    file: String,
-    line: usize,
-    item_type: String,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct DefectReport {
-    high_risk_files: Vec<DefectPrediction>,
-    total_analyzed: usize,
-    high_risk_count: usize,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct DefectPrediction {
-    file: String,
-    probability: f64,
-    factors: Vec<String>,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct DuplicateReport {
-    duplicate_blocks: usize,
-    duplicate_lines: usize,
-    duplicate_percentage: f64,
-    blocks: Vec<DuplicateBlock>,
-}
 
-#[derive(Debug, serde::Serialize)]
-struct DuplicateBlock {
-    files: Vec<String>,
-    lines: usize,
-    tokens: usize,
-}
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 /// Violation record for quality.
@@ -285,34 +195,6 @@ pub struct ViolationDetails {
     pub score_factors: Vec<String>,
 }
 
-impl QualityViolation {
-    /// Create a simple violation without details (backwards-compatible).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(
-        check_type: impl Into<String>,
-        severity: impl Into<String>,
-        file: impl Into<String>,
-        line: Option<usize>,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            check_type: check_type.into(),
-            severity: severity.into(),
-            file: file.into(),
-            line,
-            message: message.into(),
-            details: None,
-        }
-    }
-
-    /// Attach details for explainability (#226).
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_details(mut self, details: ViolationDetails) -> Self {
-        self.details = Some(details);
-        self
-    }
-}
 
 // Helper function to check if file is source code
 fn is_source_file(path: &Path) -> bool {

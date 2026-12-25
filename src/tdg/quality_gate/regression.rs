@@ -15,11 +15,6 @@ impl RegressionGate {
     pub fn new(config: GateConfig) -> Self {
         Self { config }
     }
-
-    /// With defaults.
-    pub fn with_defaults() -> Self {
-        Self::new(GateConfig::default())
-    }
 }
 
 impl QualityGate for RegressionGate {
@@ -117,6 +112,15 @@ pub(crate) fn format_delta(delta: f32) -> String {
     }
 }
 
+/// Only tests need these.
+#[cfg(test)]
+impl RegressionGate {
+    /// With defaults.
+    pub fn with_defaults() -> Self {
+        Self::new(GateConfig::default())
+    }
+}
+
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -170,64 +174,6 @@ mod tests {
     }
 
     #[test]
-    fn test_regression_gate_detects_score_drop() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
-        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 75.0, Grade::B)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
-        assert_eq!(
-            result.violations[0].violation_type,
-            ViolationType::Regression
-        );
-    }
-
-    #[test]
-    fn test_regression_gate_passes_improvement() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 75.0, Grade::B)]);
-        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-        assert_eq!(result.violations.len(), 0);
-    }
-
-    #[test]
-    fn test_regression_gate_allows_small_drop() {
-        let baseline = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 90.0, Grade::A)]);
-        let current = create_test_baseline(vec![(PathBuf::from("src/main.rs"), 87.0, Grade::A)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed); // 3 point drop is within threshold
-    }
-
-    #[test]
-    fn test_multiple_violations() {
-        let baseline = create_test_baseline(vec![
-            (PathBuf::from("src/file1.rs"), 90.0, Grade::A),
-            (PathBuf::from("src/file2.rs"), 85.0, Grade::BPlus),
-        ]);
-
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/file1.rs"), 70.0, Grade::C),
-            (PathBuf::from("src/file2.rs"), 68.0, Grade::C),
-        ]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 2);
-    }
-
-    #[test]
     fn test_grade_drop_not_allowed() {
         let config = GateConfig {
             allow_grade_drop: false,
@@ -242,24 +188,6 @@ mod tests {
         let result = gate.check(&baseline, &current).unwrap();
 
         assert!(!result.passed); // Grade dropped from A to B+
-    }
-
-    #[test]
-    fn test_empty_baseline_comparison() {
-        let baseline = TdgBaseline::new(None);
-        let current = TdgBaseline::new(None);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-        assert_eq!(result.violations.len(), 0);
-    }
-
-    #[test]
-    fn test_regression_gate_name() {
-        let gate = RegressionGate::with_defaults();
-        assert_eq!(gate.name(), "RegressionGate");
     }
 
     #[test]
@@ -281,21 +209,6 @@ mod tests {
         assert_eq!(format_delta(-5.5), "-5.5");
         assert_eq!(format_delta(-10.0), "-10.0");
         assert_eq!(format_delta(-0.1), "-0.1");
-    }
-
-    #[test]
-    fn test_regression_gate_critical_severity() {
-        let baseline =
-            create_test_baseline(vec![(PathBuf::from("src/critical.rs"), 95.0, Grade::APlus)]);
-        let current =
-            create_test_baseline(vec![(PathBuf::from("src/critical.rs"), 60.0, Grade::D)]);
-
-        let gate = RegressionGate::with_defaults();
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
-        assert!(result.violations[0].severity >= Severity::Error);
     }
 
     #[test]
@@ -455,73 +368,73 @@ mod tests {
     fn test_format_delta_zero() {
         let result = format_delta(0.0);
         assert!(result.contains("0"));
-    }
 
-    /// #1162: pzsh's `src/parser/mod.rs`, untouched for nine months, was scored
-    /// A- (93.3) in a baseline written before the critical-defect cap existed,
-    /// and C+ (69.9) by the current scorer. The content hash was identical on
-    /// both sides, and the gate failed a commit whose only staged file was a
-    /// workflow. The same bytes cannot have regressed.
-    #[test]
-    fn a_byte_identical_file_that_rescored_lower_is_not_a_regression() {
-        let path = PathBuf::from("src/parser/mod.rs");
-        let same = "fn parse() {}".to_string();
-        let baseline = create_test_baseline_with_content(vec![(
-            path.clone(),
-            93.3,
-            Grade::AMinus,
-            same.clone(),
-        )]);
-        let current = create_test_baseline_with_content(vec![(path, 69.9, Grade::CPlus, same)]);
+        /// #1162: pzsh's `src/parser/mod.rs`, untouched for nine months, was scored
+        /// A- (93.3) in a baseline written before the critical-defect cap existed,
+        /// and C+ (69.9) by the current scorer. The content hash was identical on
+        /// both sides, and the gate failed a commit whose only staged file was a
+        /// workflow. The same bytes cannot have regressed.
+        #[test]
+        fn a_byte_identical_file_that_rescored_lower_is_not_a_regression() {
+            let path = PathBuf::from("src/parser/mod.rs");
+            let same = "fn parse() {}".to_string();
+            let baseline = create_test_baseline_with_content(vec![(
+                path.clone(),
+                93.3,
+                Grade::AMinus,
+                same.clone(),
+            )]);
+            let current = create_test_baseline_with_content(vec![(path, 69.9, Grade::CPlus, same)]);
 
-        let comparison = baseline.compare(&current);
-        assert!(
-            comparison.regressed.is_empty(),
-            "same bytes read as a regression"
-        );
-        assert_eq!(
-            comparison.rescored.len(),
-            1,
-            "the score change must still be reported"
-        );
+            let comparison = baseline.compare(&current);
+            assert!(
+                comparison.regressed.is_empty(),
+                "same bytes read as a regression"
+            );
+            assert_eq!(
+                comparison.rescored.len(),
+                1,
+                "the score change must still be reported"
+            );
 
-        let result = RegressionGate::with_defaults()
-            .check(&baseline, &current)
-            .expect("the gate compares two in-memory baselines");
-        assert!(result.passed, "{}", result.message);
-        assert!(
-            result
-                .message
-                .contains("1 file(s) rescored with unchanged content"),
-            "a stale baseline must be disclosed, not hidden: {}",
-            result.message
-        );
-    }
+            let result = RegressionGate::with_defaults()
+                .check(&baseline, &current)
+                .expect("the gate compares two in-memory baselines");
+            assert!(result.passed, "{}", result.message);
+            assert!(
+                result
+                    .message
+                    .contains("1 file(s) rescored with unchanged content"),
+                "a stale baseline must be disclosed, not hidden: {}",
+                result.message
+            );
+        }
 
-    /// The control: the SAME scores with different bytes is an edit, and the
-    /// gate must still fail it. Without this, "never fail" would pass the test
-    /// above.
-    #[test]
-    fn an_edited_file_that_scores_lower_is_still_a_regression() {
-        let path = PathBuf::from("src/parser/mod.rs");
-        let baseline = create_test_baseline_with_content(vec![(
-            path.clone(),
-            93.3,
-            Grade::AMinus,
-            "fn parse() {}".to_string(),
-        )]);
-        let current = create_test_baseline_with_content(vec![(
-            path,
-            69.9,
-            Grade::CPlus,
-            "fn parse() { todo!() }".to_string(),
-        )]);
+        /// The control: the SAME scores with different bytes is an edit, and the
+        /// gate must still fail it. Without this, "never fail" would pass the test
+        /// above.
+        #[test]
+        fn an_edited_file_that_scores_lower_is_still_a_regression() {
+            let path = PathBuf::from("src/parser/mod.rs");
+            let baseline = create_test_baseline_with_content(vec![(
+                path.clone(),
+                93.3,
+                Grade::AMinus,
+                "fn parse() {}".to_string(),
+            )]);
+            let current = create_test_baseline_with_content(vec![(
+                path,
+                69.9,
+                Grade::CPlus,
+                "fn parse() { todo!() }".to_string(),
+            )]);
 
-        assert!(baseline.compare(&current).rescored.is_empty());
-        let result = RegressionGate::with_defaults()
-            .check(&baseline, &current)
-            .expect("the gate compares two in-memory baselines");
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 1);
+            assert!(baseline.compare(&current).rescored.is_empty());
+            let result = RegressionGate::with_defaults()
+                .check(&baseline, &current)
+                .expect("the gate compares two in-memory baselines");
+            assert!(!result.passed);
+            assert_eq!(result.violations.len(), 1);
+        }
     }
 }

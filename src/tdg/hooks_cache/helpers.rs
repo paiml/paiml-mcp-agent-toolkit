@@ -19,28 +19,6 @@ fn has_dirty_submodule(diff: &[u8]) -> bool {
 }
 
 impl HooksCacheManager {
-    /// Hash a list of files for Level 1/2 caching
-    pub(super) fn hash_files(&self, files: &[std::path::PathBuf]) -> Result<String> {
-        let mut hasher = blake3::Hasher::new();
-
-        for file in files {
-            let path = if file.is_absolute() {
-                file.clone()
-            } else {
-                self.project_path.join(file)
-            };
-
-            if path.exists() {
-                let content = fs::read(&path)?;
-                hasher.update(&content);
-                // Also hash the path for uniqueness
-                hasher.update(file.to_string_lossy().as_bytes());
-            }
-        }
-
-        Ok(hasher.finalize().to_hex().to_string())
-    }
-
     /// Hash of what the checks read: the last commit, the tree of the index, and the files of the
     /// working tree that differ from it.
     pub(super) fn get_tree_hash(&self) -> Result<String> {

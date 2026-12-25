@@ -25,9 +25,6 @@ use std::path::Path;
 /// Trait for all infra scoring modules
 #[async_trait]
 pub trait InfraScorer: Send + Sync {
-    /// Name of the category (e.g., "Workflow Architecture")
-    fn category_name(&self) -> &str;
-
     /// Maximum points available for this category
     fn max_score(&self) -> f64;
 

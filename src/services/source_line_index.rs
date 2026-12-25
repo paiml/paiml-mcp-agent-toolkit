@@ -39,12 +39,6 @@ impl LineSpan {
             self.end - self.start + 1
         }
     }
-
-    /// True when the span was actually measured.
-    #[must_use]
-    pub fn is_known(&self) -> bool {
-        self.start > 0
-    }
 }
 
 /// Index of function definition spans in one Rust source file, in textual order.
@@ -93,12 +87,6 @@ impl FunctionSpans {
     pub fn take(&mut self, name: &str) -> Option<LineSpan> {
         self.by_name.get_mut(name)?.pop_front()
     }
-
-    /// Look at the first remaining span for `name` without consuming it.
-    #[must_use]
-    pub fn peek(&self, name: &str) -> Option<LineSpan> {
-        self.by_name.get(name)?.front().copied()
-    }
 }
 
 /// Last line of the definition beginning at `start`.
@@ -141,6 +129,24 @@ pub fn extract_fn_name(trimmed: &str) -> Option<String> {
         Some(name.to_string())
     } else {
         None
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl FunctionSpans {
+    /// Look at the first remaining span for `name` without consuming it.
+    pub fn peek(&self, name: &str) -> Option<LineSpan> {
+        self.by_name.get(name)?.front().copied()
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl LineSpan {
+    /// True when the span was actually measured.
+    pub fn is_known(&self) -> bool {
+        self.start > 0
     }
 }
 
@@ -189,39 +195,39 @@ mod tests {
         assert_eq!(spans.take("go"), Some(LineSpan { start: 2, end: 2 }));
         assert_eq!(spans.take("go"), Some(LineSpan { start: 4, end: 6 }));
         assert_eq!(spans.take("go"), None);
-    }
 
-    #[test]
-    fn bodyless_trait_method_does_not_swallow_the_file() {
-        let src = "trait T {\n    fn required(&self) -> u8;\n}\n\nfn after() {}\n";
-        let spans = FunctionSpans::from_source(src);
-        assert_eq!(spans.peek("required"), Some(LineSpan { start: 2, end: 2 }));
-        assert_eq!(spans.peek("after"), Some(LineSpan { start: 5, end: 5 }));
-    }
+        #[test]
+        fn bodyless_trait_method_does_not_swallow_the_file() {
+            let src = "trait T {\n    fn required(&self) -> u8;\n}\n\nfn after() {}\n";
+            let spans = FunctionSpans::from_source(src);
+            assert_eq!(spans.peek("required"), Some(LineSpan { start: 2, end: 2 }));
+            assert_eq!(spans.peek("after"), Some(LineSpan { start: 5, end: 5 }));
+        }
 
-    #[test]
-    fn doc_comments_are_not_functions() {
-        // #655: `/// fn 2: ...` used to be parsed as a function named "2".
-        let src = "/// fn 2: helper\n/// fn 3: other\nfn real() {}\n";
-        let spans = FunctionSpans::from_source(src);
-        assert_eq!(spans.peek("2"), None);
-        assert_eq!(spans.peek("3"), None);
-        assert_eq!(spans.peek("real"), Some(LineSpan { start: 3, end: 3 }));
-    }
+        #[test]
+        fn doc_comments_are_not_functions() {
+            // #655: `/// fn 2: ...` used to be parsed as a function named "2".
+            let src = "/// fn 2: helper\n/// fn 3: other\nfn real() {}\n";
+            let spans = FunctionSpans::from_source(src);
+            assert_eq!(spans.peek("2"), None);
+            assert_eq!(spans.peek("3"), None);
+            assert_eq!(spans.peek("real"), Some(LineSpan { start: 3, end: 3 }));
+        }
 
-    #[test]
-    fn unknown_span_reports_zero_lines_not_one() {
-        assert_eq!(LineSpan::UNKNOWN.line_count(), 0);
-        assert!(!LineSpan::UNKNOWN.is_known());
-        assert!(LineSpan { start: 4, end: 4 }.is_known());
-        assert_eq!(LineSpan { start: 4, end: 4 }.line_count(), 1);
-    }
+        #[test]
+        fn unknown_span_reports_zero_lines_not_one() {
+            assert_eq!(LineSpan::UNKNOWN.line_count(), 0);
+            assert!(!LineSpan::UNKNOWN.is_known());
+            assert!(LineSpan { start: 4, end: 4 }.is_known());
+            assert_eq!(LineSpan { start: 4, end: 4 }.line_count(), 1);
+        }
 
-    #[test]
-    fn empty_source_yields_empty_index() {
-        let spans = FunctionSpans::from_source("");
-        assert_eq!(spans.total_lines(), 0);
-        assert_eq!(spans.peek("anything"), None);
+        #[test]
+        fn empty_source_yields_empty_index() {
+            let spans = FunctionSpans::from_source("");
+            assert_eq!(spans.total_lines(), 0);
+            assert_eq!(spans.peek("anything"), None);
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! control* in the same test: a one-character mutation of the same input that
 //! must fire. A negative test with no counter-control measures nothing.
 
-use super::{run_r2, CorpusFile, Finding, RuleId};
+use super::{rules, CorpusFile, Finding, RuleId};
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -105,7 +105,7 @@ fn one_file(path: &str, text: &str) -> Vec<CorpusFile> {
 #[test]
 fn the_flagship_c5_contradiction_is_gone_from_the_live_tree() {
     let corpus = live_repo_corpus();
-    let out = run_r2(&corpus);
+    let out = rules::run(&corpus);
     let c5 = of_rule(&out.findings, RuleId::C5);
     assert_eq!(
         c5.len(),
@@ -182,7 +182,7 @@ max_regression_pct = 5.0             # ≤5% performance regression allowed
 #[test]
 fn c1_fires_on_historical_metrics_file() {
     let corpus = one_file(".pmat-metrics.toml", HISTORICAL_METRICS_TOML);
-    let out = run_r2(&corpus);
+    let out = rules::run(&corpus);
     let c1 = of_rule(&out.findings, RuleId::C1);
     assert_eq!(
         c1.len(),
@@ -245,7 +245,7 @@ fn c1_silent_on_head_metrics_file() {
         head.contains("max_unwrap_calls"),
         "fixture drifted: HEAD's .pmat-metrics.toml no longer declares the key"
     );
-    let out = run_r2(&one_file(".pmat-metrics.toml", &head));
+    let out = rules::run(&one_file(".pmat-metrics.toml", &head));
     assert!(
         out.findings.is_empty(),
         "HEAD's .pmat-metrics.toml must report zero, got {:#?}",
@@ -258,7 +258,7 @@ fn c1_silent_on_head_metrics_file() {
     );
 
     // Counter-control: these same rules, on the pre-fix file, do fire.
-    let before = run_r2(&one_file(".pmat-metrics.toml", HISTORICAL_METRICS_TOML));
+    let before = rules::run(&one_file(".pmat-metrics.toml", HISTORICAL_METRICS_TOML));
     assert_eq!(
         of_rule(&before.findings, RuleId::C1).len(),
         1,
@@ -290,7 +290,7 @@ const J_MS: u64 = 7200000;      // 2 hours
 /// RED without the derivation guard.
 #[test]
 fn correct_derivations_are_never_flagged() {
-    let out = run_r2(&one_file("src/layout.rs", DERIVATIONS_RS));
+    let out = rules::run(&one_file("src/layout.rs", DERIVATIONS_RS));
     assert!(
         out.findings.is_empty(),
         "correct derivations must never be flagged, got {:#?}",
@@ -307,7 +307,7 @@ fn correct_derivations_are_never_flagged() {
         "const A_BYTES: usize = 1088;",
         "const A_BYTES: usize = 999; ",
     );
-    let out2 = run_r2(&one_file("src/layout.rs", &broken));
+    let out2 = rules::run(&one_file("src/layout.rs", &broken));
     assert_eq!(
         of_rule(&out2.findings, RuleId::C2).len(),
         1,
@@ -336,7 +336,7 @@ fn correct_derivations_are_never_flagged() {
 #[test]
 fn ambiguous_units_do_not_fire() {
     let agrees = "[thresholds]\nbinary_max_bytes = 50_000_000     # 50 MB\n";
-    let out = run_r2(&one_file(".pmat-metrics.toml", agrees));
+    let out = rules::run(&one_file(".pmat-metrics.toml", agrees));
     assert!(
         out.findings.is_empty(),
         "50 MB is a true reading of 50,000,000 — must not fire: {:#?}",
@@ -350,7 +350,7 @@ fn ambiguous_units_do_not_fire() {
     );
 
     let disagrees = "[thresholds]\nbinary_max_bytes = 50_000_000     # 40 MB\n";
-    let out2 = run_r2(&one_file(".pmat-metrics.toml", disagrees));
+    let out2 = rules::run(&one_file(".pmat-metrics.toml", disagrees));
     assert_eq!(
         of_rule(&out2.findings, RuleId::C2).len(),
         1,
@@ -362,7 +362,7 @@ fn ambiguous_units_do_not_fire() {
     // "50 MB" is a legitimate way to write it.
     let iec = "[thresholds]\nbinary_max_bytes = 52_428_800     # 50 MB\n";
     assert!(
-        run_r2(&one_file(".pmat-metrics.toml", iec))
+        rules::run(&one_file(".pmat-metrics.toml", iec))
             .findings
             .is_empty(),
         "52,428,800 is exactly 50 MiB — one true reading acquits"
@@ -384,7 +384,7 @@ fn ambiguous_units_do_not_fire() {
 /// extraction change that starts firing on ordinary config lines will.
 #[test]
 fn r2_on_the_live_tree_stays_quiet() {
-    let out = run_r2(&live_repo_corpus());
+    let out = rules::run(&live_repo_corpus());
     let mut by_rule: Vec<(&str, usize)> = Vec::new();
     for r in [RuleId::C1, RuleId::C2, RuleId::C3, RuleId::C4, RuleId::C5] {
         by_rule.push((r.as_str(), of_rule(&out.findings, r).len()));
@@ -447,7 +447,7 @@ fn r2_on_the_live_tree_stays_quiet() {
 fn c3_fires_on_headroom_the_numbers_do_not_support() {
     let stale =
         "[thresholds]\nbinary_max_bytes = 50_000_000     # 50 MB (current: 42 MB, 40% headroom)\n";
-    let out = run_r2(&one_file(".pmat-metrics.toml", stale));
+    let out = rules::run(&one_file(".pmat-metrics.toml", stale));
     assert_eq!(
         of_rule(&out.findings, RuleId::C3).len(),
         1,
@@ -460,7 +460,7 @@ fn c3_fires_on_headroom_the_numbers_do_not_support() {
     let sound =
         "[thresholds]\nbinary_max_bytes = 50_000_000     # 50 MB (current: 42 MB, 16% headroom)\n";
     assert!(
-        run_r2(&one_file(".pmat-metrics.toml", sound))
+        rules::run(&one_file(".pmat-metrics.toml", sound))
             .findings
             .is_empty(),
         "the sound line must not fire, or C3 is just noise"
@@ -469,7 +469,7 @@ fn c3_fires_on_headroom_the_numbers_do_not_support() {
     // Counter-control 2: the other reading, (L-C)/C = 19%, is also accepted.
     let other_reading =
         "[thresholds]\nbinary_max_bytes = 50_000_000     # 50 MB (current: 42 MB, 19% headroom)\n";
-    assert!(run_r2(&one_file(".pmat-metrics.toml", other_reading))
+    assert!(rules::run(&one_file(".pmat-metrics.toml", other_reading))
         .findings
         .is_empty());
 }
@@ -499,7 +499,7 @@ fn c4_fires_on_sibling_schema_divergence() {
         ]
     };
 
-    let out = run_r2(&corpus("95%"));
+    let out = rules::run(&corpus("95%"));
     let c4 = of_rule(&out.findings, RuleId::C4);
     assert_eq!(c4.len(), 1, "expected one C4, got {:#?}", out.findings);
     assert_eq!(c4[0].quantity, "coverage.status.project.default.threshold");
@@ -518,7 +518,7 @@ fn c4_fires_on_sibling_schema_divergence() {
     // Counter-control 1: a margin is policy, not a defect. 3% against 2% is a
     // 1.5x difference and must stay silent.
     assert!(
-        run_r2(&corpus("3%")).findings.is_empty(),
+        rules::run(&corpus("3%")).findings.is_empty(),
         "a per-site margin must not fire — that is how C4 stays at 1/1"
     );
 
@@ -532,7 +532,7 @@ fn c4_fires_on_sibling_schema_divergence() {
         CorpusFile::new("crates/b/codecov.yml", codecov("2%")),
     ];
     assert!(
-        run_r2(&with_reason).findings.is_empty(),
+        rules::run(&with_reason).findings.is_empty(),
         "a divergence that gives a reason is a decision, not a contradiction"
     );
 }
@@ -559,7 +559,7 @@ fn output_is_deterministic_regardless_of_input_order() {
         CorpusFile::new("crates/b/codecov.yml", codecov("2%")),
     ];
     let details = |files: &[CorpusFile]| {
-        let mut d: Vec<String> = run_r2(files)
+        let mut d: Vec<String> = rules::run(files)
             .findings
             .iter()
             .map(|f| f.detail.clone())
@@ -596,7 +596,7 @@ fn the_corpus_cannot_reconfigure_the_checker() {
         CorpusFile::new(".pmat-metrics.toml", HISTORICAL_METRICS_TOML),
     ];
     assert_eq!(
-        of_rule(&run_r2(&hostile).findings, RuleId::C1).len(),
+        of_rule(&rules::run(&hostile).findings, RuleId::C1).len(),
         1,
         "the planted configuration must not silence C1"
     );

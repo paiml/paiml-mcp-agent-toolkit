@@ -21,7 +21,7 @@
     fn test_evidence_summary_from_whys() {
         let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
 
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("test.rs"),
             "cyclomatic".to_string(),
@@ -29,7 +29,7 @@
             "High complexity".to_string(),
         ));
 
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::SATD,
             PathBuf::from("test.rs"),
             "todo_count".to_string(),
@@ -48,7 +48,7 @@
     #[test]
     fn test_evidence_summary_picks_up_evoscore_trajectory() {
         let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::EvoScoreTrajectory,
             PathBuf::from("src/evo.rs"),
             "evoscore_delta".to_string(),
@@ -71,7 +71,7 @@
     #[test]
     fn test_evidence_summary_picks_up_coverage_delta() {
         let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::CoverageDelta,
             PathBuf::from("src/lib.rs"),
             "line_coverage_delta".to_string(),
@@ -92,14 +92,14 @@
     #[test]
     fn test_evidence_summary_evoscore_and_coverage_missing_keys_default_to_zero() {
         let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::EvoScoreTrajectory,
             PathBuf::from("x.rs"),
             "evo".to_string(),
             serde_json::json!({"wrong_key": 7.5}),
             "noise".to_string(),
         ));
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::CoverageDelta,
             PathBuf::from("x.rs"),
             "cov".to_string(),
@@ -119,7 +119,7 @@
 #[test]
 fn complexity_evidence_is_read_under_the_key_the_producer_writes() {
     let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
-    why.add_evidence(Evidence::new(
+    why.evidence.push(Evidence::new(
         EvidenceSource::Complexity,
         PathBuf::from("."),
         "estimated_complexity".to_string(),
@@ -144,7 +144,7 @@ fn complexity_evidence_is_read_under_the_key_the_producer_writes() {
 #[test]
 fn complexity_below_threshold_is_a_measured_zero_not_an_absent_one() {
     let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
-    why.add_evidence(Evidence::new(
+    why.evidence.push(Evidence::new(
         EvidenceSource::Complexity,
         PathBuf::from("."),
         "estimated_complexity".to_string(),

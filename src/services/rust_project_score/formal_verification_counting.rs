@@ -31,14 +31,6 @@ impl FormalVerificationScorer {
             .unwrap_or(false)
     }
 
-    /// Check if Verus is available (reserved for future use)
-    fn is_verus_available(&self) -> bool {
-        Command::new("verus")
-            .arg("--version")
-            .output()
-            .map(|output| output.status.success())
-            .unwrap_or(false)
-    }
 
     /// Count unsafe blocks in the project
     fn count_unsafe_blocks(&self, project_path: &Path, cache: Option<&FileCache>) -> usize {
@@ -156,6 +148,11 @@ impl FormalVerificationScorer {
         count
     }
 
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl FormalVerificationScorer {
     /// Check for vstd dependency in Cargo.toml (indicates Verus project)
     fn has_vstd_dependency(&self, project_path: &Path) -> bool {
         let cargo_toml = project_path.join("Cargo.toml");

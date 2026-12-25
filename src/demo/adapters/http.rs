@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::demo::protocol_harness::{DemoProtocol, ProtocolMetadata};
+use crate::demo::protocol_harness::DemoProtocol;
 
 /// HTTP/REST protocol adapter for demo harness
 pub struct HttpDemoAdapter;

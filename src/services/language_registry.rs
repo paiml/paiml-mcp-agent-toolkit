@@ -25,8 +25,5 @@ include!("language_registry_enum.rs");
 // Language impl block (detection, AST support, complexity)
 include!("language_registry_impl.rs");
 
-// LanguageStats and LanguageRegistry
-include!("language_registry_stats.rs");
-
 // Tests
 include!("language_registry_tests.rs");

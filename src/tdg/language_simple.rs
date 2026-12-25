@@ -130,59 +130,7 @@ impl std::fmt::Display for Language {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-/// Naming style convention for naming.
-pub enum NamingStyle {
-    SnakeCase,
-    CamelCase,
-    PascalCase,
-    ScreamingSnakeCase,
-    KebabCase,
-}
-
-impl NamingStyle {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Matches.
-    pub fn matches(&self, name: &str) -> bool {
-        match self {
-            NamingStyle::SnakeCase => name
-                .chars()
-                .all(|c| c.is_lowercase() || c == '_' || c.is_numeric()),
-            NamingStyle::CamelCase => {
-                !name.is_empty()
-                    && name.chars().next().expect("internal error").is_lowercase()
-                    && !name.contains('_')
-                    && !name.contains('-')
-            }
-            NamingStyle::PascalCase => {
-                !name.is_empty()
-                    && name.chars().next().expect("internal error").is_uppercase()
-                    && !name.contains('_')
-                    && !name.contains('-')
-            }
-            NamingStyle::ScreamingSnakeCase => name
-                .chars()
-                .all(|c| c.is_uppercase() || c == '_' || c.is_numeric()),
-            NamingStyle::KebabCase => name
-                .chars()
-                .all(|c| c.is_lowercase() || c == '-' || c.is_numeric()),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-/// Language rules.
-pub struct LanguageRules {
-    pub language: Language,
-    pub function_style: NamingStyle,
-    pub type_style: NamingStyle,
-    pub constant_style: NamingStyle,
-    pub variable_style: NamingStyle,
-}
-
 // LanguageRules impl methods (for_language, rust_rules, python_rules, etc.)
-include!("language_simple_rules.rs");
 
 // Unit tests and property tests
 include!("language_simple_tests.rs");

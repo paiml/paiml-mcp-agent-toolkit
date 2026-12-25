@@ -12,26 +12,6 @@ mod tests {
         assert_eq!(config.comply.thresholds.complexity, 20);
     }
 
-    #[test]
-    fn test_severity_should_fail() {
-        let config = ComplyConfig::default();
-
-        // Critical always fails
-        assert!(config.should_fail(CheckSeverity::Critical, false));
-        assert!(config.should_fail(CheckSeverity::Critical, true));
-
-        // Error always fails
-        assert!(config.should_fail(CheckSeverity::Error, false));
-        assert!(config.should_fail(CheckSeverity::Error, true));
-
-        // Warning fails only in strict mode
-        assert!(!config.should_fail(CheckSeverity::Warning, false));
-        assert!(config.should_fail(CheckSeverity::Warning, true));
-
-        // Info never fails
-        assert!(!config.should_fail(CheckSeverity::Info, false));
-        assert!(!config.should_fail(CheckSeverity::Info, true));
-    }
 
     #[test]
     fn test_yaml_parsing() {
@@ -52,7 +32,7 @@ comply:
         let config: PmatYamlConfig = crate::yaml::from_str(yaml).unwrap();
         assert!(!config.comply.is_check_enabled("cb-050"));
         assert!(config.comply.is_check_enabled("cb-128"));
-        assert_eq!(config.comply.get_threshold("cb-128"), Some(2.5));
+        assert_eq!(config.comply.checks.get("cb-128").and_then(|c| c.threshold), Some(2.5));
         assert_eq!(config.comply.thresholds.coverage, 90.0);
         assert_eq!(config.comply.thresholds.complexity, 15);
     }
@@ -92,7 +72,7 @@ comply:
         assert_eq!(cfg.comply.get_severity("cb-123"), CheckSeverity::Info);
 
         // Declared thresholds survive too.
-        assert_eq!(cfg.comply.get_threshold("cb-124"), Some(80.0));
+        assert_eq!(cfg.comply.checks.get("cb-124").and_then(|c| c.threshold), Some(80.0));
 
         // The whole declared roster is still there.
         assert_eq!(
@@ -124,7 +104,7 @@ comply:
             "`enabled: false` alone must not also silently demote the severity"
         );
         assert_eq!(
-            cfg.comply.get_threshold("cb-124"),
+            cfg.comply.checks.get("cb-124").and_then(|c| c.threshold),
             Some(80.0),
             "`enabled: true` alone must not silently erase the declared threshold"
         );
@@ -146,7 +126,7 @@ comply:
         let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("explicit map must parse");
         assert_eq!(cfg.comply.get_severity("cb-2100"), CheckSeverity::Info);
         assert_eq!(cfg.comply.get_severity("cb-070"), CheckSeverity::Critical);
-        assert_eq!(cfg.comply.get_threshold("cb-070"), Some(3.0));
+        assert_eq!(cfg.comply.checks.get("cb-070").and_then(|c| c.threshold), Some(3.0));
         // Omitting `enabled:` leaves it enabled, as declared.
         assert!(cfg.comply.is_check_enabled("cb-2100"));
     }
@@ -518,47 +498,5 @@ work: {}
         }
     }
 
-    /// comply_config_impls.rs:94 — `PmatYamlConfig::save` happy path.
-    /// Writes the serialized YAML to `<project_path>/.pmat.yaml` and a fresh
-    /// `load_from_path` of the same file returns an equivalent config.
-    #[test]
-    fn test_save_roundtrip_to_temp_dir() {
-        let tmp = tempfile::tempdir().expect("create tempdir");
-        let cfg = PmatYamlConfig::default();
 
-        cfg.save(tmp.path()).expect("save must succeed in tempdir");
-
-        let yaml_path = tmp.path().join(".pmat.yaml");
-        assert!(yaml_path.exists(), ".pmat.yaml must be created by save()");
-
-        let reloaded = PmatYamlConfig::load_from_path(&yaml_path)
-            .expect("saved file must be parseable as PmatYamlConfig");
-        assert_eq!(
-            reloaded.comply.thresholds.coverage,
-            cfg.comply.thresholds.coverage,
-            "round-trip must preserve coverage threshold",
-        );
-        assert_eq!(
-            reloaded.comply.thresholds.complexity,
-            cfg.comply.thresholds.complexity,
-            "round-trip must preserve complexity threshold",
-        );
-    }
-
-    /// comply_config_impls.rs:99 — `std::fs::write(...).map_err(IoError)` fires
-    /// when the target path cannot be created (e.g. parent directory is missing
-    /// and not auto-created by `save`). `save` does not create the parent, so
-    /// pointing at a non-existent nested directory triggers the IoError arm.
-    #[test]
-    fn test_save_returns_io_error_when_parent_missing() {
-        let tmp = tempfile::tempdir().expect("create tempdir");
-        let missing_parent = tmp.path().join("does").join("not").join("exist");
-        let cfg = PmatYamlConfig::default();
-
-        let result = cfg.save(&missing_parent);
-        match result {
-            Err(ConfigError::IoError(_)) => {}
-            other => panic!("expected IoError when parent missing, got {other:?}"),
-        }
-    }
 }

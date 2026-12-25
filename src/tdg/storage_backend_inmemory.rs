@@ -45,10 +45,6 @@ impl StorageBackend for InMemoryBackend {
         Ok(())
     }
 
-    fn contains(&self, key: &[u8]) -> Result<bool> {
-        Ok(self.data.contains_key(key))
-    }
-
     fn iter(&self) -> Result<StorageIterator<'_>> {
         let entries: Vec<_> = self
             .data
@@ -69,11 +65,6 @@ impl StorageBackend for InMemoryBackend {
 
     fn flush(&self) -> Result<()> {
         // No-op for in-memory backend
-        Ok(())
-    }
-
-    fn clear(&self) -> Result<()> {
-        self.data.clear();
         Ok(())
     }
 

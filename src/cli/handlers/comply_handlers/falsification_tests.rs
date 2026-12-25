@@ -28,35 +28,29 @@
 // CB-050 is now implemented; CB-060 remains in RED phase
 // ============================================================================
 
-// Import the real implementations from comply_cb_detect
-use super::comply_cb_detect::{
-    detect_cb050_code_stubs_in_str, detect_cb050_code_stubs_in_str_with_path,
-};
-
 // CB-060 functions are still stubs in comply_cb_detect.rs - import them too
 use super::comply_cb_detect::{
+    detect_cb050_code_stubs_in_str, detect_cb050_code_stubs_in_str_with_path,
     detect_ptx_barrier_divergence_in_str, detect_shared_memory_unbounded_in_str,
-    detect_tiled_kernel_no_bounds_in_str, detect_wgsl_barrier_divergence_in_str,
+    detect_tiled_kernel_no_bounds_in_str,
 };
 
 // ============================================================================
 // CB-050 STUB DETECTION FALSIFICATION TESTS (Tests 001-030)
 // Hypothesis A: CB-050 correctly identifies all code-level stubs without FPs
 // ============================================================================
-include!("falsification_cb050.rs");
 
 // ============================================================================
 // CB-060 GPU QUALITY FALSIFICATION TESTS (Tests 031-055)
 // Hypothesis B: Regex is sufficient for GPU pattern detection (>90% precision)
 // ============================================================================
+include!("falsification_cb050.rs");
 include!("falsification_cb060.rs");
 
 // ============================================================================
 // SATD MANIFESTATION TYPE TESTS (Tests 056-070)
 // ============================================================================
-include!("falsification_satd.rs");
 
 // ============================================================================
 // SUPPRESSION LOGIC TESTS (Tests 071-085)
 // ============================================================================
-include!("falsification_suppression.rs");

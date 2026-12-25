@@ -185,13 +185,26 @@ pub struct AbstractInterpreter {
 /// the one place the number lives.
 pub const ANALYSIS_DEPTH: usize = 10;
 
-// Lattice join/meet/widen operations for PropertyDomain, NullabilityLattice,
-// IntervalLattice, AliasLattice, and PurityLattice
-include!("lightweight_provability_analyzer_lattice.rs");
-
 // Core analysis: SourceFlags, LightweightProvabilityAnalyzer impl,
 // AbstractInterpreter impl, Default impl
 include!("lightweight_provability_analyzer_analysis.rs");
 
 // Unit tests and property-based tests
 include!("lightweight_provability_analyzer_tests.rs");
+
+/// Only tests need these.
+#[cfg(test)]
+impl PropertyDomain {
+    /// The domain that knows nothing.
+    pub fn top() -> Self {
+        Self {
+            nullability: NullabilityLattice::Top,
+            bounds: IntervalLattice {
+                lower: None,
+                upper: None,
+            },
+            aliasing: AliasLattice::Top,
+            purity: PurityLattice::Top,
+        }
+    }
+}

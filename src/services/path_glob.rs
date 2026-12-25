@@ -250,22 +250,6 @@ pub fn expand_paths_to_complexity_files(paths: &[PathBuf]) -> Vec<PathBuf> {
     expand_paths_with_extensions(paths, &admitted)
 }
 
-/// Expand a single MCP `project_path` argument (the shape the live
-/// `handlers/tools` dispatcher uses) into a flat list of source files.
-///
-/// Semantics:
-/// * Plain literal path → passed through
-///   [`expand_paths_to_source_files`] (file or directory walk).
-/// * Path containing glob metacharacters (`*`, `?`, `[`) → expanded via
-///   [`resolve_paths_with_globs`] then each match is file-or-directory walked.
-/// * Empty expansion → returns an empty `Vec`. Callers are expected to
-///   fail loud with JSON-RPC `-32602` (see [`ResolvedProjectPath`]).
-#[must_use]
-pub fn expand_project_path(project_path: &str) -> Vec<PathBuf> {
-    let buf = PathBuf::from(project_path);
-    expand_paths_to_source_files(std::slice::from_ref(&buf))
-}
-
 /// Result of attempting to resolve a potentially-glob `project_path`.
 ///
 /// R22-2 / D102: This is the single shared return type for both MCP
@@ -607,53 +591,22 @@ mod tests {
         );
     }
 
-    // ---- expand_project_path (the live-tree hook) ---------------------
-
-    /// (a) live-tree: a literal project_path walks the directory.
     #[test]
-    fn expand_project_path_literal_directory() {
+    fn expand_paths_double_star_and_nested_globs() {
         let temp = TempDir::new().unwrap();
         make_rust_project(&temp).unwrap();
 
-        let files = expand_project_path(temp.path().to_str().unwrap());
-        assert!(files.iter().any(|p| p.ends_with("root.rs")));
-        assert!(files.iter().any(|p| p.ends_with("lib.rs")));
+        for (pattern, at_least) in [("**/*.rs", 3), ("src/**/*.rs", 2)] {
+            let files = expand_paths_to_source_files(&[temp.path().join(pattern)]);
+            assert!(files.len() >= at_least, "{pattern}: {files:?}");
+        }
     }
 
-    /// (b) live-tree: `**` prefix glob.
+    /// Nothing for a pattern that matches nothing, so that callers can fail loud.
     #[test]
-    fn expand_project_path_double_star_glob() {
+    fn expand_paths_of_an_unmatched_glob_is_empty() {
         let temp = TempDir::new().unwrap();
-        make_rust_project(&temp).unwrap();
-
-        let pattern = temp.path().join("**/*.rs");
-        let files = expand_project_path(pattern.to_str().unwrap());
-        assert!(
-            files.len() >= 3,
-            "expected >=3 files from **/*.rs, got {files:?}"
-        );
-    }
-
-    /// (c) live-tree: nested `src/**/*.rs`.
-    #[test]
-    fn expand_project_path_nested_glob() {
-        let temp = TempDir::new().unwrap();
-        make_rust_project(&temp).unwrap();
-
-        let pattern = temp.path().join("src").join("**").join("*.rs");
-        let files = expand_project_path(pattern.to_str().unwrap());
-        assert!(
-            files.len() >= 2,
-            "expected >=2 files from src/**/*.rs, got {files:?}"
-        );
-    }
-
-    /// (d) live-tree: empty expansion so callers can fail loud.
-    #[test]
-    fn expand_project_path_empty_expansion() {
-        // An unmatched glob under a tmp path yields zero files.
-        let bogus = "/tmp/pmat-r22-2-d102-empty-*.rs";
-        let files = expand_project_path(bogus);
+        let files = expand_paths_to_source_files(&[temp.path().join("none-*.rs")]);
         assert!(files.is_empty(), "expected empty expansion, got {files:?}");
     }
 }

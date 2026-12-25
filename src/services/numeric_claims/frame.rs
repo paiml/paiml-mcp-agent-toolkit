@@ -73,21 +73,6 @@ pub enum Dropped {
     AntiFrame,
 }
 
-impl Dropped {
-    /// A short, stable label for the census.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::TableRow => "table-row",
-            Self::Duration => "duration",
-            Self::PastState => "past-state",
-            Self::Code => "code",
-            Self::SectionHeading => "section-heading",
-            Self::RangeEndpoint => "range-endpoint",
-            Self::AntiFrame => "anti-frame",
-        }
-    }
-}
-
 /// A numeral presented as a fact about this repository, now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FramedNumeral {

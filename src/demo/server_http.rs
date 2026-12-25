@@ -16,12 +16,6 @@ impl std::fmt::Debug for LocalDemoServer {
 impl LocalDemoServer {
     #[cfg(feature = "demo")]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn spawn(initial_content: DemoContent) -> Result<(Self, u16)> {
-        Self::spawn_with_results(initial_content, None, None, None).await
-    }
-
-    #[cfg(feature = "demo")]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn spawn_with_results(
         initial_content: DemoContent,
         complexity_report: Option<crate::services::complexity::ComplexityReport>,
@@ -98,18 +92,6 @@ impl LocalDemoServer {
         _dependency_graph: Option<DependencyGraph>,
     ) -> Result<(Self, u16)> {
         anyhow::bail!("Demo mode not available. Build with --features demo")
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Port.
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
-    /// Shutdown.
-    pub fn shutdown(self) {
-        let _ = self.shutdown_tx.send(());
     }
 }
 

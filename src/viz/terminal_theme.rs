@@ -37,30 +37,6 @@ impl TerminalTheme {
             Self::ColorblindSafe => Rgba::new(150, 150, 150, 180),
         }
     }
-
-    /// Get background color for this theme
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn background_color(&self) -> Rgba {
-        match self {
-            Self::Default | Self::HighContrast | Self::ColorblindSafe => Rgba::BLACK,
-            Self::Light => Rgba::WHITE,
-        }
-    }
-}
-
-impl NodeShape {
-    /// Get the radius multiplier for this shape
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn radius_multiplier(&self) -> f32 {
-        match self {
-            Self::Circle => 1.0,
-            Self::Square => 1.2,
-            Self::Diamond => 1.3,
-            Self::Triangle => 1.1,
-        }
-    }
 }
 
 impl Default for RenderConfig {
@@ -78,47 +54,19 @@ impl Default for RenderConfig {
     }
 }
 
-impl RenderConfig {
-    /// Create config with ASCII mode (widest compatibility)
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn ascii() -> Self {
-        Self {
-            mode: TerminalMode::Ascii,
-            ..Self::default()
-        }
-    }
-
-    /// Create config with ANSI true color mode
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn ansi_color() -> Self {
-        Self {
-            mode: TerminalMode::AnsiTrueColor,
-            ..Self::default()
-        }
-    }
-
-    /// Set theme
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn theme(mut self, theme: TerminalTheme) -> Self {
-        self.theme = theme;
-        self
-    }
-
-    /// Set max nodes (semantic zooming)
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn max_nodes(mut self, max: usize) -> Self {
-        self.max_nodes = max;
-        self
-    }
-}
-
 impl batuta_common::display::WithDimensions for RenderConfig {
     fn set_dimensions(&mut self, width: u32, height: u32) {
         self.width = width;
         self.height = height;
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl RenderConfig {
+    /// Set max nodes (semantic zooming)
+    pub fn max_nodes(mut self, max: usize) -> Self {
+        self.max_nodes = max;
+        self
     }
 }

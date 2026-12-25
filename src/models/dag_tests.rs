@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::DagType;
 
     fn create_test_node(id: &str, node_type: NodeType) -> NodeInfo {
         NodeInfo {
@@ -353,13 +354,5 @@ mod tests {
         set.insert(DagType::CallGraph); // duplicate
 
         assert_eq!(set.len(), 2);
-    }
-
-    #[test]
-    fn test_dag_type_serialization() {
-        let dag_type = DagType::FullDependency;
-        let json = serde_json::to_string(&dag_type).unwrap();
-        let deserialized: DagType = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, dag_type);
     }
 }

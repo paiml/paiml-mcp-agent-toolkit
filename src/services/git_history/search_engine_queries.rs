@@ -70,32 +70,6 @@ impl<'a> GitHistorySearchEngine<'a> {
         Ok(results)
     }
 
-    /// Search by file - find commits that touched a specific file
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn search_by_file(
-        &self,
-        file_path: &str,
-        limit: usize,
-    ) -> Result<Vec<GitSearchResult>, GitHistoryError> {
-        let commits = self.index.get_commits_for_file(file_path, limit)?;
-
-        let results: Vec<GitSearchResult> = commits
-            .into_iter()
-            .filter_map(|hash| {
-                self.get_commit_by_hash(&hash).ok().flatten().map(|commit| {
-                    let files = self.get_files_for_commit(&hash).unwrap_or_default();
-                    GitSearchResult {
-                        commit,
-                        relevance_score: 1.0, // File match is always relevant
-                        files,
-                    }
-                })
-            })
-            .collect();
-
-        Ok(results)
-    }
-
     /// Get candidates based on filter options
     fn get_candidates(
         &self,
@@ -176,27 +150,6 @@ impl<'a> GitHistorySearchEngine<'a> {
             issue_refs,
             files: vec![],
         })
-    }
-
-    /// Get commit by hash
-    fn get_commit_by_hash(&self, hash: &str) -> Result<Option<CommitInfo>, GitHistoryError> {
-        let conn = self.get_connection()?;
-        let result = conn.query_row(
-            r#"
-            SELECT commit_hash, message_subject, message_body, author_name, author_email,
-                   timestamp, is_merge, is_fix, is_feat, issue_refs
-            FROM git_commits
-            WHERE commit_hash = ?1
-            "#,
-            [hash],
-            Self::row_to_commit,
-        );
-
-        match result {
-            Ok(commit) => Ok(Some(commit)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(GitHistoryError::Database(e)),
-        }
     }
 
     /// Get files changed in a commit

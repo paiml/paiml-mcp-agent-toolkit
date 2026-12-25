@@ -31,18 +31,6 @@ pub(crate) mod contract_query_handlers;
 #[path = "command_dispatcher_scoring.rs"]
 mod command_dispatcher_scoring;
 
-/// Trait for command handlers to reduce complexity through delegation
-#[allow(async_fn_in_trait)]
-pub trait CommandHandler: Send + Sync {
-    async fn execute(&self, server: Arc<StatelessTemplateServer>) -> anyhow::Result<()>;
-}
-
-/// Trait for analyze command handlers
-#[allow(async_fn_in_trait)]
-pub trait AnalyzeCommandHandler: Send + Sync {
-    async fn execute(&self) -> anyhow::Result<()>;
-}
-
 /// Command dispatcher that reduces complexity by delegating to handlers
 pub struct CommandDispatcher;
 

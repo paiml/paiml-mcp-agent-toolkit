@@ -32,7 +32,7 @@ fn contract_text() -> String {
 /// upward, greets zero as perfection and the lowering pass makes it permanent.
 #[test]
 fn a_failing_producer_in_a_pipeline_is_unavailable_not_a_zero() {
-    match measure::measure(repo_root(), "exit 7 | wc -l") {
+    match measure::measure_with_budget(repo_root(), "exit 7 | wc -l", None) {
         Measurement::Unavailable(_) => {}
         Measurement::Value(v) => {
             panic!("a broken producer was read as a count of {v}")
@@ -44,7 +44,7 @@ fn a_failing_producer_in_a_pipeline_is_unavailable_not_a_zero() {
 #[test]
 fn an_honest_pipeline_measures() {
     assert_eq!(
-        measure::measure(repo_root(), "printf 'a\\nb\\nc\\n' | wc -l"),
+        measure::measure_with_budget(repo_root(), "printf 'a\\nb\\nc\\n' | wc -l", None),
         Measurement::Value(3)
     );
 }
@@ -55,7 +55,7 @@ fn an_honest_pipeline_measures() {
 #[test]
 fn no_matches_is_a_zero_not_a_failure() {
     assert_eq!(
-        measure::measure(repo_root(), "printf 'a\\n' | grep -c zzzzz"),
+        measure::measure_with_budget(repo_root(), "printf 'a\\n' | grep -c zzzzz", None),
         Measurement::Value(0)
     );
 }
@@ -79,7 +79,7 @@ fn non_numeric_output_is_not_a_measurement() {
     );
     // A metric with no command is a baseline nobody can recompute.
     assert!(matches!(
-        measure::measure(repo_root(), "   "),
+        measure::measure_with_budget(repo_root(), "   ", None),
         Measurement::Unavailable(_)
     ));
 }

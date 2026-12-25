@@ -126,7 +126,6 @@
 pub mod aggregation;
 pub mod build_perf_scorer;
 pub mod code_quality_scorer;
-pub mod command_runner;
 pub mod dependency_scorer;
 pub mod documentation_scorer;
 pub mod formal_verification_scorer;

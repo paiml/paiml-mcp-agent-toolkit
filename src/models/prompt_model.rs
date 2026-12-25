@@ -128,22 +128,24 @@ impl WorkflowPrompt {
             .collect()
     }
 
-    /// Serialize to YAML format
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn to_yaml(&self) -> Result<String, crate::yaml::Error> {
-        crate::yaml::to_string(self)
-    }
-
-    /// Serialize to JSON format
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn to_json(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self)
-    }
-
     /// Render to plain text format (just the prompt text)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn to_text(&self, variables: &HashMap<String, String>) -> String {
         self.render(variables)
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl WorkflowPrompt {
+    /// Serialize to JSON format
+    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string_pretty(self)
+    }
+
+    /// Serialize to YAML format
+    pub fn to_yaml(&self) -> Result<String, crate::yaml::Error> {
+        crate::yaml::to_string(self)
     }
 }
 

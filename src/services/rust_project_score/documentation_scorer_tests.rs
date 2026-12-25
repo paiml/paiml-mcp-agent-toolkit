@@ -447,6 +447,7 @@ MIT
         assert_eq!(result.max, 15.0);
     }
 
+
     #[test]
     fn test_score_with_cache() {
         let temp_dir = TempDir::new().unwrap();
@@ -477,6 +478,7 @@ MIT
         assert!(result.earned > 0.0);
         assert_eq!(result.max, 15.0);
     }
+
 
     #[test]
     fn test_recommendations_empty_project() {
@@ -553,6 +555,7 @@ pub struct Foo;
         assert_eq!(documented, 3);
     }
 
+
     #[test]
     fn test_rustdoc_with_cache() {
         let temp_dir = TempDir::new().unwrap();
@@ -617,6 +620,9 @@ pub struct Foo;
         // Multiple versions = full points
         assert_eq!(result, 3.0);
     }
+
+
+
 
     #[test]
     fn test_score_with_mode_fast() {

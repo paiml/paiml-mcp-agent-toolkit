@@ -30,8 +30,7 @@ fn test_save_load_roundtrip_v1_1() {
     let loaded = AgentContextIndex::load(&index_path).unwrap();
     // load() prefers SQLite (SCHEMA_VERSION) over blob (v1.4.0) when both exist
     assert!(
-        loaded.manifest.version == sqlite_schema_version()
-            || loaded.manifest.version == "1.4.0",
+        loaded.manifest.version == sqlite_schema_version() || loaded.manifest.version == "1.4.0",
         "expected {} or v1.4.0, got {}",
         sqlite_schema_version(),
         loaded.manifest.version,
@@ -44,6 +43,7 @@ fn test_save_load_roundtrip_v1_1() {
         assert_eq!(loaded.corpus.len(), index.corpus.len());
     }
 }
+
 
 #[test]
 fn test_load_prefers_sqlite_over_blob() {
@@ -89,6 +89,7 @@ fn test_load_prefers_sqlite_over_blob() {
     );
 }
 
+
 #[test]
 fn test_load_fails_without_sqlite_or_blob() {
     let temp_dir = tempfile::TempDir::new().unwrap();
@@ -109,6 +110,7 @@ fn test_load_fails_without_sqlite_or_blob() {
     let result = AgentContextIndex::load(&index_path);
     assert!(result.is_err());
 }
+
 
 /// R30: an index written under the OLD TDG scale must be rejected and rebuilt,
 /// never reinterpreted.
@@ -138,11 +140,8 @@ fn test_load_rejects_index_written_under_old_tdg_scale() {
         let conn = super::sqlite_backend::open_db(&db_path).unwrap();
         conn.execute("DELETE FROM metadata WHERE key = 'tdg_scale'", [])
             .unwrap();
-        conn.execute(
-            "UPDATE functions SET tdg_score = 0.12, tdg_grade = 'A'",
-            [],
-        )
-        .unwrap();
+        conn.execute("UPDATE functions SET tdg_score = 0.12, tdg_grade = 'A'", [])
+            .unwrap();
     }
 
     // Blob path must reject it too, so remove nothing and assert the whole
@@ -164,7 +163,10 @@ fn test_load_rejects_index_written_under_old_tdg_scale() {
 
     // A reader must not delete the stale database; only the lock holder's
     // rebuild removes it, so the next build regenerates it.
-    assert!(db_path.exists(), "a reader must not delete the stale database");
+    assert!(
+        db_path.exists(),
+        "a reader must not delete the stale database"
+    );
     AgentContextIndex::discard_for_rebuild(&index_path);
     assert!(
         !db_path.exists(),
@@ -214,7 +216,10 @@ fn test_stale_scale_rejection_discards_the_whole_index() {
         "a reader must not delete the stale index"
     );
     AgentContextIndex::discard_for_rebuild(&index_path);
-    assert!(!db_path.exists(), "stale .db must be discarded by the lock holder");
+    assert!(
+        !db_path.exists(),
+        "stale .db must be discarded by the lock holder"
+    );
     assert!(
         !index_path.exists(),
         "stale index directory must be discarded so the next load rebuilds; \
@@ -235,6 +240,8 @@ fn test_stale_scale_rejection_discards_the_whole_index() {
         "stale-scale error must not survive the discard, got: {err}"
     );
 }
+
+
 
 /// R30 (residual): the blob branch discards too. A pre-v3.30.0 index whose
 /// `.db` was already removed left `manifest.json` in place forever.
@@ -269,6 +276,8 @@ fn test_stale_manifest_rejection_discards_index_dir() {
     );
 }
 
+
+
 /// R30: a blob manifest with no `tdg_scale` key is stale by definition.
 #[test]
 fn test_load_from_blob_rejects_unmarked_manifest() {
@@ -296,6 +305,7 @@ fn test_load_from_blob_rejects_unmarked_manifest() {
         "error should name the scale mismatch, got: {err}"
     );
 }
+
 
 #[test]
 fn test_incremental_build_unchanged() {
@@ -341,16 +351,29 @@ fn test_incremental_build_unchanged_preserves_graph_metrics() {
 
     let loaded = AgentContextIndex::load(&idx_path).expect("load saved index");
     assert!(
-        loaded.graph_metrics.iter().any(|m| m.in_degree > 0 || m.out_degree > 0),
+        loaded
+            .graph_metrics
+            .iter()
+            .any(|m| m.in_degree > 0 || m.out_degree > 0),
         "precondition: loaded SQLite index must have non-zero call-graph degrees"
     );
 
     let updated =
         AgentContextIndex::build_incremental(project_path, &loaded).expect("incremental build");
     assert_eq!(updated.graph_metrics.len(), loaded.graph_metrics.len());
-    for (orig, after) in loaded.graph_metrics.iter().zip(updated.graph_metrics.iter()) {
-        assert_eq!(after.in_degree, orig.in_degree, "in_degree must be preserved");
-        assert_eq!(after.out_degree, orig.out_degree, "out_degree must be preserved");
+    for (orig, after) in loaded
+        .graph_metrics
+        .iter()
+        .zip(updated.graph_metrics.iter())
+    {
+        assert_eq!(
+            after.in_degree, orig.in_degree,
+            "in_degree must be preserved"
+        );
+        assert_eq!(
+            after.out_degree, orig.out_degree,
+            "out_degree must be preserved"
+        );
         assert!(
             (after.pagerank - orig.pagerank).abs() < 1e-6,
             "pagerank must be preserved: expected {}, got {}",
@@ -486,6 +509,11 @@ fn test_incremental_save_preserves_source_for_reused_entries() {
     }
 }
 
+
+
+
+
+
 #[test]
 fn test_parse_workspace_siblings() {
     let toml = r#"siblings = ["../aprender", "../trueno", "../realizar"]"#;
@@ -584,6 +612,7 @@ fn test_discover_siblings_with_real_sibling() {
     assert_eq!(siblings[0].1, "project_b");
 }
 
+
 #[test]
 fn test_save_and_load_preserves_calls() {
     let temp_dir = tempfile::TempDir::new().unwrap();
@@ -611,6 +640,7 @@ fn test_save_and_load_preserves_calls() {
         "call graph should be preserved"
     );
 }
+
 
 #[test]
 fn test_load_invalid_path() {
@@ -648,7 +678,8 @@ fn test_save_load_roundtrip_corpus_lower_lazy() {
 /// strings. It must still load — and must authorise no skip.
 #[test]
 fn legacy_bare_checksum_manifest_loads_with_unknown_stats() {
-    let record: FileRecord = serde_json::from_str("\"deadbeef\"").expect("a bare checksum string must deserialize");
+    let record: FileRecord =
+        serde_json::from_str("\"deadbeef\"").expect("a bare checksum string must deserialize");
     assert_eq!(record.checksum, "deadbeef");
     assert!(
         !record.has_stats(),
@@ -669,7 +700,10 @@ fn stats_agree_only_when_length_and_ctime_both_predate_the_build() {
         len: 32,
         ctime: 500,
     };
-    assert!(super::build::stats_agree(&record, (32, 500), 1_000), "quiescent file");
+    assert!(
+        super::build::stats_agree(&record, (32, 500), 1_000),
+        "quiescent file"
+    );
     assert!(
         !super::build::stats_agree(&record, (31, 500), 1_000),
         "a different length is a rewrite, whatever mtime claims"
@@ -684,6 +718,7 @@ fn stats_agree_only_when_length_and_ctime_both_predate_the_build() {
     );
 }
 
+
 /// A rewrite that backdates mtime behind `built_at` must still be re-indexed:
 /// it changes length and ctime, and either alone disqualifies the fast path.
 #[test]
@@ -692,18 +727,23 @@ fn backdated_rewrite_is_reindexed_not_served_from_the_old_checksum() {
     let project_path = temp_dir.path();
     std::fs::create_dir_all(project_path.join("src")).expect("creating src/ must succeed");
     let file = project_path.join("src/lib.rs");
-    std::fs::write(&file, "pub fn alpha_only() -> u32 { 1 }\n").expect("writing the fixture must succeed");
+    std::fs::write(&file, "pub fn alpha_only() -> u32 { 1 }\n")
+        .expect("writing the fixture must succeed");
 
     let index = AgentContextIndex::build(project_path).expect("building the index must succeed");
     let built_at = index.manifest.built_at.clone();
 
-    std::fs::write(&file, "pub fn beta_only() -> u32 { 2 }\n").expect("rewriting the fixture must succeed");
+    std::fs::write(&file, "pub fn beta_only() -> u32 { 2 }\n")
+        .expect("rewriting the fixture must succeed");
     // Backdate mtime to one second BEFORE the index was built.
     let secs = chrono::DateTime::parse_from_rfc3339(&built_at)
         .expect("built_at is RFC 3339")
         .timestamp() as u64;
     let backdated = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs - 1);
-    let handle = std::fs::File::options().write(true).open(&file).expect("the fixture must be openable");
+    let handle = std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .expect("the fixture must be openable");
     handle
         .set_times(
             std::fs::FileTimes::new()
@@ -713,7 +753,8 @@ fn backdated_rewrite_is_reindexed_not_served_from_the_old_checksum() {
         .expect("backdating mtime must succeed");
     drop(handle);
 
-    let updated = AgentContextIndex::build_incremental(project_path, &index).expect("the incremental build must succeed");
+    let updated = AgentContextIndex::build_incremental(project_path, &index)
+        .expect("the incremental build must succeed");
     let names: Vec<&str> = updated
         .functions
         .iter()
@@ -729,6 +770,7 @@ fn backdated_rewrite_is_reindexed_not_served_from_the_old_checksum() {
     );
 }
 
+
 /// A manifest torn mid-write is not a manifest: the pair is rejected so the
 /// caller rebuilds, rather than serving rows from the database beside it.
 #[test]
@@ -736,17 +778,26 @@ fn a_torn_manifest_is_rejected_and_named() {
     let temp_dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
     let project_path = temp_dir.path();
     std::fs::create_dir_all(project_path.join("src")).expect("creating src/ must succeed");
-    std::fs::write(project_path.join("src/lib.rs"), "pub fn delta() -> u32 { 4 }\n")
-        .expect("writing the fixture must succeed");
+    std::fs::write(
+        project_path.join("src/lib.rs"),
+        "pub fn delta() -> u32 { 4 }\n",
+    )
+    .expect("writing the fixture must succeed");
 
     let index = AgentContextIndex::build(project_path).expect("building the index must succeed");
     let idx_path = project_path.join("context.idx");
-    index.save(&idx_path).expect("saving to a writable dir must succeed");
-    assert!(AgentContextIndex::load(&idx_path).is_ok(), "a clean pair loads");
+    index
+        .save(&idx_path)
+        .expect("saving to a writable dir must succeed");
+    assert!(
+        AgentContextIndex::load(&idx_path).is_ok(),
+        "a clean pair loads"
+    );
 
     let manifest_file = idx_path.join("manifest.json");
     let whole = std::fs::read_to_string(&manifest_file).expect("the manifest must be readable");
-    std::fs::write(&manifest_file, &whole[..whole.len() / 2]).expect("tearing the manifest must succeed");
+    std::fs::write(&manifest_file, &whole[..whole.len() / 2])
+        .expect("tearing the manifest must succeed");
 
     let err = match AgentContextIndex::load(&idx_path) {
         Ok(_) => unreachable!("a torn manifest must not load"),
@@ -783,25 +834,36 @@ fn find_similar_after_sqlite_load_keeps_near_duplicate_beside_superset_name() {
         .find_similar("src/lib.rs", "parse_port_number", 5)
         .expect("find_similar on the built index must succeed");
     assert!(
-        found_built.iter().any(|r| r.function_name == "parse_port_copy"),
+        found_built
+            .iter()
+            .any(|r| r.function_name == "parse_port_copy"),
         "control: the built index must find the duplicate"
     );
 
     let idx_path = project_path.join("context.idx");
-    built.save(&idx_path).expect("saving to a writable dir must succeed");
+    built
+        .save(&idx_path)
+        .expect("saving to a writable dir must succeed");
     let loaded = AgentContextIndex::load(&idx_path).expect("a clean pair loads");
     let found_loaded = loaded
         .find_similar("src/lib.rs", "parse_port_number", 5)
         .expect("find_similar on the loaded index must succeed");
     assert!(
-        found_loaded.iter().any(|r| r.function_name == "parse_port_copy"),
+        found_loaded
+            .iter()
+            .any(|r| r.function_name == "parse_port_copy"),
         "the loaded index must find the duplicate, got {} results",
         found_loaded.len()
     );
     assert!(
-        !found_loaded.iter().any(|r| r.function_name == "render_html_table"),
+        !found_loaded
+            .iter()
+            .any(|r| r.function_name == "render_html_table"),
         "generic-token overlap (fn/input) must not be reported as a near-duplicate, got {:?}",
-        found_loaded.iter().map(|r| r.function_name.as_str()).collect::<Vec<_>>()
+        found_loaded
+            .iter()
+            .map(|r| r.function_name.as_str())
+            .collect::<Vec<_>>()
     );
 }
 
@@ -814,13 +876,19 @@ fn save_into_a_read_only_index_dir_fails_instead_of_truncating() {
     let temp_dir = tempfile::TempDir::new().expect("a temp dir must be creatable");
     let project_path = temp_dir.path();
     std::fs::create_dir_all(project_path.join("src")).expect("creating src/ must succeed");
-    std::fs::write(project_path.join("src/lib.rs"), "pub fn eps() -> u32 { 5 }\n")
-        .expect("writing the fixture must succeed");
+    std::fs::write(
+        project_path.join("src/lib.rs"),
+        "pub fn eps() -> u32 { 5 }\n",
+    )
+    .expect("writing the fixture must succeed");
 
     let index = AgentContextIndex::build(project_path).expect("building the index must succeed");
     let idx_path = project_path.join("context.idx");
-    index.save(&idx_path).expect("saving to a writable dir must succeed");
-    let before = std::fs::read_to_string(idx_path.join("manifest.json")).expect("the manifest must be readable");
+    index
+        .save(&idx_path)
+        .expect("saving to a writable dir must succeed");
+    let before = std::fs::read_to_string(idx_path.join("manifest.json"))
+        .expect("the manifest must be readable");
 
     std::fs::set_permissions(&idx_path, std::fs::Permissions::from_mode(0o555))
         .expect("chmod must succeed");
@@ -840,13 +908,18 @@ fn save_into_a_read_only_index_dir_fails_instead_of_truncating() {
     std::fs::set_permissions(&idx_path, std::fs::Permissions::from_mode(0o755))
         .expect("chmod must succeed");
 
-    assert!(result.is_err(), "a read-only index directory must fail the save");
+    assert!(
+        result.is_err(),
+        "a read-only index directory must fail the save"
+    );
     assert_eq!(
-        std::fs::read_to_string(idx_path.join("manifest.json")).expect("the manifest must be readable"),
+        std::fs::read_to_string(idx_path.join("manifest.json"))
+            .expect("the manifest must be readable"),
         before,
         "the manifest already on disk must survive a failed save intact"
     );
 }
+
 
 #[test]
 fn test_verify_slice_rehashes_a_file_the_stat_fast_path_would_skip() {
@@ -877,8 +950,8 @@ fn test_verify_slice_rehashes_a_file_the_stat_fast_path_would_skip() {
     let mut skipped = original.clone();
     skipped.manifest.built_at = future.to_rfc3339();
     skipped.manifest.run_counter = slice.wrapping_add(1);
-    let skipped =
-        AgentContextIndex::build_incremental(project_path, &skipped).expect("incremental (skipped)");
+    let skipped = AgentContextIndex::build_incremental(project_path, &skipped)
+        .expect("incremental (skipped)");
     assert_eq!(
         skipped.functions[0].function_name, "alpha",
         "the stat fast path should have skipped this file, leaving the laundered entry"
@@ -899,6 +972,7 @@ fn test_verify_slice_rehashes_a_file_the_stat_fast_path_would_skip() {
         "the swept slice is persisted so the next run takes the next one"
     );
 }
+
 
 #[test]
 fn test_verify_slice_covers_every_path_within_64_runs() {
@@ -958,7 +1032,9 @@ fn test_load_rejects_a_manifest_older_than_its_db() {
         .expect("backdate manifest relative to db");
     drop(handle);
 
-    let err = AgentContextIndex::load(&index_path).err().unwrap_or_default();
+    let err = AgentContextIndex::load(&index_path)
+        .err()
+        .unwrap_or_default();
     assert!(
         !err.is_empty(),
         "a db written after its manifest must not be served"

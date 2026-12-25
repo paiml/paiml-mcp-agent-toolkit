@@ -165,13 +165,6 @@ async fn test_hygiene_scorer_many_cruft_files() {
     assert!(result.score >= 9.5 && result.score <= 10.5);
 }
 
-#[tokio::test]
-async fn test_hygiene_category_name() {
-    let scorer = HygieneScorer::new();
-    assert_eq!(scorer.category_name(), "Repository Hygiene");
-    assert_eq!(scorer.max_score(), 15.0);
-}
-
 // Phase 1 Integration Tests: Verify .gitignore is respected
 
 #[tokio::test]

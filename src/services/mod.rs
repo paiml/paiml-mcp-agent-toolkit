@@ -28,7 +28,6 @@
 //! - **`ast_typescript`**: TypeScript/JavaScript analysis
 //! - **`ast_python`**: Python code analysis
 //! - **`ast_c/ast_cpp`**: C/C++ analysis
-//! - **`ast_kotlin`**: Kotlin analysis
 //!
 //! ## Core Services
 //! - **`context_generator`**: AI-ready context generation
@@ -65,42 +64,18 @@ pub mod facades;
 pub mod gate_smells; // GH-1673: gate-smell detectors GS-03/04/05/12/14
 pub mod github_comply; // GHC-001: `pmat comply github` rules R1-R6 and the work add guards
 pub mod harness_comply; // GH #2066: `pmat comply harness` rules HC01-HC12
-pub mod language_analyzer;
 pub mod language_registry;
 pub mod languages;
 pub mod loop_comply; // GH #2065: `pmat comply loop` rules LC01-LC10
-pub mod memory_integration;
 pub mod memory_manager;
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-pub mod memory_property_tests;
 pub mod metric_trends;
 pub mod modularity_violations; // Phase 3: O(1) Quality Gates trend analysis
 pub mod perfection_score; // master-plan-pmat-work-system.md: 200-point unified quality score
 pub mod quality_gate_service;
-pub mod service_adapter;
 pub mod service_base;
-pub mod service_communication;
-pub mod service_composition;
-pub mod service_lifecycle;
 pub mod service_registry;
 
 pub mod accurate_complexity_analyzer;
-#[cfg(feature = "analytics-simd")]
-pub mod analytics_backend; // Issue #79: Backend selection (GPU/SIMD/Scalar) and statistical helpers
-#[cfg(feature = "analytics-simd")]
-pub mod analytics_top_k; // Issue #79: Top-K selection algorithm (O(N) vs O(N log N))
-pub mod artifact_writer;
-#[cfg(feature = "c-ast")]
-pub mod ast_c;
-#[cfg(feature = "c-ast")]
-pub mod ast_c_compat; // Compatibility layer for C AST migration
-#[cfg(feature = "cpp-ast")]
-pub mod ast_cpp;
-#[cfg(feature = "cpp-ast")]
-pub mod ast_cpp_compat; // Compatibility layer for C++ AST migration
-#[cfg(feature = "kotlin-ast")]
-pub mod ast_kotlin;
 #[cfg(feature = "python-ast")]
 pub mod ast_python;
 #[cfg(feature = "python-ast")]
@@ -135,7 +110,6 @@ mod complexity_property_tests;
 pub mod configuration_service;
 pub mod context;
 pub mod context_graph; // O(1) Context Graph: trueno-graph integration for fast symbol lookups
-pub mod coupling_analyzer;
 pub mod coverage_improvement;
 pub mod dag_builder;
 pub mod dag_call_edges;
@@ -149,7 +123,6 @@ pub mod dead_code_multi_language; // BUG-004: Multi-language dead code analysis
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod dead_code_property_tests;
-pub mod dead_code_prover;
 pub mod deep_context;
 pub mod defect_analyzer;
 pub mod defect_analyzers;
@@ -159,10 +132,7 @@ pub mod defect_report_service;
 pub mod brick_score; // ComputeBrick Profiling Score (PMAT-446) - trueno/realizar ecosystem
 pub mod commit_traceability; // CB-2113: every PR commit carries a Pmat-Ticket trailer naming a live roadmap item
 pub mod debug_formatters;
-pub mod defect_probability;
-pub mod deterministic_mermaid_engine;
 pub mod doc_validator;
-pub mod dogfooding_engine;
 pub mod duplicate_detector;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
@@ -177,7 +147,6 @@ pub mod enhanced_language_detection; // BUG-011: Multi-language detection with c
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 pub mod enhanced_naming_tests;
-pub mod enhanced_python_visitor;
 pub mod enhanced_reporting;
 pub mod enhanced_typescript_visitor;
 pub mod error_capture; // Issue #81: Bug report error capture
@@ -196,12 +165,9 @@ pub mod git_analysis;
 pub mod git_clone;
 pub mod git_history; // GH-RAG: Git history RAG integration (separate index for commit messages)
 pub mod git_test_filter; // Git-aware test filtering for targeted quality gates
-#[cfg(feature = "http-client")]
-pub mod github_integration;
 pub mod hallucination_detector; // Sprint 37: Semantic entropy-based hallucination detection
 pub mod hardcoded_paths; // Machine-specific absolute paths baked into source
 pub mod incremental_churn;
-pub mod incremental_coverage_analyzer;
 pub mod infra_score; // Infra Score: CI/CD infrastructure quality scoring (PMAT-150)
 pub mod jit_defect_signals;
 pub mod language_override; // BUG-012: CLI language override support
@@ -210,11 +176,8 @@ pub mod makefile_compressor;
 pub mod makefile_linter;
 pub mod mermaid_generator;
 pub mod metrics_ratchet; // CB-2101/CB-2102: threshold coherence + ratchet baselines
-pub mod ml_seed; // ML Reproducibility: Seed management for deterministic operations
 pub mod normalized_score; // PMAT-454: Universal 0-100 score normalization
 pub mod numeric_claims; // CB-2104: replicated divergent claims + self-contradicting numbers
-pub mod parallel_git;
-pub mod parsed_file_cache;
 pub mod patch_coverage_doc_drift;
 pub mod path_glob; // R22-2 / D102: Shared glob expansion for MCP dispatchers
 pub mod pdmt_quality_integration;
@@ -249,7 +212,6 @@ pub mod local_semantic; // Local semantic analysis using aprender (no external A
 pub mod polyglot_analyzer;
 pub mod quality_proxy;
 pub mod ranking;
-pub mod ranking_utils;
 pub mod reachability;
 pub mod reachability_ledger; // CRUX-12: the committed record of unreachable files, and its gate
 pub mod readme_compressor;
@@ -280,14 +242,12 @@ pub mod unified_bash_analyzer; // TICKET-3006: Single-pass Bash/Shell analyzer
 pub mod unified_go_analyzer; // TICKET-3004: Single-pass Go analyzer (requires go-ast feature)
 #[cfg(feature = "python-ast")]
 pub mod unified_python_analyzer; // TICKET-3003: Single-pass Python analyzer
-pub mod unified_refactor_analyzer; // Stub for backward compatibility
 pub mod unified_rust_analyzer; // TICKET-3001: Single-pass AST+Complexity analyzer
 pub mod unified_typescript_analyzer; // TICKET-3002: Single-pass TypeScript/JavaScript analyzer
 #[cfg(feature = "wasm-ast")]
 pub mod unified_wasm_analyzer; // TICKET-3005: Single-pass WebAssembly analyzer (requires wasm-ast feature)
 pub mod unrun_tests; // PMAT-630: tests behind a feature no CI leg executes
 pub mod vacuous_tests; // #[test] fns that cannot fail
-pub mod verified_complexity;
 pub mod wasm;
 pub mod workspace_init; // `pmat init`: agent workspace bootstrap (#1030/#1031/#1032)
 

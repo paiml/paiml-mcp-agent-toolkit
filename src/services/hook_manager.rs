@@ -87,32 +87,6 @@ pub fn install_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
     Ok(())
 }
 
-/// Uninstall commit-msg hook
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn uninstall_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
-    let hook_path = project_path.join(".git/hooks/commit-msg");
-
-    if !hook_path.exists() {
-        return Ok(());
-    }
-
-    let content = fs::read_to_string(&hook_path)?;
-    if !content.contains("PMAT Workflow Commit Message Hook") {
-        anyhow::bail!("commit-msg hook is not a PMAT hook, refusing to uninstall");
-    }
-
-    fs::remove_file(&hook_path).context("Failed to remove commit-msg hook")?;
-
-    // Restore the backup that pmat 3.75.0 and older made
-    let backup_path = project_path.join(".git/hooks/commit-msg.backup");
-    if backup_path.exists() {
-        fs::rename(&backup_path, &hook_path).context("Failed to restore backup hook")?;
-        println!("   ✅ Restored backup hook");
-    }
-
-    Ok(())
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -150,18 +124,6 @@ mod tests {
 
         let hook_path = temp.path().join(".git/hooks/commit-msg");
         assert!(hook_path.exists());
-    }
-
-    #[test]
-    fn test_uninstall_commit_msg_hook() {
-        let temp = create_test_repo();
-        let path = temp.path().to_path_buf();
-
-        install_commit_msg_hook(&path).unwrap();
-        uninstall_commit_msg_hook(&path).unwrap();
-
-        let hook_path = temp.path().join(".git/hooks/commit-msg");
-        assert!(!hook_path.exists());
     }
 
     #[test]

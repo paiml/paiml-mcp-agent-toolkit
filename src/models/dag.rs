@@ -51,16 +51,6 @@ pub enum EdgeType {
     Uses,
 }
 
-// DAG generation types
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
-/// Type classification for dag.
-pub enum DagType {
-    CallGraph,
-    ImportGraph,
-    Inheritance,
-    FullDependency,
-}
-
 // --- Impl blocks ---
 include!("dag_impls.rs");
 

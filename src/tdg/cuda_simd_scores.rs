@@ -32,9 +32,6 @@ impl FalsifiabilityScore {
             + self.occupancy_bounds
     }
 
-    /// Maximum possible score for Category A
-    pub const MAX: f64 = 25.0;
-
     /// Gateway threshold - if below this, total score is 0
     pub const GATEWAY_THRESHOLD: f64 = 15.0;
 }
@@ -65,9 +62,6 @@ impl ReproducibilityScore {
             + self.benchmark_harness
             + self.ci_cd_integration
     }
-
-    /// Maximum possible score for Category B
-    pub const MAX: f64 = 25.0;
 }
 
 /// Category C: Transparency & Openness (20 points)
@@ -93,9 +87,6 @@ impl TransparencyScore {
             + self.occupancy_calculation
             + self.memory_layout
     }
-
-    /// Maximum possible score for Category C
-    pub const MAX: f64 = 20.0;
 }
 
 /// Category D: Statistical Rigor (15 points)
@@ -121,9 +112,6 @@ impl StatisticalRigorScore {
             + self.outlier_analysis
             + self.confidence_intervals
     }
-
-    /// Maximum possible score for Category D
-    pub const MAX: f64 = 15.0;
 }
 
 /// Category E: Historical Integrity (10 points)
@@ -144,9 +132,6 @@ impl HistoricalIntegrityScore {
     pub fn total(&self) -> f64 {
         self.fault_lineage + self.regression_tests + self.root_cause_documentation
     }
-
-    /// Maximum possible score for Category E
-    pub const MAX: f64 = 10.0;
 }
 
 /// Category F: GPU/SIMD Specific (5 points)
@@ -167,9 +152,6 @@ impl GpuSimdSpecificScore {
     pub fn total(&self) -> f64 {
         self.warp_efficiency + self.memory_throughput + self.instruction_mix
     }
-
-    /// Maximum possible score for Category F
-    pub const MAX: f64 = 5.0;
 }
 
 /// Complete 100-point Popper Falsification Score

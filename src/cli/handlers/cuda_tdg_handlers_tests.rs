@@ -1291,7 +1291,6 @@ fn test_barrier_convergence() {{
             occupancy_bounds: 4.0,
         };
         assert_eq!(score.total(), 21.0);
-        assert_eq!(FalsifiabilityScore::MAX, 25.0);
         assert_eq!(FalsifiabilityScore::GATEWAY_THRESHOLD, 15.0);
     }
 
@@ -1305,7 +1304,6 @@ fn test_barrier_convergence() {{
             ci_cd_integration: 3.0,
         };
         assert_eq!(score.total(), 25.0);
-        assert_eq!(ReproducibilityScore::MAX, 25.0);
     }
 
     #[test]
@@ -1317,7 +1315,6 @@ fn test_barrier_convergence() {{
             memory_layout: 4.0,
         };
         assert_eq!(score.total(), 20.0);
-        assert_eq!(TransparencyScore::MAX, 20.0);
     }
 
     #[test]
@@ -1329,7 +1326,6 @@ fn test_barrier_convergence() {{
             confidence_intervals: 3.0,
         };
         assert_eq!(score.total(), 15.0);
-        assert_eq!(StatisticalRigorScore::MAX, 15.0);
     }
 
     #[test]
@@ -1340,7 +1336,6 @@ fn test_barrier_convergence() {{
             root_cause_documentation: 3.0,
         };
         assert_eq!(score.total(), 10.0);
-        assert_eq!(HistoricalIntegrityScore::MAX, 10.0);
     }
 
     #[test]
@@ -1351,7 +1346,6 @@ fn test_barrier_convergence() {{
             instruction_mix: 1.0,
         };
         assert_eq!(score.total(), 5.0);
-        assert_eq!(GpuSimdSpecificScore::MAX, 5.0);
     }
 
     #[test]

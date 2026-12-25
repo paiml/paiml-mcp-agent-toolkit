@@ -93,14 +93,6 @@ fn test_sync_mode_serialization() {
 // ========================================================================
 
 #[test]
-fn test_diff_status_variants() {
-    assert_eq!(DiffStatus::Same, DiffStatus::Same);
-    assert_eq!(DiffStatus::Modified, DiffStatus::Modified);
-    assert_eq!(DiffStatus::Added, DiffStatus::Added);
-    assert_eq!(DiffStatus::Removed, DiffStatus::Removed);
-}
-
-#[test]
 fn test_diff_status_inequality() {
     assert_ne!(DiffStatus::Same, DiffStatus::Modified);
     assert_ne!(DiffStatus::Added, DiffStatus::Removed);

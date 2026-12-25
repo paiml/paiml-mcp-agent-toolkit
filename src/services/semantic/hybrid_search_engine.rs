@@ -404,12 +404,6 @@ impl HybridSearchEngine {
             .collect()
     }
 
-    /// Index a directory
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn index_directory(&self, path: &Path) -> Result<(), String> {
-        self.semantic_engine.index_directory(path).await?;
-        Ok(())
-    }
 
     /// Detect language from file path
     fn detect_language(path: &str) -> String {
@@ -456,6 +450,16 @@ impl HybridSearchEngine {
         } else {
             format!("{}...", s.get(..max_len).unwrap_or(s))
         }
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl HybridSearchEngine {
+    /// Index a directory
+    pub async fn index_directory(&self, path: &Path) -> Result<(), String> {
+        self.semantic_engine.index_files(path, None).await?;
+        Ok(())
     }
 }
 
@@ -536,6 +540,7 @@ mod hybrid_search_engine_wave2_tests {
         assert_eq!(HybridSearchEngine::truncate("short", 10), "short");
         assert_eq!(HybridSearchEngine::truncate("abcdefghij", 4), "abcd...");
     }
+
 
     #[tokio::test]
     async fn test_hybrid_search_engine_modes_filters_and_merge() {
@@ -643,4 +648,5 @@ mod hybrid_search_engine_wave2_tests {
         assert_eq!(merged.len(), 2);
         assert!(merged[0].hybrid_score >= merged[1].hybrid_score);
     }
+
 }

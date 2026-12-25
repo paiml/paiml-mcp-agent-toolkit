@@ -7,31 +7,8 @@
 #[cfg(test)]
 mod quality_checks_part4_tests {
     use super::*;
-    use std::path::Path;
 
     // ── build_complexity_thresholds ────────────────────────────────────────
-
-    #[test]
-    fn test_build_complexity_thresholds_both_none_returns_defaults_10_15() {
-        assert_eq!(build_complexity_thresholds(None, None), (10, 15));
-    }
-
-    #[test]
-    fn test_build_complexity_thresholds_overrides_used() {
-        assert_eq!(build_complexity_thresholds(Some(20), Some(30)), (20, 30));
-    }
-
-    #[test]
-    fn test_build_complexity_thresholds_partial_override_first() {
-        // Only cyclomatic given → cognitive falls back to 15.
-        assert_eq!(build_complexity_thresholds(Some(20), None), (20, 15));
-    }
-
-    #[test]
-    fn test_build_complexity_thresholds_partial_override_second() {
-        // Only cognitive given → cyclomatic falls back to 10.
-        assert_eq!(build_complexity_thresholds(None, Some(30)), (10, 30));
-    }
 
     // ── get_file_extensions ────────────────────────────────────────────────
 
@@ -322,58 +299,6 @@ mod quality_checks_part4_tests {
 
     // ── should_analyze_file ───────────────────────────────────────────────
 
-    #[test]
-    fn test_should_analyze_file_wrong_extension_rejected() {
-        let path = Path::new("/repo/src/main.txt");
-        let project = Path::new("/repo");
-        assert!(!should_analyze_file(path, project, &["rs"], &[]));
-    }
-
-    #[test]
-    fn test_should_analyze_file_correct_extension_no_include_uses_exclusions() {
-        let path = Path::new("/repo/src/main.rs");
-        let project = Path::new("/repo");
-        assert!(should_analyze_file(path, project, &["rs"], &[]));
-    }
-
-    #[test]
-    fn test_should_analyze_file_correct_extension_excluded_dir_rejected() {
-        let path = Path::new("/repo/target/debug/build.rs");
-        let project = Path::new("/repo");
-        assert!(!should_analyze_file(path, project, &["rs"], &[]));
-    }
-
-    #[test]
-    fn test_should_analyze_file_correct_extension_test_filename_rejected() {
-        let path = Path::new("/repo/src/foo_test.rs");
-        let project = Path::new("/repo");
-        assert!(!should_analyze_file(path, project, &["rs"], &[]));
-    }
-
-    #[test]
-    fn test_should_analyze_file_with_include_pattern_match() {
-        let path = Path::new("/repo/src/main.rs");
-        let project = Path::new("/repo");
-        assert!(should_analyze_file(
-            path,
-            project,
-            &["rs"],
-            &["src/**/*.rs".to_string()]
-        ));
-    }
-
-    #[test]
-    fn test_should_analyze_file_with_include_pattern_no_match_rejected() {
-        let path = Path::new("/repo/src/main.rs");
-        let project = Path::new("/repo");
-        assert!(!should_analyze_file(
-            path,
-            project,
-            &["rs"],
-            &["lib/**/*.rs".to_string()]
-        ));
-    }
-
     // ── add_top_files_ranking ─────────────────────────────────────────────
 
     fn fake_metric(file: &str) -> crate::services::complexity::FileComplexityMetrics {
@@ -383,41 +308,5 @@ mod quality_checks_part4_tests {
             functions: vec![],
             classes: vec![],
         }
-    }
-
-    #[test]
-    fn test_add_top_files_ranking_zero_returns_all() {
-        let files = vec![
-            fake_metric("a.rs"),
-            fake_metric("b.rs"),
-            fake_metric("c.rs"),
-        ];
-        let result = add_top_files_ranking(files, 0);
-        assert_eq!(result.len(), 3);
-    }
-
-    #[test]
-    fn test_add_top_files_ranking_truncates_to_n() {
-        let files = vec![
-            fake_metric("a.rs"),
-            fake_metric("b.rs"),
-            fake_metric("c.rs"),
-        ];
-        let result = add_top_files_ranking(files, 2);
-        assert_eq!(result.len(), 2);
-        assert_eq!(result[0].path, "a.rs");
-    }
-
-    #[test]
-    fn test_add_top_files_ranking_n_larger_than_input_returns_all() {
-        let files = vec![fake_metric("a.rs")];
-        let result = add_top_files_ranking(files, 10);
-        assert_eq!(result.len(), 1);
-    }
-
-    #[test]
-    fn test_add_top_files_ranking_empty_returns_empty() {
-        let result = add_top_files_ranking(vec![], 5);
-        assert!(result.is_empty());
     }
 }

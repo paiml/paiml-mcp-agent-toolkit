@@ -49,18 +49,6 @@ impl AggregatedCollector {
         }
     }
 
-    /// Add a custom collector
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_collector(&mut self, collector: Box<dyn SignalCollector>) {
-        self.collectors.push(collector);
-    }
-
-    /// Get the number of collectors
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn collector_count(&self) -> usize {
-        self.collectors.len()
-    }
-
     /// Collect signals from all sources. A collector that fails is an error: the count would be
     /// too low. Only code that does not compile has no lints and no tests to count.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]

@@ -141,91 +141,9 @@
         assert_eq!(boxed.language(), Language::Kotlin);
     }
 
-    #[test]
-    fn test_kotlin_mapper_process_kotlin_specific_data_class() {
-        let mapper = KotlinMapper::new();
-        let mut nodes = vec![UnifiedNode::new(
-            NodeKind::Class,
-            "UserData",
-            Language::Kotlin,
-        )];
 
-        // Add data modifier
-        nodes[0]
-            .attributes
-            .insert("modifier:data".to_string(), "true".to_string());
 
-        mapper.process_kotlin_specific(&mut nodes);
 
-        assert_eq!(nodes[0].kind, NodeKind::Record);
-        assert_eq!(
-            nodes[0].metadata.get("kotlin:isData"),
-            Some(&"true".to_string())
-        );
-    }
-
-    #[test]
-    fn test_kotlin_mapper_process_kotlin_specific_sealed_class() {
-        let mapper = KotlinMapper::new();
-        let mut nodes = vec![UnifiedNode::new(
-            NodeKind::Class,
-            "Result",
-            Language::Kotlin,
-        )];
-
-        // Add sealed modifier
-        nodes[0]
-            .attributes
-            .insert("modifier:sealed".to_string(), "true".to_string());
-
-        mapper.process_kotlin_specific(&mut nodes);
-
-        assert_eq!(nodes[0].kind, NodeKind::Class); // Sealed doesn't change kind
-        assert_eq!(
-            nodes[0].metadata.get("kotlin:isSealed"),
-            Some(&"true".to_string())
-        );
-    }
-
-    #[test]
-    fn test_kotlin_mapper_process_kotlin_specific_data_and_sealed() {
-        let mapper = KotlinMapper::new();
-        let mut nodes = vec![UnifiedNode::new(
-            NodeKind::Class,
-            "SealedData",
-            Language::Kotlin,
-        )];
-
-        // Add both modifiers
-        nodes[0]
-            .attributes
-            .insert("modifier:data".to_string(), "true".to_string());
-        nodes[0]
-            .attributes
-            .insert("modifier:sealed".to_string(), "true".to_string());
-
-        mapper.process_kotlin_specific(&mut nodes);
-
-        // Data takes precedence (processed first)
-        assert_eq!(nodes[0].kind, NodeKind::Record);
-        assert!(nodes[0].metadata.contains_key("kotlin:isData"));
-        assert!(nodes[0].metadata.contains_key("kotlin:isSealed"));
-    }
-
-    #[test]
-    fn test_kotlin_mapper_process_kotlin_specific_no_modifier() {
-        let mapper = KotlinMapper::new();
-        let mut nodes = vec![
-            UnifiedNode::new(NodeKind::Class, "NormalClass", Language::Kotlin),
-            UnifiedNode::new(NodeKind::Function, "doWork", Language::Kotlin),
-        ];
-
-        mapper.process_kotlin_specific(&mut nodes);
-
-        assert_eq!(nodes[0].kind, NodeKind::Class);
-        assert_eq!(nodes[1].kind, NodeKind::Function);
-        assert!(nodes[0].metadata.is_empty());
-    }
 
     #[test]
     fn test_kotlin_mapper_convert_ast_items() {

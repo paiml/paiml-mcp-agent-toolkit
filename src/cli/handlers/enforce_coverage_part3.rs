@@ -55,60 +55,6 @@
         fn test_print_enforcement_summary_max_values() {
             print_enforcement_summary(1.0, u32::MAX, Duration::from_secs(3600));
         }
-
-        #[test]
-        fn test_print_progress_bar_low_score() {
-            let result = EnforcementResult {
-                state: EnforcementState::Analyzing,
-                score: 0.1,
-                target: 1.0,
-                current_file: None,
-                violations: vec![],
-                next_action: "test".to_string(),
-                progress: EnforcementProgress {
-                    files_completed: 0,
-                    files_remaining: 10,
-                    estimated_iterations: 5,
-                },
-            };
-            print_progress_bar(&result);
-        }
-
-        #[test]
-        fn test_print_progress_bar_high_score() {
-            let result = EnforcementResult {
-                state: EnforcementState::Complete,
-                score: 0.95,
-                target: 1.0,
-                current_file: None,
-                violations: vec![],
-                next_action: "none".to_string(),
-                progress: EnforcementProgress {
-                    files_completed: 100,
-                    files_remaining: 0,
-                    estimated_iterations: 0,
-                },
-            };
-            print_progress_bar(&result);
-        }
-
-        #[test]
-        fn test_print_progress_bar_perfect_score() {
-            let result = EnforcementResult {
-                state: EnforcementState::Complete,
-                score: 1.0,
-                target: 1.0,
-                current_file: None,
-                violations: vec![],
-                next_action: "none".to_string(),
-                progress: EnforcementProgress {
-                    files_completed: 100,
-                    files_remaining: 0,
-                    estimated_iterations: 0,
-                },
-            };
-            print_progress_bar(&result);
-        }
     }
 
     mod initialization_tests {

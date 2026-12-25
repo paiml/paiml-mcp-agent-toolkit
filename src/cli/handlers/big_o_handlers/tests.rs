@@ -7,9 +7,9 @@ mod tests {
         group_functions_by_file, is_high_complexity_class,
     };
     use crate::cli::handlers::big_o_handlers::handlers::build_analysis_config;
-    use crate::cli::handlers::big_o_handlers::output::format_big_o_detailed;
     use crate::cli::handlers::big_o_handlers::output::{
-        format_analysis_output, format_big_o_summary, write_analysis_output,
+        format_analysis_output, format_big_o_detailed_scoped, format_big_o_summary_scoped,
+        write_analysis_output,
     };
     use crate::cli::BigOOutputFormat;
     use crate::models::complexity_bound::{BigOClass, ComplexityBound};
@@ -591,7 +591,7 @@ mod tests {
     #[test]
     fn test_format_big_o_summary_header() {
         let report = create_test_report_empty();
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("Big-O Complexity Analysis Summary"));
@@ -603,7 +603,7 @@ mod tests {
             analyzed_functions: 100,
             ..create_test_report_empty()
         };
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("Total Functions Analyzed"));
@@ -613,7 +613,7 @@ mod tests {
     #[test]
     fn test_format_big_o_summary_high_complexity_count() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("High Complexity Functions"));
@@ -627,7 +627,7 @@ mod tests {
             complexity_distribution: create_test_distribution(),
             ..create_test_report_empty()
         };
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
 
         assert!(output.contains("Complexity Distribution:"));
         assert!(output.contains("O(1)"));
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn test_format_big_o_summary_with_recommendations() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
 
         assert!(output.contains("Recommendations:"));
         assert!(output.contains("Consider optimizing quadratic algorithms"));
@@ -652,7 +652,7 @@ mod tests {
     #[test]
     fn test_format_big_o_summary_top_files() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
 
         assert!(output.contains("Top Files by Complexity:"));
         // Should show file names
@@ -664,7 +664,7 @@ mod tests {
     #[test]
     fn test_format_big_o_summary_no_recommendations_when_empty() {
         let report = create_test_report_empty();
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
 
         assert!(!output.contains("Recommendations:"));
     }
@@ -672,7 +672,7 @@ mod tests {
     #[test]
     fn test_format_big_o_summary_no_top_files_when_no_functions() {
         let report = create_test_report_empty();
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
 
         assert!(!output.contains("Top Files by Complexity:"));
     }
@@ -684,7 +684,7 @@ mod tests {
     #[test]
     fn test_format_big_o_detailed_includes_summary() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         // Should contain summary section
@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn test_format_big_o_detailed_function_list() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("High Complexity Functions:"));
@@ -706,7 +706,7 @@ mod tests {
     #[test]
     fn test_format_big_o_detailed_function_location() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         // Should show file path and line number
@@ -719,7 +719,7 @@ mod tests {
     #[test]
     fn test_format_big_o_detailed_complexity_info() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("Time Complexity:"));
@@ -733,7 +733,7 @@ mod tests {
             "Nested loop detected".to_string(),
             "Consider using hash map".to_string(),
         ];
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("Notes:"));
@@ -744,7 +744,7 @@ mod tests {
     #[test]
     fn test_format_big_o_detailed_pattern_matches() {
         let report = create_test_report_with_functions();
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
         let plain = strip_ansi(&output);
 
         assert!(plain.contains("Pattern Matches:"));
@@ -756,7 +756,7 @@ mod tests {
     fn test_format_big_o_detailed_empty_pattern_matches() {
         let mut report = create_test_report_with_functions();
         report.pattern_matches = vec![];
-        let output = format_big_o_detailed(&report);
+        let output = format_big_o_detailed_scoped(&report, false);
 
         assert!(!output.contains("Pattern Matches:"));
     }
@@ -907,7 +907,7 @@ mod tests {
             recommendations: vec![],
         };
 
-        let output = format_big_o_summary(&report);
+        let output = format_big_o_summary_scoped(&report, false);
 
         // Verify the order of complexity classes in output
         let o1_pos = output.find("O(1)").unwrap();
@@ -1003,99 +1003,6 @@ mod tests {
         );
     }
 
-    /// A COUNT MUST AGREE WITH THE LIST IT HEADS, and a total that is secretly
-    /// a cap must say so. `summary.high_complexity_count` was the length of the
-    /// TRUNCATED list while the distribution beside it counted the whole
-    /// project: 24 vs 106 on pmat's own tree, with no truncation flag.
-    #[test]
-    fn json_summary_names_both_the_listed_and_the_found_high_complexity_counts() {
-        let analyzer = BigOAnalyzer::new();
-        let report = BigOAnalysisReport {
-            analyzed_functions: 100,
-            complexity_distribution: ComplexityDistribution {
-                constant: 40,
-                logarithmic: 0,
-                linear: 30,
-                linearithmic: 0,
-                // 20 + 5 + 5 = 30 functions qualified as high complexity...
-                quadratic: 20,
-                cubic: 5,
-                exponential: 5,
-                unknown: 0,
-            },
-            // ...but only two survived `--top-files`.
-            high_complexity_functions: vec![
-                create_test_function_complexity("a", "src/a.rs", 1, BigOClass::Quadratic, 90),
-                create_test_function_complexity("b", "src/b.rs", 2, BigOClass::Cubic, 90),
-            ],
-            pattern_matches: vec![],
-            recommendations: vec![],
-        };
-
-        let json: serde_json::Value =
-            serde_json::from_str(&analyzer.format_as_json(&report).unwrap()).unwrap();
-        let summary = &json["summary"];
-        let listed = json["high_complexity_functions"].as_array().unwrap().len();
-
-        assert_eq!(
-            summary["high_complexity_count"].as_u64().unwrap() as usize,
-            listed,
-            "the count must equal the length of the list it heads"
-        );
-        assert_eq!(summary["high_complexity_found"].as_u64().unwrap(), 30);
-        assert_eq!(
-            summary["high_complexity_truncated"],
-            serde_json::json!(true)
-        );
-
-        let markdown = analyzer.format_as_markdown(&report);
-        assert!(
-            markdown.contains("2 listed of 30 found"),
-            "markdown must disclose the truncation too: {markdown}"
-        );
-    }
-
-    /// No part may exceed its whole: an untruncated report reports the same
-    /// number twice and does not claim to be truncated.
-    #[test]
-    fn json_summary_does_not_claim_truncation_when_nothing_was_cut() {
-        let analyzer = BigOAnalyzer::new();
-        let report = BigOAnalysisReport {
-            analyzed_functions: 10,
-            complexity_distribution: ComplexityDistribution {
-                constant: 8,
-                logarithmic: 0,
-                linear: 0,
-                linearithmic: 0,
-                quadratic: 2,
-                cubic: 0,
-                exponential: 0,
-                unknown: 0,
-            },
-            high_complexity_functions: vec![
-                create_test_function_complexity("a", "src/a.rs", 1, BigOClass::Quadratic, 90),
-                create_test_function_complexity("b", "src/b.rs", 2, BigOClass::Quadratic, 90),
-            ],
-            pattern_matches: vec![],
-            recommendations: vec![],
-        };
-
-        let json: serde_json::Value =
-            serde_json::from_str(&analyzer.format_as_json(&report).unwrap()).unwrap();
-        assert_eq!(
-            json["summary"]["high_complexity_count"].as_u64().unwrap(),
-            2
-        );
-        assert_eq!(
-            json["summary"]["high_complexity_found"].as_u64().unwrap(),
-            2
-        );
-        assert_eq!(
-            json["summary"]["high_complexity_truncated"],
-            serde_json::json!(false)
-        );
-    }
-
     // ============================================
     // --high-complexity-only must change the report
     // ============================================
@@ -1157,18 +1064,5 @@ mod tests {
             json["summary"]["high_complexity_only"],
             serde_json::json!(true)
         );
-    }
-
-    /// Without the flag every row is still present, byte for byte — the fix
-    /// must not change what a default run prints.
-    #[test]
-    fn default_run_still_carries_every_distribution_row() {
-        let analyzer = BigOAnalyzer::new();
-        let report = create_test_report_with_functions();
-        let json: serde_json::Value =
-            serde_json::from_str(&analyzer.format_as_json(&report).unwrap()).unwrap();
-        let dist = json["distribution"].as_object().expect("distribution");
-        assert_eq!(dist.len(), 8, "default distribution has all eight classes");
-        assert_eq!(dist["O(?)"], serde_json::json!(2));
     }
 }

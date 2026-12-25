@@ -20,23 +20,8 @@ pub trait DemoProtocol: Send + Sync {
     /// Encode protocol-specific response into raw bytes
     async fn encode_response(&self, resp: Self::Response) -> Result<Vec<u8>, Self::Error>;
 
-    /// Get metadata about this protocol
-    async fn get_protocol_metadata(&self) -> ProtocolMetadata;
-
     /// Execute the demo analysis for this protocol
     async fn execute_demo(&self, request: Self::Request) -> Result<Self::Response, Self::Error>;
-}
-
-/// Metadata describing a protocol's capabilities and interface
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProtocolMetadata {
-    pub name: &'static str,
-    pub version: &'static str,
-    pub description: String,
-    pub request_schema: Value,
-    pub response_schema: Value,
-    pub example_requests: Vec<Value>,
-    pub capabilities: Vec<String>,
 }
 
 /// Unified demo engine that coordinates multiple protocols

@@ -51,7 +51,6 @@ include!("work_contract_lint.rs");
 include!("work_contract_lint_config.rs");
 
 // Runtime Violation Tracking + Trust Hash Chain (DBC spec §14.7)
-include!("work_contract_violations.rs");
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
@@ -119,11 +118,7 @@ mod lint_config_tests {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod violations_tests {
-    use super::*;
-
-    include!("work_contract_violations_tests.rs");
-}
+mod violations_tests {}
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

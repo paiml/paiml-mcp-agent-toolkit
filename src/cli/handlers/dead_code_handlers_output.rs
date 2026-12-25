@@ -15,11 +15,6 @@ fn format_dead_code_result(
     }
 }
 
-/// Format result as JSON, with no analyzer scope information.
-fn format_dead_code_as_json(result: &crate::models::dead_code::DeadCodeResult) -> Result<String> {
-    format_dead_code_as_json_scoped(result, DeadCodeReportScope::default())
-}
-
 /// Format result as JSON, including what the report's own filters removed.
 ///
 /// The bare `to_string_pretty(result)` this replaces published
@@ -177,17 +172,6 @@ fn format_dead_code_as_sarif(result: &crate::models::dead_code::DeadCodeResult) 
         }]
     });
     Ok(serde_json::to_string_pretty(&sarif)?)
-}
-
-/// Format result as summary, with no analyzer scope information.
-///
-/// Every figure the renderer cannot verify is then reported as unknown rather
-/// than guessed: no project-wide percentage, no name for the skipped files.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn format_dead_code_as_summary(
-    result: &crate::models::dead_code::DeadCodeResult,
-) -> Result<String> {
-    format_dead_code_as_summary_scoped(result, DeadCodeReportScope::default())
 }
 
 /// Format result as summary, told what the analyzer could and could not measure.

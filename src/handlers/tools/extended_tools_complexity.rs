@@ -41,18 +41,6 @@ fn prepare_complexity_analysis(
     })
 }
 
-async fn perform_complexity_analysis(
-    context: &ComplexityAnalysisContext,
-    args: &AnalyzeComplexityArgs,
-) -> (crate::services::complexity::ComplexityReport, usize) {
-    use crate::services::complexity::aggregate_results;
-
-    let (file_metrics, file_count) =
-        analyze_project_files(&context.project_path, &context.toolchain, args).await;
-
-    let report = aggregate_results(file_metrics);
-    (report, file_count)
-}
 
 fn generate_complexity_content(
     report: &crate::services::complexity::ComplexityReport,

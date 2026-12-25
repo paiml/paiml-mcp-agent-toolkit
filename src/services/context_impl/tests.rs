@@ -1,4 +1,3 @@
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod context_tests {
@@ -342,56 +341,6 @@ mod context_tests {
     // build_context_graph Tests
     // ============================================================================
 
-    /// Pins what `build_context_graph` documents about itself: every symbol
-    /// becomes a node, no edges are produced, and PageRank therefore ranks
-    /// nothing. If a future change starts extracting edges, this test fails and
-    /// the doc comment above `build_context_graph` has to be corrected with it.
-    #[test]
-    fn test_build_context_graph_indexes_symbols_without_edges() {
-        let files = vec![FileContext {
-            path: "src/main.rs".to_string(),
-            language: "rust".to_string(),
-            items: vec![
-                AstItem::Function {
-                    name: "main".to_string(),
-                    visibility: "pub".to_string(),
-                    is_async: false,
-                    line: 1,
-                },
-                AstItem::Function {
-                    name: "helper".to_string(),
-                    visibility: "fn".to_string(),
-                    is_async: false,
-                    line: 10,
-                },
-                AstItem::Struct {
-                    name: "Config".to_string(),
-                    visibility: "pub".to_string(),
-                    fields_count: 2,
-                    derives: vec![],
-                    line: 20,
-                },
-            ],
-            complexity_metrics: None,
-        }];
-
-        let graph = build_context_graph(&files).expect("graph builds");
-
-        // Nodes: the O(1) index this function does provide.
-        assert_eq!(graph.num_nodes(), 3);
-        assert!(graph.get_item("main").is_some());
-        assert!(graph.get_item("helper").is_some());
-        assert!(graph.get_item("Config").is_some());
-
-        // Edges: none, as documented — `main` calling `helper` is invisible here
-        // because AstItem carries no call data.
-        assert_eq!(graph.num_edges(), 0, "no edge extraction happens here");
-        assert!(
-            graph.hot_symbols().is_empty(),
-            "PageRank over an edgeless graph ranks nothing"
-        );
-    }
-
     /// Duplicate symbol names across files collapse to one node rather than erroring.
     #[test]
     fn test_build_context_graph_dedupes_symbol_names() {
@@ -407,8 +356,8 @@ mod context_tests {
             complexity_metrics: None,
         };
 
-        let graph = build_context_graph(&[make_file("a.rs"), make_file("b.rs")])
-            .expect("graph builds");
+        let graph =
+            build_context_graph(&[make_file("a.rs"), make_file("b.rs")]).expect("graph builds");
 
         assert_eq!(graph.num_nodes(), 1);
     }
@@ -550,17 +499,31 @@ mod context_tests {
 
         std::fs::write(root.join(".gitignore"), "ignored_dir/\n").unwrap();
         std::fs::create_dir_all(root.join("ignored_dir/nested")).unwrap();
-        std::fs::write(root.join("ignored_dir/nested/hidden.rs"), "pub fn hidden() {}\n").unwrap();
+        std::fs::write(
+            root.join("ignored_dir/nested/hidden.rs"),
+            "pub fn hidden() {}\n",
+        )
+        .unwrap();
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/visible.rs"), "pub fn visible() {}\n").unwrap();
 
         let gitignore = build_gitignore(root).unwrap();
 
         assert!(
-            is_gitignored(&gitignore, root, &root.join("ignored_dir/nested/hidden.rs"), false),
+            is_gitignored(
+                &gitignore,
+                root,
+                &root.join("ignored_dir/nested/hidden.rs"),
+                false
+            ),
             "a file under an ignored directory must be ignored"
         );
-        assert!(!is_gitignored(&gitignore, root, &root.join("src/visible.rs"), false));
+        assert!(!is_gitignored(
+            &gitignore,
+            root,
+            &root.join("src/visible.rs"),
+            false
+        ));
 
         let files = scan_and_analyze_files(root, "rust", None, &gitignore).await;
         let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();

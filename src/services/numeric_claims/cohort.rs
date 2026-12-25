@@ -56,12 +56,11 @@
 //! defect: aprender has a *second* template, n = 28, every site saying `70`,
 //! every one wrong. R1 needs disagreement and sees none of them.
 
-use super::corpus::{classify_generated, collect, CorpusError, Generated, R1_PATHSPECS};
+use super::corpus::{classify_generated, Generated};
 use super::frame::{frame_file, numeral_tokens, scan_numerals};
 use super::{Census, Finding, RuleId, Site};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::Path;
 use std::sync::LazyLock;
 
 /// Default `--min-sites`: seven distinct files.
@@ -612,16 +611,4 @@ pub fn run_r1(files: &[super::CorpusFile], cfg: &CohortConfig) -> R1Outcome {
         .flatten()
         .collect(),
     }
-}
-
-/// Read a repository and run R1 over it.
-///
-/// The one impure function in this module. An unreadable or non-git tree is an
-/// error, never an empty result: "we could not measure it" must not reach the
-/// same verdict as "there is nothing to report".
-pub fn scan_repo(root: &Path, cfg: &CohortConfig) -> Result<R1Outcome, CorpusError> {
-    let (files, corpus_census) = collect(root, R1_PATHSPECS)?;
-    let mut outcome = run_r1(&files, cfg);
-    outcome.census.files_tracked = corpus_census.tracked;
-    Ok(outcome)
 }

@@ -35,7 +35,9 @@ async fn test_demo_server_startup_and_shutdown() {
     let content = create_test_demo_content();
 
     // Start server
-    let (server, port) = LocalDemoServer::spawn(content.clone()).await.unwrap();
+    let (server, port) = LocalDemoServer::spawn_with_results(content.clone(), None, None, None)
+        .await
+        .unwrap();
     assert!(port > 0);
 
     // Verify server is running
@@ -104,7 +106,9 @@ async fn test_demo_server_api_endpoints() {
     content.churn_time_ms = 240;
     content.dag_time_ms = 300;
 
-    let (server, port) = LocalDemoServer::spawn(content).await.unwrap();
+    let (server, port) = LocalDemoServer::spawn_with_results(content, None, None, None)
+        .await
+        .unwrap();
     let client = reqwest::Client::new();
     let base_url = format!("http://127.0.0.1:{port}");
 
@@ -180,7 +184,9 @@ async fn test_demo_server_static_assets() {
     content.avg_complexity = 1.0;
     content.tech_debt_hours = 0;
 
-    let (server, port) = LocalDemoServer::spawn(content).await.unwrap();
+    let (server, port) = LocalDemoServer::spawn_with_results(content, None, None, None)
+        .await
+        .unwrap();
     let client = reqwest::Client::new();
     let base_url = format!("http://127.0.0.1:{port}");
 
@@ -213,7 +219,9 @@ async fn test_demo_server_concurrent_requests() {
     content.avg_complexity = std::f64::consts::PI;
     content.tech_debt_hours = 8;
 
-    let (server, port) = LocalDemoServer::spawn(content).await.unwrap();
+    let (server, port) = LocalDemoServer::spawn_with_results(content, None, None, None)
+        .await
+        .unwrap();
     let base_url = format!("http://127.0.0.1:{port}");
 
     // Spawn multiple concurrent requests
@@ -250,7 +258,9 @@ async fn test_demo_server_response_headers() {
     content.avg_complexity = 1.0;
     content.tech_debt_hours = 0;
 
-    let (server, port) = LocalDemoServer::spawn(content).await.unwrap();
+    let (server, port) = LocalDemoServer::spawn_with_results(content, None, None, None)
+        .await
+        .unwrap();
     let client = reqwest::Client::new();
     let base_url = format!("http://127.0.0.1:{port}");
 
@@ -329,7 +339,9 @@ async fn test_demo_content_rendering() {
         },
     ];
 
-    let (server, port) = LocalDemoServer::spawn(content).await.unwrap();
+    let (server, port) = LocalDemoServer::spawn_with_results(content, None, None, None)
+        .await
+        .unwrap();
     let client = reqwest::Client::new();
 
     // Check that the HTML contains our specific values
@@ -359,36 +371,6 @@ async fn test_demo_content_rendering() {
 mod demo_web_tests {
     use super::*;
     use pmat::models::dag::{DependencyGraph, NodeInfo, NodeType};
-
-    #[tokio::test]
-    async fn test_demo_server_starts() {
-        let mut content = create_test_demo_content();
-        content.mermaid_diagram = String::from("graph TD\n    A[Test] --> B[Demo]");
-        content.files_analyzed = 10;
-        content.avg_complexity = 5.5;
-        content.tech_debt_hours = 12;
-        content.hotspots = vec![EnhancedHotspot {
-            function: "test_function".to_string(),
-            file: String::from("test.rs"),
-            path: String::from("test.rs"),
-            complexity: 15,
-            loc: 80,
-            language: "rust".to_string(),
-            churn_score: 80,
-            refactor_suggestion: "Test function needs optimization".to_string(),
-        }];
-
-        // Start the server
-        let (server, port) = LocalDemoServer::spawn(content)
-            .await
-            .expect("Failed to start demo server");
-
-        // Verify we got a port
-        assert!(port > 0);
-        assert_eq!(server.port(), port);
-
-        // Server will shut down when dropped
-    }
 
     #[test]
     fn test_demo_content_from_analysis() {

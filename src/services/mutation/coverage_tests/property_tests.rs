@@ -139,67 +139,6 @@ proptest! {
         prop_assert_eq!(cloned.id, id);
     }
 
-    #[test]
-    fn prop_mutation_state_completion_percentage(
-        pending in 0usize..100,
-        completed in 0usize..100
-    ) {
-        if pending + completed == 0 {
-            return Ok(());
-        }
-
-        let pending_mutants: Vec<Mutant> = (0..pending).map(|i| Mutant {
-            id: format!("p{}", i),
-            original_file: PathBuf::from("test.rs"),
-            mutated_source: String::new(),
-            location: SourceLocation { line: 1, column: 1, end_line: 1, end_column: 1 },
-            operator: MutationOperatorType::ArithmeticReplacement,
-            hash: format!("ph{}", i),
-            status: MutantStatus::Pending,
-        }).collect();
-
-        let completed_results: Vec<MutationResult> = (0..completed).map(|i| MutationResult {
-            mutant: Mutant {
-                id: format!("c{}", i),
-                original_file: PathBuf::from("test.rs"),
-                mutated_source: String::new(),
-                location: SourceLocation { line: 1, column: 1, end_line: 1, end_column: 1 },
-                operator: MutationOperatorType::ArithmeticReplacement,
-                hash: format!("ch{}", i),
-                status: MutantStatus::Killed,
-            },
-            status: MutantStatus::Killed,
-            test_failures: vec![],
-            execution_time_ms: 100,
-            error_message: None,
-        }).collect();
-
-        let mut state = MutationState::new(
-            std::path::Path::new("/project"),
-            pending_mutants,
-            60,
-            false,
-            None,
-        );
-
-        for result in completed_results {
-            state.completed_mutants.push(result);
-        }
-
-        let percentage = state.completion_percentage();
-        let expected = if pending + completed == 0 {
-            100.0
-        } else {
-            (completed as f64 / (pending + completed) as f64) * 100.0
-        };
-
-        // Allow for floating point tolerance
-        let tolerance = 0.01;
-        prop_assert!(
-            (percentage - expected).abs() < tolerance,
-            "Expected {}%, got {}%", expected, percentage
-        );
-    }
 
     #[test]
     fn prop_mutant_serialization_roundtrip(

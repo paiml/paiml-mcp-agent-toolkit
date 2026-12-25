@@ -26,12 +26,6 @@ impl From<std::io::Error> for BoxedError {
 }
 
 impl BoxedError {
-    /// Create a `BoxedError` from any error type
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new<E: std::error::Error + Send + Sync + 'static>(err: E) -> Self {
-        BoxedError(Box::new(err))
-    }
-
     /// Create a `BoxedError` from a boxed error
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -70,10 +64,6 @@ where
 
     async fn encode_response(&self, resp: Self::Response) -> Result<Vec<u8>, Self::Error> {
         Ok(serde_json::to_vec(&resp)?)
-    }
-
-    async fn get_protocol_metadata(&self) -> ProtocolMetadata {
-        self.inner.get_protocol_metadata().await
     }
 
     async fn execute_demo(&self, request: Self::Request) -> Result<Self::Response, Self::Error> {

@@ -7,14 +7,10 @@
 
 pub mod core;
 pub mod generator;
-pub mod patterns;
-pub mod profiles;
 pub mod refactor;
 
 pub use core::*;
 pub use generator::*;
-pub use patterns::*;
-pub use profiles::*;
 pub use refactor::*;
 
 use anyhow::Result;

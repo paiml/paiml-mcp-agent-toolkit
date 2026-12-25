@@ -5,7 +5,6 @@
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 pub mod agent;
-pub mod ci; // TICKET-PMAT-5022: GitHub Actions workflow generation
 pub mod config;
 pub mod errors;
 pub mod hooks; // TICKET-PMAT-5005
@@ -57,24 +56,6 @@ impl ScaffoldEngine {
         Ok(())
     }
 
-    /// Create project directory structure
-    ///
-    /// # Complexity
-    /// - Time: O(1) - single directory creation
-    /// - Cyclomatic: 2 (success/error)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn create_directory(&self, name: &str) -> Result<PathBuf> {
-        let path = PathBuf::from(name);
-
-        if path.exists() {
-            return Err(ScaffoldError::DirectoryExists(path));
-        }
-
-        fs::create_dir_all(&path).map_err(ScaffoldError::IoError)?;
-
-        Ok(path)
-    }
-
     /// Initialize git repository in project directory
     ///
     /// # Complexity
@@ -107,19 +88,6 @@ impl ScaffoldEngine {
         }
 
         Ok(())
-    }
-
-    /// Full scaffolding workflow (TICKET-PMAT-5005)
-    ///
-    /// # Complexity
-    /// - Time: O(n*m) where n=templates, m=avg template size
-    /// - Cyclomatic: 6 (validation, creation, git, structure, files, hooks)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn scaffold(&self, config: ScaffoldConfig) -> Result<PathBuf> {
-        self.validate_config(&config)?;
-        let project_dir = self.create_directory(&config.project_name)?;
-        self.scaffold_in(&config, &project_dir)?;
-        Ok(project_dir)
     }
 
     /// The same in a folder of the caller's choice. A file that is already there, and that

@@ -12,7 +12,7 @@
 //! Expected gain: 40-50% reduction in parse time
 
 use anyhow::Result;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -67,12 +67,6 @@ impl UnifiedPythonAnalyzer {
             #[cfg(test)]
             parse_count: AtomicUsize::new(0),
         }
-    }
-
-    /// Get the file path being analyzed
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn file_path(&self) -> &Path {
-        &self.file_path
     }
 
     /// Get parse count (test-only, for verifying single parse)

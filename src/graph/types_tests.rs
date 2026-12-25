@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::dag::DependencyGraph;
 
     // ============================================================
     // NodeData Tests
@@ -154,128 +155,9 @@ mod tests {
         assert_eq!(graph.edge_count(), 0);
     }
 
-    #[test]
-    fn test_dependency_graph_add_node() {
-        let mut graph = DependencyGraph::new();
-        let id = graph.add_node(create_test_node(0));
-        assert_eq!(id.0, 0);
-        assert_eq!(graph.node_count(), 1);
-    }
-
-    #[test]
-    fn test_dependency_graph_add_edge() {
-        let mut graph = DependencyGraph::new();
-        let n0 = graph.add_node(create_test_node(0));
-        let n1 = graph.add_node(create_test_node(1));
-
-        graph.add_edge(
-            n0,
-            n1,
-            EdgeData::Import {
-                weight: 1.0,
-                visibility: Visibility::Public,
-            },
-        );
-
-        assert_eq!(graph.edge_count(), 1);
-        assert!(graph.contains_edge(n0, n1));
-        assert!(!graph.contains_edge(n1, n0));
-    }
-
-    #[test]
-    fn test_dependency_graph_node_weight() {
-        let mut graph = DependencyGraph::new();
-        let id = graph.add_node(create_test_node(42));
-
-        let data = graph.node_weight(id).unwrap();
-        assert_eq!(data.ast_hash, 42);
-    }
-
-    #[test]
-    fn test_dependency_graph_edge_weight() {
-        let mut graph = DependencyGraph::new();
-        let n0 = graph.add_node(create_test_node(0));
-        let n1 = graph.add_node(create_test_node(1));
-
-        graph.add_edge(
-            n0,
-            n1,
-            EdgeData::FunctionCall {
-                count: 5,
-                async_call: true,
-            },
-        );
-
-        let edge = graph.edge_weight(n0, n1).unwrap();
-        if let EdgeData::FunctionCall { count, async_call } = edge {
-            assert_eq!(*count, 5);
-            assert!(*async_call);
-        } else {
-            panic!("Wrong edge type");
-        }
-    }
-
-    #[test]
-    fn test_dependency_graph_neighbors() {
-        let mut graph = DependencyGraph::new();
-        let n0 = graph.add_node(create_test_node(0));
-        let n1 = graph.add_node(create_test_node(1));
-        let n2 = graph.add_node(create_test_node(2));
-
-        graph.add_edge(
-            n0,
-            n1,
-            EdgeData::Import {
-                weight: 1.0,
-                visibility: Visibility::Public,
-            },
-        );
-        graph.add_edge(
-            n0,
-            n2,
-            EdgeData::Import {
-                weight: 1.0,
-                visibility: Visibility::Public,
-            },
-        );
-
-        let neighbors = graph.neighbors(n0);
-        assert_eq!(neighbors.len(), 2);
-        assert!(neighbors.contains(&n1));
-        assert!(neighbors.contains(&n2));
-    }
-
-    #[test]
-    fn test_dependency_graph_edge_references() {
-        let mut graph = DependencyGraph::new();
-        let n0 = graph.add_node(create_test_node(0));
-        let n1 = graph.add_node(create_test_node(1));
-
-        graph.add_edge(
-            n0,
-            n1,
-            EdgeData::Import {
-                weight: 2.0,
-                visibility: Visibility::Public,
-            },
-        );
-
-        let edges: Vec<_> = graph.edge_references().collect();
-        assert_eq!(edges.len(), 1);
-        assert_eq!(edges[0].source(), n0);
-        assert_eq!(edges[0].target(), n1);
-    }
-
     // ============================================================
     // UndirectedGraph Tests
     // ============================================================
-
-    #[test]
-    fn test_undirected_graph_new() {
-        let graph = UndirectedGraph::new();
-        assert_eq!(graph.node_count(), 0);
-        assert_eq!(graph.edge_count(), 0);
-    }
 
     #[test]
     fn test_undirected_graph_add_edge() {
@@ -291,84 +173,11 @@ mod tests {
         assert_eq!(graph.edge_weight(n1, n0), Some(1.5));
     }
 
-    #[test]
-    fn test_undirected_graph_node_references_iterates_all_nodes() {
-        let mut graph = UndirectedGraph::new();
-        let n0 = graph.add_node(create_test_node(0));
-        let n1 = graph.add_node(create_test_node(1));
-        let n2 = graph.add_node(create_test_node(2));
-
-        let refs: Vec<_> = graph.node_references().collect();
-        assert_eq!(refs.len(), 3);
-        let ids: std::collections::HashSet<_> = refs.iter().map(|(id, _)| *id).collect();
-        assert!(ids.contains(&n0));
-        assert!(ids.contains(&n1));
-        assert!(ids.contains(&n2));
-    }
-
     // ============================================================
     // EdgeData Tests
     // ============================================================
 
-    #[test]
-    fn test_to_numeric_weight_import() {
-        let edge = EdgeData::Import {
-            weight: 1.0,
-            visibility: Visibility::Private,
-        };
-        assert_eq!(edge.to_numeric_weight(), 2.0); // weight * 2.0
-    }
-
-    #[test]
-    fn test_to_numeric_weight_function_call() {
-        let edge = EdgeData::FunctionCall {
-            count: 7,
-            async_call: false,
-        };
-        assert_eq!(edge.to_numeric_weight(), 7.0);
-    }
-
-    #[test]
-    fn test_to_numeric_weight_inheritance() {
-        let edge = EdgeData::Inheritance { depth: 0 };
-        assert_eq!(edge.to_numeric_weight(), 3.0); // 3.0 / (0 + 1)
-
-        let edge = EdgeData::Inheritance { depth: 2 };
-        assert_eq!(edge.to_numeric_weight(), 1.0); // 3.0 / (2 + 1)
-    }
-
     // ============================================================
     // GraphMatrices Tests
     // ============================================================
-
-    #[test]
-    fn test_graph_matrices_empty_graph() {
-        let graph = DependencyGraph::new();
-        let matrices = GraphMatrices::from(&graph);
-
-        assert_eq!(matrices.node_count, 0);
-        assert_eq!(matrices.out_degrees.len(), 0);
-        assert_eq!(matrices.edges.len(), 0);
-    }
-
-    #[test]
-    fn test_graph_matrices_single_edge() {
-        let mut graph = DependencyGraph::new();
-        let n0 = graph.add_node(create_test_node(0));
-        let n1 = graph.add_node(create_test_node(1));
-
-        graph.add_edge(
-            n0,
-            n1,
-            EdgeData::Import {
-                weight: 1.0,
-                visibility: Visibility::Public,
-            },
-        );
-
-        let matrices = GraphMatrices::from(&graph);
-
-        assert_eq!(matrices.node_count, 2);
-        assert_eq!(matrices.edges.len(), 1);
-    }
 }

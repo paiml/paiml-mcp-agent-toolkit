@@ -11,7 +11,6 @@
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// Gaming violation detected in codebase
@@ -104,9 +103,16 @@ impl GamingDetectionResult {
             .filter(|v| v.severity == Severity::Critical)
             .collect()
     }
+}
 
+// --- Include files for implementation and tests ---
+include!("gaming_detector_analysis.rs");
+include!("gaming_detector_tests.rs");
+
+/// Only tests need these.
+#[cfg(test)]
+impl GamingDetectionResult {
     /// Count violations by severity
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn count_by_severity(&self, severity: Severity) -> usize {
         self.violations
             .iter()
@@ -114,7 +120,3 @@ impl GamingDetectionResult {
             .count()
     }
 }
-
-// --- Include files for implementation and tests ---
-include!("gaming_detector_analysis.rs");
-include!("gaming_detector_tests.rs");

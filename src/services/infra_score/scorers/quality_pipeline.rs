@@ -30,10 +30,6 @@ impl Default for QualityPipelineScorer {
 
 #[async_trait]
 impl InfraScorer for QualityPipelineScorer {
-    fn category_name(&self) -> &str {
-        "Quality Pipeline"
-    }
-
     fn max_score(&self) -> f64 {
         20.0
     }

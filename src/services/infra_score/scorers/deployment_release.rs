@@ -30,10 +30,6 @@ impl Default for DeploymentReleaseScorer {
 
 #[async_trait]
 impl InfraScorer for DeploymentReleaseScorer {
-    fn category_name(&self) -> &str {
-        "Deployment & Release"
-    }
-
     fn max_score(&self) -> f64 {
         15.0
     }

@@ -20,33 +20,6 @@ fn test_tdg_hooks_config_load_nonexistent() {
 }
 
 #[test]
-fn test_tdg_hooks_config_create_default() {
-    let temp_dir = tempdir().unwrap();
-
-    // Create default config
-    TdgHooksConfig::create_default(temp_dir.path()).unwrap();
-
-    // Verify file was created
-    let config_path = temp_dir.path().join(".pmat").join("tdg-rules.toml");
-    assert!(config_path.exists());
-
-    // Verify config can be loaded
-    let loaded = TdgHooksConfig::load(temp_dir.path()).unwrap();
-    assert_eq!(loaded.quality_gates.max_score_drop, 5.0);
-}
-
-#[test]
-fn test_tdg_hooks_config_create_default_idempotent() {
-    let temp_dir = tempdir().unwrap();
-
-    // Create once
-    TdgHooksConfig::create_default(temp_dir.path()).unwrap();
-
-    // Create again - should not error
-    TdgHooksConfig::create_default(temp_dir.path()).unwrap();
-}
-
-#[test]
 fn test_quality_gates_config_default() {
     let config = QualityGatesConfig::default();
 
@@ -58,26 +31,6 @@ fn test_quality_gates_config_default() {
     assert_eq!(config.mode, EnforcementMode::Strict);
     assert!(config.block_on_regression);
     assert!(config.block_on_new_files_below_threshold);
-}
-
-#[test]
-fn test_quality_gates_get_min_grade() {
-    let config = QualityGatesConfig::default();
-
-    assert_eq!(config.get_min_grade("rust"), Some("B+"));
-    assert_eq!(config.get_min_grade("typescript"), Some("B+"));
-    assert_eq!(config.get_min_grade("python"), Some("B"));
-    assert_eq!(config.get_min_grade("unknown"), None);
-}
-
-#[test]
-fn test_quality_gates_get_min_grade_fallback() {
-    let mut config = QualityGatesConfig::default();
-    config.min_grades.clear(); // Clear the new format
-
-    // Should fallback to deprecated fields
-    assert_eq!(config.get_min_grade("rust"), Some("B+"));
-    assert_eq!(config.get_min_grade("javascript"), Some("B+")); // Uses typescript fallback
 }
 
 #[test]

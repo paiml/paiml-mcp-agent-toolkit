@@ -92,53 +92,6 @@ impl TieredStore {
         Ok(results)
     }
 
-    /// Query TDG records by file path (Sprint 65 Phase 3)
-    ///
-    /// Filters records to only those matching the specified file path.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn get_by_path(&self, target_path: &Path) -> Result<Vec<FullTdgRecord>> {
-        let mut results = Vec::new();
-
-        // Search warm storage
-        for item in self.warm_backend.iter()? {
-            let (_key, value) = item?;
-            let decompressed = decompress_size_prepended(&value)?;
-            // NOTE: Using serde_json instead of bincode (see store() method)
-            if let Ok(record) = serde_json::from_slice::<FullTdgRecord>(&decompressed) {
-                if record.identity.path == target_path {
-                    results.push(record);
-                }
-            }
-        }
-
-        // Search cold storage
-        for item in self.cold_backend.iter()? {
-            let (_key, value) = item?;
-            // NOTE: Using serde_json instead of bincode (see store() method)
-            if let Ok(record) = serde_json::from_slice::<FullTdgRecord>(&value) {
-                if record.identity.path == target_path {
-                    results.push(record);
-                }
-            }
-        }
-
-        // Sort by commit timestamp (newest first)
-        results.sort_by(|a, b| {
-            let a_time = a
-                .git_context
-                .as_ref()
-                .map(|g| g.commit_timestamp.timestamp())
-                .unwrap_or(0);
-            let b_time = b
-                .git_context
-                .as_ref()
-                .map(|g| g.commit_timestamp.timestamp())
-                .unwrap_or(0);
-            b_time.cmp(&a_time) // Reverse order (newest first)
-        });
-
-        Ok(results)
-    }
 }
 
 /// Factory for creating tiered storage instances
@@ -158,10 +111,4 @@ impl TieredStorageFactory {
         TieredStore::new(path)
     }
 
-    /// Create in-memory storage for testing
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn create_in_memory() -> TieredStore {
-        TieredStore::in_memory()
-    }
 }

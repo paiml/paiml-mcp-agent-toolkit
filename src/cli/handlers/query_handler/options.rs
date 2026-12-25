@@ -137,14 +137,6 @@ pub(super) struct CoChangePair {
     pub(super) jaccard: f32,
 }
 
-/// Per-commit enrichment (reserved for JSON output format)
-pub(super) struct CommitAnnotation {
-    pub(super) work_ticket: Option<WorkTicketInfo>,
-    pub(super) commit_quality: Option<CommitQualityMeta>,
-    pub(super) decay_score: f32,
-    pub(super) impact_risk: f32,
-}
-
 /// Work ticket cross-reference
 pub(super) struct WorkTicketInfo {
     pub(super) ticket_id: String,

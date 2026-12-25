@@ -68,13 +68,6 @@ impl MakefileAst {
 
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Count phony targets.
-    pub fn count_phony_targets(&self) -> usize {
-        self.get_phony_targets().len()
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Has pattern rules.
     pub fn has_pattern_rules(&self) -> bool {
         self.nodes.iter().any(|n| {
@@ -141,4 +134,13 @@ const AUTOMATIC_VARIABLES: &[&str] = &["$@", "$%", "$<", "$?", "$^", "$+", "$|",
 /// Does this text reference any of GNU make's automatic variables?
 fn contains_automatic_variable(text: &str) -> bool {
     AUTOMATIC_VARIABLES.iter().any(|var| text.contains(var))
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl MakefileAst {
+    /// Count phony targets.
+    pub fn count_phony_targets(&self) -> usize {
+        self.get_phony_targets().len()
+    }
 }

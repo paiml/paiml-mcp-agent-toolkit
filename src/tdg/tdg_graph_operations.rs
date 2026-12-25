@@ -70,21 +70,6 @@ impl TdgGraph {
         Ok(())
     }
 
-    /// Check if function exists in graph (O(1))
-    ///
-    /// # Arguments
-    ///
-    /// * `name` - Function name to check
-    ///
-    /// # Returns
-    ///
-    /// true if function exists, false otherwise
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn has_function(&self, name: &str) -> bool {
-        self.node_map.contains_key(name)
-    }
-
     /// Update PageRank criticality scores
     ///
     /// Runs PageRank algorithm on the CSR graph to identify critical functions
@@ -147,5 +132,14 @@ impl TdgGraph {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn num_edges(&self) -> usize {
         self.graph.num_edges()
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl TdgGraph {
+    /// Check if function exists in graph (O(1))
+    pub fn has_function(&self, name: &str) -> bool {
+        self.node_map.contains_key(name)
     }
 }

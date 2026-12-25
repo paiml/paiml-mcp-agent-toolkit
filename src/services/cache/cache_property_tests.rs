@@ -1,14 +1,9 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
-    use crate::services::cache::{
-        unified::{UnifiedCacheConfig, VectorizedCacheKey},
-        unified_manager::UnifiedCacheManager,
-    };
     use proptest::prelude::*;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use tempfile::TempDir;
     use tokio::runtime::Runtime;
 
     // Strategy for generating cache keys
@@ -201,29 +196,6 @@ mod tests {
             })?;
         }
 
-        #[test]
-        fn vectorized_key_deterministic(
-            data in prop::collection::vec(any::<u8>(), 0..1000)
-        ) {
-            // Same data should produce same key
-            let key1 = VectorizedCacheKey::from_bytes(&data);
-            let key2 = VectorizedCacheKey::from_bytes(&data);
-
-            prop_assert_eq!(&key1, &key2, "Keys not deterministic");
-            prop_assert_eq!(key1.hash_high, key2.hash_high);
-            prop_assert_eq!(key1.hash_low, key2.hash_low);
-
-            // Different data should (usually) produce different keys
-            if !data.is_empty() {
-                let mut modified = data.clone();
-                modified[0] = modified[0].wrapping_add(1);
-                let key3 = VectorizedCacheKey::from_bytes(&modified);
-
-                // Very high probability of difference
-                prop_assert!(key1 != key3 || data.len() == 1,
-                    "Different data produced same key");
-            }
-        }
 
         #[test]
         fn cache_operation_sequence_consistency(
@@ -282,79 +254,6 @@ mod tests {
             })?;
         }
 
-        #[test]
-        #[ignore = "Slow test - creates temp directories and file I/O"]
-        fn unified_cache_manager_consistency_slow(
-            operations in prop::collection::vec(
-                (arb_cache_key(), arb_cache_value()),
-                0..20
-            )
-        ) {
-            let rt = Runtime::new().unwrap();
-            rt.block_on(async {
-                let temp_dir = TempDir::new().unwrap();
-                let config = UnifiedCacheConfig {
-                    max_memory_mb: 1,
-                    enable_watch: true,
-                    ast_ttl_secs: 300,
-                    template_ttl_secs: 600,
-                    dag_ttl_secs: 180,
-                    churn_ttl_secs: 1800,
-                    git_stats_ttl_secs: 900,
-                    warmup_on_startup: false,
-                    warmup_patterns: vec!["src/**/*.rs".to_string()],
-                    git_cache_by_branch: true,
-                    git_cache_max_age_days: 30,
-                    parallel_warmup_threads: 4,
-                    cache_compression: false,
-                    eviction_batch_size: 10,
-                };
-
-                let manager = UnifiedCacheManager::new(config).unwrap();
-
-                // Test AST cache operations using get_or_compute
-                for (key, content) in operations {
-                    // Create a real file in temp directory to avoid mtime issues
-                    let file_path = temp_dir.path().join(&key);
-                    std::fs::write(&file_path, &content).unwrap();
-
-                    let _file_context = crate::services::context::FileContext {
-                        path: file_path.to_string_lossy().to_string(),
-                        language: "rust".to_string(),
-                        items: vec![],
-                        complexity_metrics: None,
-                    };
-
-                    // TODO: UnifiedCacheManager doesn't implement get_or_compute_ast yet
-                    // This test needs to be updated when the method is implemented
-                    // For now, just verify the manager was created successfully
-                    manager.clear_all();
-
-                    // Original test code commented out:
-                    // let context_clone = file_context.clone();
-                    // let result = manager.get_or_compute_ast(&file_path, || async move {
-                    //     Ok(context_clone)
-                    // }).await;
-                    // prop_assert!(result.is_ok(), "Failed to store AST cache for {}", key);
-
-                    // TODO: These assertions are commented out until get_or_compute_ast is implemented
-                    // prop_assert!(retrieved.is_ok(), "Failed to retrieve AST cache for {}", key);
-                    // prop_assert!(!cached_hit.load(std::sync::atomic::Ordering::Relaxed),
-                    //     "Compute function was called on what should be a cache hit");
-
-                    // // Verify content matches
-                    // if let Ok(cached_context) = retrieved {
-                    //     prop_assert_eq!(&cached_context.path, &file_context.path);
-                    //     prop_assert_eq!(&cached_context.language, &file_context.language);
-                    // }
-                }
-
-                // Clear and verify
-                manager.clear_all();
-
-                Ok::<(), proptest::test_runner::TestCaseError>(())
-            })?;
-        }
 
         #[test]
         fn cache_stats_accuracy(

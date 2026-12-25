@@ -185,7 +185,6 @@ include!("diagnose_feature_tests.rs");
 include!("diagnose_runner.rs");
 
 // Property-based tests
-include!("diagnose_proptests.rs");
 
 #[cfg(test)]
 #[path = "diagnose_tests.rs"]

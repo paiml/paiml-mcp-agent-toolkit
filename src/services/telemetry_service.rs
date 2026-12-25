@@ -5,7 +5,7 @@
 //! implementing structured logging, metrics collection, and performance monitoring
 //! following the Toyota Way principle of ONE implementation for telemetry.
 
-use crate::services::service_base::{Service, ServiceMetrics, ValidationError};
+use crate::services::service_base::{Service, ServiceMetrics};
 use anyhow::Result;
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};

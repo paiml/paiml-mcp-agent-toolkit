@@ -162,27 +162,7 @@ mod tests {
             prop_assert_eq!(shingles1, shingles2);
         }
 
-        /// Property: Token hashing is deterministic
-        #[test]
-        fn token_hashing_deterministic(token in arb_token()) {
-            let hash1 = token.hash();
-            let hash2 = token.hash();
-            prop_assert_eq!(hash1, hash2);
-        }
 
-        /// Property: Different tokens should generally have different hashes
-        #[test]
-        fn different_tokens_different_hashes(
-            token1 in arb_token(),
-            token2 in arb_token()
-        ) {
-            if token1.text != token2.text {
-                let hash1 = token1.hash();
-                let hash2 = token2.hash();
-                // Allow rare hash collisions but they should be uncommon
-                prop_assert!(hash1 != hash2 || token1.text.len() < 5);
-            }
-        }
 
         /// Property: Feature extractor is total function (never panics)
         #[test]

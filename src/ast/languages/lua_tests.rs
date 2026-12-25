@@ -5,30 +5,6 @@ mod coverage_tests {
     use std::path::PathBuf;
 
     #[test]
-    fn test_lua_strategy_language() {
-        let strategy = LuaStrategy::new();
-        assert_eq!(strategy.language(), Language::Lua);
-    }
-
-    #[test]
-    fn test_lua_strategy_default() {
-        let strategy = LuaStrategy;
-        assert_eq!(strategy.language(), Language::Lua);
-    }
-
-    #[test]
-    fn test_lua_can_parse() {
-        let strategy = LuaStrategy::new();
-        assert!(strategy.can_parse(Path::new("test.lua")));
-        assert!(strategy.can_parse(Path::new("/path/to/script.lua")));
-        assert!(!strategy.can_parse(Path::new("test.py")));
-        assert!(!strategy.can_parse(Path::new("test.rs")));
-        assert!(!strategy.can_parse(Path::new("test.luac")));
-        assert!(!strategy.can_parse(Path::new("test")));
-        assert!(!strategy.can_parse(Path::new("")));
-    }
-
-    #[test]
     fn test_extract_imports_empty() {
         let strategy = LuaStrategy::new();
         let dag = AstDag::new();

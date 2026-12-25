@@ -50,29 +50,7 @@ impl FileHealthBaseline {
         fs::write(path, json)
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Load data from the source.
-    pub fn load(path: &Path) -> std::io::Result<Self> {
-        let content = fs::read_to_string(path)?;
-        serde_json::from_str(&content)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-    }
 
-    /// Check if a file violates the ratchet (grew larger)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn check_ratchet(&self, path: &str, current_lines: usize) -> Option<RatchetViolation> {
-        if let Some(baseline) = self.files.get(path) {
-            if current_lines > baseline.lines {
-                return Some(RatchetViolation {
-                    path: path.to_string(),
-                    baseline_lines: baseline.lines,
-                    current_lines,
-                    growth: current_lines - baseline.lines,
-                });
-            }
-        }
-        None
-    }
 }
 
 impl Default for FileHealthBaseline {
@@ -81,41 +59,8 @@ impl Default for FileHealthBaseline {
     }
 }
 
-/// Ratchet violation details
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RatchetViolation {
-    pub path: String,
-    pub baseline_lines: usize,
-    pub current_lines: usize,
-    pub growth: usize,
-}
 
-/// Analyze a single file for health metrics
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn analyze_file(
-    path: &Path,
-    test_lines: usize,
-    avg_complexity: f32,
-    churn_30d: usize,
-) -> Option<FileHealthMetrics> {
-    let content = fs::read_to_string(path).ok()?;
-    let lines = content.lines().count();
 
-    Some(FileHealthMetrics::calculate(
-        path.to_path_buf(),
-        lines,
-        test_lines,
-        avg_complexity,
-        churn_30d,
-    ))
-}
-
-/// Count lines in a file
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn count_lines(path: &Path) -> Option<usize> {
-    let content = fs::read_to_string(path).ok()?;
-    Some(content.lines().count())
-}
 
 /// Scan a directory for source files and analyze health
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -207,53 +152,8 @@ impl StackHealthReport {
     }
 }
 
-/// Stack-level baseline aggregating per-project baselines
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StackBaseline {
-    pub version: String,
-    pub generated: String,
-    /// Per-project baselines keyed by project name
-    pub projects: HashMap<String, FileHealthBaseline>,
-}
 
-impl StackBaseline {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self {
-            version: "1.0".to_string(),
-            generated: chrono::Utc::now().to_rfc3339(),
-            projects: HashMap::new(),
-        }
-    }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Add project.
-    pub fn add_project(&mut self, name: String, baseline: FileHealthBaseline) {
-        self.projects.insert(name, baseline);
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Save data to the destination.
-    pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let json = serde_json::to_string_pretty(self)?;
-        fs::write(path, json)
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Load data from the source.
-    pub fn load(path: &Path) -> std::io::Result<Self> {
-        let content = fs::read_to_string(path)?;
-        serde_json::from_str(&content)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-    }
-}
-
-impl Default for StackBaseline {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 /// Default exclusion patterns for Rust projects
 pub const DEFAULT_EXCLUDE_PATTERNS: &[&str] = &[
@@ -273,3 +173,14 @@ pub const DEFAULT_EXCLUDE_PATTERNS: &[&str] = &[
 
 /// Default extensions for Rust projects
 pub const RUST_EXTENSIONS: &[&str] = &["rs"];
+
+/// Only tests need these.
+#[cfg(test)]
+impl FileHealthBaseline {
+    /// Load data from the source.
+    pub fn load(path: &Path) -> std::io::Result<Self> {
+        let content = fs::read_to_string(path)?;
+        serde_json::from_str(&content)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
+}

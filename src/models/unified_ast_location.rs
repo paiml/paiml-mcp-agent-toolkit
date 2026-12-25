@@ -62,122 +62,6 @@ impl Location {
             },
         }
     }
-
-    /// Checks if this location completely contains another location.
-    ///
-    /// Two locations must be in the same file, and this location's span
-    /// must completely encompass the other location's span.
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::Location;
-    /// use std::path::PathBuf;
-    ///
-    /// let file = PathBuf::from("test.rs");
-    /// let outer = Location::new(file.clone(), 0, 100);
-    /// let inner = Location::new(file.clone(), 10, 50);
-    /// let separate = Location::new(PathBuf::from("other.rs"), 0, 100);
-    ///
-    /// assert!(outer.contains(&inner));
-    /// assert!(!inner.contains(&outer));
-    /// assert!(!outer.contains(&separate)); // Different files
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn contains(&self, other: &Location) -> bool {
-        self.file_path == other.file_path
-            && self.span.start <= other.span.start
-            && self.span.end >= other.span.end
-    }
-
-    /// Checks if this location overlaps with another location.
-    ///
-    /// Two locations overlap if they are in the same file and their
-    /// byte ranges intersect (even partially).
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::{Location, BytePos, Span};
-    /// use std::path::PathBuf;
-    ///
-    /// let file = PathBuf::from("test.rs");
-    /// let loc1 = Location::new(file.clone(), 0, 50);
-    /// let loc2 = Location::new(file.clone(), 25, 75); // Overlaps
-    /// let loc3 = Location::new(file.clone(), 100, 150); // No overlap
-    /// let loc4 = Location::new(PathBuf::from("other.rs"), 0, 100); // Different file
-    ///
-    /// assert!(loc1.overlaps(&loc2));
-    /// assert!(loc2.overlaps(&loc1));
-    /// assert!(!loc1.overlaps(&loc3));
-    /// assert!(!loc1.overlaps(&loc4));
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn overlaps(&self, other: &Location) -> bool {
-        self.file_path == other.file_path
-            && self.span.start < other.span.end
-            && other.span.start < self.span.end
-    }
-}
-
-impl Span {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(start: u32, end: u32) -> Self {
-        Self {
-            start: BytePos(start),
-            end: BytePos(end),
-        }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Return the number of elements.
-    pub fn len(&self) -> u32 {
-        self.end.0 - self.start.0
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Check whether the collection is empty.
-    pub fn is_empty(&self) -> bool {
-        self.start.0 >= self.end.0
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Check whether the item is contained.
-    pub fn contains(&self, pos: BytePos) -> bool {
-        self.start <= pos && pos < self.end
-    }
-}
-
-impl BytePos {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// To usize.
-    pub fn to_usize(self) -> usize {
-        self.0 as usize
-    }
-
-    /// Creates a `BytePos` from a usize position
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::BytePos;
-    ///
-    /// let pos = BytePos::from_usize(42);
-    /// assert_eq!(pos.to_usize(), 42);
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_usize(pos: usize) -> Self {
-        Self(pos as u32)
-    }
 }
 
 /// Qualified name for symbol resolution
@@ -189,46 +73,6 @@ pub struct QualifiedName {
 }
 
 impl QualifiedName {
-    /// Creates a new qualified name from module path and name components.
-    ///
-    /// # Parameters
-    ///
-    /// * `module_path` - Vector of module/namespace components
-    /// * `name` - The final name component (function, type, etc.)
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::models::unified_ast::QualifiedName;
-    ///
-    /// let qname = QualifiedName::new(
-    ///     vec!["std".to_string(), "collections".to_string()],
-    ///     "HashMap".to_string()
-    /// );
-    ///
-    /// assert_eq!(qname.module_path, vec!["std", "collections"]);
-    /// assert_eq!(qname.name, "HashMap");
-    /// assert!(qname.disambiguator.is_none());
-    /// assert_eq!(qname.to_qualified_string(), "std::collections::HashMap");
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new(module_path: Vec<String>, name: String) -> Self {
-        Self {
-            module_path,
-            name,
-            disambiguator: None,
-        }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With disambiguator.
-    pub fn with_disambiguator(mut self, disambiguator: u32) -> Self {
-        self.disambiguator = Some(disambiguator);
-        self
-    }
-
     /// Creates a qualified name from a string representation.
     ///
     /// Parses strings in the format "`module::submodule::Name`" where
@@ -286,19 +130,21 @@ impl QualifiedName {
     /// ```rust
     /// use pmat::models::unified_ast::QualifiedName;
     ///
-    /// let qname = QualifiedName::new(
-    ///     vec!["crate".to_string(), "module".to_string()],
-    ///     "function".to_string()
-    /// );
+    /// let mut qname = QualifiedName {
+    ///     module_path: vec!["crate".to_string(), "module".to_string()],
+    ///     name: "function".to_string(),
+    ///     disambiguator: None,
+    /// };
     /// assert_eq!(qname.to_qualified_string(), "crate::module::function");
     ///
-    /// // With disambiguator
-    /// let overloaded = qname.with_disambiguator(1);
-    /// assert_eq!(overloaded.to_qualified_string(), "crate::module::function#1");
+    /// // Functions with the same name get a number
+    /// qname.disambiguator = Some(1);
+    /// assert_eq!(qname.to_qualified_string(), "crate::module::function#1");
     ///
     /// // Simple name without modules
-    /// let simple = QualifiedName::new(vec![], "main".to_string());
-    /// assert_eq!(simple.to_qualified_string(), "main");
+    /// qname.module_path.clear();
+    /// qname.disambiguator = None;
+    /// assert_eq!(qname.to_qualified_string(), "function");
     /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -326,5 +172,40 @@ impl std::str::FromStr for QualifiedName {
 impl std::fmt::Display for QualifiedName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.to_qualified_string())
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl QualifiedName {
+    /// Creates a new qualified name from module path and name components.
+    pub fn new(module_path: Vec<String>, name: String) -> Self {
+        Self {
+            module_path,
+            name,
+            disambiguator: None,
+        }
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl Span {
+    /// Create a new instance.
+    pub fn new(start: u32, end: u32) -> Self {
+        Self {
+            start: BytePos(start),
+            end: BytePos(end),
+        }
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl QualifiedName {
+    /// Tell functions with the same name apart.
+    pub fn with_disambiguator(mut self, disambiguator: u32) -> Self {
+        self.disambiguator = Some(disambiguator);
+        self
     }
 }

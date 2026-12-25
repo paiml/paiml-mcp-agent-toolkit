@@ -195,24 +195,6 @@ impl TdgScore {
         // (CB-1400).
         self.grade = Grade::from_score(self.total);
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Set metric.
-    pub fn set_metric(&mut self, category: MetricCategory, value: f32) {
-        match category {
-            MetricCategory::StructuralComplexity => self.structural_complexity = value,
-            MetricCategory::SemanticComplexity => self.semantic_complexity = value,
-            MetricCategory::Duplication => self.duplication_ratio = value,
-            MetricCategory::Coupling => self.coupling_score = value,
-            MetricCategory::Documentation => self.doc_coverage = value,
-            MetricCategory::Consistency => self.consistency_score = value,
-            // Not a component: it exists only to attribute the penalty
-            // `calculate_total` applies, and no scorer produces it. There is no
-            // field to write, and inventing one would put the penalty into the
-            // component sum it is subtracted FROM.
-            MetricCategory::CriticalDefect => {}
-        }
-    }
 }
 
 #[cfg(test)]

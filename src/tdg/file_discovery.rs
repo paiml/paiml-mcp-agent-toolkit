@@ -172,11 +172,6 @@ enum Scope {
     OutOfPopulation(String),
 }
 
-/// Does this build have a TDG analyzer for `path`, under `policy`?
-pub(crate) fn is_gradable_path(path: &Path, policy: Policy) -> bool {
-    refusal(path, policy).is_none()
-}
-
 /// Why TDG will not grade `path`, or `None` if it will. THE skip-or-grade rule.
 ///
 /// Every surface that can decline a single file asks this one function:

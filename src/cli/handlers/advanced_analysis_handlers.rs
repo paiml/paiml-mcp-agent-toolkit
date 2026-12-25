@@ -5,9 +5,8 @@
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::cli::{
-    ComprehensiveOutputFormat, DagType, DeepContextOutputFormat, DefectPredictionOutputFormat,
-    GraphMetricType, GraphMetricsOutputFormat, MakefileOutputFormat, SymbolTableOutputFormat,
-    SymbolTypeFilter, TdgOutputFormat,
+    ComprehensiveOutputFormat, DagType, DeepContextOutputFormat, GraphMetricType,
+    GraphMetricsOutputFormat, MakefileOutputFormat, SymbolTableOutputFormat, SymbolTypeFilter,
 };
 use crate::services::simple_deep_context::{SimpleAnalysisConfig, SimpleDeepContext};
 use anyhow::Result;
@@ -337,36 +336,6 @@ async fn write_deep_context_output(content: &str, output: Option<&PathBuf>) -> R
     Ok(())
 }
 
-/// Handle TDG (Technical Debt Gradient) analysis command
-#[allow(clippy::too_many_arguments)]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_analyze_tdg(
-    path: PathBuf,
-    threshold: Option<f64>,
-    top: Option<usize>,
-    format: TdgOutputFormat,
-    include_components: bool,
-    output: Option<PathBuf>,
-    critical_only: bool,
-    verbose: bool,
-) -> Result<()> {
-    // Use the enhanced implementation from stubs that supports all modes
-    use super::new_tdg_handler::TdgAnalysisConfig;
-
-    let config = TdgAnalysisConfig {
-        path,
-        threshold,
-        top_files: top,
-        format,
-        include_components,
-        output,
-        critical_only,
-        verbose,
-    };
-
-    super::new_tdg_handler::handle_analyze_tdg(config).await
-}
-
 /// Handle makefile analysis command
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn handle_analyze_makefile(
@@ -390,41 +359,6 @@ pub async fn handle_analyze_makefile(
 }
 
 // handle_analyze_provability has been moved to provability_handler.rs
-
-/// Handle defect prediction analysis command
-#[allow(clippy::too_many_arguments)]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_analyze_defect_prediction(
-    project_path: PathBuf,
-    confidence_threshold: Option<f64>,
-    min_lines: Option<usize>,
-    include_low_confidence: bool,
-    format: DefectPredictionOutputFormat,
-    high_risk_only: bool,
-    include_recommendations: bool,
-    include: Vec<String>,
-    exclude: Vec<String>,
-    output: Option<PathBuf>,
-    perf: bool,
-    top_files: usize,
-) -> Result<()> {
-    // Delegate to the real implementation
-    crate::cli::analysis::defect_prediction::handle_analyze_defect_prediction(
-        project_path,
-        confidence_threshold.unwrap_or(0.5) as f32,
-        min_lines.unwrap_or(100),
-        include_low_confidence,
-        format,
-        high_risk_only,
-        include_recommendations,
-        Some(include.join(",")),
-        Some(exclude.join(",")),
-        output,
-        perf,
-        top_files,
-    )
-    .await
-}
 
 /// Handle comprehensive analysis command
 #[allow(clippy::too_many_arguments)]

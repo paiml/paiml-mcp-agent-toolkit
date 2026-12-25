@@ -11,7 +11,10 @@
 //! analyzer could not decide, and why, rather than letting a silent default
 //! stand in for a measurement.
 
-use super::{format_dead_code_as_json, format_dead_code_as_summary, DeadCodeAnalysisFilters};
+use super::{
+    format_dead_code_as_json_scoped, format_dead_code_as_summary_scoped, DeadCodeAnalysisFilters,
+    DeadCodeReportScope,
+};
 use tempfile::TempDir;
 
 fn filters() -> DeadCodeAnalysisFilters {
@@ -51,7 +54,8 @@ fn a_determined_library_publishes_its_verdict_and_root_count() {
 
     let outcome = super::run_multi_language_dead_code(temp.path(), &filters(), "python")
         .expect("analysis runs");
-    let json = format_dead_code_as_json(&outcome.report).expect("json renders");
+    let json = format_dead_code_as_json_scoped(&outcome.report, DeadCodeReportScope::default())
+        .expect("json renders");
 
     assert!(
         json.contains("\"library_target\""),
@@ -82,7 +86,8 @@ fn an_undetermined_target_names_what_it_could_not_decide() {
 
     let outcome =
         super::run_multi_language_dead_code(temp.path(), &filters(), "c").expect("analysis runs");
-    let json = format_dead_code_as_json(&outcome.report).expect("json renders");
+    let json = format_dead_code_as_json_scoped(&outcome.report, DeadCodeReportScope::default())
+        .expect("json renders");
 
     assert!(
         json.contains("\"verdict\": \"undetermined\""),
@@ -119,7 +124,9 @@ fn the_text_summary_discloses_an_undetermined_verdict() {
 
     let outcome =
         super::run_multi_language_dead_code(temp.path(), &filters(), "c").expect("analysis runs");
-    let rendered = format_dead_code_as_summary(&outcome.report).expect("summary renders");
+    let rendered =
+        format_dead_code_as_summary_scoped(&outcome.report, DeadCodeReportScope::default())
+            .expect("summary renders");
 
     assert!(
         rendered.contains("Library target:"),
@@ -229,7 +236,8 @@ async fn the_cargo_engine_attributes_the_decision_to_rustc() {
     )
     .await
     .expect("cargo analysis runs");
-    let json = format_dead_code_as_json(&outcome.report).expect("json renders");
+    let json = format_dead_code_as_json_scoped(&outcome.report, DeadCodeReportScope::default())
+        .expect("json renders");
 
     assert!(
         json.contains("\"verdict\": \"library\""),

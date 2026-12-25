@@ -11,38 +11,6 @@ pub(crate) fn progress_bar(value: f32, max_value: f32, width: usize) -> String {
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn grade_delta(from: Grade, to: Grade) -> String {
-    let from_val = grade_to_number(from);
-    let to_val = grade_to_number(to);
-    let delta = to_val - from_val;
-
-    if delta > 0 {
-        format!("↑{delta}")
-    } else if delta < 0 {
-        format!("↓{}", delta.abs())
-    } else {
-        "=".to_string()
-    }
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn grade_to_number(grade: Grade) -> i32 {
-    match grade {
-        Grade::APlus => 11,
-        Grade::A => 10,
-        Grade::AMinus => 9,
-        Grade::BPlus => 8,
-        Grade::B => 7,
-        Grade::BMinus => 6,
-        Grade::CPlus => 5,
-        Grade::C => 4,
-        Grade::CMinus => 3,
-        Grade::D => 2,
-        Grade::F => 1,
-    }
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn format_metric_name(metric: &crate::tdg::MetricCategory) -> &'static str {
     match metric {
         crate::tdg::MetricCategory::StructuralComplexity => "Structural Complexity",

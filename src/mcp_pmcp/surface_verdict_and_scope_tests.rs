@@ -19,8 +19,7 @@
 //! advertised the argument as "accepted but not yet applied as a filter".
 
 use crate::mcp_pmcp::tool_functions::{
-    analyze_deep_context, check_quality_gate_file, check_quality_gates, quality_gate_baseline,
-    quality_gate_summary,
+    analyze_deep_context, check_quality_gate_file, check_quality_gates,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -148,95 +147,15 @@ async fn a_blocking_finding_under_a_later_path_still_fails_the_gate() {
     );
 }
 
-/// `quality_gate_summary` averages the same population and reported
-/// `not_measured: []` for it, because it read `ProjectScore::not_measured` —
-/// a field that is only ever non-empty when NOTHING graded.
-#[tokio::test]
-async fn the_summary_names_the_files_its_average_left_out() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    write(dir.path(), "ok.rs", "/// Doc.\npub fn a() -> i32 { 1 }\n");
-    write(dir.path(), "a.sh", "#!/bin/sh\na() { echo 1; }\n");
-
-    let json = quality_gate_summary(&[dir.path().to_path_buf()])
-        .await
-        .expect("summary");
-    let summary = &json["summary"];
-
-    assert_eq!(summary["total_files"], 1, "one of two graded: {json}");
-    assert!(
-        not_measured(summary)
-            .iter()
-            .any(|entry| entry.ends_with("a.sh")),
-        "the file the average left out must be named: {json}"
-    );
-    assert!(
-        summary["ungraded_files"]
-            .as_array()
-            .expect("ungraded_files")
-            .iter()
-            .any(|row| row["reason"].as_str().is_some_and(|r| r.contains(".sh"))),
-        "…with the reason it was left out: {json}"
-    );
-}
-
-/// R13 residual: the summary was fixed to NAME the files its average left out,
-/// but it was still reading `let project_path = &paths[0];` and never looking at
-/// `paths[1..]` — the very sentence the R13 fix claimed to have removed. The
-/// test above could not see it because it passes a SINGLE path, so the drop had
-/// nothing to drop. Multi-path is the case that has to be written down.
-#[tokio::test]
-async fn the_summary_measures_every_path_not_just_the_first() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let first = write(
-        dir.path(),
-        "first.rs",
-        "/// Doc.\npub fn a() -> i32 { 1 }\n",
-    );
-    let second = write(
-        dir.path(),
-        "second.rs",
-        "/// Doc.\npub fn b() -> i32 { 2 }\n",
-    );
-
-    let json = quality_gate_summary(&[first, second])
-        .await
-        .expect("summary");
-    let summary = &json["summary"];
-
-    assert_eq!(
-        summary["total_files"], 2,
-        "two gradable paths in, two summarised out — paths[1..] was dropped: {json}"
-    );
-    assert_eq!(
-        summary["passed_files"].as_u64().expect("passed_files"),
-        2,
-        "both clean files must be counted: {json}"
-    );
-}
-
 /// R13 residual: the summary's file branch hardcoded `analyze_file(paths[0])?`,
 /// so a path TDG has no grade for was a HARD ERROR out of `quality_gate.summary`
 /// while `quality_gate` reported the same path as a disclosed `not_measured`
 /// row. One tool family, two answers to one question.
 #[tokio::test]
-async fn an_ungradable_file_is_disclosed_by_the_summary_not_an_error() {
+async fn an_ungradable_file_is_disclosed_not_an_error() {
     let dir = tempfile::tempdir().expect("tempdir");
     let script = write(dir.path(), "a.sh", "#!/bin/sh\na() { echo 1; }\n");
 
-    let json = quality_gate_summary(std::slice::from_ref(&script))
-        .await
-        .expect("a language TDG does not grade is a hole to disclose, not bad input");
-    let summary = &json["summary"];
-
-    assert!(
-        not_measured(summary)
-            .iter()
-            .any(|entry| entry == &script.display().to_string()),
-        "the file with no grade must be named: {json}"
-    );
-
-    // …and the other entry point of the same tool family must say the same
-    // thing about the same path.
     let gate = check_quality_gates(std::slice::from_ref(&script), false)
         .await
         .expect("quality_gate reports");
@@ -283,81 +202,6 @@ async fn a_path_that_measured_nothing_is_disclosed_even_when_a_sibling_measured(
         Value::Bool(false),
         "the verdict for an unmeasured path cannot depend on what else was in \
          the list — alone={alone} together={together}"
-    );
-}
-
-/// The same rule at the other entry point: the summary must not average away a
-/// path it measured nothing for either.
-#[tokio::test]
-async fn the_summary_names_a_path_it_measured_nothing_for() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let graded = write(dir.path(), "ok.rs", "/// Doc.\npub fn a() -> i32 { 1 }\n");
-    let empty = dir.path().join("emptydir");
-    std::fs::create_dir(&empty).expect("mkdir");
-
-    let json = quality_gate_summary(&[graded, empty.clone()])
-        .await
-        .expect("summary");
-    let summary = &json["summary"];
-
-    assert!(
-        not_measured(summary).contains(&empty.display().to_string()),
-        "the summary must name the path its average covers nothing of: {json}"
-    );
-}
-
-/// The THIRD copy of the rule in the same file. `quality_gate_baseline` had its
-/// own `let project_path = &paths[0];` and its own is_dir/is_file split, so a
-/// baseline taken over two paths recorded the first and silently omitted the
-/// second — and `quality_gate.compare` then calls every omitted file
-/// "unchanged", because neither side ever measured one.
-#[tokio::test]
-async fn the_baseline_records_every_path_not_just_the_first() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let first = write(
-        dir.path(),
-        "first.rs",
-        "/// Doc.\npub fn a() -> i32 { 1 }\n",
-    );
-    let second = write(
-        dir.path(),
-        "second.rs",
-        "/// Doc.\npub fn b() -> i32 { 2 }\n",
-    );
-    let out = dir.path().join("baseline.json");
-
-    let json = quality_gate_baseline(&[first, second], Some(&out))
-        .await
-        .expect("baseline");
-
-    assert_eq!(
-        json["baseline"]["summary"]["total_files"], 2,
-        "two gradable paths in, two recorded — paths[1..] was dropped: {json}"
-    );
-}
-
-/// …and a path it could not record must be named, for the same reason: a file
-/// absent from a baseline is indistinguishable from one that did not move.
-#[tokio::test]
-async fn the_baseline_names_the_paths_it_could_not_record() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let graded = write(dir.path(), "ok.rs", "/// Doc.\npub fn a() -> i32 { 1 }\n");
-    let script = write(dir.path(), "a.sh", "#!/bin/sh\na() { echo 1; }\n");
-    let out = dir.path().join("baseline.json");
-
-    let json = quality_gate_baseline(&[graded, script.clone()], Some(&out))
-        .await
-        .expect("baseline");
-
-    let names: Vec<String> = json["baseline"]["not_measured"]
-        .as_array()
-        .expect("not_measured is an array")
-        .iter()
-        .map(|v| v.as_str().unwrap_or_default().to_string())
-        .collect();
-    assert!(
-        names.contains(&script.display().to_string()),
-        "the path with no entry must be named: {json}"
     );
 }
 

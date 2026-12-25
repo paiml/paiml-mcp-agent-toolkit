@@ -1,75 +1,12 @@
 //! Metrics computation and scoring for SATD analysis.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::models::error::TemplateError;
 
-use super::types::{CategoryMetrics, SATDDetector, SATDMetrics, Severity, TechnicalDebt};
+use super::types::{SATDDetector, TechnicalDebt};
 
 impl SATDDetector {
-    /// Generate project-wide SATD metrics
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn generate_metrics(&self, debts: &[TechnicalDebt], total_loc: u64) -> SATDMetrics {
-        let debt_density = if total_loc > 0 {
-            (debts.len() as f64 / total_loc as f64) * 1000.0
-        } else {
-            0.0
-        };
-
-        // Group by category
-        let mut by_category: BTreeMap<String, CategoryMetrics> = BTreeMap::new();
-
-        for debt in debts {
-            let category_key = debt.category.to_string();
-            let entry = by_category.entry(category_key).or_insert(CategoryMetrics {
-                count: 0,
-                files: BTreeSet::new(),
-                avg_severity: 0.0,
-            });
-
-            entry.count += 1;
-            entry.files.insert(debt.file.to_string_lossy().to_string());
-        }
-
-        // Calculate average severity for each category
-        for (category_name, metrics) in &mut by_category {
-            let category_debts: Vec<_> = debts
-                .iter()
-                .filter(|d| d.category.to_string() == *category_name)
-                .collect();
-
-            if !category_debts.is_empty() {
-                let severity_sum: u32 = category_debts
-                    .iter()
-                    .map(|d| match d.severity {
-                        Severity::Critical => 4,
-                        Severity::High => 3,
-                        Severity::Medium => 2,
-                        Severity::Low => 1,
-                    })
-                    .sum();
-
-                metrics.avg_severity = f64::from(severity_sum) / category_debts.len() as f64;
-            }
-        }
-
-        let critical_debts: Vec<TechnicalDebt> = debts
-            .iter()
-            .filter(|d| d.severity == Severity::Critical)
-            .cloned()
-            .collect();
-
-        SATDMetrics {
-            total_debts: debts.len(),
-            debt_density_per_kloc: debt_density,
-            by_category,
-            critical_debts,
-            debt_age_distribution: vec![], // Would need git history analysis
-        }
-    }
-
     /// Calculate average age of technical debt items using git blame
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub(crate) async fn calculate_average_debt_age(

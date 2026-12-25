@@ -34,7 +34,6 @@ fn main() -> Result<()> {
     demo_imports(&strategy, &rt)?;
     demo_control_flow(&strategy, &rt)?;
     demo_oop(&strategy, &rt)?;
-    demo_language_detection(&strategy);
     demo_tdg_scoring()?;
     demo_dead_code_detection()?;
     demo_defect_detection();
@@ -204,20 +203,8 @@ local config = {
     Ok(())
 }
 
-fn demo_language_detection(strategy: &pmat::ast::languages::lua::LuaStrategy) {
-    println!("5. Language Detection");
-    assert_eq!(strategy.language(), Language::Lua);
-    assert!(strategy.can_parse(std::path::Path::new("init.lua")));
-    assert!(strategy.can_parse(std::path::Path::new("scripts/game.lua")));
-    assert!(!strategy.can_parse(std::path::Path::new("main.py")));
-    println!("   Language: {:?}", strategy.language());
-    println!("   Parses .lua files: true");
-    println!("   Parses .py files: false");
-    println!();
-}
-
 fn demo_tdg_scoring() -> Result<()> {
-    println!("6. TDG Quality Scoring");
+    println!("5. TDG Quality Scoring");
     let tdg_code = r#"
 --- Game entity manager module
 -- Handles creation, update, and querying of game entities.
@@ -301,7 +288,7 @@ return M
 }
 
 fn demo_dead_code_detection() -> Result<()> {
-    println!("7. Dead Code Detection (Module-Export Aware)");
+    println!("6. Dead Code Detection (Module-Export Aware)");
 
     // Create a temp directory with Lua files
     let temp = tempfile::TempDir::new()?;
@@ -344,7 +331,7 @@ return M
 }
 
 fn demo_defect_detection() {
-    println!("8. Defect Detection (LuaDefectDetector)");
+    println!("7. Defect Detection (LuaDefectDetector)");
     use pmat::services::defect_detector::LuaDefectDetector;
 
     let detector = LuaDefectDetector::new();

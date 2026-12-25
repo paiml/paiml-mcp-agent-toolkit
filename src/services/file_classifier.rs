@@ -40,12 +40,8 @@
 //! }
 //! ```ignore
 
-use anyhow::Result;
-use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::sync::LazyLock;
-use std::time::Instant;
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -64,13 +60,6 @@ const DEFAULT_MAX_LINE_LENGTH: usize = 10_000;
 
 /// Maximum file size for AST parsing (1MB)
 pub const DEFAULT_MAX_FILE_SIZE: usize = 1_048_576;
-
-/// Maximum file size before considering it a "large file" (500KB)
-/// Large files are likely minified/generated and should be skipped by default
-pub const LARGE_FILE_THRESHOLD: usize = 512_000;
-
-/// Shannon entropy threshold for minified content detection
-const MINIFIED_ENTROPY_THRESHOLD: f64 = 6.0;
 
 // ---------------------------------------------------------------------------
 // Static patterns (deterministic ordering)
@@ -107,30 +96,6 @@ static VENDOR_RULES: LazyLock<VendorRules> = LazyLock::new(|| VendorRules {
     ],
 });
 
-/// Build artifact patterns - separate from vendor patterns for clarity
-static BUILD_PATTERNS: &[&str] = &[
-    "target/debug/",
-    "target/release/",
-    "target/thumbv",
-    "/target/debug/",
-    "/target/release/",
-    "build/",
-    "/build/",
-    "dist/",
-    "/dist/",
-    "/.next/",
-    "__pycache__/",
-    "/__pycache__/",
-    "venv/",
-    "/venv/",
-    ".tox/",
-    "/.tox/",
-    "cmake-build-",
-    "/cmake-build-",
-    "/.gradle/",
-    ".gradle/",
-];
-
 // ---------------------------------------------------------------------------
 // Core types
 // ---------------------------------------------------------------------------
@@ -159,30 +124,9 @@ impl Default for FileClassifier {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-/// Parse decision.
-pub enum ParseDecision {
-    Parse,
-    Skip(SkipReason),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-/// Skip reason.
-pub enum SkipReason {
-    VendorDirectory,
-    MinifiedContent,
-    LineTooLong,
-    FileTooLarge,
-    BinaryContent,
-    EmptyFile,
-    BuildArtifact,
-    LargeFile,
-}
-
 // ---------------------------------------------------------------------------
 // Included implementation files
 // ---------------------------------------------------------------------------
 
-include!("file_classifier_classification.rs");
 include!("file_classifier_debug_reporter.rs");
 include!("file_classifier_tests.rs");

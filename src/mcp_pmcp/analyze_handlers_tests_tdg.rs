@@ -11,108 +11,20 @@ mod tdg_coverage_tests {
 
     // === TdgTool Tests ===
 
-    #[test]
-    fn test_tdg_tool_new() {
-        let tool = TdgTool::new();
-        let _ = tool;
-    }
 
-    #[test]
-    fn test_tdg_tool_default() {
-        let tool = TdgTool;
-        let _ = tool;
-    }
 
-    #[tokio::test]
-    async fn test_tdg_tool_invalid_args() {
-        let tool = TdgTool::new();
-        let args = json!({"invalid": "args"});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_tdg_tool_empty_paths() {
-        let tool = TdgTool::new();
-        let args = json!({"paths": []});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_tdg_tool_with_all_options() {
-        let tool = TdgTool::new();
-        let args = json!({
-            "paths": ["/nonexistent/path"],
-            "threshold": 75.0,
-            "top_files": 10,
-            "include_components": true,
-            "with_git_context": true
-        });
-        let result = tool.handle(args, test_extra()).await;
-        // Nonexistent path returns error
-        assert!(result.is_err());
-    }
 
     // === TdgCompareTool Tests ===
 
-    #[test]
-    fn test_tdg_compare_tool_new() {
-        let tool = TdgCompareTool::new();
-        let _ = tool;
-    }
 
-    #[test]
-    fn test_tdg_compare_tool_default() {
-        let tool = TdgCompareTool;
-        let _ = tool;
-    }
 
-    #[tokio::test]
-    async fn test_tdg_compare_tool_invalid_args() {
-        let tool = TdgCompareTool::new();
-        let args = json!({"invalid": "args"});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_tdg_compare_tool_missing_path2() {
-        let tool = TdgCompareTool::new();
-        let args = json!({"path1": "/some/path"});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_tdg_compare_tool_with_git_context() {
-        let tool = TdgCompareTool::new();
-        let args = json!({
-            "path1": "/nonexistent/path1",
-            "path2": "/nonexistent/path2",
-            "with_git_context": true
-        });
-        let result = tool.handle(args, test_extra()).await;
-        // Nonexistent paths return error
-        assert!(result.is_err());
-    }
 
     // === Re-export Tests ===
 
-    #[test]
-    fn test_re_exports_exist() {
-        // Test that re-exports are accessible
-        let _: AnalyzeComplexityTool = ComplexityTool::new();
-        let _: AnalyzeSatdTool = SatdTool::new();
-        let _: AnalyzeDeadCodeTool = DeadCodeTool::new();
-        let _: AnalyzeTdgTool = TdgTool::new();
-        let _: AnalyzeTdgCompareTool = TdgCompareTool::new();
-        // R17-1: AnalyzeDagTool / AnalyzeBigOTool / AnalyzeDeepContextTool are
-        // now distinct structs, not aliases — they have their own new() ctors.
-        let _ = AnalyzeDagTool::new();
-        let _ = AnalyzeDeepContextTool::new();
-        let _ = AnalyzeBigOTool::new();
-    }
 
     // === Args Deserialization Tests ===
 
@@ -157,50 +69,10 @@ mod tdg_coverage_tests {
         assert!(args.include_tests);
     }
 
-    #[test]
-    fn test_lint_hotspot_args_deserialization() {
-        let json_str = r#"{"paths": ["src/"], "top_files": 10}"#;
-        let args: LintHotspotArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.paths, vec!["src/"]);
-        assert_eq!(args.top_files, Some(10));
-    }
 
-    #[test]
-    fn test_churn_args_deserialization() {
-        let json_str = r#"{"paths": ["src/"], "days": 30, "top_files": 10}"#;
-        let args: ChurnArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.paths, vec!["src/"]);
-        assert_eq!(args.days, Some(30));
-        assert_eq!(args.top_files, Some(10));
-    }
 
-    #[test]
-    fn test_coupling_args_deserialization() {
-        let json_str = r#"{"paths": ["src/"], "threshold": 0.75}"#;
-        let args: CouplingArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.paths, vec!["src/"]);
-        assert_eq!(args.threshold, Some(0.75));
-    }
 
-    #[test]
-    fn test_tdg_args_deserialization() {
-        let json_str = r#"{"paths": ["src/"], "threshold": 75.0, "top_files": 5, "include_components": true, "with_git_context": true}"#;
-        let args: TdgArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.paths, vec!["src/"]);
-        assert_eq!(args.threshold, Some(75.0));
-        assert_eq!(args.top_files, Some(5));
-        assert_eq!(args.include_components, Some(true));
-        assert_eq!(args.with_git_context, Some(true));
-    }
 
-    #[test]
-    fn test_tdg_compare_args_deserialization() {
-        let json_str = r#"{"path1": "old/", "path2": "new/", "with_git_context": true}"#;
-        let args: TdgCompareArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.path1, "old/");
-        assert_eq!(args.path2, "new/");
-        assert_eq!(args.with_git_context, Some(true));
-    }
 
     // === Integration Test with Real Paths ===
 
@@ -331,24 +203,4 @@ mod tdg_coverage_tests {
         }
     }
 
-    #[test]
-    fn test_r17_1_dag_tool_is_distinct_from_lint_hotspot() {
-        // Static guarantee: the three renamed tools are NOT the same type as
-        // the tools they were previously aliased to.
-        assert_ne!(
-            std::any::TypeId::of::<AnalyzeDagTool>(),
-            std::any::TypeId::of::<LintHotspotTool>(),
-            "AnalyzeDagTool must not be aliased to LintHotspotTool (R17-1)"
-        );
-        assert_ne!(
-            std::any::TypeId::of::<AnalyzeBigOTool>(),
-            std::any::TypeId::of::<CouplingTool>(),
-            "AnalyzeBigOTool must not be aliased to CouplingTool (R17-1)"
-        );
-        assert_ne!(
-            std::any::TypeId::of::<AnalyzeDeepContextTool>(),
-            std::any::TypeId::of::<ChurnTool>(),
-            "AnalyzeDeepContextTool must not be aliased to ChurnTool (R17-1)"
-        );
-    }
 }

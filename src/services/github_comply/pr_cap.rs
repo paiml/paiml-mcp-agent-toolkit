@@ -76,16 +76,6 @@ fn measure_pr_cap(
     }
 }
 
-/// Read `repo` through `g` and judge it against `policy.max_open_prs`.
-pub fn guard_pr_cap(g: &dyn Graphql, repo: &str, policy: &Policy) -> Result<()> {
-    // A test build never reads the host's real grant file.
-    #[cfg(test)]
-    let file = tests::grant_file();
-    #[cfg(not(test))]
-    let file = std::path::PathBuf::from(GRANT_FILE);
-    guard_pr_cap_valve(g, repo, policy, &file, Utc::now().timestamp())
-}
-
 /// [`guard_pr_cap`] with the CAP-VALVE grant file and the clock (Unix time) as arguments.
 fn guard_pr_cap_valve(
     g: &dyn Graphql,
@@ -221,16 +211,19 @@ mod tests {
         }
     }
 
+    /// The guard on a list that was read, without a grant.
+    fn guard(open: Vec<PrRec>, cap: usize) -> Result<()> {
+        guard_pr_cap_valve(&Fake(open), "o/r", &policy(cap), &grant_file(), 0)
+    }
+
     #[test]
     fn guard_nine_open_of_ten_may_start() {
-        assert!(guard_pr_cap(&Fake(prs(9, 0)), "o/r", &policy(10)).is_ok());
+        assert!(guard(prs(9, 0), 10).is_ok());
     }
 
     #[test]
     fn guard_ten_open_of_ten_is_refused_naming_count_cap_and_oldest() {
-        let msg = guard_pr_cap(&Fake(prs(10, 0)), "o/r", &policy(10))
-            .unwrap_err()
-            .to_string();
+        let msg = guard(prs(10, 0), 10).unwrap_err().to_string();
         assert!(msg.contains("10 open PRs"), "{msg}");
         assert!(msg.contains("cap of 10"), "{msg}");
         assert!(msg.contains("#100"), "{msg}");
@@ -239,7 +232,7 @@ mod tests {
 
     #[test]
     fn guard_counts_drafts_toward_the_cap() {
-        assert!(guard_pr_cap(&Fake(prs(10, 10)), "o/r", &policy(10)).is_err());
+        assert!(guard(prs(10, 10), 10).is_err());
     }
 
     #[test]
@@ -247,9 +240,7 @@ mod tests {
         let mut list = prs(3, 0);
         list[0].created_at += chrono::Duration::days(5);
         list[1].created_at -= chrono::Duration::days(5);
-        let msg = guard_pr_cap(&Fake(list), "o/r", &policy(3))
-            .unwrap_err()
-            .to_string();
+        let msg = guard(list, 3).unwrap_err().to_string();
         assert!(msg.contains("#101"), "{msg}");
     }
 
@@ -279,7 +270,7 @@ mod tests {
             open_prs: open.clone(),
         };
         assert!(evaluate(&snap, &policy(4), &[Rule::R2]).ok());
-        let msg = guard_pr_cap(&Fake(open), "o/r", &policy(4))
+        let msg = guard_pr_cap_valve(&Fake(open), "o/r", &policy(4), &grant_file(), 0)
             .unwrap_err()
             .to_string();
         assert!(msg.contains("4 open PRs"), "{msg}");

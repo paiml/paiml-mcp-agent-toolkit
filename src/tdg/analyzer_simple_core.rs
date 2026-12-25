@@ -10,12 +10,6 @@ impl TdgAnalyzer {
         })
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With config.
-    pub fn with_config(config: TdgConfig) -> Result<Self> {
-        Ok(Self { config })
-    }
-
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     /// Analyze file.
     ///
@@ -161,24 +155,6 @@ impl TdgAnalyzer {
 
         Ok((project, ungraded))
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Compare.
-    pub fn compare(&self, path1: &Path, path2: &Path) -> Result<Comparison> {
-        let score1 = if path1.is_dir() {
-            self.analyze_project(path1)?.average()
-        } else {
-            self.analyze_file(path1)?
-        };
-
-        let score2 = if path2.is_dir() {
-            self.analyze_project(path2)?.average()
-        } else {
-            self.analyze_file(path2)?
-        };
-
-        Ok(Comparison::new(score1, score2))
-    }
 }
 
 /// Refuse a file this build can *prove* does not parse.
@@ -207,28 +183,6 @@ pub fn ensure_parseable(path: &Path) -> Result<()> {
         );
     }
     Ok(())
-}
-
-/// Will TDG grade this path at all?
-///
-/// One question, one answer: this delegates to
-/// [`crate::tdg::file_discovery::refusal`], the module that also decides what a
-/// project walk covers. It used to test the extension alone, which is why the
-/// MCP `quality_gate` tool — whose only gradability check is this function —
-/// graded `<repo>/tests/bad.rs` 90.0/A while `pmat tdg` on the same path
-/// answered `{"analyzed":false,"skipped":true,"score":null}`. Test and bench
-/// source is refused here for the same reason it is refused there.
-///
-/// `analyze_file`'s refusal is about TDG's own scope, not about the file being
-/// bad input, so a caller that reports a *gate verdict* rather than a grade must
-/// not turn it into an error: `pmat quality-gate --file a.md` reports the
-/// `TODO:` on line 3 as a violation, while the MCP `quality_gate` tool answered
-/// `-32603 Internal error: ... Markdown is not one` for the same file in the
-/// same build — the surface contradiction `ensure_parseable` above was added to
-/// remove, reintroduced from the other side. Such callers leave score/grade
-/// unmeasured and let their language-agnostic checks give the verdict.
-pub fn grades_source(path: &Path) -> bool {
-    not_gradable_reason(path).is_none()
 }
 
 /// Why TDG will not grade `path`, in the words every surface uses.
@@ -289,6 +243,15 @@ fn source_parse_error(source: &str, language: Language) -> Option<String> {
     }
 
     None
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl TdgAnalyzer {
+    /// With config.
+    pub fn with_config(config: TdgConfig) -> Result<Self> {
+        Ok(Self { config })
+    }
 }
 
 #[cfg(test)]

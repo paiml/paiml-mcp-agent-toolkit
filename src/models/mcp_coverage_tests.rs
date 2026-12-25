@@ -72,16 +72,6 @@
         assert!(debug_str.contains("rust"));
     }
 
-    /// Test Debug implementation for ResourceReadParams
-    #[test]
-    fn test_resource_read_params_debug() {
-        let params = ResourceReadParams {
-            uri: "template://test".to_string(),
-        };
-
-        let debug_str = format!("{:?}", params);
-        assert!(debug_str.contains("template://test"));
-    }
 
     /// Test Debug implementation for ValidateTemplateArgs
     #[test]
@@ -121,42 +111,8 @@
         assert!(debug_str.contains("search query"));
     }
 
-    /// Test Debug implementation for PromptGetParams
-    #[test]
-    fn test_prompt_get_params_debug() {
-        let params = PromptGetParams {
-            name: "prompt-name".to_string(),
-        };
 
-        let debug_str = format!("{:?}", params);
-        assert!(debug_str.contains("prompt-name"));
-    }
 
-    /// Test Debug implementation for Prompt
-    #[test]
-    fn test_prompt_debug() {
-        let prompt = Prompt {
-            name: "my-prompt".to_string(),
-            description: "Description".to_string(),
-            arguments: vec![],
-        };
-
-        let debug_str = format!("{:?}", prompt);
-        assert!(debug_str.contains("my-prompt"));
-    }
-
-    /// Test Debug implementation for PromptArgument
-    #[test]
-    fn test_prompt_argument_debug() {
-        let arg = PromptArgument {
-            name: "arg-name".to_string(),
-            description: Some("desc".to_string()),
-            required: true,
-        };
-
-        let debug_str = format!("{:?}", arg);
-        assert!(debug_str.contains("arg-name"));
-    }
 
     /// Test deserialization from malformed JSON
     #[test]
@@ -209,97 +165,3 @@
         assert!(!json.contains("\"error\":null") || !json.contains("\"error\""));
     }
 
-    /// Test all struct types can be serialized and deserialized
-    #[test]
-    fn test_all_types_roundtrip() {
-        // McpRequest
-        let request = McpRequest {
-            jsonrpc: "2.0".to_string(),
-            id: json!(1),
-            method: "test".to_string(),
-            params: Some(json!({})),
-        };
-        let json = serde_json::to_string(&request).unwrap();
-        let _: McpRequest = serde_json::from_str(&json).unwrap();
-
-        // ToolCallParams
-        let params = ToolCallParams {
-            name: "tool".to_string(),
-            arguments: json!({}),
-        };
-        let json = serde_json::to_string(&params).unwrap();
-        let _: ToolCallParams = serde_json::from_str(&json).unwrap();
-
-        // GenerateTemplateArgs
-        let args = GenerateTemplateArgs {
-            resource_uri: "uri".to_string(),
-            parameters: serde_json::Map::new(),
-        };
-        let json = serde_json::to_string(&args).unwrap();
-        let _: GenerateTemplateArgs = serde_json::from_str(&json).unwrap();
-
-        // ListTemplatesArgs
-        let args = ListTemplatesArgs {
-            toolchain: None,
-            category: None,
-        };
-        let json = serde_json::to_string(&args).unwrap();
-        let _: ListTemplatesArgs = serde_json::from_str(&json).unwrap();
-
-        // ResourceReadParams
-        let params = ResourceReadParams {
-            uri: "uri".to_string(),
-        };
-        let json = serde_json::to_string(&params).unwrap();
-        let _: ResourceReadParams = serde_json::from_str(&json).unwrap();
-
-        // ValidateTemplateArgs
-        let args = ValidateTemplateArgs {
-            resource_uri: "uri".to_string(),
-            parameters: serde_json::Map::new(),
-        };
-        let json = serde_json::to_string(&args).unwrap();
-        let _: ValidateTemplateArgs = serde_json::from_str(&json).unwrap();
-
-        // ScaffoldProjectArgs
-        let args = ScaffoldProjectArgs {
-            toolchain: "rust".to_string(),
-            templates: vec![],
-            parameters: serde_json::Map::new(),
-        };
-        let json = serde_json::to_string(&args).unwrap();
-        let _: ScaffoldProjectArgs = serde_json::from_str(&json).unwrap();
-
-        // SearchTemplatesArgs
-        let args = SearchTemplatesArgs {
-            query: "query".to_string(),
-            toolchain: None,
-        };
-        let json = serde_json::to_string(&args).unwrap();
-        let _: SearchTemplatesArgs = serde_json::from_str(&json).unwrap();
-
-        // PromptGetParams
-        let params = PromptGetParams {
-            name: "name".to_string(),
-        };
-        let json = serde_json::to_string(&params).unwrap();
-        let _: PromptGetParams = serde_json::from_str(&json).unwrap();
-
-        // Prompt
-        let prompt = Prompt {
-            name: "name".to_string(),
-            description: "desc".to_string(),
-            arguments: vec![],
-        };
-        let json = serde_json::to_string(&prompt).unwrap();
-        let _: Prompt = serde_json::from_str(&json).unwrap();
-
-        // PromptArgument
-        let arg = PromptArgument {
-            name: "name".to_string(),
-            description: None,
-            required: false,
-        };
-        let json = serde_json::to_string(&arg).unwrap();
-        let _: PromptArgument = serde_json::from_str(&json).unwrap();
-    }

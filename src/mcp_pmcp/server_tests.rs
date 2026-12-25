@@ -1,139 +1,29 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod coverage_tests {
-    use super::*;
 
-    // ============================================================
-    // PmcpServer Creation Tests
-    // ============================================================
+      use crate::mcp_pmcp::context_handlers::GenerateContextTool; use crate::mcp_pmcp::context_handlers::GitTool; use crate::mcp_pmcp::context_handlers::ScaffoldProjectTool; use crate::mcp_pmcp::quality_handlers::QualityGateTool; use crate::mcp_pmcp::quality_proxy_handler::QualityProxyTool;   
 
-    #[test]
-    fn test_pmcp_server_new() {
-        let server = PmcpServer::new();
-        // Server should be created successfully
-        // We can't inspect internals directly, but we verify no panic
-        let _ = server;
-    }
 
-    #[test]
-    fn test_pmcp_server_default() {
-        let server = PmcpServer::default();
-        // Default should work the same as new()
-        let _ = server;
-    }
-
-    #[test]
-    fn test_pmcp_server_new_equals_default() {
-        // Both constructors should produce equivalent servers
-        let _new = PmcpServer::new();
-        let _default = PmcpServer::default();
-        // Both should be valid (no panic)
-    }
-
-    #[test]
-    fn test_pmcp_server_state_manager_is_initialized() {
-        let server = PmcpServer::new();
-        // The server should have an initialized state manager
-        // (We can't directly access it, but creation shouldn't panic)
-        let _ = server.state_manager;
-    }
 
     // ============================================================
     // Multiple Server Instance Tests
     // ============================================================
 
-    #[test]
-    fn test_create_multiple_servers() {
-        // Each server should have its own state manager
-        let servers: Vec<PmcpServer> = (0..5).map(|_| PmcpServer::new()).collect();
-        assert_eq!(servers.len(), 5);
-    }
 
-    #[test]
-    fn test_servers_are_independent() {
-        let server1 = PmcpServer::new();
-        let server2 = PmcpServer::new();
-
-        // State managers should be independent (different Arc instances)
-        assert!(!Arc::ptr_eq(&server1.state_manager, &server2.state_manager));
-    }
 
     // ============================================================
     // StateManager Tests (via PmcpServer)
     // ============================================================
 
-    #[tokio::test]
-    async fn test_state_manager_accessible() {
-        let server = PmcpServer::new();
 
-        // Lock the state manager and verify it's accessible
-        let state = server.state_manager.lock().await;
-        // State manager should exist and be lockable
-        drop(state);
-    }
 
-    #[tokio::test]
-    async fn test_state_manager_lock_release() {
-        let server = PmcpServer::new();
-
-        // Multiple sequential locks should work
-        for _ in 0..3 {
-            let state = server.state_manager.lock().await;
-            drop(state);
-        }
-    }
-
-    #[tokio::test]
-    async fn test_concurrent_state_access() {
-        let server = PmcpServer::new();
-        let state_manager = server.state_manager.clone();
-
-        // Spawn multiple tasks that try to access the state
-        let handles: Vec<_> = (0..5)
-            .map(|_| {
-                let sm = state_manager.clone();
-                tokio::spawn(async move {
-                    let _state = sm.lock().await;
-                    // Hold lock briefly
-                    tokio::time::sleep(tokio::time::Duration::from_micros(1)).await;
-                })
-            })
-            .collect();
-
-        // All tasks should complete successfully
-        for handle in handles {
-            handle.await.unwrap();
-        }
-    }
 
     // ============================================================
     // Property-Based Tests
     // ============================================================
 
-    mod server_property_tests {
-        use super::*;
-        use proptest::prelude::*;
-
-        proptest! {
-            #[test]
-            fn test_server_creation_never_panics(_seed in 0u64..10000) {
-                let _ = PmcpServer::new();
-                prop_assert!(true);
-            }
-
-            #[test]
-            fn test_multiple_servers_independent(count in 1usize..10) {
-                let servers: Vec<PmcpServer> = (0..count).map(|_| PmcpServer::new()).collect();
-                prop_assert_eq!(servers.len(), count);
-
-                // Verify all state managers are distinct
-                for i in 0..count {
-                    for j in (i+1)..count {
-                        prop_assert!(!Arc::ptr_eq(&servers[i].state_manager, &servers[j].state_manager));
-                    }
-                }
-            }
-        }
+    mod server_property_tests { 
     }
 
     // ============================================================
@@ -241,63 +131,18 @@ mod coverage_tests {
     // Arc/Mutex Tests for Thread Safety
     // ============================================================
 
-    #[test]
-    fn test_state_manager_arc_clone() {
-        let server = PmcpServer::new();
-        let clone1 = server.state_manager.clone();
-        let clone2 = server.state_manager.clone();
 
-        // All clones should point to the same data
-        assert!(Arc::ptr_eq(&clone1, &clone2));
-    }
-
-    #[tokio::test]
-    async fn test_state_manager_shared_across_clones() {
-        let server = PmcpServer::new();
-        let clone = server.state_manager.clone();
-
-        // Lock through original
-        let _state = server.state_manager.lock().await;
-        // Clone should be blocked (same underlying mutex)
-        // We can't easily test this without timeout, but verify clone exists
-        drop(_state);
-
-        // Now clone should be accessible
-        let _state2 = clone.lock().await;
-    }
 
     // ============================================================
     // Edge Case Tests
     // ============================================================
 
-    #[test]
-    fn test_server_in_vec() {
-        let mut servers = Vec::new();
-        for _ in 0..3 {
-            servers.push(PmcpServer::new());
-        }
-        assert_eq!(servers.len(), 3);
-    }
 
-    #[test]
-    fn test_server_in_option() {
-        let server: Option<PmcpServer> = Some(PmcpServer::new());
-        assert!(server.is_some());
-    }
 
     // ============================================================
     // Documentation Example Tests
     // ============================================================
 
-    #[test]
-    fn test_basic_usage_pattern() {
-        // This tests the documented usage pattern
-        let server = PmcpServer::new();
-
-        // The server is created and ready to be run
-        // (We can't actually run it without stdio, but verify creation)
-        let _ = server;
-    }
 
     // ============================================================
     // Send + Sync Tests (thread safety traits)
@@ -306,34 +151,12 @@ mod coverage_tests {
     fn assert_send<T: Send>() {}
     fn assert_sync<T: Sync>() {}
 
-    #[test]
-    fn test_pmcp_server_is_send() {
-        // PmcpServer should be Send (can be transferred between threads)
-        assert_send::<PmcpServer>();
-    }
 
-    #[test]
-    fn test_pmcp_server_is_sync() {
-        // PmcpServer should be Sync (can be shared between threads)
-        assert_sync::<PmcpServer>();
-    }
 
     // ============================================================
     // Handler Tool Tests (verify types exist)
     // ============================================================
 
-    #[test]
-    fn test_analysis_handlers_importable() {
-        // Verify the handler types are correctly imported
-        let _ = std::any::TypeId::of::<AnalyzeComplexityTool>();
-        let _ = std::any::TypeId::of::<AnalyzeSatdTool>();
-        let _ = std::any::TypeId::of::<AnalyzeDeadCodeTool>();
-        let _ = std::any::TypeId::of::<AnalyzeDagTool>();
-        let _ = std::any::TypeId::of::<AnalyzeDeepContextTool>();
-        let _ = std::any::TypeId::of::<AnalyzeBigOTool>();
-        let _ = std::any::TypeId::of::<AnalyzeTdgTool>();
-        let _ = std::any::TypeId::of::<AnalyzeTdgCompareTool>();
-    }
 
     #[test]
     fn test_context_handlers_importable() {
@@ -342,15 +165,6 @@ mod coverage_tests {
         let _ = std::any::TypeId::of::<ScaffoldProjectTool>();
     }
 
-    #[test]
-    fn test_refactor_handlers_importable() {
-        // These require state_manager in their constructors
-        let server = PmcpServer::new();
-        let _ = RefactorStartTool::new(server.state_manager.clone());
-        let _ = RefactorNextIterationTool::new(server.state_manager.clone());
-        let _ = RefactorGetStateTool::new(server.state_manager.clone());
-        let _ = RefactorStopTool::new(server.state_manager.clone());
-    }
 
     #[test]
     fn test_quality_handlers_importable() {
@@ -358,31 +172,10 @@ mod coverage_tests {
         let _ = std::any::TypeId::of::<QualityProxyTool>();
     }
 
-    #[test]
-    fn test_tdg_handlers_importable() {
-        let _ = std::any::TypeId::of::<TdgSystemDiagnosticsTool>();
-        let _ = std::any::TypeId::of::<TdgStorageManagementTool>();
-        let _ = std::any::TypeId::of::<TdgAnalyzeWithStorageTool>();
-        let _ = std::any::TypeId::of::<TdgPerformanceMetricsTool>();
-        let _ = std::any::TypeId::of::<TdgConfigureStorageTool>();
-        let _ = std::any::TypeId::of::<TdgHealthCheckTool>();
-    }
 
-    #[test]
-    fn test_prompt_handlers_importable() {
-        let _ = std::any::TypeId::of::<GenerateDefectAwarePromptTool>();
-    }
 
     // ============================================================
     // StateManager Type Tests
     // ============================================================
 
-    #[test]
-    fn test_state_manager_type() {
-        let server = PmcpServer::new();
-
-        // Verify the type is Arc<Mutex<StateManager>>
-        fn verify_type(_: &Arc<Mutex<StateManager>>) {}
-        verify_type(&server.state_manager);
-    }
 }

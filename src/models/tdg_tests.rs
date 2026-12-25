@@ -132,6 +132,7 @@ mod tests {
 #[cfg(test)]
 mod new_tests {
     use super::*;
+    use crate::cli::SatdSeverity;
 
     #[test]
     fn test_tdg_score_creation() {
@@ -232,88 +233,6 @@ mod new_tests {
     }
 
     #[test]
-    fn test_tdg_analysis() {
-        let analysis = TDGAnalysis {
-            score: TDGScore {
-                value: 2.5,
-                components: TDGComponents {
-                    complexity: 0.8,
-                    churn: 0.5,
-                    coupling: 0.4,
-                    domain_risk: 0.3,
-                    duplication: 0.5,
-                    dead_code: 0.0,
-                },
-                severity: TDGSeverity::Warning,
-                percentile: 75.0,
-                confidence: 0.95,
-            },
-            explanation: "Test explanation".to_string(),
-            recommendations: vec![],
-        };
-
-        assert_eq!(analysis.score.value, 2.5);
-        assert_eq!(analysis.score.percentile, 75.0);
-        assert!(analysis.recommendations.is_empty());
-    }
-
-    #[test]
-    fn test_recommendation_type() {
-        assert_eq!(
-            RecommendationType::ReduceComplexity,
-            RecommendationType::ReduceComplexity
-        );
-        assert_ne!(
-            RecommendationType::ReduceComplexity,
-            RecommendationType::StabilizeChurn
-        );
-
-        let rec = TDGRecommendation {
-            recommendation_type: RecommendationType::ReduceComplexity,
-            action: "Refactor complex function into smaller units".to_string(),
-            expected_reduction: 0.5,
-            estimated_hours: 4.0,
-            priority: 3,
-        };
-
-        assert_eq!(rec.priority, 3);
-        assert_eq!(rec.action, "Refactor complex function into smaller units");
-        assert_eq!(rec.expected_reduction, 0.5);
-    }
-
-    #[test]
-    fn test_tdg_distribution() {
-        let dist = TDGDistribution {
-            buckets: vec![
-                TDGBucket {
-                    min: 0.0,
-                    max: 1.5,
-                    count: 50,
-                    percentage: 50.0,
-                },
-                TDGBucket {
-                    min: 1.5,
-                    max: 3.0,
-                    count: 30,
-                    percentage: 30.0,
-                },
-                TDGBucket {
-                    min: 3.0,
-                    max: 5.0,
-                    count: 20,
-                    percentage: 20.0,
-                },
-            ],
-            total_files: 100,
-        };
-
-        assert_eq!(dist.buckets.len(), 3);
-        assert_eq!(dist.buckets[0].count, 50);
-        assert_eq!(dist.buckets[0].percentage, 50.0);
-        assert_eq!(dist.total_files, 100);
-    }
-
-    #[test]
     fn test_tdg_config() {
         let config = TDGConfig {
             complexity_weight: 0.25,
@@ -331,25 +250,6 @@ mod new_tests {
         assert_eq!(config.dead_code_weight, 0.20);
         assert_eq!(config.critical_threshold, 2.5);
         assert_eq!(config.warning_threshold, 1.5);
-    }
-
-    #[test]
-    fn test_satd_item_creation() {
-        let item = SatdItem {
-            file_path: PathBuf::from("lib.rs"),
-            line_number: 123,
-            comment_text: "TODO: Fix this hack".to_string(),
-            debt_type: "TODO".to_string(),
-            severity: SatdSeverity::Medium,
-            confidence: 0.95,
-        };
-
-        assert_eq!(item.file_path, PathBuf::from("lib.rs"));
-        assert_eq!(item.line_number, 123);
-        assert_eq!(item.comment_text, "TODO: Fix this hack");
-        assert_eq!(item.debt_type, "TODO");
-        assert_eq!(item.severity, SatdSeverity::Medium);
-        assert_eq!(item.confidence, 0.95);
     }
 
     #[test]

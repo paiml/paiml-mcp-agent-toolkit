@@ -68,31 +68,10 @@ mod tests {
     // === Severity Tests ===
 
     #[test]
-    fn test_defect_id_generation() {
-        assert_eq!(Defect::generate_id("CPLX", 0), "CPLX-001");
-        assert_eq!(Defect::generate_id("SATD", 99), "SATD-100");
-    }
-
-    #[test]
-    fn test_defect_id_generation_various_prefixes() {
-        assert_eq!(Defect::generate_id("A", 0), "A-001");
-        assert_eq!(Defect::generate_id("DEAD", 5), "DEAD-006");
-        assert_eq!(Defect::generate_id("PERF", 999), "PERF-1000");
-    }
-
-    #[test]
     fn test_severity_ordering() {
         assert!(Severity::Critical > Severity::High);
         assert!(Severity::High > Severity::Medium);
         assert!(Severity::Medium > Severity::Low);
-    }
-
-    #[test]
-    fn test_severity_equality() {
-        assert_eq!(Severity::Low, Severity::Low);
-        assert_eq!(Severity::Medium, Severity::Medium);
-        assert_eq!(Severity::High, Severity::High);
-        assert_eq!(Severity::Critical, Severity::Critical);
     }
 
     #[test]
@@ -346,96 +325,5 @@ mod tests {
 
     // === FileRankingConfig Tests ===
 
-    #[test]
-    fn test_file_ranking_config_default() {
-        let config = FileRankingConfig::default();
-
-        assert!(config.use_severity);
-        assert!(config.use_count);
-        assert_eq!(config.category_weights.len(), 7);
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::Complexity),
-            Some(&1.5)
-        );
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::Performance),
-            Some(&2.0)
-        );
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::Architecture),
-            Some(&1.8)
-        );
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::TechnicalDebt),
-            Some(&1.2)
-        );
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::DeadCode),
-            Some(&1.0)
-        );
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::Duplication),
-            Some(&1.3)
-        );
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::TestCoverage),
-            Some(&0.8)
-        );
-    }
-
-    #[test]
-    fn test_file_ranking_config_custom() {
-        let mut category_weights = HashMap::new();
-        category_weights.insert(DefectCategory::Complexity, 3.0);
-
-        let config = FileRankingConfig {
-            use_severity: false,
-            use_count: true,
-            category_weights,
-        };
-
-        assert!(!config.use_severity);
-        assert!(config.use_count);
-        assert_eq!(config.category_weights.len(), 1);
-        assert_eq!(
-            config.category_weights.get(&DefectCategory::Complexity),
-            Some(&3.0)
-        );
-    }
-
     // === RankedFile Tests ===
-
-    #[test]
-    fn test_ranked_file_creation() {
-        let defects = vec![
-            create_test_defect(Severity::High, DefectCategory::Complexity),
-            create_test_defect(Severity::Medium, DefectCategory::DeadCode),
-        ];
-
-        let ranked = RankedFile {
-            rank: 1,
-            score: 100.5,
-            path: PathBuf::from("src/main.rs"),
-            defects,
-        };
-
-        assert_eq!(ranked.rank, 1);
-        assert!((ranked.score - 100.5).abs() < f64::EPSILON);
-        assert_eq!(ranked.path, PathBuf::from("src/main.rs"));
-        assert_eq!(ranked.defects.len(), 2);
-    }
-
-    #[test]
-    fn test_ranked_file_empty_defects() {
-        let ranked = RankedFile {
-            rank: 5,
-            score: 0.0,
-            path: PathBuf::from("src/empty.rs"),
-            defects: vec![],
-        };
-
-        assert_eq!(ranked.rank, 5);
-        assert_eq!(ranked.score, 0.0);
-        assert!(ranked.defects.is_empty());
-    }
 }

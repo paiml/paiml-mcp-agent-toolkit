@@ -15,9 +15,6 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-/// Default roadmap file location
-pub const DEFAULT_ROADMAP_PATH: &str = "docs/roadmaps/roadmap.yaml";
-
 /// Roadmap service for file operations
 pub struct RoadmapService {
     roadmap_path: PathBuf,
@@ -30,12 +27,6 @@ impl RoadmapService {
         Self {
             roadmap_path: roadmap_path.as_ref().to_path_buf(),
         }
-    }
-
-    /// Create a roadmap service with default path
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn default_path() -> Self {
-        Self::new(DEFAULT_ROADMAP_PATH)
     }
 }
 

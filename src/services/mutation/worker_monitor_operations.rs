@@ -59,17 +59,6 @@ impl WorkerMonitor {
         }
     }
 
-    /// Mark worker as failed
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn mark_failed(&self, worker_id: usize, reason: &str) {
-        let mut workers = self.workers.write().await;
-
-        if let Some(worker) = workers.get_mut(&worker_id) {
-            worker.record_failure(reason);
-            worker.set_state(WorkerState::Failed);
-        }
-    }
-
     /// Mark worker as terminated
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn mark_terminated(&self, worker_id: usize) {
@@ -78,13 +67,6 @@ impl WorkerMonitor {
         if let Some(worker) = workers.get_mut(&worker_id) {
             worker.set_state(WorkerState::Terminated);
         }
-    }
-
-    /// Get metrics for a specific worker
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_worker_metrics(&self, worker_id: usize) -> Option<WorkerMetrics> {
-        let workers = self.workers.read().await;
-        workers.get(&worker_id).cloned()
     }
 
     /// Get metrics for all workers
@@ -172,5 +154,24 @@ impl WorkerMonitor {
                 }
             }
         })
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl WorkerMonitor {
+    /// Get metrics for a specific worker
+    pub async fn get_worker_metrics(&self, worker_id: usize) -> Option<WorkerMetrics> {
+        let workers = self.workers.read().await;
+        workers.get(&worker_id).cloned()
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl WorkerMetrics {
+    /// Time since the last heartbeat.
+    pub fn time_since_heartbeat(&self) -> Duration {
+        self.last_heartbeat.elapsed()
     }
 }

@@ -1,27 +1,4 @@
-// Output formatting for refactor-auto command.
-// Split into include!() sub-files for file health compliance (CB-040).
-//
-// Sub-files share this module's scope (all imports from parent mod.rs).
-// Each sub-file contains a logical grouping of related functionality.
-
-// Type definitions: IterationResult, RefactoringSuccess, RefactoringFailure,
-// VerificationStatus, ValidationResult, QualityImprovement, CompilationResult,
-// TestResult, RefactoringSummary, IterationContinuation
-include!("output_handler_types.rs");
-
-// Iteration execution and validation: execute_refactoring_iteration,
-// validate_refactoring_results, apply_refactoring_request,
-// validate_project_compilation, validate_test_suite,
-// calculate_quality_improvement, should_retry_refactoring, apply_* helpers
-include!("output_handler_iteration.rs");
-
-// Output formatting: format_and_output_results, output_json_results,
-// output_markdown_results, output_text_results, create_refactoring_summary
-include!("output_handler_formatting.rs");
-
-// Main handler and orchestration: handle_refactor_auto, handle_single_file_refactor,
-// initialize_refactoring_context, execute_refactoring_cycles, finalize_refactoring,
-// and single-file analysis helpers
+// Entry point of `pmat refactor auto`: refuses what it cannot do.
 include!("output_handler_orchestration.rs");
 
 // Tests extracted to refactor_auto_handlers_tests.rs for file health compliance (CB-040).
@@ -60,87 +37,10 @@ include!("output_handler_orchestration.rs");
 mod tests;
 
 #[cfg(test)]
-mod output_handler_iteration_pure_tests {
-    //! Covers should_retry_refactoring + apply_*_reduction stubs in
-    //! output_handler_iteration.rs (207 uncov on broad, 0% cov).
-    //! Skips async pipeline orchestration (execute_refactoring_iteration,
-    //! validate_refactoring_results, etc.) which require RefactorContext
-    //! + project fixtures.
-    use super::*;
-
-    // ── should_retry_refactoring: 4 keyword arms + miss ──
-
-    #[test]
-    fn test_should_retry_refactoring_timeout_keyword_true() {
-        let err = anyhow::anyhow!("operation Timeout exceeded");
-        assert!(should_retry_refactoring(&err));
-    }
-
-    #[test]
-    fn test_should_retry_refactoring_network_keyword_true() {
-        let err = anyhow::anyhow!("Network unreachable");
-        assert!(should_retry_refactoring(&err));
-    }
-
-    #[test]
-    fn test_should_retry_refactoring_temporary_keyword_true() {
-        let err = anyhow::anyhow!("temporary failure");
-        assert!(should_retry_refactoring(&err));
-    }
-
-    #[test]
-    fn test_should_retry_refactoring_unrelated_error_false() {
-        let err = anyhow::anyhow!("syntax error in file foo.rs");
-        assert!(!should_retry_refactoring(&err));
-    }
-
-    #[test]
-    fn test_should_retry_refactoring_case_insensitive() {
-        let err = anyhow::anyhow!("Connection TIMEOUT after 30s");
-        assert!(should_retry_refactoring(&err));
-    }
-
-    #[test]
-    fn test_should_retry_refactoring_empty_error_message_false() {
-        let err = anyhow::anyhow!("");
-        assert!(!should_retry_refactoring(&err));
-    }
-
-    // ── apply_*_reduction stubs: 3 placeholder fns ──
-
-    #[tokio::test]
-    async fn test_apply_complexity_reduction_returns_two_messages() {
-        let result = apply_complexity_reduction(std::path::Path::new("a.rs"), "instructions")
-            .await
-            .unwrap();
-        assert_eq!(result.len(), 2);
-        assert!(result.iter().any(|s| s.contains("Extracted")));
-    }
-
-    #[tokio::test]
-    async fn test_apply_lint_fixes_returns_two_messages() {
-        let result = apply_lint_fixes(std::path::Path::new("a.rs"), "instructions")
-            .await
-            .unwrap();
-        assert_eq!(result.len(), 2);
-        assert!(result.iter().any(|s| s.contains("clippy")));
-    }
-
-    #[tokio::test]
-    async fn test_apply_satd_cleanup_returns_two_messages() {
-        let result = apply_satd_cleanup(std::path::Path::new("a.rs"), "instructions")
-            .await
-            .unwrap();
-        assert_eq!(result.len(), 2);
-        assert!(result.iter().any(|s| s.contains("TODO")));
-    }
-}
-
-#[cfg(test)]
 mod refactor_auto_test_module_structure_tests {
     //! #1023 guards for the module revived above.
     //!
-    //! These read the seven files as TEXT rather than compiling them, so they
+    //! These read the files as TEXT rather than compiling them, so they
     //! keep running if the module is ever `cfg`'d out again. That is the point:
     //! while it was quarantined, everything about it was unchecked — a wrong
     //! `#[path]`, an orphaned brace and a lost `#[tokio::test]` all survived two
@@ -148,24 +48,23 @@ mod refactor_auto_test_module_structure_tests {
 
     use std::path::{Path, PathBuf};
 
-    /// The seven files `mod tests` spans after CB-040 and PMAT-503.
-    const SPLIT_FILES: [&str; 7] = [
+    /// The files `mod tests` spans after CB-040 and PMAT-503.
+    const SPLIT_FILES: [&str; 6] = [
         "refactor_auto_handlers_tests.rs",
         "refactor_auto_comprehensive_tests.rs",
         "refactor_auto_comprehensive_tests_setup_context.rs",
-        "refactor_auto_comprehensive_tests_analysis_generation.rs",
         "refactor_auto_comprehensive_tests_request_creation.rs",
         "refactor_auto_comprehensive_tests_apply_helpers_output.rs",
         "refactor_auto_comprehensive_tests_modes_validation_types.rs",
     ];
 
-    /// Test attributes across `SPLIT_FILES` when the module was revived.
+    /// Test attributes across `SPLIT_FILES` since the refactoring engine and its tests are gone (#2730).
     ///
     /// A floor, never a target: it may only go up. It exists so that a future
     /// compile error in this module cannot be resolved by deleting the tests
     /// that produced it, which is indistinguishable from a repair at the level
     /// of "does the build pass".
-    const TEST_ATTRIBUTE_FLOOR: usize = 154;
+    const TEST_ATTRIBUTE_FLOOR: usize = 71;
 
     fn handlers_dir() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cli/handlers")

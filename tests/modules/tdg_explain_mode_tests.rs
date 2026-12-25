@@ -290,107 +290,6 @@ fn test_baseline_comparison() {
     );
 }
 
-/// GREEN TEST 5: Text output formatting
-///
-/// Verifies that the explain mode produces human-readable text output
-/// with function breakdown and recommendations.
-///
-/// GREEN: format_explain_text now implemented
-#[test]
-fn test_explain_text_output_format() {
-    use pmat::tdg::format_explain_text;
-
-    let mut explained = ExplainedTDGScore::new(pmat::tdg::TdgScore::default());
-
-    explained.add_function(FunctionComplexity {
-        name: "test_function".to_string(),
-        line_number: 42,
-        cyclomatic: 15,
-        cognitive: 18,
-        tdg_impact: 3.2,
-        severity: ComplexitySeverity::High,
-    });
-
-    explained.add_recommendation(ActionableRecommendation {
-        rec_type: RecommendationType::ExtractMacro,
-        action: "Extract dispatch pattern into macro".to_string(),
-        lines: vec![100, 200, 300],
-        expected_impact: 8.5,
-        estimated_hours: 5.0,
-        priority: 1,
-        pattern: "match_dispatch".to_string(),
-    });
-
-    // GREEN: format_explain_text now works!
-    let output = format_explain_text(&explained).unwrap();
-
-    // Verify output contains key sections
-    assert!(
-        output.contains("Function-Level Complexity"),
-        "Should have function section"
-    );
-    assert!(
-        output.contains("test_function"),
-        "Should show function name"
-    );
-    assert!(output.contains("line 42"), "Should show line number");
-    assert!(
-        output.contains("Complexity: 15"),
-        "Should show cyclomatic complexity"
-    );
-    assert!(
-        output.contains("Recommendations"),
-        "Should have recommendations section"
-    );
-    assert!(output.contains("[+8.5 pts]"), "Should show expected impact");
-    assert!(
-        output.contains("Extract dispatch pattern"),
-        "Should show action"
-    );
-}
-
-/// GREEN TEST 6: JSON output formatting
-///
-/// Verifies that the explain mode produces valid JSON output
-/// suitable for CI/CD integration.
-///
-/// GREEN: format_explain_json now implemented
-#[test]
-fn test_explain_json_output_format() {
-    use pmat::tdg::format_explain_json;
-
-    let mut explained = ExplainedTDGScore::new(pmat::tdg::TdgScore::default());
-
-    explained.add_function(FunctionComplexity {
-        name: "test_function".to_string(),
-        line_number: 42,
-        cyclomatic: 15,
-        cognitive: 18,
-        tdg_impact: 3.2,
-        severity: ComplexitySeverity::High,
-    });
-
-    // GREEN: format_explain_json now works!
-    let output = format_explain_json(&explained).unwrap();
-
-    // Parse JSON to verify structure
-    let json: serde_json::Value = serde_json::from_str(&output).unwrap();
-
-    // Verify JSON structure
-    assert!(
-        json.get("functions").is_some(),
-        "Should have functions array"
-    );
-    let functions = json["functions"].as_array().unwrap();
-    assert_eq!(functions.len(), 1, "Should have 1 function");
-
-    let func = &functions[0];
-    assert_eq!(func["name"].as_str().unwrap(), "test_function");
-    assert_eq!(func["line"].as_u64().unwrap(), 42);
-    assert_eq!(func["cyclomatic"].as_u64().unwrap(), 15);
-    assert_eq!(func["tdg_impact"].as_f64().unwrap(), 3.2);
-}
-
 /// GREEN TEST 7: Threshold filtering
 ///
 /// Verifies that --threshold flag correctly filters functions
@@ -423,7 +322,7 @@ fn test_threshold_filtering() {
     explained.filter_functions_by_threshold(10);
 
     assert_eq!(
-        explained.total_functions(),
+        explained.functions.len(),
         1,
         "Should have 1 function after filtering"
     );
@@ -469,11 +368,6 @@ fn detect_dispatch_pattern(_file: &PathBuf) -> Result<Vec<DispatchPattern>, Stri
     // RED: Compilation will fail here - function not implemented
     unimplemented!("RED PHASE: detect_dispatch_pattern not implemented yet")
 }
-
-/// Compare with baseline git ref
-///
-/// GREEN: Now implemented in baseline_analyzer module
-use pmat::tdg::baseline_analyzer::compare_with_baseline;
 
 // ============================================================================
 // RED Phase Summary

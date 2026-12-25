@@ -46,7 +46,6 @@ include!("chunker_rattle.rs");
 include!("chunker_antt.rs");
 
 // --- Text chunking with trueno-rag ---
-include!("chunker_text.rs");
 
 // --- File extract types and functions ---
 #[cfg(feature = "tree-sitter")]

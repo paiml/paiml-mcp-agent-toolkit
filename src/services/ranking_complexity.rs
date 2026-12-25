@@ -19,16 +19,6 @@ impl Default for ComplexityRanker {
 }
 
 impl ComplexityRanker {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(cyclomatic_weight: f64, cognitive_weight: f64, function_count_weight: f64) -> Self {
-        Self {
-            cyclomatic_weight,
-            cognitive_weight,
-            function_count_weight,
-        }
-    }
 
     /// Calculate composite complexity score from file metrics
     fn calculate_composite_score(
@@ -89,41 +79,11 @@ impl ComplexityRanker {
     }
 }
 
-/// Language-specific scoring parameters: (size_divisor, weight, func_div, cyc_div, cog_div, halstead_mul)
-fn language_score_params(ext: &str) -> Option<(f64, f64, f64, f64, f64, f64)> {
-    match ext {
-        "rs" => Some((1000.0, 1.0, 10.0, 5.0, 3.0, 10.0)),
-        "ts" | "tsx" | "js" | "jsx" => Some((1200.0, 0.9, 12.0, 6.0, 4.0, 8.0)),
-        "py" => Some((800.0, 1.1, 8.0, 4.0, 2.5, 12.0)),
-        _ => None,
-    }
-}
 
-fn score_from_file_size(file_path: &Path, params: (f64, f64, f64, f64, f64, f64)) -> CompositeComplexityScore {
-    let (size_div, weight, func_div, cyc_div, cog_div, halstead_mul) = params;
-    let Ok(metadata) = std::fs::metadata(file_path) else {
-        return CompositeComplexityScore::default();
-    };
-    let size_score = (metadata.len() as f64 / size_div).min(100.0);
-    CompositeComplexityScore {
-        total_score: size_score * weight,
-        function_count: (size_score / func_div) as usize,
-        cyclomatic_max: (size_score / cyc_div) as u32,
-        cognitive_avg: size_score / cog_div,
-        halstead_effort: size_score * halstead_mul,
-    }
-}
 
 impl FileRanker for ComplexityRanker {
     type Metric = CompositeComplexityScore;
 
-    fn compute_score(&self, file_path: &Path) -> Self::Metric {
-        let ext = file_path.extension().and_then(|s| s.to_str());
-        match ext.and_then(language_score_params) {
-            Some(params) => score_from_file_size(file_path, params),
-            None => CompositeComplexityScore::default(),
-        }
-    }
 
     fn format_ranking_entry(&self, file: &str, metric: &Self::Metric, rank: usize) -> String {
         format!(

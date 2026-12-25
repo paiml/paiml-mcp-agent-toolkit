@@ -98,38 +98,6 @@ fn refuse_taken_id(project_path: &Path, issue: u64) -> Result<()> {
     Ok(())
 }
 
-/// Write one ticket row: mint the id and append the row (or its fragment).
-/// No triage — [`handle_work_add`] is the gate; the allocator tests call this
-/// directly because they pin the allocator, not the gate.
-pub async fn add_ticket_row(
-    title: String,
-    description: Option<String>,
-    priority: crate::cli::commands::WorkPriority,
-    tags: Option<String>,
-    path: Option<PathBuf>,
-    create_github: bool,
-    level: Option<String>,
-    explicit_id: Option<String>,
-    github_issue: Option<u64>,
-    sequential_id: bool,
-    epic: Option<u64>,
-) -> Result<()> {
-    add_ticket_row_derived(
-        title,
-        description,
-        priority,
-        tags,
-        path,
-        create_github,
-        level,
-        explicit_id,
-        github_issue,
-        sequential_id,
-        epic,
-        work_add_triage::Derived::default(),
-    )
-    .await
-}
 
 /// [`add_ticket_row`] plus what the issue body stated (#1414): `spec:` and
 /// `acceptance_criteria:` come from it; `--description` is the fallback criterion.

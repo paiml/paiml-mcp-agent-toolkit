@@ -10,9 +10,6 @@ pub mod error;
 pub mod features;
 pub mod generator;
 pub mod hybrid;
-// REMOVED: interactive module requires dialoguer crate (saves 14 transitive deps)
-// pub mod interactive;
-pub mod invariants;
 pub mod registry;
 pub mod subagents;
 pub mod templates;
@@ -21,16 +18,7 @@ pub use context::{AgentContext, AgentContextBuilder};
 pub use error::ScaffoldError;
 pub use features::{AgentFeature, MonitoringBackend, QualityLevel, TraceExporter};
 pub use generator::{FileContent, GeneratedFiles, TemplateGenerator};
-pub use hybrid::{
-    BoundarySpec, CoreSpec, ErrorPropagation, FallbackStrategy, HybridAgentSpec, ModelType,
-    SerializationFormat, ValidationStrategy, VerificationMethod, WrapperSpec,
-};
-// REMOVED: InteractiveScaffolder requires dialoguer crate
-// pub use interactive::InteractiveScaffolder;
-pub use invariants::{
-    AgentContext as InvariantAgentContext, AgentEvent, AgentState, AgentStateMachine, Invariant,
-    InvariantChecker, InvariantViolation, ViolationAction, ViolationHandler,
-};
+pub use hybrid::{CoreSpec, FallbackStrategy, ModelType, VerificationMethod, WrapperSpec};
 pub use registry::TemplateRegistry;
 pub use subagents::{PmatSubAgent, SubAgentGenerator};
 pub use templates::{AgentTemplate, MCPServerTemplate, StateMachineTemplate};
@@ -75,14 +63,6 @@ pub async fn scaffold_agent(context: &AgentContext, output: &Path) -> Result<()>
     Ok(())
 }
 
-/// List all available agent templates.
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn list_templates() -> Vec<String> {
-    let registry = TemplateRegistry::new();
-    registry.list_available()
-}
-
 /// Not implemented: always an error, because there is no format for template files yet.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn validate_template(path: &Path) -> Result<()> {
@@ -94,15 +74,6 @@ pub fn validate_template(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod coverage_tests {
     use super::*;
-
-    #[test]
-    fn test_list_templates_returns_vec() {
-        let templates = list_templates();
-        assert!(
-            !templates.is_empty(),
-            "the built-in template list must not be empty"
-        );
-    }
 
     #[test]
     fn test_validate_template_nonexistent() {
@@ -158,12 +129,6 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_hybrid_agent_spec_export() {
-        // Verify HybridAgentSpec type is accessible
-        let _spec: Option<HybridAgentSpec> = None;
-    }
-
-    #[test]
     fn test_core_spec_export() {
         // Verify CoreSpec type is accessible
         let _spec: Option<CoreSpec> = None;
@@ -173,12 +138,6 @@ mod coverage_tests {
     fn test_wrapper_spec_export() {
         // Verify WrapperSpec type is accessible
         let _spec: Option<WrapperSpec> = None;
-    }
-
-    #[test]
-    fn test_boundary_spec_export() {
-        // Verify BoundarySpec type is accessible
-        let _spec: Option<BoundarySpec> = None;
     }
 
     #[test]
@@ -194,27 +153,9 @@ mod coverage_tests {
     }
 
     #[test]
-    fn test_validation_strategy_export() {
-        // Verify ValidationStrategy enum is accessible
-        let _strategy: Option<ValidationStrategy> = None;
-    }
-
-    #[test]
-    fn test_serialization_format_export() {
-        // Verify SerializationFormat enum is accessible
-        let _format: Option<SerializationFormat> = None;
-    }
-
-    #[test]
     fn test_verification_method_export() {
         // Verify VerificationMethod enum is accessible
         let _method: Option<VerificationMethod> = None;
-    }
-
-    #[test]
-    fn test_error_propagation_export() {
-        // Verify ErrorPropagation enum is accessible
-        let _propagation: Option<ErrorPropagation> = None;
     }
 
     // REMOVED: InteractiveScaffolder requires dialoguer crate
@@ -223,62 +164,6 @@ mod coverage_tests {
     //     // Verify InteractiveScaffolder type is accessible
     //     let _scaffolder: Option<InteractiveScaffolder> = None;
     // }
-
-    #[test]
-    fn test_agent_state_machine_trait_exists() {
-        // Verify AgentStateMachine trait is accessible as a trait
-        fn _ensure_trait_exists<T: AgentStateMachine>() {}
-    }
-
-    #[test]
-    fn test_agent_state_trait_exists() {
-        // Verify AgentState trait is accessible as a trait
-        fn _ensure_trait_exists<T: AgentState>() {}
-    }
-
-    #[test]
-    fn test_agent_event_trait_exists() {
-        // Verify AgentEvent trait is accessible as a trait
-        fn _ensure_trait_exists<T: AgentEvent>() {}
-    }
-
-    #[test]
-    fn test_invariant_trait_exists() {
-        // Verify Invariant trait is accessible as a trait
-        fn _ensure_trait_exists<S, C, T: Invariant<S, C>>() {}
-    }
-
-    #[test]
-    fn test_invariant_checker_struct_exists() {
-        // Verify InvariantChecker struct is accessible (requires generics)
-        #[derive(Clone, Debug)]
-        struct TestState;
-        impl AgentState for TestState {}
-
-        #[derive(Clone)]
-        struct TestCtx;
-        impl super::InvariantAgentContext for TestCtx {}
-
-        let _checker: Option<InvariantChecker<TestState, TestCtx>> = None;
-    }
-
-    #[test]
-    fn test_invariant_violation_export() {
-        // Verify InvariantViolation type is accessible
-        let _violation: Option<InvariantViolation> = None;
-    }
-
-    #[test]
-    fn test_violation_action_export() {
-        // Verify ViolationAction type is accessible
-        let _action: Option<ViolationAction> = None;
-    }
-
-    #[test]
-    fn test_violation_handler_export() {
-        // Verify ViolationHandler type is accessible
-        let _handler: Option<ViolationHandler> = None;
-    }
 
     #[test]
     fn test_template_registry_export() {
@@ -322,11 +207,5 @@ mod coverage_tests {
         // Verify ScaffoldError is re-exported from error module
         let err = ScaffoldError::UserCancelled;
         assert_eq!(err.to_string(), "Operation cancelled by user");
-    }
-
-    #[test]
-    fn test_invariant_agent_context_export() {
-        // Verify InvariantAgentContext trait is accessible
-        fn _ensure_trait_exists<T: InvariantAgentContext>() {}
     }
 }

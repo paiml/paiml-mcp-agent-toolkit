@@ -38,56 +38,6 @@ fn score_from_complexities(function_complexities: &[usize], line_count: usize) -
 }
 
 impl TDGCalculator {
-    /// Compute complexity gradient with variance analysis
-    fn compute_complexity_gradient(&self, ast: &UnifiedAstNode) -> ComplexityVariance {
-        let mut analyzer = VerifiedComplexityAnalyzer::new();
-        let complexities: Vec<u32> = if matches!(ast.kind, AstKind::Function(_)) {
-            vec![analyzer.analyze_function(ast).cyclomatic]
-        } else {
-            vec![]
-        };
-
-        if complexities.is_empty() {
-            return ComplexityVariance {
-                mean: 0.0,
-                variance: 0.0,
-                gini: 0.0,
-                percentile_90: 0.0,
-            };
-        }
-
-        let sum: u32 = complexities.iter().sum();
-        let mean = f64::from(sum) / complexities.len() as f64;
-
-        let squared_diff_sum: f64 = complexities
-            .iter()
-            .map(|&c| (f64::from(c) - mean).powi(2))
-            .sum();
-        let variance = squared_diff_sum / complexities.len() as f64;
-
-        let mut sorted = complexities;
-        sorted.sort_unstable();
-
-        let mut gini_sum = 0.0;
-        for (i, &value) in sorted.iter().enumerate() {
-            gini_sum += (2.0 * (i + 1) as f64 - sorted.len() as f64 - 1.0) * f64::from(value);
-        }
-        let gini = if sum == 0 {
-            0.0
-        } else {
-            gini_sum / (sorted.len() as f64 * f64::from(sum))
-        };
-
-        let percentile_idx = ((sorted.len() as f64 * 0.9) as usize).min(sorted.len() - 1);
-        let percentile_90 = f64::from(sorted[percentile_idx]);
-
-        ComplexityVariance {
-            mean,
-            variance,
-            gini,
-            percentile_90,
-        }
-    }
 
     /// Calculate complexity factor (normalized 0-5)
     async fn calculate_complexity_factor(&self, path: &Path) -> Result<f64> {

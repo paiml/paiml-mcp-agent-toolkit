@@ -1,28 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-use crate::cli::{ExplainLevel, RefactorCommands, RefactorMode, RefactorOutputFormat};
-use crate::models::refactor::{RefactorConfig, Summary};
-use crate::services::cache::unified_manager::UnifiedCacheManager;
-use crate::services::refactor_engine::{EngineMode, UnifiedEngine};
-use crate::services::unified_ast_engine::UnifiedAstEngine;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
-
-/// Parameters for the refactor serve command
-pub struct RefactorServeParams {
-    pub mode: RefactorMode,
-    pub config: Option<PathBuf>,
-    pub project: PathBuf,
-    pub parallel: usize,
-    pub memory_limit: usize,
-    pub batch_size: usize,
-    pub priority: Option<String>,
-    pub checkpoint_dir: Option<PathBuf>,
-    pub resume: bool,
-    pub auto_commit: Option<String>,
-    pub max_runtime: Option<u64>,
-}
+use crate::cli::RefactorCommands;
+use std::path::Path;
 
 /// These commands printed rates, passes and "Refactors applied: 1" that nothing had computed,
 /// and `serve --auto-commit` committed every change in the folder.
@@ -168,56 +147,14 @@ pub async fn route_refactor_command(refactor_cmd: RefactorCommands) -> anyhow::R
     }
 }
 
-/// Refuses, like `pmat refactor serve`.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn handle_refactor_serve(_params: RefactorServeParams) -> anyhow::Result<()> {
-    Err(refactor_not_implemented("serve"))
-}
-
-/// Refuses, like `pmat refactor interactive`.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_refactor_interactive(
-    _project_path: PathBuf,
-    _explain: ExplainLevel,
-    _checkpoint: PathBuf,
-    _target_complexity: u16,
-    _steps: Option<u32>,
-    _config: Option<PathBuf>,
-) -> anyhow::Result<()> {
-    Err(refactor_not_implemented("interactive"))
-}
-
-/// Refuses, like `pmat refactor status`.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_refactor_status(
-    _checkpoint: PathBuf,
-    _format: RefactorOutputFormat,
-) -> anyhow::Result<()> {
-    Err(refactor_not_implemented("status"))
-}
-
-/// Refuses, like `pmat refactor resume`.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_refactor_resume(
-    _checkpoint: PathBuf,
-    _steps: u32,
-    _explain: Option<ExplainLevel>,
-) -> anyhow::Result<()> {
-    Err(refactor_not_implemented("resume"))
-}
-
 // The four files below hold the old implementation. Nothing calls it.
 // Serve command handler and helpers (run_refactor_serve, ExtractedRefactorParams, etc.)
-include!("refactor_handlers_serve.rs");
 
 // Interactive and resume command handlers (run_refactor_interactive, run_refactor_resume)
-include!("refactor_handlers_interactive.rs");
 
 // Status command handler and output formatters (run_refactor_status, format_as_json, etc.)
-include!("refactor_handlers_status.rs");
 
 // Configuration loading, target discovery, auto-commit, and type conversions
-include!("refactor_handlers_config.rs");
 
 #[cfg(test)]
 #[path = "refactor_refusal_tests.rs"]

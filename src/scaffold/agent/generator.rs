@@ -58,31 +58,6 @@ impl GeneratedFiles {
             .insert(path.into(), FileContent::Text(content.into()));
     }
 
-    /// Add a binary file to the collection.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_binary_file(&mut self, path: impl Into<PathBuf>, content: Vec<u8>) {
-        self.files.insert(path.into(), FileContent::Binary(content));
-    }
-
-    /// Add a template file to the collection.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_template_file(&mut self, path: impl Into<PathBuf>, template: impl Into<String>) {
-        self.files
-            .insert(path.into(), FileContent::Template(template.into()));
-    }
-
-    /// Set permissions for a file (Unix only).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_permissions(&mut self, path: impl Into<PathBuf>, permissions: u32) {
-        self.permissions.insert(path.into(), permissions);
-    }
-
-    /// Add a symlink to create.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_symlink(&mut self, source: impl Into<PathBuf>, target: impl Into<PathBuf>) {
-        self.symlinks.push((source.into(), target.into()));
-    }
-
     /// Write all files to disk.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn write_to_disk(&self, base_path: &Path) -> Result<()> {
@@ -126,28 +101,6 @@ impl GeneratedFiles {
 
         Ok(())
     }
-
-    /// Check if a file exists in the collection.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    #[must_use]
-    pub fn contains_file(&self, path: &Path) -> bool {
-        self.files.contains_key(path)
-    }
-
-    /// Get the number of files in the collection.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    #[must_use]
-    pub fn file_count(&self) -> usize {
-        self.files.len()
-    }
-
-    /// Merge another collection of generated files into this one.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn merge(&mut self, other: GeneratedFiles) {
-        self.files.extend(other.files);
-        self.permissions.extend(other.permissions);
-        self.symlinks.extend(other.symlinks);
-    }
 }
 
 impl Default for GeneratedFiles {
@@ -167,25 +120,28 @@ pub enum FileContent {
     Template(String),
 }
 
-impl FileContent {
-    /// Get the content as a string, if possible.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    #[must_use]
-    pub fn as_str(&self) -> Option<&str> {
-        match self {
-            Self::Text(s) | Self::Template(s) => Some(s),
-            Self::Binary(_) => None,
-        }
+/// Only tests need these.
+#[cfg(test)]
+impl GeneratedFiles {
+    /// Add a binary file to the collection.
+    pub fn add_binary_file(&mut self, path: impl Into<PathBuf>, content: Vec<u8>) {
+        self.files.insert(path.into(), FileContent::Binary(content));
     }
 
-    /// Get the content as bytes.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
-        match self {
-            Self::Text(s) | Self::Template(s) => s.as_bytes(),
-            Self::Binary(b) => b,
-        }
+    /// Add a symlink to create.
+    pub fn add_symlink(&mut self, source: impl Into<PathBuf>, target: impl Into<PathBuf>) {
+        self.symlinks.push((source.into(), target.into()));
+    }
+
+    /// Add a template file to the collection.
+    pub fn add_template_file(&mut self, path: impl Into<PathBuf>, template: impl Into<String>) {
+        self.files
+            .insert(path.into(), FileContent::Template(template.into()));
+    }
+
+    /// Set permissions for a file (Unix only).
+    pub fn set_permissions(&mut self, path: impl Into<PathBuf>, permissions: u32) {
+        self.permissions.insert(path.into(), permissions);
     }
 }
 
@@ -194,6 +150,25 @@ impl FileContent {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    impl GeneratedFiles {
+        pub(in crate::scaffold) fn contains_file(&self, path: &Path) -> bool {
+            self.files.contains_key(path)
+        }
+
+        pub(in crate::scaffold) fn file_count(&self) -> usize {
+            self.files.len()
+        }
+    }
+
+    impl FileContent {
+        pub(in crate::scaffold) fn as_str(&self) -> Option<&str> {
+            match self {
+                Self::Text(s) | Self::Template(s) => Some(s),
+                Self::Binary(_) => None,
+            }
+        }
+    }
 
     #[test]
     fn test_generated_files_creation() {
@@ -223,35 +198,6 @@ mod tests {
 
         let cargo_path = temp_dir.path().join("Cargo.toml");
         assert!(cargo_path.exists());
-    }
-
-    #[test]
-    fn test_file_content() {
-        let text = FileContent::Text("hello".to_string());
-        assert_eq!(text.as_str(), Some("hello"));
-        assert_eq!(text.as_bytes(), b"hello");
-
-        let binary = FileContent::Binary(vec![1, 2, 3]);
-        assert_eq!(binary.as_str(), None);
-        assert_eq!(binary.as_bytes(), &[1, 2, 3]);
-    }
-
-    #[test]
-    fn test_merge_files() {
-        let mut files1 = GeneratedFiles::new();
-        files1.add_text_file("file1.txt", "content1");
-        files1.set_permissions("file1.txt", 0o644);
-
-        let mut files2 = GeneratedFiles::new();
-        files2.add_text_file("file2.txt", "content2");
-        files2.set_permissions("file2.txt", 0o755);
-
-        files1.merge(files2);
-
-        assert_eq!(files1.file_count(), 2);
-        assert!(files1.contains_file(Path::new("file1.txt")));
-        assert!(files1.contains_file(Path::new("file2.txt")));
-        assert_eq!(files1.permissions.len(), 2);
     }
 
     // --- PMAT-640 additions: cover untested surface ---
@@ -297,134 +243,79 @@ mod tests {
         let files = GeneratedFiles::new();
         assert_eq!(files.file_count(), 0);
         assert!(!files.contains_file(Path::new("missing.txt")));
-    }
 
-    #[test]
-    fn test_add_template_file_stores_as_template_variant() {
-        let mut files = GeneratedFiles::new();
-        files.add_template_file("tpl.md.tmpl", "hello {{name}}");
-        let content = files.files.get(Path::new("tpl.md.tmpl")).unwrap();
-        assert!(matches!(content, FileContent::Template(_)));
-        assert_eq!(content.as_str(), Some("hello {{name}}"));
-    }
+        #[tokio::test]
+        async fn test_write_to_disk_writes_binary_and_template_variants() {
+            let tmp = TempDir::new().unwrap();
+            let mut files = GeneratedFiles::new();
+            files.add_binary_file("data.bin", vec![0xDE, 0xAD, 0xBE, 0xEF]);
+            files.add_template_file("tpl.txt", "raw template content");
 
-    #[test]
-    fn test_add_symlink_appends_pair() {
-        let mut files = GeneratedFiles::new();
-        files.add_symlink("real.txt", "link.txt");
-        files.add_symlink("src/a.rs", "src/b.rs");
-        assert_eq!(files.symlinks.len(), 2);
-        assert_eq!(
-            files.symlinks[0],
-            (PathBuf::from("real.txt"), PathBuf::from("link.txt"))
-        );
-        assert_eq!(
-            files.symlinks[1],
-            (PathBuf::from("src/a.rs"), PathBuf::from("src/b.rs"))
-        );
-    }
+            files.write_to_disk(tmp.path()).await.expect("write");
 
-    #[test]
-    fn test_file_content_template_as_str_and_bytes() {
-        let tpl = FileContent::Template("tpl".to_string());
-        assert_eq!(tpl.as_str(), Some("tpl"));
-        assert_eq!(tpl.as_bytes(), b"tpl");
-    }
+            let bin = fs::read(tmp.path().join("data.bin"))
+                .await
+                .expect("read bin");
+            assert_eq!(bin, vec![0xDE, 0xAD, 0xBE, 0xEF]);
 
-    #[tokio::test]
-    async fn test_write_to_disk_writes_binary_and_template_variants() {
-        let tmp = TempDir::new().unwrap();
-        let mut files = GeneratedFiles::new();
-        files.add_binary_file("data.bin", vec![0xDE, 0xAD, 0xBE, 0xEF]);
-        files.add_template_file("tpl.txt", "raw template content");
-
-        files.write_to_disk(tmp.path()).await.expect("write");
-
-        let bin = fs::read(tmp.path().join("data.bin"))
-            .await
-            .expect("read bin");
-        assert_eq!(bin, vec![0xDE, 0xAD, 0xBE, 0xEF]);
-
-        let tpl = fs::read_to_string(tmp.path().join("tpl.txt"))
-            .await
-            .expect("read tpl");
-        assert_eq!(tpl, "raw template content");
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn test_write_to_disk_applies_permissions_on_unix() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = TempDir::new().unwrap();
-        let mut files = GeneratedFiles::new();
-        files.add_text_file("run.sh", "#!/bin/sh\necho hi");
-        files.set_permissions("run.sh", 0o755);
-
-        files.write_to_disk(tmp.path()).await.expect("write");
-
-        let meta = std::fs::metadata(tmp.path().join("run.sh")).expect("meta");
-        let mode = meta.permissions().mode() & 0o777;
-        assert_eq!(mode, 0o755, "expected 0o755, got 0o{:o}", mode);
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn test_write_to_disk_creates_symlinks_when_source_exists() {
-        let tmp = TempDir::new().unwrap();
-        let mut files = GeneratedFiles::new();
-        files.add_text_file("real.txt", "the real file");
-        files.add_symlink("real.txt", "alias.txt");
-
-        files.write_to_disk(tmp.path()).await.expect("write");
-
-        let alias = tmp.path().join("alias.txt");
-        // symlink_metadata follows symlinks only when called via metadata() —
-        // use symlink_metadata to distinguish a link from a regular file.
-        let sym_meta = std::fs::symlink_metadata(&alias).expect("symlink metadata");
-        assert!(
-            sym_meta.file_type().is_symlink(),
-            "alias.txt is not a symlink: {:?}",
-            sym_meta.file_type()
-        );
-        // Reading through the symlink returns the real content.
-        let read_through = std::fs::read_to_string(&alias).expect("read through symlink");
-        assert_eq!(read_through, "the real file");
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn test_write_to_disk_skips_symlink_when_source_missing() {
-        // Covers the `if source_path.exists()` guard: when source does not exist,
-        // no symlink should be created and no error should bubble up.
-        let tmp = TempDir::new().unwrap();
-        let mut files = GeneratedFiles::new();
-        files.add_symlink("does-not-exist", "alias.txt");
-
-        files.write_to_disk(tmp.path()).await.expect("write");
-        assert!(!tmp.path().join("alias.txt").exists());
-    }
-
-    #[test]
-    fn test_merge_preserves_symlinks_and_overwrites_duplicates() {
-        let mut a = GeneratedFiles::new();
-        a.add_text_file("shared.txt", "from a");
-        a.add_symlink("real_a", "link_a");
-
-        let mut b = GeneratedFiles::new();
-        b.add_text_file("shared.txt", "from b"); // collision
-        b.add_symlink("real_b", "link_b");
-        b.set_permissions("shared.txt", 0o644);
-
-        a.merge(b);
-
-        // Merge extends files via HashMap extend → b's value wins on collision.
-        match a.files.get(Path::new("shared.txt")).unwrap() {
-            FileContent::Text(s) => assert_eq!(s, "from b"),
-            other => panic!("expected Text, got {other:?}"),
+            let tpl = fs::read_to_string(tmp.path().join("tpl.txt"))
+                .await
+                .expect("read tpl");
+            assert_eq!(tpl, "raw template content");
         }
-        // Symlinks accumulate from both.
-        assert_eq!(a.symlinks.len(), 2);
-        assert_eq!(a.permissions.len(), 1);
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn test_write_to_disk_applies_permissions_on_unix() {
+            use std::os::unix::fs::PermissionsExt;
+            let tmp = TempDir::new().unwrap();
+            let mut files = GeneratedFiles::new();
+            files.add_text_file("run.sh", "#!/bin/sh\necho hi");
+            files.set_permissions("run.sh", 0o755);
+
+            files.write_to_disk(tmp.path()).await.expect("write");
+
+            let meta = std::fs::metadata(tmp.path().join("run.sh")).expect("meta");
+            let mode = meta.permissions().mode() & 0o777;
+            assert_eq!(mode, 0o755, "expected 0o755, got 0o{:o}", mode);
+        }
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn test_write_to_disk_creates_symlinks_when_source_exists() {
+            let tmp = TempDir::new().unwrap();
+            let mut files = GeneratedFiles::new();
+            files.add_text_file("real.txt", "the real file");
+            files.add_symlink("real.txt", "alias.txt");
+
+            files.write_to_disk(tmp.path()).await.expect("write");
+
+            let alias = tmp.path().join("alias.txt");
+            // symlink_metadata follows symlinks only when called via metadata() —
+            // use symlink_metadata to distinguish a link from a regular file.
+            let sym_meta = std::fs::symlink_metadata(&alias).expect("symlink metadata");
+            assert!(
+                sym_meta.file_type().is_symlink(),
+                "alias.txt is not a symlink: {:?}",
+                sym_meta.file_type()
+            );
+            // Reading through the symlink returns the real content.
+            let read_through = std::fs::read_to_string(&alias).expect("read through symlink");
+            assert_eq!(read_through, "the real file");
+        }
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn test_write_to_disk_skips_symlink_when_source_missing() {
+            // Covers the `if source_path.exists()` guard: when source does not exist,
+            // no symlink should be created and no error should bubble up.
+            let tmp = TempDir::new().unwrap();
+            let mut files = GeneratedFiles::new();
+            files.add_symlink("does-not-exist", "alias.txt");
+
+            files.write_to_disk(tmp.path()).await.expect("write");
+            assert!(!tmp.path().join("alias.txt").exists());
+        }
     }
 
     #[tokio::test]

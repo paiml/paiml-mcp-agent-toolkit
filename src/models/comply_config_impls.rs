@@ -88,16 +88,6 @@ impl PmatYamlConfig {
 
         crate::yaml::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))
     }
-
-    /// Save configuration to .pmat.yaml in the given directory
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn save(&self, project_path: &Path) -> Result<(), ConfigError> {
-        let config_path = project_path.join(".pmat.yaml");
-        let content =
-            crate::yaml::to_string(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
-
-        std::fs::write(config_path, content).map_err(|e| ConfigError::IoError(e.to_string()))
-    }
 }
 
 impl ComplyConfig {
@@ -114,22 +104,6 @@ impl ComplyConfig {
             .get(check_id)
             .map(|c| c.severity)
             .unwrap_or(CheckSeverity::Warning)
-    }
-
-    /// Get the threshold for a check
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_threshold(&self, check_id: &str) -> Option<f64> {
-        self.checks.get(check_id).and_then(|c| c.threshold)
-    }
-
-    /// Check if a severity level should cause failure
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn should_fail(&self, severity: CheckSeverity, strict: bool) -> bool {
-        match severity {
-            CheckSeverity::Critical | CheckSeverity::Error => true,
-            CheckSeverity::Warning => strict,
-            CheckSeverity::Info => false,
-        }
     }
 
     /// Check if a specific violation should be suppressed.
@@ -210,3 +184,16 @@ impl std::fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+/// Only tests need these.
+#[cfg(test)]
+impl ComplyConfig {
+    /// Check if a severity level should cause failure
+    pub fn should_fail(&self, severity: CheckSeverity, strict: bool) -> bool {
+        match severity {
+            CheckSeverity::Critical | CheckSeverity::Error => true,
+            CheckSeverity::Warning => strict,
+            CheckSeverity::Info => false,
+        }
+    }
+}

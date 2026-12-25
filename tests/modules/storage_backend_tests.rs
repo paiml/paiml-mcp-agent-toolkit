@@ -8,25 +8,6 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 #[test]
-fn test_in_memory_backend_basic_operations() {
-    let backend = InMemoryBackend::new();
-
-    // Test basic put/get
-    let key = b"test_key";
-    let value = b"test_value";
-
-    backend.put(key, value).unwrap();
-    assert!(backend.contains(key).unwrap());
-
-    let retrieved = backend.get(key).unwrap().unwrap();
-    assert_eq!(retrieved, value);
-
-    // Test delete
-    backend.delete(key).unwrap();
-    assert!(!backend.contains(key).unwrap());
-}
-
-#[test]
 fn test_backend_factory_creation() {
     // Test in-memory creation
     let backend = StorageBackendFactory::create_in_memory();
@@ -169,8 +150,8 @@ fn test_bincode_fileidentity_serialization() {
 
 #[tokio::test]
 async fn test_tiered_storage_with_backends() {
-    // Test with in-memory backend
-    let storage = TieredStore::in_memory();
+    let dir = tempfile::tempdir().unwrap();
+    let storage = pmat::tdg::TieredStorageFactory::create_at_path(dir.path()).unwrap();
 
     // Create a test record
     use pmat::tdg::{
@@ -265,44 +246,7 @@ fn test_backend_iteration() {
 }
 
 #[test]
-fn test_backend_clear() {
-    let backend = InMemoryBackend::new();
-
-    // Add entries
-    backend.put(b"key1", b"value1").unwrap();
-    backend.put(b"key2", b"value2").unwrap();
-
-    assert!(backend.contains(b"key1").unwrap());
-
-    // Clear all
-    backend.clear().unwrap();
-
-    assert!(!backend.contains(b"key1").unwrap());
-    assert!(!backend.contains(b"key2").unwrap());
-}
-
-#[test]
 fn test_storage_backend_type_display() {
     assert_eq!(format!("{}", StorageBackendType::Libsql), "libsql");
     assert_eq!(format!("{}", StorageBackendType::InMemory), "in-memory");
-}
-
-#[test]
-fn test_libsql_backend() {
-    use pmat::tdg::storage_backend::LibsqlBackend;
-
-    let temp_dir = TempDir::new().unwrap();
-    let backend = LibsqlBackend::new(temp_dir.path().join("test.db").as_path()).unwrap();
-
-    // Test basic operations
-    let key = b"libsql_key";
-    let value = b"libsql_value";
-
-    backend.put(key, value).unwrap();
-    assert!(backend.contains(key).unwrap());
-
-    let retrieved = backend.get(key).unwrap().unwrap();
-    assert_eq!(retrieved, value);
-
-    assert_eq!(backend.backend_name(), "libsql");
 }

@@ -185,7 +185,6 @@ include!("cli_run_command.rs");
 include!("cli_language_detection.rs");
 
 // Deep context config, SATD filtering, analysis type parsing, DAG/cache conversion
-include!("cli_deep_context.rs");
 
 // Handler stubs for backward-compatible analysis commands
 include!("cli_handler_stubs.rs");
@@ -574,6 +573,7 @@ mod quiet_mode_tests {
         );
     }
 
+
     /// The progress/banner channel: one writer, one reader, and it clears.
     ///
     /// `PMAT_QUIET` used only ever to be *set*, never unset, so a second
@@ -601,4 +601,5 @@ mod quiet_mode_tests {
             None => std::env::remove_var("PMAT_QUIET"),
         }
     }
+
 }

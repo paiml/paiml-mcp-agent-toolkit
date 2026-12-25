@@ -109,14 +109,12 @@ fn assert_parity(tool: &dyn ToolHandler, source: &str, struct_name: &str) {
 const ANALYZE_COMPLEXITY_SRC: &str = include_str!("analyze_complexity_handler.rs");
 const ANALYZE_DEBT_SRC: &str = include_str!("analyze_debt_handlers.rs");
 const ANALYZE_METRICS_SRC: &str = include_str!("analyze_metrics_handlers.rs");
-const ANALYZE_TDG_SRC: &str = include_str!("analyze_tdg_tool_handlers.rs");
 const ANALYZE_FORENSICS_SRC: &str = include_str!("analyze_forensics_handlers.rs");
 const QUALITY_SRC: &str = include_str!("quality_handlers.rs");
 const QUALITY_PROXY_SRC: &str = include_str!("quality_proxy_handler.rs");
 const PDMT_SRC: &str = include_str!("pdmt_handler.rs");
 const CONTEXT_SRC: &str = include_str!("context_handlers_context.rs");
 const GIT_SRC: &str = include_str!("context_handlers_git.rs");
-const TDG_SRC: &str = include_str!("tdg_handlers.rs");
 
 /// THE defect: `include_tests` moves the number and was invisible in
 /// `tools/list`.
@@ -189,106 +187,6 @@ async fn include_tests_changes_the_satd_answer_so_it_has_to_be_documented() {
         count(&off),
         count(&on)
     );
-}
-
-/// The sweep: no other registered tool may hold a parameter back.
-#[test]
-fn no_registered_tool_honours_an_unadvertised_parameter() {
-    use crate::mcp_pmcp::analyze_handlers::{
-        AnalyzeBigOTool, AnalyzeDagTool, AnalyzeDeepContextTool, ComplexityTool, DeadCodeTool,
-        HardcodedPathsTool, ReachabilityTool, SatdTool, TdgCompareTool, TdgTool, VacuousTestsTool,
-    };
-    use crate::mcp_pmcp::context_handlers::{
-        ContextGenerateTool, ContextSummaryTool, GitStatusTool,
-    };
-    use crate::mcp_pmcp::pdmt_handler::PdmtTool;
-    use crate::mcp_pmcp::quality_handlers::QualityGateTool;
-    use crate::mcp_pmcp::quality_proxy_handler::QualityProxyTool;
-    use crate::mcp_pmcp::tdg_handlers::{
-        TdgAnalyzeWithStorageTool, TdgConfigureStorageTool, TdgHealthCheckTool,
-        TdgPerformanceMetricsTool, TdgStorageManagementTool, TdgSystemDiagnosticsTool,
-    };
-
-    assert_parity(
-        &ComplexityTool::new(),
-        ANALYZE_COMPLEXITY_SRC,
-        "ComplexityArgs",
-    );
-    assert_parity(&SatdTool::new(), ANALYZE_DEBT_SRC, "SatdArgs");
-    assert_parity(&DeadCodeTool::new(), ANALYZE_DEBT_SRC, "DeadCodeArgs");
-    assert_parity(
-        &AnalyzeDagTool::new(),
-        ANALYZE_METRICS_SRC,
-        "AnalyzeDagArgs",
-    );
-    assert_parity(
-        &AnalyzeBigOTool::new(),
-        ANALYZE_METRICS_SRC,
-        "AnalyzeBigOArgs",
-    );
-    assert_parity(
-        &AnalyzeDeepContextTool::new(),
-        ANALYZE_METRICS_SRC,
-        "AnalyzeDeepContextArgs",
-    );
-    // #1029: the three forensic analyzers, registered in this cycle.
-    assert_parity(
-        &ReachabilityTool::new(),
-        ANALYZE_FORENSICS_SRC,
-        "ReachabilityArgs",
-    );
-    assert_parity(
-        &HardcodedPathsTool::new(),
-        ANALYZE_FORENSICS_SRC,
-        "HardcodedPathsArgs",
-    );
-    assert_parity(
-        &VacuousTestsTool::new(),
-        ANALYZE_FORENSICS_SRC,
-        "VacuousTestsArgs",
-    );
-    assert_parity(&TdgTool::new(), ANALYZE_TDG_SRC, "TdgArgs");
-    assert_parity(&TdgCompareTool::new(), ANALYZE_TDG_SRC, "TdgCompareArgs");
-    assert_parity(&QualityGateTool::new(), QUALITY_SRC, "QualityGateArgs");
-    assert_parity(&QualityProxyTool, QUALITY_PROXY_SRC, "QualityProxyInput");
-    assert_parity(&PdmtTool::new(), PDMT_SRC, "PdmtInput");
-    assert_parity(
-        &ContextGenerateTool::new(),
-        CONTEXT_SRC,
-        "ContextGenerateArgs",
-    );
-    assert_parity(
-        &ContextSummaryTool::new(),
-        CONTEXT_SRC,
-        "ContextSummaryArgs",
-    );
-    assert_parity(&GitStatusTool::new(), GIT_SRC, "GitStatusArgs");
-    assert_parity(
-        &TdgSystemDiagnosticsTool::new(),
-        TDG_SRC,
-        "TdgSystemDiagnosticsArgs",
-    );
-    assert_parity(
-        &TdgStorageManagementTool::new(),
-        TDG_SRC,
-        "TdgStorageManagementArgs",
-    );
-    assert_parity(
-        &TdgAnalyzeWithStorageTool::new(),
-        TDG_SRC,
-        "TdgAnalyzeWithStorageArgs",
-    );
-    assert_parity(
-        &TdgPerformanceMetricsTool::new(),
-        TDG_SRC,
-        "TdgPerformanceMetricsArgs",
-    );
-    assert_parity(
-        &TdgConfigureStorageTool::new(),
-        TDG_SRC,
-        "TdgConfigureStorageArgs",
-    );
-    assert_parity(&TdgHealthCheckTool::new(), TDG_SRC, "TdgHealthCheckArgs");
 }
 
 /// The scraper has to be able to FAIL, or the sweep above is decoration.

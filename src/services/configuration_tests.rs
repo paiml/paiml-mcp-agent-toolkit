@@ -17,76 +17,8 @@ mod tests {
         assert!(!config.quality.allow_satd);
     }
 
-    #[tokio::test]
-    async fn test_configuration_save_load() {
-        let temp_dir = tempdir().unwrap();
-        let config_path = temp_dir.path().join("test_config.toml");
 
-        let config_service = ConfigurationService::new(Some(config_path.clone()));
 
-        // Update config
-        config_service
-            .update_config(|config| {
-                config.system.project_name = "test_project".to_string();
-                config.quality.max_complexity = 25;
-                Ok(())
-            })
-            .await
-            .unwrap();
-
-        // Create new service and load
-        let new_service = ConfigurationService::new(Some(config_path));
-        new_service.load().await.unwrap();
-
-        let loaded_config = new_service.get_config().unwrap();
-        assert_eq!(loaded_config.system.project_name, "test_project");
-        assert_eq!(loaded_config.quality.max_complexity, 25);
-    }
-
-    #[tokio::test]
-    async fn test_configuration_sections() {
-        let config_service = ConfigurationService::new(None);
-
-        let quality_config = config_service.get_quality_config().unwrap();
-        assert_eq!(quality_config.max_complexity, 30);
-
-        let analysis_config = config_service.get_analysis_config().unwrap();
-        assert!(analysis_config.parallel);
-
-        let performance_config = config_service.get_performance_config().unwrap();
-        assert_eq!(performance_config.test_iterations, 10);
-
-        let mcp_config = config_service.get_mcp_config().unwrap();
-        assert_eq!(mcp_config.server_name, "pmat-mcp-server");
-
-        let roadmap_config = config_service.get_roadmap_config().unwrap();
-        assert!(roadmap_config.auto_generate_todos);
-
-        let telemetry_config = config_service.get_telemetry_config().unwrap();
-        assert!(telemetry_config.enabled);
-    }
-
-    #[tokio::test]
-    #[ignore] // Five Whys: Process-global CWD modification causes race conditions under parallel execution
-              // Root cause: std::env::set_current_dir() is process-wide, not thread-local
-              // Fix attempted: RAII CwdGuard failed because current_dir() fails if CWD deleted
-              // Decision: Mark as #[ignore] - unsuitable for parallel test execution
-              // Run manually: cargo test test_service_lifecycle -- --ignored --test-threads=1
-    async fn test_service_lifecycle() {
-        let config_service = ConfigurationService::new(None);
-
-        // Test service operations
-        assert!(config_service.start().await.is_ok());
-        assert!(config_service.health_check().await.unwrap());
-
-        let status = config_service.status().await.unwrap();
-        assert!(status.contains("Configuration service"));
-
-        let metrics = config_service.get_metrics().await.unwrap();
-        assert!(metrics.request_count >= 1); // From the start() call
-
-        assert!(config_service.stop().await.is_ok());
-    }
 
     #[tokio::test]
     async fn test_global_configuration_access() {
@@ -248,47 +180,11 @@ mod getter_tests {
         )))
     }
 
-    #[test]
-    fn test_get_quality_config() {
-        let service = default_service();
-        let quality = service.get_quality_config().unwrap();
-        assert_eq!(quality.max_complexity, 30);
-    }
 
-    #[test]
-    fn test_get_analysis_config() {
-        let service = default_service();
-        let analysis = service.get_analysis_config().unwrap();
-        assert_eq!(analysis.max_file_size, 1024 * 1024);
-    }
 
-    #[test]
-    fn test_get_performance_config() {
-        let service = default_service();
-        let perf = service.get_performance_config().unwrap();
-        assert_eq!(perf.test_iterations, 10);
-    }
 
-    #[test]
-    fn test_get_mcp_config() {
-        let service = default_service();
-        let mcp = service.get_mcp_config().unwrap();
-        assert_eq!(mcp.server_name, "pmat-mcp-server");
-    }
 
-    #[test]
-    fn test_get_roadmap_config() {
-        let service = default_service();
-        let roadmap = service.get_roadmap_config().unwrap();
-        assert!(roadmap.auto_generate_todos);
-    }
 
-    #[test]
-    fn test_get_telemetry_config() {
-        let service = default_service();
-        let telemetry = service.get_telemetry_config().unwrap();
-        assert!(telemetry.enabled);
-    }
 
     #[test]
     fn test_get_semantic_config() {

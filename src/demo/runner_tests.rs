@@ -29,7 +29,6 @@ mod coverage_tests {
     include!("runner_tests_runner_operations.rs");
 
     // DemoReport render tests with steps
-    include!("runner_tests_report_with_steps.rs");
 
     // Serialization, edge cases, helper, and async tests
     include!("runner_tests_serialization_and_edge_cases.rs");

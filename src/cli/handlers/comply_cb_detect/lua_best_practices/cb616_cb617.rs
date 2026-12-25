@@ -12,22 +12,6 @@ use std::path::{Path, PathBuf};
 // CB-616: Lua Type Annotation Awareness (#183)
 // =============================================================================
 
-/// Detected Lua annotation system.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LuaAnnotationSystem {
-    LuaLS,
-    LDoc,
-}
-
-impl std::fmt::Display for LuaAnnotationSystem {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            LuaAnnotationSystem::LuaLS => write!(f, "LuaLS/sumneko"),
-            LuaAnnotationSystem::LDoc => write!(f, "LDoc"),
-        }
-    }
-}
-
 /// CB-616: Detect type annotation system and report doc coverage.
 /// Supports LuaLS (---@param, ---@return) and LDoc (-- @tparam, -- @treturn).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -312,12 +296,6 @@ mod tests {
     use std::collections::HashSet;
 
     // ── LuaAnnotationSystem Display ─────────────────────────────────────────
-
-    #[test]
-    fn test_lua_annotation_system_display_arms() {
-        assert_eq!(LuaAnnotationSystem::LuaLS.to_string(), "LuaLS/sumneko");
-        assert_eq!(LuaAnnotationSystem::LDoc.to_string(), "LDoc");
-    }
 
     // ── is_annotation_line ──────────────────────────────────────────────────
 

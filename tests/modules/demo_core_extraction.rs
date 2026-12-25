@@ -7,8 +7,6 @@
 #[cfg(test)]
 mod demo_core_extraction_tests {
     use anyhow::Result;
-    use pmat::demo::config::ConfigManager;
-    use pmat::demo::export::ExportService;
     use tempfile::TempDir;
 
     #[tokio::test]

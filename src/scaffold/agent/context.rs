@@ -76,16 +76,6 @@ impl AgentContextBuilder {
         self
     }
 
-    /// Parse and add a feature from a string.
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_feature_str(mut self, feature_str: &str) -> Self {
-        if let Ok(feature) = feature_str.parse::<AgentFeature>() {
-            self.context.features.insert(feature);
-        }
-        self
-    }
-
     /// Set the quality level.
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -139,31 +129,14 @@ impl AgentContextBuilder {
     }
 }
 
-/// Create a new agent context builder.
-///
-/// # Examples
-///
-/// ```ignore
-/// use pmat::scaffold::agent::{create_agent_context, QualityLevel};
-///
-/// let context = create_agent_context("my_agent", "mcp-server")
-///     .with_quality_level(QualityLevel::Extreme)
-///     .build()
-///     .expect("internal error");
-///
-/// assert_eq!(context.name, "my_agent");
-/// assert_eq!(context.quality_level, QualityLevel::Extreme);
-/// ```ignore
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn create_agent_context(name: &str, template: &str) -> AgentContextBuilder {
-    AgentContextBuilder::new(name, template)
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn create_agent_context(name: &str, template: &str) -> AgentContextBuilder {
+        AgentContextBuilder::new(name, template)
+    }
 
     #[test]
     fn test_agent_context_creation() {
@@ -292,25 +265,6 @@ mod tests {
         assert_eq!(ctx.features.len(), 2);
         assert!(ctx.features.contains(&AgentFeature::ToolComposition));
         assert!(ctx.features.contains(&AgentFeature::AsyncHandlers));
-    }
-
-    #[test]
-    fn test_with_feature_str_parses_valid_feature() {
-        let ctx = create_agent_context("c", "mcp-server")
-            .with_feature_str("tool-composition")
-            .build()
-            .unwrap();
-        assert!(ctx.features.contains(&AgentFeature::ToolComposition));
-    }
-
-    #[test]
-    fn test_with_feature_str_silently_drops_invalid_feature() {
-        // Invalid feature strings are silently ignored per the impl.
-        let ctx = create_agent_context("c", "mcp-server")
-            .with_feature_str("nonexistent-feature")
-            .build()
-            .unwrap();
-        assert!(ctx.features.is_empty());
     }
 
     #[test]

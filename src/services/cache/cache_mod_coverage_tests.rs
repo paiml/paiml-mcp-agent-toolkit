@@ -71,56 +71,6 @@ mod coverage_tests {
     // Advanced Strategies Re-export Tests
     // =========================================================================
 
-    #[test]
-    fn test_advanced_cache_config_reexport() {
-        let config = AdvancedCacheConfig::default();
-        // Verify it has the expected eviction policy field
-        let _ = config.eviction_policy;
-    }
-
-    #[test]
-    fn test_eviction_policy_reexport() {
-        // Verify EvictionPolicy enum variants (uppercase)
-        let lru = EvictionPolicy::LRU;
-        let lfu = EvictionPolicy::LFU;
-        let adaptive = EvictionPolicy::Adaptive;
-
-        // Just verify they exist and can be matched
-        match lru {
-            EvictionPolicy::LRU => {}
-            _ => panic!("Expected LRU"),
-        }
-        match lfu {
-            EvictionPolicy::LFU => {}
-            _ => panic!("Expected LFU"),
-        }
-        match adaptive {
-            EvictionPolicy::Adaptive => {}
-            _ => panic!("Expected Adaptive"),
-        }
-    }
-
-    #[test]
-    fn test_cache_tier_reexport() {
-        // Actual variants are L1, L2, L3
-        let l1 = CacheTier::L1;
-        let l2 = CacheTier::L2;
-        let l3 = CacheTier::L3;
-
-        match l1 {
-            CacheTier::L1 => {}
-            _ => panic!("Expected L1"),
-        }
-        match l2 {
-            CacheTier::L2 => {}
-            _ => panic!("Expected L2"),
-        }
-        match l3 {
-            CacheTier::L3 => {}
-            _ => panic!("Expected L3"),
-        }
-    }
-
     // =========================================================================
     // Orchestrator Re-export Tests
     // =========================================================================
@@ -216,16 +166,6 @@ mod coverage_tests {
     // Persistent Cache Manager Re-export Tests
     // =========================================================================
 
-    #[test]
-    fn test_persistent_cache_manager_creation() {
-        let temp_dir = tempfile::TempDir::new().unwrap();
-        let config = CacheConfig::default();
-        let manager = PersistentCacheManager::new(config, temp_dir.path().to_path_buf());
-
-        // Verify it can be created
-        let _ = manager;
-    }
-
     // =========================================================================
     // Cache Entry Comprehensive Tests
     // =========================================================================
@@ -251,18 +191,6 @@ mod coverage_tests {
         let age = entry.age();
         // Age should be very small right after creation
         assert!(age < Duration::from_secs(1));
-    }
-
-    #[test]
-    fn test_cache_entry_last_accessed_duration() {
-        let entry = CacheEntry::new("value".to_string(), 50);
-
-        let last_accessed = entry.last_accessed_duration();
-        assert!(last_accessed < Duration::from_secs(1));
-
-        entry.access();
-        let after_access = entry.last_accessed_duration();
-        assert!(after_access < Duration::from_secs(1));
     }
 
     #[test]
@@ -328,22 +256,22 @@ mod coverage_tests {
 
         // 2 hits out of 4 total = 0.5
         assert!((stats.hit_rate() - 0.5).abs() < f64::EPSILON);
-    }
 
-    #[test]
-    fn test_cache_stats_total_requests() {
-        let stats = CacheStats::new();
-        assert_eq!(stats.total_requests(), 0);
+        #[test]
+        fn test_cache_stats_total_requests() {
+            let stats = CacheStats::new();
+            assert_eq!(stats.total_requests(), 0);
 
-        stats.record_hit();
-        assert_eq!(stats.total_requests(), 1);
+            stats.record_hit();
+            assert_eq!(stats.total_requests(), 1);
 
-        stats.record_miss();
-        assert_eq!(stats.total_requests(), 2);
+            stats.record_miss();
+            assert_eq!(stats.total_requests(), 2);
 
-        stats.record_hit();
-        stats.record_miss();
-        assert_eq!(stats.total_requests(), 4);
+            stats.record_hit();
+            stats.record_miss();
+            assert_eq!(stats.total_requests(), 4);
+        }
     }
 
     #[test]
@@ -426,10 +354,4 @@ mod coverage_tests {
     // =========================================================================
     // AstCacheManager Trait Tests
     // =========================================================================
-
-    #[test]
-    fn test_ast_cache_manager_trait_exists() {
-        // Just verify the trait is accessible
-        fn _accepts_ast_cache_manager<T: AstCacheManager>(_: &T) {}
-    }
 }

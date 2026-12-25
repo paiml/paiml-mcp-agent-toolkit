@@ -91,20 +91,6 @@ pub(crate) fn read_porcelain_status(project_path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Count files with uncommitted changes in porcelain output.
-///
-/// Two exclusions: untracked `??` entries are not uncommitted *changes*
-/// (GH #224), and pmat-owned state is not the user's work (PMAT-154). The
-/// leading `## branch...upstream` header line is skipped.
-pub(crate) fn count_dirty_files(status: &str) -> usize {
-    status
-        .lines()
-        .skip(1)
-        .filter(|l| !l.is_empty() && !l.starts_with("??"))
-        .filter(|l| !super::pmat_owned_state::is_pmat_owned_state(l))
-        .count()
-}
-
 /// The paths behind [`count_dirty_files`], for reporting.
 ///
 /// The claim used to say only "1 uncommitted file(s)". With no path attached, a
@@ -258,19 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn dirty_count_excludes_untracked_and_pmat_state() {
-        let status = concat!(
-            "## master...origin/master\n",
-            "M  .pmat-work/ledger.jsonl\n",
-            " M .pmat/context.db\n",
-            "A  .pmat-metrics/commit-abc123-meta.json\n",
-            " M src/lib.rs\n",
-            "?? untracked.txt\n",
-        );
-        assert_eq!(count_dirty_files(status), 1);
-    }
-
-    #[test]
     fn upstream_detected_from_the_header() {
         assert!(has_upstream("## master...origin/master\n"));
         assert!(has_upstream("## main...origin/main [ahead 1, behind 2]\n"));
@@ -299,32 +272,14 @@ mod tests {
     }
 
     #[test]
-    fn dirty_paths_agree_with_the_count() {
+    fn dirty_paths_leave_out_what_pmat_writes_itself() {
         let status = concat!(
             "## main...origin/main\n",
             " M docs/roadmaps/roadmap.yaml\n",
             " M CHANGELOG.md\n",
             "M  .pmat-work/ledger.jsonl\n",
         );
-        assert_eq!(dirty_file_paths(status).len(), count_dirty_files(status));
-    }
-
-    #[test]
-    fn dirty_count_is_zero_on_a_clean_tree() {
-        assert_eq!(count_dirty_files("## master...origin/master\n"), 0);
-        assert_eq!(count_dirty_files(""), 0);
-    }
-
-    #[test]
-    fn dirty_count_sees_user_owned_roadmap_writes() {
-        // The roadmap is user-owned, so a genuine edit must still count -- the
-        // snapshot, not a path filter, is what keeps pmat's own write out.
-        let status = concat!(
-            "## main...origin/main\n",
-            " M docs/roadmaps/roadmap.yaml\n",
-            " M CHANGELOG.md\n",
-        );
-        assert_eq!(count_dirty_files(status), 2);
+        assert_eq!(dirty_file_paths(status), ["CHANGELOG.md"]);
     }
 
     /// Build a fixture repo with one committed file.
@@ -350,7 +305,7 @@ mod tests {
         let _guard = snapshot_working_tree(dir.path());
         let first = pre_run_status().expect("a git repo must record a baseline");
         assert_eq!(
-            count_dirty_files(&first),
+            dirty_file_paths(&first).len(),
             0,
             "tree was clean when snapshotted"
         );
@@ -364,7 +319,7 @@ mod tests {
             first,
             "a write after the snapshot must not move the baseline"
         );
-        assert_eq!(count_dirty_files(&pre_run_status().unwrap()), 0);
+        assert_eq!(dirty_file_paths(&pre_run_status().unwrap()).len(), 0);
     }
 
     #[test]
@@ -376,7 +331,7 @@ mod tests {
 
         let _guard = snapshot_working_tree(dir.path());
 
-        assert_eq!(count_dirty_files(&pre_run_status().unwrap()), 1);
+        assert_eq!(dirty_file_paths(&pre_run_status().unwrap()).len(), 1);
     }
 
     #[test]
@@ -399,7 +354,7 @@ mod tests {
         let other = repo_with_one_commit();
         std::fs::write(other.path().join("tracked.txt"), "dirty").unwrap();
         let _guard = snapshot_working_tree(other.path());
-        assert_eq!(count_dirty_files(&pre_run_status().unwrap()), 1);
+        assert_eq!(dirty_file_paths(&pre_run_status().unwrap()).len(), 1);
     }
 
     #[test]

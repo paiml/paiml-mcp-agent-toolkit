@@ -2,65 +2,10 @@
 
 use super::types::{ReferenceEdge, ReferenceNode, ReferenceType};
 use crate::models::dag::DependencyGraph;
-use crate::models::unified_ast::{AstDag, NodeKey};
 
 use super::analysis::DeadCodeAnalyzer;
 
 impl DeadCodeAnalyzer {
-    /// Build reference graph from AST
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub(crate) fn build_reference_graph(&mut self, dag: &AstDag) {
-        let mut references = self.references.write();
-
-        // Add entry points (public functions, main functions, etc.)
-        let mut entry_points = self.entry_points.write();
-
-        for (idx, node) in dag.nodes.iter().enumerate() {
-            let node_key = idx as NodeKey;
-
-            // Extract name from metadata or generate one
-            let node_name = format!("node_{}_{:?}", idx, node.kind);
-
-            // Add node to reference graph
-            references.nodes.insert(
-                node_key,
-                ReferenceNode {
-                    key: node_key,
-                    name: node_name.clone(),
-                    language: node.lang,
-                },
-            );
-
-            // Mark entry points (main functions, public functions, exported items)
-            if node_name.contains("main")
-                || node
-                    .flags
-                    .has(crate::models::unified_ast::NodeFlags::EXPORTED)
-            {
-                entry_points.insert(node_key);
-            }
-
-            // Add edges based on node relationships (parent-child, siblings)
-            if node.first_child != 0 && node.first_child < dag.nodes.len() as NodeKey {
-                references.edges.push(ReferenceEdge {
-                    from: node_key,
-                    to: node.first_child,
-                    reference_type: ReferenceType::DirectCall,
-                    confidence: 0.9,
-                });
-            }
-
-            if node.next_sibling != 0 && node.next_sibling < dag.nodes.len() as NodeKey {
-                references.edges.push(ReferenceEdge {
-                    from: node_key,
-                    to: node.next_sibling,
-                    reference_type: ReferenceType::TypeReference,
-                    confidence: 0.8,
-                });
-            }
-        }
-    }
-
     /// Resolve dynamic dispatch targets
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub(crate) fn resolve_dynamic_calls(&mut self) {
@@ -152,27 +97,6 @@ impl DeadCodeAnalyzer {
                 }
             }
         }
-    }
-
-    /// Add an entry point for reachability analysis
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_entry_point(&mut self, node_key: NodeKey) {
-        self.entry_points.write().insert(node_key);
-    }
-
-    /// Add a reference edge
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_reference(&mut self, edge: ReferenceEdge) {
-        let mut references = self.references.write();
-        let edge_idx = references.edges.len();
-
-        references
-            .edge_index
-            .entry(edge.from)
-            .or_default()
-            .push(edge_idx);
-
-        references.edges.push(edge);
     }
 
     /// Build reference graph from dependency graph

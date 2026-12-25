@@ -125,34 +125,3 @@ impl Default for PerformanceStatistics {
         }
     }
 }
-
-impl PerformanceStatistics {
-    /// Format statistics for diagnostic display
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_diagnostic(&self) -> String {
-        let trend_indicator = match self.performance_trend {
-            PerformanceTrend::Improving => "📈 IMPROVING",
-            PerformanceTrend::Stable => "➡️ STABLE",
-            PerformanceTrend::Degrading => "📉 DEGRADING",
-        };
-
-        format!(
-            "Adaptive Thresholds:\n\
-             - Performance: {}\n\
-             - Avg duration: {:.1}ms\n\
-             - Cache hit ratio: {:.1}%\n\
-             - Memory usage: {:.1}MB\n\
-             - CPU utilization: {:.1}%\n\
-             - Total samples: {}\n\
-             - Recent adjustments: {}",
-            trend_indicator,
-            self.avg_analysis_duration_ms,
-            self.avg_cache_hit_ratio * 100.0,
-            self.avg_memory_usage_mb,
-            self.avg_cpu_utilization * 100.0,
-            self.total_samples,
-            self.recent_adjustments_count
-        )
-    }
-}

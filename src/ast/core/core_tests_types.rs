@@ -136,24 +136,8 @@
 
     // ==================== BytePos Tests ====================
 
-    #[test]
-    fn test_byte_pos_to_usize() {
-        let pos = BytePos(42);
-        assert_eq!(pos.to_usize(), 42);
-    }
 
-    #[test]
-    fn test_byte_pos_from_usize() {
-        let pos = BytePos::from_usize(1000);
-        assert_eq!(pos.0, 1000);
-        assert_eq!(pos.to_usize(), 1000);
-    }
 
-    #[test]
-    fn test_byte_pos_from_usize_max() {
-        let pos = BytePos::from_usize(u32::MAX as usize);
-        assert_eq!(pos.0, u32::MAX);
-    }
 
     #[test]
     fn test_byte_pos_ordering() {
@@ -181,46 +165,9 @@
 
     // ==================== Span Tests ====================
 
-    #[test]
-    fn test_span_new() {
-        let span = Span::new(10, 50);
-        assert_eq!(span.start.0, 10);
-        assert_eq!(span.end.0, 50);
-    }
 
-    #[test]
-    fn test_span_len() {
-        let span = Span::new(10, 50);
-        assert_eq!(span.len(), 40);
-    }
 
-    #[test]
-    fn test_span_len_zero() {
-        let span = Span::new(10, 10);
-        assert_eq!(span.len(), 0);
-    }
 
-    #[test]
-    fn test_span_is_empty() {
-        let empty = Span::new(10, 10);
-        let non_empty = Span::new(10, 20);
-        let invalid = Span::new(20, 10); // end < start
-
-        assert!(empty.is_empty());
-        assert!(!non_empty.is_empty());
-        assert!(invalid.is_empty());
-    }
-
-    #[test]
-    fn test_span_contains() {
-        let span = Span::new(10, 20);
-
-        assert!(span.contains(BytePos(10))); // start is inclusive
-        assert!(span.contains(BytePos(15)));
-        assert!(!span.contains(BytePos(20))); // end is exclusive
-        assert!(!span.contains(BytePos(9)));
-        assert!(!span.contains(BytePos(21)));
-    }
 
     #[test]
     fn test_span_hash() {
@@ -236,55 +183,14 @@
         assert_eq!(hasher1.finish(), hasher2.finish());
     }
 
+
+
+
     // ==================== Location Tests ====================
 
-    #[test]
-    fn test_location_new() {
-        let loc = Location::new(PathBuf::from("test.rs"), 100, 200);
-        assert_eq!(loc.file_path, PathBuf::from("test.rs"));
-        assert_eq!(loc.span.start.0, 100);
-        assert_eq!(loc.span.end.0, 200);
-        assert_eq!(loc.span.len(), 100);
-    }
 
-    #[test]
-    fn test_location_contains() {
-        let file = PathBuf::from("test.rs");
-        let outer = Location::new(file.clone(), 0, 100);
-        let inner = Location::new(file.clone(), 10, 50);
-        let exact = Location::new(file.clone(), 0, 100);
-        let partial_overlap = Location::new(file.clone(), 50, 150);
-        let different_file = Location::new(PathBuf::from("other.rs"), 10, 50);
 
-        assert!(outer.contains(&inner));
-        assert!(outer.contains(&exact));
-        assert!(!inner.contains(&outer));
-        assert!(!outer.contains(&partial_overlap));
-        assert!(!outer.contains(&different_file));
-    }
 
-    #[test]
-    fn test_location_overlaps() {
-        let file = PathBuf::from("test.rs");
-        let loc1 = Location::new(file.clone(), 0, 50);
-        let loc2 = Location::new(file.clone(), 25, 75);
-        let loc3 = Location::new(file.clone(), 50, 100); // touches but doesn't overlap
-        let loc4 = Location::new(file.clone(), 100, 150);
-        let different_file = Location::new(PathBuf::from("other.rs"), 25, 75);
-
-        assert!(loc1.overlaps(&loc2));
-        assert!(loc2.overlaps(&loc1));
-        assert!(!loc1.overlaps(&loc3)); // end of loc1 == start of loc3, but not overlapping
-        assert!(!loc1.overlaps(&loc4));
-        assert!(!loc1.overlaps(&different_file));
-    }
-
-    #[test]
-    fn test_location_self_overlap_and_contain() {
-        let loc = Location::new(PathBuf::from("test.rs"), 10, 50);
-        assert!(loc.overlaps(&loc));
-        assert!(loc.contains(&loc));
-    }
 
     #[test]
     fn test_location_hash() {
@@ -318,30 +224,8 @@
 
     // ==================== QualifiedName Tests ====================
 
-    #[test]
-    fn test_qualified_name_new() {
-        let qname = QualifiedName::new(
-            vec!["std".to_string(), "io".to_string()],
-            "Read".to_string(),
-        );
-        assert_eq!(qname.module_path, vec!["std", "io"]);
-        assert_eq!(qname.name, "Read");
-        assert!(qname.disambiguator.is_none());
-    }
 
-    #[test]
-    fn test_qualified_name_new_empty_path() {
-        let qname = QualifiedName::new(vec![], "main".to_string());
-        assert!(qname.module_path.is_empty());
-        assert_eq!(qname.name, "main");
-    }
 
-    #[test]
-    fn test_qualified_name_with_disambiguator() {
-        let qname =
-            QualifiedName::new(vec!["crate".to_string()], "func".to_string()).with_disambiguator(1);
-        assert_eq!(qname.disambiguator, Some(1));
-    }
 
     #[test]
     fn test_qualified_name_from_string() {
@@ -371,6 +255,7 @@
         assert_eq!(result.err().unwrap(), "Empty qualified name");
     }
 
+
     #[test]
     fn test_qualified_name_to_qualified_string() {
         let qname = QualifiedName::new(
@@ -380,6 +265,8 @@
         assert_eq!(qname.to_qualified_string(), "crate::module::function");
     }
 
+
+
     #[test]
     fn test_qualified_name_to_qualified_string_with_disambiguator() {
         let qname =
@@ -387,20 +274,15 @@
         assert_eq!(qname.to_qualified_string(), "crate::func#2");
     }
 
+
+
     #[test]
     fn test_qualified_name_to_qualified_string_simple() {
         let qname = QualifiedName::new(vec![], "main".to_string());
         assert_eq!(qname.to_qualified_string(), "main");
     }
 
-    #[test]
-    fn test_qualified_name_display() {
-        let qname = QualifiedName::new(
-            vec!["std".to_string(), "io".to_string()],
-            "Read".to_string(),
-        );
-        assert_eq!(format!("{}", qname), "std::io::Read");
-    }
+
 
     #[test]
     fn test_qualified_name_from_str() {
@@ -408,6 +290,7 @@
         assert_eq!(qname.name, "Read");
         assert_eq!(qname.module_path, vec!["std", "io"]);
     }
+
 
     #[test]
     fn test_qualified_name_hash() {
@@ -422,4 +305,5 @@
 
         assert_eq!(hasher1.finish(), hasher2.finish());
     }
+
 

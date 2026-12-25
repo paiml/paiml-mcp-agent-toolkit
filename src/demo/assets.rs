@@ -114,13 +114,6 @@ pub fn decompress_asset(asset: &EmbeddedAsset) -> std::borrow::Cow<'static, [u8]
     }
 }
 
-/// Get asset hash for cache busting
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn get_asset_hash() -> &'static str {
-    option_env!("ASSET_HASH").unwrap_or("development")
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -138,7 +131,6 @@ mod tests {
     #[test]
     fn every_vendor_asset_is_referenced_by_a_template() {
         let templates = [
-            include_str!("templates/css.rs"),
             include_str!("templates/html_body.rs"),
             include_str!("templates/html_scripts.rs"),
             include_str!("templates/html_styles.rs"),

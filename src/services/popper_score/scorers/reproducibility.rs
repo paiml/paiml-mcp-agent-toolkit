@@ -318,15 +318,6 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_reproducibility_scorer_basics() {
-        let scorer = ReproducibilityScorer::new();
-        assert_eq!(scorer.name(), "Reproducibility Infrastructure");
-        assert_eq!(scorer.category_id(), 'B');
-        assert_eq!(scorer.max_points(), 25.0);
-        assert!(!scorer.is_gateway());
-    }
-
-    #[test]
     fn test_project_with_cargo_lock() {
         let temp_dir = tempdir().unwrap();
 

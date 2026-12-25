@@ -1,30 +1,12 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+mod tests { use std::path::Path;
     use super::*;
 
     // === UnifiedRustAnalyzer tests ===
 
-    #[test]
-    fn test_analyzer_creation() {
-        let path = PathBuf::from("test.rs");
-        let analyzer = UnifiedRustAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
 
-    #[test]
-    fn test_analyzer_creation_absolute_path() {
-        let path = PathBuf::from("/tmp/project/src/main.rs");
-        let analyzer = UnifiedRustAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
 
-    #[test]
-    fn test_analyzer_creation_relative_path() {
-        let path = PathBuf::from("src/lib.rs");
-        let analyzer = UnifiedRustAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), Path::new("src/lib.rs"));
-    }
 
     #[test]
     fn test_initial_parse_count_is_zero() {
@@ -324,19 +306,7 @@ mod tests {
 
     // === File path edge cases ===
 
-    #[test]
-    fn test_file_path_with_spaces() {
-        let path = PathBuf::from("path with spaces/file.rs");
-        let analyzer = UnifiedRustAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
 
-    #[test]
-    fn test_file_path_with_unicode() {
-        let path = PathBuf::from("проект/файл.rs");
-        let analyzer = UnifiedRustAnalyzer::new(path.clone());
-        assert_eq!(analyzer.file_path(), path.as_path());
-    }
 
     // === #686 regression: this analyzer backs `pmat context` ===
 

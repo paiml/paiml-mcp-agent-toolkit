@@ -9,7 +9,6 @@
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,7 +20,6 @@ pub mod parser;
 pub mod quality;
 pub mod sync; // MACS F6 (Component 32): canonical ROADMAP.yaml
 pub mod sync_route; // PMAT #1370: `sync` is the one writer of roadmap.yaml
-pub mod tracker;
 
 /// Task status in the roadmap
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,24 +133,6 @@ pub struct Task {
     pub assignee: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
     pub completed_at: Option<DateTime<Utc>>,
-}
-
-impl Task {
-    /// Generate a deterministic seed from the task ID
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn seed(&self) -> u64 {
-        // Extract number from PMAT-XXXX format
-        if let Some(captures) = Regex::new(r"PMAT-(\d+)")
-            .expect("internal error")
-            .captures(&self.id)
-        {
-            if let Some(num) = captures.get(1) {
-                return num.as_str().parse().unwrap_or(42);
-            }
-        }
-        42 // Default seed
-    }
 }
 
 /// A sprint in the roadmap

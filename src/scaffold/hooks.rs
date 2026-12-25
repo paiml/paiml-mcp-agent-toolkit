@@ -15,7 +15,6 @@
 
 use super::config::{QualityGateConfig, TemplateType};
 use super::errors::{Result, ScaffoldError};
-use std::path::Path;
 
 /// Pre-commit hook configuration
 #[derive(Debug, Clone)]
@@ -30,10 +29,6 @@ pub struct HookConfig {
 include!("hooks_generation.rs");
 
 // Hook installation: pre-commit, post-commit to .git/hooks/
-include!("hooks_installation.rs");
-
-// Quality gate executor integration (TICKET-PMAT-5021)
-include!("hooks_gates.rs");
 
 // Unit tests and property tests
 include!("hooks_tests.rs");

@@ -167,24 +167,6 @@ fn test_mutation_result_with_error() {
 }
 
 #[test]
-fn test_weak_spot_creation() {
-    let weak_spot = WeakSpot {
-        file: PathBuf::from("src/critical.rs"),
-        line_range: (10, 50),
-        survived_mutants: 5,
-        suggestions: vec![
-            "Add boundary tests".to_string(),
-            "Test error paths".to_string(),
-        ],
-    };
-
-    assert_eq!(weak_spot.file, PathBuf::from("src/critical.rs"));
-    assert_eq!(weak_spot.line_range, (10, 50));
-    assert_eq!(weak_spot.survived_mutants, 5);
-    assert_eq!(weak_spot.suggestions.len(), 2);
-}
-
-#[test]
 fn test_mutant_serialization() {
     let mutant = Mutant {
         id: "ser_test".to_string(),

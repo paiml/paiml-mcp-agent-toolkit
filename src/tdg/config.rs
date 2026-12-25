@@ -1,8 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 /// Configuration for tdg.
@@ -90,26 +88,6 @@ pub enum PenaltyCurve {
     Exponential,
 }
 
-impl PenaltyCurve {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Apply the operation.
-    pub fn apply(&self, value: f32, base: f32) -> f32 {
-        match self {
-            PenaltyCurve::Linear => value * base,
-            PenaltyCurve::Logarithmic => {
-                if value > 1.0 {
-                    value.ln() * base
-                } else {
-                    0.0
-                }
-            }
-            PenaltyCurve::Quadratic => value * value * base,
-            PenaltyCurve::Exponential => value.exp() * base,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Language override.
 pub struct LanguageOverride {
@@ -117,24 +95,6 @@ pub struct LanguageOverride {
     pub min_doc_coverage: Option<f32>,
     pub enforce_error_check: Option<bool>,
     pub max_function_length: Option<u32>,
-}
-
-impl TdgConfig {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// From file.
-    pub fn from_file(path: &Path) -> Result<Self> {
-        let content = std::fs::read_to_string(path)?;
-        let config: Self = toml::from_str(&content)?;
-        Ok(config)
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Save data to the destination.
-    pub fn save(&self, path: &Path) -> Result<()> {
-        let content = toml::to_string_pretty(self)?;
-        std::fs::write(path, content)?;
-        Ok(())
-    }
 }
 
 include!("config_tests.rs");

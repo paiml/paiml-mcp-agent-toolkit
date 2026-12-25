@@ -85,46 +85,9 @@ impl ToolHandler for ContextGenerateTool {
 
 // Context Analyze Tool
 
-/// MCP args for context.analyze: paths to inspect and list of analysis_types to run.
-#[derive(Debug, Deserialize)]
-struct ContextAnalyzeArgs {
-    paths: Vec<String>,
-    #[serde(default)]
-    analysis_types: Vec<String>,
-}
 
-impl ContextAnalyzeTool {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self
-    }
-}
 
-impl Default for ContextAnalyzeTool {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
-#[async_trait]
-impl ToolHandler for ContextAnalyzeTool {
-    async fn handle(&self, args: Value, _extra: RequestHandlerExtra) -> Result<Value> {
-        debug!("Handling context.analyze with args: {}", args);
-
-        let params: ContextAnalyzeArgs = serde_json::from_value(args)
-            .map_err(|e| Error::validation(format!("Invalid arguments: {e}")))?;
-
-        let paths = crate::mcp_pmcp::tool_schemas::resolve_existing_paths(params.paths)?;
-
-        let analyses = tool_functions::analyze_context(&paths, &params.analysis_types)
-            .await
-            .map_err(|e| Error::internal(format!("Context analysis failed: {e}")))?;
-
-        Ok(analyses)
-    }
-}
 
 // Context Summary Tool
 

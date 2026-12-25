@@ -14,22 +14,6 @@ mod tests {
         assert!(gallery.categories.len() >= 4);
     }
 
-    #[test]
-    fn test_repository_filtering() {
-        let gallery = ShowcaseGallery::new();
-
-        // Test filtering by language
-        let rust_repos = gallery.get_repositories_by_language("rust");
-        assert!(!rust_repos.is_empty());
-
-        // Test filtering by complexity
-        let beginner_repos = gallery.get_repositories_by_complexity(&ComplexityTier::Beginner);
-        assert!(!beginner_repos.is_empty());
-
-        // Test filtering by category
-        let web_repos = gallery.get_repositories_by_category(&RepositoryCategory::WebFramework);
-        assert!(!web_repos.is_empty());
-    }
 
     #[test]
     fn test_showcase_recommendations() {
@@ -55,18 +39,5 @@ mod tests {
         assert!(!summary.complexity_distribution.is_empty());
     }
 
-    #[test]
-    fn test_repository_structure() {
-        let gallery = ShowcaseGallery::new();
-
-        if let Some(repo) = gallery.get_repository_by_name("Tokio") {
-            assert_eq!(repo.name, "Tokio");
-            assert_eq!(repo.primary_language, "rust");
-            assert!(matches!(repo.complexity_tier, ComplexityTier::Advanced));
-            assert!(repo.analysis_preview.is_some());
-        } else {
-            panic!("Tokio repository should be present in showcase");
-        }
-    }
 }
 

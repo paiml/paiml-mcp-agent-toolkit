@@ -46,9 +46,7 @@
 use crate::models::refactor::{
     DefectPayload, RefactorConfig, RefactorStateMachine, RefactorType, State, Summary,
 };
-use crate::services::cache::unified_manager::UnifiedCacheManager;
 use crate::services::unified_ast_engine::UnifiedAstEngine;
-use crate::services::unified_refactor_analyzer::AnalyzerPool;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -58,19 +56,12 @@ use tokio::io::{self, AsyncBufReadExt, BufReader};
 use tokio::sync::RwLock;
 
 // --- Type definitions ---
-include!("refactor_engine_types.rs");
 
 // --- RingBuffer implementation ---
-include!("refactor_engine_ring_buffer.rs");
 
 // --- UnifiedEngine core: constructor, run(), checkpoint, analysis ---
-include!("refactor_engine_core.rs");
 
 // --- UnifiedEngine mode runners: server, interactive, batch ---
-include!("refactor_engine_modes.rs");
-
-// --- Error types ---
-include!("refactor_engine_errors.rs");
 
 // Tests extracted to refactor_engine_tests.rs for file health compliance (CB-040)
 #[cfg(test)]

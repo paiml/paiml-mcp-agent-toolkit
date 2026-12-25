@@ -1,25 +1,4 @@
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn git_clone(
-    url: &str,
-    target_dir: Option<&Path>,
-    _branch: Option<&str>,
-    _depth: Option<u32>,
-) -> Result<PathBuf> {
-    // Return the path where it would be cloned
-    Ok(target_dir
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_else(|| {
-            // Extract repo name from URL
-            let repo_name = url
-                .split('/')
-                .next_back()
-                .unwrap_or("repo")
-                .trim_end_matches(".git");
-            PathBuf::from(repo_name)
-        }))
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn git_status(path: &Path) -> Result<Value> {
     use crate::models::git_context::GitContext;
 

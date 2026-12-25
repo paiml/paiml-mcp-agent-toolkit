@@ -52,10 +52,8 @@ impl TieredStore {
         })
     }
 
-    /// Create in-memory tiered storage for testing
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn in_memory() -> Self {
+    #[cfg(test)]
+    pub(crate) fn in_memory() -> Self {
         Self {
             hot: Arc::new(DashMap::new()),
             warm_backend: StorageBackendFactory::create_in_memory(),
@@ -166,40 +164,6 @@ impl TieredStore {
         });
 
         removed
-    }
-
-    /// Migrate between storage backends
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn migrate_backend(
-        &mut self,
-        new_warm_config: StorageConfig,
-        new_cold_config: StorageConfig,
-    ) -> Result<()> {
-        // Create new backends
-        let new_warm = StorageBackendFactory::create_from_config(&new_warm_config)?;
-        let new_cold = StorageBackendFactory::create_from_config(&new_cold_config)?;
-
-        // Migrate warm storage
-        if let Ok(iter) = self.warm_backend.iter() {
-            for result in iter {
-                let (key, value) = result?;
-                new_warm.put(&key, &value)?;
-            }
-        }
-
-        // Migrate cold storage
-        if let Ok(iter) = self.cold_backend.iter() {
-            for result in iter {
-                let (key, value) = result?;
-                new_cold.put(&key, &value)?;
-            }
-        }
-
-        // Swap backends
-        self.warm_backend = new_warm;
-        self.cold_backend = new_cold;
-
-        Ok(())
     }
 
     /// Flush all pending writes

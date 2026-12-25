@@ -226,13 +226,6 @@ fn parse_diff_added_executable_lines(diff_text: &str) -> BTreeMap<String, BTreeS
     out
 }
 
-/// Detect `CB-1225` doc-contract drift on `HEAD~1..HEAD` in `project_path`. No violation can
-/// also mean that git failed; [`doc_contract_drift`] tells the two apart.
-#[must_use]
-pub fn detect_cb1225_doc_contract_drift(project_path: &Path) -> Vec<CbPatternViolation> {
-    doc_contract_drift(project_path).unwrap_or_default()
-}
-
 /// The `CB-1225` violations of the last commit, or why git could not show it.
 pub(crate) fn doc_contract_drift(project_path: &Path) -> Result<Vec<CbPatternViolation>> {
     let diff_text = git_diff(project_path, &["-U3", "HEAD~1..HEAD", "--", "src"])?;

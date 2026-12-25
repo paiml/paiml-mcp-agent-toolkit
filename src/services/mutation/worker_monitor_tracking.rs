@@ -64,17 +64,4 @@ impl WorkerMetrics {
         self.state = state;
         self.update_heartbeat();
     }
-
-    /// Add or update a custom metric
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_custom_metric(&mut self, key: &str, value: &str) {
-        self.custom_metrics
-            .insert(key.to_string(), value.to_string());
-    }
-
-    /// Get time since last heartbeat
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn time_since_heartbeat(&self) -> Duration {
-        self.last_heartbeat.elapsed()
-    }
 }

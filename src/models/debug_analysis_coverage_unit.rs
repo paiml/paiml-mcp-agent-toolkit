@@ -114,10 +114,10 @@
         let mut why = WhyIteration::new(1, "Why?".to_string(), "Hypothesis".to_string());
         assert!(why.evidence.is_empty());
 
-        why.add_evidence(create_test_evidence(EvidenceSource::Complexity));
+        why.evidence.push(create_test_evidence(EvidenceSource::Complexity));
         assert_eq!(why.evidence.len(), 1);
 
-        why.add_evidence(create_test_evidence(EvidenceSource::SATD));
+        why.evidence.push(create_test_evidence(EvidenceSource::SATD));
         assert_eq!(why.evidence.len(), 2);
     }
 
@@ -136,8 +136,8 @@
     #[test]
     fn test_why_iteration_serialization_roundtrip() {
         let mut why = create_test_why_iteration(3, 0.85);
-        why.add_evidence(create_test_evidence(EvidenceSource::Complexity));
-        why.add_evidence(create_test_evidence(EvidenceSource::TDG));
+        why.evidence.push(create_test_evidence(EvidenceSource::Complexity));
+        why.evidence.push(create_test_evidence(EvidenceSource::TDG));
 
         let json = serde_json::to_string(&why).expect("Serialization should succeed");
         let deserialized: WhyIteration =

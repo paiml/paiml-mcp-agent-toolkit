@@ -163,18 +163,4 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].functions.len(), 3);
     }
-
-    #[test]
-    fn test_longest_common_prefix() {
-        assert_eq!(
-            longest_common_prefix(&["handle_get", "handle_post", "handle_delete"]),
-            "handle"
-        );
-        assert_eq!(
-            longest_common_prefix(&["parse_header", "parse_body"]),
-            "parse"
-        );
-        assert_eq!(longest_common_prefix(&["abc", "def"]), "");
-        assert_eq!(longest_common_prefix(&[]), "");
-    }
 }

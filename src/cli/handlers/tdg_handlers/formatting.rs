@@ -63,30 +63,6 @@ fn census(project: ProjectContext<'_>) -> Option<ungraded::WalkCensus> {
     project.map(ungraded::WalkCensus::of)
 }
 
-/// True when this run did not measure everything it walked (issue #1064).
-///
-/// `nothing_was_measured` above is the ZERO case, and it is what the JSON's
-/// `not_measured` used to report — so a tree where one file of sixteen graded
-/// answered `false`, which a machine consumer reads as "the headline covers the
-/// tree". It does not: fifteen files were walked and refused. The boolean now
-/// answers the question its name asks, and the census beside it says by how
-/// much, so nothing has to be inferred from a bare `true`.
-///
-/// A single-file run has no walk to be incomplete (`project` is `None`).
-fn walk_was_incomplete(project: ProjectContext<'_>) -> bool {
-    census(project).is_some_and(|c| !c.measured_the_whole_walk())
-}
-
-/// Format TDG output based on config (cognitive complexity ≤3)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn format_tdg_output(
-    score: &crate::tdg::TdgScore,
-    git_context: Option<&crate::models::git_context::GitContext>,
-    config: &TdgCommandConfig,
-) -> Result<String> {
-    format_tdg_output_with_project(score, git_context, config, None)
-}
-
 /// As `format_tdg_output`, but carrying the project aggregate so the renderers
 /// can disclose the F-grade cap and an empty analysis.
 pub(crate) fn format_tdg_output_with_project(
@@ -117,16 +93,6 @@ pub(crate) fn write_tdg_output(output_str: &str, config: &TdgCommandConfig) -> R
         println!("{output_str}");
     }
     Ok(())
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-pub(crate) fn format_tdg_score(
-    score: crate::tdg::TdgScore,
-    git_context: Option<&crate::models::git_context::GitContext>,
-    format: TdgOutputFormat,
-    include_components: bool,
-) -> Result<String> {
-    format_tdg_score_with_project(score, git_context, format, include_components, None)
 }
 
 pub(crate) fn format_tdg_score_with_project(

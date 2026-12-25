@@ -32,10 +32,6 @@ impl Default for BuildReliabilityScorer {
 
 #[async_trait]
 impl InfraScorer for BuildReliabilityScorer {
-    fn category_name(&self) -> &str {
-        "Build Reliability"
-    }
-
     fn max_score(&self) -> f64 {
         25.0
     }

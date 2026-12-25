@@ -7,17 +7,10 @@
 // were imported for a second `handle_analyze_proof_annotations` that lived in
 // `proof_coverage.rs` and that nothing dispatched to; it is gone (see the
 // re-export there), and so are its imports.
-use crate::cli::{
-    ComprehensiveOutputFormat, DagType, DeadCodeOutputFormat, DefectPredictionOutputFormat,
-    IncrementalCoverageOutputFormat, MakefileOutputFormat, ProvabilityOutputFormat,
-    QualityCheckType, QualityGateOutputFormat, SatdOutputFormat, SatdSeverity, TdgOutputFormat,
-};
-use crate::services::lightweight_provability_analyzer::ProofSummary;
+use crate::cli::{MakefileOutputFormat, QualityCheckType, QualityGateOutputFormat};
 use crate::services::makefile_linter;
 use anyhow::Result;
-use serde::Serialize;
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 // REMOVED: SATD_PATTERN regex - violates Toyota Way (duplicate implementation)
@@ -28,12 +21,6 @@ include!("tdg.rs");
 
 // Makefile handlers - extracted for file health (CB-040)
 include!("makefile.rs");
-
-// Provability and defect prediction handlers - extracted for file health (CB-040)
-include!("provability.rs");
-
-// Proof annotations and incremental coverage handlers - extracted for file health (CB-040)
-include!("proof_coverage.rs");
 
 // Churn handlers - extracted for file health (CB-040)
 include!("churn.rs");
@@ -46,8 +33,6 @@ include!("quality_gate_verdict.rs");
 #[path = "quality_gate_verdict_parity_tests.rs"]
 mod quality_gate_verdict_parity_tests;
 
-// Quality gate handlers - split for file health (CB-040)
-include!("quality_gate_satd.rs");
 include!("quality_gate_entry.rs");
 include!("quality_gate_single_file.rs");
 
@@ -93,14 +78,7 @@ include!("quality_checks.rs");
 // String utilities - extracted for file health (CB-040)
 include!("string_utils.rs");
 
-// SATD formatting - extracted for file health (CB-040)
-include!("satd_formatting.rs");
-
 // Incremental coverage formatting - extracted for file health (CB-040)
-include!("incremental_coverage.rs");
-
-// Defect report formatting - extracted for file health (CB-040)
-include!("defect_report.rs");
 
 // Entropy quality-gate regression tests (#683 + determinism).
 #[cfg(test)]
@@ -111,9 +89,7 @@ mod entropy_gate_tests;
 mod churn_tests {
     //! PMAT-650: cover churn.rs pure formatting helpers.
     use super::*;
-    use crate::models::churn::{
-        ChurnOutputFormat, ChurnSummary, CodeChurnAnalysis, FileChurnMetrics,
-    };
+    use crate::models::churn::{ChurnSummary, CodeChurnAnalysis, FileChurnMetrics};
     use chrono::Utc;
 
     fn empty_summary() -> ChurnSummary {
@@ -154,18 +130,6 @@ mod churn_tests {
     }
 
     // --- format_churn_as_json ---
-
-    #[test]
-    fn test_format_churn_as_json_round_trip() {
-        let mut a = empty_analysis();
-        a.files.push(metric("src/a.rs", 5, 0.7));
-        a.summary.total_commits = 5;
-        let s = format_churn_as_json(&a).unwrap();
-        let back: CodeChurnAnalysis = serde_json::from_str(&s).unwrap();
-        assert_eq!(back.period_days, 30);
-        assert_eq!(back.files.len(), 1);
-        assert_eq!(back.files[0].relative_path, "src/a.rs");
-    }
 
     // --- format_churn_as_csv ---
 
@@ -320,54 +284,7 @@ mod churn_tests {
 
     // --- format_churn_content dispatcher ---
 
-    #[test]
-    fn test_format_churn_content_dispatches_each_format() {
-        let a = empty_analysis();
-        let json = format_churn_content(&a, ChurnOutputFormat::Json).unwrap();
-        let _: CodeChurnAnalysis = serde_json::from_str(&json).unwrap();
-        let summary = format_churn_content(&a, ChurnOutputFormat::Summary).unwrap();
-        assert!(summary.contains("Code Churn Analysis Summary"));
-        let md = format_churn_content(&a, ChurnOutputFormat::Markdown).unwrap();
-        assert!(md.contains("# Code Churn Analysis Report"));
-        let csv = format_churn_content(&a, ChurnOutputFormat::Csv).unwrap();
-        assert!(csv.starts_with("file_path,"));
-    }
-
     // --- apply_churn_file_filtering ---
-
-    #[test]
-    fn test_apply_churn_file_filtering_zero_keeps_all() {
-        let mut a = empty_analysis();
-        for i in 0..5 {
-            a.files.push(metric(&format!("f{i}"), i, 0.1));
-        }
-        apply_churn_file_filtering(&mut a, 0);
-        assert_eq!(a.files.len(), 5);
-    }
-
-    #[test]
-    fn test_apply_churn_file_filtering_top_files_ge_len_no_op() {
-        let mut a = empty_analysis();
-        for i in 0..3 {
-            a.files.push(metric(&format!("f{i}"), i, 0.1));
-        }
-        apply_churn_file_filtering(&mut a, 10);
-        assert_eq!(a.files.len(), 3);
-    }
-
-    #[test]
-    fn test_apply_churn_file_filtering_truncates_keeps_top_by_commit_count() {
-        let mut a = empty_analysis();
-        a.files.push(metric("low.rs", 1, 0.1));
-        a.files.push(metric("mid.rs", 5, 0.1));
-        a.files.push(metric("high.rs", 10, 0.1));
-        apply_churn_file_filtering(&mut a, 2);
-        assert_eq!(a.files.len(), 2);
-        let names: Vec<_> = a.files.iter().map(|f| f.relative_path.clone()).collect();
-        assert!(names.contains(&"high.rs".to_string()));
-        assert!(names.contains(&"mid.rs".to_string()));
-        assert!(!names.contains(&"low.rs".to_string()));
-    }
 
     // --- write_*_row helpers ---
 
@@ -406,6 +323,3 @@ mod churn_tests {
         assert_eq!(out.trim(), "| Contributing Authors | 5 |");
     }
 }
-
-#[cfg(test)]
-mod analysis_utilities_coverage_tests;

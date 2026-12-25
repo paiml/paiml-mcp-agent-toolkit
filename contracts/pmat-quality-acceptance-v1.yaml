@@ -6,14 +6,14 @@ metadata:
     - "docs/specifications/pmat-work-contract.md (Popperian falsification, PMAT-458)"
     - "Popper (1959) The Logic of Scientific Discovery"
     - "src/cli/handlers/work_contract_falsification.rs (FalsificationMethod: 23 quality guards)"
-    - "src/cli/handlers/work_quality_handlers.rs (run_popper_falsification: suite dispatch)"
+    - "src/cli/handlers/work_handlers/core_handlers/contract.rs (run_contract_falsification: suite dispatch)"
   registry: true
   description: >
     The quality-acceptance contract every pmat work ticket is completed under
     (PMAT-458, Popperian falsification). A ticket is accepted iff NO quality
     guard in FalsificationMethod can falsify it against the ticket's baseline
     snapshot. This is exactly the invariant `pmat work complete` enforces via
-    run_popper_falsification. Binding a completed ticket to this contract
+    run_contract_falsification. Binding a completed ticket to this contract
     records the falsifiable suite that governed its acceptance (evidence
     level L3: a bound equation whose falsification_tests execute and pass).
   contract: pmat-quality-acceptance
@@ -56,7 +56,7 @@ falsification_tests:
     rule: A ticket is accepted only if every quality guard returns NotFalsified
     prediction: >
       `pmat work falsify <id>` dispatches all 23 FalsificationMethod guards via
-      run_popper_falsification; if any guard finds a violation it reports FAILED
+      run_contract_falsification; if any guard finds a violation it reports FAILED
       and completion is blocked. (Observed live: baseline-v1 fails ManifestIntegrity
       and SupplyChainIntegrity — the suite genuinely falsifies.)
     test: cargo run --bin pmat -- work falsify <id>

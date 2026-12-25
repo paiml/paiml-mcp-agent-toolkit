@@ -106,43 +106,7 @@ impl ConfigurationService {
         }
     }
 
-    /// Load configuration from file
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn load(&self) -> Result<()> {
-        if self.config_path.exists() {
-            let content = tokio::fs::read_to_string(&self.config_path).await?;
-            let config: PmatConfig = toml::from_str(&content)?;
 
-            {
-                let mut config_lock = self
-                    .config
-                    .write()
-                    .map_err(|_| anyhow::anyhow!("Failed to acquire config write lock"))?;
-                *config_lock = config.clone();
-            }
-
-            // Notify watchers
-            self.notify_watchers(&config)?;
-
-            // Update metrics
-            {
-                let mut metrics = self
-                    .metrics
-                    .write()
-                    .map_err(|_| anyhow::anyhow!("Failed to acquire metrics lock"))?;
-                metrics.record_request(std::time::Duration::from_millis(1), true);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Save configuration to file. In a file that exists only the changed values are
-    /// written; comments and keys pmat does not know stay (GH-2710).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn save(&self) -> Result<()> {
-        self.save_values(&[]).await
-    }
 
     /// [`Self::save`], and write the values of `keys` also when they are the defaults.
     async fn save_values(&self, keys: &[&str]) -> Result<()> {
@@ -214,49 +178,12 @@ impl ConfigurationService {
         Ok(())
     }
 
-    /// Add configuration watcher
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_watcher(&self, watcher: Box<dyn ConfigWatcher + Send + Sync>) -> Result<()> {
-        let mut watchers = self
-            .watchers
-            .write()
-            .map_err(|_| anyhow::anyhow!("Failed to acquire watchers lock"))?;
-        watchers.push(watcher);
-        Ok(())
-    }
 
-    /// Get specific configuration section
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_quality_config(&self) -> Result<QualityConfig> {
-        Ok(self.get_config()?.quality)
-    }
 
-    /// Get analysis config.
-    pub fn get_analysis_config(&self) -> Result<AnalysisConfig> {
-        Ok(self.get_config()?.analysis)
-    }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get performance config.
-    pub fn get_performance_config(&self) -> Result<PerformanceConfig> {
-        Ok(self.get_config()?.performance)
-    }
 
-    /// Get mcp config.
-    pub fn get_mcp_config(&self) -> Result<McpConfig> {
-        Ok(self.get_config()?.mcp)
-    }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get roadmap config.
-    pub fn get_roadmap_config(&self) -> Result<RoadmapConfig> {
-        Ok(self.get_config()?.roadmap)
-    }
 
-    /// Get telemetry config.
-    pub fn get_telemetry_config(&self) -> Result<TelemetryConfig> {
-        Ok(self.get_config()?.telemetry)
-    }
 
     /// Get semantic search configuration (PMAT-SEARCH-011, PMAT-SEARCH-012)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -342,79 +269,6 @@ fn changed_text(text: &str, keys: &[&str], config: &PmatConfig) -> Result<String
     Ok(text)
 }
 
-impl ConfigurationService {
-    /// Start the configuration service
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn start(&self) -> Result<()> {
-        // Load configuration from file if it exists
-        self.load().await?;
-
-        // Update metrics
-        {
-            let mut metrics = self
-                .metrics
-                .write()
-                .map_err(|_| anyhow::anyhow!("Failed to acquire metrics lock"))?;
-            metrics.record_request(Duration::from_millis(10), true);
-        }
-
-        tracing::info!(
-            "Configuration service started with config at: {:?}",
-            self.config_path
-        );
-        Ok(())
-    }
-
-    /// Stop the configuration service
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn stop(&self) -> Result<()> {
-        // Save current configuration
-        self.save().await?;
-
-        // Update metrics
-        {
-            let mut metrics = self
-                .metrics
-                .write()
-                .map_err(|_| anyhow::anyhow!("Failed to acquire metrics lock"))?;
-            metrics.record_request(Duration::from_millis(5), true);
-        }
-
-        tracing::info!("Configuration service stopped");
-        Ok(())
-    }
-
-    /// Get service status
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn status(&self) -> Result<String> {
-        let config_exists = self.config_path.exists();
-        let _config = self.get_config()?;
-
-        Ok(format!(
-            "Configuration service: {} (file: {}, sections: {})",
-            if config_exists { "loaded" } else { "default" },
-            self.config_path.display(),
-            8 // Number of main config sections (system, quality, analysis, performance, mcp, roadmap, telemetry, semantic)
-        ))
-    }
-
-    /// Get service metrics
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_metrics(&self) -> Result<ServiceMetrics> {
-        Ok(self
-            .metrics
-            .read()
-            .map_err(|_| anyhow::anyhow!("Failed to acquire metrics lock"))?
-            .clone())
-    }
-
-    /// Check service health
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn health_check(&self) -> Result<bool> {
-        // Check if we can read the configuration
-        self.get_config().map(|_| true)
-    }
-}
 
 /// Where a workspace's embeddings live when neither config nor
 /// `PMAT_VECTOR_DB_PATH` names a path.

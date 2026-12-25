@@ -49,13 +49,6 @@ impl ProofCache {
         }
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Clear all data.
-    pub fn clear(&mut self) {
-        self.cache.clear();
-        self.file_times.clear();
-    }
-
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Size.

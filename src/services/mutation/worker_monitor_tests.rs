@@ -150,12 +150,6 @@ mod tests {
         assert_eq!(metrics.state, WorkerState::Idle);
         assert_eq!(metrics.failed_count, 1);
 
-        // Mark failed
-        monitor.mark_failed(0, "Fatal error").await;
-        let metrics = monitor.get_worker_metrics(0).await.unwrap();
-        assert_eq!(metrics.state, WorkerState::Failed);
-        assert_eq!(metrics.failed_count, 2);
-
         // Mark terminated
         monitor.mark_terminated(0).await;
         assert_eq!(
@@ -185,30 +179,5 @@ mod tests {
         let stalled = monitor.get_stalled_workers().await;
         assert_eq!(stalled.len(), 1);
         assert_eq!(stalled[0], 0);
-    }
-
-    #[tokio::test]
-    async fn test_worker_monitor_health_score() {
-        let monitor = WorkerMonitor::new(4, Duration::from_millis(50));
-        monitor.initialize_workers().await;
-
-        // All workers healthy
-        assert_eq!(monitor.calculate_health_score().await, 100.0);
-
-        // Mark one worker as failed
-        monitor.mark_failed(0, "Failed").await;
-        assert_eq!(monitor.calculate_health_score().await, 75.0);
-
-        // Start processing on worker 1
-        monitor.record_start_processing(1).await;
-
-        // Still 75% healthy
-        assert_eq!(monitor.calculate_health_score().await, 75.0);
-
-        // Wait for worker 1 to stall
-        sleep(Duration::from_millis(60)).await;
-
-        // Now 50% healthy
-        assert_eq!(monitor.calculate_health_score().await, 50.0);
     }
 }

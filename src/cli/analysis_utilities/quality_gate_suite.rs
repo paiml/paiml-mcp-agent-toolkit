@@ -565,10 +565,16 @@ mod quality_gate_suite_tests {
             .expect("the check reports");
         assert!(violations.is_empty(), "{violations:?}");
         assert_eq!(results.not_applicable, [no_provability(dir.path())]);
-        assert!(calculate_provability_score(dir.path()).await.is_err());
+        assert!(measure_provability(dir.path())
+            .await
+            .expect("measured")
+            .is_none());
 
         std::fs::write(dir.path().join("a.rs"), "pub fn a() -> i32 { 1 }\n").expect("a.rs");
-        assert!(calculate_provability_score(dir.path()).await.is_ok());
+        assert!(measure_provability(dir.path())
+            .await
+            .expect("measured")
+            .is_some());
     }
 
     /// The limit of the command line was read and then replaced by that of `pmat.toml`.

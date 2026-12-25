@@ -171,36 +171,6 @@ impl DefectAwarePromptGenerator {
 
         prompt
     }
-
-    /// Generate prompt for preventing a specific defect category
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn generate_prevention_prompt(&self, defect_category: &str) -> Option<String> {
-        debug_assert!(
-            !defect_category.is_empty(),
-            "defect_category must not be empty"
-        );
-        self.defect_patterns
-            .iter()
-            .find(|p| p.category == defect_category)
-            .map(|pattern| {
-                let mut prompt = String::new();
-
-                prompt.push_str(&format!("# Preventing {}\n\n", pattern.category));
-
-                prompt.push_str(&format!(
-                    "**Historical Frequency**: {} occurrences\n",
-                    pattern.frequency
-                ));
-
-                let avg_tdg = pattern.quality_signals.avg_tdg_score.unwrap_or(0.0);
-                prompt.push_str(&format!(
-                    "**Average Code Quality**: TDG {:.1}/100\n\n",
-                    avg_tdg
-                ));
-
-                prompt
-            })
-    }
 }
 
 #[cfg(test)]

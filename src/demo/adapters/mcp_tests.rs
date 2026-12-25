@@ -6,16 +6,6 @@
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn test_mcp_adapter_metadata() {
-        let adapter = McpDemoAdapter::new();
-        let metadata = adapter.get_protocol_metadata().await;
-
-        assert_eq!(metadata.name, "mcp");
-        assert_eq!(metadata.version, "2.0");
-        assert!(!metadata.capabilities.is_empty());
-        assert!(!metadata.example_requests.is_empty());
-    }
 
     #[test]
     fn test_mcp_request_from_value() {

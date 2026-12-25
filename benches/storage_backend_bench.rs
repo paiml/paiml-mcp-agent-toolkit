@@ -6,7 +6,7 @@
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use pmat::tdg::{
     AnalysisMetadata, ComponentScores, FileIdentity, FullTdgRecord, Grade, InMemoryBackend,
-    Language, SemanticSignature, StorageBackend, TdgScore, TieredStorageFactory, TieredStore,
+    Language, SemanticSignature, StorageBackend, TdgScore, TieredStorageFactory,
 };
 use std::collections::HashMap;
 use std::hint::black_box;
@@ -135,89 +135,6 @@ fn bench_mixed_workload(c: &mut Criterion) {
     group.finish();
 }
 
-/// Benchmark TieredStore operations
-fn bench_tiered_store(c: &mut Criterion) {
-    let mut group = c.benchmark_group("tiered_store");
-
-    let record_count = 100;
-
-    // Generate test TDG records
-    let records: Vec<FullTdgRecord> = (0..record_count)
-        .map(|i| {
-            create_test_record(
-                &format!("file_{:03}.rs", i),
-                85.0 + (i as f32 % 15.0),
-                Grade::B,
-            )
-        })
-        .collect();
-
-    // Benchmark in-memory tiered store
-    group.bench_function("InMemory", |b| {
-        b.iter(|| {
-            let rt = tokio::runtime::Runtime::new().unwrap();
-            rt.block_on(async {
-                let storage = TieredStore::in_memory();
-
-                // Store all records
-                for record in &records {
-                    storage.store(record.clone()).await.unwrap();
-                    black_box(());
-                }
-
-                // Retrieve all records
-                for record in &records {
-                    black_box(
-                        storage
-                            .retrieve_full(&record.identity.content_hash)
-                            .await
-                            .unwrap(),
-                    );
-                }
-            });
-        });
-    });
-
-    group.finish();
-}
-
-/// Benchmark hot cache performance
-fn bench_hot_cache(c: &mut Criterion) {
-    let mut group = c.benchmark_group("hot_cache");
-
-    let record_count = 1000;
-    let records: Vec<FullTdgRecord> = (0..record_count)
-        .map(|i| {
-            create_test_record(
-                &format!("file_{:04}.rs", i),
-                80.0 + (i as f32 % 20.0),
-                Grade::B,
-            )
-        })
-        .collect();
-
-    group.bench_function("hot_cache_hits", |b| {
-        b.iter(|| {
-            let rt = tokio::runtime::Runtime::new().unwrap();
-            rt.block_on(async {
-                let storage = TieredStore::in_memory();
-
-                // Pre-populate hot cache
-                for record in &records {
-                    storage.store(record.clone()).await.unwrap();
-                }
-
-                // Benchmark hot cache lookups
-                for record in &records {
-                    black_box(storage.get_hot(&record.identity.content_hash));
-                }
-            });
-        });
-    });
-
-    group.finish();
-}
-
 /// Benchmark compression ratios
 fn bench_compression_efficiency(c: &mut Criterion) {
     let mut group = c.benchmark_group("compression");
@@ -330,8 +247,6 @@ criterion_group!(
     bench_put_operations,
     bench_get_operations,
     bench_mixed_workload,
-    bench_tiered_store,
-    bench_hot_cache,
     bench_compression_efficiency
 );
 criterion_main!(benches);

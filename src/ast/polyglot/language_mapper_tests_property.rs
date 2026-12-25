@@ -59,19 +59,6 @@
             prop_assert_eq!(boxed.language(), lang);
         }
 
-        #[test]
-        fn test_create_test_node_preserves_properties(
-            kind in node_kind_strategy(),
-            name in identifier_strategy(),
-            lang in language_strategy()
-        ) {
-            let mapper = BaseLanguageMapper::new(lang);
-            let node = mapper.create_test_node(kind, &name);
-
-            prop_assert_eq!(node.kind, kind);
-            prop_assert_eq!(node.name, name);
-            prop_assert_eq!(node.language, lang);
-        }
 
         #[test]
         fn test_unified_node_new_generates_valid_id(
@@ -87,24 +74,7 @@
             prop_assert!(node.id.contains(&name));
         }
 
-        #[test]
-        fn test_factory_create_supported_languages(lang in prop_oneof![
-            Just(Language::Java),
-            Just(Language::Kotlin),
-            Just(Language::Scala),
-            Just(Language::TypeScript),
-            Just(Language::JavaScript),
-        ]) {
-            let result = LanguageMapperFactory::create(lang);
-            prop_assert!(result.is_ok());
-            prop_assert_eq!(result.unwrap().language(), lang);
-        }
 
-        #[test]
-        fn test_factory_create_unsupported_returns_error(id in 0u32..1000) {
-            let result = LanguageMapperFactory::create(Language::Other(id));
-            prop_assert!(result.is_err());
-        }
 
         #[test]
         fn test_convert_ast_items_count_matches(

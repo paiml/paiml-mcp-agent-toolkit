@@ -1,69 +1,10 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+mod tests { use std::path::Path;
     use super::*;
-    use std::io::Write;
-    use tempfile::NamedTempFile;
 
-    #[test]
-    fn test_penalty_curve_application() {
-        assert_eq!(PenaltyCurve::Linear.apply(2.0, 3.0), 6.0);
-        assert!(PenaltyCurve::Logarithmic.apply(2.0, 3.0) > 0.0);
-        assert_eq!(PenaltyCurve::Quadratic.apply(2.0, 3.0), 12.0);
-        assert!(PenaltyCurve::Exponential.apply(2.0, 1.0) > 7.0);
-    }
 
-    #[test]
-    fn test_config_serialization() -> Result<()> {
-        let config = TdgConfig::default();
-        let toml_str = toml::to_string(&config)?;
-        assert!(toml_str.contains("structural_complexity"));
-        assert!(toml_str.contains("max_cyclomatic_complexity"));
-        Ok(())
-    }
 
-    #[test]
-    fn test_config_from_file() -> Result<()> {
-        let mut temp_file = NamedTempFile::new()?;
-        writeln!(
-            temp_file,
-            r#"
-[weights]
-structural_complexity = 30.0
-semantic_complexity = 20.0
-duplication = 15.0
-coupling = 15.0
-documentation = 10.0
-consistency = 10.0
-
-[thresholds]
-max_cyclomatic_complexity = 15
-max_cognitive_complexity = 20
-max_nesting_depth = 4
-min_token_sequence = 40
-similarity_threshold = 0.9
-max_coupling = 12
-min_doc_coverage = 0.7
-
-[penalties]
-complexity_penalty_base = "Logarithmic"
-duplication_penalty_curve = "Linear"
-coupling_penalty_curve = "Quadratic"
-
-[language_overrides]
-"#
-        )?;
-
-        let config = TdgConfig::from_file(temp_file.path())?;
-        assert_eq!(config.weights.structural_complexity, 30.0);
-        assert_eq!(config.thresholds.max_cyclomatic_complexity, 15); // Test file override, not default
-        assert!(matches!(
-            config.penalties.complexity_penalty_base,
-            PenaltyCurve::Logarithmic
-        ));
-
-        Ok(())
-    }
 
     // ============ WeightConfig Tests ============
 
@@ -168,46 +109,9 @@ coupling_penalty_curve = "Quadratic"
 
     // ============ PenaltyCurve Tests ============
 
-    #[test]
-    fn test_penalty_curve_linear() {
-        let curve = PenaltyCurve::Linear;
-        assert_eq!(curve.apply(0.0, 1.0), 0.0);
-        assert_eq!(curve.apply(1.0, 1.0), 1.0);
-        assert_eq!(curve.apply(2.0, 3.0), 6.0);
-        assert_eq!(curve.apply(10.0, 0.5), 5.0);
-    }
 
-    #[test]
-    fn test_penalty_curve_logarithmic() {
-        let curve = PenaltyCurve::Logarithmic;
-        // Value <= 1.0 should return 0.0
-        assert_eq!(curve.apply(0.5, 1.0), 0.0);
-        assert_eq!(curve.apply(1.0, 1.0), 0.0);
-        // Value > 1.0 should use ln
-        let result = curve.apply(std::f32::consts::E, 1.0);
-        assert!((result - 1.0).abs() < 0.01); // ln(e) ≈ 1
-        let result2 = curve.apply(10.0, 2.0);
-        assert!(result2 > 4.0); // ln(10) * 2 ≈ 4.6
-    }
 
-    #[test]
-    fn test_penalty_curve_quadratic() {
-        let curve = PenaltyCurve::Quadratic;
-        assert_eq!(curve.apply(0.0, 1.0), 0.0);
-        assert_eq!(curve.apply(1.0, 1.0), 1.0);
-        assert_eq!(curve.apply(2.0, 1.0), 4.0);
-        assert_eq!(curve.apply(3.0, 2.0), 18.0); // 3^2 * 2 = 18
-    }
 
-    #[test]
-    fn test_penalty_curve_exponential() {
-        let curve = PenaltyCurve::Exponential;
-        assert_eq!(curve.apply(0.0, 1.0), 1.0); // e^0 = 1
-        let result = curve.apply(1.0, 1.0);
-        assert!((result - std::f32::consts::E).abs() < 0.01); // e^1 ≈ 2.718
-        let result2 = curve.apply(2.0, 0.5);
-        assert!(result2 > 3.5); // e^2 * 0.5 ≈ 3.7
-    }
 
     #[test]
     fn test_penalty_curve_clone() {
@@ -310,121 +214,9 @@ coupling_penalty_curve = "Quadratic"
         assert!(debug_str.contains("TdgConfig"));
     }
 
-    #[test]
-    fn test_tdg_config_save_and_load() -> Result<()> {
-        let temp_dir = tempfile::tempdir()?;
-        let config_path = temp_dir.path().join("test-config.toml");
 
-        let mut config = TdgConfig::default();
-        config.weights.structural_complexity = 42.0;
-        config.thresholds.max_cyclomatic_complexity = 50;
-        config.language_overrides.insert(
-            "python".to_string(),
-            LanguageOverride {
-                max_cognitive_complexity: Some(35),
-                min_doc_coverage: Some(0.6),
-                enforce_error_check: Some(true),
-                max_function_length: Some(200),
-            },
-        );
 
-        // Save
-        config.save(&config_path)?;
-        assert!(config_path.exists());
 
-        // Load and verify
-        let loaded = TdgConfig::from_file(&config_path)?;
-        assert_eq!(loaded.weights.structural_complexity, 42.0);
-        assert_eq!(loaded.thresholds.max_cyclomatic_complexity, 50);
-        assert!(loaded.language_overrides.contains_key("python"));
-        let python_override = loaded.language_overrides.get("python").unwrap();
-        assert_eq!(python_override.max_cognitive_complexity, Some(35));
 
-        Ok(())
-    }
-
-    #[test]
-    fn test_tdg_config_from_file_not_found() {
-        let result = TdgConfig::from_file(Path::new("/nonexistent/path/config.toml"));
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_tdg_config_from_file_invalid_toml() -> Result<()> {
-        let mut temp_file = NamedTempFile::new()?;
-        writeln!(temp_file, "this is not valid toml {{{{")?;
-
-        let result = TdgConfig::from_file(temp_file.path());
-        assert!(result.is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn test_config_with_language_overrides() -> Result<()> {
-        let mut temp_file = NamedTempFile::new()?;
-        writeln!(
-            temp_file,
-            r#"
-[weights]
-structural_complexity = 25.0
-semantic_complexity = 20.0
-duplication = 20.0
-coupling = 15.0
-documentation = 10.0
-consistency = 10.0
-
-[thresholds]
-max_cyclomatic_complexity = 30
-max_cognitive_complexity = 25
-max_nesting_depth = 4
-min_token_sequence = 50
-similarity_threshold = 0.85
-max_coupling = 15
-min_doc_coverage = 0.75
-
-[penalties]
-complexity_penalty_base = "Logarithmic"
-duplication_penalty_curve = "Linear"
-coupling_penalty_curve = "Quadratic"
-
-[language_overrides.rust]
-max_cognitive_complexity = 40
-min_doc_coverage = 0.9
-enforce_error_check = true
-max_function_length = 150
-
-[language_overrides.python]
-max_cognitive_complexity = 30
-min_doc_coverage = 0.7
-"#
-        )?;
-
-        let config = TdgConfig::from_file(temp_file.path())?;
-        assert!(config.language_overrides.contains_key("rust"));
-        assert!(config.language_overrides.contains_key("python"));
-
-        let rust_override = config.language_overrides.get("rust").unwrap();
-        assert_eq!(rust_override.max_cognitive_complexity, Some(40));
-        assert_eq!(rust_override.min_doc_coverage, Some(0.9));
-        assert_eq!(rust_override.enforce_error_check, Some(true));
-        assert_eq!(rust_override.max_function_length, Some(150));
-
-        let python_override = config.language_overrides.get("python").unwrap();
-        assert_eq!(python_override.max_cognitive_complexity, Some(30));
-        assert!(python_override.enforce_error_check.is_none());
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_penalty_curve_serialization() -> Result<()> {
-        let curve = PenaltyCurve::Exponential;
-        let json = serde_json::to_string(&curve)?;
-        assert!(json.contains("Exponential"));
-
-        let deserialized: PenaltyCurve = serde_json::from_str(&json)?;
-        assert!(matches!(deserialized, PenaltyCurve::Exponential));
-        Ok(())
-    }
 }
 

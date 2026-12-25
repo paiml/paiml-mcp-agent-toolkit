@@ -21,10 +21,10 @@
 //! measurements). A thread-local is visible only to the thread that set it.
 
 use super::config::Measurement;
-use super::measure::{measure, set_test_depth_override, set_test_timeout_override_ms};
+use super::measure::{measure_with_budget, set_test_depth_override, set_test_timeout_override_ms};
 use std::time::{Duration, Instant};
 
-/// A temp directory is never this crate's own repository, so [`measure`]'s
+/// A temp directory is never this crate's own repository, so [`measure_with_budget`]'s
 /// `#[cfg(test)]` memoization (keyed to `CARGO_MANIFEST_DIR`) never applies
 /// here and every call reaches `measure_now` fresh.
 fn scratch_dir() -> tempfile::TempDir {
@@ -41,7 +41,7 @@ fn depth_env_absent_by_default_measures_normally() {
         std::env::var("PMAT_RATCHET_DEPTH").is_err(),
         "no test in this crate sets the real PMAT_RATCHET_DEPTH env var"
     );
-    let m = measure(dir.path(), "printf 42");
+    let m = measure_with_budget(dir.path(), "printf 42", None);
     assert_eq!(m, Measurement::Value(42));
 }
 
@@ -52,7 +52,7 @@ fn depth_env_absent_by_default_measures_normally() {
 #[test]
 fn child_process_sees_depth_incremented() {
     let dir = scratch_dir();
-    let m = measure(dir.path(), "printf '%s' \"$PMAT_RATCHET_DEPTH\"");
+    let m = measure_with_budget(dir.path(), "printf '%s' \"$PMAT_RATCHET_DEPTH\"", None);
     assert_eq!(
         m,
         Measurement::Value(1),
@@ -76,7 +76,7 @@ fn recursion_at_max_depth_is_refused_without_spawning() {
     let command = format!("touch {}", marker.display());
 
     set_test_depth_override(Some(1));
-    let m = measure(dir.path(), &command);
+    let m = measure_with_budget(dir.path(), &command, None);
     set_test_depth_override(None);
 
     assert!(
@@ -114,7 +114,7 @@ fn a_command_exceeding_the_timeout_is_killed() {
     let dir = scratch_dir();
 
     set_test_timeout_override_ms(Some(1000));
-    let m = measure(dir.path(), "sleep 5 && printf 1");
+    let m = measure_with_budget(dir.path(), "sleep 5 && printf 1", None);
     set_test_timeout_override_ms(None);
 
     assert!(
@@ -165,13 +165,13 @@ fn a_grandchild_holding_the_pipe_is_killed_when_the_shell_stays_alive() {
 
     set_test_timeout_override_ms(Some(300));
     let start = Instant::now();
-    let m = measure(dir.path(), &command);
+    let m = measure_with_budget(dir.path(), &command, None);
     let elapsed = start.elapsed();
     set_test_timeout_override_ms(None);
 
     assert!(
         elapsed < Duration::from_secs(5),
-        "measure() must return promptly even when a backgrounded grandchild \
+        "it must return promptly even when a backgrounded grandchild \
          inherited the pipe and outlives the timeout kill of the immediate \
          child; took {elapsed:?}"
     );
@@ -224,7 +224,7 @@ fn a_grandchild_holding_the_pipe_is_killed_when_the_shell_stays_alive() {
 ///
 /// The 3-second delay is deliberately just past `DRAIN_GRACE` (2s): long
 /// enough that the drain reliably expires (exercising the fixed code path)
-/// and `measure()` returns before the grandchild finishes, short enough that
+/// and `measure_with_budget()` returns before the grandchild finishes, short enough that
 /// polling for the marker afterward does not make this test slow.
 ///
 /// Both versions of this fixture were run RED before their respective fixes
@@ -236,12 +236,12 @@ fn a_grandchild_holding_the_pipe_is_left_alone_when_the_shell_exits_first() {
     let command = format!("(sleep 3; touch {}) &", marker.display());
 
     let start = Instant::now();
-    let m = measure(dir.path(), &command);
+    let m = measure_with_budget(dir.path(), &command, None);
     let elapsed = start.elapsed();
 
     assert!(
         elapsed < Duration::from_secs(5),
-        "measure() must return promptly (bounded by DRAIN_GRACE), even \
+        "it must return promptly (bounded by DRAIN_GRACE), even \
          though `bash` itself exits immediately and a backgrounded \
          grandchild is left holding the pipe; took {elapsed:?}"
     );
@@ -252,7 +252,7 @@ fn a_grandchild_holding_the_pipe_is_left_alone_when_the_shell_exits_first() {
     );
     assert!(
         !marker.exists(),
-        "measure() only just returned (~DRAIN_GRACE) and the grandchild's \
+        "it only just returned (~DRAIN_GRACE) and the grandchild's \
          own 3s sleep has not elapsed yet — if this fires, the timing \
          assumption behind this test (delay > DRAIN_GRACE) has rotted"
     );

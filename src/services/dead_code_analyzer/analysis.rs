@@ -50,7 +50,6 @@ include!("analysis_ranking.rs");
 // find_calls_in_line, detect_function_calls_in_lines,
 // classify_dead_functions_pure, collect_functions_from_context,
 // calculate_dead_percentage
-include!("analysis_pure_functions.rs");
 
 // Unit tests, pure function tests, property tests
 include!("analysis_tests.rs");

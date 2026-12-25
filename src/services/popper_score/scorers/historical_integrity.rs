@@ -319,15 +319,6 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_historical_integrity_scorer_basics() {
-        let scorer = HistoricalIntegrityScorer::new();
-        assert_eq!(scorer.name(), "Historical Integrity");
-        assert_eq!(scorer.category_id(), 'E');
-        assert_eq!(scorer.max_points(), 10.0);
-        assert!(!scorer.is_gateway());
-    }
-
-    #[test]
     fn test_project_with_git() {
         let temp_dir = tempdir().expect("internal error");
 

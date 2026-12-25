@@ -93,15 +93,6 @@ impl Default for EvidenceGatherer {
     }
 }
 
-// Supporting types for repository context
-#[derive(Debug, Clone)]
-/// Information about commit.
-pub struct CommitInfo {
-    pub message: String,
-    pub timestamp: i64,
-    pub author: String,
-}
-
 #[derive(Debug, Clone, Default)]
 /// Information about test execution.
 pub struct TestExecutionInfo {
@@ -142,20 +133,33 @@ include!("repository_impl.rs");
 mod tests {
     use super::*;
 
+    impl RepositoryContext {
+        pub(crate) fn new_mock() -> Self {
+            Self {
+                subsequent_commits: Some(vec![]),
+                test_results: Some((true, 0)),
+                actual_coverage: None,
+                coverage_error: None,
+                broken_links_count: None,
+                vulnerabilities_count: None,
+                benchmark_results: None,
+                issue_status: None,
+                code_grep_results: None,
+                latest_commit_timestamp: None,
+                commit_timestamps: None,
+                git_repo: None,
+                test_files: vec![],
+                coverage_path: None,
+                test_results_path: None,
+                repo_path: PathBuf::from("."),
+            }
+        }
+    }
+
     #[test]
     fn test_evidence_gatherer_compiles() {
         let gatherer = EvidenceGatherer::new();
         assert!(gatherer.git_history_window_days == 30);
-    }
-
-    #[test]
-    fn test_repository_context_builder() {
-        let context = RepositoryContext::new_mock()
-            .with_coverage(85.0)
-            .with_vulnerabilities(0);
-
-        assert_eq!(context.actual_coverage, Some(85.0));
-        assert_eq!(context.vulnerabilities_count, Some(0));
     }
 }
 
@@ -168,3 +172,11 @@ mod coverage_tests {
     include!("tests_feature_and_bugfix.rs");
     include!("tests_security_and_builder.rs");
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod tests_many_sources;
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+mod tests_repository;

@@ -33,42 +33,6 @@ pub struct LintResult {
     pub quality_score: f32,
 }
 
-impl LintResult {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Has errors.
-    pub fn has_errors(&self) -> bool {
-        self.violations
-            .iter()
-            .any(|v| v.severity == Severity::Error)
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Error count.
-    pub fn error_count(&self) -> usize {
-        self.violations
-            .iter()
-            .filter(|v| v.severity == Severity::Error)
-            .count()
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Max severity.
-    pub fn max_severity(&self) -> Option<&Severity> {
-        self.violations
-            .iter()
-            .map(|v| &v.severity)
-            .max_by_key(|s| match s {
-                Severity::Error => 3,
-                Severity::Warning => 2,
-                Severity::Performance => 1,
-                Severity::Info => 0,
-            })
-    }
-}
-
 /// Trait defining Makefile rule behavior.
 pub trait MakefileRule: Send + Sync {
     fn id(&self) -> &'static str;
@@ -78,14 +42,6 @@ pub trait MakefileRule: Send + Sync {
     }
 
     fn check(&self, ast: &MakefileAst) -> Vec<Violation>;
-
-    fn can_fix(&self) -> bool {
-        false
-    }
-
-    fn fix(&self, _ast: &mut MakefileAst, _violation: &Violation) -> Option<String> {
-        None
-    }
 }
 
 #[derive(Default)]
@@ -164,6 +120,38 @@ impl RuleRegistry {
         });
 
         violations
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl LintResult {
+    /// Error count.
+    pub fn error_count(&self) -> usize {
+        self.violations
+            .iter()
+            .filter(|v| v.severity == Severity::Error)
+            .count()
+    }
+
+    /// Has errors.
+    pub fn has_errors(&self) -> bool {
+        self.violations
+            .iter()
+            .any(|v| v.severity == Severity::Error)
+    }
+
+    /// Max severity.
+    pub fn max_severity(&self) -> Option<&Severity> {
+        self.violations
+            .iter()
+            .map(|v| &v.severity)
+            .max_by_key(|s| match s {
+                Severity::Error => 3,
+                Severity::Warning => 2,
+                Severity::Performance => 1,
+                Severity::Info => 0,
+            })
     }
 }
 
@@ -323,35 +311,6 @@ mod tests {
                 err_idx < non_err_idx || violations.iter().all(|v| v.severity == Severity::Error)
             );
         }
-    }
-
-    #[test]
-    fn test_default_trait_implementation() {
-        struct MinimalRule;
-        impl MakefileRule for MinimalRule {
-            fn id(&self) -> &'static str {
-                "minimal"
-            }
-            fn check(&self, _ast: &MakefileAst) -> Vec<Violation> {
-                vec![]
-            }
-        }
-
-        let rule = MinimalRule;
-        assert_eq!(rule.default_severity(), Severity::Warning);
-        assert!(!rule.can_fix());
-        assert!(rule
-            .fix(
-                &mut MakefileAst::new(),
-                &Violation {
-                    rule: "test".to_string(),
-                    severity: Severity::Warning,
-                    span: SourceSpan::file_level(),
-                    message: "Test".to_string(),
-                    fix_hint: None,
-                }
-            )
-            .is_none());
     }
 
     #[test]

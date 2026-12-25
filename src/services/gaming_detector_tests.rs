@@ -119,23 +119,4 @@ mod tests {
         assert!(!is_source_file(Path::new("readme.md")));
         assert!(!is_source_file(Path::new("config.toml")));
     }
-
-    #[test]
-    fn test_test_deletion_detection() {
-        let mut baseline = HashSet::new();
-        baseline.insert(PathBuf::from("tests/unit_test.rs"));
-        baseline.insert(PathBuf::from("src/lib.rs"));
-
-        // Simulate: tests/unit_test.rs doesn't exist (deleted)
-        // Note: This test assumes the file doesn't exist in the actual filesystem
-        let violations = detect_test_deletions(Path::new("/nonexistent"), &baseline);
-
-        // Both files should be flagged as missing (since /nonexistent doesn't exist)
-        // But only the test file should be a TestFileDeletion
-        let test_deletions: Vec<_> = violations
-            .iter()
-            .filter(|v| v.pattern == GamingPattern::TestFileDeletion)
-            .collect();
-        assert_eq!(test_deletions.len(), 1);
-    }
 }

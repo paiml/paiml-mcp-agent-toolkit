@@ -11,11 +11,6 @@ impl Disassembler {
         }
     }
 
-    /// Create disassembler with custom settings
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_pattern_detection(detect_patterns: bool) -> Self {
-        Self { detect_patterns }
-    }
 
     /// Disassemble a function
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

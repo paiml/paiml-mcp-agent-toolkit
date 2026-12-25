@@ -6,7 +6,7 @@
 use pmat::{
     models::dag::NodeType,
     services::{
-        ast_rust::{analyze_rust_file, analyze_rust_file_with_complexity},
+        ast_rust::analyze_rust_file_with_complexity,
         context::{analyze_project, FileContext},
         dag_builder::DagBuilder,
         mermaid_generator::{MermaidGenerator, MermaidOptions},

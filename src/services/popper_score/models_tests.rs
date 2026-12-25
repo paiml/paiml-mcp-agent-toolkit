@@ -79,26 +79,6 @@ mod tests {
         assert_eq!(score.grade, PopperGrade::AMinus);
     }
 
-    #[test]
-    fn test_normalization_with_ml() {
-        let mut score = PopperScore::new();
-        score.categories.falsifiability.earned = 22.0;
-        score.categories.reproducibility.earned = 23.0;
-        score.categories.transparency.earned = 17.0;
-        score.categories.statistical_rigor.earned = 12.0;
-        score.categories.historical_integrity.earned = 8.0;
-        score.categories.ml_reproducibility.mark_applicable();
-        score.categories.ml_reproducibility.earned = 4.0;
-
-        score.calculate();
-
-        // Expected: 86/100 = 86%
-        assert!(score.gateway_passed);
-        assert_eq!(score.max_available, 100.0);
-        assert_eq!(score.normalized_score, 86.0);
-        assert_eq!(score.grade, PopperGrade::AMinus);
-    }
-
     // ========================================================================
     // RED TESTS - Grade Assignment (Annotation 9)
     // ========================================================================
@@ -145,14 +125,6 @@ mod tests {
         assert!(!PopperGrade::InsufficientFalsifiability.meets_standards());
     }
 
-    #[test]
-    fn test_grade_interpretation_not_science_removed() {
-        // Verify we use "Insufficient Rigor" not "NOT SCIENCE" (Annotation 9)
-        let f_interpretation = PopperGrade::F.interpretation();
-        assert!(!f_interpretation.contains("NOT SCIENCE"));
-        assert!(f_interpretation.contains("Insufficient Rigor"));
-    }
-
     // ========================================================================
     // RED TESTS - Category Scores
     // ========================================================================
@@ -162,13 +134,6 @@ mod tests {
         let scores = PopperCategoryScores::default();
         // Default has ML as N/A, so max should be 95
         assert_eq!(scores.total_available(), 95.0);
-    }
-
-    #[test]
-    fn test_category_total_includes_ml_when_applicable() {
-        let mut scores = PopperCategoryScores::default();
-        scores.ml_reproducibility.mark_applicable();
-        assert_eq!(scores.total_available(), 100.0);
     }
 
     #[test]

@@ -181,38 +181,6 @@ impl BigOAnalyzer {
         recommendations
     }
 
-    /// Format report as JSON
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use pmat::services::big_o_analyzer::{BigOAnalyzer, BigOAnalysisReport, ComplexityDistribution};
-    ///
-    /// let analyzer = BigOAnalyzer::new();
-    /// let report = BigOAnalysisReport {
-    ///     analyzed_functions: 10,
-    ///     complexity_distribution: ComplexityDistribution {
-    ///         constant: 3,
-    ///         logarithmic: 1,
-    ///         linear: 4,
-    ///         linearithmic: 1,
-    ///         quadratic: 1,
-    ///         cubic: 0,
-    ///         exponential: 0,
-    ///         unknown: 0,
-    ///     },
-    ///     high_complexity_functions: vec![],
-    ///     pattern_matches: vec![],
-    ///     recommendations: vec![],
-    /// };
-    ///
-    /// let json = analyzer.format_as_json(&report).unwrap();
-    /// assert!(json.contains("\"analyzed_functions\": 10"));
-    /// ```
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_as_json(&self, report: &BigOAnalysisReport) -> Result<String> {
-        self.format_as_json_scoped(report, false)
-    }
 
     /// `format_as_json`, with the `--high-complexity-only` scope applied.
     ///
@@ -274,12 +242,6 @@ impl BigOAnalyzer {
         Ok(serde_json::to_string_pretty(&json)?)
     }
 
-    /// Format report as Markdown
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_as_markdown(&self, report: &BigOAnalysisReport) -> String {
-        self.format_as_markdown_scoped(report, false)
-    }
 
     /// `format_as_markdown`, with the `--high-complexity-only` scope applied.
     #[must_use]

@@ -1,36 +1,6 @@
 // SATD file discovery: source file finding, filtering, test/vendor detection, and directory traversal.
 
 impl SATDDetector {
-    /// Find all source files in a directory, respecting .gitignore.
-    /// Uses `git ls-files` for tracked repos, falls back to recursive walk.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub(crate) async fn find_source_files(
-        &self,
-        root: &Path,
-    ) -> Result<Vec<PathBuf>, TemplateError> {
-        self.find_source_files_counting_tests(root)
-            .await
-            .map(|(files, _)| files)
-    }
-
-    /// As [`Self::find_source_files`], but also reports HOW MANY test files the
-    /// filter dropped.
-    ///
-    /// Discovery drops test files silently, so `SkipCounts::tests` — the bucket
-    /// whose whole job is to disclose them, and whose `note()` renders
-    /// "N test (use --include-tests)" — could never be anything but 0: by the
-    /// time the counting loop in `analyze_directory_with_stats` ran, the test
-    /// files were already gone. `analyze satd` on a tree with a `tests/`
-    /// directory reported `files_not_read.tests: 0`, which is the same
-    /// count-with-no-denominator #1015 set out to remove, one level down.
-    pub(crate) async fn find_source_files_counting_tests(
-        &self,
-        root: &Path,
-    ) -> Result<(Vec<PathBuf>, usize), TemplateError> {
-        let (files, tests) = self.find_source_files_partitioned(root).await?;
-        Ok((files, tests.len()))
-    }
-
     /// The same walk, keeping the test files instead of counting them.
     ///
     /// Issue #1050 P9. `--include-tests` used to switch to a SECOND discovery

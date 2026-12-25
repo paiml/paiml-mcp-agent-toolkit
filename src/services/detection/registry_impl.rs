@@ -60,16 +60,6 @@ impl DetectionRegistry {
         self.detectors.get(name).cloned()
     }
 
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// List detectors.
-    pub fn list_detectors(&self) -> Vec<&str> {
-        self.detectors
-            .keys()
-            .map(std::string::String::as_str)
-            .collect()
-    }
-
     /// Run detection using the specified detector
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn detect(

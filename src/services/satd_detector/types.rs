@@ -197,33 +197,6 @@ pub(crate) struct DebtPattern {
     pub(crate) description: String,
 }
 
-/// Evolution tracking for technical debt
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DebtEvolution {
-    pub total_introduced: usize,
-    pub total_resolved: usize,
-    pub current_debt_age_p50: f64,
-    pub debt_velocity: f64,
-}
-
-/// Project-wide SATD metrics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SATDMetrics {
-    pub total_debts: usize,
-    pub debt_density_per_kloc: f64,
-    pub by_category: BTreeMap<String, CategoryMetrics>,
-    pub critical_debts: Vec<TechnicalDebt>,
-    pub debt_age_distribution: Vec<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Category metrics.
-pub struct CategoryMetrics {
-    pub count: usize,
-    pub files: BTreeSet<String>,
-    pub avg_severity: f64,
-}
-
 /// Tracks test block boundaries in Rust files to exclude test-only technical debt
 pub(crate) struct TestBlockTracker {
     is_rust_file: bool,

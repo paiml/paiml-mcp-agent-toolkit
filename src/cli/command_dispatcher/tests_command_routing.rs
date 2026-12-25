@@ -110,31 +110,6 @@
         assert!(result.is_ok());
     }
 
-    /// Test execute_quality_gate_command (extracted method test)
-    #[tokio::test]
-    async fn test_execute_quality_gate_command() {
-        // OutputFormat already imported
-        use std::path::PathBuf;
-
-        let result = CommandDispatcher::execute_quality_gate_command(
-            Some(PathBuf::from(".")),
-            None,
-            OutputFormat::Table,
-            false,
-            vec!["complexity".to_string()],
-            None,
-            None,
-            None,
-            false,
-            None,
-            false,
-        )
-        .await;
-
-        // Quality gate should execute without panicking
-        // Note: May fail due to actual quality violations but routing works
-        assert!(result.is_ok() || result.is_err());
-    }
 
     /// Test execute_report_command (extracted method test)
     #[tokio::test]

@@ -901,9 +901,6 @@ more random text
 
 mod dead_code_formatter_comprehensive {
 
-    use pmat::cli::dead_code_formatter::{
-        DeadCodeFormatter, JsonFormatter, MarkdownFormatter, SummaryFormatter,
-    };
     use pmat::models::dead_code::{
         ConfidenceLevel, DeadCodeResult, DeadCodeSummary, FileDeadCodeMetrics,
     };
@@ -1116,10 +1113,6 @@ mod dead_code_formatter_comprehensive {
 
 mod defect_prediction_formatter_comprehensive {
 
-    use pmat::cli::analysis_utilities::{
-        format_defect_summary, DefectPredictionReport, FilePrediction,
-    };
-
     fn create_sample_file_prediction(
         path: &str,
         risk_score: f32,
@@ -1279,10 +1272,6 @@ mod defect_prediction_formatter_comprehensive {
 
 mod coverage_formatter_comprehensive {
 
-    use pmat::cli::analysis_utilities::{
-        format_incremental_coverage_summary, CoverageSummary, FileCoverageMetrics,
-        IncrementalCoverageReport,
-    };
     use std::path::PathBuf;
 
     fn create_sample_file_metrics(
@@ -1530,7 +1519,6 @@ mod coverage_formatter_comprehensive {
 
 mod satd_helpers {
 
-    use pmat::cli::analysis_utilities::{apply_satd_filters, determine_satd_severity};
     use pmat::cli::enums::SatdSeverity;
     use pmat::services::satd_detector::{DebtCategory, Severity, TechnicalDebt};
     use std::path::PathBuf;
@@ -1713,10 +1701,7 @@ mod satd_helpers {
 
 mod tdg_utility_helpers {
 
-    use pmat::cli::analysis_utilities::{
-        estimate_refactoring_hours, get_gcc_level, get_sarif_level, get_severity_display,
-        identify_primary_factor, percentile,
-    };
+    use pmat::cli::analysis_utilities::{get_gcc_level, get_sarif_level, get_severity_display};
     use pmat::models::tdg::TDGComponents;
     use pmat::services::makefile_linter;
 
@@ -1927,9 +1912,7 @@ mod tdg_utility_helpers {
 
 mod path_display_utilities {
 
-    use pmat::cli::analysis_utilities::{
-        calculate_content_hash, extract_filename, get_coverage_emoji, is_build_artifact,
-    };
+    use pmat::cli::analysis_utilities::{calculate_content_hash, is_build_artifact};
     use std::path::Path;
 
     // === Tests for is_build_artifact ===

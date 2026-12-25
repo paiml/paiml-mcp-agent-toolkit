@@ -25,10 +25,10 @@
 //! assert_eq!(metrics.lines, 42);
 //! assert!(metrics.halstead.is_none());
 //!
-//! // Create with Halstead metrics
+//! // Add Halstead metrics
 //! let halstead = HalsteadMetrics::new(10, 5, 20, 8);
-//! let metrics_with_halstead = ComplexityMetrics::with_halstead(5, 8, 3, 42, halstead);
-//! assert!(metrics_with_halstead.halstead.is_some());
+//! let metrics = ComplexityMetrics { halstead: Some(halstead), ..metrics };
+//! assert!(metrics.halstead.is_some());
 //! ```
 
 pub mod aggregation;
@@ -37,7 +37,6 @@ pub mod formatting;
 pub mod rules;
 pub mod types;
 pub mod uncached;
-pub mod visitor;
 
 // Re-export all public types and functions
 pub use aggregation::{aggregate_results, aggregate_results_with_thresholds};
@@ -47,8 +46,7 @@ pub use types::{
     ClassComplexity, ComplexityHotspot, ComplexityMetrics, ComplexityReport, ComplexitySummary,
     ComplexityThresholds, FileComplexityMetrics, FunctionComplexity, HalsteadMetrics, Violation,
 };
-pub use uncached::{analyze_file_complexity_uncached, compute_complexity_cache_key};
-pub use visitor::ComplexityVisitor;
+pub use uncached::analyze_file_complexity_uncached;
 
 #[cfg(test)]
 mod tests;

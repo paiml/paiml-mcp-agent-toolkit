@@ -104,52 +104,7 @@ impl FalsificationLedger {
         }
     }
 
-    /// Verify integrity of all receipts for a work item
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn verify_integrity(&self, work_item_id: &str) -> Result<IntegrityReport> {
-        let falsification_dir = self.work_dir.join(work_item_id).join("falsification");
 
-        if !falsification_dir.exists() {
-            return Ok(IntegrityReport {
-                total: 0,
-                valid: 0,
-                tampered: 0,
-                missing: 0,
-            });
-        }
-
-        let json_files: Vec<PathBuf> = std::fs::read_dir(&falsification_dir)?
-            .filter_map(|e| e.ok())
-            .map(|e| e.path())
-            .filter(|p| p.extension().map(|e| e == "json").unwrap_or(false))
-            .collect();
-
-        let mut valid = 0;
-        let mut tampered = 0;
-        let mut missing = 0;
-
-        for path in &json_files {
-            match Self::check_receipt_file(path) {
-                Ok(true) => valid += 1,
-                Ok(false) => tampered += 1,
-                Err(_) => missing += 1,
-            }
-        }
-
-        Ok(IntegrityReport {
-            total: json_files.len(),
-            valid,
-            tampered,
-            missing,
-        })
-    }
-
-    /// Check a single receipt file for integrity (Ok(true) = valid, Ok(false) = tampered)
-    fn check_receipt_file(path: &Path) -> Result<bool> {
-        let content = std::fs::read_to_string(path)?;
-        let receipt: FalsificationReceipt = serde_json::from_str(&content)?;
-        Ok(receipt.verify_integrity())
-    }
 
     // ========================================================================
     // MACS-003 — append-only interruption events (.pmat-work/<T>/events.jsonl)

@@ -190,7 +190,6 @@ url = { version = "2.5", optional = true }
 # Storage
 # libsql = "0.9.24"  # REMOVED: Not used directly (migration to rusqlite complete)
 lz4_flex = { version = "0.14", optional = true }  # Legacy index format
-aprender-zram-core = { version = "0.80", optional = true }
 rusqlite = { version = "0.41", features = ["bundled"], optional = true }  # SQLite with bundled library
 # sled = REMOVED (unmaintained, migrated to libsql/trueno-db)
 # rocksdb = { version = "0.22", default-features = false, features = ["zstd"] }
@@ -585,9 +584,6 @@ perf-tests = []
 simd = ["aprender-compute"]
 gpu = ["aprender-compute"]
 
-# Sovereign Stack compression (SIMD LZ4/ZSTD)
-sovereign-compression = ["aprender-zram-core"]
-
 # Analytics features (Issue #79: Feature-gated architecture)
 # Default: SIMD-only (7.8 MB, 18s compile, ≤30 transitive deps)
 analytics-simd = ["aprender-compute", "aprender-db", "aprender-db/simd", "aprender-db/parquet-io", "arrow"]
@@ -645,14 +641,6 @@ harness = false
 
 [[bench]]
 name = "storage_backend_bench"
-harness = false
-
-[[bench]]
-name = "topk_selection"
-harness = false
-
-[[bench]]
-name = "context_graph_bench"
 harness = false
 
 # PERF: Unified test binary - 192 tests in 1 binary instead of 192 binaries
@@ -739,10 +727,6 @@ name = "scaffold_agent_course_project"
 path = "examples/scaffold_agent_course_project.rs"
 
 [[example]]
-name = "similarity_demo"
-path = "examples/similarity_demo.rs"
-
-[[example]]
 name = "eval_embedded_decision_model"
 path = "examples/eval_embedded_decision_model.rs"
 
@@ -751,63 +735,13 @@ name = "context_analysis_demo"
 path = "examples/context_analysis_demo.rs"
 
 [[example]]
-name = "rust_mutation_workflow"
-path = "examples/rust_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
 name = "cargo_mutants_backend_demo"
 path = "examples/cargo_mutants_backend_demo.rs"
 required-features = ["mutation-testing"]
 
 [[example]]
-name = "go_mutation_workflow"
-path = "examples/go_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "parse_cargo_mutants_json"
-path = "examples/parse_cargo_mutants_json.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "dogfood_types"
-path = "examples/dogfood_types.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "typescript_mutation_workflow_parallel"
-path = "examples/typescript_mutation_workflow_parallel.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "typescript_mutation_workflow"
-path = "examples/typescript_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "test_typescript_mutations"
-path = "examples/test_typescript_mutations.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "cargo_mutants_detect"
-path = "examples/cargo_mutants_detect.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "cpp_mutation_workflow"
-path = "examples/cpp_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
 name = "verify_fixtures"
 path = "examples/verify_fixtures.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "python_mutation_workflow"
-path = "examples/python_mutation_workflow.rs"
 required-features = ["mutation-testing"]
 
 [[example]]
@@ -818,21 +752,6 @@ path = "examples/verus_verification_demo.rs"
 name = "viz_demo"
 path = "examples/viz_demo.rs"
 required-features = ["viz"]
-
-[[example]]
-name = "quality_gate_github"
-path = "examples/quality_gate_github.rs"
-required-features = ["demo"]
-
-[[example]]
-name = "analyze_github_repo"
-path = "examples/analyze_github_repo.rs"
-required-features = ["demo"]
-
-[[example]]
-name = "compare_repos"
-path = "examples/compare_repos.rs"
-required-features = ["demo"]
 
 [[example]]
 name = "agent_context_query_demo"
@@ -907,7 +826,6 @@ ignored = [
     "aprender-graph",             # [lib] name = "trueno_graph"
     "aprender-present-core",      # [lib] name = "presentar_core"
     "aprender-present-scene3d",   # [lib] name = "presentar_scene3d"
-    "aprender-zram-core",         # [lib] name = "trueno_zram_core"
 ]
 
 [package.metadata.docs.rs]

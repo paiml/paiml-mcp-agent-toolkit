@@ -181,83 +181,10 @@
 
     // === render_step_highlights Edge Cases ===
 
-    #[test]
-    fn test_render_step_highlights_partial_complexity_data() {
-        let report = create_minimal_report();
-        let mut output = String::new();
 
-        // Missing some fields
-        let result = json!({
-            "total_functions": 25
-            // missing warnings and errors
-        });
 
-        report.render_step_highlights(&mut output, "Code Complexity Analysis", &result);
-        // Should not add anything when fields are missing
-        assert!(output.is_empty());
-    }
 
-    #[test]
-    fn test_render_step_highlights_partial_dag_data() {
-        let report = create_minimal_report();
-        let mut output = String::new();
 
-        // Missing stats
-        let result = json!({
-            "graph": "some data"
-        });
-
-        report.render_step_highlights(&mut output, "DAG Visualization", &result);
-        // Should not add anything when stats are missing
-        assert!(output.is_empty());
-    }
-
-    #[test]
-    fn test_render_step_highlights_partial_churn_data() {
-        let report = create_minimal_report();
-        let mut output = String::new();
-
-        // Missing total_churn_score
-        let result = json!({
-            "files_analyzed": 10
-        });
-
-        report.render_step_highlights(&mut output, "Code Churn Analysis", &result);
-        // Should not add anything when data is incomplete
-        assert!(output.is_empty());
-    }
-
-    #[test]
-    fn test_render_step_highlights_partial_architecture_data() {
-        let report = create_minimal_report();
-        let mut output = String::new();
-
-        // metadata exists but missing nodes
-        let result = json!({
-            "metadata": {
-                "edges": 15
-            }
-        });
-
-        report.render_step_highlights(&mut output, "System Architecture Analysis", &result);
-        // Should not add anything when data is incomplete
-        assert!(output.is_empty());
-    }
-
-    #[test]
-    fn test_render_step_highlights_defect_empty_array() {
-        let report = create_minimal_report();
-        let mut output = String::new();
-
-        let result = json!({
-            "high_risk_files": [],
-            "average_probability": 0.0
-        });
-
-        report.render_step_highlights(&mut output, "Defect Probability Analysis", &result);
-        assert!(output.contains("High-risk files: 0"));
-        assert!(output.contains("0.00"));
-    }
 
     // === Helper function for minimal report ===
 

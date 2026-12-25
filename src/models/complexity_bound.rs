@@ -76,22 +76,6 @@ pub struct ComplexityBound {
     _padding: [u8; 2],
 }
 
-/// Cache complexity characteristics
-#[repr(C, align(8))]
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub struct CacheComplexity {
-    /// Cache hit ratio (0-100%)
-    pub hit_ratio: u8,
-    /// Cache miss penalty factor
-    pub miss_penalty: u8,
-    /// Working set size class
-    pub working_set: BigOClass,
-    /// Flags for cache behavior
-    pub flags: u8,
-    /// Padding for alignment
-    _padding: [u8; 4],
-}
-
 /// Recurrence relation for recursive algorithms
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecurrenceRelation {
@@ -112,19 +96,6 @@ pub struct RecursiveCall {
     pub size_reduction: u32,
     /// Number of such calls
     pub count: u32,
-}
-
-/// Complexity proof type
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ComplexityProofType {
-    /// Formally verified using theorem prover
-    Verified,
-    /// Validated through empirical testing
-    Empirical,
-    /// Based on pattern matching heuristics
-    Heuristic,
-    /// Unknown or unproven
-    Unknown,
 }
 
 // Impl blocks for BigOClass, InputVariable, ComplexityFlags,

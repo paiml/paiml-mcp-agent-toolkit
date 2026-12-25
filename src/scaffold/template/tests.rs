@@ -2,6 +2,12 @@
 
 use super::*;
 
+impl Template {
+    pub(super) fn from_string(content: impl Into<String>) -> Result<Self> {
+        Self::new("", content)
+    }
+}
+
 #[test]
 fn test_template_creation() {
     let template = Template::from_string("Hello World");
@@ -150,12 +156,6 @@ fn test_template_registry_with_pforge_templates() {
 
     let list = registry.list();
     assert_eq!(list.len(), 4);
-}
-
-#[test]
-fn test_template_named() {
-    let template = Template::new("test.txt", "content").unwrap();
-    assert_eq!(template.name(), "test.txt");
 }
 
 // WASM template tests (TICKET-PMAT-5003)

@@ -24,9 +24,6 @@ use std::path::Path;
 /// Trait for all scoring modules
 #[async_trait]
 pub trait Scorer: Send + Sync {
-    /// Name of the category (e.g., "Documentation Quality")
-    fn category_name(&self) -> &str;
-
     /// Maximum points available for this category
     fn max_score(&self) -> f64;
 

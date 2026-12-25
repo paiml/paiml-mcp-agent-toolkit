@@ -20,49 +20,9 @@ impl TdgHooksConfig {
 
         Ok(config)
     }
-
-    /// Create default configuration file at .pmat/tdg-rules.toml
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn create_default(project_root: &Path) -> Result<()> {
-        // Create .pmat directory if it doesn't exist, with its own ignore rule
-        // (#1070); the config write below reports if it could not be made.
-        let pmat_dir = crate::utils::pmat_cache_dir::ensure_cache_dir(project_root);
-        let config_path = pmat_dir.join("tdg-rules.toml");
-
-        // Don't overwrite existing config
-        if config_path.exists() {
-            return Ok(());
-        }
-
-        let default_config = Self::default();
-        let toml_string = toml::to_string_pretty(&default_config)
-            .context("Failed to serialize default config")?;
-
-        fs::write(&config_path, toml_string)
-            .context(format!("Failed to write config file: {:?}", config_path))?;
-
-        Ok(())
-    }
 }
 
 impl QualityGatesConfig {
-    /// Get minimum grade for a language (with fallback to deprecated fields)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_min_grade(&self, language: &str) -> Option<&str> {
-        // Try new min_grades map first
-        if let Some(grade) = self.min_grades.get(language) {
-            return Some(grade.as_str());
-        }
-
-        // Fallback to deprecated fields for backward compatibility
-        match language.to_lowercase().as_str() {
-            "rust" => self.rust_min_grade.as_deref(),
-            "typescript" | "javascript" => self.typescript_min_grade.as_deref(),
-            "python" => self.python_min_grade.as_deref(),
-            _ => None,
-        }
-    }
-
     /// Get default minimum grade (B+ for most languages)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_default_min_grade(&self) -> &str {

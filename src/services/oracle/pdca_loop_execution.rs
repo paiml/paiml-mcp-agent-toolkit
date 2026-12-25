@@ -22,12 +22,6 @@ impl PdcaLoop {
         }
     }
 
-    /// Get max iterations configured
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn max_iterations(&self) -> usize {
-        self.config.max_iterations
-    }
-
     /// Run the PDCA loop until convergence or max iterations
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn run(&self, project_path: &Path) -> Result<Vec<PdcaIterationResult>> {

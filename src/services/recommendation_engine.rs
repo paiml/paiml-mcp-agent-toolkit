@@ -230,48 +230,6 @@ impl RecommendationEngine {
             .insert("javascript".to_string(), typescript_repos);
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Analyze repository.
-    pub fn analyze_repository(
-        &self,
-        path: &str,
-    ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        let mut detected_frameworks = Vec::new();
-
-        for (language, signatures) in &self.framework_signatures {
-            for signature in signatures {
-                let confidence = self.calculate_framework_confidence(path, signature)?;
-                if confidence >= signature.confidence_threshold {
-                    detected_frameworks.push(format!(
-                        "{}: {} (confidence: {:.2})",
-                        language, signature.name, confidence
-                    ));
-                }
-            }
-        }
-
-        Ok(detected_frameworks)
-    }
-
-    fn calculate_framework_confidence(
-        &self,
-        _path: &str,
-        signature: &FrameworkSignature,
-    ) -> Result<f64, Box<dyn std::error::Error>> {
-        let confidence = 0.0;
-        let mut total_checks = 0.0;
-
-        total_checks += signature.files.len() as f64;
-        total_checks += signature.imports.len() as f64;
-        total_checks += signature.dependencies.len() as f64;
-
-        if total_checks == 0.0 {
-            return Ok(0.0);
-        }
-
-        Ok(confidence / total_checks)
-    }
-
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Get recommendations.
@@ -310,65 +268,6 @@ impl RecommendationEngine {
         } else {
             Vec::new()
         }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get framework specific recommendations.
-    pub fn get_framework_specific_recommendations(
-        &self,
-        framework: &str,
-    ) -> Vec<RepositoryRecommendation> {
-        let mut recommendations = Vec::new();
-
-        for repos in self.curated_repositories.values() {
-            for repo in repos {
-                if let Some(detected_framework) = &repo.framework_detected {
-                    if detected_framework
-                        .to_lowercase()
-                        .contains(&framework.to_lowercase())
-                    {
-                        recommendations.push(repo.clone());
-                    }
-                }
-            }
-        }
-
-        recommendations.sort_by(|a, b| {
-            b.confidence
-                .partial_cmp(&a.confidence)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        recommendations
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Generate learning path.
-    pub fn generate_learning_path(
-        &self,
-        language: &str,
-        detected_frameworks: &[String],
-    ) -> Vec<String> {
-        let mut learning_path = Vec::new();
-
-        learning_path.push(format!("Start with basic {language} syntax and concepts"));
-
-        for framework_info in detected_frameworks {
-            if let Some(colon_pos) = framework_info.find(':') {
-                let framework = framework_info[colon_pos + 1..]
-                    .split(" (")
-                    .next()
-                    .unwrap_or("")
-                    .trim();
-                learning_path.push(format!("Study {framework} framework patterns"));
-            }
-        }
-
-        learning_path.push("Explore advanced patterns and best practices".to_string());
-        learning_path.push("Contribute to open source projects".to_string());
-
-        learning_path
     }
 }
 
@@ -424,29 +323,5 @@ mod tests {
         for rec in beginner_recs {
             assert!(matches!(rec.complexity_tier, ComplexityTier::Beginner));
         }
-    }
-
-    #[test]
-    fn test_framework_specific_recommendations() {
-        let engine = RecommendationEngine::new();
-        let react_recs = engine.get_framework_specific_recommendations("React");
-
-        assert!(!react_recs.is_empty());
-        for rec in react_recs {
-            if let Some(framework) = &rec.framework_detected {
-                assert!(framework.to_lowercase().contains("react"));
-            }
-        }
-    }
-
-    #[test]
-    fn test_learning_path_generation() {
-        let engine = RecommendationEngine::new();
-        let detected_frameworks = vec!["rust: Tokio (confidence: 0.85)".to_string()];
-        let learning_path = engine.generate_learning_path("rust", &detected_frameworks);
-
-        assert!(!learning_path.is_empty());
-        assert!(learning_path[0].contains("basic rust"));
-        assert!(learning_path.iter().any(|step| step.contains("Tokio")));
     }
 }

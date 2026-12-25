@@ -50,19 +50,6 @@ impl Detector for DuplicateDetector {
 
         Ok(DetectionOutput::Duplicates(result))
     }
-
-    fn name(&self) -> &'static str {
-        "duplicates"
-    }
-
-    fn capabilities(&self) -> DetectorCapabilities {
-        DetectorCapabilities {
-            supports_batch: true,
-            supports_streaming: false,
-            language_agnostic: true,
-            requires_ast: false,
-        }
-    }
 }
 
 impl DuplicateDetector {

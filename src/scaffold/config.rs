@@ -65,9 +65,10 @@ impl Default for QualityGateConfig {
     }
 }
 
+/// Only tests need these.
+#[cfg(test)]
 impl QualityGateConfig {
     /// Extreme TDD configuration (highest standards)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn extreme_tdd() -> Self {
         Self {
             max_cyclomatic: 10,
@@ -95,16 +96,6 @@ mod tests {
         assert_eq!(config.max_cognitive, 15);
         assert!((config.min_coverage - 0.80).abs() < f32::EPSILON);
         assert!((config.min_mutation_score - 0.85).abs() < f32::EPSILON);
-        assert!(config.strict_satd);
-    }
-
-    #[test]
-    fn test_quality_gate_config_extreme_tdd() {
-        let config = QualityGateConfig::extreme_tdd();
-        assert_eq!(config.max_cyclomatic, 10);
-        assert_eq!(config.max_cognitive, 15);
-        assert!((config.min_coverage - 0.85).abs() < f32::EPSILON);
-        assert!((config.min_mutation_score - 0.90).abs() < f32::EPSILON);
         assert!(config.strict_satd);
     }
 
@@ -305,21 +296,6 @@ mod tests {
 
         let deserialized: ScaffoldConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.project_name, "test-project");
-    }
-
-    #[test]
-    fn test_scaffold_config_agent_template() {
-        let config = ScaffoldConfig {
-            project_name: "agent-project".to_string(),
-            template_type: TemplateType::Agent {
-                based_on: AgentFramework::Pforge,
-            },
-            features: vec![Feature::Tracing],
-            quality_gates: QualityGateConfig::extreme_tdd(),
-        };
-
-        assert_eq!(config.project_name, "agent-project");
-        assert!(matches!(config.template_type, TemplateType::Agent { .. }));
     }
 
     #[test]

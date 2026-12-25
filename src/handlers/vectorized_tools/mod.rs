@@ -91,9 +91,3 @@ pub async fn handle_vectorized_tools(
 // funnel uniform and eliminates the old ceremony of "parse args, then ignore
 // them and return fake data".
 include!("vectorized_tools_handlers.rs");
-include!("vectorized_tools_info.rs");
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-#[path = "coverage_tests.rs"]
-mod coverage_tests;

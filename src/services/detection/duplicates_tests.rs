@@ -9,35 +9,6 @@ mod tests_types {
 
     // === DuplicateDetector tests ===
 
-    #[test]
-    fn test_duplicate_detector_new() {
-        let detector = DuplicateDetector::new();
-        assert_eq!(detector.name(), "duplicates");
-    }
-
-    #[test]
-    fn test_duplicate_detector_default() {
-        let detector = DuplicateDetector;
-        assert_eq!(detector.name(), "duplicates");
-    }
-
-    #[test]
-    fn test_duplicate_detector_name() {
-        let detector = DuplicateDetector::new();
-        assert_eq!(detector.name(), "duplicates");
-    }
-
-    #[test]
-    fn test_duplicate_detector_capabilities() {
-        let detector = DuplicateDetector::new();
-        let caps = detector.capabilities();
-
-        assert!(caps.supports_batch);
-        assert!(!caps.supports_streaming);
-        assert!(caps.language_agnostic);
-        assert!(!caps.requires_ast);
-    }
-
     // === DuplicateConfig tests ===
 
     #[test]

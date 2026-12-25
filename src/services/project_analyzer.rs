@@ -82,23 +82,6 @@ impl Project {
         })
     }
 
-    /// Get the project root path
-    ///
-    /// # Examples
-    ///
-    /// ```rust
-    /// use pmat::services::project_analyzer::Project;
-    /// use std::path::Path;
-    ///
-    /// let project = Project::new(Path::new("/home/user/myproject")).unwrap();
-    /// assert_eq!(project.root(), Path::new("/home/user/myproject"));
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
     /// Get all source files in the project
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]

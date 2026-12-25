@@ -416,83 +416,8 @@ impl LightweightProvabilityAnalyzer {
         }
     }
 
-    /// Calculate provability factor for TDG integration
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use pmat::services::lightweight_provability_analyzer::{
-    ///     LightweightProvabilityAnalyzer, ProofSummary, VerifiedProperty, PropertyType
-    /// };
-    ///
-    /// let analyzer = LightweightProvabilityAnalyzer::new();
-    /// let summary = ProofSummary {
-    ///     provability_score: 0.8,
-    ///     verified_properties: vec![
-    ///         VerifiedProperty {
-    ///             property_type: PropertyType::NullSafety,
-    ///             confidence: 0.9,
-    ///             evidence: "No null dereferences".to_string(),
-    ///         }
-    ///     ],
-    ///     analysis_time_us: 1000,
-    ///     version: 1,
-    /// };
-    ///
-    /// let factor = analyzer.calculate_provability_factor(&summary);
-    /// assert!(factor >= 0.0 && factor <= 5.0);
-    /// ```
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-    pub fn calculate_provability_factor(&self, summary: &ProofSummary) -> f64 {
-        debug_assert!((0.0..=1.0).contains(&summary.provability_score),
-            "provability_score must be 0-1: {}", summary.provability_score);
-        // Convert provability score (0-1) to factor (0-5) for TDG
-        // Higher provability = lower TDG score
-        let base_factor = 5.0 * (1.0 - summary.provability_score);
-
-        // Adjust based on critical properties
-        let critical_properties = summary
-            .verified_properties
-            .iter()
-            .filter(|p| {
-                matches!(
-                    p.property_type,
-                    PropertyType::MemorySafety | PropertyType::ThreadSafety
-                )
-            })
-            .count();
-
-        if critical_properties > 0 {
-            base_factor * 0.7 // Reduce debt if critical properties are verified
-        } else {
-            base_factor
-        }
-    }
 }
 
-impl AbstractInterpreter {
-    
-    fn analyze_iteration(&self, state: &PropertyDomain) -> PropertyDomain {
-        // Lattice narrowing: move from Top toward concrete values.
-        // Used as fallback when source analysis is unavailable.
-        let mut new_state = state.clone();
-
-        if state.nullability == NullabilityLattice::Top {
-            new_state.nullability = NullabilityLattice::MaybeNull;
-        }
-
-        if state.bounds.lower.is_none() {
-            new_state.bounds.lower = Some(0);
-        }
-
-        if state.purity == PurityLattice::Top {
-            new_state.purity = PurityLattice::ReadOnly;
-        }
-
-        new_state
-    }
-}
 
 impl Default for LightweightProvabilityAnalyzer {
     fn default() -> Self {

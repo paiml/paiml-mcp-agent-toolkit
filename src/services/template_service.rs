@@ -117,16 +117,14 @@ mod template_generation_coverage_tests {
         std::fs::write(dir.path().join("lib.rs"), "pub fn hi() {}\n").expect("lib.rs");
 
         // get_template_content: found & not found
-        assert!(
-            get_template_content(server.as_ref(), "template://makefile/rust/cli")
-                .await
-                .is_ok()
-        );
-        assert!(
-            get_template_content(server.as_ref(), "template://missing/rust/cli")
-                .await
-                .is_err()
-        );
+        assert!(server
+            .get_template_content("template://makefile/rust/cli")
+            .await
+            .is_ok());
+        assert!(server
+            .get_template_content("template://missing/rust/cli")
+            .await
+            .is_err());
 
         // generate_template: real template + missing metadata
         let mut params = Map::new();
@@ -139,7 +137,6 @@ mod template_generation_coverage_tests {
         .await
         .expect("generate makefile");
         assert!(gen.filename.starts_with("demo_proj/"));
-        assert!(!gen.checksum.is_empty());
         assert!(generate_template(
             server.as_ref(),
             "template://missing/rust/cli",

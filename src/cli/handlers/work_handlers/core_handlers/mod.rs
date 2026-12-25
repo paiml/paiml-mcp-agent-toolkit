@@ -15,9 +15,6 @@ mod resolution;
 mod sync;
 mod types;
 
-// Quality handlers extracted to work_quality_handlers.rs for file health compliance (CB-040)
-pub use crate::cli::handlers::work_quality_handlers::{run_quality_gates, FalsificationResult};
-
 // Re-export public types
 pub use types::GitHubIssueInfo;
 

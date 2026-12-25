@@ -65,12 +65,6 @@ impl CrossLanguageDependencies {
         }
     }
 
-    /// Add language-specific name resolver
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_name_resolver(&mut self, language: Language, resolver: Box<dyn NameResolver>) {
-        self.name_resolvers.insert(language, resolver);
-    }
-
     /// Add nodes to the dependency detector
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn add_nodes(&mut self, nodes: Vec<UnifiedNode>) {
@@ -81,16 +75,6 @@ impl CrossLanguageDependencies {
                 .insert(node.id.clone());
             self.nodes.insert(node.id.clone(), node);
         }
-    }
-
-    /// Detect dependencies between two sets of nodes
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn detect(nodes1: &[UnifiedNode], nodes2: &[UnifiedNode]) -> Vec<CrossLanguageDependency> {
-        let mut detector = Self::new();
-        detector.add_nodes(nodes1.to_vec());
-        detector.add_nodes(nodes2.to_vec());
-        detector.detect_all();
-        detector.dependencies
     }
 
     /// Detect all cross-language dependencies
@@ -140,48 +124,6 @@ impl CrossLanguageDependencies {
     pub fn get_dependencies(&self) -> &Vec<CrossLanguageDependency> {
         &self.dependencies
     }
-
-    /// Filter dependencies by source language
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn filter_by_source_language(&self, language: Language) -> Vec<&CrossLanguageDependency> {
-        self.dependencies
-            .iter()
-            .filter(|dep| dep.source_language == language)
-            .collect()
-    }
-
-    /// Filter dependencies by target language
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn filter_by_target_language(&self, language: Language) -> Vec<&CrossLanguageDependency> {
-        self.dependencies
-            .iter()
-            .filter(|dep| dep.target_language == language)
-            .collect()
-    }
-
-    /// Filter dependencies by type
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn filter_by_kind(&self, kind: ReferenceKind) -> Vec<&CrossLanguageDependency> {
-        self.dependencies
-            .iter()
-            .filter(|dep| dep.kind == kind)
-            .collect()
-    }
-
-    /// Get dependencies between two specific languages
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_dependencies_between(
-        &self,
-        source_language: Language,
-        target_language: Language,
-    ) -> Vec<&CrossLanguageDependency> {
-        self.dependencies
-            .iter()
-            .filter(|dep| {
-                dep.source_language == source_language && dep.target_language == target_language
-            })
-            .collect()
-    }
 }
 
 // Detection: detect_between_language_groups, find_matching_targets, is_reference_match
@@ -193,9 +135,6 @@ include!("cross_language_dependencies_resolution.rs");
 
 // DOT graph generation: to_dot, language_color
 include!("cross_language_dependencies_dot.rs");
-
-// Language-specific resolvers: JavaKotlinResolver, JavaScalaResolver, TypeScriptJavaResolver
-include!("cross_language_dependencies_resolvers.rs");
 
 #[cfg(test)]
 #[path = "cross_language_dependencies_tests.rs"]

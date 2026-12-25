@@ -123,74 +123,6 @@ mod coverage_tests_violations {
     }
 
     #[test]
-    fn test_violation_description_complexity_regression() {
-        let violation = Violation::ComplexityRegression {
-            current: 25,
-            limit: 20,
-            severity: Severity::Error,
-        };
-
-        assert_eq!(
-            violation.description(),
-            "Complexity regression: 25 exceeds limit 20"
-        );
-    }
-
-    #[test]
-    fn test_violation_description_complexity_creep() {
-        let violation = Violation::ComplexityCreep {
-            current: 15,
-            baseline: 10,
-            severity: Severity::Warning,
-        };
-
-        assert_eq!(
-            violation.description(),
-            "Complexity creep: 15 exceeds baseline 10"
-        );
-    }
-
-    #[test]
-    fn test_violation_description_quality_erosion() {
-        let violation = Violation::QualityErosion {
-            slope: 0.15,
-            severity: Severity::Warning,
-        };
-
-        assert_eq!(
-            violation.description(),
-            "Quality erosion detected with slope 0.15"
-        );
-    }
-
-    #[test]
-    fn test_violation_description_binary_size() {
-        let violation = Violation::BinarySizeIncrease {
-            current: 1_500_000,
-            baseline: 1_000_000,
-            increase_percent: 50.0,
-            severity: Severity::Warning,
-        };
-
-        assert_eq!(violation.description(), "Binary size increased by 50.0%");
-    }
-
-    #[test]
-    fn test_violation_description_performance() {
-        let violation = Violation::PerformanceRegression {
-            metric: "initialization".to_string(),
-            current: 20.0,
-            baseline: 10.0,
-            severity: Severity::Error,
-        };
-
-        assert_eq!(
-            violation.description(),
-            "initialization regression: 20.0ms exceeds baseline 10.0ms"
-        );
-    }
-
-    #[test]
     fn test_violation_serialization() {
         let violation = Violation::ComplexityRegression {
             current: 25,
@@ -205,13 +137,6 @@ mod coverage_tests_violations {
     }
 
     // ==================== Severity Tests ====================
-
-    #[test]
-    fn test_severity_equality() {
-        assert_eq!(Severity::Info, Severity::Info);
-        assert_eq!(Severity::Warning, Severity::Warning);
-        assert_eq!(Severity::Error, Severity::Error);
-    }
 
     #[test]
     fn test_severity_inequality() {

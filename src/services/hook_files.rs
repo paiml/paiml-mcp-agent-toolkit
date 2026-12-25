@@ -283,7 +283,6 @@ mod tests {
             include_str!("../cli/templates/pre_push_hook.sh"),
             include_str!("../../templates/hooks/pre-commit-tdg.sh"),
             include_str!("../../templates/hooks/post-commit-tdg.sh"),
-            &crate::scaffold::hooks::generate_post_commit_hook(),
             NEW,
         ] {
             assert!(is_generated(shipped), "{shipped}");

@@ -50,11 +50,7 @@ mod tests {
         assert_eq!(roadmap.roadmap[0].status, ItemStatus::Completed);
     }
 
-    #[test]
-    fn test_yaml_only_items_empty_roadmap() {
-        let roadmap = Roadmap::new(None);
-        assert!(roadmap.yaml_only_items().is_empty());
-    }
+
 
     #[test]
     fn test_yaml_only_items_filters_github_synced() {
@@ -80,11 +76,8 @@ mod tests {
         assert!(ids.contains(&"YAML-2"));
     }
 
-    #[test]
-    fn test_epic_items_empty_roadmap() {
-        let roadmap = Roadmap::new(None);
-        assert!(roadmap.epic_items().is_empty());
-    }
+
+
 
     #[test]
     fn test_epic_items_filters_by_type() {
@@ -104,6 +97,8 @@ mod tests {
         assert!(epics.iter().all(|i| i.item_type == ItemType::Epic));
     }
 
+
+
     #[test]
     fn test_epic_items_no_epics() {
         let mut roadmap = Roadmap::new(None);
@@ -113,6 +108,7 @@ mod tests {
         ));
         assert!(roadmap.epic_items().is_empty());
     }
+
 
     /// Test fuzzy ID matching for improved UX
     #[test]
@@ -300,6 +296,7 @@ roadmap:
         assert!(roadmap.find_item("TEST-999").is_none());
     }
 
+
     #[test]
     fn test_find_by_github_issue() {
         let mut roadmap = Roadmap::new(None);
@@ -310,6 +307,7 @@ roadmap:
         assert!(roadmap.find_item_by_github_issue(42).is_some());
         assert!(roadmap.find_item_by_github_issue(999).is_none());
     }
+
 
     #[test]
     fn test_github_enabled_native_bool() {

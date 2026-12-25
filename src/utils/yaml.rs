@@ -6,7 +6,6 @@
 use serde::de::{Deserialize, DeserializeOwned};
 use serde::Serialize;
 use std::fmt;
-use std::io::{Read, Write};
 
 /// Dynamic YAML value representation (re-exported from `serde_json::Value`).
 pub use serde_json::Value;
@@ -83,20 +82,9 @@ pub fn from_slice<'de, T: Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, Error
     serde_saphyr::from_slice(bytes).map_err(Error::from_de)
 }
 
-/// Deserialize an instance of type `T` from an I/O reader containing YAML.
-pub fn from_reader<R: Read, T: DeserializeOwned>(reader: R) -> Result<T, Error> {
-    serde_saphyr::from_reader(reader).map_err(Error::from_de)
-}
-
 /// Serialize the given data structure as a YAML string.
 pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
     serde_saphyr::to_string(&value).map_err(Error::new)
-}
-
-/// Serialize the given data structure as YAML into an I/O writer.
-pub fn to_writer<W: Write, T: Serialize + ?Sized>(mut writer: W, value: &T) -> Result<(), Error> {
-    let rendered = to_string(value)?;
-    writer.write_all(rendered.as_bytes()).map_err(Error::new)
 }
 
 /// Interpret a dynamic `Value` as an instance of type `T`.
@@ -143,18 +131,15 @@ mod tests {
     }
 
     #[test]
-    fn supports_reader_writer_and_slice() {
+    fn a_slice_reads_back_what_was_written() {
         let orig = Sample {
             name: "slice".to_string(),
             enabled: false,
             count: 7,
             items: vec!["x".to_string()],
         };
-        let mut buf = Vec::new();
-        to_writer(&mut buf, &orig).expect("to_writer");
+        let buf = to_string(&orig).expect("to_string").into_bytes();
         let from_s: Sample = from_slice(&buf).expect("from_slice");
-        let from_r: Sample = from_reader(&buf[..]).expect("from_reader");
         assert_eq!(from_s, orig);
-        assert_eq!(from_r, orig);
     }
 }

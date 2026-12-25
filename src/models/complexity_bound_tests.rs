@@ -17,10 +17,15 @@ mod tests {
     }
 
     #[test]
-    fn test_cache_complexity_size() {
-        // Ensure cache complexity is 8 bytes
-        assert_eq!(std::mem::size_of::<CacheComplexity>(), 8);
-        assert_eq!(std::mem::align_of::<CacheComplexity>(), 8);
+    fn flags_and_confidence_are_kept_next_to_the_class() {
+        let bound = ComplexityBound::linear()
+            .with_confidence(90)
+            .with_flags(ComplexityFlags::PROVEN);
+        assert_eq!(
+            (bound.class, bound.confidence, bound.flags.0),
+            (BigOClass::Linear, 90, ComplexityFlags::PROVEN)
+        );
+        assert_eq!(bound.notation(), "O(n)");
     }
 
     #[test]
@@ -29,18 +34,6 @@ mod tests {
         assert!(BigOClass::Linear.is_better_than(&BigOClass::Quadratic));
         assert!(BigOClass::Logarithmic.is_better_than(&BigOClass::Linear));
         assert!(BigOClass::Linearithmic.is_better_than(&BigOClass::Quadratic));
-    }
-
-    #[test]
-    fn test_complexity_bound_creation() {
-        let bound = ComplexityBound::linear()
-            .with_confidence(90)
-            .with_flags(ComplexityFlags::PROVEN | ComplexityFlags::TIGHT_BOUND);
-
-        assert_eq!(bound.class, BigOClass::Linear);
-        assert_eq!(bound.confidence, 90);
-        assert!(bound.flags.is_proven());
-        assert_eq!(bound.notation(), "O(n)");
     }
 
     #[test]
@@ -76,63 +69,6 @@ mod tests {
         assert_eq!(format!("{}", InputVariable::Custom), "x");
     }
 
-    /// growth_factor covers every BigOClass arm, including the
-    /// Stirling-approximation branch inside Factorial (n > 20).
-    #[test]
-    fn test_big_o_class_growth_factor_all_variants() {
-        assert_eq!(BigOClass::Constant.growth_factor(100.0), 1.0);
-        assert_eq!(BigOClass::Logarithmic.growth_factor(4.0), 2.0);
-        assert_eq!(BigOClass::Linear.growth_factor(100.0), 100.0);
-        assert_eq!(BigOClass::Linearithmic.growth_factor(4.0), 4.0 * 2.0);
-        assert_eq!(BigOClass::Quadratic.growth_factor(10.0), 100.0);
-        assert_eq!(BigOClass::Cubic.growth_factor(10.0), 1000.0);
-        assert_eq!(BigOClass::Exponential.growth_factor(3.0), 8.0);
-        // Factorial small-n branch: 5! = 120
-        assert_eq!(BigOClass::Factorial.growth_factor(5.0), 120.0);
-        // Factorial Stirling branch: n > 20 hits the approximation arm
-        assert!(BigOClass::Factorial.growth_factor(25.0).is_finite());
-        // Unknown maps to NaN
-        assert!(BigOClass::Unknown.growth_factor(10.0).is_nan());
-    }
-
-    /// ComplexityFlags covers new/with/has/is_worst_case/is_proven.
-    #[test]
-    fn test_complexity_flags_builder_and_queries() {
-        let empty = ComplexityFlags::new();
-        assert!(!empty.has(ComplexityFlags::WORST_CASE));
-        assert!(!empty.is_worst_case());
-        assert!(!empty.is_proven());
-
-        let flags = ComplexityFlags::new()
-            .with(ComplexityFlags::WORST_CASE)
-            .with(ComplexityFlags::PROVEN)
-            .with(ComplexityFlags::TIGHT_BOUND);
-        assert!(flags.has(ComplexityFlags::WORST_CASE));
-        assert!(flags.has(ComplexityFlags::PROVEN));
-        assert!(flags.has(ComplexityFlags::TIGHT_BOUND));
-        assert!(flags.is_worst_case());
-        assert!(flags.is_proven());
-        assert!(!flags.has(ComplexityFlags::EMPIRICAL));
-    }
-
-    #[test]
-    fn test_master_theorem() {
-        // Test case: T(n) = 2T(n/2) + O(n) -> O(n log n)
-        let recurrence = RecurrenceRelation {
-            recursive_calls: vec![RecursiveCall {
-                division_factor: 2,
-                size_reduction: 0,
-                count: 2,
-            }],
-            work_per_call: ComplexityBound::linear(),
-            base_case_size: 1,
-        };
-
-        let solution = recurrence.solve_master_theorem();
-        assert!(solution.is_some());
-        assert_eq!(solution.unwrap().class, BigOClass::Linearithmic);
-    }
-
     /// ComplexityBound::default() delegates to Self::unknown().
     #[test]
     fn test_complexity_bound_default_is_unknown() {
@@ -155,15 +91,6 @@ mod tests {
         assert_eq!(rendered, format!("{} (85% confidence)", bound.notation()));
     }
 
-    /// CacheComplexity::default() (core.rs:301) delegates to new(0, 1, Unknown).
-    #[test]
-    fn test_cache_complexity_default_is_zero_miss_one_penalty_unknown() {
-        let cache: CacheComplexity = Default::default();
-        assert_eq!(cache.hit_ratio, 0);
-        assert_eq!(cache.miss_penalty, 1);
-        assert_eq!(cache.working_set, BigOClass::Unknown);
-    }
-
     /// The MCP `analyze_big_o` payload carried this struct verbatim, so
     /// clients received `"_padding":[0,0]` — `#[repr(C)]` alignment filler —
     /// alongside the measurements. Padding is layout, never data.
@@ -180,4 +107,3 @@ mod tests {
         assert_eq!(back.confidence, ComplexityBound::quadratic().confidence);
     }
 }
-

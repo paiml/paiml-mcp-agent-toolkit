@@ -84,13 +84,6 @@ enum StageResult {
 }
 
 impl StageResult {
-    fn pass() -> Self {
-        Self::Ran {
-            ok: true,
-            violations: Vec::new(),
-            detail: None,
-        }
-    }
     fn ran(ok: bool, violations: Vec<Violation>, detail: Option<String>) -> Self {
         Self::Ran {
             ok,

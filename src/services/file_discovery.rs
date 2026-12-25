@@ -136,14 +136,6 @@ impl ProjectFileDiscovery {
         self.config = config;
         self
     }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With classifier.
-    pub fn with_classifier(mut self, classifier: Arc<FileClassifier>) -> Self {
-        self.classifier = classifier;
-        self
-    }
 }
 
 /// Every file under `root` that the project's ignore policy admits — whatever
@@ -170,45 +162,6 @@ pub fn project_files(root: &Path) -> Result<Vec<PathBuf>> {
             ..FileDiscoveryConfig::default()
         })
         .discover_all_files()
-}
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-/// Statistics for discovery.
-pub struct DiscoveryStats {
-    pub total_files: usize,
-    pub files_by_extension: std::collections::HashMap<String, usize>,
-    pub files_by_category: std::collections::HashMap<String, usize>,
-    pub discovered_paths: Vec<PathBuf>,
-}
-
-/// External repository filter for precise detection
-pub struct ExternalRepoFilter {
-    patterns: RegexSet,
-}
-
-impl ExternalRepoFilter {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new() -> Self {
-        Self {
-            patterns: EXTERNAL_REPO_PATTERNS.clone(),
-        }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Is external dependency.
-    pub fn is_external_dependency(&self, entry: &DirEntry) -> bool {
-        let path_str = entry.path().to_string_lossy();
-        self.patterns.is_match(&path_str)
-    }
-}
-
-impl Default for ExternalRepoFilter {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 // Include implementation files

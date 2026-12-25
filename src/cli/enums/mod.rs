@@ -25,12 +25,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_execution_mode_display() {
-        assert_eq!(ExecutionMode::Cli.to_string(), "cli");
-        assert_eq!(ExecutionMode::Mcp.to_string(), "mcp");
-    }
-
-    #[test]
     fn test_output_format_display() {
         assert_eq!(OutputFormat::Table.to_string(), "table");
         assert_eq!(OutputFormat::Json.to_string(), "json");
@@ -67,23 +61,5 @@ mod tests {
         assert_eq!(DemoProtocol::Http.to_string(), "http");
         assert_eq!(AnalysisType::BigO.to_string(), "big-o");
         assert_eq!(QualityCheckType::Coverage.to_string(), "coverage");
-    }
-
-    #[test]
-    fn test_enum_equality() {
-        assert_eq!(ExecutionMode::Cli, ExecutionMode::Cli);
-        assert_ne!(ExecutionMode::Cli, ExecutionMode::Mcp);
-
-        assert_eq!(OutputFormat::Json, OutputFormat::Json);
-        assert_ne!(OutputFormat::Json, OutputFormat::Table);
-
-        assert_eq!(SatdSeverity::Low, SatdSeverity::Low);
-        assert_ne!(SatdSeverity::Low, SatdSeverity::High);
-
-        assert_eq!(EntropyOutputFormat::Summary, EntropyOutputFormat::Summary);
-        assert_ne!(EntropyOutputFormat::Summary, EntropyOutputFormat::Json);
-
-        assert_eq!(EntropySeverity::Low, EntropySeverity::Low);
-        assert_ne!(EntropySeverity::Low, EntropySeverity::High);
     }
 }

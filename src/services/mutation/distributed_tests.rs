@@ -96,68 +96,6 @@ mod tests {
     }
 
     #[test]
-    fn test_mutation_progress_new_zero() {
-        let progress = MutationProgress::new(0);
-        assert_eq!(progress.total, 0);
-        assert_eq!(progress.percentage(), 100.0);
-    }
-
-    #[test]
-    fn test_mutation_progress_percentage() {
-        let mut progress = MutationProgress::new(100);
-        assert_eq!(progress.percentage(), 0.0);
-
-        progress.completed = 50;
-        assert_eq!(progress.percentage(), 50.0);
-
-        progress.completed = 100;
-        assert_eq!(progress.percentage(), 100.0);
-    }
-
-    #[test]
-    fn test_mutation_progress_percentage_partial() {
-        let mut progress = MutationProgress::new(3);
-        progress.completed = 1;
-        assert!((progress.percentage() - 33.333).abs() < 0.1);
-    }
-
-    #[test]
-    fn test_mutation_progress_score() {
-        let mut progress = MutationProgress::new(100);
-        assert_eq!(progress.mutation_score(), 0.0);
-
-        progress.killed = 80;
-        progress.survived = 20;
-        assert_eq!(progress.mutation_score(), 80.0);
-
-        progress.killed = 90;
-        progress.survived = 10;
-        assert_eq!(progress.mutation_score(), 90.0);
-    }
-
-    #[test]
-    fn test_mutation_progress_score_all_killed() {
-        let mut progress = MutationProgress::new(100);
-        progress.killed = 100;
-        progress.survived = 0;
-        assert_eq!(progress.mutation_score(), 100.0);
-    }
-
-    #[test]
-    fn test_mutation_progress_score_all_survived() {
-        let mut progress = MutationProgress::new(100);
-        progress.killed = 0;
-        progress.survived = 100;
-        assert_eq!(progress.mutation_score(), 0.0);
-    }
-
-    #[test]
-    fn test_mutation_progress_score_none_tested() {
-        let progress = MutationProgress::new(100);
-        assert_eq!(progress.mutation_score(), 0.0);
-    }
-
-    #[test]
     fn test_mutation_progress_clone() {
         let mut progress = MutationProgress::new(50);
         progress.completed = 25;
@@ -183,19 +121,6 @@ mod tests {
         assert!(debug_str.contains("total"));
     }
 
-    #[test]
-    fn test_mutation_progress_with_failures() {
-        let mut progress = MutationProgress::new(100);
-        progress.completed = 100;
-        progress.killed = 60;
-        progress.survived = 30;
-        progress.failed = 10;
-
-        assert_eq!(progress.percentage(), 100.0);
-        // Mutation score only considers killed / (killed + survived)
-        assert!((progress.mutation_score() - 66.67).abs() < 0.1);
-    }
-
     // =========================================================================
     // DistributedExecutor Tests (unit tests without async)
     // =========================================================================
@@ -204,49 +129,6 @@ mod tests {
     mod slow_tests {
         use super::*;
         use crate::services::mutation::RustAdapter;
-
-        #[test]
-        fn test_distributed_executor_creation() {
-            let adapter = Arc::new(RustAdapter::new());
-            let config = DistributedConfig::default();
-            let executor = DistributedExecutor::new(adapter, config);
-
-            let progress = executor.get_progress();
-            assert_eq!(progress.total, 0);
-        }
-
-        #[test]
-        fn test_distributed_executor_get_progress() {
-            let adapter = Arc::new(RustAdapter::new());
-            let config = DistributedConfig {
-                worker_count: 2,
-                max_concurrent: 4,
-                queue_size: 100,
-                track_progress: true,
-            };
-            let executor = DistributedExecutor::new(adapter, config);
-
-            let progress = executor.get_progress();
-            assert_eq!(progress.total, 0);
-            assert_eq!(progress.completed, 0);
-            assert_eq!(progress.killed, 0);
-        }
-
-        #[test]
-        fn test_distributed_executor_without_progress_tracking() {
-            let adapter = Arc::new(RustAdapter::new());
-            let config = DistributedConfig {
-                worker_count: 2,
-                max_concurrent: 4,
-                queue_size: 100,
-                track_progress: false,
-            };
-            let executor = DistributedExecutor::new(adapter, config);
-
-            // Should still be able to get progress even if tracking is disabled
-            let progress = executor.get_progress();
-            assert_eq!(progress.total, 0);
-        }
 
         /// SLOW: Test was killed - excluded from fast test suite
         #[tokio::test]

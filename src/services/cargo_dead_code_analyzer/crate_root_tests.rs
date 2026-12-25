@@ -106,7 +106,7 @@ fn a_tree_with_no_manifest_anywhere_resolves_to_nothing() {
 fn the_analyzer_compiles_the_crate_that_encloses_the_requested_path() {
     let tmp = crate_fixture();
     let analyzer = CargoDeadCodeAnalyzer::new(tmp.path().join("src/inner"));
-    assert_eq!(analyzer.cargo_root(), absolutize(tmp.path()));
+    assert_eq!(analyzer.cargo_root, absolutize(tmp.path()));
 }
 
 /// A real directory of this repo: `src/services/satd_detector` is inside a

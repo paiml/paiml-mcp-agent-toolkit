@@ -2,42 +2,6 @@
 // Included by file_discovery.rs - no `use` imports or `#!` inner attributes allowed
 
 impl ProjectFileDiscovery {
-    /// Get statistics about discovered files
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_discovery_stats(&self) -> Result<DiscoveryStats> {
-        let files = self.discover_files()?;
-        let mut stats = DiscoveryStats::default();
-
-        for file in &files {
-            stats.total_files += 1;
-
-            if let Some(ext) = file.extension() {
-                let ext_str = ext.to_string_lossy().to_lowercase();
-                *stats.files_by_extension.entry(ext_str.clone()).or_insert(0) += 1;
-            }
-
-            // Categorize by directory
-            if let Some(parent) = file.parent() {
-                for component in parent.components() {
-                    let comp_str = component.as_os_str().to_string_lossy();
-                    if matches!(
-                        comp_str.as_ref(),
-                        "src" | "lib" | "test" | "tests" | "spec" | "specs"
-                    ) {
-                        *stats
-                            .files_by_category
-                            .entry(comp_str.to_string())
-                            .or_insert(0) += 1;
-                        break;
-                    }
-                }
-            }
-        }
-
-        stats.discovered_paths = files;
-        Ok(stats)
-    }
-
     /// Categorize a file for deep context analysis
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]

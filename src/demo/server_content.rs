@@ -57,50 +57,9 @@ impl DemoContent {
         }
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn with_ai_recommendations(
-        mut self,
-        project_path: &std::path::Path,
-        detected_language: &str,
-    ) -> Self {
-        let recommendation_engine = RecommendationEngine::new();
 
-        if let Ok(_detected_frameworks) =
-            recommendation_engine.analyze_repository(&project_path.to_string_lossy())
-        {
-            self.recommendations = recommendation_engine
-                .get_recommendations(detected_language, Some(ComplexityTier::Intermediate));
-
-            if !self.recommendations.is_empty() {
-                self.recommendations.truncate(5);
-            }
-        }
-
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn with_polyglot_analysis(mut self, project_path: &std::path::Path) -> Self {
-        let polyglot_analyzer = PolyglotAnalyzer::new();
-
-        if let Ok(analysis) = polyglot_analyzer.analyze_project(project_path).await {
-            self.polyglot_analysis = Some(analysis);
-        }
-
-        self
-    }
 }
 
-// For backwards compatibility with synchronous API
-#[cfg(feature = "demo")]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Spawn sync.
-pub fn spawn_sync(initial_content: DemoContent) -> Result<LocalDemoServer> {
-    // Create a tokio runtime for the synchronous API
-    let runtime = tokio::runtime::Runtime::new()?;
-    let (server, _port) = runtime.block_on(LocalDemoServer::spawn(initial_content))?;
-    Ok(server)
-}
 
 impl Default for crate::services::complexity::ComplexityReport {
     fn default() -> Self {

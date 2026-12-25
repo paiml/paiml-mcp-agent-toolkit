@@ -26,6 +26,16 @@ use std::process::Command;
 
 mod git;
 mod judge;
+/// Only tests need these.
+#[cfg(test)]
+impl Measurement {
+    /// True when the range was judged and nothing in it violates the rule. A
+    /// default-branch measurement is never `clean` — it was not judged.
+    pub fn clean(&self) -> bool {
+        matches!(self.range, Range::PullRequest { .. }) && self.findings.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -41,9 +51,6 @@ pub const ROADMAP_PATH: &str = "docs/roadmaps/roadmap.yaml";
 
 /// The fragments laid over [`ROADMAP_PATH`] (one row per file).
 const ENTRIES_DIR: &str = "docs/roadmaps/entries/";
-
-/// The trailer key, exactly as `git interpret-trailers` spells it.
-pub const TRAILER_KEY: &str = "Pmat-Ticket";
 
 /// Environment variable GitHub Actions sets on `pull_request` runs, naming
 /// the base branch. Read by [`measure`]; [`measure_against`] takes it as an
@@ -122,14 +129,6 @@ pub struct Measurement {
     /// [`Range::DefaultBranch`] mode.
     pub exempt: usize,
     pub findings: Vec<Finding>,
-}
-
-impl Measurement {
-    /// True when the range was judged and nothing in it violates the rule. A
-    /// default-branch measurement is never `clean` — it was not judged.
-    pub fn clean(&self) -> bool {
-        matches!(self.range, Range::PullRequest { .. }) && self.findings.is_empty()
-    }
 }
 
 /// Are the inputs there?

@@ -28,26 +28,6 @@
         }
     }
 
-    #[test]
-    fn test_all_mappers_create_test_node() {
-        let java_mapper = JavaMapper::new();
-        let kotlin_mapper = KotlinMapper::new();
-        let scala_mapper = ScalaMapper::new();
-        let typescript_mapper = TypeScriptMapper::new();
-        let javascript_mapper = JavaScriptMapper::new();
-
-        let node1 = java_mapper.create_test_node(NodeKind::Class, "JavaClass");
-        let node2 = kotlin_mapper.create_test_node(NodeKind::Class, "KotlinClass");
-        let node3 = scala_mapper.create_test_node(NodeKind::Class, "ScalaClass");
-        let node4 = typescript_mapper.create_test_node(NodeKind::Class, "TSClass");
-        let node5 = javascript_mapper.create_test_node(NodeKind::Class, "JSClass");
-
-        assert_eq!(node1.language, Language::Java);
-        assert_eq!(node2.language, Language::Kotlin);
-        assert_eq!(node3.language, Language::Scala);
-        assert_eq!(node4.language, Language::TypeScript);
-        assert_eq!(node5.language, Language::JavaScript);
-    }
 
     #[tokio::test]
     async fn test_mappers_handle_directory_with_mixed_files() {
@@ -139,13 +119,6 @@
         assert!(nodes[1].attributes.contains_key("derive:Clone"));
     }
 
-    #[test]
-    fn test_factory_create_all_returns_correct_count() {
-        let mappers = LanguageMapperFactory::create_all();
-
-        // Should have exactly 5 supported languages
-        assert_eq!(mappers.len(), 5);
-    }
 
     #[tokio::test]
     async fn test_mapper_handles_file_without_extension() {
@@ -170,14 +143,6 @@
         assert!(nodes.is_empty());
     }
 
-    #[test]
-    fn test_process_kotlin_specific_empty_nodes() {
-        let mapper = KotlinMapper::new();
-        let mut nodes: Vec<UnifiedNode> = vec![];
-
-        mapper.process_kotlin_specific(&mut nodes);
-        assert!(nodes.is_empty());
-    }
 
     #[test]
     fn test_process_scala_specific_empty_nodes() {

@@ -727,24 +727,6 @@ impl DefectPredictionFacade {
             embedded_decision: None,
         })
     }
-
-    /// Quick analysis with defaults
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn quick_analysis(&self, project_path: PathBuf) -> Result<DefectPredictionResult> {
-        let request = DefectPredictionRequest {
-            project_path,
-            confidence_threshold: 0.5,
-            min_lines: 50,
-            include_low_confidence: false,
-            high_risk_only: false,
-            include_recommendations: true,
-            include: None,
-            exclude: Some(vec!["test".to_string(), "vendor".to_string()]),
-            top_files: 10,
-        };
-
-        self.analyze_project(request).await
-    }
 }
 
 /// Confidence is the share of the model's weight that was measured FOR THIS
@@ -986,11 +968,6 @@ mod tests {
     #[tokio::test]
     async fn test_defect_prediction_facade_creation() {
         let _facade = facade();
-    }
-
-    #[test]
-    fn test_risk_level_classification() {
-        assert_eq!(RiskLevel::Critical, RiskLevel::Critical);
     }
 
     // ── #657: a cap must not be presented as a total ────────────────────────

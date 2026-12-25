@@ -4,60 +4,11 @@
 //! Contains public types and markdown analysis utilities.
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
 
 use crate::cli::RefactorAutoOutputFormat;
-
-/// File rewrite plan
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FileRewritePlan {
-    pub file_path: PathBuf,
-    pub violations: Vec<ViolationWithContext>,
-    pub ast_metadata: AstMetadata,
-    pub new_content: String,
-}
-
-/// Violation with AST context
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViolationWithContext {
-    pub lint_name: String,
-    pub line: u32,
-    pub column: u32,
-    pub message: String,
-    pub ast_node_id: Option<String>,
-    pub fix_strategy: FixStrategy,
-}
-
-/// AST metadata for a file
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AstMetadata {
-    pub functions: Vec<FunctionInfo>,
-    pub imports: Vec<String>,
-    pub structure_hash: String,
-}
-
-/// Function information from AST
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FunctionInfo {
-    pub name: String,
-    pub start_line: u32,
-    pub end_line: u32,
-    pub complexity: u32,
-    pub is_test: bool,
-}
-
-/// Fix strategy for violations
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum FixStrategy {
-    ExtractFunction,
-    SimplifyCondition,
-    RemoveDeadCode,
-    AddTest,
-    ApplySuggestion(String),
-}
 
 // ============================================================================
 // Markdown Analysis Utilities
@@ -185,12 +136,6 @@ fn link_target_exists(folder: &Path, target: &str) -> bool {
     }
 }
 
-/// Extract link path from markdown line
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn extract_link_path(line: &str) -> Option<&str> {
-    line.split("](").nth(1).and_then(|s| s.split(')').next())
-}
-
 /// Create markdown refactor request
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn create_markdown_refactor_request(
@@ -227,46 +172,3 @@ pub fn print_markdown_summary(refactor_request: &serde_json::Value) {
 // ============================================================================
 // Quality Metrics (extracted for file health compliance)
 // ============================================================================
-
-/// Quality metrics tracking
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct QualityMetrics {
-    pub total_violations: usize,
-    pub coverage_percent: f64,
-    pub max_complexity: u32,
-    pub satd_count: usize,
-    pub files_with_issues: usize,
-    pub total_files: usize,
-    pub functions_with_high_complexity: usize,
-    pub total_functions: usize,
-}
-
-/// Refactor progress tracking with percentage completion
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct RefactorProgress {
-    pub overall_completion_percent: f64,
-    pub lint_completion_percent: f64,
-    pub complexity_completion_percent: f64,
-    pub satd_completion_percent: f64,
-    pub coverage_completion_percent: f64,
-    pub files_completed: usize,
-    pub files_remaining: usize,
-    pub estimated_time_remaining_minutes: u32,
-    pub quality_gates_passed: Vec<String>,
-    pub quality_gates_remaining: Vec<String>,
-    pub current_phase: RefactorPhase,
-}
-
-/// Current phase of refactoring
-#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
-pub enum RefactorPhase {
-    #[default]
-    Initialization,
-    LintFixes,
-    BuildFixes,
-    ComplexityReduction,
-    SatdCleanup,
-    CoverageDriven,
-    QualityValidation,
-    Complete,
-}

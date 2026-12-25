@@ -5,6 +5,16 @@ mod runner_smells_tests {
     //! for the case's workflows; the Rust port must print the same lines.
     use super::*;
 
+    impl RsFinding {
+        /// `RULE<TAB>file:line<TAB>message`, the output format of the script.
+        fn tsv(&self) -> String {
+            format!(
+                "{}\t{}:{}\t{}",
+                self.rule, self.file, self.line, self.message
+            )
+        }
+    }
+
     fn fixtures() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/runner-smells")
     }

@@ -18,40 +18,8 @@ mod extended_property_tests {
             prop_assert!(result >= 0.0);
         }
 
-        #[test]
-        fn test_markdown_builder_header_levels(level in 1usize..6, text in "[a-zA-Z ]+") {
-            let mut builder = MarkdownBuilder::new();
-            builder.add_header(level, &text);
 
-            let expected_hashes: String = (0..level).map(|_| '#').collect();
-            prop_assert!(builder.content.starts_with(&expected_hashes));
-        }
 
-        #[test]
-        fn test_markdown_builder_metric_format(
-            label in "[a-zA-Z]+",
-            value in 0i64..10000
-        ) {
-            let mut builder = MarkdownBuilder::new();
-            builder.add_metric(&label, value);
-
-            let expected_label = format!("**{}**", label);
-            prop_assert!(builder.content.contains(&expected_label));
-            prop_assert!(builder.content.contains(&value.to_string()));
-        }
-
-        #[test]
-        fn test_markdown_builder_percentage_format(
-            label in "[a-zA-Z]+",
-            value in 0.0f64..100.0
-        ) {
-            let mut builder = MarkdownBuilder::new();
-            builder.add_percentage_metric(&label, value);
-
-            let expected_label = format!("**{}**", label);
-            prop_assert!(builder.content.contains(&expected_label));
-            prop_assert!(builder.content.contains('%'));
-        }
 
         #[test]
         fn test_detect_or_use_toolchain_preserves_input(toolchain in "[a-z]+") {

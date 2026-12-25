@@ -67,52 +67,6 @@ impl NodeKind {
         }
     }
 
-    /// Convert from a string item kind
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn from_ast_item_kind(kind: &str) -> Self {
-        match kind.to_lowercase().as_str() {
-            "package" => NodeKind::Package,
-            "import" => NodeKind::Import,
-            "module" => NodeKind::Module,
-            "namespace" => NodeKind::Namespace,
-
-            "class" => NodeKind::Class,
-            "interface" => NodeKind::Interface,
-            "trait" => NodeKind::Trait,
-            "enum" => NodeKind::Enum,
-            "struct" => NodeKind::Struct,
-            "union" => NodeKind::Union,
-            "type" | "typealias" | "typedef" => NodeKind::Type,
-
-            "record" => NodeKind::Record,
-            "caseclass" => NodeKind::CaseClass,
-            "abstracttype" => NodeKind::AbstractType,
-
-            "method" => NodeKind::Method,
-            "function" => NodeKind::Function,
-            "constructor" => NodeKind::Constructor,
-            "lambda" => NodeKind::Lambda,
-            "closure" => NodeKind::Closure,
-
-            "field" => NodeKind::Field,
-            "property" => NodeKind::Property,
-            "localvariable" => NodeKind::LocalVariable,
-            "parameter" => NodeKind::Parameter,
-            "variable" => NodeKind::Variable,
-
-            "annotation" => NodeKind::Annotation,
-            "decorator" => NodeKind::Decorator,
-            "comment" => NodeKind::Comment,
-            "macro" => NodeKind::Macro,
-
-            "inherits" => NodeKind::Inherits,
-            "implements" => NodeKind::Implements,
-            "uses" => NodeKind::Uses,
-
-            _ => NodeKind::Unknown,
-        }
-    }
-
     /// Returns a string representation
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn as_str(&self) -> &'static str {

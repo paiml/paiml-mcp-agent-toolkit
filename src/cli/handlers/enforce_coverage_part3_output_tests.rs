@@ -138,23 +138,6 @@
     mod async_handler_tests {
         use super::*;
 
-        #[tokio::test]
-        async fn test_handle_analyzing_enforcement_state() {
-            let temp_dir = create_test_project();
-            let profile = make_test_profile();
-
-            let result = handle_analyzing_enforcement_state(
-                &temp_dir.path().to_path_buf(),
-                &profile,
-                false,
-                true,
-                None,
-            )
-            .await
-            .unwrap();
-
-            assert!(result.score >= 0.0 && result.score <= 1.0);
-        }
 
         #[tokio::test]
         async fn test_handle_violating_enforcement_state_proxy() {

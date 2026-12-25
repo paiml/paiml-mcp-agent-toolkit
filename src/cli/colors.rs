@@ -74,7 +74,6 @@ impl std::fmt::Debug for Sgr {
 pub const RESET: Sgr = Sgr::new("\x1b[0m");
 pub const BOLD: Sgr = Sgr::new("\x1b[1m");
 pub const DIM: Sgr = Sgr::new("\x1b[2m");
-pub const ITALIC: Sgr = Sgr::new("\x1b[3m");
 pub const UNDERLINE: Sgr = Sgr::new("\x1b[4m");
 
 // Foreground colors
@@ -716,7 +715,6 @@ mod tests {
             RESET,
             BOLD,
             DIM,
-            ITALIC,
             UNDERLINE,
             RED,
             GREEN,

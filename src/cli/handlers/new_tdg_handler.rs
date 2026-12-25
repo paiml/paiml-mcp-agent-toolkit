@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::cli::enums::TdgOutputFormat;
 use crate::tdg::formatters::{
-    format_comparison, format_human, format_json, format_markdown, format_project, ungraded,
+    format_human, format_json, format_markdown, format_project, ungraded,
 };
 use crate::tdg::TdgAnalyzer;
 
@@ -575,43 +575,6 @@ async fn write_or_print_result(result: &str, output_path: Option<PathBuf>) -> Re
         println!("{result}");
     }
     Ok(())
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_tdg_compare(
-    path1: PathBuf,
-    path2: PathBuf,
-    format: TdgOutputFormat,
-    output: Option<PathBuf>,
-) -> Result<()> {
-    crate::status_eprintln!("🔍 Starting TDG comparison...");
-
-    let analyzer = TdgAnalyzer::new()?;
-    let comparison = analyzer.compare(&path1, &path2).await?;
-    let result = format_comparison_result(&comparison, &format)?;
-
-    write_or_print_result(&result, output).await?;
-    crate::status_eprintln!("✅ TDG comparison complete");
-    Ok(())
-}
-
-fn format_comparison_result(
-    comparison: &crate::tdg::Comparison,
-    format: &TdgOutputFormat,
-) -> Result<String> {
-    let result = match format {
-        TdgOutputFormat::Table => format_comparison(comparison),
-        TdgOutputFormat::Json => serde_json::to_string_pretty(comparison)?,
-        TdgOutputFormat::Markdown => {
-            let mut md = format_comparison(comparison);
-            md.insert_str(0, "# TDG Comparison Report\n\n");
-            md
-        }
-        TdgOutputFormat::Sarif => {
-            anyhow::bail!("SARIF format is not supported for comparisons")
-        }
-    };
-    Ok(result)
 }
 
 /// SARIF severity band for a TDG score.

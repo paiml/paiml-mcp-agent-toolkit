@@ -40,27 +40,6 @@
         }
     }
 
-    #[test]
-    fn test_language_mapper_factory() {
-        // Test creating mappers for supported languages
-        let java_mapper = LanguageMapperFactory::create(Language::Java);
-        assert!(java_mapper.is_ok());
-        assert_eq!(java_mapper.unwrap().language(), Language::Java);
-
-        let scala_mapper = LanguageMapperFactory::create(Language::Scala);
-        assert!(scala_mapper.is_ok());
-        assert_eq!(scala_mapper.unwrap().language(), Language::Scala);
-
-        // Test creating mapper for unsupported language
-        let unsupported = LanguageMapperFactory::create(Language::Other(0));
-        assert!(unsupported.is_err());
-
-        // Test creating mapper for file
-        let file_path = Path::new("test.java");
-        let file_mapper = LanguageMapperFactory::create_for_file(file_path);
-        assert!(file_mapper.is_ok());
-        assert_eq!(file_mapper.unwrap().language(), Language::Java);
-    }
 
     #[test]
     fn test_convert_ast_items() {

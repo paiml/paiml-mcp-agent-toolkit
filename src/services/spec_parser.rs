@@ -17,7 +17,6 @@
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 // --- Type definitions (ParsedSpec, ValidationClaim, ClaimCategory, CodeExample, etc.) ---

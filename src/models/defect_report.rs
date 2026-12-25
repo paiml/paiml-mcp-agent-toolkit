@@ -129,30 +129,6 @@ pub struct FileHotspot {
     pub severity_score: f64,
 }
 
-/// Configuration for file ranking
-#[derive(Debug, Clone)]
-pub struct FileRankingConfig {
-    /// Whether to include severity in scoring
-    pub use_severity: bool,
-    /// Whether to include defect count in scoring
-    pub use_count: bool,
-    /// Custom weights for different categories
-    pub category_weights: HashMap<DefectCategory, f64>,
-}
-
-/// Result of file ranking operation
-#[derive(Debug, Clone)]
-pub struct RankedFile {
-    /// Rank position (1-based)
-    pub rank: usize,
-    /// Computed score
-    pub score: f64,
-    /// File path
-    pub path: PathBuf,
-    /// Defects in this file
-    pub defects: Vec<Defect>,
-}
-
 // --- Implementation blocks ---
 include!("defect_report_impls.rs");
 
@@ -163,4 +139,3 @@ include!("defect_report_tests.rs");
 include!("defect_report_serialization_tests.rs");
 
 // --- Property tests ---
-include!("defect_report_property_tests.rs");

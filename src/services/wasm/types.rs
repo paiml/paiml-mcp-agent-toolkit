@@ -6,17 +6,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// WebAssembly language variants
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WebAssemblyVariant {
-    /// `AssemblyScript` - TypeScript-like syntax compiling to WASM
-    AssemblyScript,
-    /// WebAssembly Text Format - Human-readable WASM
-    Wat,
-    /// WebAssembly Binary Format - Compiled WASM modules
-    Wasm,
-}
-
 /// Comprehensive WebAssembly metrics extracted from modules
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct WasmMetrics {
@@ -62,59 +51,6 @@ pub struct WasmComplexity {
     pub max_loop_depth: u32,
 }
 
-/// Memory analysis results for optimization
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub struct MemoryAnalysis {
-    pub peak_usage_bytes: u64,
-    pub allocation_patterns: Vec<AllocationPattern>,
-    /// Memory leak risk score (0-100)
-    pub leak_risk_score: f32,
-    pub optimization_hints: Vec<MemoryOptimizationHint>,
-    pub max_stack_depth: u32,
-    pub alignment_issues: Vec<AlignmentIssue>,
-}
-
-/// Memory allocation pattern detection
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AllocationPattern {
-    /// Pattern name (e.g., "`linear_growth`", "`exponential_growth`")
-    pub pattern_type: String,
-    /// `Location` in source
-    pub location: SourceLocation,
-    pub severity: Severity,
-    pub description: String,
-}
-
-/// Memory optimization hint
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MemoryOptimizationHint {
-    pub hint_type: OptimizationType,
-    pub expected_improvement: f32,
-    pub difficulty: Difficulty,
-    pub suggestion: String,
-}
-
-/// Memory alignment issue
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AlignmentIssue {
-    pub offset: u32,
-    pub required_alignment: u32,
-    pub actual_alignment: u32,
-    pub performance_impact: f32,
-}
-
-/// Source location information
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SourceLocation {
-    pub file: String,
-    /// Line number (1-based)
-    pub line: u32,
-    /// Column number (1-based)
-    pub column: u32,
-    /// Byte offset in file
-    pub offset: u32,
-}
-
 /// Severity levels for issues and patterns
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Severity {
@@ -122,26 +58,6 @@ pub enum Severity {
     Medium,
     High,
     Critical,
-}
-
-/// Difficulty levels for optimizations
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Difficulty {
-    Easy,
-    Medium,
-    Hard,
-}
-
-/// Types of memory optimizations
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum OptimizationType {
-    ReduceAllocations,
-    ImproveAlignment,
-    UseStackMemory,
-    PoolAllocations,
-    CompactDataStructures,
-    EliminateLeaks,
-    ReduceFragmentation,
 }
 
 /// WebAssembly opcodes for instruction analysis

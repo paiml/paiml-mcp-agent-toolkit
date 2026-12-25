@@ -75,26 +75,6 @@ impl Service for AnalysisService {
         })
     }
 
-    fn validate_input(&self, input: &Self::Input) -> Result<(), ValidationError> {
-        if !input.path.exists() {
-            return Err(ValidationError::InvalidValue {
-                field: "path".to_string(),
-                reason: "Path does not exist".to_string(),
-            });
-        }
-
-        if let Some(max) = input.options.max_complexity {
-            if max == 0 || max > 100 {
-                return Err(ValidationError::InvalidValue {
-                    field: "max_complexity".to_string(),
-                    reason: "Must be between 1 and 100".to_string(),
-                });
-            }
-        }
-
-        Ok(())
-    }
-
     fn metrics(&self) -> ServiceMetrics {
         // Return a clone of current metrics
         self.metrics.blocking_read().clone()

@@ -28,28 +28,8 @@ mod coverage_tests {
 
     // ==================== AggregatedCollector Tests ====================
 
-    #[test]
-    fn test_aggregated_collector_new() {
-        let collector = AggregatedCollector::new();
-        // Should have 3 default collectors: Rustc, Clippy, Test
-        assert_eq!(collector.collector_count(), 3);
-    }
 
-    #[test]
-    fn test_aggregated_collector_default() {
-        let collector = AggregatedCollector::default();
-        assert_eq!(collector.collector_count(), 3);
-    }
 
-    #[test]
-    fn test_aggregated_collector_add_collector() {
-        let mut collector = AggregatedCollector::new();
-        assert_eq!(collector.collector_count(), 3);
-
-        // Add custom collector
-        collector.add_collector(Box::new(RustcCollector));
-        assert_eq!(collector.collector_count(), 4);
-    }
 
     /// A crate with one failing test had 0 test failures, and one that cargo cannot read
     /// had no defects.

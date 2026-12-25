@@ -6,7 +6,7 @@
 use super::pattern_helpers::{expand_patterns, validate_patterns};
 use anyhow::Result;
 use globset::{Glob, GlobSet, GlobSetBuilder};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// File filter that applies include/exclude patterns
 #[derive(Debug, Clone, Default)]
@@ -80,16 +80,6 @@ impl FileFilter {
         true
     }
 
-    /// Filter a list of paths based on include/exclude patterns
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn filter_paths(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
-        paths
-            .into_iter()
-            .filter(|path| self.should_include(path))
-            .collect()
-    }
-
     /// Check if any filters are active
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -102,6 +92,7 @@ impl FileFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn test_include_patterns() {
@@ -131,28 +122,6 @@ mod tests {
         assert!(filter.should_include(Path::new("src/main.rs")));
         assert!(!filter.should_include(Path::new("tests/test.rs")));
         assert!(!filter.should_include(Path::new("src/config.toml")));
-    }
-
-    #[test]
-    fn test_filter_paths() {
-        let filter = FileFilter::new(
-            vec!["src/**/*.rs".to_string()],
-            vec!["src/generated/**".to_string()],
-        )
-        .unwrap();
-
-        let paths = vec![
-            PathBuf::from("src/main.rs"),
-            PathBuf::from("src/lib.rs"),
-            PathBuf::from("src/generated/code.rs"),
-            PathBuf::from("tests/test.rs"),
-            PathBuf::from("README.md"),
-        ];
-
-        let filtered = filter.filter_paths(paths);
-        assert_eq!(filtered.len(), 2);
-        assert!(filtered.contains(&PathBuf::from("src/main.rs")));
-        assert!(filtered.contains(&PathBuf::from("src/lib.rs")));
     }
 
     #[test]

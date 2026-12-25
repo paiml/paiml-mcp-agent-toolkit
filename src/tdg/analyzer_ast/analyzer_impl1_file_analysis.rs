@@ -192,42 +192,6 @@ impl TdgAnalyzerAst {
         }
         Ok(())
     }
-
-    /// Analyze file with commit priority (for git hooks, CI/CD)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file_commit(&self, path: &Path) -> Result<TdgScore> {
-        let _guard = if let Some(scheduler) = &self.scheduler {
-            Some(
-                scheduler
-                    .schedule_commit(path.to_path_buf())
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Scheduling failed: {e}"))?,
-            )
-        } else {
-            None
-        };
-
-        self.analyze_file_with_priority(path, OperationPriority::Critical)
-            .await
-    }
-
-    /// Analyze file with background priority (for daemon, IDE plugins)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file_background(&self, path: &Path) -> Result<TdgScore> {
-        let _guard = if let Some(scheduler) = &self.scheduler {
-            Some(
-                scheduler
-                    .schedule_background(path.to_path_buf())
-                    .await
-                    .map_err(|e| anyhow::anyhow!("Scheduling failed: {e}"))?,
-            )
-        } else {
-            None
-        };
-
-        self.analyze_file_with_priority(path, OperationPriority::Low)
-            .await
-    }
 }
 
 /// Regression tests for the hot-cache score reconstruction.
@@ -292,7 +256,8 @@ pub fn classify_again(a: i32, b: i32, c: i32) -> i32 {
         let file = dir.path().join("hot.rs");
         fs::write(&file, IMPERFECT_SOURCE).expect("write fixture");
 
-        let analyzer = TdgAnalyzerAst::with_in_memory_storage(TdgConfig::default());
+        let analyzer =
+            TdgAnalyzerAst::with_storage_at(TdgConfig::default(), dir.path()).expect("analyzer");
 
         let first = analyzer.analyze_file(&file).await.expect("first analysis");
         assert!(

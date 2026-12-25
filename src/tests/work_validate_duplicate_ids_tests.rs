@@ -11,7 +11,6 @@
 //! `src/tests/lib.rs` is an orphan target (`docs/status/orphan-files-ledger.md`)
 //! and CI runs `cargo test --lib`, so a file registered only there never runs —
 //! its silence would read as a pass.
-
 use crate::cli::handlers::work_handlers::handle_work_validate;
 use std::path::PathBuf;
 use tempfile::TempDir;
@@ -319,7 +318,7 @@ const ORDER_FIXTURE: &str = "roadmap:
 /// hypothetical.
 #[test]
 fn work_validate_duplicate_scanner_skips_block_scalars_and_reads_flow_mappings() {
-    use crate::cli::handlers::work_handlers::{collect_id_lines, duplicate_ids};
+    use crate::services::roadmap_text::{duplicate_ids, id_lines};
 
     let raw = "roadmap:\n\
                \x20 - id: PMAT-001\n\
@@ -346,7 +345,7 @@ fn work_validate_duplicate_scanner_skips_block_scalars_and_reads_flow_mappings()
     .map(|(line, id)| (line, id.to_string()))
     .collect();
     assert_eq!(
-        collect_id_lines(raw),
+        id_lines(raw),
         expected,
         "block-scalar bodies are text, flow mappings are rows"
     );
@@ -363,11 +362,11 @@ fn work_validate_duplicate_scanner_skips_block_scalars_and_reads_flow_mappings()
     );
 }
 
-/// V5: `collect_id_lines` reads every spelling of the key, at any depth, and
+/// V5: `id_lines` reads every spelling of the key, at any depth, and
 /// nothing that merely looks like it.
 #[test]
 fn work_validate_duplicate_collect_id_lines_reads_every_spelling() {
-    let found = crate::cli::handlers::work_handlers::collect_id_lines(SPELLINGS_FIXTURE);
+    let found = crate::services::roadmap_text::id_lines(SPELLINGS_FIXTURE);
 
     let expected: Vec<(usize, String)> = [
         (2, "PLAIN"),
@@ -396,7 +395,7 @@ fn work_validate_duplicate_collect_id_lines_reads_every_spelling() {
 /// the second one — a reader fixing the roadmap needs both ends of the clash.
 #[test]
 fn work_validate_duplicate_ids_are_ordered_by_first_occurrence() {
-    let duplicates = crate::cli::handlers::work_handlers::duplicate_ids(ORDER_FIXTURE);
+    let duplicates = crate::services::roadmap_text::duplicate_ids(ORDER_FIXTURE);
 
     let expected = vec![
         ("SECOND".to_string(), vec![2, 6, 8]),
@@ -412,7 +411,7 @@ fn work_validate_duplicate_ids_are_ordered_by_first_occurrence() {
 fn work_validate_duplicate_subtask_id_matching_an_item_id_counts() {
     let yaml = "roadmap:\n- id: PMAT-1\n  subtasks:\n  - id: PMAT-1\n";
 
-    let duplicates = crate::cli::handlers::work_handlers::duplicate_ids(yaml);
+    let duplicates = crate::services::roadmap_text::duplicate_ids(yaml);
 
     assert_eq!(duplicates, vec![("PMAT-1".to_string(), vec![2, 4])]);
 }
@@ -420,7 +419,7 @@ fn work_validate_duplicate_subtask_id_matching_an_item_id_counts() {
 /// V5: a roadmap whose ids are all distinct has no duplicates to report.
 #[test]
 fn work_validate_duplicate_ids_is_empty_when_every_id_is_distinct() {
-    let duplicates = crate::cli::handlers::work_handlers::duplicate_ids(VALID_FIXTURE);
+    let duplicates = crate::services::roadmap_text::duplicate_ids(VALID_FIXTURE);
 
     assert!(
         duplicates.is_empty(),

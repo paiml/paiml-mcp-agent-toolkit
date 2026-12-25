@@ -99,46 +99,6 @@ impl<T: CacheStrategy> ContentCache<T> {
         self.hashes.write().insert(cache_key, hash);
     }
 
-    /// Remove a specific entry from the cache
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn remove(&self, key: &T::Key) -> Option<Arc<T::Value>> {
-        let cache_key = self.strategy.cache_key(key);
-        let mut cache = self.cache.write();
-
-        if let Some(entry) = cache.pop(&cache_key) {
-            self.stats.remove_bytes(entry.size_bytes);
-            self.hashes.write().remove(&cache_key);
-            Some(entry.value)
-        } else {
-            None
-        }
-    }
-
-    /// Clear all entries from the cache
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn clear(&self) {
-        let mut cache = self.cache.write();
-
-        // Update stats
-        for (_, entry) in cache.iter() {
-            self.stats.remove_bytes(entry.size_bytes);
-        }
-
-        cache.clear();
-        self.hashes.write().clear();
-    }
-
-    /// Evict the least recently used entry
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn evict_lru(&self) {
-        let mut cache = self.cache.write();
-
-        if let Some((_, entry)) = cache.pop_lru() {
-            self.stats.remove_bytes(entry.size_bytes);
-            self.stats.record_eviction();
-        }
-    }
-
     /// Get the number of entries in the cache
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -146,36 +106,11 @@ impl<T: CacheStrategy> ContentCache<T> {
         self.cache.read().len()
     }
 
-    /// Check if the cache is empty
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_empty(&self) -> bool {
-        self.cache.read().is_empty()
-    }
-
     /// Estimate the size of a value in bytes
     fn estimate_size(&self, value: &T::Value) -> usize {
         // This is a rough estimate. In a real implementation,
         // we'd use a more accurate size calculation
         std::mem::size_of_val(value) * 2
-    }
-
-    /// Get cache metrics
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn metrics(&self) -> CacheMetrics {
-        let cache = self.cache.read();
-
-        CacheMetrics {
-            entries: cache.len(),
-            memory_bytes: self.stats.memory_usage(),
-            hit_rate: self.stats.hit_rate(),
-            total_requests: self.stats.total_requests(),
-            evictions: self
-                .stats
-                .evictions
-                .load(std::sync::atomic::Ordering::Relaxed),
-        }
     }
 
     /// Get hot entries (most frequently accessed)
@@ -197,46 +132,6 @@ impl<T: CacheStrategy> ContentCache<T> {
         entries.sort_by_key(|b| std::cmp::Reverse(b.1));
         entries.truncate(limit);
         entries
-    }
-
-    /// Invalidate entries matching a predicate
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn invalidate_matching<F>(&self, predicate: F)
-    where
-        F: Fn(&str) -> bool,
-    {
-        let mut cache = self.cache.write();
-        let keys_to_remove: Vec<String> = cache
-            .iter()
-            .filter(|(k, _)| predicate(k))
-            .map(|(k, _)| k.clone())
-            .collect();
-
-        for key in keys_to_remove {
-            if let Some(entry) = cache.pop(&key) {
-                self.stats.remove_bytes(entry.size_bytes);
-                self.stats.record_eviction();
-            }
-        }
-    }
-}
-
-/// Cache metrics for monitoring
-#[derive(Debug, Clone)]
-pub struct CacheMetrics {
-    pub entries: usize,
-    pub memory_bytes: usize,
-    pub hit_rate: f64,
-    pub total_requests: u64,
-    pub evictions: u64,
-}
-
-impl CacheMetrics {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Memory mb.
-    pub fn memory_mb(&self) -> f64 {
-        self.memory_bytes as f64 / (1024.0 * 1024.0)
     }
 }
 
@@ -293,19 +188,6 @@ mod tests {
         let value = cache.get(&"key1".to_string());
         assert!(value.is_some());
         assert_eq!(*value.expect("internal error"), "value1");
-    }
-
-    #[test]
-    fn test_content_cache_clear() {
-        let cache = ContentCache::new(TestStrategy);
-
-        for i in 0..5 {
-            cache.put(format!("key{}", i), format!("value{}", i));
-        }
-        assert_eq!(cache.len(), 5);
-
-        cache.clear();
-        assert_eq!(cache.len(), 0);
     }
 
     #[test]

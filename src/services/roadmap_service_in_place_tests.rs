@@ -24,9 +24,11 @@ mod in_place_tests {
         (temp, RoadmapService::new(&path), raw)
     }
 
+
     fn read(service: &RoadmapService) -> String {
         std::fs::read_to_string(service.path()).expect("read the roadmap back")
     }
+
 
     fn with_status(service: &RoadmapService, id: &str, status: ItemStatus) -> RoadmapItem {
         let mut item = service.find_item(id).expect("find_item parses the roadmap").expect("the row is present");
@@ -83,6 +85,7 @@ mod in_place_tests {
         assert!(read(&service).starts_with(&format!("{HEADER}{ROW_A}")));
     }
 
+
     #[test]
     fn a_duplicated_id_is_refused_and_nothing_is_written() {
         let (_t, service, raw) = fixture();
@@ -95,6 +98,7 @@ mod in_place_tests {
         assert!(service.upsert_item_in_place(&item).is_err());
         assert_eq!(read(&service), dup);
     }
+
 
     #[test]
     fn an_empty_roadmap_file_gains_the_row() {

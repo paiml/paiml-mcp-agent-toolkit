@@ -4,7 +4,7 @@ use crate::demo::assets::{decompress_asset, get_asset};
 use crate::demo::showcase::ShowcaseGallery;
 use crate::models::dag::DependencyGraph;
 use crate::services::mermaid_generator::{MermaidGenerator, MermaidOptions};
-use crate::services::polyglot_analyzer::{PolyglotAnalysis, PolyglotAnalyzer};
+use crate::services::polyglot_analyzer::PolyglotAnalysis;
 use crate::services::recommendation_engine::{
     ComplexityTier, RecommendationEngine, RepositoryRecommendation,
 };
@@ -15,9 +15,6 @@ use http::{Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-// Import the validated HTML template
-#[allow(unused_imports)]
-use super::templates::CSS_DARK_THEME;
 #[cfg(feature = "demo")]
 use super::templates::HTML_TEMPLATE;
 

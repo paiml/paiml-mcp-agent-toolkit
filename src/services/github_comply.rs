@@ -158,11 +158,6 @@ struct PolicyFile {
 }
 
 impl Policy {
-    /// Parse `text`, layering `[defaults]` then `[repo."<repo>"]` over the built-ins.
-    pub fn from_toml(text: &str, repo: &str) -> Result<Policy> {
-        Policy::layer(Policy::default(), text, repo)
-    }
-
     /// Layer `text` over `base`: `[defaults]`, then `[repo."<repo>"]`.
     fn layer(mut p: Policy, text: &str, repo: &str) -> Result<Policy> {
         let file: PolicyFile = toml::from_str(text).context("invalid github-comply policy")?;

@@ -51,7 +51,10 @@ async fn test_cli_and_mcp_quality_gate_agree_on_one_corpus() {
         let (dir, file) = corpus(source);
 
         // Surface 1: `pmat quality-gate --project-path`.
-        let project_violations = check_satd(dir.path()).await.expect("check_satd");
+        let project_violations = check_satd_with_scope(dir.path())
+            .await
+            .expect("check_satd")
+            .0;
         assert_eq!(
             project_violations.len(),
             1,
@@ -103,7 +106,10 @@ async fn test_project_and_single_file_satd_share_one_severity_scale() {
     for source in [ADVISORY_SOURCE, BLOCKING_SOURCE] {
         let (dir, file) = corpus(source);
 
-        let project = check_satd(dir.path()).await.expect("check_satd");
+        let project = check_satd_with_scope(dir.path())
+            .await
+            .expect("check_satd")
+            .0;
         let single = check_satd_file(dir.path(), &file)
             .await
             .expect("check_satd_file");
@@ -124,6 +130,25 @@ async fn test_project_and_single_file_satd_share_one_severity_scale() {
             "detector severities map onto the gate scale, got {}",
             single[0].severity
         );
+    }
+}
+
+impl QualityViolation {
+    pub(crate) fn new(
+        check_type: impl Into<String>,
+        severity: impl Into<String>,
+        file: impl Into<String>,
+        line: Option<usize>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            check_type: check_type.into(),
+            severity: severity.into(),
+            file: file.into(),
+            line,
+            message: message.into(),
+            details: None,
+        }
     }
 }
 

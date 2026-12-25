@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::demo::protocol_harness::{DemoProtocol, ProtocolMetadata};
+use crate::demo::protocol_harness::DemoProtocol;
 
 /// CLI protocol adapter for demo harness
 pub struct CliDemoAdapter;
@@ -217,76 +217,6 @@ impl DemoProtocol for CliDemoAdapter {
         Ok(json)
     }
 
-    async fn get_protocol_metadata(&self) -> ProtocolMetadata {
-        ProtocolMetadata {
-            name: "cli",
-            version: "1.0.0",
-            description: "Command-line interface protocol for direct execution".to_string(),
-            request_schema: serde_json::json!({
-                "type": "object",
-                "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "Path to analyze",
-                        "default": "."
-                    },
-                    "show_api": {
-                        "type": "boolean",
-                        "description": "Show API introspection information",
-                        "default": false
-                    }
-                },
-                "required": []
-            }),
-            response_schema: serde_json::json!({
-                "type": "object",
-                "properties": {
-                    "command": {
-                        "type": "string",
-                        "description": "Executed command"
-                    },
-                    "execution_time_ms": {
-                        "type": "integer",
-                        "description": "Execution time in milliseconds"
-                    },
-                    "output_format": {
-                        "type": "string",
-                        "description": "Output format used"
-                    },
-                    "cache_key": {
-                        "type": "string",
-                        "description": "Cache key for this result"
-                    },
-                    "result": {
-                        "type": "object",
-                        "description": "Analysis result data"
-                    },
-                    "api_trace": {
-                        "type": "object",
-                        "description": "API execution trace (optional)"
-                    }
-                },
-                "required": ["command", "execution_time_ms", "result"]
-            }),
-            example_requests: vec![
-                serde_json::json!({
-                    "path": "/path/to/repo",
-                    "show_api": false
-                }),
-                serde_json::json!({
-                    "path": ".",
-                    "show_api": true
-                }),
-            ],
-            capabilities: vec![
-                "direct_execution".to_string(),
-                "filesystem_access".to_string(),
-                "binary_invocation".to_string(),
-                "api_introspection".to_string(),
-            ],
-        }
-    }
-
     async fn execute_demo(&self, request: Self::Request) -> Result<Self::Response, Self::Error> {
         let start_time = std::time::Instant::now();
 
@@ -346,17 +276,6 @@ impl From<CliResponse> for Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn test_cli_adapter_metadata() {
-        let adapter = CliDemoAdapter::new();
-        let metadata = adapter.get_protocol_metadata().await;
-
-        assert_eq!(metadata.name, "cli");
-        assert_eq!(metadata.version, "1.0.0");
-        assert!(!metadata.capabilities.is_empty());
-        assert!(!metadata.example_requests.is_empty());
-    }
 
     #[test]
     fn test_cli_request_from_value() {

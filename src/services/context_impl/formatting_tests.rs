@@ -53,63 +53,6 @@ mod visitor_tests {
     }
 
     #[tokio::test]
-    async fn test_analyze_rust_file() {
-        let temp_dir = std::env::temp_dir();
-        let temp_path = temp_dir.join("test_visitor.rs");
-
-        // Create a Rust file with various items
-        std::fs::write(
-            &temp_path,
-            r#"
-/// Public function.
-pub fn public_function() {}
-
-async fn async_function() {}
-
-struct MyStruct {
-    field1: i32,
-    field2: String,
-}
-
-enum MyEnum {
-    VariantA,
-    VariantB(i32),
-    VariantC { name: String },
-}
-
-trait MyTrait {
-    fn do_something(&self);
-}
-
-impl MyStruct {
-    fn new() -> Self {
-        Self { field1: 0, field2: String::new() }
-    }
-}
-
-impl MyTrait for MyStruct {
-    fn do_something(&self) {}
-}
-
-mod submodule {}
-
-use std::collections::HashMap;
-"#,
-        )
-        .unwrap();
-
-        let result = analyze_rust_file(&temp_path).await;
-        assert!(result.is_ok(), "Failed to analyze Rust file: {:?}", result);
-
-        let context = result.unwrap();
-        assert_eq!(context.language, "rust");
-        assert!(!context.items.is_empty());
-
-        // Cleanup
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    #[tokio::test]
     async fn test_analyze_rust_file_with_cache() {
         let temp_dir = std::env::temp_dir();
         let temp_path = temp_dir.join("test_visitor_cache.rs");
@@ -131,7 +74,7 @@ use std::collections::HashMap;
         // Invalid Rust syntax
         std::fs::write(&temp_path, "fn missing_body").unwrap();
 
-        let result = analyze_rust_file(&temp_path).await;
+        let result = analyze_rust_file_with_cache(&temp_path, None).await;
         assert!(result.is_err());
 
         let _ = std::fs::remove_file(&temp_path);
@@ -139,7 +82,7 @@ use std::collections::HashMap;
 
     #[tokio::test]
     async fn test_analyze_rust_file_not_found() {
-        let result = analyze_rust_file(Path::new("/nonexistent/file.rs")).await;
+        let result = analyze_rust_file_with_cache(Path::new("/nonexistent/file.rs"), None).await;
         assert!(result.is_err());
     }
 
@@ -195,7 +138,7 @@ use std::io::Read as IoRead;
         )
         .unwrap();
 
-        let result = analyze_rust_file(&temp_path).await;
+        let result = analyze_rust_file_with_cache(&temp_path, None).await;
         assert!(result.is_ok());
 
         let _ = std::fs::remove_file(&temp_path);
@@ -224,7 +167,7 @@ struct UnitStruct;
         )
         .unwrap();
 
-        let result = analyze_rust_file(&temp_path).await;
+        let result = analyze_rust_file_with_cache(&temp_path, None).await;
         assert!(result.is_ok());
 
         let context = result.unwrap();
@@ -256,7 +199,7 @@ impl MyStruct {
         )
         .unwrap();
 
-        let result = analyze_rust_file(&temp_path).await;
+        let result = analyze_rust_file_with_cache(&temp_path, None).await;
         assert!(result.is_ok());
 
         let _ = std::fs::remove_file(&temp_path);
@@ -266,17 +209,6 @@ impl MyStruct {
 #[cfg(test)]
 mod formatting_coverage_tests {
     use super::*;
-    use crate::models::churn::{ChurnSummary, CodeChurnAnalysis};
-    use crate::models::dag::DependencyGraph;
-    use crate::models::dead_code::{DeadCodeRankingResult, DeadCodeSummary};
-    use crate::services::complexity::{ComplexityReport, ComplexitySummary};
-    use crate::services::deep_context::{
-        AnalysisResults, AnnotatedFileTree, AnnotatedNode, ContextMetadata, DeepContext,
-        DefectAnnotations, DefectSummary, EnhancedFileContext, NodeAnnotations, NodeType,
-        QualityScorecard,
-    };
-    use crate::services::satd_detector::{SATDAnalysisResult, SATDSummary};
-    use std::path::PathBuf;
 
     fn sample_items() -> Vec<AstItem> {
         vec![
@@ -403,187 +335,5 @@ mod formatting_coverage_tests {
         assert!(format_trait_item(&other).is_empty());
         assert!(format_function_item(&other).is_empty());
         assert!(format_impl_item(&other).is_empty());
-    }
-
-    #[test]
-    fn test_format_deep_context_as_markdown_empty_and_populated() {
-        let base_tree = AnnotatedFileTree {
-            root: AnnotatedNode {
-                name: "root".into(),
-                path: PathBuf::from("."),
-                node_type: NodeType::Directory,
-                children: vec![],
-                annotations: NodeAnnotations::default(),
-            },
-            total_files: 1,
-            total_size_bytes: 512,
-        };
-        let meta = ContextMetadata {
-            generated_at: chrono::Utc::now(),
-            tool_version: "3.74.0".into(),
-            project_root: PathBuf::from("."),
-            cache_stats: Default::default(),
-            analysis_duration: std::time::Duration::from_millis(10),
-        };
-
-        // Empty analyses + test_coverage = None + empty churn hotspots
-        let minimal = DeepContext {
-            metadata: meta.clone(),
-            file_tree: base_tree.clone(),
-            analyses: AnalysisResults {
-                churn_analysis: Some(CodeChurnAnalysis {
-                    generated_at: chrono::Utc::now(),
-                    period_days: 7,
-                    repository_root: PathBuf::from("."),
-                    files: vec![],
-                    summary: ChurnSummary {
-                        total_commits: 0,
-                        total_files_changed: 0,
-                        hotspot_files: vec![],
-                        stable_files: vec![],
-                        author_contributions: std::collections::BTreeMap::new(),
-                        mean_churn_score: 0.0,
-                        variance_churn_score: 0.0,
-                        stddev_churn_score: 0.0,
-                    },
-                }),
-                ..AnalysisResults::default()
-            },
-            quality_scorecard: QualityScorecard {
-                overall_health: None,
-                complexity_score: None,
-                maintainability_index: None,
-                modularity_score: None,
-                test_coverage: None,
-                technical_debt_hours: None,
-            },
-            template_provenance: None,
-            defect_summary: DefectSummary::default(),
-            hotspots: vec![],
-            recommendations: vec![],
-            qa_verification: None,
-            build_info: None,
-            project_overview: None,
-        };
-        let md_min = format_deep_context_as_markdown(&minimal);
-        assert!(md_min.contains("# Deep Project Context"));
-        assert!(!md_min.contains("**Test Coverage**"));
-
-        let no_churn = DeepContext {
-            analyses: AnalysisResults::default(),
-            ..minimal
-        };
-        assert!(!format_deep_context_as_markdown(&no_churn).contains("### Code Churn Analysis"));
-
-        // Fully populated analyses
-        let full = DeepContext {
-            metadata: meta,
-            file_tree: base_tree,
-            analyses: AnalysisResults {
-                ast_contexts: vec![EnhancedFileContext {
-                    base: FileContext {
-                        path: "src/lib.rs".into(),
-                        language: "rust".into(),
-                        items: sample_items(),
-                        complexity_metrics: None,
-                    },
-                    complexity_metrics: None,
-                    churn_metrics: None,
-                    defects: DefectAnnotations {
-                        dead_code: None,
-                        technical_debt: vec![],
-                        complexity_violations: vec![],
-                        tdg_score: None,
-                    },
-                    symbol_id: "s1".into(),
-                }],
-                complexity_report: Some(ComplexityReport {
-                    summary: ComplexitySummary {
-                        total_files: 1,
-                        total_functions: 2,
-                        median_cyclomatic: 2.0,
-                        median_cognitive: 1.0,
-                        max_cyclomatic: 4,
-                        max_cognitive: 2,
-                        p90_cyclomatic: 4,
-                        p90_cognitive: 2,
-                        technical_debt_hours: 1.5,
-                    },
-                    violations: vec![],
-                    hotspots: vec![],
-                    files: vec![],
-                }),
-                churn_analysis: Some(CodeChurnAnalysis {
-                    generated_at: chrono::Utc::now(),
-                    period_days: 30,
-                    repository_root: PathBuf::from("."),
-                    files: vec![],
-                    summary: ChurnSummary {
-                        total_commits: 5,
-                        total_files_changed: 1,
-                        hotspot_files: vec![PathBuf::from("src/lib.rs")],
-                        stable_files: vec![],
-                        author_contributions: std::collections::BTreeMap::new(),
-                        mean_churn_score: 0.5,
-                        variance_churn_score: 0.0,
-                        stddev_churn_score: 0.0,
-                    },
-                }),
-                dependency_graph: Some(DependencyGraph::new()),
-                dead_code_results: Some(DeadCodeRankingResult {
-                    ranked_files: vec![],
-                    summary: DeadCodeSummary {
-                        total_files_analyzed: 1,
-                        files_with_dead_code: 0,
-                        total_dead_lines: 0,
-                        dead_percentage: 0.0,
-                        dead_functions: 0,
-                        dead_classes: 0,
-                        dead_modules: 0,
-                        unreachable_blocks: 0,
-                    },
-                    analysis_timestamp: chrono::Utc::now(),
-                    config: Default::default(),
-                }),
-                satd_results: Some(SATDAnalysisResult {
-                    items: vec![],
-                    summary: SATDSummary {
-                        total_items: 0,
-                        by_severity: std::collections::HashMap::new(),
-                        by_category: std::collections::HashMap::new(),
-                        files_with_satd: 0,
-                        avg_age_days: 0.0,
-                    },
-                    total_files_analyzed: 1,
-                    files_with_debt: 0,
-                    analysis_timestamp: chrono::Utc::now(),
-                    census: Default::default(),
-                }),
-                ..AnalysisResults::default()
-            },
-            quality_scorecard: QualityScorecard {
-                overall_health: Some(95.0),
-                complexity_score: Some(90.0),
-                maintainability_index: Some(92.0),
-                modularity_score: Some(88.0),
-                test_coverage: Some(96.5),
-                technical_debt_hours: Some(2.0),
-            },
-            template_provenance: None,
-            defect_summary: DefectSummary::default(),
-            hotspots: vec![],
-            recommendations: vec![],
-            qa_verification: None,
-            build_info: None,
-            project_overview: None,
-        };
-        let md_full = format_deep_context_as_markdown(&full);
-        assert!(md_full.contains("**Test Coverage**: 96.5%"));
-        assert!(md_full.contains("### Complexity Metrics"));
-        assert!(md_full.contains("### Code Churn Analysis"));
-        assert!(md_full.contains("### Dependency Graph Statistics"));
-        assert!(md_full.contains("### Dead Code Analysis"));
-        assert!(md_full.contains("### Self-Admitted Debt Analysis"));
-        assert!(md_full.contains("## AST Analysis"));
     }
 }

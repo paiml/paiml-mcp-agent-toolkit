@@ -57,51 +57,6 @@ mod scorer_error_tests {
     }
 
     #[test]
-    fn test_is_tool_not_found() {
-        assert!(ScorerError::ToolNotFound("test".to_string()).is_tool_not_found());
-        assert!(!ScorerError::IoError("test".to_string()).is_tool_not_found());
-        assert!(!ScorerError::CommandError("test".to_string()).is_tool_not_found());
-        assert!(!ScorerError::ParseError("test".to_string()).is_tool_not_found());
-        assert!(!ScorerError::InvalidProject("test".to_string()).is_tool_not_found());
-    }
-
-    #[test]
-    fn test_is_io_error() {
-        assert!(ScorerError::IoError("test".to_string()).is_io_error());
-        assert!(!ScorerError::ToolNotFound("test".to_string()).is_io_error());
-        assert!(!ScorerError::CommandError("test".to_string()).is_io_error());
-        assert!(!ScorerError::ParseError("test".to_string()).is_io_error());
-        assert!(!ScorerError::InvalidProject("test".to_string()).is_io_error());
-    }
-
-    #[test]
-    fn test_is_command_error() {
-        assert!(ScorerError::CommandError("test".to_string()).is_command_error());
-        assert!(!ScorerError::IoError("test".to_string()).is_command_error());
-        assert!(!ScorerError::ToolNotFound("test".to_string()).is_command_error());
-        assert!(!ScorerError::ParseError("test".to_string()).is_command_error());
-        assert!(!ScorerError::InvalidProject("test".to_string()).is_command_error());
-    }
-
-    #[test]
-    fn test_is_parse_error() {
-        assert!(ScorerError::ParseError("test".to_string()).is_parse_error());
-        assert!(!ScorerError::IoError("test".to_string()).is_parse_error());
-        assert!(!ScorerError::ToolNotFound("test".to_string()).is_parse_error());
-        assert!(!ScorerError::CommandError("test".to_string()).is_parse_error());
-        assert!(!ScorerError::InvalidProject("test".to_string()).is_parse_error());
-    }
-
-    #[test]
-    fn test_is_invalid_project() {
-        assert!(ScorerError::InvalidProject("test".to_string()).is_invalid_project());
-        assert!(!ScorerError::IoError("test".to_string()).is_invalid_project());
-        assert!(!ScorerError::ToolNotFound("test".to_string()).is_invalid_project());
-        assert!(!ScorerError::CommandError("test".to_string()).is_invalid_project());
-        assert!(!ScorerError::ParseError("test".to_string()).is_invalid_project());
-    }
-
-    #[test]
     fn test_error_with_empty_message() {
         let error = ScorerError::CommandError(String::new());
         assert_eq!(error.to_string(), "Failed to execute command: ");

@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use super::*;
-use std::path::Path;
 
 // ===================
 // ComplexityMetrics Tests
@@ -17,83 +16,6 @@ fn test_complexity_metrics_new() {
 }
 
 #[test]
-fn test_complexity_metrics_with_halstead() {
-    let halstead = HalsteadMetrics::new(10, 5, 20, 8);
-    let metrics = ComplexityMetrics::with_halstead(5, 8, 3, 42, halstead);
-
-    assert_eq!(metrics.cyclomatic, 5);
-    assert_eq!(metrics.cognitive, 8);
-    assert!(metrics.halstead.is_some());
-    assert_eq!(metrics.halstead.unwrap().operators_unique, 10);
-}
-
-#[test]
-fn test_complexity_metrics_is_simple_true() {
-    let simple = ComplexityMetrics::new(2, 3, 1, 10);
-    assert!(simple.is_simple());
-}
-
-#[test]
-fn test_complexity_metrics_is_simple_false_cyclomatic() {
-    let complex = ComplexityMetrics::new(6, 3, 1, 10);
-    assert!(!complex.is_simple());
-}
-
-#[test]
-fn test_complexity_metrics_is_simple_false_cognitive() {
-    let complex = ComplexityMetrics::new(3, 8, 1, 10);
-    assert!(!complex.is_simple());
-}
-
-#[test]
-fn test_complexity_metrics_is_simple_boundary() {
-    // Exactly at boundary should be simple
-    let boundary = ComplexityMetrics::new(5, 7, 2, 20);
-    assert!(boundary.is_simple());
-}
-
-#[test]
-fn test_complexity_metrics_needs_refactoring_false() {
-    let simple = ComplexityMetrics::new(3, 4, 2, 15);
-    assert!(!simple.needs_refactoring());
-}
-
-#[test]
-fn test_complexity_metrics_needs_refactoring_cyclomatic() {
-    let complex = ComplexityMetrics::new(15, 4, 2, 15);
-    assert!(complex.needs_refactoring());
-}
-
-#[test]
-fn test_complexity_metrics_needs_refactoring_cognitive() {
-    let complex = ComplexityMetrics::new(5, 20, 2, 15);
-    assert!(complex.needs_refactoring());
-}
-
-#[test]
-fn test_complexity_metrics_needs_refactoring_boundary() {
-    // Exactly at boundary should NOT need refactoring
-    let boundary = ComplexityMetrics::new(10, 15, 3, 30);
-    assert!(!boundary.needs_refactoring());
-}
-
-#[test]
-fn test_complexity_metrics_complexity_score() {
-    let simple = ComplexityMetrics::new(1, 1, 1, 5);
-    let complex = ComplexityMetrics::new(10, 15, 4, 80);
-
-    assert!(complex.complexity_score() > simple.complexity_score());
-}
-
-#[test]
-fn test_complexity_metrics_complexity_score_calculation() {
-    let metrics = ComplexityMetrics::new(10, 20, 3, 100);
-    // Score = (10*1.0) + (20*1.2) + (3*2.0) + (100*0.1) = 10 + 24 + 6 + 10 = 50
-    let expected = 50.0;
-    assert!((metrics.complexity_score() - expected).abs() < 0.001);
-}
-
-#[test]
 fn test_complexity_metrics_default() {
     let default = ComplexityMetrics::default();
     assert_eq!(default.cyclomatic, 0);
@@ -106,48 +28,6 @@ fn test_complexity_metrics_default() {
 // ===================
 // HalsteadMetrics Tests
 // ===================
-
-#[test]
-fn test_halstead_metrics_new() {
-    let metrics = HalsteadMetrics::new(8, 6, 20, 15);
-    assert_eq!(metrics.operators_unique, 8);
-    assert_eq!(metrics.operands_unique, 6);
-    assert_eq!(metrics.operators_total, 20);
-    assert_eq!(metrics.operands_total, 15);
-    assert_eq!(metrics.volume, 0.0);
-    assert_eq!(metrics.difficulty, 0.0);
-}
-
-#[test]
-fn test_halstead_metrics_calculate_derived() {
-    let base = HalsteadMetrics::new(10, 8, 25, 20);
-    let calculated = base.calculate_derived();
-
-    assert!(calculated.volume > 0.0);
-    assert!(calculated.difficulty > 0.0);
-    assert!(calculated.effort > 0.0);
-    assert!(calculated.time > 0.0);
-    assert!(calculated.bugs >= 0.0);
-}
-
-#[test]
-fn test_halstead_metrics_calculate_derived_zero_operators() {
-    let base = HalsteadMetrics::new(0, 5, 10, 8);
-    let calculated = base.calculate_derived();
-
-    // Should return early without calculating
-    assert_eq!(calculated.volume, 0.0);
-    assert_eq!(calculated.difficulty, 0.0);
-}
-
-#[test]
-fn test_halstead_metrics_calculate_derived_zero_operands() {
-    let base = HalsteadMetrics::new(5, 0, 10, 8);
-    let calculated = base.calculate_derived();
-
-    // Should return early without calculating
-    assert_eq!(calculated.volume, 0.0);
-}
 
 #[test]
 fn test_halstead_metrics_default() {
@@ -176,133 +56,9 @@ fn test_complexity_thresholds_default() {
 // ComplexityVisitor Tests
 // ===================
 
-#[test]
-fn test_complexity_visitor_new() {
-    let mut metrics = ComplexityMetrics::default();
-    let visitor = ComplexityVisitor::new(&mut metrics);
-
-    assert_eq!(visitor.nesting_level, 0);
-    assert!(visitor.current_function.is_none());
-    assert!(visitor.functions.is_empty());
-    assert!(visitor.classes.is_empty());
-}
-
-#[test]
-fn test_complexity_visitor_calculate_cognitive_increment_nesting() {
-    let mut metrics = ComplexityMetrics::default();
-    let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-    // At nesting level 0, nesting constructs add 1
-    assert_eq!(visitor.calculate_cognitive_increment(true), 1);
-
-    // At nesting level 1, nesting constructs add 1
-    visitor.nesting_level = 1;
-    assert_eq!(visitor.calculate_cognitive_increment(true), 1);
-
-    // At nesting level 2, nesting constructs add 1 + (2-1) = 2
-    visitor.nesting_level = 2;
-    assert_eq!(visitor.calculate_cognitive_increment(true), 2);
-
-    // At nesting level 3, nesting constructs add 1 + (3-1) = 3
-    visitor.nesting_level = 3;
-    assert_eq!(visitor.calculate_cognitive_increment(true), 3);
-}
-
-#[test]
-fn test_complexity_visitor_calculate_cognitive_increment_non_nesting() {
-    let mut metrics = ComplexityMetrics::default();
-    let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-    // Non-nesting constructs always add 1
-    visitor.nesting_level = 0;
-    assert_eq!(visitor.calculate_cognitive_increment(false), 1);
-
-    visitor.nesting_level = 5;
-    assert_eq!(visitor.calculate_cognitive_increment(false), 1);
-}
-
-#[test]
-fn test_complexity_visitor_enter_exit_nesting() {
-    let mut metrics = ComplexityMetrics::default();
-    let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-    assert_eq!(visitor.nesting_level, 0);
-    assert_eq!(visitor.complexity.nesting_max, 0);
-
-    visitor.enter_nesting();
-    assert_eq!(visitor.nesting_level, 1);
-    assert_eq!(visitor.complexity.nesting_max, 1);
-
-    visitor.enter_nesting();
-    assert_eq!(visitor.nesting_level, 2);
-    assert_eq!(visitor.complexity.nesting_max, 2);
-
-    visitor.exit_nesting();
-    assert_eq!(visitor.nesting_level, 1);
-    assert_eq!(visitor.complexity.nesting_max, 2); // Max preserved
-
-    visitor.exit_nesting();
-    assert_eq!(visitor.nesting_level, 0);
-}
-
-#[test]
-fn test_complexity_visitor_exit_nesting_saturating() {
-    let mut metrics = ComplexityMetrics::default();
-    let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-    // Exit at 0 should stay at 0 (saturating sub)
-    visitor.exit_nesting();
-    assert_eq!(visitor.nesting_level, 0);
-}
-
-#[test]
-fn test_complexity_visitor_enter_nesting_saturating() {
-    let mut metrics = ComplexityMetrics::default();
-    let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-    // Set to max value
-    visitor.nesting_level = u8::MAX;
-    visitor.enter_nesting();
-    assert_eq!(visitor.nesting_level, u8::MAX); // Saturating add
-}
-
 // ===================
 // compute_complexity_cache_key Tests
 // ===================
-
-#[test]
-fn test_compute_complexity_cache_key() {
-    let path = Path::new("src/main.rs");
-    let content = b"fn main() { println!(\"Hello\"); }";
-
-    let key = compute_complexity_cache_key(path, content);
-    assert!(key.starts_with("cx:"));
-    assert!(key.len() > 3);
-}
-
-#[test]
-fn test_compute_complexity_cache_key_different_content() {
-    let path = Path::new("src/main.rs");
-    let content1 = b"fn main() {}";
-    let content2 = b"fn main() { todo!(); }";
-
-    let key1 = compute_complexity_cache_key(path, content1);
-    let key2 = compute_complexity_cache_key(path, content2);
-
-    assert_ne!(key1, key2);
-}
-
-#[test]
-fn test_compute_complexity_cache_key_different_path() {
-    let path1 = Path::new("src/main.rs");
-    let path2 = Path::new("src/lib.rs");
-    let content = b"fn test() {}";
-
-    let key1 = compute_complexity_cache_key(path1, content);
-    let key2 = compute_complexity_cache_key(path2, content);
-
-    assert_ne!(key1, key2);
-}
 
 // ===================
 // CyclomaticComplexityRule Tests

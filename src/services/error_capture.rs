@@ -51,20 +51,6 @@ impl CapturedError {
         }
     }
 
-    /// Add backtrace to error
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_backtrace(mut self, backtrace: &str) -> Self {
-        self.backtrace = Some(backtrace.to_string());
-        self
-    }
-
-    /// Add exit code to error
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_exit_code(mut self, code: i32) -> Self {
-        self.exit_code = Some(code);
-        self
-    }
-
     /// Redact sensitive paths from error (privacy protection)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn redact_paths(&mut self) {
@@ -258,20 +244,6 @@ mod tests {
     }
 
     #[test]
-    fn test_captured_error_with_backtrace() {
-        let error = CapturedError::new("pmat", &[], "error").with_backtrace("backtrace here");
-
-        assert_eq!(error.backtrace, Some("backtrace here".to_string()));
-    }
-
-    #[test]
-    fn test_captured_error_with_exit_code() {
-        let error = CapturedError::new("pmat", &[], "error").with_exit_code(1);
-
-        assert_eq!(error.exit_code, Some(1));
-    }
-
-    #[test]
     #[ignore = "Environment variable manipulation unsafe in parallel tests"]
     fn test_redact_paths() {
         let mut error = CapturedError::new("pmat", &[], "/home/testuser/project/error");
@@ -318,27 +290,6 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_issue_markdown_with_backtrace() {
-        let error = CapturedError::new("pmat", &["cmd".to_string()], "Error message")
-            .with_backtrace("stack frame 1\nstack frame 2");
-        let md = generate_issue_markdown(&error, None);
-
-        assert!(md.contains("<details>"));
-        assert!(md.contains("<summary>Backtrace</summary>"));
-        assert!(md.contains("stack frame 1"));
-        assert!(md.contains("stack frame 2"));
-        assert!(md.contains("</details>"));
-    }
-
-    #[test]
-    fn test_generate_issue_markdown_with_exit_code() {
-        let error = CapturedError::new("pmat", &[], "Error").with_exit_code(127);
-        let md = generate_issue_markdown(&error, None);
-
-        assert!(md.contains("**Exit Code**: 127"));
-    }
-
-    #[test]
     fn test_generate_issue_markdown_no_args() {
         let error = CapturedError::new("pmat", &[], "Error");
         let md = generate_issue_markdown(&error, None);
@@ -348,40 +299,11 @@ mod tests {
     }
 
     #[test]
-    fn test_captured_error_serialization() {
-        let error = CapturedError::new("pmat", &["arg1".to_string()], "Error message")
-            .with_backtrace("trace")
-            .with_exit_code(42);
-
-        let json = serde_json::to_string(&error).unwrap();
-        let deserialized: CapturedError = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(deserialized.command, "pmat");
-        assert_eq!(deserialized.args, vec!["arg1"]);
-        assert_eq!(deserialized.error_message, "Error message");
-        assert_eq!(deserialized.backtrace, Some("trace".to_string()));
-        assert_eq!(deserialized.exit_code, Some(42));
-    }
-
-    #[test]
     fn test_captured_error_debug() {
         let error = CapturedError::new("pmat", &[], "Error");
         let debug_str = format!("{:?}", error);
         assert!(debug_str.contains("CapturedError"));
         assert!(debug_str.contains("pmat"));
-    }
-
-    #[test]
-    fn test_captured_error_clone() {
-        let error = CapturedError::new("pmat", &["arg".to_string()], "Error")
-            .with_backtrace("trace")
-            .with_exit_code(1);
-        let cloned = error.clone();
-
-        assert_eq!(error.command, cloned.command);
-        assert_eq!(error.args, cloned.args);
-        assert_eq!(error.backtrace, cloned.backtrace);
-        assert_eq!(error.exit_code, cloned.exit_code);
     }
 
     #[test]
@@ -399,18 +321,6 @@ mod tests {
         assert!(error.error_message.contains("~"));
         assert!(error.error_message.contains("<user>"));
         assert!(!error.error_message.contains("johndoe"));
-    }
-
-    #[test]
-    #[ignore = "Environment variable manipulation unsafe in parallel tests"]
-    fn test_redact_paths_with_backtrace() {
-        let mut error =
-            CapturedError::new("pmat", &[], "Error").with_backtrace("/home/testuser/file.rs:42");
-        std::env::set_var("HOME", "/home/testuser");
-        error.redact_paths();
-
-        assert!(error.backtrace.as_ref().unwrap().contains("~"));
-        assert!(!error.backtrace.as_ref().unwrap().contains("testuser"));
     }
 
     #[test]

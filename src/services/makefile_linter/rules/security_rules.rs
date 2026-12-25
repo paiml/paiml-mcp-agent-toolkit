@@ -32,14 +32,6 @@ impl MakefileRule for ShellInjectionRule {
 
         violations
     }
-
-    fn can_fix(&self) -> bool {
-        true
-    }
-
-    fn fix(&self, _ast: &mut MakefileAst, violation: &Violation) -> Option<String> {
-        violation.fix_hint.clone()
-    }
 }
 
 impl MakefileRule for SensitiveDataRule {

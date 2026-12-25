@@ -80,22 +80,6 @@ impl CargoMutantsWrapper {
         })
     }
 
-    /// Get the detected cargo path (if cargo-mutants is installed)
-    ///
-    /// Returns the path to the cargo binary used for executing cargo-mutants subcommand.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn cargo_mutants_path(&self) -> Option<&PathBuf> {
-        self.cargo_mutants_path.as_ref()
-    }
-
-    /// Check if cargo-mutants is installed
-    ///
-    /// Returns `true` if cargo-mutants subcommand is available via `cargo mutants`.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_installed(&self) -> bool {
-        self.cargo_mutants_path.is_some()
-    }
-
     /// Get cargo-mutants version
     ///
     /// Executes `cargo mutants --version` and returns output.
@@ -203,6 +187,15 @@ impl CargoMutantsWrapper {
 // GREEN Phase: Minimal tests to verify implementation
 // More comprehensive tests are in tests/cargo_mutants_wrapper_tests.rs
 
+/// Only tests need these.
+#[cfg(test)]
+impl CargoMutantsWrapper {
+    /// Check if cargo-mutants is installed
+    pub fn is_installed(&self) -> bool {
+        self.cargo_mutants_path.is_some()
+    }
+}
+
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -213,33 +206,26 @@ mod tests {
         // Should not panic even if cargo-mutants is not installed
         let result = CargoMutantsWrapper::new();
         assert!(result.is_ok(), "Wrapper initialization should never fail");
-    }
 
-    #[test]
-    fn test_is_installed_returns_bool() {
-        let wrapper = CargoMutantsWrapper::new().unwrap();
-        // Should return true or false, not panic
-        let _installed = wrapper.is_installed();
-    }
+        #[test]
+        #[ignore] // Only run if cargo-mutants is actually installed
+        fn test_version_returns_string_when_installed() {
+            let wrapper = CargoMutantsWrapper::new().unwrap();
 
-    #[test]
-    #[ignore] // Only run if cargo-mutants is actually installed
-    fn test_version_returns_string_when_installed() {
-        let wrapper = CargoMutantsWrapper::new().unwrap();
+            if wrapper.is_installed() {
+                let version = wrapper.version();
+                assert!(version.is_ok(), "version() should succeed when installed");
 
-        if wrapper.is_installed() {
-            let version = wrapper.version();
-            assert!(version.is_ok(), "version() should succeed when installed");
-
-            let version_str = version.unwrap();
-            assert!(
-                !version_str.is_empty(),
-                "Version string should not be empty"
-            );
-            assert!(
-                version_str.contains("cargo-mutants"),
-                "Version should mention cargo-mutants"
-            );
+                let version_str = version.unwrap();
+                assert!(
+                    !version_str.is_empty(),
+                    "Version string should not be empty"
+                );
+                assert!(
+                    version_str.contains("cargo-mutants"),
+                    "Version should mention cargo-mutants"
+                );
+            }
         }
     }
 

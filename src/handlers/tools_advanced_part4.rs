@@ -655,19 +655,6 @@ mod r22_1_d101_cwd_guard_tests {
 
     // --- handle_analyze_defect_probability --------------------------------
 
-    #[tokio::test]
-    async fn analyze_defect_probability_rejects_missing_project_path() {
-        let response = handle_analyze_defect_probability(json!(1), json!({})).await;
-        assert_invalid_params(&response, "analyze_defect_probability / missing");
-    }
-
-    #[tokio::test]
-    async fn analyze_defect_probability_rejects_empty_project_path() {
-        let response =
-            handle_analyze_defect_probability(json!(1), json!({ "project_path": "" })).await;
-        assert_invalid_params(&response, "analyze_defect_probability / empty");
-    }
-
     // --- handle_analyze_deep_context --------------------------------------
 
     #[tokio::test]

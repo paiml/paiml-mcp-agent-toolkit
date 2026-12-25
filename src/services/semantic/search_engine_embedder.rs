@@ -12,16 +12,6 @@ impl LocalEmbedder {
         }
     }
 
-    /// Create embedder with custom dimension
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_dimension(dimension: usize) -> Self {
-        Self {
-            dimension,
-            document_frequencies: RwLock::new(HashMap::new()),
-            doc_count: RwLock::new(0),
-        }
-    }
-
     /// Fit the embedder on a corpus of documents (builds IDF statistics)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn fit(&self, documents: &[String]) -> Result<(), String> {
@@ -111,12 +101,6 @@ impl LocalEmbedder {
             .filter(|s| s.len() > 1)
             .map(|s| s.to_string())
             .collect()
-    }
-
-    /// Get embedding dimension
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn dimension(&self) -> usize {
-        self.dimension
     }
 }
 

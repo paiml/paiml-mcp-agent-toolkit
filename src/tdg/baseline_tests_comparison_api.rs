@@ -30,6 +30,7 @@
         assert!(!comparison.has_regressions());
     }
 
+
     #[test]
     fn test_comparison_total_changes() {
         let mut old = TdgBaseline::new(None);
@@ -65,6 +66,7 @@
         // 1 improved + 1 regressed + 1 added + 1 removed = 4 changes
         assert_eq!(comparison.total_changes(), 4);
     }
+
 
     #[test]
     fn test_comparison_format_text_improvements() {

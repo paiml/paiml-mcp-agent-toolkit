@@ -249,10 +249,6 @@ pub async fn test_memory_usage_patterns() -> Result<()> {
     Ok(())
 }
 
-/// Test performance regression detection
-pub async fn test_performance_regression_detection() -> Result<()> {
-    compare_analysis_runs(5).await
-}
 
 /// Analyze the same file `iterations` times: the slowest run may take twice the time of the
 /// fastest. `pmat test --iterations` was printed, and there were always 5.
@@ -322,9 +318,6 @@ fn report_variance(durations: &[Duration]) -> Result<()> {
     Ok(())
 }
 
-fn parse_vmrss_kb(status: &str) -> Option<u64> {
-    parse_status_kb(status, "VmRSS:")
-}
 
 /// A `/proc/self/status` size field, in KB.
 fn parse_status_kb(status: &str, field: &str) -> Option<u64> {
@@ -372,19 +365,6 @@ impl MemorySample {
     }
 }
 
-/// Approximate memory usage in MB (platform-specific)
-#[must_use]
-pub fn get_memory_usage_mb() -> u64 {
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
-            return parse_vmrss_kb(&status).unwrap_or(0) / 1024;
-        }
-    }
-
-    // Fallback for other platforms or if reading fails
-    0
-}
 
 #[cfg(test)]
 mod throughput_verdict_tests {

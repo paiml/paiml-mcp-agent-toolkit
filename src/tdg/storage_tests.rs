@@ -125,43 +125,6 @@ fn test_hot_cache_cleanup() {
     assert!(storage.hot.is_empty());
 }
 
-#[tokio::test]
-async fn test_backend_migration() {
-    use crate::tdg::storage_backend::StorageBackendType;
-
-    let mut storage = TieredStore::in_memory();
-
-    // Store some records
-    let record1 = create_test_record();
-    let record2 = create_test_record();
-    storage.store(record1.clone()).await.unwrap();
-    storage.store(record2.clone()).await.unwrap();
-
-    // Migrate to another in-memory backend (tests migration logic)
-    let new_warm = StorageConfig {
-        backend_type: StorageBackendType::InMemory,
-        path: None,
-        cache_size_mb: None,
-        compression: true,
-    };
-
-    let new_cold = StorageConfig {
-        backend_type: StorageBackendType::InMemory,
-        path: None,
-        cache_size_mb: None,
-        compression: false,
-    };
-
-    storage.migrate_backend(new_warm, new_cold).await.unwrap();
-
-    // Verify data still accessible
-    let retrieved = storage
-        .retrieve_full(&record1.identity.content_hash)
-        .await
-        .unwrap();
-    assert!(retrieved.is_some());
-}
-
 #[test]
 fn test_storage_statistics_format_diagnostic() {
     let stats = StorageStatistics {
@@ -182,28 +145,6 @@ fn test_storage_statistics_format_diagnostic() {
     assert!(output.contains("Cold (sled backend): 100 entries"));
     assert!(output.contains("Total: 160 entries"));
     assert!(output.contains("25.0%"));
-}
-
-#[test]
-fn test_tiered_storage_factory_in_memory() {
-    let storage = TieredStorageFactory::create_in_memory();
-    let stats = storage.get_statistics();
-    assert_eq!(stats.hot_entries, 0);
-}
-
-#[tokio::test]
-async fn test_get_by_path() {
-    let storage = TieredStore::in_memory();
-    let record = create_test_record();
-    let target_path = record.identity.path.clone();
-
-    // Store record
-    storage.store(record.clone()).await.unwrap();
-
-    // Query by path
-    let results = storage.get_by_path(&target_path).await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].identity.path, target_path);
 }
 
 #[tokio::test]
@@ -624,20 +565,6 @@ async fn test_storage_multiple_records() {
     assert_eq!(stats.hot_entries, 5);
 }
 
-#[tokio::test]
-async fn test_get_by_path_no_match() {
-    let storage = TieredStore::in_memory();
-    let record = create_test_record();
-    storage.store(record).await.unwrap();
-
-    // Query with non-existent path
-    let results = storage
-        .get_by_path(Path::new("nonexistent.rs"))
-        .await
-        .unwrap();
-    assert!(results.is_empty());
-}
-
 #[test]
 fn test_hot_cache_cleanup_mixed_entries() {
     let storage = TieredStore::in_memory();
@@ -900,45 +827,6 @@ mod extended_tests {
         let output = stats.format_diagnostic();
         assert!(output.contains("Total: 600 entries"));
         assert!(output.contains("90.0%"));
-    }
-
-    #[tokio::test]
-    async fn test_get_by_path_multiple_matches() {
-        let storage = TieredStore::in_memory();
-        let path = PathBuf::from("shared_path.rs");
-
-        // Store two records with same path but different content
-        for i in 0..2 {
-            let content = format!("content version {}", i);
-            let record = FullTdgRecord {
-                identity: FileIdentity {
-                    path: path.clone(),
-                    content_hash: blake3::hash(content.as_bytes()),
-                    size_bytes: content.len() as u64,
-                    modified_time: SystemTime::now(),
-                },
-                score: TdgScore::default(),
-                components: ComponentScores::default(),
-                semantic_sig: SemanticSignature {
-                    ast_structure_hash: i as u64,
-                    identifier_pattern: format!("v{}", i),
-                    control_flow_pattern: "linear".to_string(),
-                    import_dependencies: Vec::new(),
-                },
-                metadata: AnalysisMetadata {
-                    analyzer_version: "1.0.0".to_string(),
-                    analysis_duration_ms: 1,
-                    language_confidence: 1.0,
-                    analysis_timestamp: SystemTime::now(),
-                    cache_hit: false,
-                },
-                git_context: None,
-            };
-            storage.store(record).await.unwrap();
-        }
-
-        let results = storage.get_by_path(&path).await.unwrap();
-        assert_eq!(results.len(), 2);
     }
 
     #[test]

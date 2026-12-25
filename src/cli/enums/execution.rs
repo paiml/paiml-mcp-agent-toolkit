@@ -4,22 +4,6 @@
 use clap::ValueEnum;
 use std::fmt;
 
-/// Execution mode for the CLI
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ExecutionMode {
-    Cli,
-    Mcp,
-}
-
-impl fmt::Display for ExecutionMode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ExecutionMode::Cli => write!(f, "cli"),
-            ExecutionMode::Mcp => write!(f, "mcp"),
-        }
-    }
-}
-
 /// Refactor mode
 #[derive(Clone, Debug, ValueEnum, PartialEq)]
 pub enum RefactorMode {

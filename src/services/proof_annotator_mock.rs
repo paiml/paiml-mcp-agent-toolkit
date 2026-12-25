@@ -1,10 +1,7 @@
 // MockProofSource implementation
-// Included from proof_annotator.rs - do NOT add `use` imports or `#!` attributes here.
+// Included from proof_annotator_tests.rs - do NOT add `use` imports or `#!` attributes here.
 
 impl MockProofSource {
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
     pub fn new(name: String, delay_ms: u64, annotation_count: usize) -> Self {
         Self {
             name,

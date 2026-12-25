@@ -128,6 +128,7 @@ mod tests {
         assert_eq!(ast.count_targets(), 2);
     }
 
+
     #[test]
     fn test_count_phony_targets() {
         let mut ast = MakefileAst::new();
@@ -148,6 +149,7 @@ mod tests {
 
         assert_eq!(ast.count_phony_targets(), 3);
     }
+
 
     #[test]
     fn test_has_pattern_rules() {

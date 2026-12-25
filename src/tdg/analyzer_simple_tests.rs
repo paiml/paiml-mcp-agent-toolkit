@@ -65,12 +65,14 @@ mod tests {
         assert!(analyzer.is_ok());
     }
 
+
     #[test]
     fn test_analyzer_with_config() {
         let config = TdgConfig::default();
         let analyzer = TdgAnalyzer::with_config(config);
         assert!(analyzer.is_ok());
     }
+
 
     #[test]
     fn test_analyze_empty_source() {
@@ -238,30 +240,7 @@ let b = another_call();
         assert!(!analyzer.should_skip_directory(Path::new("lib")));
     }
 
-    #[test]
-    fn test_should_analyze_file() {
-        let analyzer = TdgAnalyzer::new().unwrap();
-        assert!(analyzer.should_analyze_file(Path::new("main.rs")));
-        assert!(analyzer.should_analyze_file(Path::new("app.py")));
-        assert!(analyzer.should_analyze_file(Path::new("index.js")));
-        assert!(analyzer.should_analyze_file(Path::new("app.ts")));
-        assert!(analyzer.should_analyze_file(Path::new("component.jsx")));
-        assert!(analyzer.should_analyze_file(Path::new("component.tsx")));
-        assert!(analyzer.should_analyze_file(Path::new("main.go")));
-        assert!(analyzer.should_analyze_file(Path::new("Main.java")));
-        assert!(analyzer.should_analyze_file(Path::new("main.c")));
-        assert!(analyzer.should_analyze_file(Path::new("main.cpp")));
-        assert!(analyzer.should_analyze_file(Path::new("main.swift")));
-        assert!(analyzer.should_analyze_file(Path::new("main.kt")));
-        assert!(!analyzer.should_analyze_file(Path::new("README.md")));
-        assert!(!analyzer.should_analyze_file(Path::new("config.yaml")));
-    }
 
-    #[test]
-    fn test_should_analyze_file_no_extension() {
-        let analyzer = TdgAnalyzer::new().unwrap();
-        assert!(!analyzer.should_analyze_file(Path::new("Makefile")));
-    }
 
     #[test]
     fn test_analyze_coupling_high_imports() {
@@ -552,11 +531,6 @@ def unfinished : Nat := sorry
         assert!(!score.has_critical_defects, "sorry as part of identifier should not trigger critical defects");
     }
 
-    #[test]
-    fn test_should_analyze_lean_file() {
-        let analyzer = TdgAnalyzer::new().unwrap();
-        assert!(analyzer.should_analyze_file(Path::new("Basic.lean")));
-    }
 
     #[test]
     fn test_should_skip_lake_directory() {

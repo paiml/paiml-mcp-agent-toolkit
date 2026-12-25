@@ -512,19 +512,6 @@ fn assemble_score(
     }
 }
 
-/// Letter grade for a composite — `n/a` when there is no composite to grade.
-/// Render the grade, with GATED as a first-class verdict.
-///
-/// `gated_by` is checked before the number: a red gate is a categorical fact,
-/// not a low average, and collapsing it into `F` throws away the only
-/// information the reader can act on — which gate, and therefore what to fix.
-fn grade_for_verdict(composite: Option<f64>, gated_by: &[String]) -> String {
-    if !gated_by.is_empty() {
-        return format!("GATED ({})", gated_by.join(", "));
-    }
-    grade_for(composite)
-}
-
 /// Fewest dimensions a composite may rest on before it stops being a grade.
 ///
 /// An EMPTY DIRECTORY scored `composite 97.0, grade A`. Seven of the eight
@@ -1289,37 +1276,6 @@ mod tests {
     }
 
     // --- compute_contract_drift ---
-
-    #[test]
-    fn test_contract_drift_no_contracts_dir_returns_zeros() {
-        let tmp = TempDir::new().unwrap();
-        let (stale, total, ratio) = compute_contract_drift(tmp.path());
-        assert_eq!((stale, total, ratio), (0, 0, 0.0));
-    }
-
-    #[test]
-    fn test_contract_drift_yaml_without_matching_src_not_stale() {
-        let tmp = TempDir::new().unwrap();
-        let cd = tmp.path().join("contracts");
-        mkdir(&cd);
-        write(&cd.join("orphan.yaml"), "name: orphan\n");
-        // No src referring to "orphan" → no mtime comparison → stale=0.
-        let (stale, total, _) = compute_contract_drift(tmp.path());
-        assert_eq!(stale, 0);
-        assert_eq!(total, 1);
-    }
-
-    #[test]
-    fn test_contract_drift_skips_binding_yaml() {
-        let tmp = TempDir::new().unwrap();
-        let cd = tmp.path().join("contracts");
-        mkdir(&cd);
-        write(&cd.join("binding-spec.yaml"), "name: bind\n");
-        write(&cd.join("real.yaml"), "name: real\n");
-        // binding yaml is skipped → total counts only "real.yaml".
-        let (_, total, _) = compute_contract_drift(tmp.path());
-        assert_eq!(total, 1);
-    }
 
     // --- compute_file_health ---
 

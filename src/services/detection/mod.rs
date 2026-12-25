@@ -32,21 +32,6 @@ pub trait Detector: Send + Sync {
 
     /// Perform detection analysis
     async fn detect(&self, input: Self::Input, config: Self::Config) -> Result<Self::Output>;
-
-    /// Get the detector name
-    fn name(&self) -> &'static str;
-
-    /// Get detector capabilities/features
-    fn capabilities(&self) -> DetectorCapabilities;
-}
-
-/// Detector capabilities descriptor
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DetectorCapabilities {
-    pub supports_batch: bool,
-    pub supports_streaming: bool,
-    pub language_agnostic: bool,
-    pub requires_ast: bool,
 }
 
 /// Registry for managing detection strategies

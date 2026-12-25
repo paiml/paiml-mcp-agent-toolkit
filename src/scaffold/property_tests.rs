@@ -51,20 +51,6 @@ proptest! {
         prop_assert!(engine.validate_config(&config).is_err());
     }
 
-    #[test]
-    #[ignore] // Flaky - CWD changes in parallel tests
-    fn prop_directory_creation_creates_path(name in valid_project_name()) {
-        let temp_dir = TempDir::new().unwrap();
-        std::env::set_current_dir(temp_dir.path()).unwrap();
-
-        let engine = ScaffoldEngine::new().unwrap();
-        let result = engine.create_directory(&name);
-
-        prop_assert!(result.is_ok());
-        let path = result.unwrap();
-        prop_assert!(path.exists());
-        prop_assert!(path.is_dir());
-    }
 
     #[test]
     fn prop_git_init_idempotent(name in valid_project_name()) {

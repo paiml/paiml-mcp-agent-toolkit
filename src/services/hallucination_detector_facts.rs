@@ -60,20 +60,6 @@ impl CodeFactDatabase {
     pub fn has_language_support(&self, language: &str) -> bool {
         self.languages.iter().any(|l| l == language)
     }
-
-    /// Add capability to database
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_capability(&mut self, capability: String) {
-        if !self.capabilities.contains(&capability) {
-            self.capabilities.push(capability);
-        }
-    }
-
-    /// Check if database has a capability
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn has_capability(&self, capability: &str) -> bool {
-        self.capabilities.iter().any(|c| c == capability)
-    }
 }
 
 impl Default for CodeFactDatabase {

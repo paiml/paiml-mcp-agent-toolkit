@@ -33,8 +33,8 @@ pub use enrichment::{
 };
 pub(crate) use formatters::DEFAULT_MAX_LINES_PER_RESULT;
 pub use formatters::{
-    format_json, format_json_capped, format_markdown, format_text, format_text_with_code,
-    format_text_with_code_capped, insert_capped_source,
+    format_json, format_json_capped, format_markdown, format_text, format_text_with_code_capped,
+    insert_capped_source,
 };
 pub use suggest_rename::{suggest_renames, RenameSignal, RenameSuggestion};
 pub use types::{

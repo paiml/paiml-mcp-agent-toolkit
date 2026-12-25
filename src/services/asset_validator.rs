@@ -58,21 +58,6 @@ impl AssetType {
             Self::Badges,
         ]
     }
-
-    /// Parse from string (for --asset CLI flag).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.to_lowercase().as_str() {
-            "readme" => Some(Self::Readme),
-            "dockerfile" => Some(Self::Dockerfile),
-            "svg" => Some(Self::Svg),
-            "changelog" => Some(Self::Changelog),
-            "badges" => Some(Self::Badges),
-            "book" | "mdbook" => Some(Self::MdBook),
-            "forjar" => Some(Self::Forjar),
-            _ => None,
-        }
-    }
 }
 
 /// Status of asset validation.
@@ -516,14 +501,6 @@ mod tests {
         let result = validate_asset(dir.path(), AssetType::Dockerfile);
         assert_eq!(result.status, AssetStatus::Warn);
         assert!(result.issues.iter().any(|i| i.contains(":latest")));
-    }
-
-    #[test]
-    fn test_asset_type_from_str() {
-        assert_eq!(AssetType::parse("readme"), Some(AssetType::Readme));
-        assert_eq!(AssetType::parse("DOCKERFILE"), Some(AssetType::Dockerfile));
-        assert_eq!(AssetType::parse("mdbook"), Some(AssetType::MdBook));
-        assert_eq!(AssetType::parse("unknown"), None);
     }
 
     #[test]

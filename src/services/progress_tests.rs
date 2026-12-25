@@ -6,21 +6,6 @@
 mod tests {
     use super::*;
 
-    /// Test that progress tracker methods work
-    #[test]
-    fn test_progress_tracker_methods() {
-        let progress = ProgressTracker::new(true);
-
-        let spinner = progress.create_spinner("Test");
-        assert!(!spinner.is_hidden());
-
-        let file_progress = progress.create_file_progress(100, "Files");
-        assert!(!file_progress.is_hidden());
-
-        let bytes_progress = progress.create_bytes_progress(1000, "Bytes");
-        assert!(!bytes_progress.is_hidden());
-    }
-
     #[test]
     fn test_hidden_progress() {
         let progress = ProgressTracker::new(false);
@@ -28,8 +13,8 @@ mod tests {
         let spinner = progress.create_spinner("Test");
         assert!(spinner.is_hidden());
 
-        let file_progress = progress.create_file_progress(100, "Files");
-        assert!(file_progress.is_hidden());
+        let shown = ProgressTracker::new(true).create_spinner("Test");
+        assert!(!shown.is_hidden());
     }
 
     #[test]
@@ -73,16 +58,6 @@ mod tests {
     }
 
     #[test]
-    fn test_progress_bar_output_methods() {
-        let pb = SimpleProgressBar::new(100);
-        pb.println("Test output");
-
-        // Test suspend
-        let result = pb.suspend(|| 42);
-        assert_eq!(result, 42);
-    }
-
-    #[test]
     fn test_hidden_progress_bar_no_output() {
         let pb = SimpleProgressBar::hidden();
         assert!(pb.is_hidden());
@@ -106,33 +81,6 @@ mod tests {
     }
 
     #[test]
-    fn test_progress_style_methods() {
-        let style = SimpleProgressStyle::default_bar();
-        let styled = style.tick_chars("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏");
-        let styled = styled.tick_strings(&["⠋", "⠙", "⠹"]);
-        let styled = styled.progress_chars("=>-");
-        let styled = styled.template("{msg}").unwrap();
-        // All return Self, just verify no panic
-        let _ = styled;
-    }
-
-    #[test]
-    fn test_multi_progress() {
-        let mp = SimpleMultiProgress::new();
-        let pb = SimpleProgressBar::new(100);
-        let added = mp.add(pb);
-        assert!(!added.is_hidden());
-
-        assert!(mp.clear().is_ok());
-    }
-
-    #[test]
-    fn test_multi_progress_default() {
-        let mp = SimpleMultiProgress;
-        let _ = mp.add(SimpleProgressBar::hidden());
-    }
-
-    #[test]
     fn test_tracker_additional_methods() {
         let tracker = ProgressTracker::new(true);
 
@@ -152,42 +100,6 @@ mod tests {
         let tracker = ProgressTracker::new(false);
         let sub = tracker.create_sub_progress("Sub task", 50);
         assert!(sub.is_hidden());
-    }
-
-    #[test]
-    fn test_file_classification_reporter() {
-        use crate::services::file_classifier::SkipReason;
-
-        let tracker = ProgressTracker::new(true);
-        let reporter = FileClassificationReporter::new(tracker);
-
-        // Report different skip reasons
-        reporter.report_skipped(std::path::Path::new("big.js"), SkipReason::LargeFile);
-        reporter.report_skipped(std::path::Path::new("min.js"), SkipReason::MinifiedContent);
-        reporter.report_skipped(
-            std::path::Path::new("vendor/lib.js"),
-            SkipReason::VendorDirectory,
-        );
-        reporter.report_skipped(std::path::Path::new("long.txt"), SkipReason::LineTooLong);
-        reporter.report_skipped(std::path::Path::new("other.bin"), SkipReason::BinaryContent);
-
-        let (count, large_files) = reporter.get_summary();
-        assert_eq!(count, 5);
-        assert_eq!(large_files.len(), 1); // Only LargeFile goes to large_files list
-    }
-
-    #[test]
-    fn test_file_classification_reporter_disabled() {
-        let tracker = ProgressTracker::new(false);
-        let reporter = FileClassificationReporter::new(tracker);
-
-        reporter.report_skipped(
-            std::path::Path::new("test.rs"),
-            crate::services::file_classifier::SkipReason::LargeFile,
-        );
-
-        let (count, _) = reporter.get_summary();
-        assert_eq!(count, 1);
     }
 }
 

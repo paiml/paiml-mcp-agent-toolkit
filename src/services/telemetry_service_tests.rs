@@ -110,30 +110,6 @@ mod tests {
         assert_eq!(system_data.system_metrics.success_rate, 1.0);
     }
 
-    #[tokio::test]
-    async fn test_validation() {
-        let telemetry = TelemetryService::new();
-
-        let invalid_input = TelemetryInput {
-            event_type: "".to_string(), // Invalid - empty
-            service_name: "test_service".to_string(),
-            operation: "test_op".to_string(),
-            metrics: OperationMetrics {
-                duration_ms: 100,
-                items_processed: 1,
-                memory_bytes: None,
-                cpu_time_ms: None,
-                success: true,
-                error_message: None,
-            },
-            tags: HashMap::new(),
-            properties: HashMap::new(),
-        };
-
-        let result = telemetry.validate_input(&invalid_input);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("event_type"));
-    }
 
     #[tokio::test]
     async fn test_global_telemetry_service() {
@@ -218,55 +194,7 @@ mod tests {
         assert!(output.success);
     }
 
-    #[tokio::test]
-    async fn test_validation_missing_service_name() {
-        let telemetry = TelemetryService::new();
 
-        let invalid_input = TelemetryInput {
-            event_type: "test".to_string(),
-            service_name: "".to_string(), // Invalid - empty
-            operation: "test_op".to_string(),
-            metrics: OperationMetrics {
-                duration_ms: 100,
-                items_processed: 1,
-                memory_bytes: None,
-                cpu_time_ms: None,
-                success: true,
-                error_message: None,
-            },
-            tags: HashMap::new(),
-            properties: HashMap::new(),
-        };
-
-        let result = telemetry.validate_input(&invalid_input);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("service_name"));
-    }
-
-    #[tokio::test]
-    async fn test_validation_missing_operation() {
-        let telemetry = TelemetryService::new();
-
-        let invalid_input = TelemetryInput {
-            event_type: "test".to_string(),
-            service_name: "test".to_string(),
-            operation: "".to_string(), // Invalid - empty
-            metrics: OperationMetrics {
-                duration_ms: 100,
-                items_processed: 1,
-                memory_bytes: None,
-                cpu_time_ms: None,
-                success: true,
-                error_message: None,
-            },
-            tags: HashMap::new(),
-            properties: HashMap::new(),
-        };
-
-        let result = telemetry.validate_input(&invalid_input);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("operation"));
-    }
 
     #[tokio::test]
     async fn test_operation_counts_tracking() {

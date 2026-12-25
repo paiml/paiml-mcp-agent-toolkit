@@ -3,7 +3,6 @@ pub mod alerts;
 pub mod analyzer_ast;
 pub mod analyzer_simple;
 pub mod baseline;
-pub mod baseline_analyzer;
 pub mod config;
 /// The single Known-Defects gate both `analyze_source` implementations apply.
 pub(crate) mod critical_defect_gate;
@@ -14,9 +13,7 @@ pub mod cuda_simd;
 pub mod cuda_simd_defects; // Defect taxonomy extracted for file health (CB-040)
 pub mod cuda_simd_results; // Result types extracted for file health (CB-040)
 pub mod cuda_simd_scores; // Score types extracted for file health (CB-040)
-pub mod diagnostics;
 pub mod explain;
-pub mod explain_formatters;
 /// The single project walk both analyzers use, which also reports what it
 /// refused instead of dropping it.
 pub(crate) mod file_discovery;
@@ -39,9 +36,6 @@ pub mod tdg_graph;
 pub mod formatters;
 pub mod hooks_cache;
 pub mod language_simple;
-pub mod metrics_aggregator;
-pub mod olap_analytics;
-pub mod profiler;
 pub mod resource_control;
 pub mod scheduler;
 pub mod storage;
@@ -63,9 +57,6 @@ mod complexity_entropy_integration_tests;
 mod core_tests;
 
 #[cfg(test)]
-mod core_property_tests;
-
-#[cfg(test)]
 mod top_files_determinism_tests;
 
 #[cfg(test)]
@@ -81,20 +72,15 @@ pub use adaptive::{
 };
 // Use AST analyzer by default (proper implementation)
 pub use analyzer_ast::TdgAnalyzerAst as TdgAnalyzer;
-pub use analyzer_simple::{ensure_parseable, grades_source, TdgAnalyzer as TdgAnalyzerSimple};
+pub use analyzer_simple::{ensure_parseable, TdgAnalyzer as TdgAnalyzerSimple};
 pub use baseline::{
     BaselineComparison, BaselineEntry, BaselineSummary, FileComparison, TdgBaseline,
 };
 pub use config::TdgConfig;
-pub use diagnostics::{
-    AdaptiveDiagnostics, HealthStatus, ResourceDiagnostics, SchedulerDiagnostics,
-    StorageDiagnostics, SystemDiagnostics,
-};
 pub use explain::{
     ActionableRecommendation, ComplexitySeverity, ExplainBaselineComparison, ExplainedTDGScore,
     FunctionComplexity, RecommendationType,
 };
-pub use explain_formatters::{format_explain_json, format_explain_text};
 pub use formatters::{format_human, format_json, format_markdown};
 #[cfg(feature = "rust-ast")]
 pub use function_analyzer::FunctionAnalyzer;
@@ -102,10 +88,7 @@ pub use grade::{Grade, MetricCategory, PenaltyAttribution};
 pub use hooks_config::{
     BaselineConfig, CiCdConfig, EnforcementMode, QualityGatesConfig, TdgHooksConfig,
 };
-pub use language_simple::{Language, LanguageRules};
-#[cfg(feature = "analytics-simd")]
-pub use olap_analytics::TruenoOlapAnalytics;
-pub use olap_analytics::{AggOp, OlapAnalytics};
+pub use language_simple::Language;
 pub use penalty_tracker::PenaltyTracker;
 pub use project_score::{Comparison, ProjectScore, UngradedFile};
 pub use quality_gate::{
@@ -115,12 +98,12 @@ pub use quality_gate::{
 pub use recommendation_engine::generate_recommendations;
 pub use resource_control::{
     OperationPriority, OperationType as ResourceOperationType, PlatformResourceController,
-    ResourceAction, ResourceAllocation, ResourceControllerFactory, ResourceEnforcementStats,
-    ResourceLimits, ResourcePressure, ResourceUsage,
+    ResourceAction, ResourceAllocation, ResourceControllerFactory, ResourceLimits,
+    ResourcePressure, ResourceUsage,
 };
 pub use scheduler::{
-    OperationType as SchedulerOperationType, ScheduleError, ScheduleGuard, SchedulePermit,
-    SchedulerFactory, SchedulingStatistics, SimpleFairScheduler,
+    OperationType as SchedulerOperationType, SchedulerFactory, SchedulingStatistics,
+    SimpleFairScheduler,
 };
 pub use score::TdgScore;
 pub use storage::{

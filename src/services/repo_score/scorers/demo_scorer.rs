@@ -49,10 +49,6 @@ include!("demo_scorer_find_demo_files.rs");
 
 #[async_trait]
 impl Scorer for DemoScorer {
-    fn category_name(&self) -> &str {
-        "Demo Quality"
-    }
-
     fn max_score(&self) -> f64 {
         10.0
     }

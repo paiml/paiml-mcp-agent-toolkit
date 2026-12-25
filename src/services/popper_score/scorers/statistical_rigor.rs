@@ -312,15 +312,6 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_statistical_rigor_scorer_basics() {
-        let scorer = StatisticalRigorScorer::new();
-        assert_eq!(scorer.name(), "Statistical Rigor");
-        assert_eq!(scorer.category_id(), 'D');
-        assert_eq!(scorer.max_points(), 15.0);
-        assert!(!scorer.is_gateway());
-    }
-
-    #[test]
     fn test_project_with_criterion_benchmarks() {
         let temp_dir = tempdir().expect("internal error");
 

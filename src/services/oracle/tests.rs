@@ -342,143 +342,10 @@ mod oracle_config_tests {
     }
 }
 
-mod convergence_tracker_tests {
-    use super::*;
-
-    #[test]
-    fn test_new_tracker() {
-        let tracker = ConvergenceTracker::new();
-
-        assert_eq!(tracker.iterations, 0);
-        assert!(tracker.history.is_empty());
-        assert!(tracker.best_metrics.is_none());
-        assert!(tracker.current_status.is_none());
-    }
-
-    #[test]
-    fn test_record_iteration() {
-        let mut tracker = ConvergenceTracker::new();
-        let targets = ConvergenceTargets::default();
-
-        let metrics = ProjectMetrics {
-            test_coverage: 0.80,
-            compiler_errors: 5,
-            ..Default::default()
-        };
-
-        tracker.record(metrics.clone(), 5, &targets);
-
-        assert_eq!(tracker.iterations, 1);
-        assert_eq!(tracker.history.len(), 1);
-        assert!(tracker.best_metrics.is_some());
-        assert!(tracker.current_status.is_some());
-    }
-
-    #[test]
-    fn test_convergence_percentage() {
-        let mut tracker = ConvergenceTracker::new();
-        let targets = ConvergenceTargets::default();
-
-        let metrics = ProjectMetrics {
-            test_coverage: 0.95,
-            mutation_score: 0.85,
-            compiler_errors: 0,
-            clippy_warnings: 0,
-            test_failures: 0,
-            tdg_score: 95.0,
-            rust_project_score: 90,
-            satd_markers: 0,
-            dead_code_items: 0,
-            ..Default::default()
-        };
-
-        tracker.record(metrics, 0, &targets);
-
-        let percentage = tracker.convergence_percentage(&targets);
-        assert!(percentage > 0.9);
-    }
-
-    #[test]
-    fn test_is_converged() {
-        let mut tracker = ConvergenceTracker::new();
-        let targets = ConvergenceTargets::default();
-
-        // Perfect metrics
-        let metrics = ProjectMetrics {
-            test_coverage: 0.96,
-            mutation_score: 0.86,
-            compiler_errors: 0,
-            clippy_warnings: 0,
-            test_failures: 0,
-            tdg_score: 96.0,
-            rust_project_score: 92,
-            satd_markers: 0,
-            dead_code_items: 0,
-            max_cyclomatic_complexity: 10,
-            max_cognitive_complexity: 20,
-            build_time: Duration::from_secs(30),
-        };
-
-        tracker.record(metrics, 0, &targets);
-
-        assert!(tracker.is_converged());
-    }
-
-    #[test]
-    fn test_remaining_failures() {
-        let mut tracker = ConvergenceTracker::new();
-        let targets = ConvergenceTargets::default();
-
-        let metrics = ProjectMetrics {
-            test_coverage: 0.50, // Below target
-            ..Default::default()
-        };
-
-        tracker.record(metrics, 5, &targets);
-
-        let failures = tracker.remaining_failures();
-        assert!(!failures.is_empty());
-        assert!(failures.iter().any(|f| f.contains("Coverage")));
-    }
-
-    #[test]
-    fn test_trend_improving() {
-        let mut tracker = ConvergenceTracker::new();
-        let targets = ConvergenceTargets::default();
-
-        // First iteration: 10 defects
-        tracker.record(ProjectMetrics::default(), 10, &targets);
-
-        // Second iteration: 5 defects (improving)
-        tracker.record(ProjectMetrics::default(), 5, &targets);
-
-        let trend = tracker.trend();
-        assert!(trend > 0.0);
-    }
-
-    #[test]
-    fn test_trend_stable() {
-        let mut tracker = ConvergenceTracker::new();
-        let targets = ConvergenceTargets::default();
-
-        // Same defects across iterations
-        tracker.record(ProjectMetrics::default(), 5, &targets);
-        tracker.record(ProjectMetrics::default(), 5, &targets);
-
-        let trend = tracker.trend();
-        assert_eq!(trend, 0.0);
-    }
-}
+mod convergence_tracker_tests {}
 
 mod aggregated_collector_tests {
     use super::*;
-
-    #[test]
-    fn test_new_aggregated_collector() {
-        let collector = AggregatedCollector::new();
-        // Should have 3 default collectors
-        assert!(collector.collector_count() > 0);
-    }
 
     #[test]
     fn test_signals_to_defects_empty() {
@@ -539,25 +406,6 @@ mod aggregated_collector_tests {
 
 mod pdca_loop_tests {
     use super::*;
-
-    #[test]
-    fn test_new_pdca_loop() {
-        let pdca = PdcaLoop::new();
-        // Just verify it creates successfully with default 100 iterations
-        assert_eq!(pdca.max_iterations(), 100);
-    }
-
-    #[test]
-    fn test_with_config() {
-        let config = OracleConfig {
-            max_iterations: 50,
-            ..Default::default()
-        };
-        let targets = ConvergenceTargets::default();
-
-        let pdca = PdcaLoop::with_config(config, targets);
-        assert_eq!(pdca.max_iterations(), 50);
-    }
 }
 
 mod integration_tests {

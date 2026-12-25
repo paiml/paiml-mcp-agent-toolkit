@@ -272,11 +272,4 @@ cargo install project
             "Should detect ToC via anchor links"
         );
     }
-
-    #[tokio::test]
-    async fn test_category_name_and_max_score() {
-        let scorer = ReadmeScorer::new();
-        assert_eq!(scorer.category_name(), "Documentation");
-        assert_eq!(scorer.max_score(), 15.0);
-    }
 }

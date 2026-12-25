@@ -188,19 +188,6 @@ impl SatdFacade {
             census: Default::default(),
         }
     }
-
-    /// Analyze a single file for SATD
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file<P: AsRef<Path>>(&self, path: P) -> Result<SatdAnalysisResult> {
-        let request = SatdAnalysisRequest {
-            path: path.as_ref().to_path_buf(),
-            strict_mode: false,
-            include_tests: true,
-            extended: false,
-        };
-
-        self.analyze_project(request).await
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

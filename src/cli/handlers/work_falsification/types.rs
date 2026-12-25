@@ -76,12 +76,6 @@ impl ClaimResult {
 }
 
 impl FalsificationReport {
-    /// Check if any blocking failures occurred
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn has_blocking_failures(&self) -> bool {
-        self.claim_results.iter().any(ClaimResult::stops_completion)
-    }
-
     /// Get all claims that stop the completion
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn blocking_failures(&self) -> Vec<&ClaimResult> {

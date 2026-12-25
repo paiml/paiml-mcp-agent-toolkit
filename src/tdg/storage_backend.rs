@@ -88,9 +88,6 @@ pub trait StorageBackend: Send + Sync {
     /// **NEVER use delete() to update records** - this violates OLAP principles
     fn delete(&self, key: &[u8]) -> Result<()>;
 
-    /// Check if a key exists
-    fn contains(&self, key: &[u8]) -> Result<bool>;
-
     /// Iterate over all key-value pairs
     fn iter(&self) -> Result<StorageIterator<'_>>;
 
@@ -99,9 +96,6 @@ pub trait StorageBackend: Send + Sync {
 
     /// Flush any pending writes
     fn flush(&self) -> Result<()>;
-
-    /// Clear all data
-    fn clear(&self) -> Result<()>;
 
     /// Get backend name for diagnostics
     fn backend_name(&self) -> &'static str;
@@ -171,24 +165,6 @@ mod tests {
     }
     use super::*;
     use tempfile::TempDir;
-
-    #[test]
-    fn test_in_memory_backend() {
-        let backend = InMemoryBackend::new();
-
-        // Test basic operations
-        let key = b"test_key";
-        let value = b"test_value";
-
-        backend.put(key, value).unwrap();
-        assert!(backend.contains(key).unwrap());
-
-        let retrieved = backend.get(key).unwrap().unwrap();
-        assert_eq!(retrieved, value);
-
-        backend.delete(key).unwrap();
-        assert!(!backend.contains(key).unwrap());
-    }
 
     // NOTE: test_sled_backend removed - Sled backend removed from codebase
 
@@ -333,30 +309,6 @@ mod tests {
             assert!(!key.is_empty());
             assert!(!value.is_empty());
         }
-    }
-
-    #[test]
-    fn test_backend_clear() {
-        let backend = InMemoryBackend::new();
-
-        // Add multiple entries
-        for i in 0..10 {
-            let key = format!("key_{}", i);
-            let value = format!("value_{}", i);
-            backend.put(key.as_bytes(), value.as_bytes()).unwrap();
-        }
-
-        // Verify entries exist
-        assert!(backend.contains(b"key_5").unwrap());
-
-        // Clear all data
-        backend.clear().unwrap();
-
-        // Verify all entries are gone
-        assert!(!backend.contains(b"key_5").unwrap());
-
-        let stats = backend.get_stats();
-        assert_eq!(stats.get("entries").unwrap(), "0");
     }
 }
 

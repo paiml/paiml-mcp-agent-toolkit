@@ -313,18 +313,4 @@ impl FaultLocalizer {
 
         output
     }
-
-    /// Enrich fault localization results with TDG scores
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn enrich_with_tdg(
-        result: &mut FaultLocalizationResult,
-        tdg_scores: &HashMap<String, f32>,
-    ) {
-        for ranking in &mut result.rankings {
-            let file_path = ranking.statement.file.to_string_lossy().to_string();
-            if let Some(&tdg) = tdg_scores.get(&file_path) {
-                ranking.scores.insert("tdg".to_string(), tdg);
-            }
-        }
-    }
 }

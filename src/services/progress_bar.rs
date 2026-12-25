@@ -44,13 +44,6 @@ impl SimpleProgressBar {
         }
     }
 
-    /// Check if this is a hidden progress bar
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_hidden(&self) -> bool {
-        self.hidden
-    }
-
     /// Set the current message
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn set_message(&self, msg: impl Into<String>) {
@@ -59,48 +52,10 @@ impl SimpleProgressBar {
         }
     }
 
-    /// Get the current message
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn message(&self) -> String {
-        self.message.lock().map(|m| m.clone()).unwrap_or_default()
-    }
-
-    /// Set the position
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_position(&self, pos: u64) {
-        self.position.store(pos, Ordering::Relaxed);
-    }
-
-    /// Get the current position
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn position(&self) -> u64 {
-        self.position.load(Ordering::Relaxed)
-    }
-
     /// Increment the position by delta
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn inc(&self, delta: u64) {
         self.position.fetch_add(delta, Ordering::Relaxed);
-    }
-
-    /// Set the total length
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn set_length(&self, len: u64) {
-        self.length.store(len, Ordering::Relaxed);
-    }
-
-    /// Get the length
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn length(&self) -> Option<u64> {
-        let len = self.length.load(Ordering::Relaxed);
-        if len > 0 {
-            Some(len)
-        } else {
-            None
-        }
     }
 
     /// Finish the progress bar with a message
@@ -117,30 +72,10 @@ impl SimpleProgressBar {
         }
     }
 
-    /// Finish the progress bar
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn finish(&self) {
-        // No-op for simple implementation
-    }
-
     /// Finish and clear the progress bar
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn finish_and_clear(&self) {
         // No-op for simple implementation
-    }
-
-    /// Abandon the progress bar
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn abandon(&self) {
-        // No-op for simple implementation
-    }
-
-    /// Abandon the progress bar with a message
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn abandon_with_message(&self, msg: impl Into<String>) {
-        if !self.hidden {
-            crate::status_eprintln!("{}", msg.into());
-        }
     }
 
     /// Enable steady tick (no-op without indicatif)
@@ -149,29 +84,77 @@ impl SimpleProgressBar {
         // No-op - we don't animate without indicatif
     }
 
-    /// Tick the progress bar (no-op)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn tick(&self) {
-        // No-op
-    }
-
     /// Set style (no-op without indicatif)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn set_style(&self, _style: SimpleProgressStyle) {
         // No-op - styles not supported without indicatif
     }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl SimpleProgressBar {
+    /// Abandon the progress bar
+    pub fn abandon(&self) {
+        // No-op for simple implementation
+    }
+
+    /// Abandon the progress bar with a message
+    pub fn abandon_with_message(&self, msg: impl Into<String>) {
+        if !self.hidden {
+            crate::status_eprintln!("{}", msg.into());
+        }
+    }
+
+    /// Finish the progress bar
+    pub fn finish(&self) {
+        // No-op for simple implementation
+    }
+
+    /// Check if this is a hidden progress bar
+    pub fn is_hidden(&self) -> bool {
+        self.hidden
+    }
+
+    /// Get the length
+    pub fn length(&self) -> Option<u64> {
+        let len = self.length.load(Ordering::Relaxed);
+        if len > 0 {
+            Some(len)
+        } else {
+            None
+        }
+    }
+
+    /// Get the current message
+    pub fn message(&self) -> String {
+        self.message.lock().map(|m| m.clone()).unwrap_or_default()
+    }
+
+    /// Get the current position
+    pub fn position(&self) -> u64 {
+        self.position.load(Ordering::Relaxed)
+    }
 
     /// Print a message above the progress bar
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn println(&self, msg: impl AsRef<str>) {
         if !self.hidden {
             crate::status_eprintln!("{}", msg.as_ref());
         }
     }
 
-    /// Suspend the progress bar for closure execution
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn suspend<F: FnOnce() -> R, R>(&self, f: F) -> R {
-        f()
+    /// Set the total length
+    pub fn set_length(&self, len: u64) {
+        self.length.store(len, Ordering::Relaxed);
+    }
+
+    /// Set the position
+    pub fn set_position(&self, pos: u64) {
+        self.position.store(pos, Ordering::Relaxed);
+    }
+
+    /// Tick the progress bar (no-op)
+    pub fn tick(&self) {
+        // No-op
     }
 }

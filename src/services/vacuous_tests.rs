@@ -40,7 +40,7 @@
 //!   residual is reported rather than hidden.
 
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 
@@ -76,13 +76,6 @@ impl Vacuity {
         match self {
             Vacuity::NoFailureMode => "no-failure-mode",
             Vacuity::Tautology => "tautology",
-        }
-    }
-
-    pub fn reason(self) -> &'static str {
-        match self {
-            Vacuity::NoFailureMode => "smoke test: catches a panic, not a wrong answer",
-            Vacuity::Tautology => "asserts something true for every input",
         }
     }
 }
@@ -174,14 +167,6 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn by_kind(&self) -> BTreeMap<&'static str, usize> {
-        let mut m = BTreeMap::new();
-        for v in &self.vacuous {
-            *m.entry(v.kind.as_str()).or_insert(0) += 1;
-        }
-        m
-    }
-
     /// The rate, which is the number that actually means something: 800 vacuous
     /// tests out of 17,000 is a different problem from 800 out of 900.
     pub fn rate(&self) -> f64 {

@@ -45,9 +45,6 @@ use super::corpus::{self, R2_PATHSPECS};
 use super::rules;
 use super::{Census, CorpusFile, Finding, NumericClaimsReport, RuleId, Status};
 
-/// Where the committed fixture lives, relative to the repository root.
-pub const FIXTURE_ROOT: &str = "tests/fixtures/numeric_claims";
-
 /// Innocent numbers plus correct derivations in the fixture's clean half.
 ///
 /// 26 hand-planted innocent numbers — HTTP statuses, ports, a seed, a year, an

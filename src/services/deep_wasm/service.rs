@@ -49,15 +49,6 @@ impl DeepWasmService {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With deep analysis.
-    pub fn with_deep_analysis(mut self, enabled: bool) -> Self {
-        self.enable_deep_analysis = enabled;
-        self.bytecode_analyzer = BytecodeAnalyzer::with_deep_analysis(enabled);
-        self.disassembler = Disassembler::with_pattern_detection(enabled);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn analyze(
         &self,
         request: DeepWasmAnalysisRequest,
@@ -365,61 +356,5 @@ mod tests {
 
         // Phase 1: No WASM boundary analysis for Ruchy yet
         assert_eq!(report.source_metrics.wasm_boundary_functions, 0);
-    }
-
-    #[tokio::test]
-    #[serial_test::serial]
-    #[ignore] // Integration test requiring wasm test file
-    async fn test_disassemble_wasm_module() {
-        // This test verifies the disassembly functionality works correctly
-        let service = DeepWasmService::new().with_deep_analysis(true);
-        let request = DeepWasmAnalysisRequest {
-            source_path: PathBuf::from("tests/fixtures/test.rs"),
-            wasm_path: Some(PathBuf::from("tests/fixtures/test.wasm")),
-            dwarf_path: None,
-            source_map_path: None,
-            language: SourceLanguage::Rust,
-            analysis_focus: AnalysisFocus::Full,
-        };
-
-        let result = service.analyze(request).await;
-        assert!(result.is_ok());
-
-        let report = result.unwrap();
-
-        // Verify disassembly data is present
-        assert!(report.bytecode_analysis.is_some());
-
-        // If we have exported functions, we should have disassembled them
-        if let Some(bytecode) = &report.bytecode_analysis {
-            let exported_count = bytecode.functions.iter().filter(|f| f.is_exported).count();
-
-            if exported_count > 0 {
-                assert!(report.disassembled_functions.is_some());
-                if let Some(disassembled) = &report.disassembled_functions {
-                    // We should have at least one disassembled function
-                    assert!(!disassembled.is_empty());
-
-                    // First disassembled function should have instructions
-                    assert!(!disassembled[0].instructions.is_empty());
-
-                    // Check for basic blocks
-                    assert!(!disassembled[0].basic_blocks.is_empty());
-                }
-            }
-
-            // If we found patterns, check they're structured correctly
-            if let Some(patterns) = &report.suspicious_patterns {
-                for pattern in patterns {
-                    assert!(!pattern.name.is_empty());
-                    assert!(!pattern.description.is_empty());
-
-                    // If suspicious, should have a reason
-                    if pattern.suspicious {
-                        assert!(pattern.suspicion_reason.is_some());
-                    }
-                }
-            }
-        }
     }
 }

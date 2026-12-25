@@ -37,7 +37,7 @@
 
     #[test]
     fn test_recommendation_low_factory() {
-        let rec = Recommendation::low("Refactor for readability".to_string(), None);
+        let rec = Recommendation::new(Priority::Low, "Refactor for readability".to_string(), None);
 
         assert_eq!(rec.priority, Priority::Low);
     }
@@ -118,14 +118,14 @@
     #[test]
     fn test_evidence_summary_counts_complexity_violations() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("a.rs"),
             "complexity".to_string(),
             serde_json::json!({"value": 25, "threshold": 20}),
             "High".to_string(),
         ));
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("b.rs"),
             "complexity".to_string(),
@@ -140,7 +140,7 @@
     #[test]
     fn test_evidence_summary_ignores_below_threshold_complexity() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("simple.rs"),
             "complexity".to_string(),
@@ -155,7 +155,7 @@
     #[test]
     fn test_evidence_summary_counts_satd_with_count() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::SATD,
             PathBuf::from("test.rs"),
             "satd".to_string(),
@@ -170,7 +170,7 @@
     #[test]
     fn test_evidence_summary_counts_satd_without_count() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::SATD,
             PathBuf::from("test.rs"),
             "satd".to_string(),
@@ -185,7 +185,7 @@
     #[test]
     fn test_evidence_summary_accumulates_satd_across_whys() {
         let mut why1 = create_test_why_iteration(1, 0.5);
-        why1.add_evidence(Evidence::new(
+        why1.evidence.push(Evidence::new(
             EvidenceSource::SATD,
             PathBuf::from("a.rs"),
             "satd".to_string(),
@@ -194,7 +194,7 @@
         ));
 
         let mut why2 = create_test_why_iteration(2, 0.6);
-        why2.add_evidence(Evidence::new(
+        why2.evidence.push(Evidence::new(
             EvidenceSource::SATD,
             PathBuf::from("b.rs"),
             "satd".to_string(),
@@ -228,7 +228,7 @@
             let whys: Vec<_> = (1..=depth)
                 .map(|d| {
                     let mut why = create_test_why_iteration(d, 0.5);
-                    why.add_evidence(repeated());
+                    why.evidence.push(repeated());
                     why
                 })
                 .collect();
@@ -259,7 +259,7 @@
         let whys: Vec<_> = (1..=5u8)
             .map(|d| {
                 let mut why = create_test_why_iteration(d, 0.5);
-                why.add_evidence(repeated());
+                why.evidence.push(repeated());
                 why
             })
             .collect();
@@ -274,7 +274,7 @@
     #[test]
     fn test_evidence_summary_extracts_tdg_score() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::TDG,
             PathBuf::from("test.rs"),
             "tdg".to_string(),
@@ -289,7 +289,7 @@
     #[test]
     fn test_evidence_summary_detects_high_git_churn() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::GitChurn,
             PathBuf::from("test.rs"),
             "churn".to_string(),
@@ -304,7 +304,7 @@
     #[test]
     fn test_evidence_summary_low_git_churn() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::GitChurn,
             PathBuf::from("test.rs"),
             "churn".to_string(),
@@ -319,8 +319,8 @@
     #[test]
     fn test_evidence_summary_ignores_dead_code_and_manual() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(create_test_evidence(EvidenceSource::DeadCode));
-        why.add_evidence(create_test_evidence(EvidenceSource::ManualInspection));
+        why.evidence.push(create_test_evidence(EvidenceSource::DeadCode));
+        why.evidence.push(create_test_evidence(EvidenceSource::ManualInspection));
 
         let summary = EvidenceSummary::from_whys(&[why]);
         // These sources don't contribute to the summary fields

@@ -39,53 +39,6 @@ pub(super) async fn write_analysis_output(content: &str, output: Option<PathBuf>
     Ok(())
 }
 
-/// Format Big-O report as summary with top files
-///
-/// # Examples
-///
-/// ```no_run
-/// use pmat::cli::handlers::big_o_handlers::format_big_o_summary;
-/// use pmat::services::big_o_analyzer::{BigOAnalysisReport, FunctionComplexity};
-/// use pmat::models::complexity_bound::{ComplexityBound, BigOClass};
-/// use std::path::PathBuf;
-///
-/// let report = BigOAnalysisReport {
-///     analyzed_functions: 100,
-///     high_complexity_functions: vec![
-///         FunctionComplexity {
-///             function_name: "sort_data".to_string(),
-///             file_path: PathBuf::from("src/utils.rs"),
-///             line_number: 42,
-///             time_complexity: ComplexityBound::quadratic().with_confidence(90),
-///             space_complexity: ComplexityBound::linear().with_confidence(85),
-///             confidence: 90,
-///             notes: vec![],
-///         },
-///     ],
-///     complexity_distribution: pmat::services::big_o_analyzer::ComplexityDistribution {
-///         constant: 20,
-///         logarithmic: 10,
-///         linear: 50,
-///         linearithmic: 5,
-///         quadratic: 10,
-///         cubic: 2,
-///         exponential: 1,
-///         unknown: 2,
-///     },
-///     pattern_matches: vec![],
-///     recommendations: vec!["Consider optimizing quadratic algorithms".to_string()],
-/// };
-///
-/// let output = format_big_o_summary(&report);
-/// assert!(output.contains("Top Files by Complexity"));
-/// assert!(output.contains("utils.rs"));
-/// ```
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn format_big_o_summary(report: &BigOAnalysisReport) -> String {
-    format_big_o_summary_scoped(report, false)
-}
-
 /// `format_big_o_summary`, with the `--high-complexity-only` scope applied.
 ///
 /// With the flag on the distribution lists only the O(n²)-or-worse rows, and
@@ -248,11 +201,6 @@ pub(crate) fn format_big_o_summary_scoped(
     output
 }
 
-/// Format Big-O report with detailed information
-pub(super) fn format_big_o_detailed(report: &BigOAnalysisReport) -> String {
-    format_big_o_detailed_scoped(report, false)
-}
-
 /// `format_big_o_detailed`, with the `--high-complexity-only` scope applied.
 pub(super) fn format_big_o_detailed_scoped(
     report: &BigOAnalysisReport,
@@ -315,7 +263,7 @@ mod colour_gating_tests {
     //! every distribution row, because those rows interpolated the raw
     //! `c::GREEN` / `c::RESET` consts instead of a helper that consults
     //! `colors_enabled()`.
-    use super::{format_big_o_detailed, format_big_o_summary};
+    use super::{format_big_o_detailed_scoped, format_big_o_summary_scoped};
     use crate::models::complexity_bound::ComplexityBound;
     use crate::services::big_o_analyzer::{
         BigOAnalysisReport, ComplexityDistribution, FunctionComplexity,
@@ -355,7 +303,7 @@ mod colour_gating_tests {
             !crate::cli::colors::colors_enabled(),
             "cargo test captures stdout, so colour must resolve to off here"
         );
-        let out = format_big_o_summary(&report());
+        let out = format_big_o_summary_scoped(&report(), false);
         assert!(
             !out.contains('\x1b'),
             "big-o summary must be plain with colour off, got {out:?}"
@@ -364,7 +312,7 @@ mod colour_gating_tests {
 
     #[test]
     fn detailed_emits_no_ansi_when_colour_is_disabled() {
-        let out = format_big_o_detailed(&report());
+        let out = format_big_o_detailed_scoped(&report(), false);
         assert!(
             !out.contains('\x1b'),
             "big-o detailed must be plain with colour off, got {out:?}"
@@ -374,7 +322,7 @@ mod colour_gating_tests {
     #[test]
     fn summary_keeps_its_payload_text() {
         // The escapes must go, not the numbers they wrapped.
-        let out = format_big_o_summary(&report());
+        let out = format_big_o_summary_scoped(&report(), false);
         assert!(out.contains("O(1)"), "{out}");
         assert!(out.contains("O(log n)"), "{out}");
         assert!(out.contains("O(2^n)"), "{out}");

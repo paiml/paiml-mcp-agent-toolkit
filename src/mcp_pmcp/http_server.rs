@@ -69,26 +69,6 @@ impl BearerToken {
         })
     }
 
-    /// Read the token from the environment.
-    pub fn from_env() -> Result<Self> {
-        match std::env::var(TOKEN_ENV) {
-            Ok(t) => Self::new(t),
-            // Exit code DECLARED, not inferred. This message used to reach
-            // `ExitCode::ConfigurationError` (4) because the substring "config"
-            // appears in "no auth provider is configured" — a clause about
-            // pmcp's behaviour, in a message about a missing token. The help at
-            // commands_enum/definition.rs:933 documents exit 4 as a contract,
-            // so the code is kept and now stated here, where it cannot be
-            // changed by editing prose.
-            Err(_) => Err(crate::cli_exit::configuration_error(anyhow::anyhow!(
-                "{TOKEN_ENV} is not set. `pmat serve` will not start an unauthenticated MCP \
-                 endpoint: pmcp serves every request when no auth provider is configured, so \
-                 starting without a token would publish the full tool surface to anyone who \
-                 can reach the port."
-            ))),
-        }
-    }
-
     /// Constant-time comparison.
     ///
     /// `==` on `String` short-circuits at the first differing byte, which leaks
@@ -168,27 +148,6 @@ pub enum Shutdown {
     Drained,
     /// Requests were still running when the drain limit passed.
     DrainLimitReached,
-}
-
-/// Start the streamable-HTTP MCP endpoint and run it until the task is aborted.
-/// Returns the bound address and the server task.
-///
-/// Stateless by construction (`session_id_generator: None`): MCP revision
-/// 2026-07-28 removes the initialize/initialized handshake and
-/// `Mcp-Session-Id` entirely, and server-held session state is the pattern it
-/// dropped. Starting stateless means the transport does not have to be
-/// re-architected when pmat moves to that revision.
-#[cfg(feature = "mcp-http")]
-pub async fn serve(
-    addr: SocketAddr,
-    auth: BearerToken,
-) -> Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
-    let endpoint = Endpoint::bind(addr, auth).await?;
-    let bound = endpoint.bound;
-    let task = tokio::spawn(async move {
-        endpoint.run(std::future::pending(), DRAIN_LIMIT).await;
-    });
-    Ok((bound, task))
 }
 
 /// [`serve`], but stop when `shutdown` resolves: refuse new connections, end
@@ -358,24 +317,6 @@ mod tests {
             "a token short enough to guess must not be accepted"
         );
         assert!(BearerToken::new("0123456789abcdef").is_ok());
-    }
-
-    /// The invariant: no token, no server. Asserted because the failure mode is
-    /// silent — pmcp serves every request when no auth provider is configured,
-    /// so a `serve` that started without one would look healthy and be open.
-    #[test]
-    fn without_a_token_the_server_refuses_to_start() {
-        let saved = std::env::var(TOKEN_ENV).ok();
-        std::env::remove_var(TOKEN_ENV);
-        let got = BearerToken::from_env();
-        if let Some(v) = saved {
-            std::env::set_var(TOKEN_ENV, v);
-        }
-        let err = got.expect_err("must refuse without a token").to_string();
-        assert!(
-            err.contains("will not start an unauthenticated MCP endpoint"),
-            "the error must say why, got: {err}"
-        );
     }
 
     #[tokio::test]

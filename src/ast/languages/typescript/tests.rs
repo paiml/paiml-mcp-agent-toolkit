@@ -3,87 +3,13 @@
 #[cfg(all(test, feature = "typescript-ast-swc"))]
 mod tests {
     use super::super::*;
-    use crate::ast::core::{AstDag, AstKind, ClassKind, Language, NodeFlags, TypeKind};
+    use crate::ast::core::{AstDag, AstKind, ClassKind, NodeFlags, TypeKind};
     use crate::ast::languages::LanguageStrategy;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     // ==================== TypeScriptStrategy Tests ====================
 
-    #[test]
-    fn test_typescript_strategy_new() {
-        let strategy = TypeScriptStrategy::new();
-        assert_eq!(strategy.language(), Language::TypeScript);
-    }
-
-    #[test]
-    fn test_typescript_strategy_default() {
-        let strategy = TypeScriptStrategy;
-        assert_eq!(strategy.language(), Language::TypeScript);
-    }
-
-    #[test]
-    fn test_typescript_can_parse_ts() {
-        let strategy = TypeScriptStrategy::new();
-        assert!(strategy.can_parse(Path::new("test.ts")));
-    }
-
-    #[test]
-    fn test_typescript_can_parse_tsx() {
-        let strategy = TypeScriptStrategy::new();
-        assert!(strategy.can_parse(Path::new("component.tsx")));
-    }
-
-    #[test]
-    fn test_typescript_cannot_parse_js() {
-        let strategy = TypeScriptStrategy::new();
-        assert!(!strategy.can_parse(Path::new("test.js")));
-    }
-
-    #[test]
-    fn test_typescript_cannot_parse_other() {
-        let strategy = TypeScriptStrategy::new();
-        assert!(!strategy.can_parse(Path::new("test.py")));
-        assert!(!strategy.can_parse(Path::new("test.rs")));
-        assert!(!strategy.can_parse(Path::new("Makefile")));
-    }
-
     // ==================== JavaScriptStrategy Tests ====================
-
-    #[test]
-    fn test_javascript_strategy_new() {
-        let strategy = JavaScriptStrategy::new();
-        assert_eq!(strategy.language(), Language::JavaScript);
-    }
-
-    #[test]
-    fn test_javascript_strategy_default() {
-        let strategy = JavaScriptStrategy;
-        assert_eq!(strategy.language(), Language::JavaScript);
-    }
-
-    #[test]
-    fn test_javascript_can_parse_js() {
-        let strategy = JavaScriptStrategy::new();
-        assert!(strategy.can_parse(Path::new("test.js")));
-    }
-
-    #[test]
-    fn test_javascript_can_parse_jsx() {
-        let strategy = JavaScriptStrategy::new();
-        assert!(strategy.can_parse(Path::new("component.jsx")));
-    }
-
-    #[test]
-    fn test_javascript_can_parse_mjs() {
-        let strategy = JavaScriptStrategy::new();
-        assert!(strategy.can_parse(Path::new("module.mjs")));
-    }
-
-    #[test]
-    fn test_javascript_cannot_parse_ts() {
-        let strategy = JavaScriptStrategy::new();
-        assert!(!strategy.can_parse(Path::new("test.ts")));
-    }
 
     // ==================== TypeScript Parsing Tests ====================
 

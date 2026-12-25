@@ -2,9 +2,8 @@
 
 use super::corpus::{
     classify_generated, collect, generated_by_marker, generated_by_name, header, path_exclusion,
-    tracked_paths, CorpusError, Exclusion, Generated, R1_PATHSPECS,
+    tracked_paths, CorpusError, Exclusion, Generated, R2_PATHSPECS,
 };
-use std::path::Path;
 
 // ----------------------------------------------------------------- G1 name --
 
@@ -142,17 +141,6 @@ fn ordinary_paths_survive() {
     }
 }
 
-/// `*.json` is absent from R1's pathspecs on purpose: pulling aprender's 3,318
-/// machine-written `contract.json` files in yields 3.3M numerals and not one
-/// human claim.
-#[test]
-fn r1_pathspecs_exclude_interchange_formats() {
-    assert!(!R1_PATHSPECS.contains(&"*.json"));
-    for spec in ["*.md", "*.rs", "*.toml", "*.yaml", "*.yml"] {
-        assert!(R1_PATHSPECS.contains(&spec), "missing {spec}");
-    }
-}
-
 // ------------------------------------------------------------------- git --
 
 /// An unreadable corpus must be an ERROR, never an empty list. "There is no
@@ -163,29 +151,9 @@ fn a_non_git_directory_is_an_error_not_an_empty_corpus() {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::write(dir.path().join("a.md"), "There are 70 crates.\n").expect("write fixture");
 
-    match tracked_paths(dir.path(), R1_PATHSPECS) {
+    match tracked_paths(dir.path(), R2_PATHSPECS) {
         Err(CorpusError::NotAGitWorkTree(_)) => {}
         other => unreachable!("a non-git directory must not report a corpus: {other:?}"),
     }
-    assert!(collect(dir.path(), R1_PATHSPECS).is_err());
-}
-
-/// The live corpus over this repository. A census this small would mean the
-/// scanner rotted, which is the failure the vacuity guard exists to catch.
-#[test]
-fn the_corpus_of_this_repository_is_not_empty() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let (files, census) = collect(root, R1_PATHSPECS).expect("pmat is a git work tree");
-
-    assert!(census.tracked > 100, "census: {census:?}");
-    assert_eq!(files.len(), census.scanned);
-    assert!(census.scanned > 100, "census: {census:?}");
-    assert!(
-        census.excluded_changelog > 0,
-        "this repository has a CHANGELOG: {census:?}"
-    );
-    assert!(
-        !files.iter().any(|f| f.path.starts_with("target/")),
-        "build output must never be in the corpus"
-    );
+    assert!(collect(dir.path(), R2_PATHSPECS).is_err());
 }

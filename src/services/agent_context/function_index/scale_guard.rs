@@ -140,20 +140,6 @@ fn open_readonly(db_path: &Path) -> Result<rusqlite::Connection, rusqlite::Error
     )
 }
 
-/// Discard an index this build cannot read, so the NEXT load rebuilds it.
-///
-/// Both persisted artifacts go: the SQLite `<index>.db` and the `<index>`
-/// directory holding `manifest.json` (plus any legacy LZ4 blob). Deleting them
-/// — rather than only reporting the mismatch — is what makes recovery uniform.
-/// The SQLite branch used to delete only its own stale `.db` while the blob
-/// branch merely returned `Err`, so the CLI self-healed and MCP's
-/// `IndexManager`, which propagates that `Err`, answered
-/// `-32603 … rebuild required` on every default call forever.
-pub(crate) fn discard_stale_index(index_path: &Path) {
-    let _ = std::fs::remove_file(index_path.with_extension("db"));
-    let _ = std::fs::remove_dir_all(index_path);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,20 +203,5 @@ mod tests {
         let err =
             verify_index_scale(&index_path).expect_err("an unmarked manifest must be refused");
         assert!(err.contains(UNMARKED), "got: {err}");
-    }
-
-    #[test]
-    fn discard_removes_both_artifacts() {
-        let dir = tempfile::tempdir().unwrap();
-        let index_path = dir.path().join("context.idx");
-        std::fs::create_dir_all(&index_path).unwrap();
-        std::fs::write(index_path.join("manifest.json"), "{}").unwrap();
-        let db_path = index_path.with_extension("db");
-        std::fs::write(&db_path, b"stale").unwrap();
-
-        discard_stale_index(&index_path);
-
-        assert!(!db_path.exists(), "stale .db must be removed");
-        assert!(!index_path.exists(), "stale index dir must be removed");
     }
 }

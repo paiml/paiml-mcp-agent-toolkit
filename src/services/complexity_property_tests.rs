@@ -3,7 +3,6 @@
 mod tests {
     use crate::services::complexity::*;
     use proptest::prelude::*;
-    use std::path::Path;
 
     // Strategy for generating valid complexity metrics
     prop_compose! {
@@ -83,84 +82,9 @@ mod tests {
             prop_assert!(thresholds.cognitive_error >= thresholds.cognitive_warn);
         }
 
-        /// Property: Cognitive complexity increment is bounded
-        #[test]
-        fn cognitive_complexity_increment_bounded(
-            nesting_level in 0u8..50,
-            is_nesting in any::<bool>()
-        ) {
-            let mut metrics = ComplexityMetrics::default();
-            let visitor = ComplexityVisitor::new(&mut metrics);
 
-            // Create a visitor with the specified nesting level
-            let test_visitor = ComplexityVisitor {
-                complexity: visitor.complexity,
-                nesting_level,
-                current_function: None,
-                functions: Vec::new(),
-                classes: Vec::new(),
-            };
 
-            let increment = test_visitor.calculate_cognitive_increment(is_nesting);
 
-            // Increment should be at least 1
-            prop_assert!(increment >= 1);
-
-            // Increment should be bounded by nesting level
-            if is_nesting && nesting_level > 0 {
-                prop_assert!(increment <= 1 + (nesting_level as u16).saturating_sub(1));
-            } else {
-                prop_assert_eq!(increment, 1);
-            }
-        }
-
-        /// Property: Cache key is deterministic for same inputs
-        #[test]
-        fn cache_key_deterministic(
-            path in "[a-zA-Z0-9_/\\.-]+",
-            content in prop::collection::vec(any::<u8>(), 0..1000)
-        ) {
-            let path_obj = Path::new(&path);
-            let key1 = compute_complexity_cache_key(path_obj, &content);
-            let key2 = compute_complexity_cache_key(path_obj, &content);
-            prop_assert_eq!(key1, key2);
-        }
-
-        /// Property: Different content produces different cache keys
-        #[test]
-        fn different_content_different_cache_keys(
-            path in "[a-zA-Z0-9_/\\.-]+",
-            content1 in prop::collection::vec(any::<u8>(), 1..100),
-            content2 in prop::collection::vec(any::<u8>(), 1..100)
-        ) {
-            if content1 != content2 {
-                let path_obj = Path::new(&path);
-                let key1 = compute_complexity_cache_key(path_obj, &content1);
-                let key2 = compute_complexity_cache_key(path_obj, &content2);
-                prop_assert_ne!(key1, key2);
-            }
-        }
-
-        /// Property: Complexity visitor nesting increments are saturating
-        #[test]
-        fn visitor_nesting_saturation(initial_nesting in 0u8..250) {
-            let mut metrics = ComplexityMetrics::default();
-            let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-            // Set initial nesting level
-            visitor.nesting_level = initial_nesting;
-
-            // Test saturation by trying to increment
-            let original_level = visitor.nesting_level;
-            let incremented = original_level.saturating_add(1);
-
-            // Verify saturation behavior
-            if original_level == u8::MAX {
-                prop_assert_eq!(incremented, u8::MAX);
-            } else {
-                prop_assert_eq!(incremented, original_level + 1);
-            }
-        }
 
         /// Property: Complexity metrics can be safely saturated
         #[test]
@@ -315,63 +239,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn test_basic_complexity_invariants() {
-        // Test basic invariants
-        let metrics = ComplexityMetrics::default();
-        assert_eq!(metrics.cyclomatic, 0);
-        assert_eq!(metrics.cognitive, 0);
-
-        let thresholds = ComplexityThresholds::default();
-        assert!(thresholds.cyclomatic_warn < thresholds.cyclomatic_error);
-        assert!(thresholds.cognitive_warn < thresholds.cognitive_error);
-
-        // Test visitor creation
-        let mut metrics = ComplexityMetrics::default();
-        let visitor = ComplexityVisitor::new(&mut metrics);
-        assert_eq!(visitor.nesting_level, 0);
-
-        // Test cognitive increment calculation
-        assert_eq!(visitor.calculate_cognitive_increment(false), 1);
-        assert_eq!(visitor.calculate_cognitive_increment(true), 1); // First level
-    }
-
-    #[test]
-    fn test_complexity_visitor_cognitive_increment_with_nesting() {
-        let mut metrics = ComplexityMetrics::default();
-        let mut visitor = ComplexityVisitor::new(&mut metrics);
-
-        // Test various nesting levels
-        visitor.nesting_level = 0;
-        assert_eq!(visitor.calculate_cognitive_increment(true), 1);
-
-        visitor.nesting_level = 1;
-        assert_eq!(visitor.calculate_cognitive_increment(true), 1);
-
-        visitor.nesting_level = 2;
-        assert_eq!(visitor.calculate_cognitive_increment(true), 2);
-
-        visitor.nesting_level = 5;
-        assert_eq!(visitor.calculate_cognitive_increment(true), 5);
-    }
-
-    #[test]
-    fn test_cache_key_generation() {
-        let path = Path::new("test.rs");
-        let content1 = b"fn test() {}";
-        let content2 = b"fn test() { println!(\"hello\"); }";
-
-        let key1a = compute_complexity_cache_key(path, content1);
-        let key1b = compute_complexity_cache_key(path, content1);
-        let key2 = compute_complexity_cache_key(path, content2);
-
-        // Same content should produce same key
-        assert_eq!(key1a, key1b);
-
-        // Different content should produce different keys
-        assert_ne!(key1a, key2);
     }
 
     // Property tests for aggregate_results_with_thresholds functionality

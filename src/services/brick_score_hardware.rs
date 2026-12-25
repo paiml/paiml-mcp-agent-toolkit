@@ -15,16 +15,6 @@ pub enum SimdWidth {
 }
 
 impl SimdWidth {
-    /// Number of f32 lanes
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn lanes(&self) -> usize {
-        match self {
-            SimdWidth::Scalar => 1,
-            SimdWidth::Neon128 | SimdWidth::Sse2 | SimdWidth::WasmSimd128 => 4,
-            SimdWidth::Avx2 => 8,
-            SimdWidth::Avx512 => 16,
-        }
-    }
 
     /// Typical speedup factor (from trueno-zram measurements)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
@@ -193,21 +183,6 @@ pub fn default_hardware_path() -> PathBuf {
         .join("hardware.toml")
 }
 
-/// Load hardware capability from TOML file
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn load_hardware_capability(path: Option<&Path>) -> Option<HardwareCapability> {
-    let path = path
-        .map(PathBuf::from)
-        .unwrap_or_else(default_hardware_path);
-
-    if !path.exists() {
-        return None;
-    }
-
-    fs::read_to_string(&path)
-        .ok()
-        .and_then(|content| toml::from_str(&content).ok())
-}
 
 /// The same, with an error for a file that cannot be read, and for a `--hardware` file that
 /// is not there: the budgets were then those of the reference machine, without a word.

@@ -273,11 +273,3 @@ pub struct R2Outcome {
     /// R2's half of the census. Fields owned by R1 are left at zero.
     pub census: Census,
 }
-
-/// Run R2 — the contradiction rules — over an in-memory corpus.
-///
-/// This is the whole R2 entry point: the caller owns file discovery, R2 owns
-/// what the bytes say.
-pub fn run_r2(files: &[CorpusFile]) -> R2Outcome {
-    rules::run(files)
-}

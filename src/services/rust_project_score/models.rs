@@ -8,7 +8,6 @@
 //!
 //! Evidence-based design from 15 peer-reviewed papers (2022-2025)
 
-use crate::services::normalized_score::NormalizedScore;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -28,7 +27,6 @@ include!("models_score.rs");
 include!("models_categories.rs");
 
 // ScoreVelocity + Recommendation + RecommendationPriority + ScoreMetadata
-include!("models_velocity.rs");
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

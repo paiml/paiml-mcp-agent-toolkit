@@ -9,12 +9,6 @@ impl UnifiedRustAnalyzer {
         }
     }
 
-    /// Get the file path being analyzed
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn file_path(&self) -> &Path {
-        &self.file_path
-    }
-
     /// Analyze file with single parse
     ///
     /// This is the core GREEN phase implementation: minimal but correct.

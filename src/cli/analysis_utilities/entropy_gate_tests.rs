@@ -12,7 +12,7 @@
 
 #[cfg(test)]
 mod entropy_gate_tests {
-    use super::super::check_entropy;
+    use super::super::check_entropy_with_excludes;
     use tempfile::TempDir;
 
     /// A project with enough structural repetition to produce real violations.
@@ -57,7 +57,9 @@ mod entropy_gate_tests {
     async fn test_zero_threshold_raises_no_diversity_violation() {
         let project = repetitive_project(6);
 
-        let violations = check_entropy(project.path(), 0.0).await.expect("check");
+        let violations = check_entropy_with_excludes(project.path(), 0.0, &[])
+            .await
+            .expect("check");
 
         assert!(
             diversity_rows(&violations).is_empty(),
@@ -73,8 +75,12 @@ mod entropy_gate_tests {
     async fn test_repetition_findings_survive_a_lenient_diversity_threshold() {
         let project = repetitive_project(6);
 
-        let at_zero = check_entropy(project.path(), 0.0).await.expect("check");
-        let at_high = check_entropy(project.path(), 0.99).await.expect("check");
+        let at_zero = check_entropy_with_excludes(project.path(), 0.0, &[])
+            .await
+            .expect("check");
+        let at_high = check_entropy_with_excludes(project.path(), 0.99, &[])
+            .await
+            .expect("check");
 
         let reps_at_zero: Vec<_> = at_zero
             .iter()
@@ -104,8 +110,12 @@ mod entropy_gate_tests {
     async fn test_threshold_changes_the_outcome() {
         let project = repetitive_project(6);
 
-        let at_zero = check_entropy(project.path(), 0.0).await.expect("check");
-        let at_high = check_entropy(project.path(), 0.99).await.expect("check");
+        let at_zero = check_entropy_with_excludes(project.path(), 0.0, &[])
+            .await
+            .expect("check");
+        let at_high = check_entropy_with_excludes(project.path(), 0.99, &[])
+            .await
+            .expect("check");
 
         assert!(diversity_rows(&at_zero).is_empty());
         assert_eq!(
@@ -127,7 +137,9 @@ mod entropy_gate_tests {
     async fn test_diversity_violation_names_the_applied_threshold() {
         let project = repetitive_project(6);
 
-        let violations = check_entropy(project.path(), 0.99).await.expect("check");
+        let violations = check_entropy_with_excludes(project.path(), 0.99, &[])
+            .await
+            .expect("check");
         let rows = diversity_rows(&violations);
 
         assert_eq!(rows.len(), 1);
@@ -157,7 +169,9 @@ mod entropy_gate_tests {
     async fn test_flag_echo_is_not_rounded_to_two_decimals() {
         let project = repetitive_project(6);
 
-        let violations = check_entropy(project.path(), 0.999).await.expect("check");
+        let violations = check_entropy_with_excludes(project.path(), 0.999, &[])
+            .await
+            .expect("check");
         let rows = diversity_rows(&violations);
 
         assert_eq!(rows.len(), 1);
@@ -203,7 +217,9 @@ mod entropy_gate_tests {
 
         let mut runs = Vec::new();
         for _ in 0..5 {
-            let violations = check_entropy(project.path(), 0.99).await.expect("check");
+            let violations = check_entropy_with_excludes(project.path(), 0.99, &[])
+                .await
+                .expect("check");
             runs.push(
                 violations
                     .iter()

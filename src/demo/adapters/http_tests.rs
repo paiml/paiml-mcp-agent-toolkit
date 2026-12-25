@@ -3,16 +3,6 @@
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn test_http_adapter_metadata() {
-        let adapter = HttpDemoAdapter::new();
-        let metadata = adapter.get_protocol_metadata().await;
-
-        assert_eq!(metadata.name, "http");
-        assert_eq!(metadata.version, "1.1");
-        assert!(!metadata.capabilities.is_empty());
-        assert!(!metadata.example_requests.is_empty());
-    }
 
     #[test]
     fn test_http_request_from_value() {

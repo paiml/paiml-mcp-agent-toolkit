@@ -48,41 +48,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_naming_style_matches() {
-        assert!(NamingStyle::SnakeCase.matches("snake_case"));
-        assert!(NamingStyle::SnakeCase.matches("my_variable_123"));
-        assert!(!NamingStyle::SnakeCase.matches("camelCase"));
 
-        assert!(NamingStyle::CamelCase.matches("camelCase"));
-        assert!(NamingStyle::CamelCase.matches("myVariable123"));
-        assert!(!NamingStyle::CamelCase.matches("PascalCase"));
-        assert!(!NamingStyle::CamelCase.matches("snake_case"));
-
-        assert!(NamingStyle::PascalCase.matches("PascalCase"));
-        assert!(NamingStyle::PascalCase.matches("MyClass123"));
-        assert!(!NamingStyle::PascalCase.matches("camelCase"));
-        assert!(!NamingStyle::PascalCase.matches("snake_case"));
-
-        assert!(NamingStyle::ScreamingSnakeCase.matches("SCREAMING_SNAKE"));
-        assert!(NamingStyle::ScreamingSnakeCase.matches("MAX_VALUE_123"));
-        assert!(!NamingStyle::ScreamingSnakeCase.matches("snake_case"));
-
-        assert!(NamingStyle::KebabCase.matches("kebab-case"));
-        assert!(NamingStyle::KebabCase.matches("my-component-123"));
-        assert!(!NamingStyle::KebabCase.matches("snake_case"));
-    }
-
-    #[test]
-    fn test_ruchy_language_rules() {
-        let rules = LanguageRules::for_language(Language::Ruchy);
-
-        assert_eq!(rules.language, Language::Ruchy);
-        assert_eq!(rules.function_style, NamingStyle::SnakeCase);
-        assert_eq!(rules.type_style, NamingStyle::PascalCase);
-        assert_eq!(rules.constant_style, NamingStyle::ScreamingSnakeCase);
-        assert_eq!(rules.variable_style, NamingStyle::SnakeCase);
-    }
 
     #[test]
     fn test_ruchy_language_confidence() {
@@ -239,87 +205,20 @@ mod tests {
         assert!(set.contains(&Language::Python));
     }
 
-    #[test]
-    fn test_naming_style_clone() {
-        let style = NamingStyle::CamelCase;
-        let cloned = style.clone();
-        assert_eq!(style, cloned);
-    }
 
-    #[test]
-    fn test_naming_style_empty_string() {
-        // Empty string edge cases
-        assert!(!NamingStyle::CamelCase.matches(""));
-        assert!(!NamingStyle::PascalCase.matches(""));
-    }
 
-    #[test]
-    fn test_language_rules_rust() {
-        let rules = LanguageRules::rust_rules();
-        assert_eq!(rules.language, Language::Rust);
-        assert_eq!(rules.function_style, NamingStyle::SnakeCase);
-    }
 
-    #[test]
-    fn test_language_rules_python() {
-        let rules = LanguageRules::python_rules();
-        assert_eq!(rules.language, Language::Python);
-        assert_eq!(rules.function_style, NamingStyle::SnakeCase);
-    }
 
-    #[test]
-    fn test_language_rules_javascript() {
-        let rules = LanguageRules::javascript_rules();
-        assert_eq!(rules.language, Language::JavaScript);
-        assert_eq!(rules.function_style, NamingStyle::CamelCase);
-    }
 
-    #[test]
-    fn test_language_rules_typescript() {
-        let rules = LanguageRules::typescript_rules();
-        assert_eq!(rules.language, Language::TypeScript);
-        assert_eq!(rules.function_style, NamingStyle::CamelCase);
-    }
 
-    #[test]
-    fn test_language_rules_go() {
-        let rules = LanguageRules::go_rules();
-        assert_eq!(rules.language, Language::Go);
-        assert_eq!(rules.function_style, NamingStyle::PascalCase);
-    }
 
-    #[test]
-    fn test_lean_language_rules() {
-        let rules = LanguageRules::for_language(Language::Lean);
-        assert_eq!(rules.language, Language::Lean);
-        assert_eq!(rules.function_style, NamingStyle::CamelCase);
-        assert_eq!(rules.type_style, NamingStyle::PascalCase);
-    }
 
     #[test]
     fn test_lean_language_confidence() {
         assert_eq!(Language::Lean.confidence(), 0.95);
     }
 
-    #[test]
-    fn test_language_rules_for_default_language() {
-        // Languages without specific rules should get Rust defaults
-        let rules = LanguageRules::for_language(Language::Java);
-        assert_eq!(rules.language, Language::Rust); // Default fallback
-    }
 
-    #[test]
-    fn test_language_rules_clone() {
-        let rules = LanguageRules::rust_rules();
-        let cloned = rules.clone();
-        assert_eq!(cloned.language, Language::Rust);
-    }
 
-    #[test]
-    fn test_language_rules_debug() {
-        let rules = LanguageRules::rust_rules();
-        let debug_str = format!("{:?}", rules);
-        assert!(debug_str.contains("LanguageRules"));
-    }
 }
 

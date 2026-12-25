@@ -29,19 +29,6 @@ fn test_complexity_metrics_new() {
 }
 
 #[test]
-fn test_complexity_metrics_with_halstead() {
-    // RED: Should create metrics with Halstead included
-    let halstead = HalsteadMetrics::new(10, 5, 20, 8);
-    let metrics = ComplexityMetrics::with_halstead(3, 5, 2, 25, halstead);
-
-    assert_eq!(metrics.cyclomatic, 3);
-    assert_eq!(metrics.cognitive, 5);
-    assert_eq!(metrics.nesting_max, 2);
-    assert_eq!(metrics.lines, 25);
-    assert!(metrics.halstead.is_some());
-}
-
-#[test]
 fn test_complexity_metrics_default() {
     // RED: Should have sensible default
     let metrics = ComplexityMetrics::default();
@@ -56,115 +43,13 @@ fn test_complexity_metrics_default() {
 // RED Phase 2: ComplexityMetrics Threshold Tests
 // ============================================================================
 
-#[test]
-fn test_is_simple_with_low_complexity() {
-    // RED: Low complexity should be simple
-    let metrics = ComplexityMetrics::new(2, 3, 1, 10);
-    assert!(metrics.is_simple());
-}
-
-#[test]
-fn test_is_simple_with_high_cyclomatic() {
-    // RED: High cyclomatic should not be simple
-    let metrics = ComplexityMetrics::new(12, 3, 1, 10);
-    assert!(!metrics.is_simple());
-}
-
-#[test]
-fn test_is_simple_with_high_cognitive() {
-    // RED: High cognitive should not be simple
-    let metrics = ComplexityMetrics::new(2, 15, 1, 10);
-    assert!(!metrics.is_simple());
-}
-
-#[test]
-fn test_is_simple_boundary_values() {
-    // RED: Should respect thresholds (cyclomatic <= 5, cognitive <= 7)
-    let at_threshold = ComplexityMetrics::new(5, 7, 1, 10);
-    assert!(at_threshold.is_simple());
-
-    let over_threshold = ComplexityMetrics::new(6, 7, 1, 10);
-    assert!(!over_threshold.is_simple());
-}
-
-#[test]
-fn test_needs_refactoring_simple_code() {
-    // RED: Simple code should not need refactoring
-    let metrics = ComplexityMetrics::new(3, 4, 2, 15);
-    assert!(!metrics.needs_refactoring());
-}
-
-#[test]
-fn test_needs_refactoring_high_cyclomatic() {
-    // RED: High cyclomatic should need refactoring
-    let metrics = ComplexityMetrics::new(15, 5, 2, 15);
-    assert!(metrics.needs_refactoring());
-}
-
-#[test]
-fn test_needs_refactoring_high_cognitive() {
-    // RED: High cognitive should need refactoring
-    let metrics = ComplexityMetrics::new(5, 20, 2, 15);
-    assert!(metrics.needs_refactoring());
-}
-
-#[test]
-fn test_needs_refactoring_boundary_values() {
-    // RED: Should respect thresholds (cyclomatic > 10, cognitive > 15)
-    let at_threshold = ComplexityMetrics::new(10, 15, 2, 50);
-    assert!(!at_threshold.needs_refactoring());
-
-    let over_threshold = ComplexityMetrics::new(11, 15, 2, 50);
-    assert!(over_threshold.needs_refactoring());
-}
-
 // ============================================================================
 // RED Phase 3: Complexity Score Tests
 // ============================================================================
 
-#[test]
-fn test_complexity_score_simple() {
-    // RED: Should calculate score for simple code
-    let metrics = ComplexityMetrics::new(1, 1, 1, 5);
-    let score = metrics.complexity_score();
-
-    assert!(score > 0.0);
-}
-
-#[test]
-fn test_complexity_score_ordering() {
-    // RED: More complex code should have higher score
-    let simple = ComplexityMetrics::new(1, 1, 1, 5);
-    let complex = ComplexityMetrics::new(10, 15, 4, 80);
-
-    assert!(complex.complexity_score() > simple.complexity_score());
-}
-
-#[test]
-fn test_complexity_score_cognitive_weight() {
-    // RED: Cognitive has weight 1.2 (higher than cyclomatic 1.0)
-    let high_cyclomatic = ComplexityMetrics::new(10, 1, 1, 10);
-    let high_cognitive = ComplexityMetrics::new(1, 10, 1, 10);
-
-    // Cognitive weight should make this score higher
-    assert!(high_cognitive.complexity_score() > high_cyclomatic.complexity_score());
-}
-
 // ============================================================================
 // RED Phase 4: HalsteadMetrics Tests
 // ============================================================================
-
-#[test]
-fn test_halstead_metrics_new() {
-    // RED: Should create Halstead metrics with base counts
-    let metrics = HalsteadMetrics::new(8, 6, 20, 15);
-
-    assert_eq!(metrics.operators_unique, 8);
-    assert_eq!(metrics.operands_unique, 6);
-    assert_eq!(metrics.operators_total, 20);
-    assert_eq!(metrics.operands_total, 15);
-    assert_eq!(metrics.volume, 0.0); // Not calculated yet
-}
 
 #[test]
 fn test_halstead_metrics_default() {
@@ -175,27 +60,6 @@ fn test_halstead_metrics_default() {
     assert_eq!(metrics.operands_unique, 0);
     assert_eq!(metrics.operators_total, 0);
     assert_eq!(metrics.operands_total, 0);
-}
-
-#[test]
-fn test_halstead_calculate_derived() {
-    // RED: Should calculate derived metrics
-    let metrics = HalsteadMetrics::new(8, 6, 20, 15);
-    let calculated = metrics.calculate_derived();
-
-    assert!(calculated.volume > 0.0);
-    assert!(calculated.difficulty > 0.0);
-    assert!(calculated.effort > 0.0);
-}
-
-#[test]
-fn test_halstead_zero_operands_edge_case() {
-    // RED: Should handle zero operands (edge case)
-    let metrics = HalsteadMetrics::new(8, 0, 20, 0);
-    let calculated = metrics.calculate_derived();
-
-    // Should not panic, may have special handling
-    assert!(calculated.volume >= 0.0);
 }
 
 // ============================================================================
@@ -312,18 +176,6 @@ fn test_complexity_metrics_json_roundtrip() {
 
     assert_eq!(deserialized.cyclomatic, 5);
     assert_eq!(deserialized.cognitive, 8);
-}
-
-#[test]
-fn test_halstead_metrics_json_roundtrip() {
-    // RED: Should serialize/deserialize HalsteadMetrics
-    let metrics = HalsteadMetrics::new(10, 5, 20, 8);
-
-    let json = serde_json::to_string(&metrics).unwrap();
-    let deserialized: HalsteadMetrics = serde_json::from_str(&json).unwrap();
-
-    assert_eq!(deserialized.operators_unique, 10);
-    assert_eq!(deserialized.operands_unique, 5);
 }
 
 // ============================================================================

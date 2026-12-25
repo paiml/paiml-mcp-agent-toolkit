@@ -8,27 +8,6 @@ use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
 
-/// Parse function specification string into `FunctionId`
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn parse_function_spec(spec: &str, project_path: &Path) -> Result<FunctionId> {
-    // Parse function specification in format: path/to/file.rs:function_name
-    // or just function_name (search all files)
-    if let Some((file_part, func_part)) = spec.split_once(':') {
-        Ok(FunctionId {
-            file_path: project_path.join(file_part).to_string_lossy().to_string(),
-            function_name: func_part.to_string(),
-            line_number: 0, // Will be populated by analyzer
-        })
-    } else {
-        // Just function name - will search all files
-        Ok(FunctionId {
-            file_path: String::new(),
-            function_name: spec.to_string(),
-            line_number: 0,
-        })
-    }
-}
-
 /// Functions among `discovered` that a `--functions` spec names.
 ///
 /// `parse_function_spec` above manufactures a `FunctionId` out of whatever
@@ -65,19 +44,6 @@ pub fn match_function_spec(spec: &str, discovered: &[FunctionId]) -> Vec<Functio
         })
         .cloned()
         .collect()
-}
-
-/// Extract function name from a line
-fn extract_function_name(line: &str) -> Option<String> {
-    let line = line.trim();
-    let start = line.find("fn ")? + 3;
-    let end = line.get(start..)?.find(['(', '<'])?;
-    Some(
-        line.get(start..start + end)
-            .unwrap_or_default()
-            .trim()
-            .to_string(),
-    )
 }
 
 /// Filter function summaries based on confidence

@@ -74,10 +74,8 @@ pub mod context_handlers;
 #[cfg(test)]
 mod dead_code_payload_contract_tests; // analyze_dead_code payload-key contract
 pub mod discovery;
-pub mod handlers;
 pub mod http_server;
 pub mod pdmt_handler;
-pub mod prompt_handlers; // Phase 4: Organizational Intelligence Integration
 pub mod proof_status_handler; // GH #2109: MCP proof_status tool delegating to `pv proof-status`
 pub mod quality_handlers;
 pub mod quality_proxy_handler;
@@ -90,7 +88,6 @@ mod surface_verdict_and_scope_tests; // R13/R17/R18 drift guards
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 pub mod tdg_git_context_tests;
-pub mod tdg_handlers;
 pub mod tool_functions;
 pub mod tool_manifest; // MACS F6 (Component 32): canonical mcp.json source
 pub mod tool_schemas;
@@ -128,11 +125,6 @@ pub async fn run_stdio_server() -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("Failed to create unified server: {e}"))?;
     server.run().await.map_err(|e| anyhow::anyhow!("{e}"))
 }
-
-// Keep PmcpServer for backward compatibility (will be removed)
-pub use server::PmcpServer;
-// Export the discovery service for MCP optimization
-pub use discovery::{Context, DiscoveryMetrics, DiscoveryService, ToolInfo};
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

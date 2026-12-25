@@ -38,17 +38,6 @@ impl PopperFinding {
             impact,
         }
     }
-
-    /// Create a critical finding
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn critical(message: &str, impact: f64) -> Self {
-        Self {
-            severity: FindingSeverity::Critical,
-            message: message.to_string(),
-            location: None,
-            impact,
-        }
-    }
 }
 
 // ============================================================================
@@ -116,5 +105,19 @@ impl PopperMetadata {
     pub fn with_path(mut self, path: PathBuf) -> Self {
         self.project_path = Some(path);
         self
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl PopperFinding {
+    /// Create a critical finding
+    pub fn critical(message: &str, impact: f64) -> Self {
+        Self {
+            severity: FindingSeverity::Critical,
+            message: message.to_string(),
+            location: None,
+            impact,
+        }
     }
 }

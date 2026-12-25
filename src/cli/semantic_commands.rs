@@ -5,9 +5,8 @@
 // RED Phase -> GREEN Phase implementation
 
 use crate::services::semantic::{
-    ClusterFilters, ClusteringEngine, ClusteringMethod, HybridSearchEngine, HybridSearchMode,
-    HybridSearchQuery, HybridSearchResult, Linkage, SemanticSearchEngine, TopicEngine,
-    TopicFilters, TursoVectorDB,
+    ClusteringEngine, HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
+    SemanticSearchEngine, TopicEngine, TursoVectorDB,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -230,21 +229,6 @@ impl SemanticCli {
         })
     }
 
-    /// Semantic search (human-readable rendering)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn semantic_search(
-        &self,
-        query: &str,
-        mode: &str,
-        limit: usize,
-        language: Option<String>,
-    ) -> Result<String, String> {
-        let output = self
-            .semantic_search_results(query, mode, limit, language)
-            .await?;
-        Ok(output.render_text())
-    }
-
     /// Find similar code
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn semantic_similar(&self, file: &PathBuf, limit: usize) -> Result<String, String> {
@@ -278,57 +262,6 @@ impl SemanticCli {
         }
 
         Ok(output)
-    }
-
-    /// Cluster code
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn analyze_cluster(&self, method: &str, k: Option<usize>) -> Result<String, String> {
-        let clustering_method = match method {
-            "kmeans" => {
-                let k_val = k.ok_or("K-means requires --k parameter")?;
-                ClusteringMethod::KMeans { k: k_val }
-            }
-            "hierarchical" => ClusteringMethod::Hierarchical {
-                linkage: Linkage::Average,
-            },
-            "dbscan" => ClusteringMethod::DBSCAN {
-                epsilon: 1.0,
-                min_samples: 2,
-            },
-            _ => return Err(format!("Invalid method: {}", method)),
-        };
-
-        let result = self
-            .clustering_engine
-            .cluster(clustering_method, ClusterFilters::default())
-            .await?;
-
-        Ok(format!("Clustered into {} clusters", result.clusters.len()))
-    }
-
-    /// Extract topics
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn analyze_topics(
-        &self,
-        num_topics: usize,
-        language: Option<String>,
-    ) -> Result<String, String> {
-        if num_topics == 0 || num_topics > 20 {
-            return Err("num_topics must be between 1 and 20".to_string());
-        }
-
-        let filters = TopicFilters {
-            language,
-            chunk_type: None,
-            file_pattern: None,
-        };
-
-        let result = self
-            .topic_engine
-            .extract_topics(num_topics, filters)
-            .await?;
-
-        Ok(format!("Extracted {} topics", result.topics.len()))
     }
 }
 
@@ -417,56 +350,33 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    // Semantic command tests
     #[tokio::test]
-    async fn test_semantic_search_basic() {
+    async fn semantic_search_refuses_an_empty_query_and_an_unknown_mode() {
         let (cli, _temp) = setup_cli().await;
-
-        let result = cli
-            .semantic_search("error handling", "hybrid", 10, None)
-            .await;
-
-        // Test passes if method executes without panic
-        // May return error with empty database/workspace - that's OK
-        assert!(result.is_ok() || result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_semantic_search_empty_query() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.semantic_search("", "hybrid", 10, None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("empty"));
-    }
-
-    #[tokio::test]
-    async fn test_semantic_search_invalid_mode() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.semantic_search("test", "invalid", 10, None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("Invalid mode"));
-    }
-
-    #[tokio::test]
-    async fn test_semantic_search_empty_store_reports_hint_not_ghost_count() {
-        let (cli, _temp) = setup_cli().await;
-
-        // Empty embeddings DB: vector/hybrid must show guidance, never `Found N`.
-        for mode in ["hybrid", "vector"] {
-            let result = cli
-                .semantic_search("advisory lock", mode, 10, None)
+        for (query, mode, names) in [("", "hybrid", "empty"), ("test", "invalid", "Invalid mode")] {
+            let refusal = cli
+                .semantic_search_results(query, mode, 10, None)
                 .await
-                .unwrap();
+                .err();
+            let refusal = refusal.unwrap_or_default();
+            assert!(refusal.contains(names), "{query:?} {mode}: {refusal}");
+        }
+    }
+
+    #[tokio::test]
+    async fn semantic_search_over_an_empty_store_reports_a_hint_not_a_ghost_count() {
+        let (cli, _temp) = setup_cli().await;
+        for mode in ["hybrid", "vector"] {
+            let found = cli
+                .semantic_search_results("advisory lock", mode, 10, None)
+                .await;
+            let text = found.unwrap().render_text();
             assert!(
-                result.contains("No embeddings indexed"),
-                "mode {mode}: {result}"
+                text.contains("No embeddings indexed"),
+                "mode {mode}: {text}"
             );
-            assert!(result.contains("pmat embed sync"), "mode {mode}: {result}");
-            assert!(!result.contains("Found"), "mode {mode}: {result}");
+            assert!(text.contains("pmat embed sync"), "mode {mode}: {text}");
+            assert!(!text.contains("Found"), "mode {mode}: {text}");
         }
     }
 
@@ -603,65 +513,5 @@ mod tests {
 
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("not found"));
-    }
-
-    // Analyze command tests
-    #[tokio::test]
-    async fn test_analyze_cluster_kmeans() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_cluster("kmeans", Some(3)).await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_cluster_requires_k() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_cluster("kmeans", None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("requires --k"));
-    }
-
-    #[tokio::test]
-    async fn test_analyze_cluster_hierarchical() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_cluster("hierarchical", None).await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_topics_basic() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_topics(5, None).await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_topics_invalid_count() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_topics(0, None).await;
-
-        assert!(result.is_err());
-
-        let result = cli.analyze_topics(25, None).await;
-
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_topics_with_language() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_topics(3, Some("rust".to_string())).await;
-
-        assert!(result.is_ok());
     }
 }

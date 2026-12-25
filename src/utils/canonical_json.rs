@@ -36,17 +36,6 @@ pub fn canonicalize_json(value: Value) -> Value {
     attach_meta(normalized, meta)
 }
 
-/// Return a canonicalized JSON value with the volatile `"meta"` block removed,
-/// suitable for byte-for-byte differential invariance comparisons.
-#[must_use]
-pub fn canonical_payload_without_meta(value: Value) -> Value {
-    let mut canonical = canonicalize_json(value);
-    if let Value::Object(ref mut map) = canonical {
-        map.remove("meta");
-    }
-    canonical
-}
-
 /// Pretty-print a canonicalized JSON value.
 pub fn to_canonical_json_pretty(value: Value) -> Result<String, serde_json::Error> {
     serde_json::to_string_pretty(&canonicalize_json(value))
@@ -115,32 +104,22 @@ mod tests {
         assert_eq!(canon["meta"]["query_time_ms"], json!(42));
         assert!(canon["a_field"].get("query_time_ms").is_none());
 
-        let payload_a = canonical_payload_without_meta(json!({
-            "built_at": "t1",
-            "violations": [],
-            "passed": true
-        }));
-        let payload_b = canonical_payload_without_meta(json!({
-            "passed": true,
-            "violations": [],
-            "built_at": "t2"
-        }));
+        let payload = |raw| {
+            let mut canon = canonicalize_json(raw);
+            canon.as_object_mut().expect("object").remove("meta");
+            serde_json::to_string(&canon).expect("serialize")
+        };
         assert_eq!(
-            serde_json::to_string(&payload_a).expect("serialize a"),
-            serde_json::to_string(&payload_b).expect("serialize b")
+            payload(json!({
+                "built_at": "t1",
+                "violations": [],
+                "passed": true
+            })),
+            payload(json!({
+                "passed": true,
+                "violations": [],
+                "built_at": "t2"
+            }))
         );
-    }
-
-    #[test]
-    fn negative_control_real_diff_diverges() {
-        let clean = canonical_payload_without_meta(json!({
-            "passed": true,
-            "violations": []
-        }));
-        let dirty = canonical_payload_without_meta(json!({
-            "passed": false,
-            "violations": [{"message": "complexity exceeded"}]
-        }));
-        assert_ne!(clean, dirty);
     }
 }

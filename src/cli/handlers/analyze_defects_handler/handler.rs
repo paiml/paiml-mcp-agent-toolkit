@@ -26,17 +26,6 @@ use walkdir::WalkDir;
 /// other refusal branch, which says nothing of the sort.
 pub(crate) const EXIT_NOTHING_MEASURED: i32 = 5;
 
-/// Handle the `pmat analyze defects` command
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_analyze_defects(
-    path: Option<&Path>,
-    file: Option<&Path>,
-    severity_filter: Option<Severity>,
-    format: OutputFormat,
-) -> Result<i32> {
-    analyze_defects_to(None, path, file, severity_filter, format).await
-}
-
 /// The same, with the report in the file `output` when there is one. `--output` was accepted
 /// and ignored.
 pub(crate) async fn analyze_defects_to(

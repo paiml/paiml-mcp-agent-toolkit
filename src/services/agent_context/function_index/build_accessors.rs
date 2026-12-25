@@ -38,14 +38,6 @@ impl AgentContextIndex {
         Vec::new()
     }
 
-    /// Get callees for a given function index.
-    ///
-    /// Uses in-memory HashMap when available (blob load), falls back to
-    /// on-demand SQLite query (SQLite load — avoids loading 3.8M edges upfront).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_calls(&self, func_idx: usize) -> Vec<&str> {
-        self.get_calls_with_conn(func_idx, None)
-    }
 
     /// Get callers for a given function index, reusing an existing DB connection if provided.
     pub(crate) fn get_called_by_with_conn(
@@ -79,14 +71,6 @@ impl AgentContextIndex {
         Vec::new()
     }
 
-    /// Get callers for a given function index.
-    ///
-    /// Uses in-memory HashMap when available (blob load), falls back to
-    /// on-demand SQLite query (SQLite load — avoids loading 3.8M edges upfront).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_called_by(&self, func_idx: usize) -> Vec<&str> {
-        self.get_called_by_with_conn(func_idx, None)
-    }
 
     /// Get raw caller indices for a function (O(1) from in-memory map).
     /// Returns None if call graph is not loaded in memory (SQLite-only mode).
@@ -102,13 +86,6 @@ impl AgentContextIndex {
         self.calls.get(&func_idx).map(|v| v.as_slice())
     }
 
-    /// Find function index by file path and name
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "non_empty_index")]
-    pub fn find_function_index(&self, file_path: &str, function_name: &str) -> Option<usize> {
-        self.functions
-            .iter()
-            .position(|f| f.file_path == file_path && f.function_name == function_name)
-    }
 
     /// Count callers from different projects, reusing an existing DB connection if provided.
     pub(crate) fn count_cross_project_callers_with_conn(
@@ -267,11 +244,6 @@ impl AgentContextIndex {
         }
     }
 
-    /// Get the SQLite database path (if available).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn db_path(&self) -> Option<&Path> {
-        self.db_path.as_deref()
-    }
 
     /// Load source code for a single function by file path and start line.
     ///
@@ -295,11 +267,6 @@ impl AgentContextIndex {
         (None, 0)
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "non_empty_index")]
-    /// Load source for a single function by file path and start line.
-    pub fn load_source_for(&self, file_path: &str, start_line: usize) -> String {
-        self.load_source_for_with_conn(file_path, start_line, None)
-    }
 
     fn load_source_from_db_or_conn(
         &self,
@@ -328,5 +295,35 @@ impl AgentContextIndex {
             return src;
         }
         load_source_from_file(file_path, start_line, end_line).unwrap_or_default()
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl AgentContextIndex {
+    /// Find function index by file path and name
+    pub fn find_function_index(&self, file_path: &str, function_name: &str) -> Option<usize> {
+        self.functions
+            .iter()
+            .position(|f| f.file_path == file_path && f.function_name == function_name)
+    }
+
+    /// Get callers for a given function index.
+    pub fn get_called_by(&self, func_idx: usize) -> Vec<&str> {
+        self.get_called_by_with_conn(func_idx, None)
+    }
+
+    /// Get callees for a given function index.
+    pub fn get_calls(&self, func_idx: usize) -> Vec<&str> {
+        self.get_calls_with_conn(func_idx, None)
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl AgentContextIndex {
+    /// The source of the function that starts at a line of a file.
+    pub fn load_source_for(&self, file_path: &str, start_line: usize) -> String {
+        self.load_source_for_with_conn(file_path, start_line, None)
     }
 }

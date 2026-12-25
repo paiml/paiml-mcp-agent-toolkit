@@ -11,6 +11,23 @@ mod unit_tests {
 
     // ========== Test Fixtures ==========
 
+    fn format_tdg_output(
+        score: &crate::tdg::TdgScore,
+        git: Option<&crate::models::git_context::GitContext>,
+        config: &TdgCommandConfig,
+    ) -> Result<String> {
+        super::formatting::format_tdg_output_with_project(score, git, config, None)
+    }
+
+    fn format_tdg_score(
+        score: crate::tdg::TdgScore,
+        git: Option<&crate::models::git_context::GitContext>,
+        format: TdgOutputFormat,
+        components: bool,
+    ) -> Result<String> {
+        super::formatting::format_tdg_score_with_project(score, git, format, components, None)
+    }
+
     /// Create a default TdgCommandConfig for testing
     fn make_test_config(path: PathBuf) -> TdgCommandConfig {
         TdgCommandConfig {

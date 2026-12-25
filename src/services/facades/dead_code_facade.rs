@@ -112,19 +112,6 @@ impl DeadCodeFacade {
             dead_percentage: report.dead_code_percentage,
         })
     }
-
-    /// Analyze a single file for dead code
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file<P: AsRef<Path>>(&self, path: P) -> Result<DeadCodeAnalysisResult> {
-        let request = DeadCodeAnalysisRequest {
-            path: path.as_ref().to_path_buf(),
-            include_tests: true,
-            include_unreachable: true,
-            min_dead_lines: 1,
-        };
-
-        self.analyze_project(request).await
-    }
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

@@ -3,24 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-/// A compliance check result
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ComplianceCheck {
-    pub name: String,
-    pub status: CheckStatus,
-    pub message: String,
-    pub severity: Severity,
-}
-
-/// Status of a compliance check
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-pub enum CheckStatus {
-    Pass,
-    Warn,
-    Fail,
-    Skip,
-}
-
 /// Severity level for compliance issues
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub enum Severity {

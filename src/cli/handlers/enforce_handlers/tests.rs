@@ -5,18 +5,16 @@
 #[allow(unused_imports)]
 use super::{
     check_improvement_targets, clear_enforcement_cache, execute_enforcement_iteration,
-    finalize_enforcement_run, format_violations_output, handle_analyzing_enforcement_state,
-    handle_analyzing_state, handle_complete_enforcement_state, handle_complete_state,
-    handle_enforcement_iteration, handle_refactoring_enforcement_state, handle_refactoring_state,
-    handle_special_modes, handle_validating_enforcement_state,
-    handle_violating_enforcement_state_proxy, handle_violating_state,
-    initialize_enforcement_environment, load_quality_profile, output_result,
-    print_enforcement_header, print_enforcement_summary, print_progress_bar,
-    run_complexity_analysis, run_coverage_analysis, run_dead_code_analysis,
-    run_duplication_analysis, run_satd_analysis, run_tdg_analysis, should_continue_enforcement,
-    should_stop_for_target_improvement, EnforcementConfig, EnforcementIterationResult,
-    EnforcementLoopResult, EnforcementProgress, EnforcementResult, EnforcementState,
-    QualityProfile, QualityViolation,
+    finalize_enforcement_run, format_violations_output, handle_analyzing_state,
+    handle_complete_enforcement_state, handle_complete_state, handle_enforcement_iteration,
+    handle_refactoring_enforcement_state, handle_refactoring_state, handle_special_modes,
+    handle_validating_enforcement_state, handle_violating_enforcement_state_proxy,
+    handle_violating_state, initialize_enforcement_environment, load_quality_profile,
+    output_result, print_enforcement_header, print_enforcement_summary, run_complexity_analysis,
+    run_coverage_analysis, run_dead_code_analysis, run_duplication_analysis, run_satd_analysis,
+    run_tdg_analysis, should_continue_enforcement, should_stop_for_target_improvement,
+    EnforcementConfig, EnforcementIterationResult, EnforcementLoopResult, EnforcementProgress,
+    EnforcementResult, EnforcementState, QualityProfile, QualityViolation,
 };
 
 #[allow(unused_imports)]

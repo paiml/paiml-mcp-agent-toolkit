@@ -13,6 +13,9 @@ use super::cohort::CohortConfig;
 use super::corpus;
 use super::{Census, CorpusFile, RuleId, Status};
 
+/// What R1 reads: everything R2 reads except JSON.
+const R1_PATHSPECS: &[&str] = &["*.md", "*.rs", "*.toml", "*.yaml", "*.yml"];
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
@@ -138,7 +141,7 @@ fn removing_a_planted_defect_fails_the_self_test() {
 #[test]
 fn the_fixture_is_excluded_from_the_real_corpus() {
     for f in census::fixture_corpus() {
-        let on_disk = format!("{}/{}", census::FIXTURE_ROOT, f.path);
+        let on_disk = format!("tests/fixtures/numeric_claims/{}", f.path);
         assert_eq!(
             corpus::path_exclusion(&on_disk),
             Some(corpus::Exclusion::FixtureTree),
@@ -376,10 +379,10 @@ fn r2_reads_json_and_r1_does_not() {
         "R2's corpus must include JSON"
     );
     assert!(
-        !corpus::R1_PATHSPECS.contains(&"*.json"),
+        !R1_PATHSPECS.contains(&"*.json"),
         "R1's corpus must not include JSON"
     );
-    for spec in corpus::R1_PATHSPECS {
+    for spec in R1_PATHSPECS {
         assert!(
             corpus::R2_PATHSPECS.contains(spec),
             "R2 must read everything R1 reads, missing {spec}"
@@ -387,9 +390,16 @@ fn r2_reads_json_and_r1_does_not() {
     }
     assert_eq!(
         corpus::R2_PATHSPECS.len(),
-        corpus::R1_PATHSPECS.len() + 1,
+        R1_PATHSPECS.len() + 1,
         "R2's corpus is R1's plus JSON, nothing else"
     );
+    for spec in corpus::R2_PATHSPECS {
+        assert_eq!(
+            corpus::in_r1_corpus(&spec.replace('*', "a")),
+            R1_PATHSPECS.contains(spec),
+            "the scan and the two lists disagree about {spec}"
+        );
+    }
 
     let files = vec![
         CorpusFile::new("a.json", "{\n  \"max_size\": 4096\n}\n"),
@@ -500,7 +510,7 @@ fn cb_2104_is_registered_as_a_warning_and_can_be_disabled() {
 fn the_json_half_of_the_corpus_is_measured_not_assumed() {
     let root = repo_root();
     let (all, _) = corpus::collect(&root, corpus::R2_PATHSPECS).expect("collect R2 corpus");
-    let (no_json, _) = corpus::collect(&root, corpus::R1_PATHSPECS).expect("collect R1 corpus");
+    let (no_json, _) = corpus::collect(&root, R1_PATHSPECS).expect("collect R1 corpus");
     let (_, with, _) = census::run_corpus(all, &CohortConfig::default());
     let (_, without, _) = census::run_corpus(no_json, &CohortConfig::default());
     println!(

@@ -1,10 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Toyota Way: Unified Polyglot Analysis Strategy
 
-use super::{
-    DetectionConfig, DetectionInput, DetectionOutput, Detector, DetectorCapabilities,
-    DetectorSpecificConfig,
-};
+use super::{DetectionConfig, DetectionInput, DetectionOutput, Detector, DetectorSpecificConfig};
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -125,4 +122,3 @@ include!("polyglot_detection.rs");
 include!("polyglot_utilities.rs");
 
 // Property tests for polyglot detection
-include!("polyglot_tests.rs");

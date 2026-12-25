@@ -75,30 +75,6 @@ metadata:
         assert!(prompt.contains("Test Coverage: 85%"));
     }
 
-    // RED TEST 3: Generate prevention-specific prompt
-    #[test]
-    fn test_generate_prevention_prompt() {
-        let generator = create_test_generator();
-
-        let prompt = generator
-            .generate_prevention_prompt("ConfigurationErrors")
-            .unwrap();
-
-        assert!(prompt.contains("Preventing ConfigurationErrors"));
-        assert!(prompt.contains("Historical Frequency**: 25 occurrences"));
-        assert!(prompt.contains("Average Code Quality**: TDG 45.2/100"));
-    }
-
-    // RED TEST 4: Prevention prompt returns None for unknown category
-    #[test]
-    fn test_prevention_prompt_unknown_category() {
-        let generator = create_test_generator();
-
-        let result = generator.generate_prevention_prompt("NonexistentCategory");
-
-        assert!(result.is_none());
-    }
-
     // RED TEST 5: Only include high-frequency defects in prompts
     #[test]
     fn test_only_high_frequency_defects_included() {

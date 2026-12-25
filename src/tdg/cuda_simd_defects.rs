@@ -71,20 +71,6 @@ impl DefectTaxonomy {
     pub fn all(&self) -> impl Iterator<Item = &DefectClass> {
         self.patterns.values()
     }
-
-    /// Get total number of patterns
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn len(&self) -> usize {
-        self.patterns.len()
-    }
-
-    /// Check if taxonomy is empty
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_empty(&self) -> bool {
-        self.patterns.is_empty()
-    }
 }
 
 // Tauranta defect pattern definitions (with_tauranta_patterns impl)
@@ -92,3 +78,17 @@ include!("cuda_simd_defects_patterns.rs");
 
 // Unit tests
 include!("cuda_simd_defects_tests.rs");
+
+/// Only tests need these.
+#[cfg(test)]
+impl DefectTaxonomy {
+    /// Check if taxonomy is empty
+    pub fn is_empty(&self) -> bool {
+        self.patterns.is_empty()
+    }
+
+    /// Get total number of patterns
+    pub fn len(&self) -> usize {
+        self.patterns.len()
+    }
+}

@@ -41,16 +41,8 @@
 //! - Add Ridge regression support for small samples (L2 regularization)
 //! - Remove linfa/ndarray dependencies completely
 
-mod features;
-mod helpers;
-mod predictor;
-mod types;
-
 #[cfg(test)]
 mod tests;
 
 #[cfg(test)]
 mod tests_predictor;
-
-pub use predictor::SurvivabilityPredictor;
-pub use types::{MutantFeatures, PredictionResult, TrainingData};

@@ -2,7 +2,6 @@
 #[cfg(test)]
 mod config_integration_tests {
     use anyhow::Result;
-    use pmat::demo::config::{ConfigManager, GroupingStrategy};
     use std::fs;
     use tempfile::TempDir;
     // Both names are used ONLY by `test_config_watching`, which is itself

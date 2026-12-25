@@ -280,29 +280,6 @@
 
     // Test: quality gate check type conversions
 
-    #[tokio::test]
-    async fn test_quality_gate_unknown_check_filtered() {
-        use tempfile::TempDir;
-        let temp_dir = TempDir::new().expect("internal error");
-
-        // Unknown check types should be filtered out
-        let result = CommandDispatcher::execute_quality_gate_command(
-            Some(temp_dir.path().to_path_buf()),
-            None,
-            OutputFormat::Table,
-            false,
-            vec!["unknown_check_type".to_string(), "complexity".to_string()],
-            None,
-            None,
-            None,
-            false,
-            None,
-            false,
-        )
-        .await;
-        // Should still work with just "complexity"
-        assert!(result.is_ok() || result.is_err());
-    }
 
     // Test: report analysis type conversions
     //

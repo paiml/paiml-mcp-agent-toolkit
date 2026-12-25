@@ -13,20 +13,9 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// A violation detected by CB-050 or CB-060 checks
-#[derive(Debug, Clone, PartialEq)]
-pub struct CbViolation {
-    pub line: u32,
-    pub pattern_id: &'static str,
-    pub description: String,
-    pub code_snippet: Option<String>,
-}
-
 // COMPLY-005: SATD manifestation types and classification
-include!("comply_cb_detect_satd.rs");
 
 // COMPLY-007: Suppression configuration with O(1) lookups
-include!("comply_cb_detect_suppression.rs");
 
 // CB-050: Stub detection patterns and functions
 include!("comply_cb_detect_cb050.rs");

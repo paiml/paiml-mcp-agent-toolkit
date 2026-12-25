@@ -417,6 +417,7 @@ fn foo() {
         );
     }
 
+
     #[test]
     fn test_score_with_cache() {
         let temp_dir = TempDir::new().unwrap();
@@ -461,6 +462,7 @@ fn foo() {
         assert_eq!(result.earned, uncached.earned);
         assert_eq!(result.max, uncached.max);
     }
+
 
     #[test]
     fn test_recommendations_clean_code() {
@@ -514,6 +516,7 @@ fn foo() {
         assert!(recommendations.iter().any(|r| r.contains("SAFETY")));
     }
 
+
     #[test]
     fn test_complexity_with_cache() {
         let temp_dir = TempDir::new().unwrap();
@@ -533,6 +536,9 @@ fn foo() {
 
         assert_eq!(score_from_cyclomatic(profile), 3.0);
     }
+
+
+
 
     #[test]
     fn test_unsafe_with_cache() {
@@ -573,6 +579,7 @@ fn foo() {
         // No dead code = full points
         assert_eq!(result, 2.0);
     }
+
 
     #[test]
     fn test_scoring_mode_quick() {

@@ -22,16 +22,6 @@ fn test_query_result_with_source() {
 }
 
 #[test]
-fn test_format_display() {
-    let entry = create_test_entry("test_func", 5, 88.0);
-    let result = QueryResult::from_entry(&entry, 0.9, false);
-    let display = result.format_display();
-
-    assert!(display.contains("test_func"));
-    assert!(display.contains("Complexity: 5"));
-}
-
-#[test]
 fn test_format_text() {
     let entry = create_test_entry("test_func", 5, 88.0);
     let result = QueryResult::from_entry(&entry, 0.9, false);

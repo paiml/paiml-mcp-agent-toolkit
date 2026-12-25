@@ -28,7 +28,6 @@ mod tests {
     include!("turso_vector_db_tests_unit.rs");
 
     // SIMD cosine similarity tests: equivalence, performance, edge cases
-    include!("turso_vector_db_tests_simd.rs");
 
     // Regression: an embedding of a different dimension used to silently
     // replace the whole VectorStore, destroying every vector already indexed.

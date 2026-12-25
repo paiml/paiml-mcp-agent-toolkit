@@ -19,7 +19,7 @@
 //! `mod` is never compiled and its silence would read as a pass.
 
 use crate::services::roadmap_fragments::{
-    aggregate, aggregate_with, census, check_fragment, first_difference, fragment_filename,
+    aggregate, aggregate_with, check_fragment, first_difference, fragment_filename,
     insertion_index, is_filename_safe, is_ticket_id, parse_id, parse_id_value, split_entries,
     FragmentError, MAX_ID_LEN,
 };
@@ -193,16 +193,20 @@ fn roadmap_fragments_case_13_census_accounts_for_every_row_of_a_real_roadmap() {
     // unrelated checkout sits on measures nothing repeatable.
     let raw = std::fs::read_to_string("docs/roadmaps/roadmap.yaml")
         .expect("this repository's roadmap is committed; a missing input is a failure, not a skip");
-    let c = census(&raw);
-    assert!(c.total() > 100, "census found {} rows", c.total());
-    assert_eq!(c.total(), ids(&raw).len(), "every row counted exactly once");
-    eprintln!(
-        "census: fragmentable={} safe-legacy={} NOT-filename-safe={} total={}",
-        c.safe_prefix_n.len(),
-        c.safe_legacy.len(),
-        c.not_filename_safe(),
-        c.total()
-    );
+    let kinds = [(true, true), (true, false), (false, true), (false, false)];
+    let total: usize = kinds
+        .iter()
+        .map(|&(safe, prefix_n)| rows_of(&raw, safe, prefix_n).len())
+        .sum();
+    assert!(total > 100, "only {total} rows found");
+    assert_eq!(total, ids(&raw).len(), "every row counted exactly once");
+}
+
+/// The ids in `raw` that are (or are not) safe as a file name and that are (or are not) `PREFIX-N`.
+fn rows_of(raw: &str, safe: bool, prefix_n: bool) -> Vec<String> {
+    let rows = split_entries(raw).1.into_iter().map(|(id, _)| id);
+    rows.filter(|id| is_filename_safe(id) == safe && parse_id(id).is_some() == prefix_n)
+        .collect()
 }
 
 #[test]
@@ -215,15 +219,13 @@ fn roadmap_fragments_case_14_a_real_id_contains_a_path_separator() {
                - id: ROADMAP-RECONCILE-2026-07-04\n  title: b\n\
                - id: Push completed work to origin/main (5 commits)\n  title: c\n\
                - id: PMAT-12 (superseded)\n  title: d\n";
-    let c = census(raw);
-    assert_eq!(c.safe_prefix_n, ["PMAT-3294"]);
-    assert_eq!(c.safe_legacy, ["ROADMAP-RECONCILE-2026-07-04"]);
+    assert_eq!(rows_of(raw, true, true), ["PMAT-3294"]);
+    assert_eq!(rows_of(raw, true, false), ["ROADMAP-RECONCILE-2026-07-04"]);
     assert_eq!(
-        c.unsafe_legacy,
+        rows_of(raw, false, false),
         ["Push completed work to origin/main (5 commits)"]
     );
-    assert_eq!(c.unsafe_prefix_n, ["PMAT-12 (superseded)"]);
-    assert!(c.unsafe_legacy.iter().any(|id| id.contains('/')));
+    assert_eq!(rows_of(raw, false, true), ["PMAT-12 (superseded)"]);
     assert!(fragment_filename("Push completed work to origin/main (5 commits)").is_none());
     assert!(fragment_filename("../escape").is_none());
     assert!(fragment_filename("").is_none());

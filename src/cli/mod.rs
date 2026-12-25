@@ -5,7 +5,6 @@
 //! to reduce complexity and improve testability.
 
 pub mod analysis;
-pub mod analysis_helpers;
 pub mod analysis_utilities;
 /// #1029: which `analyze` subcommands MCP advertises, as a total match.
 pub mod analyze_mcp_exposure;
@@ -15,21 +14,13 @@ pub mod colors;
 pub mod command_dispatcher;
 pub mod commands;
 pub mod coverage_helpers;
-pub mod dead_code_formatter;
-pub mod defect_formatter;
-pub mod defect_helpers;
 pub mod defect_prediction_helpers;
 pub mod diagnose;
-pub mod drift_detector;
 pub mod enums;
 pub mod error_context;
 pub mod formatting_helpers;
 pub mod handlers;
-pub mod help_generator;
 pub mod language_analyzer;
-pub mod mcp_schema_generator;
-pub mod name_similarity_helpers;
-pub mod output;
 pub mod progress;
 pub mod proof_annotation_formatter;
 pub mod proof_annotation_helpers;
@@ -38,12 +29,10 @@ pub mod provability_helpers;
 #[cfg(test)]
 #[path = "readme_commands_tests.rs"]
 pub(crate) mod readme_commands_tests;
-pub mod registry;
 pub mod report_paths;
 pub mod semantic_commands;
 pub mod symbol_table_helpers;
 pub mod tdg_helpers;
-pub mod unified_help;
 pub mod verify;
 pub mod verify_lint_receipt;
 
@@ -57,13 +46,11 @@ mod hook_clippy_gate_tests;
 // Re-export commonly used types from submodules
 pub use commands::{AnalyzeCommands, Cli, Commands, EnforceCommands, Mode, RefactorCommands};
 pub use enums::*;
-pub use handlers::get_timeline_help_text; // Sprint 78: TUI-006
-pub use help_generator::HelpGenerator; // Issue #118
-pub use mcp_schema_generator::McpSchemaGenerator; // Issue #118
-pub use registry::{
-    ArgumentMetadata, CommandMetadata, CommandRegistry, ExampleMetadata, McpToolMetadata,
-}; // Issue #118
-pub use unified_help::{HelpResponse, HelpSearchResult, UnifiedHelpService}; // Issue #118
+// Sprint 78: TUI-006
+// Issue #118
+// Issue #118
+// Issue #118
+// Issue #118
 
 use crate::stateless_server::StatelessTemplateServer;
 use command_dispatcher::CommandDispatcher;
@@ -71,43 +58,6 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::{debug, info};
-
-// Type definitions for handler compatibility
-#[derive(Debug, Clone)]
-/// Information about name.
-pub struct NameInfo {
-    pub name: String,
-    pub kind: String,
-    pub file_path: PathBuf,
-    pub line: usize,
-}
-
-#[derive(Debug, Clone)]
-/// Result of name similarity operation.
-pub struct NameSimilarityResult {
-    pub name: String,
-    pub kind: String,
-    pub file_path: PathBuf,
-    pub line: usize,
-    pub similarity: f32,
-    pub phonetic_match: bool,
-    pub fuzzy_match: bool,
-}
-
-#[derive(Debug, Clone)]
-/// Configuration for duplicate handler.
-pub struct DuplicateHandlerConfig {
-    pub project_path: PathBuf,
-    pub detection_type: DuplicateType,
-    pub threshold: f32,
-    pub min_lines: usize,
-    pub max_tokens: usize,
-    pub format: DuplicateOutputFormat,
-    pub perf: bool,
-    pub include: Option<String>,
-    pub exclude: Option<String>,
-    pub output: Option<PathBuf>,
-}
 
 /// Early CLI args struct for tracing initialization
 #[derive(Debug, Clone)]
@@ -363,7 +313,3 @@ include!("cli_runtime.rs");
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod language_detection_tests;
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod analysis_utilities_property_tests;

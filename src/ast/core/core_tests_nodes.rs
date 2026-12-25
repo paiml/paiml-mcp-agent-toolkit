@@ -1,73 +1,8 @@
     // ==================== RelativeLocation Tests ====================
 
-    #[test]
-    fn test_relative_location_function() {
-        let loc = RelativeLocation::Function {
-            name: "test_fn".to_string(),
-            module: Some("test_mod".to_string()),
-        };
 
-        let json = serde_json::to_string(&loc).expect("serialization failed");
-        let deserialized: RelativeLocation =
-            serde_json::from_str(&json).expect("deserialization failed");
 
-        match deserialized {
-            RelativeLocation::Function { name, module } => {
-                assert_eq!(name, "test_fn");
-                assert_eq!(module, Some("test_mod".to_string()));
-            }
-            _ => panic!("Wrong variant"),
-        }
-    }
 
-    #[test]
-    fn test_relative_location_function_no_module() {
-        let loc = RelativeLocation::Function {
-            name: "test_fn".to_string(),
-            module: None,
-        };
-
-        let json = serde_json::to_string(&loc).expect("serialization failed");
-        assert!(!json.contains("module") || json.contains("null"));
-    }
-
-    #[test]
-    fn test_relative_location_symbol() {
-        let loc = RelativeLocation::Symbol {
-            qualified_name: "crate::module::Type::method".to_string(),
-        };
-
-        let json = serde_json::to_string(&loc).expect("serialization failed");
-        let deserialized: RelativeLocation =
-            serde_json::from_str(&json).expect("deserialization failed");
-
-        match deserialized {
-            RelativeLocation::Symbol { qualified_name } => {
-                assert_eq!(qualified_name, "crate::module::Type::method");
-            }
-            _ => panic!("Wrong variant"),
-        }
-    }
-
-    #[test]
-    fn test_relative_location_span() {
-        let loc = RelativeLocation::Span {
-            start: 100,
-            end: 200,
-        };
-
-        let json = serde_json::to_string(&loc).expect("serialization failed");
-        let deserialized: RelativeLocation =
-            serde_json::from_str(&json).expect("deserialization failed");
-
-        match deserialized {
-            RelativeLocation::Span { start, end } => {
-                assert_eq!(start, 100);
-                assert_eq!(end, 200);
-            }
-            _ => panic!("Wrong variant"),
-        }
-    }
 
     // ==================== NodeMetadata Tests ====================
 
@@ -166,97 +101,11 @@
 
     // ==================== UnifiedAstNode Tests ====================
 
-    #[test]
-    fn test_unified_ast_node_new() {
-        let node = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
 
-        assert!(matches!(
-            node.kind,
-            AstKind::Function(FunctionKind::Regular)
-        ));
-        assert_eq!(node.lang, Language::Rust);
-        assert_eq!(node.parent, 0);
-        assert_eq!(node.first_child, 0);
-        assert_eq!(node.next_sibling, 0);
-        assert_eq!(node.source_range, 0..0);
-        assert_eq!(node.semantic_hash, 0);
-        assert_eq!(node.structural_hash, 0);
-        assert_eq!(node.name_vector, 0);
-        assert!(!node.has_proof_annotations());
-    }
 
-    #[test]
-    fn test_unified_ast_node_is_function() {
-        let func = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-        let method = UnifiedAstNode::new(AstKind::Function(FunctionKind::Method), Language::Python);
-        let class = UnifiedAstNode::new(AstKind::Class(ClassKind::Struct), Language::Rust);
 
-        assert!(func.is_function());
-        assert!(method.is_function());
-        assert!(!class.is_function());
-    }
 
-    #[test]
-    fn test_unified_ast_node_is_type_definition() {
-        let struct_node = UnifiedAstNode::new(AstKind::Class(ClassKind::Struct), Language::Rust);
-        let interface =
-            UnifiedAstNode::new(AstKind::Class(ClassKind::Interface), Language::TypeScript);
-        let type_alias = UnifiedAstNode::new(AstKind::Type(TypeKind::Alias), Language::Rust);
-        let module = UnifiedAstNode::new(AstKind::Module(ModuleKind::File), Language::Python);
-        let func = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
 
-        assert!(struct_node.is_type_definition());
-        assert!(interface.is_type_definition());
-        assert!(type_alias.is_type_definition());
-        assert!(module.is_type_definition());
-        assert!(!func.is_type_definition());
-    }
-
-    #[test]
-    fn test_unified_ast_node_complexity() {
-        let mut node =
-            UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-
-        assert_eq!(node.complexity(), 0);
-
-        node.set_complexity(42);
-        assert_eq!(node.complexity(), 42);
-
-        node.set_complexity(u32::MAX);
-        assert_eq!(node.complexity(), u32::MAX);
-    }
-
-    #[test]
-    fn test_unified_ast_node_proof_annotations() {
-        let mut node =
-            UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-
-        assert!(!node.has_proof_annotations());
-        assert_eq!(node.proof_annotations().len(), 0);
-
-        let annotation1 = create_test_proof_annotation();
-        node.add_proof_annotation(annotation1);
-
-        assert!(node.has_proof_annotations());
-        assert_eq!(node.proof_annotations().len(), 1);
-
-        let annotation2 = create_test_proof_annotation();
-        node.add_proof_annotation(annotation2);
-
-        assert_eq!(node.proof_annotations().len(), 2);
-    }
-
-    #[test]
-    fn test_unified_ast_node_location() {
-        let mut node =
-            UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-        node.source_range = 100..200;
-
-        let location = node.location(Path::new("src/main.rs"));
-        assert_eq!(location.file_path, PathBuf::from("src/main.rs"));
-        assert_eq!(location.span.start.0, 100);
-        assert_eq!(location.span.end.0, 200);
-    }
 
     #[test]
     fn test_unified_ast_node_debug() {
@@ -268,18 +117,6 @@
         assert!(debug_str.contains("lang"));
     }
 
-    #[test]
-    fn test_unified_ast_node_clone() {
-        let mut node =
-            UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-        node.semantic_hash = 12345;
-        node.set_complexity(100);
-
-        let cloned = node.clone();
-
-        assert_eq!(cloned.semantic_hash, 12345);
-        assert_eq!(cloned.complexity(), 100);
-    }
 
     // ==================== ColumnStore Tests ====================
 
@@ -307,18 +144,6 @@
         assert_eq!(store.get(999), None);
     }
 
-    #[test]
-    fn test_column_store_get_mut() {
-        let mut store: ColumnStore<i32> = ColumnStore::new(10);
-        let key = store.push(42);
-
-        if let Some(value) = store.get_mut(key) {
-            *value = 100;
-        }
-
-        assert_eq!(store.get(key), Some(&100));
-        assert!(store.get_mut(999).is_none());
-    }
 
     #[test]
     fn test_column_store_iter() {
@@ -336,87 +161,12 @@
 
     // ==================== AstDag Tests ====================
 
-    #[test]
-    fn test_ast_dag_new() {
-        let dag = AstDag::new();
-        assert_eq!(dag.nodes.len(), 0);
-        assert!(dag.nodes.is_empty());
-        assert_eq!(dag.generation(), 0);
-    }
 
-    #[test]
-    fn test_ast_dag_default() {
-        let dag = AstDag::default();
-        assert_eq!(dag.nodes.len(), 0);
-        assert_eq!(dag.generation(), 0);
-    }
 
-    #[test]
-    fn test_ast_dag_add_node() {
-        let mut dag = AstDag::new();
 
-        let node = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-        let key = dag.add_node(node);
 
-        assert_eq!(key, 0);
-        assert_eq!(dag.nodes.len(), 1);
-        assert_eq!(dag.generation(), 1);
-    }
 
-    #[test]
-    fn test_ast_dag_dirty_nodes() {
-        let mut dag = AstDag::new();
 
-        let node1 = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-        let node2 = UnifiedAstNode::new(AstKind::Class(ClassKind::Struct), Language::TypeScript);
-
-        let key1 = dag.add_node(node1);
-        let key2 = dag.add_node(node2);
-
-        let dirty: Vec<_> = dag.dirty_nodes().collect();
-        assert_eq!(dirty.len(), 2);
-        assert!(dirty.contains(&key1));
-        assert!(dirty.contains(&key2));
-    }
-
-    #[test]
-    fn test_ast_dag_mark_clean() {
-        let mut dag = AstDag::new();
-
-        let node = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-        let key = dag.add_node(node);
-
-        assert!(dag.dirty_nodes().any(|k| k == key));
-
-        dag.mark_clean(key);
-
-        assert!(!dag.dirty_nodes().any(|k| k == key));
-        // Node still exists
-        assert!(dag.nodes.get(key).is_some());
-    }
-
-    #[test]
-    fn test_ast_dag_generation_increments() {
-        let mut dag = AstDag::new();
-
-        assert_eq!(dag.generation(), 0);
-
-        dag.add_node(UnifiedAstNode::new(
-            AstKind::Function(FunctionKind::Regular),
-            Language::Rust,
-        ));
-        assert_eq!(dag.generation(), 1);
-
-        dag.add_node(UnifiedAstNode::new(
-            AstKind::Class(ClassKind::Struct),
-            Language::Python,
-        ));
-        assert_eq!(dag.generation(), 2);
-
-        // mark_clean does not change generation
-        dag.mark_clean(0);
-        assert_eq!(dag.generation(), 2);
-    }
 
     #[test]
     fn test_ast_dag_multiple_operations() {
@@ -447,12 +197,9 @@
         assert!(dirty.contains(&keys[3]));
     }
 
+
     // ==================== INVALID_NODE_KEY Tests ====================
 
-    #[test]
-    fn test_invalid_node_key_constant() {
-        assert_eq!(INVALID_NODE_KEY, u32::MAX);
-    }
 
     // ==================== ClassKind Tests ====================
 

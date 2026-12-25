@@ -19,6 +19,9 @@ include!("unified_node_types.rs");
 include!("unified_node_impl.rs");
 
 #[cfg(test)]
+include!("unified_node_test_helpers.rs");
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::services::context::AstItem;

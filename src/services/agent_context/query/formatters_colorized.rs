@@ -1,13 +1,6 @@
 // Colorized terminal text formatting for query results: format_text and format_text_with_code.
 // Included into formatters.rs -- do NOT add `use` imports or `#!` inner attributes here.
 
-/// Format results as text with inline source code (agent-friendly)
-/// Uses syntect for rich syntax highlighting, or match highlighting for literal/regex modes.
-/// `highlight`: `Some((pattern, is_regex))` for grep-like match highlighting, `None` for syntect.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn format_text_with_code(results: &[QueryResult], highlight: Option<(&str, bool)>) -> String {
-    format_text_with_code_capped(results, highlight, 0)
-}
 
 /// `format_text_with_code` with each result's source cut to `max_lines` (`0` = no cap).
 pub fn format_text_with_code_capped(

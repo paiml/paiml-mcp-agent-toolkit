@@ -247,15 +247,6 @@ mod tests {
                 .expect("pmat work init hook");
                 ("hook_manager", d)
             },
-            {
-                let d = hooks("quality");
-                crate::quality::git_hooks::GitHookManager::new(
-                    d.parent().and_then(|g| g.parent()).expect("repo"),
-                )
-                .install_hooks()
-                .expect("quality hooks");
-                ("quality::git_hooks", d)
-            },
         ];
         let verdict = |hook_dir: &std::path::Path, body: &str| {
             let msg = root.join("MSG");

@@ -132,17 +132,6 @@ pub struct ResourceAllocation {
     active_operations: Arc<RwLock<HashMap<String, OperationContext>>>,
 }
 
-/// Resource enforcement statistics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ResourceEnforcementStats {
-    pub total_requests: usize,
-    pub allowed_requests: usize,
-    pub throttled_requests: usize,
-    pub queued_requests: usize,
-    pub rejected_requests: usize,
-    pub current_active_operations: usize,
-}
-
 /// Factory for creating resource controllers
 pub struct ResourceControllerFactory;
 

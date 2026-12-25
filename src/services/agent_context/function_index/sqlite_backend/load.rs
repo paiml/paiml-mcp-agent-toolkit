@@ -20,71 +20,6 @@ fn parse_definition_type(s: &str) -> DefinitionType {
     }
 }
 
-#[allow(clippy::cast_possible_truncation)]
-fn read_quality_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<QualityMetrics> {
-    Ok(QualityMetrics {
-        tdg_score: row.get::<_, f64>(10)? as f32,
-        tdg_grade: row.get(11)?,
-        complexity: row.get::<_, i64>(12)? as u32,
-        cognitive_complexity: row.get::<_, i64>(13)? as u32,
-        big_o: row.get(14)?,
-        satd_count: row.get::<_, i64>(15)? as u32,
-        loc: row.get::<_, i64>(16)? as u32,
-        commit_count: row.get::<_, i64>(17)? as u32,
-        churn_score: row.get::<_, f64>(18)? as f32,
-        contract_level: row.get(22).ok().flatten(),
-        contract_equation: row.get(23).ok().flatten(),
-    })
-}
-
-/// Load all functions from the SQLite database.
-#[allow(clippy::cast_possible_truncation)]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn load_functions(conn: &Connection) -> Result<Vec<FunctionEntry>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT file_path, function_name, signature, definition_type, doc_comment,
-                    source, start_line, end_line, language, checksum,
-                    tdg_score, tdg_grade, complexity, cognitive_complexity, big_o,
-                    satd_count, loc, commit_count, churn_score, clone_count,
-                    pattern_diversity, fault_annotations, contract_level, contract_equation
-             FROM functions ORDER BY id",
-        )
-        .map_err(|e| format!("Failed to prepare load: {e}"))?;
-
-    let rows = stmt
-        .query_map([], |row| {
-            let def_type_str: String = row.get(3)?;
-            let faults_json: String = row.get(21)?;
-            let fault_annotations: Vec<String> =
-                serde_json::from_str(&faults_json).unwrap_or_default();
-
-            Ok(FunctionEntry {
-                file_path: row.get(0)?,
-                function_name: row.get(1)?,
-                signature: row.get(2)?,
-                definition_type: parse_definition_type(&def_type_str),
-                doc_comment: row.get(4)?,
-                source: row.get(5)?,
-                start_line: row.get::<_, i64>(6)? as usize,
-                end_line: row.get::<_, i64>(7)? as usize,
-                language: row.get(8)?,
-                quality: read_quality_from_row(row)?,
-                checksum: row.get(9)?,
-                commit_count: row.get::<_, i64>(17)? as u32,
-                churn_score: row.get::<_, f64>(18)? as f32,
-                clone_count: row.get::<_, i64>(19)? as u32,
-                pattern_diversity: row.get::<_, f64>(20)? as f32,
-                fault_annotations,
-                linked_definition: None,
-            })
-        })
-        .map_err(|e| format!("Failed to query functions: {e}"))?;
-
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to collect functions: {e}"))
-}
-
 /// Load all functions from SQLite without the `source` column (lightweight).
 ///
 /// Saves ~200ms by skipping deserialization of 70K source strings (~35MB).
@@ -204,6 +139,17 @@ pub(crate) fn load_source_by_location(
         |row| row.get(0),
     )
     .map_err(|e| format!("Failed to load source for {file_path}:{start_line}: {e}"))
+}
+
+/// The entries together with their source, for tests: read the way the programs do,
+/// which fetch the source of an entry when they need it.
+#[cfg(test)]
+pub(crate) fn load_functions(conn: &Connection) -> Result<Vec<FunctionEntry>, String> {
+    let mut entries = load_functions_lightweight(conn)?;
+    for entry in &mut entries {
+        entry.source = load_source_by_location(conn, &entry.file_path, entry.start_line)?;
+    }
+    Ok(entries)
 }
 
 /// Load all call graph edges from the SQLite database.

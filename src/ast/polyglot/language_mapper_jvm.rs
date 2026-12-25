@@ -99,28 +99,6 @@ impl KotlinMapper {
             base: BaseLanguageMapper::new(Language::Kotlin),
         }
     }
-
-    /// Process Kotlin-specific nodes
-    fn process_kotlin_specific(&self, nodes: &mut [UnifiedNode]) {
-        for node in nodes.iter_mut() {
-            // Add Kotlin-specific metadata
-            match node.kind {
-                NodeKind::Class => {
-                    // Check for Kotlin data classes
-                    if node.has_modifier("data") {
-                        node.kind = NodeKind::Record;
-                        node.add_metadata("kotlin:isData", "true");
-                    }
-
-                    // Check for Kotlin sealed classes
-                    if node.has_modifier("sealed") {
-                        node.add_metadata("kotlin:isSealed", "true");
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
 }
 
 #[async_trait]

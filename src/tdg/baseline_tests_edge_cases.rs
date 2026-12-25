@@ -53,6 +53,7 @@
         assert!(baseline.summary.avg_score > 80.0 && baseline.summary.avg_score < 90.0);
     }
 
+
     #[test]
     fn test_compare_empty_baselines() {
         let old = TdgBaseline::new(None);
@@ -68,6 +69,7 @@
         assert_eq!(comparison.total_changes(), 0);
         assert!(!comparison.has_regressions());
     }
+
 
     #[test]
     fn test_compare_with_floating_point_tolerance() {

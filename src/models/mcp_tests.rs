@@ -278,14 +278,6 @@
 
     // === ResourceReadParams Tests ===
 
-    #[test]
-    fn test_resource_read_params_creation() {
-        let params = ResourceReadParams {
-            uri: "template://context/python".to_string(),
-        };
-
-        assert_eq!(params.uri, "template://context/python");
-    }
 
     // === ValidateTemplateArgs Tests ===
 
@@ -363,75 +355,11 @@
 
     // === PromptGetParams Tests ===
 
-    #[test]
-    fn test_prompt_get_params_creation() {
-        let params = PromptGetParams {
-            name: "analyze-code".to_string(),
-        };
-
-        assert_eq!(params.name, "analyze-code");
-    }
 
     // === Prompt Tests ===
 
-    #[test]
-    fn test_prompt_creation() {
-        let prompt = Prompt {
-            name: "code-review".to_string(),
-            description: "Review code for quality and best practices".to_string(),
-            arguments: vec![
-                PromptArgument {
-                    name: "file_path".to_string(),
-                    description: Some("Path to the file to review".to_string()),
-                    required: true,
-                },
-                PromptArgument {
-                    name: "focus".to_string(),
-                    description: Some("Area to focus on".to_string()),
-                    required: false,
-                },
-            ],
-        };
 
-        assert_eq!(prompt.name, "code-review");
-        assert_eq!(prompt.arguments.len(), 2);
-        assert!(prompt.arguments[0].required);
-        assert!(!prompt.arguments[1].required);
-    }
-
-    #[test]
-    fn test_prompt_no_arguments() {
-        let prompt = Prompt {
-            name: "simple-prompt".to_string(),
-            description: "A simple prompt with no arguments".to_string(),
-            arguments: vec![],
-        };
-
-        assert!(prompt.arguments.is_empty());
-    }
 
     // === PromptArgument Tests ===
 
-    #[test]
-    fn test_prompt_argument_required() {
-        let arg = PromptArgument {
-            name: "path".to_string(),
-            description: Some("The file path".to_string()),
-            required: true,
-        };
 
-        assert!(arg.required);
-        assert!(arg.description.is_some());
-    }
-
-    #[test]
-    fn test_prompt_argument_optional_no_description() {
-        let arg = PromptArgument {
-            name: "verbose".to_string(),
-            description: None,
-            required: false,
-        };
-
-        assert!(!arg.required);
-        assert!(arg.description.is_none());
-    }

@@ -49,11 +49,7 @@
 //! ```ignore
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
 
-use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::services::complexity::FileComplexityMetrics;
@@ -74,7 +70,7 @@ mod tests {
     use crate::services::complexity::{ClassComplexity, ComplexityMetrics, FunctionComplexity};
     use std::fs::File;
     use std::io::Write;
-    use std::path::PathBuf;
+    use std::path::Path;
     use tempfile::TempDir;
 
     // Core tests: mock ranker, score types, vectorized ranking, engine basics

@@ -4,6 +4,15 @@ use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Only tests need these.
+#[cfg(test)]
+impl CacheStats {
+    /// Total requests.
+    pub fn total_requests(&self) -> u64 {
+        self.hits.load(Ordering::Relaxed) + self.misses.load(Ordering::Relaxed)
+    }
+}
+
 #[cfg(test)]
 #[path = "base_tests.rs"]
 mod tests;
@@ -61,13 +70,6 @@ impl<V> CacheEntry<V> {
     /// Age.
     pub fn age(&self) -> Duration {
         self.created.elapsed()
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Last accessed duration.
-    pub fn last_accessed_duration(&self) -> Duration {
-        self.last_accessed.lock().elapsed()
     }
 }
 
@@ -132,13 +134,6 @@ impl CacheStats {
         } else {
             0.0
         }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Total requests.
-    pub fn total_requests(&self) -> u64 {
-        self.hits.load(Ordering::Relaxed) + self.misses.load(Ordering::Relaxed)
     }
 
     #[must_use]

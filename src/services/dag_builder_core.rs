@@ -59,26 +59,6 @@ impl DagBuilder {
             .retain(|edge| valid_nodes.contains(&edge.from) && valid_nodes.contains(&edge.to));
         self.graph
     }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Build from project with limit.
-    pub fn build_from_project_with_limit(
-        project: &ProjectContext,
-        max_nodes: usize,
-    ) -> DependencyGraph {
-        let graph = Self::build_from_project(project);
-
-        // Always calculate PageRank scores for centrality (takes ownership, no clone)
-        let graph = add_pagerank_scores(graph);
-
-        if graph.edges.len() > 400 {
-            // Safety margin for Mermaid - prune but keep scores
-            prune_graph_pagerank(&graph, max_nodes)
-        } else {
-            graph
-        }
-    }
 }
 
 impl Default for DagBuilder {

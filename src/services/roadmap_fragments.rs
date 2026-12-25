@@ -467,53 +467,6 @@ pub fn first_difference(expected: &str, actual: &str) -> Option<String> {
     )
 }
 
-/// How many rows of a roadmap can be fragments at all. `census` in
-/// `roadmap_fragments.py`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Census {
-    /// Filename-safe with a PREFIX-NUMBER shape: fragmentable today.
-    pub safe_prefix_n: Vec<String>,
-    /// Filename-safe legacy ids (`ROADMAP-RECONCILE-2026-07-04`).
-    pub safe_legacy: Vec<String>,
-    /// PREFIX-NUMBER with a suffix no filename can carry (`PMAT-12 (notes)`).
-    pub unsafe_prefix_n: Vec<String>,
-    /// Prose ids.
-    pub unsafe_legacy: Vec<String>,
-}
-
-impl Census {
-    /// Every row, counted once.
-    #[must_use]
-    pub fn total(&self) -> usize {
-        self.safe_prefix_n.len()
-            + self.safe_legacy.len()
-            + self.unsafe_prefix_n.len()
-            + self.unsafe_legacy.len()
-    }
-
-    /// The rows that can never be a fragment.
-    #[must_use]
-    pub fn not_filename_safe(&self) -> usize {
-        self.unsafe_prefix_n.len() + self.unsafe_legacy.len()
-    }
-}
-
-/// Classify every row of `raw` by whether it can be a fragment.
-#[must_use]
-pub fn census(raw: &str) -> Census {
-    let mut out = Census::default();
-    for (id, _) in split_entries(raw).1 {
-        let bucket = match (is_filename_safe(&id), parse_id(&id).is_some()) {
-            (true, true) => &mut out.safe_prefix_n,
-            (true, false) => &mut out.safe_legacy,
-            (false, true) => &mut out.unsafe_prefix_n,
-            (false, false) => &mut out.unsafe_legacy,
-        };
-        bucket.push(id);
-    }
-    out
-}
-
 /// The fragment directory beside a roadmap, when the repo has opted in.
 ///
 /// OPT-IN IS DELIBERATE, and it is the predicate paiml/.github's shared

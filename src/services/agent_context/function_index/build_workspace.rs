@@ -1,31 +1,4 @@
 impl AgentContextIndex {
-    /// Build a workspace-level index across multiple project roots.
-    ///
-    /// For cross-project RAG, each project is indexed and merged into a single
-    /// searchable index. File paths are prefixed with the project directory name
-    /// to disambiguate across projects.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn build_workspace(project_paths: &[&Path]) -> Result<Self, String> {
-        if project_paths.is_empty() {
-            return Err("No project paths provided".to_string());
-        }
-
-        if project_paths.len() == 1 {
-            return Self::build(project_paths[0]);
-        }
-
-        // Build first project as base
-        let mut merged = Self::build(project_paths[0])?;
-
-        // Merge remaining projects
-        for &path in &project_paths[1..] {
-            let other = Self::build(path)?;
-            merged.merge(other);
-        }
-
-        Ok(merged)
-    }
-
     /// Load an index and prefix all file paths with a project name.
     ///
     /// Used for cross-project search: each sibling project's functions get
@@ -208,32 +181,5 @@ impl AgentContextIndex {
         // Update manifest
         self.manifest.function_count = self.functions.len();
         self.manifest.file_count += other.manifest.file_count;
-    }
-
-    /// Merge another index into this one.
-    fn merge(&mut self, other: Self) {
-        for func in other.functions {
-            self.functions.push(func);
-        }
-
-        // Rebuild all derived data from scratch after merge
-        let indices = build_indices(&self.functions);
-        let (calls, called_by) = build_call_graph(&self.functions, &indices.name_index);
-        let name_frequency = compute_name_frequency(&indices.name_index, self.functions.len());
-
-        self.name_index = indices.name_index;
-        self.file_index = indices.file_index;
-        self.corpus = indices.corpus;
-        self.corpus_lower = self.corpus.iter().map(|d| d.to_lowercase()).collect();
-        self.name_frequency = name_frequency;
-        self.calls = calls;
-        self.called_by = called_by;
-
-        // Update manifest
-        self.manifest.function_count = self.functions.len();
-        self.manifest.file_count += other.manifest.file_count;
-        for (k, v) in other.manifest.file_checksums {
-            self.manifest.file_checksums.insert(k, v);
-        }
     }
 }

@@ -306,7 +306,7 @@ mod coverage_tests {
     #[test]
     fn test_entropy_report_format_report_header() {
         let report = create_test_report(vec![], 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(formatted.contains("Entropy Analysis Results"));
         assert!(formatted.contains("========================"));
@@ -317,7 +317,7 @@ mod coverage_tests {
     fn test_entropy_report_format_report_with_high_severity() {
         let violations = vec![create_test_violation(Severity::High, 100)];
         let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(formatted.contains("HIGH SEVERITY (1)"));
         assert!(formatted.contains("Test violation message"));
@@ -329,7 +329,7 @@ mod coverage_tests {
     fn test_entropy_report_format_report_with_medium_severity() {
         let violations = vec![create_test_violation(Severity::Medium, 50)];
         let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(formatted.contains("MEDIUM SEVERITY (1)"));
     }
@@ -342,7 +342,7 @@ mod coverage_tests {
     fn test_entropy_report_format_report_lists_low_severity() {
         let violations = vec![create_test_violation(Severity::Low, 25)];
         let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(formatted.contains("Actionable Violations: 1"));
         assert!(
@@ -358,7 +358,7 @@ mod coverage_tests {
         let mut violation = create_test_violation(Severity::Medium, 25);
         violation.estimated_loc_reduction = None;
         let report = create_test_report(vec![violation], 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(
             formatted.contains("saves not estimated"),
@@ -378,7 +378,7 @@ mod coverage_tests {
             create_test_violation(Severity::Low, 10),
         ];
         let report = create_test_report(violations, 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(formatted.contains("HIGH SEVERITY (2)"));
         assert!(formatted.contains("MEDIUM SEVERITY (2)"));
@@ -885,7 +885,7 @@ mod coverage_tests {
     #[test]
     fn test_entropy_report_format_empty_violations() {
         let report = create_test_report(vec![], 1000);
-        let formatted = report.format_report();
+        let formatted = report.format_report_top(0);
 
         assert!(formatted.contains("Actionable Violations: 0"));
         assert!(formatted.contains("Total Potential Reduction: 0 lines"));

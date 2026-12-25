@@ -7,9 +7,7 @@
 use anyhow::Result;
 use std::path::Path;
 
-use crate::services::enhanced_language_detection::{
-    detect_project_language_enhanced, LanguageDetection,
-};
+use crate::services::enhanced_language_detection::detect_project_language_enhanced;
 
 /// Language override options
 #[derive(Debug, Clone, Default)]
@@ -108,33 +106,6 @@ pub fn validate_language_support(language: &str) -> Result<()> {
             supported.join(", ")
         )
     }
-}
-
-/// Check if language override is specified
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn has_override(override_opts: &LanguageOverride) -> bool {
-    override_opts.language.is_some() || override_opts.languages.is_some()
-}
-
-/// Get language detection with override applied
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn get_language_detection_with_override(
-    override_opts: &LanguageOverride,
-    path: &Path,
-) -> Result<LanguageDetection> {
-    if let Some(lang) = &override_opts.language {
-        let normalized = normalize_language_name(lang)?;
-        validate_language_support(&normalized)?;
-
-        // Return synthetic detection result
-        return Ok(LanguageDetection {
-            language: normalized.clone(),
-            confidence: 100.0, // Manual override has 100% confidence
-        });
-    }
-
-    // For multiple languages or no override, use auto-detection
-    Ok(detect_project_language_enhanced(path))
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

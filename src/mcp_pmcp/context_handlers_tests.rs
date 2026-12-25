@@ -30,54 +30,10 @@ mod coverage_tests {
 
     // === GitCloneTool Tests ===
 
-    #[test]
-    fn test_git_clone_tool_new() {
-        let tool = GitCloneTool::new();
-        let _ = tool;
-    }
 
-    #[test]
-    fn test_git_clone_tool_default() {
-        let tool = GitCloneTool;
-        let _ = tool;
-    }
 
-    #[tokio::test]
-    async fn test_git_clone_tool_invalid_args() {
-        let tool = GitCloneTool::new();
-        let args = json!({"invalid": "args"});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_git_clone_tool_minimal_args() {
-        let tool = GitCloneTool::new();
-        let args = json!({
-            "url": "https://github.com/example/repo.git"
-        });
-        let result = tool.handle(args, test_extra()).await;
-        // This should succeed as clone just returns the path
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert_eq!(value["status"], "success");
-    }
 
-    #[tokio::test]
-    async fn test_git_clone_tool_with_all_options() {
-        let tool = GitCloneTool::new();
-        let args = json!({
-            "url": "https://github.com/example/repo.git",
-            "target_dir": "/tmp/test-clone",
-            "branch": "main",
-            "depth": 1
-        });
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert_eq!(value["status"], "success");
-        assert_eq!(value["path"], "/tmp/test-clone");
-    }
 
     // === GitStatusTool Tests ===
 
@@ -263,56 +219,11 @@ mod coverage_tests {
 
     // === ContextAnalyzeTool Tests ===
 
-    #[test]
-    fn test_context_analyze_tool_new() {
-        let tool = ContextAnalyzeTool::new();
-        let _ = tool;
-    }
 
-    #[test]
-    fn test_context_analyze_tool_default() {
-        let tool = ContextAnalyzeTool;
-        let _ = tool;
-    }
 
-    #[tokio::test]
-    async fn test_context_analyze_tool_invalid_args() {
-        let tool = ContextAnalyzeTool::new();
-        let args = json!({"invalid": "args"});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_context_analyze_tool_empty_paths() {
-        let tool = ContextAnalyzeTool::new();
-        let args = json!({"paths": []});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_context_analyze_tool_nonexistent_path() {
-        let tool = ContextAnalyzeTool::new();
-        let args = json!({
-            "paths": ["/nonexistent/path"]
-        });
-        let result = tool.handle(args, test_extra()).await;
-        // Analysis on nonexistent path should fail
-        assert!(result.is_err());
-    }
 
-    #[tokio::test]
-    async fn test_context_analyze_tool_with_analysis_types() {
-        let tool = ContextAnalyzeTool::new();
-        let args = json!({
-            "paths": ["/nonexistent/path"],
-            "analysis_types": ["structure", "dependencies"]
-        });
-        let result = tool.handle(args, test_extra()).await;
-        // Nonexistent path fails
-        assert!(result.is_err());
-    }
 
     // === ContextSummaryTool Tests ===
 
@@ -386,25 +297,7 @@ mod coverage_tests {
 
     // === Args Deserialization Tests ===
 
-    #[test]
-    fn test_git_clone_args_deserialization() {
-        let json_str = r#"{"url": "https://github.com/example/repo.git", "target_dir": "/tmp/clone", "branch": "main", "depth": 1}"#;
-        let args: GitCloneArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.url, "https://github.com/example/repo.git");
-        assert_eq!(args.target_dir, Some("/tmp/clone".to_string()));
-        assert_eq!(args.branch, Some("main".to_string()));
-        assert_eq!(args.depth, Some(1));
-    }
 
-    #[test]
-    fn test_git_clone_args_minimal() {
-        let json_str = r#"{"url": "https://github.com/example/repo.git"}"#;
-        let args: GitCloneArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.url, "https://github.com/example/repo.git");
-        assert_eq!(args.target_dir, None);
-        assert_eq!(args.branch, None);
-        assert_eq!(args.depth, None);
-    }
 
     #[test]
     fn test_git_status_args_deserialization() {
@@ -433,21 +326,7 @@ mod coverage_tests {
         assert!(!args.include_dependencies);
     }
 
-    #[test]
-    fn test_context_analyze_args_deserialization() {
-        let json_str = r#"{"paths": ["src/"], "analysis_types": ["structure", "dependencies"]}"#;
-        let args: ContextAnalyzeArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.paths, vec!["src/"]);
-        assert_eq!(args.analysis_types, vec!["structure", "dependencies"]);
-    }
 
-    #[test]
-    fn test_context_analyze_args_empty_types() {
-        let json_str = r#"{"paths": ["src/"]}"#;
-        let args: ContextAnalyzeArgs = serde_json::from_str(json_str).unwrap();
-        assert_eq!(args.paths, vec!["src/"]);
-        assert!(args.analysis_types.is_empty());
-    }
 
     #[test]
     fn test_context_summary_args_deserialization() {

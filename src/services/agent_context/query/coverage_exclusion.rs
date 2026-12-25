@@ -32,16 +32,6 @@ impl CoverageExclusion {
     pub fn is_none(&self) -> bool {
         matches!(self, CoverageExclusion::None)
     }
-
-    /// Label.
-    pub fn label(&self) -> &'static str {
-        match self {
-            CoverageExclusion::None => "testable",
-            CoverageExclusion::CoverageOff => "coverage(off)",
-            CoverageExclusion::DeadCode => "dead code",
-            CoverageExclusion::MakefileExcluded => "Makefile pattern",
-        }
-    }
 }
 
 /// Parsed exclusion context: caches file-level checks so we don't re-read files.

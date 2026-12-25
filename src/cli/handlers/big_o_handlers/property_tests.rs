@@ -5,7 +5,6 @@ mod property_tests {
         get_complexity_class_score, get_top_file_paths, is_high_complexity_class,
     };
     use crate::cli::handlers::big_o_handlers::handlers::build_analysis_config;
-    use crate::cli::handlers::big_o_handlers::output::format_big_o_summary;
     use crate::models::complexity_bound::BigOClass;
     use proptest::prelude::*;
 
@@ -97,31 +96,5 @@ mod property_tests {
             prop_assert!(top.len() <= top_n);
         }
 
-        #[test]
-        fn test_summary_format_never_panics(
-            analyzed in 0usize..1000,
-            constant in 0usize..100,
-            linear in 0usize..100,
-        ) {
-            let report = crate::services::big_o_analyzer::BigOAnalysisReport {
-                analyzed_functions: analyzed,
-                complexity_distribution: crate::services::big_o_analyzer::ComplexityDistribution {
-                    constant,
-                    logarithmic: 0,
-                    linear,
-                    linearithmic: 0,
-                    quadratic: 0,
-                    cubic: 0,
-                    exponential: 0,
-                    unknown: 0,
-                },
-                high_complexity_functions: vec![],
-                pattern_matches: vec![],
-                recommendations: vec![],
-            };
-
-            // Should not panic
-            let _ = format_big_o_summary(&report);
-        }
     }
 }

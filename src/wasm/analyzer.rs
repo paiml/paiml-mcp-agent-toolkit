@@ -149,10 +149,6 @@ fn body_cyclomatic_complexity(body: &wasmparser::FunctionBody<'_>) -> u32 {
 }
 
 impl ModuleInfo {
-    fn from_validator(_validator: Validator) -> Self {
-        Self::default()
-    }
-
     fn observe_counts(&mut self, payload: &Payload<'_>) {
         if let Payload::FunctionSection(r) = payload {
             self.num_functions += r.count() as usize;

@@ -12,5 +12,4 @@ mod operators_tests;
 mod property_tests;
 mod rust_adapter_tests;
 mod scoring_tests;
-mod state_tests;
 mod types_tests;

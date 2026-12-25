@@ -173,16 +173,3 @@ impl OpcodePattern {
     }
 }
 
-impl VulnerabilityMatch {
-    /// Get risk score (0-100)
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
-    pub fn risk_score(&self) -> u32 {
-        match self.severity {
-            Severity::Low => 25,
-            Severity::Medium => 50,
-            Severity::High => 75,
-            Severity::Critical => 100,
-        }
-    }
-}

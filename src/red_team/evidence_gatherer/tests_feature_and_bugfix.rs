@@ -1,5 +1,6 @@
     // ==================== Feature Completion Evidence Tests ====================
 
+
     #[test]
     fn test_gather_feature_completion_evidence_with_fixes() {
         let gatherer = EvidenceGatherer::new();
@@ -22,6 +23,9 @@
             .expect("Should have git history evidence");
         assert!(!git_evidence.supports_claim);
     }
+
+
+
 
     #[test]
     fn test_gather_feature_completion_evidence_with_reverts() {
@@ -70,7 +74,9 @@
         assert!(git_evidence.details.contains("No subsequent fixes found"));
     }
 
+
     // ==================== Migration Evidence Tests ====================
+
 
     #[test]
     fn test_gather_migration_evidence_with_rollbacks() {
@@ -121,6 +127,9 @@
             .contains("5 files still reference 'old_api'"));
     }
 
+
+
+
     #[test]
     fn test_gather_migration_evidence_no_old_references() {
         let gatherer = EvidenceGatherer::new();
@@ -146,7 +155,9 @@
             .contains("No references to 'old_api' found"));
     }
 
+
     // ==================== Bug Fix Evidence Tests ====================
+
 
     #[test]
     fn test_gather_bugfix_evidence_issue_closed() {
@@ -194,6 +205,8 @@
         assert!(issue_evidence.details.contains("Issue #123 was reopened"));
     }
 
+
+
     #[test]
     fn test_gather_bugfix_evidence_with_regressions() {
         let gatherer = EvidenceGatherer::new();
@@ -218,7 +231,10 @@
         assert!(git_evidence.details.contains("1 regression commits found"));
     }
 
+
+
     // ==================== Performance Evidence Tests ====================
+
 
     #[test]
     fn test_gather_performance_evidence_with_benchmark_data() {
@@ -243,6 +259,7 @@
         assert!(bench_evidence.supports_claim);
         assert!(bench_evidence.details.contains("baseline: 100ms"));
     }
+
 
     #[test]
     fn test_gather_performance_evidence_without_benchmark_data() {
@@ -271,6 +288,7 @@
         assert!(!evidence.iter().any(EvidenceResult::contradicts));
     }
 
+
     #[test]
     fn test_gather_performance_evidence_with_regressions() {
         let gatherer = EvidenceGatherer::new();
@@ -294,6 +312,7 @@
             .expect("Should have git history evidence");
         assert!(!git_evidence.supports_claim);
     }
+
 
     #[test]
     fn test_gather_performance_evidence_no_numeric_no_benchmark() {

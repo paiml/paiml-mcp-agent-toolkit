@@ -27,21 +27,6 @@ impl WasmLanguageDetector {
             || content.contains("memory.")
             || (content.contains("export") && content.contains("function"))
     }
-
-    /// Detect if content is WebAssembly Text Format
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_wat(&self, content: &str) -> bool {
-        content.trim_start().starts_with('(')
-            && (content.contains("module") || content.contains("func"))
-    }
-
-    /// Detect if binary data is WebAssembly
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_wasm_binary(&self, data: &[u8]) -> bool {
-        data.len() >= 8 && &data[0..4] == b"\0asm"
-    }
 }
 
 impl Default for WasmLanguageDetector {
@@ -89,60 +74,5 @@ mod tests {
         assert!(detector.is_assemblyscript("let x: i32 = 0"));
         assert!(detector.is_assemblyscript("let y: f64 = 0.0"));
         assert!(detector.is_assemblyscript("memory.grow(1)"));
-    }
-
-    #[test]
-    fn test_wat_detection() {
-        let detector = WasmLanguageDetector::new();
-
-        let wat_content = "(module (func $test (result i32) i32.const 42))";
-        assert!(detector.is_wat(wat_content));
-
-        let js_content = "function test() { return 42; }";
-        assert!(!detector.is_wat(js_content));
-    }
-
-    #[test]
-    fn test_wat_with_whitespace() {
-        let detector = WasmLanguageDetector::new();
-
-        assert!(detector.is_wat("  (module)"));
-        assert!(detector.is_wat("\n(func)"));
-        assert!(detector.is_wat("\t(module (func))"));
-    }
-
-    #[test]
-    fn test_wat_empty_content() {
-        let detector = WasmLanguageDetector::new();
-        assert!(!detector.is_wat(""));
-        assert!(!detector.is_wat("   "));
-    }
-
-    #[test]
-    fn test_wasm_binary_detection() {
-        let detector = WasmLanguageDetector::new();
-
-        let wasm_data = b"\0asm\x01\x00\x00\x00";
-        assert!(detector.is_wasm_binary(wasm_data));
-
-        let text_data = b"not wasm binary";
-        assert!(!detector.is_wasm_binary(text_data));
-    }
-
-    #[test]
-    fn test_wasm_binary_too_short() {
-        let detector = WasmLanguageDetector::new();
-
-        assert!(!detector.is_wasm_binary(b""));
-        assert!(!detector.is_wasm_binary(b"\0as"));
-        assert!(!detector.is_wasm_binary(b"\0asm\x01\x00\x00")); // 7 bytes
-    }
-
-    #[test]
-    fn test_wasm_binary_wrong_magic() {
-        let detector = WasmLanguageDetector::new();
-
-        assert!(!detector.is_wasm_binary(b"\x01asm\x01\x00\x00\x00"));
-        assert!(!detector.is_wasm_binary(b"wasm\x01\x00\x00\x00"));
     }
 }

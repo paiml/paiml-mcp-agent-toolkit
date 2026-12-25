@@ -32,13 +32,6 @@ pub async fn list_templates<T: TemplateServerTrait>(
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub async fn list_all_resources<T: TemplateServerTrait>(
-    server: &T,
-) -> Result<Vec<Arc<TemplateResource>>, TemplateError> {
-    list_templates(server, None, None).await
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn search_templates<T: TemplateServerTrait>(
     server: Arc<T>,
     query: &str,

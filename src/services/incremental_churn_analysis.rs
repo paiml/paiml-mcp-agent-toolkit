@@ -2,40 +2,6 @@
 // Included from incremental_churn.rs - do NOT add `use` imports or `#!` attributes here.
 
 impl IncrementalChurnAnalyzer {
-    /// Get churn metrics for a specific file (lazy evaluation)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn get_file_churn(
-        &self,
-        file_path: &Path,
-    ) -> Result<FileChurnMetrics, TemplateError> {
-        // Check cache first
-        let relative_path = file_path
-            .strip_prefix(&self.project_root)
-            .unwrap_or(file_path)
-            .to_path_buf();
-
-        if let Some(entry) = self.cache.get(&relative_path) {
-            // Check if file has been modified since cache entry
-            if self.is_cache_valid(&entry, file_path).await? {
-                return Ok(entry.metrics.clone());
-            }
-        }
-
-        // Compute churn for this specific file
-        let metrics = self.compute_file_churn(file_path).await?;
-
-        // Cache the result
-        let commit_hash = self.get_current_commit_hash().await?;
-        let entry = ChurnCacheEntry {
-            metrics: metrics.clone(),
-            last_modified: Utc::now(),
-            git_commit_hash: commit_hash,
-        };
-        self.cache.insert(relative_path, entry);
-
-        Ok(metrics)
-    }
-
     /// Get churn analysis for multiple files (incremental)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn analyze_incremental(

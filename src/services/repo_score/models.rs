@@ -68,24 +68,6 @@ pub struct SubcategoryScore {
     pub findings: Vec<Finding>,
 }
 
-/// Bonus points (0-10 max)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BonusScores {
-    pub property_tests: BonusItem,   // +3 max
-    pub fuzzing: BonusItem,          // +2 max
-    pub mutation_testing: BonusItem, // +2 max
-    pub living_docs: BonusItem,      // +3 max
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-/// Bonus item.
-pub struct BonusItem {
-    pub points: f64,
-    pub max_points: f64,
-    pub detected: bool,
-    pub evidence: Vec<String>,
-}
-
 /// Finding (positive or negative)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Finding {

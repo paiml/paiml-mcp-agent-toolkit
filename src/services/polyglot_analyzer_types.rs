@@ -1,13 +1,4 @@
 #[derive(Debug, Clone, Serialize, Deserialize)]
-/// Information about language.
-pub struct LanguageInfo {
-    pub name: String,
-    pub file_count: usize,
-    pub line_count: usize,
-    pub frameworks: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 /// Analysis results for polyglot.
 pub struct PolyglotAnalysis {
     pub languages: Vec<LanguageStats>,
@@ -111,14 +102,4 @@ struct ArchitectureSignature {
     _indicators: Vec<String>,
     required_languages: usize,
     confidence_threshold: f64,
-}
-
-#[derive(Debug, Clone)]
-struct ArchitectureIndicators {
-    has_microservice_indicators: bool,
-    has_layered_indicators: bool,
-    has_event_indicators: bool,
-    has_plugin_indicators: bool,
-    directory_structure: Vec<String>,
-    config_files: Vec<String>,
 }

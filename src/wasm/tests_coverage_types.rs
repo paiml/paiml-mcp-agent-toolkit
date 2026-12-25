@@ -289,12 +289,6 @@ mod coverage_tests_types {
     }
 
     #[test]
-    fn test_shadow_stack_reexport() {
-        let stack = ShadowStack::sample();
-        assert!(stack.depth() > 0);
-    }
-
-    #[test]
     fn test_quality_baseline_reexport() {
         use super::baseline::Metrics;
         let release_metrics = Metrics::default();

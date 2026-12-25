@@ -127,12 +127,6 @@ pub struct GeneratedTemplate {
     pub toolchain: Toolchain,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-/// Response from template operation.
-pub struct TemplateResponse {
-    pub content: String,
-}
-
 // --- Test modules (split into include files) ---
 include!("template_tests.rs");
 include!("template_property_tests.rs");

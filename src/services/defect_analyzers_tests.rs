@@ -109,18 +109,6 @@ mod tests {
     // ==================== ComplexityDefectAnalyzer Tests ====================
 
     #[test]
-    fn test_complexity_analyzer_category() {
-        let analyzer = ComplexityDefectAnalyzer;
-        assert_eq!(analyzer.category(), DefectCategory::Complexity);
-    }
-
-    #[test]
-    fn test_complexity_analyzer_supports_incremental() {
-        let analyzer = ComplexityDefectAnalyzer;
-        assert!(analyzer.supports_incremental());
-    }
-
-    #[test]
     fn test_generate_fix_suggestion_high_complexity() {
         let analyzer = ComplexityDefectAnalyzer;
         let score = TDGScore {
@@ -365,30 +353,6 @@ mod tests {
     // ==================== SATDDefectAnalyzer Tests ====================
 
     #[test]
-    fn test_satd_analyzer_new() {
-        let analyzer = SATDDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::TechnicalDebt);
-    }
-
-    #[test]
-    fn test_satd_analyzer_default() {
-        let analyzer = SATDDefectAnalyzer::default();
-        assert_eq!(analyzer.category(), DefectCategory::TechnicalDebt);
-    }
-
-    #[test]
-    fn test_satd_analyzer_category() {
-        let analyzer = SATDDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::TechnicalDebt);
-    }
-
-    #[test]
-    fn test_satd_analyzer_supports_incremental() {
-        let analyzer = SATDDefectAnalyzer::new();
-        assert!(analyzer.supports_incremental());
-    }
-
-    #[test]
     fn test_get_debt_fix_suggestion_design() {
         let analyzer = SATDDefectAnalyzer::new();
         let suggestion = analyzer.get_debt_fix_suggestion(&DebtCategory::Design);
@@ -447,30 +411,6 @@ mod tests {
     }
 
     // ==================== DeadCodeDefectAnalyzer Tests ====================
-
-    #[test]
-    fn test_dead_code_analyzer_new() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::DeadCode);
-    }
-
-    #[test]
-    fn test_dead_code_analyzer_default() {
-        let analyzer = DeadCodeDefectAnalyzer;
-        assert_eq!(analyzer.category(), DefectCategory::DeadCode);
-    }
-
-    #[test]
-    fn test_dead_code_analyzer_category() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::DeadCode);
-    }
-
-    #[test]
-    fn test_dead_code_analyzer_supports_incremental() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        assert!(!analyzer.supports_incremental());
-    }
 
     #[test]
     fn test_dead_code_item_to_defect_high_confidence() {
@@ -591,30 +531,6 @@ mod tests {
     }
 
     // ==================== DuplicationDefectAnalyzer Tests ====================
-
-    #[test]
-    fn test_duplication_analyzer_new() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::Duplication);
-    }
-
-    #[test]
-    fn test_duplication_analyzer_default() {
-        let analyzer = DuplicationDefectAnalyzer::default();
-        assert_eq!(analyzer.category(), DefectCategory::Duplication);
-    }
-
-    #[test]
-    fn test_duplication_analyzer_category() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::Duplication);
-    }
-
-    #[test]
-    fn test_duplication_analyzer_supports_incremental() {
-        let analyzer = DuplicationDefectAnalyzer::new();
-        assert!(!analyzer.supports_incremental());
-    }
 
     #[test]
     fn test_detect_language_rust() {
@@ -914,30 +830,6 @@ mod tests {
     // ==================== PerformanceDefectAnalyzer Tests ====================
 
     #[test]
-    fn test_performance_analyzer_new() {
-        let analyzer = PerformanceDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::Performance);
-    }
-
-    #[test]
-    fn test_performance_analyzer_default() {
-        let analyzer = PerformanceDefectAnalyzer::default();
-        assert_eq!(analyzer.category(), DefectCategory::Performance);
-    }
-
-    #[test]
-    fn test_performance_analyzer_category() {
-        let analyzer = PerformanceDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::Performance);
-    }
-
-    #[test]
-    fn test_performance_analyzer_supports_incremental() {
-        let analyzer = PerformanceDefectAnalyzer::new();
-        assert!(analyzer.supports_incremental());
-    }
-
-    #[test]
     fn test_is_problematic_complexity_quadratic() {
         let analyzer = PerformanceDefectAnalyzer::new();
         let config = PerformanceConfig::default();
@@ -1142,30 +1034,6 @@ mod tests {
     }
 
     // ==================== ArchitectureDefectAnalyzer Tests ====================
-
-    #[test]
-    fn test_architecture_analyzer_new() {
-        let analyzer = ArchitectureDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::Architecture);
-    }
-
-    #[test]
-    fn test_architecture_analyzer_default() {
-        let analyzer = ArchitectureDefectAnalyzer;
-        assert_eq!(analyzer.category(), DefectCategory::Architecture);
-    }
-
-    #[test]
-    fn test_architecture_analyzer_category() {
-        let analyzer = ArchitectureDefectAnalyzer::new();
-        assert_eq!(analyzer.category(), DefectCategory::Architecture);
-    }
-
-    #[test]
-    fn test_architecture_analyzer_supports_incremental() {
-        let analyzer = ArchitectureDefectAnalyzer::new();
-        assert!(!analyzer.supports_incremental());
-    }
 
     // ==================== Edge Cases and Error Handling ====================
 

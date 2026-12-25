@@ -89,16 +89,6 @@ impl LuaStrategy {
 
 #[async_trait]
 impl LanguageStrategy for LuaStrategy {
-    fn language(&self) -> Language {
-        Language::Lua
-    }
-
-    fn can_parse(&self, path: &Path) -> bool {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext == "lua")
-    }
-
     #[cfg(feature = "lua-ast")]
     async fn parse_file(&self, _path: &Path, content: &str) -> Result<AstDag> {
         let tree = self.parse_with_tree_sitter(content)?;

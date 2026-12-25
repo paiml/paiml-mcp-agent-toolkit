@@ -42,58 +42,6 @@ pub trait LanguageMapper: Send + Sync {
 
     /// Clone this mapper as a trait object
     fn clone_box(&self) -> Box<dyn LanguageMapper>;
-
-    /// Create a test node for unit testing
-    fn create_test_node(&self, kind: NodeKind, name: &str) -> UnifiedNode {
-        UnifiedNode::new(kind, name, self.language())
-    }
-}
-
-/// Factory for creating language mappers
-pub struct LanguageMapperFactory;
-
-impl LanguageMapperFactory {
-    /// Create a mapper for the specified language
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn create(language: Language) -> Result<Arc<dyn LanguageMapper>> {
-        match language {
-            Language::Java => Ok(Arc::new(JavaMapper::new())),
-            Language::Kotlin => Ok(Arc::new(KotlinMapper::new())),
-            Language::Scala => Ok(Arc::new(ScalaMapper::new())),
-            Language::TypeScript => Ok(Arc::new(TypeScriptMapper::new())),
-            Language::JavaScript => Ok(Arc::new(JavaScriptMapper::new())),
-            _ => Err(anyhow!("Unsupported language: {:?}", language)),
-        }
-    }
-
-    /// Create mappers for all supported languages
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn create_all() -> HashMap<Language, Arc<dyn LanguageMapper>> {
-        let mut mappers = HashMap::new();
-
-        for language in &[
-            Language::Java,
-            Language::Kotlin,
-            Language::Scala,
-            Language::TypeScript,
-            Language::JavaScript,
-        ] {
-            if let Ok(mapper) = Self::create(*language) {
-                mappers.insert(*language, mapper);
-            }
-        }
-
-        mappers
-    }
-
-    /// Create a mapper for a file based on its extension
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn create_for_file(path: &Path) -> Result<Arc<dyn LanguageMapper>> {
-        let language = Language::from_path(path)
-            .ok_or_else(|| anyhow!("Unsupported file type: {:?}", path))?;
-
-        Self::create(language)
-    }
 }
 
 /// Base implementation of LanguageMapper with common functionality

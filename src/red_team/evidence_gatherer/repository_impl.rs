@@ -1,34 +1,5 @@
 impl RepositoryContext {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// New mock.
-    pub fn new_mock() -> Self {
-        Self {
-            subsequent_commits: Some(vec![]),
-            test_results: Some((true, 0)),
-            actual_coverage: None,
-            coverage_error: None,
-            broken_links_count: None,
-            vulnerabilities_count: None,
-            benchmark_results: None,
-            issue_status: None,
-            code_grep_results: None,
-            latest_commit_timestamp: None,
-            commit_timestamps: None,
-            git_repo: None,
-            test_files: vec![],
-            coverage_path: None,
-            test_results_path: None,
-            repo_path: PathBuf::from("."),
-        }
-    }
 
-    /// Build repository context from actual filesystem path
-    ///
-    /// GREEN Phase: Implementation for RED tests
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn from_path(path: &Path) -> Result<Self> {
-        Self::from_path_with_config(path, false)
-    }
 
     /// Build repository context with configuration options
     ///
@@ -105,90 +76,6 @@ impl RepositoryContext {
         self.git_repo.is_some()
     }
 
-    /// Get recent commits from git history
-    #[cfg(feature = "git-lib")]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_recent_commits(&self, limit: usize) -> Vec<CommitInfo> {
-        let Some(ref repo_path) = self.git_repo else {
-            return vec![];
-        };
-
-        let Ok(repo) = git2::Repository::open(repo_path) else {
-            return vec![];
-        };
-
-        let mut commits = Vec::new();
-        let mut revwalk = match repo.revwalk() {
-            Ok(w) => w,
-            Err(_) => return vec![],
-        };
-
-        if revwalk.push_head().is_err() {
-            return vec![];
-        }
-
-        for oid in revwalk.take(limit) {
-            let Ok(oid) = oid else { continue };
-            let Ok(commit) = repo.find_commit(oid) else {
-                continue;
-            };
-
-            commits.push(CommitInfo {
-                message: commit.message().unwrap_or("").to_string(),
-                timestamp: commit.time().seconds(),
-                author: commit.author().name().unwrap_or("Unknown").to_string(),
-            });
-        }
-
-        commits
-    }
-
-    /// Get recent commits from git history (shell git fallback)
-    #[cfg(not(feature = "git-lib"))]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_recent_commits(&self, limit: usize) -> Vec<CommitInfo> {
-        use std::process::Command;
-
-        let Some(ref repo_path) = self.git_repo else {
-            return vec![];
-        };
-
-        // Use shell git log with a format that gives us message, timestamp, and author
-        let output = Command::new("git")
-            .args([
-                "log",
-                &format!("-{limit}"),
-                "--format=%s|%ct|%an",
-            ])
-            .current_dir(repo_path)
-            .output()
-            .ok();
-
-        let Some(output) = output else {
-            return vec![];
-        };
-
-        if !output.status.success() {
-            return vec![];
-        }
-
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter_map(|line| {
-                let parts: Vec<&str> = line.splitn(3, '|').collect();
-                if parts.len() == 3 {
-                    Some(CommitInfo {
-                        message: parts[0].to_string(),
-                        timestamp: parts[1].parse().unwrap_or(0),
-                        author: parts[2].to_string(),
-                    })
-                } else {
-                    None
-                }
-            })
-            .collect()
-    }
-
     /// Get test files found in repository
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn get_test_files(&self) -> Vec<PathBuf> {
@@ -201,31 +88,8 @@ impl RepositoryContext {
         self.coverage_path.is_some()
     }
 
-    /// Get coverage percentage from report
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_coverage_percentage(&self) -> f64 {
-        let Some(ref coverage_path) = self.coverage_path else {
-            return 0.0;
-        };
 
-        Self::parse_coverage_report(coverage_path).unwrap_or(0.0)
-    }
 
-    /// Get test execution information
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_test_execution_info(&self) -> TestExecutionInfo {
-        let Some(ref test_results_path) = self.test_results_path else {
-            return TestExecutionInfo::default();
-        };
-
-        Self::parse_test_results(test_results_path).unwrap_or_default()
-    }
-
-    /// Search codebase for pattern using grep
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn grep_codebase(&self, pattern: &str) -> Vec<PathBuf> {
-        Self::grep_directory(&self.repo_path, pattern).unwrap_or_default()
-    }
 
     // Helper methods
 
@@ -428,6 +292,27 @@ impl RepositoryContext {
         Ok(info)
     }
 
+
+
+
+
+
+
+
+
+
+
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl RepositoryContext {
+    /// Search codebase for pattern using grep
+    pub fn grep_codebase(&self, pattern: &str) -> Vec<PathBuf> {
+        Self::grep_directory(&self.repo_path, pattern).unwrap_or_default()
+    }
+
+    /// The files below `path` that contain the text `pattern`.
     fn grep_directory(path: &Path, pattern: &str) -> Result<Vec<PathBuf>> {
         use walkdir::WalkDir;
 
@@ -462,74 +347,64 @@ impl RepositoryContext {
         Ok(matches)
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With coverage.
-    pub fn with_coverage(mut self, coverage: f64) -> Self {
-        self.actual_coverage = Some(coverage);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With subsequent commits.
-    pub fn with_subsequent_commits(mut self, commits: Vec<String>) -> Self {
-        self.subsequent_commits = Some(commits);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With test results.
-    pub fn with_test_results(mut self, passing: bool, ignored: usize) -> Self {
-        self.test_results = Some((passing, ignored));
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With broken links.
-    pub fn with_broken_links(mut self, count: usize) -> Self {
-        self.broken_links_count = Some(count);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With vulnerabilities.
-    pub fn with_vulnerabilities(mut self, count: usize) -> Self {
-        self.vulnerabilities_count = Some(count);
-        self
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// With benchmarks.
     pub fn with_benchmarks(mut self, data: Option<String>) -> Self {
         self.benchmark_results = data;
         self
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With issue status.
-    pub fn with_issue_status(mut self, _issue_num: u32, status: &str) -> Self {
-        self.issue_status = Some(status.to_string());
+    /// With broken links.
+    pub fn with_broken_links(mut self, count: usize) -> Self {
+        self.broken_links_count = Some(count);
         self
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// With code grep results.
     pub fn with_code_grep_results(mut self, search_term: &str, count: usize) -> Self {
         self.code_grep_results = Some((search_term.to_string(), count));
         self
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// With commit timestamps.
-    pub fn with_commit_timestamps(mut self, timestamps: Vec<i64>) -> Self {
-        self.commit_timestamps = Some(timestamps.clone());
-        self.latest_commit_timestamp = timestamps.last().copied();
+    /// With coverage.
+    pub fn with_coverage(mut self, coverage: f64) -> Self {
+        self.actual_coverage = Some(coverage);
         self
     }
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// With the times of the commits, oldest first.
+    pub fn with_commit_timestamps(mut self, timestamps: Vec<i64>) -> Self {
+        self.latest_commit_timestamp = timestamps.last().copied();
+        self.commit_timestamps = Some(timestamps);
+        self
+    }
+
     /// With coverage error.
     pub fn with_coverage_error(mut self, error: &str) -> Self {
         self.coverage_error = Some(error.to_string());
+        self
+    }
+
+    /// With issue status.
+    pub fn with_issue_status(mut self, _issue_num: u32, status: &str) -> Self {
+        self.issue_status = Some(status.to_string());
+        self
+    }
+
+    /// With subsequent commits.
+    pub fn with_subsequent_commits(mut self, commits: Vec<String>) -> Self {
+        self.subsequent_commits = Some(commits);
+        self
+    }
+
+    /// With test results.
+    pub fn with_test_results(mut self, passing: bool, ignored: usize) -> Self {
+        self.test_results = Some((passing, ignored));
+        self
+    }
+
+    /// With vulnerabilities.
+    pub fn with_vulnerabilities(mut self, count: usize) -> Self {
+        self.vulnerabilities_count = Some(count);
         self
     }
 }

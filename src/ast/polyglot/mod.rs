@@ -39,7 +39,6 @@
 
 use crate::services::context::AstItem;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 
 pub mod cross_language_dependencies;
 pub mod language_mapper;
@@ -50,7 +49,7 @@ pub mod utils;
 pub use cross_language_dependencies::CrossLanguageDependencies;
 pub use language_mapper::{
     BaseLanguageMapper, CSharpMapper, JavaMapper, JavaScriptMapper, KotlinMapper, LanguageMapper,
-    LanguageMapperFactory as LMFactory, RubyMapper, ScalaMapper, TypeScriptMapper,
+    RubyMapper, ScalaMapper, TypeScriptMapper,
 };
 pub use language_mapper_factory::{LanguageMapperFactory, StubMapper};
 pub use unified_node::UnifiedNode;
@@ -63,10 +62,8 @@ include!("language_enum.rs");
 include!("node_kind.rs");
 
 // --- PolyglotConfig struct ---
-include!("polyglot_config.rs");
 
 // --- Unit tests ---
-include!("mod_tests.rs");
 
 // --- Coverage tests (part 1: language enum + node_kind from_ast_item) ---
 include!("mod_coverage_tests.rs");

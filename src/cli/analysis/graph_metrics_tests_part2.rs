@@ -82,36 +82,8 @@ fn test_calculate_metrics_disconnected_graph() {
 
 // calculate_betweenness tests
 
-#[test]
-fn test_calculate_betweenness_linear_graph() {
-    let graph = create_linear_graph();
-    let node_indices: Vec<_> = graph.node_indices().collect();
 
-    // Middle node should have higher betweenness
-    let betweenness_n2 = calculate_betweenness(&graph, node_indices[1]);
-    assert!(betweenness_n2 >= 0.0);
-}
 
-#[test]
-fn test_calculate_betweenness_star_graph() {
-    let graph = create_star_graph();
-    let center_idx = graph.node_indices().next().unwrap();
-
-    let betweenness = calculate_betweenness(&graph, center_idx);
-    assert!(betweenness >= 0.0);
-}
-
-#[test]
-fn test_calculate_betweenness_two_node_graph() {
-    let mut graph = SimpleGraph::new();
-    let a = graph.add_node("A".to_string());
-    let b = graph.add_node("B".to_string());
-    graph.add_edge(a, b);
-
-    // With only 2 nodes, betweenness should be 0
-    let betweenness = calculate_betweenness(&graph, a);
-    assert_eq!(betweenness, 0.0);
-}
 
 // calculate_closeness tests
 
@@ -201,40 +173,8 @@ fn test_calculate_pagerank_dangling_nodes() {
 
 // is_on_shortest_path tests
 
-#[test]
-fn test_is_on_shortest_path_linear() {
-    let graph = create_linear_graph();
-    let indices: Vec<_> = graph.node_indices().collect();
 
-    // n2 is on path from n1 to n3
-    let on_path = is_on_shortest_path(&graph, indices[0], indices[2], indices[1]);
-    assert!(on_path);
-}
 
-#[test]
-fn test_is_on_shortest_path_not_on_path() {
-    let mut graph = SimpleGraph::new();
-    let a = graph.add_node("A".to_string());
-    let b = graph.add_node("B".to_string());
-    let c = graph.add_node("C".to_string());
-
-    graph.add_edge(a, b);
-    graph.add_edge(a, c);
-
-    // c is not on path from a to b (direct edge)
-    let on_path = is_on_shortest_path(&graph, a, b, c);
-    assert!(!on_path);
-}
-
-#[test]
-fn test_is_on_shortest_path_no_path() {
-    let graph = create_disconnected_graph();
-    let indices: Vec<_> = graph.node_indices().collect();
-
-    // No path between disconnected components
-    let on_path = is_on_shortest_path(&graph, indices[0], indices[2], indices[1]);
-    assert!(!on_path);
-}
 
 // filter_results tests
 

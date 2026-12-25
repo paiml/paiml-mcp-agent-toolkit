@@ -78,12 +78,6 @@ impl QualityBaseline {
         }
     }
 
-    /// Add new data point to rolling window
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_data_point(&mut self, metrics: Metrics) {
-        self.rolling_window.add_point(metrics);
-    }
-
     /// Calculate overall health score (0-100)
     fn calculate_health_score(&self, current: &Metrics) -> f64 {
         let mut score = 100.0;
@@ -138,22 +132,6 @@ impl RollingStats {
         Self {
             window_days,
             data_points: VecDeque::new(),
-        }
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Add point.
-    pub fn add_point(&mut self, metrics: Metrics) {
-        self.data_points.push_back(metrics);
-
-        // Remove old points outside window
-        let cutoff = Utc::now() - Duration::days(self.window_days as i64);
-        while let Some(front) = self.data_points.front() {
-            if front.timestamp < cutoff {
-                self.data_points.pop_front();
-            } else {
-                break;
-            }
         }
     }
 

@@ -14,10 +14,7 @@
 use tempfile::TempDir;
 
 // Import the actual implementation
-use pmat::services::enhanced_language_detection::{
-    detect_all_languages, detect_project_language_enhanced, detect_project_language_with_timeout,
-    override_language_detection, override_multiple_languages,
-};
+use pmat::services::enhanced_language_detection::detect_project_language_enhanced;
 
 // =============================================================================
 // RED TEST 1: C++ Project Detection

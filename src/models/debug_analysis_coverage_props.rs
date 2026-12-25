@@ -5,7 +5,7 @@
     #[test]
     fn test_evidence_summary_handles_missing_value_in_complexity() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("test.rs"),
             "complexity".to_string(),
@@ -20,7 +20,7 @@
     #[test]
     fn test_evidence_summary_handles_missing_threshold_in_complexity() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::Complexity,
             PathBuf::from("test.rs"),
             "complexity".to_string(),
@@ -36,7 +36,7 @@
     #[test]
     fn test_evidence_summary_handles_non_numeric_tdg() {
         let mut why = create_test_why_iteration(1, 0.5);
-        why.add_evidence(Evidence::new(
+        why.evidence.push(Evidence::new(
             EvidenceSource::TDG,
             PathBuf::from("test.rs"),
             "tdg".to_string(),
@@ -53,7 +53,7 @@
         let mut why = create_test_why_iteration(1, 0.5);
 
         for _ in 0..100 {
-            why.add_evidence(create_test_evidence(EvidenceSource::SATD));
+            why.evidence.push(create_test_evidence(EvidenceSource::SATD));
         }
 
         assert_eq!(why.evidence.len(), 100);
@@ -129,7 +129,7 @@
             let mut why = WhyIteration::new(1, "Q".to_string(), "H".to_string());
 
             for _ in 0..count {
-                why.add_evidence(Evidence::new(
+                why.evidence.push(Evidence::new(
                     EvidenceSource::ManualInspection,
                     PathBuf::from("test.rs"),
                     "metric".to_string(),
@@ -165,7 +165,7 @@
 
             for (i, count) in counts.iter().enumerate() {
                 let mut why = create_test_why_iteration((i + 1) as u8, 0.5);
-                why.add_evidence(Evidence::new(
+                why.evidence.push(Evidence::new(
                     EvidenceSource::SATD,
                     PathBuf::from(format!("file{i}.rs")),
                     "satd".to_string(),
@@ -189,7 +189,7 @@
             let whys: Vec<_> = (0..depth)
                 .map(|i| {
                     let mut why = create_test_why_iteration((i + 1) as u8, 0.5);
-                    why.add_evidence(Evidence::new(
+                    why.evidence.push(Evidence::new(
                         EvidenceSource::SATD,
                         PathBuf::from("test.rs"),
                         "satd".to_string(),
@@ -211,7 +211,7 @@
             let mut why = create_test_why_iteration(1, 0.5);
 
             for (i, value) in values.iter().enumerate() {
-                why.add_evidence(Evidence::new(
+                why.evidence.push(Evidence::new(
                     EvidenceSource::Complexity,
                     PathBuf::from(format!("file{}.rs", i)),
                     "complexity".to_string(),
@@ -228,7 +228,7 @@
         #[test]
         fn prop_git_churn_threshold_at_10(commit_count in 0u64..100) {
             let mut why = create_test_why_iteration(1, 0.5);
-            why.add_evidence(Evidence::new(
+            why.evidence.push(Evidence::new(
                 EvidenceSource::GitChurn,
                 PathBuf::from("test.rs"),
                 "churn".to_string(),
@@ -268,7 +268,7 @@
             "Buffer not freed after use".to_string(),
         )
         .with_confidence(0.6);
-        why1.add_evidence(create_test_evidence(EvidenceSource::Complexity));
+        why1.evidence.push(create_test_evidence(EvidenceSource::Complexity));
         analysis.whys.push(why1);
 
         // Why 2
@@ -278,7 +278,7 @@
             "Early return bypasses cleanup".to_string(),
         )
         .with_confidence(0.7);
-        why2.add_evidence(create_test_evidence(EvidenceSource::SATD));
+        why2.evidence.push(create_test_evidence(EvidenceSource::SATD));
         analysis.whys.push(why2);
 
         // Why 3
@@ -288,7 +288,7 @@
             "Missing RAII pattern".to_string(),
         )
         .with_confidence(0.85);
-        why3.add_evidence(create_test_evidence(EvidenceSource::TDG));
+        why3.evidence.push(create_test_evidence(EvidenceSource::TDG));
         analysis.whys.push(why3);
 
         // Set root cause
@@ -321,12 +321,12 @@
         let mut why = create_test_why_iteration(1, 0.5);
 
         // Add evidence from all sources
-        why.add_evidence(create_test_evidence(EvidenceSource::Complexity));
-        why.add_evidence(create_test_evidence(EvidenceSource::SATD));
-        why.add_evidence(create_test_evidence(EvidenceSource::TDG));
-        why.add_evidence(create_test_evidence(EvidenceSource::GitChurn));
-        why.add_evidence(create_test_evidence(EvidenceSource::DeadCode));
-        why.add_evidence(create_test_evidence(EvidenceSource::ManualInspection));
+        why.evidence.push(create_test_evidence(EvidenceSource::Complexity));
+        why.evidence.push(create_test_evidence(EvidenceSource::SATD));
+        why.evidence.push(create_test_evidence(EvidenceSource::TDG));
+        why.evidence.push(create_test_evidence(EvidenceSource::GitChurn));
+        why.evidence.push(create_test_evidence(EvidenceSource::DeadCode));
+        why.evidence.push(create_test_evidence(EvidenceSource::ManualInspection));
 
         let summary = EvidenceSummary::from_whys(&[why]);
 

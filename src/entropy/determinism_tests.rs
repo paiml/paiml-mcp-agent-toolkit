@@ -111,7 +111,12 @@ fn test_add_pattern_merges_across_files_instead_of_overwriting() {
         "frequency must count every file's occurrences (3+4+5), not just the last file's"
     );
     assert_eq!(
-        PatternCollection::distinct_files(merged),
+        merged
+            .locations
+            .iter()
+            .map(|l| &l.file)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
         3,
         "all three files must survive; overwriting left exactly one"
     );

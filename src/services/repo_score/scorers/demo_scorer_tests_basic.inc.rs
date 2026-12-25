@@ -240,12 +240,6 @@ indicatif = "0.17"
         );
     }
 
-    #[tokio::test]
-    async fn test_category_name_and_max_score() {
-        let scorer = DemoScorer::new();
-        assert_eq!(scorer.category_name(), "Demo Quality");
-        assert_eq!(scorer.max_score(), 10.0);
-    }
 
     #[tokio::test]
     async fn test_empty_repo() {

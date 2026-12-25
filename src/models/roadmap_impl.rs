@@ -60,13 +60,6 @@ impl Roadmap {
             .find(|item| item.id.to_lowercase().contains(&id_lower))
     }
 
-    /// Find item by GitHub issue number
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn find_item_by_github_issue(&self, issue: u64) -> Option<&RoadmapItem> {
-        self.roadmap
-            .iter()
-            .find(|item| item.github_issue == Some(issue))
-    }
 
     /// Find item by ID (mutable)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -94,23 +87,7 @@ impl Roadmap {
         }
     }
 
-    /// Get items without GitHub sync
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn yaml_only_items(&self) -> Vec<&RoadmapItem> {
-        self.roadmap
-            .iter()
-            .filter(|item| item.github_issue.is_none())
-            .collect()
-    }
 
-    /// Get epic items
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn epic_items(&self) -> Vec<&RoadmapItem> {
-        self.roadmap
-            .iter()
-            .filter(|item| item.item_type == ItemType::Epic)
-            .collect()
-    }
 }
 
 impl RoadmapItem {
@@ -247,4 +224,31 @@ pub fn format_criterion_checkbox(criterion: &str) -> String {
     let (state, text) = parse_criterion(criterion);
     let box_ = if state == Some(true) { "[x]" } else { "[ ]" };
     format!("- {} {}", box_, text)
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl Roadmap {
+    /// Get epic items
+    pub fn epic_items(&self) -> Vec<&RoadmapItem> {
+        self.roadmap
+            .iter()
+            .filter(|item| item.item_type == ItemType::Epic)
+            .collect()
+    }
+
+    /// Find item by GitHub issue number
+    pub fn find_item_by_github_issue(&self, issue: u64) -> Option<&RoadmapItem> {
+        self.roadmap
+            .iter()
+            .find(|item| item.github_issue == Some(issue))
+    }
+
+    /// Get items without GitHub sync
+    pub fn yaml_only_items(&self) -> Vec<&RoadmapItem> {
+        self.roadmap
+            .iter()
+            .filter(|item| item.github_issue.is_none())
+            .collect()
+    }
 }

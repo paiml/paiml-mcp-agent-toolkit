@@ -26,6 +26,12 @@
 use super::*;
 use chrono::{Duration, TimeZone};
 
+impl Policy {
+    fn from_toml(text: &str, repo: &str) -> Result<Policy> {
+        Self::layer(Policy::default(), text, repo)
+    }
+}
+
 fn t0() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 5, 12, 0, 0)
         .single()

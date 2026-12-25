@@ -12,49 +12,6 @@ mod async_coverage_tests {
     // analyze_typescript_file_with_complexity_cached tests
     // ========================================================================
 
-    #[tokio::test]
-    async fn test_analyze_typescript_file_with_complexity_cached_basic() {
-        let mut temp_file = NamedTempFile::with_suffix(".ts").unwrap();
-        temp_file
-            .write_all(b"function greet(name: string): string { return `Hello, ${name}`; }")
-            .unwrap();
-        temp_file.flush().unwrap();
-
-        let result = analyze_typescript_file_with_complexity_cached(temp_file.path(), None).await;
-        assert!(result.is_ok());
-
-        let metrics = result.unwrap();
-        assert!(!metrics.path.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_typescript_file_with_complexity_cached_empty_file() {
-        let mut temp_file = NamedTempFile::with_suffix(".ts").unwrap();
-        temp_file.write_all(b"").unwrap();
-        temp_file.flush().unwrap();
-
-        let result = analyze_typescript_file_with_complexity_cached(temp_file.path(), None).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_typescript_file_with_complexity_cached_with_cache_manager() {
-        let mut temp_file = NamedTempFile::with_suffix(".ts").unwrap();
-        temp_file.write_all(b"const x = 1;").unwrap();
-        temp_file.flush().unwrap();
-
-        // Pass None for cache manager (caching to be implemented)
-        let result = analyze_typescript_file_with_complexity_cached(temp_file.path(), None).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_typescript_file_with_complexity_cached_nonexistent_file() {
-        let path = std::path::Path::new("/nonexistent/path/file.ts");
-        let result = analyze_typescript_file_with_complexity_cached(path, None).await;
-        assert!(result.is_err());
-    }
-
     // ========================================================================
     // Re-exported function tests
     // ========================================================================
@@ -136,31 +93,6 @@ mod async_coverage_tests {
         temp_file.flush().unwrap();
 
         let result = analyze_javascript_file_with_classifier(temp_file.path(), None).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_javascript_file_with_complexity() {
-        let mut temp_file = NamedTempFile::with_suffix(".js").unwrap();
-        temp_file
-            .write_all(b"function multiply(a, b) { return a * b; }")
-            .unwrap();
-        temp_file.flush().unwrap();
-
-        let result = analyze_javascript_file_with_complexity(temp_file.path()).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_javascript_file_with_complexity_and_classifier() {
-        let mut temp_file = NamedTempFile::with_suffix(".js").unwrap();
-        temp_file
-            .write_all(b"class MyClass { constructor() {} }")
-            .unwrap();
-        temp_file.flush().unwrap();
-
-        let result =
-            analyze_javascript_file_with_complexity_and_classifier(temp_file.path(), None).await;
         assert!(result.is_ok());
     }
 

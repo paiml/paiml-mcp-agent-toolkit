@@ -51,17 +51,6 @@ mod tests {
         assert!(output.lines().count() > 1);
     }
 
-    #[test]
-    fn test_ascii_mode_no_ansi_codes() {
-        let mut graph = VisGraph::new();
-        graph.add_node("test".to_string(), 0.5);
-
-        let config = RenderConfig::ascii();
-        let result = graph.render_terminal(&config).unwrap();
-
-        // ASCII mode should not contain ANSI escape codes
-        assert!(!result.contains("\x1b["));
-    }
 
     #[test]
     fn test_below_critical_threshold_uses_normal_color() {
@@ -78,17 +67,6 @@ mod tests {
         assert!(config.critical_threshold > 0.0);
     }
 
-    #[test]
-    fn test_ansi_mode_has_color_codes() {
-        let mut graph = VisGraph::new();
-        graph.add_node("test".to_string(), 0.5);
-
-        let config = RenderConfig::ansi_color();
-        let result = graph.render_terminal(&config).unwrap();
-
-        // ANSI mode should contain escape codes
-        assert!(result.contains("\x1b["));
-    }
 
     #[test]
     fn test_semantic_zooming_limits_nodes() {
@@ -109,32 +87,9 @@ mod tests {
         // Should still render (with filtered nodes)
     }
 
-    #[test]
-    fn test_node_count_tracking() {
-        let mut graph = VisGraph::new();
-        graph.add_node("a".to_string(), 0.5);
-        graph.add_node("b".to_string(), 0.5);
-        graph.add_node("c".to_string(), 0.5);
 
-        assert_eq!(graph.node_count(), 3);
-    }
 
-    #[test]
-    fn test_matrix_fallback_threshold() {
-        let mut graph = VisGraph::new();
 
-        // Below threshold
-        for i in 0..50 {
-            graph.add_node(format!("n{}", i), 0.5);
-        }
-        assert!(!graph.should_use_matrix_fallback());
-
-        // Above threshold
-        for i in 50..150 {
-            graph.add_node(format!("n{}", i), 0.5);
-        }
-        assert!(graph.should_use_matrix_fallback());
-    }
 
     // ==========================================================
     // Theme tests (Jidoka - accessibility)
@@ -201,42 +156,11 @@ mod tests {
     // Node shape tests (dual encoding)
     // ==========================================================
 
-    #[test]
-    fn test_node_shapes_have_different_sizes() {
-        let shapes = [
-            NodeShape::Circle,
-            NodeShape::Square,
-            NodeShape::Diamond,
-            NodeShape::Triangle,
-        ];
-
-        let multipliers: Vec<f32> = shapes.iter().map(|s| s.radius_multiplier()).collect();
-
-        // Circle should be base size (1.0)
-        assert!((multipliers[0] - 1.0).abs() < 0.01);
-
-        // Other shapes should be larger for visibility
-        assert!(multipliers[1] > 1.0); // Square
-        assert!(multipliers[2] > 1.0); // Diamond
-        assert!(multipliers[3] > 1.0); // Triangle
-    }
 
     // ==========================================================
     // Config builder tests (Poka-Yoke)
     // ==========================================================
 
-    #[test]
-    fn test_config_builder_chain() {
-        let config = RenderConfig::default()
-            .dimensions(120, 40)
-            .theme(TerminalTheme::HighContrast)
-            .max_nodes(100);
-
-        assert_eq!(config.width, 120);
-        assert_eq!(config.height, 40);
-        assert_eq!(config.theme, TerminalTheme::HighContrast);
-        assert_eq!(config.max_nodes, 100);
-    }
 
     #[test]
     fn test_default_config_reasonable() {

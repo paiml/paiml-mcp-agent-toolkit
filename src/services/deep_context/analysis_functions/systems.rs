@@ -214,26 +214,6 @@ async fn analyze_go_file(
     Ok(Vec::new())
 }
 
-/// Legacy C file analysis - redirects to services/ast/languages/c.rs
-/// This function is kept for backward compatibility but delegates to the new implementation
-async fn analyze_c_file(
-    #[allow(unused_variables)] file_path: &Path,
-) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
-    #[cfg(feature = "c-ast")]
-    {
-        // Direct delegation to the new implementation
-        // This avoids code duplication and ensures consistency
-        use crate::services::ast::languages::c;
-        let file_context = c::analyze_c_file(file_path)
-            .await
-            .map_err(|e| anyhow::anyhow!("C analysis error: {}", e))?;
-
-        Ok(file_context.items)
-    }
-    #[cfg(not(feature = "c-ast"))]
-    Ok(Vec::new())
-}
-
 async fn analyze_kotlin_file(
     #[allow(unused_variables)] file_path: &Path,
 ) -> anyhow::Result<Vec<crate::services::context::AstItem>> {

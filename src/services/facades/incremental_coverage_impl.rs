@@ -274,28 +274,6 @@ impl IncrementalCoverageFacade {
         }
     }
 
-    /// Quick coverage analysis with defaults
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn quick_analysis(
-        &self,
-        project_path: PathBuf,
-        base_branch: String,
-    ) -> Result<IncrementalCoverageResult> {
-        let request = IncrementalCoverageRequest {
-            project_path,
-            base_branch,
-            target_branch: None,
-            // Percent, matching `--coverage-threshold`'s documented default.
-            coverage_threshold: 80.0,
-            changed_files_only: true,
-            detailed: false,
-            cache_dir: None,
-            force_refresh: false,
-            top_files: 10,
-        };
-
-        self.analyze_project(request).await
-    }
 }
 
 #[cfg(test)]

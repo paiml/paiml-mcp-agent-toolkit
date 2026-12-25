@@ -27,12 +27,6 @@ impl FGradeGate {
     pub fn with_defaults() -> Self {
         Self::new(0)
     }
-
-    /// Create with relaxed policy (allows some F-grades during migration)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_migration_policy(max_f_grades: usize) -> Self {
-        Self::new(max_f_grades)
-    }
 }
 
 impl QualityGate for FGradeGate {
@@ -181,40 +175,6 @@ mod tests {
         assert!(!result.passed);
         assert_eq!(result.violations.len(), 2);
         assert!(result.message.contains("2 F-grade file"));
-    }
-
-    #[test]
-    fn test_f_grade_gate_migration_policy() {
-        let baseline = TdgBaseline::new(None);
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/legacy1.rs"), 40.0, Grade::F),
-            (PathBuf::from("src/legacy2.rs"), 45.0, Grade::F),
-            (PathBuf::from("src/good.rs"), 90.0, Grade::A),
-        ]);
-
-        let gate = FGradeGate::with_migration_policy(2);
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(result.passed);
-        assert_eq!(result.violations.len(), 2);
-        assert!(result.message.contains("within migration limit"));
-    }
-
-    #[test]
-    fn test_f_grade_gate_migration_policy_exceeded() {
-        let baseline = TdgBaseline::new(None);
-        let current = create_test_baseline(vec![
-            (PathBuf::from("src/bad1.rs"), 30.0, Grade::F),
-            (PathBuf::from("src/bad2.rs"), 35.0, Grade::F),
-            (PathBuf::from("src/bad3.rs"), 40.0, Grade::F),
-        ]);
-
-        let gate = FGradeGate::with_migration_policy(2);
-        let result = gate.check(&baseline, &current).unwrap();
-
-        assert!(!result.passed);
-        assert_eq!(result.violations.len(), 3);
-        assert!(result.message.contains("max allowed: 2"));
     }
 
     #[test]

@@ -41,10 +41,6 @@ impl HygieneScorer {
 
 #[async_trait]
 impl Scorer for HygieneScorer {
-    fn category_name(&self) -> &str {
-        "Repository Hygiene"
-    }
-
     fn max_score(&self) -> f64 {
         15.0
     }

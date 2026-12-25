@@ -1,5 +1,5 @@
 use criterion::{criterion_group, criterion_main, Criterion};
-use pmat::services::{ast_rust::analyze_rust_file, context::analyze_project};
+use pmat::services::{ast_rust::analyze_rust_file_with_complexity, context::analyze_project};
 use std::hint::black_box;
 use std::path::Path;
 
@@ -9,7 +9,9 @@ fn bench_core_operations(c: &mut Criterion) {
 
     c.bench_function("analyze_rust_file", |b| {
         b.iter(|| {
-            rt.block_on(async { analyze_rust_file(black_box(Path::new("src/lib.rs"))).await })
+            rt.block_on(async {
+                analyze_rust_file_with_complexity(black_box(Path::new("src/lib.rs"))).await
+            })
         });
     });
 

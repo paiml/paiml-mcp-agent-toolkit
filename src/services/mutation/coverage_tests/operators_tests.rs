@@ -173,19 +173,6 @@ fn test_constant_replacement_negative_one() {
 }
 
 #[test]
-fn test_boundary_value_operator() {
-    let operator = BoundaryValueOperator;
-    let expr: syn::Expr = parse_quote!(10);
-    let location = create_test_location();
-
-    assert!(operator.can_mutate(&expr));
-    assert_eq!(operator.name(), "BVO");
-
-    let mutants = operator.mutate(&expr, location).unwrap();
-    assert_eq!(mutants.len(), 2); // +1 and -1
-}
-
-#[test]
 fn test_statement_deletion_operator_assignment() {
     let operator = StatementDeletionOperator;
     let expr: syn::Expr = parse_quote!(x = 5);
@@ -196,75 +183,6 @@ fn test_statement_deletion_operator_assignment() {
 
     let mutants = operator.mutate(&expr, location).unwrap();
     assert_eq!(mutants.len(), 1); // Replaced with ()
-}
-
-#[test]
-fn test_return_value_replacement() {
-    let operator = ReturnValueReplacement;
-    let expr: syn::Expr = parse_quote!(return x);
-    let location = create_test_location();
-
-    assert!(operator.can_mutate(&expr));
-    assert_eq!(operator.name(), "RVR");
-
-    let mutants = operator.mutate(&expr, location).unwrap();
-    assert_eq!(mutants.len(), 3); // 0, 1, -1
-}
-
-#[test]
-fn test_exception_handler_removal() {
-    let operator = ExceptionHandlerRemoval;
-    let expr: syn::Expr = parse_quote!(foo()?);
-    let location = create_test_location();
-
-    assert!(operator.can_mutate(&expr));
-    assert_eq!(operator.name(), "EHR");
-
-    let mutants = operator.mutate(&expr, location).unwrap();
-    assert_eq!(mutants.len(), 1); // Removes ?
-}
-
-#[test]
-fn test_variable_replacement_operator() {
-    let operator = VariableReplacementOperator;
-    let expr: syn::Expr = parse_quote!(variable_name);
-    let location = create_test_location();
-
-    assert!(operator.can_mutate(&expr));
-    assert_eq!(operator.name(), "VRO");
-
-    // VRO requires scope analysis and returns empty for now
-    let mutants = operator.mutate(&expr, location).unwrap();
-    assert!(mutants.is_empty());
-}
-
-#[test]
-fn test_conditional_return_operator() {
-    let operator = ConditionalReturnOperator;
-    let expr: syn::Expr = parse_quote!(return Some(value));
-    let location = create_test_location();
-
-    assert!(operator.can_mutate(&expr));
-    assert_eq!(operator.name(), "CRO");
-
-    let mutants = operator.mutate(&expr, location).unwrap();
-    assert_eq!(mutants.len(), 1); // Early return
-}
-
-#[test]
-fn test_kill_probability_values() {
-    let aor = ArithmeticOperatorReplacement;
-    let ror = RelationalOperatorReplacement;
-    let cor = ConditionalOperatorReplacement;
-    let uor = UnaryOperatorReplacement;
-    let ehr = ExceptionHandlerRemoval;
-
-    // All kill probabilities should be between 0.0 and 1.0
-    assert!(aor.kill_probability() > 0.0 && aor.kill_probability() <= 1.0);
-    assert!(ror.kill_probability() > 0.0 && ror.kill_probability() <= 1.0);
-    assert!(cor.kill_probability() > 0.0 && cor.kill_probability() <= 1.0);
-    assert!(uor.kill_probability() > 0.0 && uor.kill_probability() <= 1.0);
-    assert!(ehr.kill_probability() > 0.0 && ehr.kill_probability() <= 1.0);
 }
 
 #[test]

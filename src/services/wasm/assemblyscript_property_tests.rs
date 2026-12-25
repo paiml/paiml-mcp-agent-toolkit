@@ -73,67 +73,8 @@ mod tests {
             }
         }
 
-        fn complexity_analysis_never_panics(
-            input in ".*"
-        ) {
-            let parser = AssemblyScriptParser::new_with_timeout(Duration::from_secs(1));
 
-            // Should not panic
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                parser.analyze_complexity(&input)
-            }));
 
-            prop_assert!(result.is_ok());
-        }
-
-        fn complexity_increases_with_functions(
-            function_count in 0usize..50,
-        ) {
-            let mut code = String::new();
-            for i in 0..function_count {
-                code.push_str(&format!("function test{}(): i32 {{ return {}; }}\n", i, i));
-            }
-
-            let parser = AssemblyScriptParser::new_with_timeout(Duration::from_secs(1));
-            let complexity = parser.analyze_complexity(&code);
-
-            prop_assert!(complexity.is_ok());
-            let complexity = complexity.unwrap();
-
-            // Complexity should increase with more functions
-            if function_count > 0 {
-                prop_assert!(complexity.cyclomatic > 0);
-                prop_assert!(complexity.cognitive > 0);
-
-                // Check that complexity increases roughly with function count
-                let expected_min = function_count as u32 * 2;
-                prop_assert!(complexity.cyclomatic >= expected_min);
-            }
-        }
-
-        fn complexity_bounds_are_reasonable(
-            func_count in 0usize..50
-        ) {
-            let mut code = String::new();
-            for i in 0..func_count {
-                code.push_str(&format!("function test{}(): i32 {{ return {}; }}\n", i, i));
-            }
-            let parser = AssemblyScriptParser::new_with_timeout(Duration::from_secs(1));
-            let complexity = parser.analyze_complexity(&code);
-
-            prop_assert!(complexity.is_ok());
-            let complexity = complexity.unwrap();
-
-            // Complexity values should be within reasonable bounds
-            prop_assert!(complexity.cyclomatic <= 10000);
-            prop_assert!(complexity.cognitive <= 10000);
-            prop_assert!(complexity.memory_pressure >= 0.0);
-            prop_assert!(complexity.memory_pressure <= 1000.0);
-            prop_assert!(complexity.hot_path_score >= 0.0);
-            prop_assert!(complexity.estimated_gas >= 0.0);
-            prop_assert!(complexity.indirect_call_overhead >= 0.0);
-            prop_assert!(complexity.max_loop_depth <= 100);
-        }
 
         fn special_characters_handled(
             prefix in "[a-zA-Z_][a-zA-Z0-9_]*",

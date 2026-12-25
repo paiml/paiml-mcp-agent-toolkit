@@ -27,6 +27,7 @@ mod property_tests {
             prop_assert!(rate <= 1.0, "Hit rate should be <= 1");
         }
 
+
         #[test]
         fn total_requests_equals_sum(hits in 0u64..1000, misses in 0u64..1000) {
             let stats = CacheStats::new();
@@ -40,6 +41,7 @@ mod property_tests {
 
             prop_assert_eq!(stats.total_requests(), hits + misses);
         }
+
 
         #[test]
         fn bytes_operations_are_consistent(adds in proptest::collection::vec(1usize..1000, 0..10)) {

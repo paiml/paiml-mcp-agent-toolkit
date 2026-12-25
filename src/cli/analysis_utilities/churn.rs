@@ -1,36 +1,6 @@
 // Churn handlers - extracted for file health (CB-040)
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_analyze_churn(
-    project_path: PathBuf,
-    days: u32,
-    format: crate::models::churn::ChurnOutputFormat,
-    output: Option<PathBuf>,
-    top_files: usize,
-) -> Result<()> {
-    use crate::services::git_analysis::GitAnalysisService;
 
-    crate::status_eprintln!("📊 Analyzing code churn for the last {days} days...");
-
-    // Analyze code churn
-    let mut analysis = GitAnalysisService::analyze_code_churn(&project_path, days)
-        .map_err(|e| anyhow::anyhow!("Churn analysis failed: {e}"))?;
-
-    crate::status_eprintln!("✅ Analyzed {} files with changes", analysis.files.len());
-
-    // Apply filtering and sorting to analysis results
-    apply_churn_file_filtering(&mut analysis, top_files);
-
-    // Format and write output
-    let content = format_churn_content(&analysis, format)?;
-    write_churn_output(content, output).await?;
-    Ok(())
-}
-
-// Helper function to format churn analysis as JSON
-fn format_churn_as_json(analysis: &crate::models::churn::CodeChurnAnalysis) -> Result<String> {
-    Ok(serde_json::to_string_pretty(analysis)?)
-}
 
 /// Format churn analysis as summary with top files display
 ///
@@ -480,35 +450,5 @@ pub async fn write_churn_output(content: String, output: Option<PathBuf>) -> Res
 // Helper functions for handle_analyze_churn
 // Toyota Way Extract Method: Reduce complexity by separating filtering and formatting logic
 
-/// Applies file filtering and sorting to churn analysis results
-/// Toyota Way: Extract Method - reduce complexity by extracting file processing logic
-fn apply_churn_file_filtering(
-    analysis: &mut crate::models::churn::CodeChurnAnalysis,
-    top_files: usize,
-) {
-    // Apply top_files limit if specified (0 means show all)
-    if top_files > 0 && analysis.files.len() > top_files {
-        // Sort files by commit count descending
-        analysis
-            .files
-            .sort_unstable_by_key(|b| std::cmp::Reverse(b.commit_count));
-        analysis.files.truncate(top_files);
-    }
-}
 
-/// Formats churn analysis based on requested format
-/// Toyota Way: Extract Method - reduce complexity by extracting format selection logic
-fn format_churn_content(
-    analysis: &crate::models::churn::CodeChurnAnalysis,
-    format: crate::models::churn::ChurnOutputFormat,
-) -> Result<String> {
-    use crate::models::churn::ChurnOutputFormat;
-
-    match format {
-        ChurnOutputFormat::Json => format_churn_as_json(analysis),
-        ChurnOutputFormat::Summary => format_churn_as_summary(analysis),
-        ChurnOutputFormat::Markdown => format_churn_as_markdown(analysis),
-        ChurnOutputFormat::Csv => format_churn_as_csv(analysis),
-    }
-}
 

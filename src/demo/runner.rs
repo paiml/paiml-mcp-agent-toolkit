@@ -1,5 +1,4 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use crate::cli::ExecutionMode;
 use crate::handlers::tools::handle_tool_call;
 use crate::models::mcp::{McpRequest, McpResponse};
 #[cfg(feature = "git-lib")]
@@ -10,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::env;
-use std::fmt::Write;
 use std::io::{self, Write as IoWrite};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -45,7 +43,6 @@ include!("runner_diagram.rs");
 include!("runner_pipeline.rs");
 
 // DemoReport rendering (CLI and JSON output)
-include!("runner_report.rs");
 
 // Repository resolution and detection (free functions)
 include!("runner_repository.rs");

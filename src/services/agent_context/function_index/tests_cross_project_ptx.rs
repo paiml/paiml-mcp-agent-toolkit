@@ -118,16 +118,6 @@ fn test_stats_empty_index() {
     assert!((stats.avg_complexity - 0.0).abs() < 0.001);
 }
 
-#[test]
-fn test_get_by_name() {
-    let index = make_test_index();
-    let funcs = index.get_by_name("main");
-    // "main" exists in test fixture
-    // "main" may or may not exist depending on test fixture
-    let _ = funcs;
-    let missing = index.get_by_name("nonexistent_function_xyz");
-    assert!(missing.is_empty());
-}
 
 #[test]
 fn test_get_by_file() {
@@ -136,6 +126,7 @@ fn test_get_by_file() {
     assert!(missing.is_empty());
 }
 
+
 #[test]
 fn test_corpus_accessor() {
     let index = make_test_index();
@@ -143,12 +134,7 @@ fn test_corpus_accessor() {
     assert_eq!(corpus.len(), index.all_functions().len());
 }
 
-#[test]
-fn test_project_root_accessor() {
-    let index = make_test_index();
-    let root = index.project_root();
-    assert!(!root.as_os_str().is_empty());
-}
+
 
 #[test]
 fn test_is_generic_callee() {
@@ -310,6 +296,7 @@ fn test_merge_fast_preserves_graph_metrics_length() {
     assert_eq!(index_a.functions.len(), total);
 }
 
+
 #[test]
 fn test_rebuild_cross_project_graph_creates_cross_edges() {
     let temp_dir = tempfile::TempDir::new().unwrap();
@@ -357,6 +344,7 @@ fn test_rebuild_cross_project_graph_creates_cross_edges() {
         "consumer should call shared_util after rebuild"
     );
 }
+
 
 // ── Feature 3: Cross-Project Callers Count Test ────────────────────────────
 

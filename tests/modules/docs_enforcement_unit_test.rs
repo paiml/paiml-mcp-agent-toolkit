@@ -2,9 +2,7 @@
 //!
 //! PMAT-7001 Phase 3
 
-use pmat::docs_enforcement::mcp_checker::{
-    generate_validation_report_json, load_mcp_tool_definitions, validate_mcp_documentation,
-};
+use pmat::docs_enforcement::mcp_checker::{load_mcp_tool_definitions, validate_mcp_documentation};
 
 #[test]
 fn test_load_and_validate_mcp_tools() {

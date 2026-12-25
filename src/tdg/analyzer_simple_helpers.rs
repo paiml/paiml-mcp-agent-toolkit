@@ -70,14 +70,6 @@ impl TdgAnalyzer {
     fn should_skip_directory(&self, path: &Path) -> bool {
         crate::tdg::file_discovery::is_skipped_directory(path)
     }
-
-    #[cfg(test)]
-    fn should_analyze_file(&self, path: &Path) -> bool {
-        crate::tdg::file_discovery::is_gradable_path(
-            path,
-            crate::tdg::file_discovery::Policy::heuristic(),
-        )
-    }
 }
 
 // The Lean `sorry` counter that lived here was a byte-for-byte copy of the one

@@ -378,15 +378,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aprender-zram-core"
-version = "0.80.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e8fff6717463dc0b416643fa3252ff14ce779b34ccfef9ca1e123363475489c"
-dependencies = [
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "ar_archive_writer"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3104,7 +3095,6 @@ dependencies = [
  "aprender-rag",
  "aprender-test-lib",
  "aprender-update",
- "aprender-zram-core",
  "arrow",
  "assert_cmd",
  "async-trait",

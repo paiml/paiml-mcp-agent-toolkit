@@ -4,7 +4,7 @@ use serde_json::Value;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::demo::protocol_harness::{DemoProtocol, ProtocolMetadata};
+use crate::demo::protocol_harness::DemoProtocol;
 
 /// MCP (Model Context Protocol) adapter for demo harness
 pub struct McpDemoAdapter;

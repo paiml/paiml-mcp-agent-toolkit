@@ -1,39 +1,7 @@
 // WASM analysis implementations - included from wasm.rs
 // NO use imports or #! inner attributes allowed (shares parent module scope)
 
-fn wasm_op_stack_delta(op: &wasmparser::Operator<'_>) -> i32 {
-    match op {
-        wasmparser::Operator::LocalGet { .. }
-        | wasmparser::Operator::GlobalGet { .. }
-        | wasmparser::Operator::I32Const { .. }
-        | wasmparser::Operator::I64Const { .. }
-        | wasmparser::Operator::F32Const { .. }
-        | wasmparser::Operator::F64Const { .. } => 1,
-        wasmparser::Operator::Drop
-        | wasmparser::Operator::LocalSet { .. }
-        | wasmparser::Operator::GlobalSet { .. }
-        | wasmparser::Operator::I32Add
-        | wasmparser::Operator::I32Sub
-        | wasmparser::Operator::I32Mul
-        | wasmparser::Operator::I64Add
-        | wasmparser::Operator::I64Sub
-        | wasmparser::Operator::I64Mul => -1,
-        _ => 0,
-    }
-}
 
-fn wasm_op_is_branch(op: &wasmparser::Operator<'_>) -> bool {
-    matches!(
-        op,
-        wasmparser::Operator::If { .. }
-            | wasmparser::Operator::Loop { .. }
-            | wasmparser::Operator::Br { .. }
-            | wasmparser::Operator::BrIf { .. }
-            | wasmparser::Operator::BrTable { .. }
-            | wasmparser::Operator::Select
-            | wasmparser::Operator::TypedSelect { .. }
-    )
-}
 
 impl WasmModuleAnalyzer {
     /// Creates a new WASM module analyzer
@@ -197,56 +165,3 @@ impl WasmModuleAnalyzer {
     }
 }
 
-impl WasmStackAnalyzer {
-    /// Creates a new WASM stack analyzer
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new() -> Self {
-        Self {
-            max_stack_depth: 0,
-            current_depth: 0,
-            branch_count: 0,
-        }
-    }
-
-    /// Analyzes stack depth complexity using LEB128-aware `wasmparser::OperatorsReader` (#2426).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn analyze_stack_complexity(&mut self, function_body: &[u8]) -> Result<u32, String> {
-        self.current_depth = 0;
-        self.max_stack_depth = 0;
-
-        let reader = wasmparser::OperatorsReader::new(wasmparser::BinaryReader::new(
-            function_body,
-            0,
-        ));
-        for op in reader.into_iter().flatten() {
-            let delta = wasm_op_stack_delta(&op);
-            if delta > 0 {
-                self.current_depth = self.current_depth.saturating_add(delta as u32);
-            } else if delta < 0 {
-                self.current_depth = self.current_depth.saturating_sub((-delta) as u32);
-            }
-            self.max_stack_depth = self.max_stack_depth.max(self.current_depth);
-        }
-
-        Ok(self.max_stack_depth)
-    }
-
-    /// Analyzes control flow complexity using LEB128-aware `wasmparser::OperatorsReader` (#2426).
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn analyze_control_flow_complexity(&mut self, function_body: &[u8]) -> Result<u32, String> {
-        self.branch_count = 1; // Base complexity
-
-        let reader = wasmparser::OperatorsReader::new(wasmparser::BinaryReader::new(
-            function_body,
-            0,
-        ));
-        for op in reader.into_iter().flatten() {
-            if wasm_op_is_branch(&op) {
-                self.branch_count = self.branch_count.saturating_add(1);
-            }
-        }
-
-        Ok(self.branch_count)
-    }
-}

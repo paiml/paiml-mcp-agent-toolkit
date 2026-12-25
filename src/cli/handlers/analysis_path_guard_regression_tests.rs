@@ -58,30 +58,6 @@ async fn gh666_dag_rejects_missing_path() {
 }
 
 #[tokio::test]
-async fn gh666_defects_rejects_missing_path() {
-    use super::analyze_defects_handler::{handle_analyze_defects, OutputFormat};
-
-    let path = missing_path("defects-path");
-    let err = handle_analyze_defects(Some(&path), None, None, OutputFormat::Json)
-        .await
-        .expect_err("a missing path must not produce a defect report");
-    assert_names_missing_path(&err, &path);
-}
-
-/// GH-664: the missing file was pushed into the scan list unread, so the report
-/// claimed `total_files_scanned: 1` for a file that does not exist.
-#[tokio::test]
-async fn gh664_defects_rejects_missing_file() {
-    use super::analyze_defects_handler::{handle_analyze_defects, OutputFormat};
-
-    let file = missing_path("defects-file").join("nope.rs");
-    let err = handle_analyze_defects(None, Some(&file), None, OutputFormat::Json)
-        .await
-        .expect_err("a missing --file must not be counted as scanned");
-    assert_names_missing_path(&err, &file);
-}
-
-#[tokio::test]
 async fn gh666_provability_rejects_missing_path() {
     use super::provability_handler::ProvabilityConfig;
 

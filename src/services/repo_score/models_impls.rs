@@ -129,49 +129,6 @@ impl CategoryScore {
     }
 }
 
-// BonusScores: aggregate and defaults
-impl BonusScores {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Total.
-    pub fn total(&self) -> f64 {
-        self.property_tests.points
-            + self.fuzzing.points
-            + self.mutation_testing.points
-            + self.living_docs.points
-    }
-}
-
-impl Default for BonusScores {
-    fn default() -> Self {
-        Self {
-            property_tests: BonusItem {
-                points: 0.0,
-                max_points: 3.0,
-                detected: false,
-                evidence: vec![],
-            },
-            fuzzing: BonusItem {
-                points: 0.0,
-                max_points: 2.0,
-                detected: false,
-                evidence: vec![],
-            },
-            mutation_testing: BonusItem {
-                points: 0.0,
-                max_points: 2.0,
-                detected: false,
-                evidence: vec![],
-            },
-            living_docs: BonusItem {
-                points: 0.0,
-                max_points: 3.0,
-                detected: false,
-                evidence: vec![],
-            },
-        }
-    }
-}
-
 // Priority: manual PartialOrd/Ord for correct ordering
 // Critical > High > Medium > Low
 impl PartialOrd for Priority {

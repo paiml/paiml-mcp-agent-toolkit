@@ -27,20 +27,6 @@ fn create_file(repo_path: &Path, relative_path: &str, content: &str) {
 // Default and Trait Implementation Tests
 // =========================================================================
 
-#[test]
-fn test_hygiene_scorer_default() {
-    let scorer = HygieneScorer;
-    assert_eq!(scorer.category_name(), "Repository Hygiene");
-    assert_eq!(scorer.max_score(), 15.0);
-}
-
-#[test]
-fn test_hygiene_scorer_new() {
-    let scorer = HygieneScorer::new();
-    assert_eq!(scorer.category_name(), "Repository Hygiene");
-    assert_eq!(scorer.max_score(), 15.0);
-}
-
 // =========================================================================
 // matches_pattern Helper Function Tests
 // =========================================================================

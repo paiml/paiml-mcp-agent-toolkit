@@ -171,10 +171,6 @@ impl ContractInventory {
             .flat_map(|c| c.rules.iter().map(String::as_str))
             .collect()
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.contracts.is_empty() && self.unreadable.is_empty()
-    }
 }
 
 fn file_name_of(p: &Path) -> String {

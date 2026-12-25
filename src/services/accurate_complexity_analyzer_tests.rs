@@ -151,19 +151,19 @@ mod tests {
     #[test]
     fn test_build_function_line_map() {
         let content = "fn foo() {}\n\npub fn bar() {}\n\nasync fn baz() {}\n";
-        let map = build_function_line_map(content);
-        assert_eq!(map.peek("foo"), Some(LineSpan { start: 1, end: 1 }));
-        assert_eq!(map.peek("bar"), Some(LineSpan { start: 3, end: 3 }));
-        assert_eq!(map.peek("baz"), Some(LineSpan { start: 5, end: 5 }));
+        let mut map = build_function_line_map(content);
+        assert_eq!(map.take("foo"), Some(LineSpan { start: 1, end: 1 }));
+        assert_eq!(map.take("bar"), Some(LineSpan { start: 3, end: 3 }));
+        assert_eq!(map.take("baz"), Some(LineSpan { start: 5, end: 5 }));
         assert_eq!(map.total_lines(), 5);
     }
 
     #[test]
     fn test_build_function_line_map_skips_comments() {
         let content = "// fn not_a_function() {}\nfn real() {}\n";
-        let map = build_function_line_map(content);
-        assert_eq!(map.peek("real"), Some(LineSpan { start: 2, end: 2 }));
-        assert_eq!(map.peek("not_a_function"), None);
+        let mut map = build_function_line_map(content);
+        assert_eq!(map.take("real"), Some(LineSpan { start: 2, end: 2 }));
+        assert_eq!(map.take("not_a_function"), None);
     }
 }
 
@@ -172,177 +172,8 @@ mod tests {
 mod unit_tests {
     use super::*;
 
-    #[test]
-    fn test_analyzer_new_defaults() {
-        let analyzer = AccurateComplexityAnalyzer::new();
-        // Default values checked via builder methods
-        assert!(!analyzer.exclude_tests);
-        assert!(!analyzer.respect_annotations);
-    }
-
-    #[test]
-    fn test_analyzer_builder_exclude_tests() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        assert!(analyzer.exclude_tests);
-    }
-
-    #[test]
-    fn test_analyzer_builder_respect_annotations() {
-        let analyzer = AccurateComplexityAnalyzer::new().respect_annotations(true);
-        assert!(analyzer.respect_annotations);
-    }
-
-    #[test]
-    fn test_analyzer_builder_chaining() {
-        let analyzer = AccurateComplexityAnalyzer::new()
-            .exclude_tests(true)
-            .respect_annotations(true);
-        assert!(analyzer.exclude_tests);
-        assert!(analyzer.respect_annotations);
-    }
-
-    #[test]
-    fn test_is_test_file_test_suffix() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        let path = Path::new("src/foo_test.rs");
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_tests_suffix() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        let path = Path::new("src/foo_tests.rs");
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_tests_dir() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        // Need full path with /tests/ to match
-        let path = Path::new("src/tests/integration.rs");
-        assert!(analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_regular_file() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(true);
-        let path = Path::new("src/lib.rs");
-        assert!(!analyzer.is_test_file(path));
-    }
-
-    #[test]
-    fn test_is_test_file_always_checks() {
-        let analyzer = AccurateComplexityAnalyzer::new().exclude_tests(false);
-        let path = Path::new("src/foo_test.rs");
-        // is_test_file always checks the path, regardless of exclude_tests flag
-        // The flag is only used in analyze_project to skip files
-        assert!(analyzer.is_test_file(path));
-    }
-
     // `extract_fn_name` moved to `services::source_line_index`; its cases are
     // covered by `source_line_index::tests::extract_fn_name_handles_qualifiers_and_rejects_non_functions`.
-
-    #[test]
-    fn test_default_impl() {
-        let analyzer = AccurateComplexityAnalyzer::default();
-        assert!(!analyzer.exclude_tests);
-        assert!(!analyzer.respect_annotations);
-    }
-
-    // --- analyze_function + has_suppress_annotation branch coverage ---
-    //
-    // accurate_complexity_analyzer_core.rs:63
-    //   let suppressed = self.respect_annotations && self.has_suppress_annotation(&func.attrs);
-    // is BH-MUT-0002 (`&&` → `||`). To kill it, assert all 4 truth-table cells
-    // of (respect_annotations, has_suppress_annotation).
-
-    fn parse_fn(src: &str) -> ItemFn {
-        syn::parse_str::<ItemFn>(src).expect("parse fn")
-    }
-
-    #[test]
-    fn test_analyze_function_suppressed_when_both_true() {
-        // respect_annotations=true AND #[allow(complex_function)] → suppressed=true.
-        let func = parse_fn("#[allow(complex_function)] fn f() { if true {} else {} }");
-        let analyzer = AccurateComplexityAnalyzer::new().respect_annotations(true);
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 1, end: 1 });
-        assert_eq!(metrics.name, "f");
-        assert!(metrics.suppressed, "both sides true: must be suppressed");
-    }
-
-    #[test]
-    fn test_analyze_function_not_suppressed_when_only_flag_true() {
-        // Kills `&&`→`||`: flag true but no attribute → suppressed must be false.
-        let func = parse_fn("fn f() { if true {} else {} }");
-        let analyzer = AccurateComplexityAnalyzer::new().respect_annotations(true);
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 1, end: 1 });
-        assert!(
-            !metrics.suppressed,
-            "respect_annotations alone must not suppress"
-        );
-    }
-
-    #[test]
-    fn test_analyze_function_not_suppressed_when_only_attr_true() {
-        // Kills `&&`→`||`: attribute present but respect_annotations=false → suppressed=false.
-        let func = parse_fn("#[allow(complex_function)] fn f() { if true {} else {} }");
-        let analyzer = AccurateComplexityAnalyzer::new(); // respect_annotations defaults to false
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 1, end: 1 });
-        assert!(
-            !metrics.suppressed,
-            "attr alone must not suppress without respect_annotations=true"
-        );
-    }
-
-    #[test]
-    fn test_analyze_function_not_suppressed_when_both_false() {
-        let func = parse_fn("fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        let metrics = analyzer.analyze_function(&func, LineSpan { start: 42, end: 44 });
-        assert!(!metrics.suppressed);
-        assert_eq!(metrics.line_start, 42, "line_start must be propagated");
-    }
-
-    #[test]
-    fn test_has_suppress_annotation_non_allow_attr() {
-        // Branch: attribute is not `allow(..)` → the `else { false }` arm.
-        let func = parse_fn("#[inline] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(!analyzer.has_suppress_annotation(&func.attrs));
-    }
-
-    #[test]
-    fn test_has_suppress_annotation_allow_without_complex_function() {
-        // Branch: allow(..) but not `complex_function` → returns false.
-        let func = parse_fn("#[allow(dead_code)] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(!analyzer.has_suppress_annotation(&func.attrs));
-    }
-
-    #[test]
-    fn test_has_suppress_annotation_allow_complex_function() {
-        // Branch: allow(complex_function) → returns true.
-        let func = parse_fn("#[allow(complex_function)] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(analyzer.has_suppress_annotation(&func.attrs));
-    }
-
-    #[test]
-    fn test_has_suppress_annotation_mixed_multi_attr() {
-        // Multiple attributes; any matching allow(complex_function) triggers true.
-        let func = parse_fn("#[inline] #[allow(complex_function)] fn f() {}");
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(analyzer.has_suppress_annotation(&func.attrs));
-    }
-
-    #[test]
-    fn test_has_suppress_annotation_allow_path_no_list() {
-        // `#[allow = "x"]` has no token list → `require_list()` errs → falls to "" which
-        // doesn't contain "complex_function" → returns false. Covers the `.unwrap_or_default()` arm.
-        let func = parse_fn(r#"#[allow = "whatever"] fn f() {}"#);
-        let analyzer = AccurateComplexityAnalyzer::new();
-        assert!(!analyzer.has_suppress_annotation(&func.attrs));
-    }
 
     // --- Functions are not only the free ones ---
     //

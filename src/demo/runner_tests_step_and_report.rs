@@ -94,60 +94,7 @@
         assert_eq!(report.analysis.files_analyzed, 10);
     }
 
-    #[test]
-    fn test_demo_report_render_cli() {
-        let report = DemoReport {
-            repository: "/test/repo".to_string(),
-            total_time_ms: 1000,
-            steps: vec![],
-            system_diagram: Some("graph TD\n    A --> B".to_string()),
-            analysis: DemoAnalysisResult {
-                files_analyzed: 5,
-                functions_analyzed: 20,
-                avg_complexity: 4.0,
-                hotspot_functions: 1,
-                quality_score: 0.85,
-                tech_debt_hours: 2,
-                qa_verification: None,
-                language_stats: None,
-                complexity_metrics: None,
-            },
-            execution_time_ms: 1000,
-        };
 
-        let output = report.render(ExecutionMode::Cli);
-        assert!(output.contains("PAIML MCP Agent Toolkit Demo Complete"));
-        assert!(output.contains("/test/repo"));
-        assert!(output.contains("1000 ms"));
-        assert!(output.contains("mermaid"));
-    }
-
-    #[test]
-    fn test_demo_report_render_mcp() {
-        let report = DemoReport {
-            repository: "/test/repo".to_string(),
-            total_time_ms: 500,
-            steps: vec![],
-            system_diagram: None,
-            analysis: DemoAnalysisResult {
-                files_analyzed: 3,
-                functions_analyzed: 10,
-                avg_complexity: 3.0,
-                hotspot_functions: 0,
-                quality_score: 0.95,
-                tech_debt_hours: 1,
-                qa_verification: Some("PASSED".to_string()),
-                language_stats: None,
-                complexity_metrics: None,
-            },
-            execution_time_ms: 500,
-        };
-
-        let output = report.render(ExecutionMode::Mcp);
-        // MCP mode should produce JSON
-        let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
-        assert_eq!(parsed["repository"], "/test/repo");
-    }
 
     // === DemoAnalysisResult Tests ===
 

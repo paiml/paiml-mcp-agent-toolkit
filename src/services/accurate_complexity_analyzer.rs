@@ -4,52 +4,23 @@
 //! Sprint 63: Implements industry-standard complexity calculations
 //! - Cyclomatic Complexity: Based on `McCabe` (1976) - decision points
 //! - Cognitive Complexity: Based on `SonarSource` specification
-//! - Supports test exclusion and annotation suppression
 
 use anyhow::Result;
 use std::path::Path;
-use syn::{visit::Visit, Attribute, Expr, Item, ItemFn, Stmt};
-use walkdir::WalkDir;
+use syn::{visit::Visit, Expr, Item, Stmt};
 
 use crate::services::source_line_index::{FunctionSpans, LineSpan};
 
 /// Accurate complexity analyzer with proper AST-based calculation
-pub struct AccurateComplexityAnalyzer {
-    exclude_tests: bool,
-    respect_annotations: bool,
-}
-
-impl Default for AccurateComplexityAnalyzer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+#[derive(Default)]
+pub struct AccurateComplexityAnalyzer;
 
 impl AccurateComplexityAnalyzer {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new() -> Self {
-        Self {
-            exclude_tests: false,
-            respect_annotations: false,
-        }
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Exclude tests.
-    pub fn exclude_tests(mut self, exclude: bool) -> Self {
-        self.exclude_tests = exclude;
-        self
-    }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Respect annotations.
-    pub fn respect_annotations(mut self, respect: bool) -> Self {
-        self.respect_annotations = respect;
-        self
+        Self
     }
 }
 
@@ -73,7 +44,6 @@ pub struct FunctionMetrics {
     /// Deepest nesting level reached inside the body (measured, not derived
     /// from cognitive complexity).
     pub max_nesting: u32,
-    pub suppressed: bool,
     /// 1-based line number where the function starts; 0 when not located.
     pub line_start: u32,
     /// 1-based inclusive line where the function ends; 0 when not located.
@@ -106,13 +76,6 @@ pub fn measure_block(function_name: &str, block: &syn::Block) -> BlockComplexity
     }
 }
 
-/// Result of analyzing a project
-#[derive(Debug, Clone)]
-pub struct ProjectComplexityResult {
-    pub files_analyzed: usize,
-    pub file_metrics: Vec<FileComplexityResult>,
-}
-
 /// Build a map of function name -> measured 1-based line span from source text.
 ///
 /// Spans come from [`FunctionSpans`], which reads the real closing brace. The
@@ -128,8 +91,6 @@ fn build_function_line_map(content: &str) -> FunctionSpans {
 pub struct DiscoveredFn<'a> {
     /// Bare identifier, matching how [`FunctionSpans`] keys the source scan.
     pub name: String,
-    /// Attributes on the definition (used for `#[allow(complex_function)]`).
-    pub attrs: &'a [Attribute],
     /// The body whose decision points are counted.
     pub block: &'a syn::Block,
 }
@@ -159,7 +120,6 @@ fn collect_functions_into<'a>(items: &'a [Item], found: &mut Vec<DiscoveredFn<'a
         match item {
             Item::Fn(func) => found.push(DiscoveredFn {
                 name: func.sig.ident.to_string(),
-                attrs: &func.attrs,
                 block: &func.block,
             }),
             Item::Impl(block) => {
@@ -167,7 +127,6 @@ fn collect_functions_into<'a>(items: &'a [Item], found: &mut Vec<DiscoveredFn<'a
                     if let syn::ImplItem::Fn(func) = member {
                         found.push(DiscoveredFn {
                             name: func.sig.ident.to_string(),
-                            attrs: &func.attrs,
                             block: &func.block,
                         });
                     }
@@ -182,7 +141,6 @@ fn collect_functions_into<'a>(items: &'a [Item], found: &mut Vec<DiscoveredFn<'a
                         if let Some(block) = &func.default {
                             found.push(DiscoveredFn {
                                 name: func.sig.ident.to_string(),
-                                attrs: &func.attrs,
                                 block,
                             });
                         }

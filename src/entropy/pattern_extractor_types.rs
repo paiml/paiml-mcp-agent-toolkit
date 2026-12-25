@@ -243,24 +243,7 @@ impl PatternCollection {
             .dedup_by(|a, b| a.file == b.file && a.line == b.line && a.column == b.column);
     }
 
-    /// Number of distinct files this pattern was observed in.
-    #[must_use]
-    pub fn distinct_files(pattern: &AstPattern) -> usize {
-        let mut files: Vec<&PathBuf> = pattern.locations.iter().map(|l| &l.file).collect();
-        files.sort();
-        files.dedup();
-        files.len()
-    }
 
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Get patterns for file.
-    pub fn get_patterns_for_file(&self, file: &Path) -> Vec<&AstPattern> {
-        self.file_patterns
-            .get(file)
-            .map(|hashes| hashes.iter().filter_map(|h| self.patterns.get(h)).collect())
-            .unwrap_or_default()
-    }
 }
 
 /// The source files that will be analyzed, keyed by path.
@@ -270,4 +253,16 @@ impl PatternCollection {
 #[derive(Debug)]
 struct ProjectContext {
     files: BTreeMap<PathBuf, String>,
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl PatternCollection {
+    /// Get patterns for file.
+    pub fn get_patterns_for_file(&self, file: &Path) -> Vec<&AstPattern> {
+        self.file_patterns
+            .get(file)
+            .map(|hashes| hashes.iter().filter_map(|h| self.patterns.get(h)).collect())
+            .unwrap_or_default()
+    }
 }

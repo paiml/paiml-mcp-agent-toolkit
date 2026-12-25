@@ -494,16 +494,6 @@ fn save_project_config(
     Ok(std::fs::write(&config_path, text)?)
 }
 
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub(crate) fn update_last_check_timestamp(project_path: &Path) -> anyhow::Result<()> {
-    if let Ok(before) = load_or_create_project_config(project_path) {
-        let mut config = before.clone();
-        config.pmat.last_compliance_check = Some(Utc::now());
-        save_project_config(project_path, &before, &config)?;
-    }
-    Ok(())
-}
-
 /// The COMPLIANT / NON-COMPLIANT word, coloured only when colour is enabled.
 pub(crate) fn compliance_status_text(is_compliant: bool) -> String {
     if is_compliant {

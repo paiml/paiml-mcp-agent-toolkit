@@ -53,14 +53,6 @@ impl DefectAnalyzer for DuplicationDefectAnalyzer {
 
         Ok(defects)
     }
-
-    fn category(&self) -> DefectCategory {
-        DefectCategory::Duplication
-    }
-
-    fn supports_incremental(&self) -> bool {
-        false // Requires full codebase analysis
-    }
 }
 
 impl DuplicationDefectAnalyzer {

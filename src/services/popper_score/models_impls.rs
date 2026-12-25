@@ -106,22 +106,6 @@ impl PopperGrade {
             PopperGrade::APlus | PopperGrade::A | PopperGrade::AMinus
         )
     }
-
-    /// Get interpretation text
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn interpretation(&self) -> &'static str {
-        match self {
-            PopperGrade::APlus => "Exemplary Popperian Science",
-            PopperGrade::A => "Strong Scientific Standards",
-            PopperGrade::AMinus => "Meets Reproducibility Requirements",
-            PopperGrade::BPlus => "Good Practices, Minor Gaps",
-            PopperGrade::B => "Acceptable, Improvement Needed",
-            PopperGrade::C => "Significant Reproducibility Gaps",
-            PopperGrade::D => "Major Falsifiability Issues",
-            PopperGrade::F => "Insufficient Rigor for Independent Verification",
-            PopperGrade::InsufficientFalsifiability => "GATEWAY FAILED - Not Evaluable as Science",
-        }
-    }
 }
 
 impl fmt::Display for PopperGrade {
@@ -234,20 +218,6 @@ impl PopperCategoryScore {
         } else {
             (self.earned / self.max) * 100.0
         }
-    }
-
-    /// Mark as applicable (for ML projects)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn mark_applicable(&mut self) {
-        self.is_applicable = true;
-        self.is_not_applicable = false;
-    }
-
-    /// Mark as not applicable
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn mark_not_applicable(&mut self) {
-        self.is_applicable = false;
-        self.is_not_applicable = true;
     }
 
     /// Add a sub-score

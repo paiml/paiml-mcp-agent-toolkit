@@ -30,12 +30,6 @@ fn test_severity_ordering() {
 }
 
 #[test]
-fn test_severity_equality() {
-    assert_eq!(Severity::Info, Severity::Info);
-    assert_eq!(Severity::Critical, Severity::Critical);
-}
-
-#[test]
 fn test_gate_result_creation() {
     let result = GateResult {
         passed: true,

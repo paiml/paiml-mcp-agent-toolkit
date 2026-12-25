@@ -138,19 +138,6 @@ pub struct MutationScore {
     pub equivalent: usize,
 }
 
-/// Weak spot in test coverage
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WeakSpot {
-    /// File with weak coverage
-    pub file: PathBuf,
-    /// Line range with weak coverage
-    pub line_range: (usize, usize),
-    /// Number of survived mutants in this range
-    pub survived_mutants: usize,
-    /// Suggested test improvements
-    pub suggestions: Vec<String>,
-}
-
 // --- Implementation methods ---
 include!("types_impls.rs");
 

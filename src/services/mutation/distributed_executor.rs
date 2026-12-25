@@ -127,15 +127,6 @@ impl DistributedExecutor {
         }
     }
 
-    /// Create distributed executor with custom worker monitor
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_worker_monitor(
-        mut self,
-        monitor: Arc<super::worker_monitor::WorkerMonitor>,
-    ) -> Self {
-        self.worker_monitor = Some(monitor);
-        self
-    }
 
     /// Execute mutants in parallel across worker pool
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -432,8 +423,12 @@ impl DistributedExecutor {
         }
     }
 
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl DistributedExecutor {
     /// Get current progress
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_progress(&self) -> MutationProgress {
         self.progress.read().clone()
     }

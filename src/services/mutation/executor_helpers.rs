@@ -2,30 +2,6 @@
 // Helper methods: backup, test execution, atomic write, parsing
 
 impl MutantExecutor {
-    /// These functions are deprecated - use MutantGuard instead
-    /// Kept for backward compatibility
-    /// Create backup of original file (deprecated)
-    #[deprecated(since = "2.171.0", note = "Use MutantGuard instead")]
-    async fn create_backup(&self, original_path: &Path) -> Result<PathBuf> {
-        let backup_path = original_path.with_extension("pmat_backup");
-        fs::copy(original_path, &backup_path)
-            .await
-            .context("Failed to create backup")?;
-        Ok(backup_path)
-    }
-
-    /// Restore original file from backup (deprecated)
-    #[deprecated(since = "2.171.0", note = "Use MutantGuard instead")]
-    async fn restore_backup(&self, original_path: &Path, backup_path: &Path) -> Result<()> {
-        fs::copy(backup_path, original_path)
-            .await
-            .context("Failed to restore backup")?;
-        fs::remove_file(backup_path)
-            .await
-            .context("Failed to remove backup")?;
-        Ok(())
-    }
-
     /// Run cargo test in working directory with smart test filtering
     async fn run_cargo_test_for_mutant(&self, mutant: &Mutant) -> Result<String> {
         // Extract module path for test filtering

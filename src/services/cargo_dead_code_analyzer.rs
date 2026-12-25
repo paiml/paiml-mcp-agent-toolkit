@@ -296,27 +296,6 @@ impl CargoDeadCodeAnalyzer {
         }
     }
 
-    /// The crate this analysis compiles, which is the requested path itself
-    /// only when that path is a crate root.
-    ///
-    /// Readable because the difference between it and the requested path is the
-    /// whole of the subtree case: a caller that wants to know which crate
-    /// answered must be able to ask rather than re-derive it.
-    #[must_use]
-    pub fn cargo_root(&self) -> &Path {
-        &self.cargo_root
-    }
-
-    /// How long this analysis may run before `cargo check` is killed.
-    ///
-    /// Readable so the shipped default is testable: it was a literal inside
-    /// `new()` that nothing could observe, which is how it came to disagree
-    /// with the CLI's own default (#929).
-    #[must_use]
-    pub fn timeout(&self) -> std::time::Duration {
-        self.timeout
-    }
-
     /// Set how long the analysis may run before `cargo check` is killed.
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -333,22 +312,6 @@ impl CargoDeadCodeAnalyzer {
         self
     }
 
-    /// Include example code in analysis
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn include_examples(mut self) -> Self {
-        self.exclude_examples = false;
-        self
-    }
-
-    /// Include benchmark code in analysis
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn include_benches(mut self) -> Self {
-        self.exclude_benches = false;
-        self
-    }
-
     /// Set maximum directory traversal depth
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -362,14 +325,6 @@ impl CargoDeadCodeAnalyzer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn without_cache(mut self) -> Self {
         self.use_cache = false;
-        self
-    }
-
-    /// Force cache refresh even if cache is valid
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn force_refresh(mut self) -> Self {
-        self.force_refresh = true;
         self
     }
 }

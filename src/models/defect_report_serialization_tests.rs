@@ -208,25 +208,4 @@ mod serialization_tests {
         let debug = format!("{:?}", category);
         assert!(debug.contains("Architecture"));
     }
-
-    #[test]
-    fn test_file_ranking_config_debug() {
-        let config = FileRankingConfig::default();
-        let debug = format!("{:?}", config);
-        assert!(debug.contains("use_severity"));
-        assert!(debug.contains("use_count"));
-    }
-
-    #[test]
-    fn test_ranked_file_debug() {
-        let ranked = RankedFile {
-            rank: 1,
-            score: 50.0,
-            path: PathBuf::from("test.rs"),
-            defects: vec![],
-        };
-        let debug = format!("{:?}", ranked);
-        assert!(debug.contains("rank: 1"));
-        assert!(debug.contains("score: 50.0"));
-    }
 }

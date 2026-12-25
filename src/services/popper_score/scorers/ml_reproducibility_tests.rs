@@ -6,15 +6,6 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_ml_reproducibility_scorer_basics() {
-        let scorer = MLReproducibilityScorer::new();
-        assert_eq!(scorer.name(), "ML/AI Reproducibility");
-        assert_eq!(scorer.category_id(), 'F');
-        assert_eq!(scorer.max_points(), 5.0);
-        assert!(!scorer.is_gateway());
-    }
-
-    #[test]
     fn test_non_ml_project_returns_not_applicable() {
         let temp_dir = tempdir().unwrap();
 

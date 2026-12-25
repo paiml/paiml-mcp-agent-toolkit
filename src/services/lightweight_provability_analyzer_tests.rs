@@ -5,15 +5,7 @@
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_nullability_lattice() {
-        use NullabilityLattice::*;
 
-        assert_eq!(NotNull.join(&NotNull), NotNull);
-        assert_eq!(NotNull.join(&MaybeNull), MaybeNull);
-        assert_eq!(NotNull.join(&Null), Bottom);
-        assert_eq!(Top.join(&NotNull), Top);
-    }
 
     #[test]
     fn test_property_domain_join() {
@@ -31,6 +23,7 @@ mod tests {
         let joined = domain1.join(&domain2);
         assert_eq!(joined.nullability, NullabilityLattice::Top);
     }
+
 
     #[tokio::test]
     async fn test_incremental_analysis() {

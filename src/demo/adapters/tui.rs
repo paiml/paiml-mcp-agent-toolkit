@@ -25,7 +25,7 @@ use presentar_core::{Brick, BrickAssertion, BrickBudget, Constraints, Size, Widg
 // use presentar_terminal::{Meter, Table, TuiApp, TuiConfig};
 
 #[cfg(feature = "tui")]
-use crate::demo::protocol_harness::{DemoProtocol, ProtocolMetadata};
+use crate::demo::protocol_harness::DemoProtocol;
 
 #[cfg(feature = "tui")]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -300,23 +300,6 @@ impl DemoProtocol for TuiDemoAdapter {
 
     async fn encode_response(&self, resp: Self::Response) -> Result<Vec<u8>, Self::Error> {
         serde_json::to_vec(&resp).map_err(|e| TuiDemoError::Render(e.to_string()))
-    }
-
-    async fn get_protocol_metadata(&self) -> ProtocolMetadata {
-        ProtocolMetadata {
-            name: "tui",
-            version: "2.0.0",
-            description: "Terminal User Interface using presentar-terminal".to_string(),
-            request_schema: serde_json::json!({}),
-            response_schema: serde_json::json!({}),
-            example_requests: vec![],
-            capabilities: vec![
-                "interactive".to_string(),
-                "real-time".to_string(),
-                "keyboard-navigation".to_string(),
-                "presentar-brick".to_string(),
-            ],
-        }
     }
 
     async fn execute_demo(&self, request: Self::Request) -> Result<Self::Response, Self::Error> {

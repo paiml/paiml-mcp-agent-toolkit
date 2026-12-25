@@ -212,14 +212,6 @@ impl SubAgentGenerator {
         }
     }
 
-    /// Create a generator with custom template directory.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn with_template_dir(template_dir: PathBuf) -> Self {
-        Self {
-            _template_dir: template_dir,
-        }
-    }
-
     /// Generate a sub-agent definition in markdown format.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn generate_subagent(&self, agent: PmatSubAgent) -> Result<String> {
@@ -512,13 +504,6 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("not-a-real-agent"), "err was: {err}");
-    }
-
-    #[test]
-    fn test_with_template_dir_sets_field() {
-        let dir = std::path::PathBuf::from("/tmp/custom-subagent-templates");
-        let gen = SubAgentGenerator::with_template_dir(dir.clone());
-        assert_eq!(gen._template_dir, dir);
     }
 
     #[test]

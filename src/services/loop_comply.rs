@@ -6,7 +6,7 @@ use anyhow::{bail, Result};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 /// Result of executing an external command (trait-abstracted for tests).
@@ -741,10 +741,6 @@ pub fn parse_loop_rules(raw: &[String]) -> Result<Vec<LoopRule>> {
         return Ok(LoopRule::ALL.to_vec());
     }
     raw.iter().map(|s| LoopRule::parse(s)).collect()
-}
-
-pub fn default_loop_dir(dir: &Path) -> PathBuf {
-    dir.to_path_buf()
 }
 
 #[cfg(test)]

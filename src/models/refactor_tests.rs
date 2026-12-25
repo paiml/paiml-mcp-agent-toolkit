@@ -151,86 +151,10 @@
     // RefactorStateMachine Tests
     // ========================================================================
 
-    #[test]
-    fn test_state_machine_new_with_targets() {
-        let targets = vec![PathBuf::from("file1.rs")];
-        let config = RefactorConfig::default();
-        let sm = RefactorStateMachine::new(targets.clone(), config);
 
-        assert_eq!(sm.targets.len(), 1);
-        assert_eq!(sm.current_target_index, 0);
 
-        if let State::Scan { targets: t } = &sm.current {
-            assert_eq!(t.len(), 1);
-        } else {
-            panic!("Expected Scan state");
-        }
-    }
 
-    #[test]
-    fn test_state_machine_new_empty_targets() {
-        let targets: Vec<PathBuf> = vec![];
-        let config = RefactorConfig::default();
-        let sm = RefactorStateMachine::new(targets, config);
 
-        if let State::Complete { .. } = &sm.current {
-            // Expected
-        } else {
-            panic!("Expected Complete state for empty targets");
-        }
-    }
-
-    #[test]
-    fn test_state_machine_advance_from_scan() {
-        let targets = vec![PathBuf::from("test.rs")];
-        let config = RefactorConfig::default();
-        let mut sm = RefactorStateMachine::new(targets, config);
-
-        let result = sm.advance();
-        assert!(result.is_ok());
-
-        if let State::Analyze { .. } = result.unwrap() {
-            // Expected
-        } else {
-            panic!("Expected Analyze state after advancing from Scan");
-        }
-    }
-
-    #[test]
-    fn test_state_machine_advance_from_empty_scan() {
-        let config = RefactorConfig::default();
-        let mut sm = RefactorStateMachine {
-            current: State::Scan { targets: vec![] },
-            history: vec![],
-            config,
-            targets: vec![],
-            current_target_index: 0,
-        };
-
-        let result = sm.advance();
-        assert!(result.is_ok());
-
-        if let State::Complete { .. } = result.unwrap() {
-            // Expected
-        } else {
-            panic!("Expected Complete state for empty scan");
-        }
-    }
-
-    #[test]
-    fn test_state_machine_history_tracking() {
-        let targets = vec![PathBuf::from("test.rs")];
-        let config = RefactorConfig::default();
-        let mut sm = RefactorStateMachine::new(targets, config);
-
-        assert!(sm.history.is_empty());
-
-        let _ = sm.advance(); // Scan -> Analyze
-        assert_eq!(sm.history.len(), 1);
-
-        let _ = sm.advance(); // Analyze -> Plan
-        assert_eq!(sm.history.len(), 2);
-    }
 
     // ========================================================================
     // RefactorOp Tests

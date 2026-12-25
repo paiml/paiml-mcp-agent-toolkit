@@ -3,7 +3,7 @@
 //!
 //! Provides various code analysis capabilities through a unified interface
 
-use super::service_base::{Service, ServiceMetrics, ValidationError};
+use super::service_base::{Service, ServiceMetrics};
 use crate::services::dead_code_analyzer::DeadCodeAnalyzer;
 use crate::services::satd_detector::SATDDetector;
 use anyhow::Result;

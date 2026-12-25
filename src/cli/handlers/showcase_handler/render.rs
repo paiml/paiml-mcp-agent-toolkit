@@ -4,7 +4,7 @@
 //! self-contained zero-JS static HTML (`showcase.html`) — are pure functions
 //! of `&ShowcaseReceipt`. No `<script>` tags, no external CDNs, no network I/O.
 
-use super::receipt::{summarize_core_stages, ShowcaseReceipt, StageId, StageResult, StageStatus};
+use super::receipt::{summarize_core_stages, ShowcaseReceipt, StageResult, StageStatus};
 
 /// Escape HTML special characters for safe static rendering.
 #[must_use]
@@ -238,18 +238,4 @@ fn format_details(res: &StageResult) -> String {
     } else {
         parts.join(", ")
     }
-}
-
-/// Helper to build a deterministic canonical projection string for MCP parity comparison.
-#[must_use]
-pub fn canonical_stage_projection(receipt: &ShowcaseReceipt) -> String {
-    let mut lines = Vec::with_capacity(StageId::CORE.len());
-    for stage in StageId::CORE {
-        let status = receipt
-            .stages
-            .get(&stage)
-            .map_or("missing", |r| r.status.as_str());
-        lines.push(format!("{}={status}", stage.as_str()));
-    }
-    lines.join("\n")
 }

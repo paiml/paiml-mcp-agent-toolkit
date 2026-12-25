@@ -185,6 +185,7 @@ endif
         assert!(rule_ids.contains(&"portability"));
     }
 
+
     #[test]
     fn test_lint_result_methods() {
         let violations = vec![
@@ -219,6 +220,7 @@ endif
         assert!(json.contains("test1"));
         assert!(json.contains("Fix hint"));
     }
+
 
     #[test]
     fn test_parse_errors() {

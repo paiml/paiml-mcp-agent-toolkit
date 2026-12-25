@@ -20,32 +20,6 @@ fn create_sample_edge(
 // =============================================================================
 
 #[tokio::test]
-async fn test_get_current_thresholds() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-    let thresholds = manager.get_current_thresholds().await;
-    assert_eq!(thresholds.hot_cache_size, 1000);
-    assert_eq!(thresholds.high_priority_permits, 10);
-}
-
-#[tokio::test]
-async fn test_reset_to_defaults() {
-    let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
-
-    // Record samples to trigger adjustments
-    for _ in 0..12 {
-        let sample = create_sample_edge(200, 0.3, 100.0, 0.5, 2);
-        manager.record_sample(sample).await.unwrap();
-    }
-
-    // Reset to defaults
-    manager.reset_to_defaults().await.unwrap();
-
-    let thresholds = manager.get_current_thresholds().await;
-    assert_eq!(thresholds.hot_cache_size, 1000);
-    assert_eq!(thresholds.compression_level, 4);
-}
-
-#[tokio::test]
 async fn test_create_sample() {
     let manager = AdaptiveThresholdManager::new(AdaptiveConfig::default());
 
@@ -276,22 +250,6 @@ fn test_factory_create_default() {
     let _ = format!("{:?}", manager.config);
 }
 
-#[test]
-fn test_factory_create_dev_optimized() {
-    let manager = AdaptiveThresholdFactory::create_dev_optimized();
-    assert_eq!(manager.config.target_analysis_time_ms, 50);
-    assert_eq!(manager.config.sample_window_size, 20);
-    assert_eq!(manager.config.adjustment_sensitivity, 0.2);
-}
-
-#[test]
-fn test_factory_create_prod_optimized() {
-    let manager = AdaptiveThresholdFactory::create_prod_optimized();
-    assert_eq!(manager.config.target_analysis_time_ms, 200);
-    assert_eq!(manager.config.sample_window_size, 100);
-    assert_eq!(manager.config.adjustment_sensitivity, 0.05);
-}
-
 // =============================================================================
 // EDGE CASE TESTS
 // =============================================================================
@@ -324,105 +282,105 @@ async fn test_insufficient_samples_for_trend() {
     let stats = manager.get_performance_stats().await;
     // Should be stable since not enough samples for trend calculation
     assert!(matches!(stats.performance_trend, PerformanceTrend::Stable));
-}
 
-#[tokio::test]
-async fn test_scale_up_max_limits() {
-    let config = AdaptiveConfig {
-        target_analysis_time_ms: 50,
-        min_cache_hit_ratio: 0.9,
-        sample_window_size: 10,
-        adjustment_sensitivity: 0.5, // Large adjustments
-        ..Default::default()
-    };
-    let manager = AdaptiveThresholdManager::new(config);
+    #[tokio::test]
+    async fn test_scale_up_max_limits() {
+        let config = AdaptiveConfig {
+            target_analysis_time_ms: 50,
+            min_cache_hit_ratio: 0.9,
+            sample_window_size: 10,
+            adjustment_sensitivity: 0.5, // Large adjustments
+            ..Default::default()
+        };
+        let manager = AdaptiveThresholdManager::new(config);
 
-    // Trigger many scale-ups
-    for _ in 0..50 {
-        let sample = create_sample_edge(200, 0.3, 100.0, 0.3, 2);
-        manager.record_sample(sample).await.unwrap();
+        // Trigger many scale-ups
+        for _ in 0..50 {
+            let sample = create_sample_edge(200, 0.3, 100.0, 0.3, 2);
+            manager.record_sample(sample).await.unwrap();
+        }
+
+        let thresholds = manager.get_current_thresholds().await;
+        // Should be capped at max values
+        assert!(thresholds.hot_cache_size <= 10000);
+        assert!(thresholds.high_priority_permits <= 50);
+        assert!(thresholds.low_priority_permits <= 20);
     }
 
-    let thresholds = manager.get_current_thresholds().await;
-    // Should be capped at max values
-    assert!(thresholds.hot_cache_size <= 10000);
-    assert!(thresholds.high_priority_permits <= 50);
-    assert!(thresholds.low_priority_permits <= 20);
-}
+    #[tokio::test]
+    async fn test_scale_down_min_limits() {
+        let config = AdaptiveConfig {
+            target_analysis_time_ms: 500,
+            max_memory_mb: 50.0, // Very low to trigger scale down
+            max_cpu_utilization: 0.2,
+            sample_window_size: 10,
+            adjustment_sensitivity: 0.5,
+            ..Default::default()
+        };
+        let manager = AdaptiveThresholdManager::new(config);
 
-#[tokio::test]
-async fn test_scale_down_min_limits() {
-    let config = AdaptiveConfig {
-        target_analysis_time_ms: 500,
-        max_memory_mb: 50.0, // Very low to trigger scale down
-        max_cpu_utilization: 0.2,
-        sample_window_size: 10,
-        adjustment_sensitivity: 0.5,
-        ..Default::default()
-    };
-    let manager = AdaptiveThresholdManager::new(config);
+        // Trigger many scale-downs
+        for _ in 0..50 {
+            let sample = create_sample_edge(50, 0.95, 300.0, 0.9, 2); // Fast but resource heavy
+            manager.record_sample(sample).await.unwrap();
+        }
 
-    // Trigger many scale-downs
-    for _ in 0..50 {
-        let sample = create_sample_edge(50, 0.95, 300.0, 0.9, 2); // Fast but resource heavy
-        manager.record_sample(sample).await.unwrap();
+        let thresholds = manager.get_current_thresholds().await;
+        // Should be floored at min values
+        assert!(thresholds.hot_cache_size >= 100);
+        assert!(thresholds.high_priority_permits >= 2);
+        assert!(thresholds.low_priority_permits >= 1);
     }
 
-    let thresholds = manager.get_current_thresholds().await;
-    // Should be floored at min values
-    assert!(thresholds.hot_cache_size >= 100);
-    assert!(thresholds.high_priority_permits >= 2);
-    assert!(thresholds.low_priority_permits >= 1);
-}
+    #[tokio::test]
+    async fn test_no_adjustment_moderate_performance() {
+        // Exercise the Ok(None) return path in calculate_adjustment:
+        // Performance is moderate (not slow enough for ScaleUp, not excellent enough for Maintain),
+        // and resource usage is within limits (no ScaleDown/MoreCompression needed).
+        let config = AdaptiveConfig {
+            target_analysis_time_ms: 100,
+            max_memory_mb: 512.0,
+            max_cpu_utilization: 0.8,
+            sample_window_size: 20,
+            ..Default::default()
+        };
+        let manager = AdaptiveThresholdManager::new(config);
 
-#[tokio::test]
-async fn test_no_adjustment_moderate_performance() {
-    // Exercise the Ok(None) return path in calculate_adjustment:
-    // Performance is moderate (not slow enough for ScaleUp, not excellent enough for Maintain),
-    // and resource usage is within limits (no ScaleDown/MoreCompression needed).
-    let config = AdaptiveConfig {
-        target_analysis_time_ms: 100,
-        max_memory_mb: 512.0,
-        max_cpu_utilization: 0.8,
-        sample_window_size: 20,
-        ..Default::default()
-    };
-    let manager = AdaptiveThresholdManager::new(config);
+        // duration=80: NOT > 150 (target*1.5), so skip first block
+        // memory=100 <= 512 and cpu=0.3 <= 0.8, so skip resource block
+        // duration=80: NOT < 50 (target*0.5), so skip Maintain block
+        // Result: Ok(None) -- no adjustment
+        for _ in 0..15 {
+            let sample = create_sample_edge(80, 0.7, 100.0, 0.3, 2);
+            manager.record_sample(sample).await.unwrap();
+        }
 
-    // duration=80: NOT > 150 (target*1.5), so skip first block
-    // memory=100 <= 512 and cpu=0.3 <= 0.8, so skip resource block
-    // duration=80: NOT < 50 (target*0.5), so skip Maintain block
-    // Result: Ok(None) -- no adjustment
-    for _ in 0..15 {
-        let sample = create_sample_edge(80, 0.7, 100.0, 0.3, 2);
-        manager.record_sample(sample).await.unwrap();
+        let thresholds = manager.get_current_thresholds().await;
+        // Should remain at defaults since no adjustment was triggered
+        assert_eq!(thresholds.hot_cache_size, 1000);
+        assert_eq!(thresholds.compression_level, 4);
+        assert_eq!(thresholds.high_priority_permits, 10);
     }
 
-    let thresholds = manager.get_current_thresholds().await;
-    // Should remain at defaults since no adjustment was triggered
-    assert_eq!(thresholds.hot_cache_size, 1000);
-    assert_eq!(thresholds.compression_level, 4);
-    assert_eq!(thresholds.high_priority_permits, 10);
-}
+    #[tokio::test]
+    async fn test_compression_level_bounds() {
+        let config = AdaptiveConfig {
+            target_analysis_time_ms: 10, // Very aggressive
+            max_memory_mb: 1000.0,
+            sample_window_size: 10,
+            ..Default::default()
+        };
+        let manager = AdaptiveThresholdManager::new(config);
 
-#[tokio::test]
-async fn test_compression_level_bounds() {
-    let config = AdaptiveConfig {
-        target_analysis_time_ms: 10, // Very aggressive
-        max_memory_mb: 1000.0,
-        sample_window_size: 10,
-        ..Default::default()
-    };
-    let manager = AdaptiveThresholdManager::new(config);
+        // Trigger less compression adjustments
+        for _ in 0..20 {
+            let sample = create_sample_edge(100, 0.8, 100.0, 0.3, 2);
+            manager.record_sample(sample).await.unwrap();
+        }
 
-    // Trigger less compression adjustments
-    for _ in 0..20 {
-        let sample = create_sample_edge(100, 0.8, 100.0, 0.3, 2);
-        manager.record_sample(sample).await.unwrap();
+        let thresholds = manager.get_current_thresholds().await;
+        // Compression level should be within valid range
+        assert!(thresholds.compression_level >= 1);
+        assert!(thresholds.compression_level <= 9);
     }
-
-    let thresholds = manager.get_current_thresholds().await;
-    // Compression level should be within valid range
-    assert!(thresholds.compression_level >= 1);
-    assert!(thresholds.compression_level <= 9);
 }

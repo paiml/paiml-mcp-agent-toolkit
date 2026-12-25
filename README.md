@@ -379,11 +379,6 @@ pmat query "fix memory leak" -G
 pmat query "error handling" --churn --duplicates --entropy --faults
 ```
 
-```console
-# Run the example
-cargo run --example git_history_demo
-```
-
 ### Git Hooks
 
 Automatic quality enforcement:
@@ -552,7 +547,6 @@ PMAT is built on the PAIML Sovereign Stack, a set of Rust libraries. [`Cargo.tom
 | [aprender-contracts](https://crates.io/crates/aprender-contracts) | Provable contracts (with `aprender-contracts-macros`) |
 | [aprender-compute](https://crates.io/crates/aprender-compute) | SIMD and GPU compute (lib `trueno`, optional) |
 | [aprender-db](https://crates.io/crates/aprender-db) | Columnar analytics database (lib `trueno_db`, optional) |
-| [aprender-zram-core](https://crates.io/crates/aprender-zram-core) | SIMD LZ4/ZSTD compression (optional) |
 | [pmcp](https://crates.io/crates/pmcp) | MCP protocol SDK (streamable HTTP transport) |
 
 ## Documentation

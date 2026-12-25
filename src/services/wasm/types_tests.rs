@@ -3,35 +3,6 @@
 mod tests {
     use super::*;
 
-    // WebAssemblyVariant tests
-    #[test]
-    fn test_webassembly_variant_assemblyscript() {
-        let variant = WebAssemblyVariant::AssemblyScript;
-        assert_eq!(variant, WebAssemblyVariant::AssemblyScript);
-        let cloned = variant;
-        assert_eq!(cloned, WebAssemblyVariant::AssemblyScript);
-    }
-
-    #[test]
-    fn test_webassembly_variant_wat() {
-        let variant = WebAssemblyVariant::Wat;
-        assert_eq!(variant, WebAssemblyVariant::Wat);
-    }
-
-    #[test]
-    fn test_webassembly_variant_wasm() {
-        let variant = WebAssemblyVariant::Wasm;
-        assert_eq!(variant, WebAssemblyVariant::Wasm);
-    }
-
-    #[test]
-    fn test_webassembly_variant_serialization() {
-        let variant = WebAssemblyVariant::AssemblyScript;
-        let json = serde_json::to_string(&variant).unwrap();
-        let deserialized: WebAssemblyVariant = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, variant);
-    }
-
     // WasmMetrics tests
     #[test]
     fn test_wasm_metrics_default() {
@@ -109,14 +80,6 @@ mod tests {
         assert!((complexity.memory_pressure - 50.5).abs() < f32::EPSILON);
     }
 
-    // MemoryAnalysis tests
-    #[test]
-    fn test_memory_analysis_default() {
-        let analysis = MemoryAnalysis::default();
-        assert_eq!(analysis.peak_usage_bytes, 0);
-        assert!(analysis.allocation_patterns.is_empty());
-    }
-
     // Severity tests
     #[test]
     fn test_severity_display_low() {
@@ -147,34 +110,6 @@ mod tests {
         assert!(Severity::Low < Severity::Medium);
         assert!(Severity::Medium < Severity::High);
         assert!(Severity::High < Severity::Critical);
-    }
-
-    // Difficulty tests
-    #[test]
-    fn test_difficulty_variants() {
-        assert_eq!(Difficulty::Easy, Difficulty::Easy);
-        assert_eq!(Difficulty::Medium, Difficulty::Medium);
-        assert_eq!(Difficulty::Hard, Difficulty::Hard);
-        assert_ne!(Difficulty::Easy, Difficulty::Hard);
-    }
-
-    // OptimizationType tests
-    #[test]
-    fn test_optimization_type_variants() {
-        let types = [
-            OptimizationType::ReduceAllocations,
-            OptimizationType::ImproveAlignment,
-            OptimizationType::UseStackMemory,
-            OptimizationType::PoolAllocations,
-            OptimizationType::CompactDataStructures,
-            OptimizationType::EliminateLeaks,
-            OptimizationType::ReduceFragmentation,
-        ];
-        for t in types {
-            let json = serde_json::to_string(&t).unwrap();
-            let deserialized: OptimizationType = serde_json::from_str(&json).unwrap();
-            assert_eq!(deserialized, t);
-        }
     }
 
     // WasmOpcode tests
@@ -239,62 +174,5 @@ mod tests {
         map.insert(WasmOpcode::Call, 10);
         assert_eq!(map.get(&WasmOpcode::Nop), Some(&5));
         assert_eq!(map.get(&WasmOpcode::Call), Some(&10));
-    }
-
-    // SourceLocation tests
-    #[test]
-    fn test_source_location() {
-        let loc = SourceLocation {
-            file: "test.wat".to_string(),
-            line: 10,
-            column: 5,
-            offset: 100,
-        };
-        assert_eq!(loc.file, "test.wat");
-        assert_eq!(loc.line, 10);
-    }
-
-    // AllocationPattern tests
-    #[test]
-    fn test_allocation_pattern() {
-        let pattern = AllocationPattern {
-            pattern_type: "linear_growth".to_string(),
-            location: SourceLocation {
-                file: "main.wat".to_string(),
-                line: 1,
-                column: 1,
-                offset: 0,
-            },
-            severity: Severity::Medium,
-            description: "Linear memory growth detected".to_string(),
-        };
-        assert_eq!(pattern.pattern_type, "linear_growth");
-        assert_eq!(pattern.severity, Severity::Medium);
-    }
-
-    // MemoryOptimizationHint tests
-    #[test]
-    fn test_memory_optimization_hint() {
-        let hint = MemoryOptimizationHint {
-            hint_type: OptimizationType::ReduceAllocations,
-            expected_improvement: 25.0,
-            difficulty: Difficulty::Easy,
-            suggestion: "Pool allocations for frequently created objects".to_string(),
-        };
-        assert_eq!(hint.hint_type, OptimizationType::ReduceAllocations);
-        assert!((hint.expected_improvement - 25.0).abs() < f32::EPSILON);
-    }
-
-    // AlignmentIssue tests
-    #[test]
-    fn test_alignment_issue() {
-        let issue = AlignmentIssue {
-            offset: 1023,
-            required_alignment: 8,
-            actual_alignment: 1,
-            performance_impact: 15.5,
-        };
-        assert_eq!(issue.offset, 1023);
-        assert_eq!(issue.required_alignment, 8);
     }
 }

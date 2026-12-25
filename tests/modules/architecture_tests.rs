@@ -361,34 +361,3 @@ mod architecture_tests {
         }
     }
 }
-
-// Integration test for quality gates
-#[test]
-fn test_quality_gates_integration() {
-    use pmat::quality::gate::QualityGateRunner;
-    use std::fs;
-
-    use tempfile::TempDir;
-
-    let temp_dir = TempDir::new().unwrap();
-    let file_path = temp_dir.path().join("test.rs");
-
-    // Write clean code
-    let clean_code = r#"
-        fn calculate_sum(numbers: &[i32]) -> i32 {
-            numbers.iter().sum()
-        }
-
-        fn main() {
-            let nums = vec![1, 2, 3, 4, 5];
-            println!("Sum: {}", calculate_sum(&nums));
-        }
-    "#;
-
-    fs::write(&file_path, clean_code).unwrap();
-
-    let runner = QualityGateRunner::strict();
-    let result = runner.validate_module(&file_path);
-
-    assert!(result.is_ok(), "Clean code should pass quality gates");
-}

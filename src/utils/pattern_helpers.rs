@@ -55,37 +55,6 @@ pub fn validate_patterns(patterns: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Get default exclude patterns for common file types
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn default_exclude_patterns() -> Vec<String> {
-    vec![
-        "target/**".to_string(),
-        "node_modules/**".to_string(),
-        ".git/**".to_string(),
-        "*.tmp".to_string(),
-        "*.log".to_string(),
-        ".DS_Store".to_string(),
-    ]
-}
-
-/// Get common include patterns for code files
-#[must_use]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn common_code_patterns() -> Vec<String> {
-    vec![
-        "**/*.rs".to_string(),
-        "**/*.py".to_string(),
-        "**/*.js".to_string(),
-        "**/*.ts".to_string(),
-        "**/*.cpp".to_string(),
-        "**/*.c".to_string(),
-        "**/*.h".to_string(),
-        "**/*.java".to_string(),
-        "**/*.go".to_string(),
-    ]
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -119,12 +88,5 @@ mod tests {
 
         let invalid = vec!["**/*[invalid".to_string()];
         assert!(validate_patterns(&invalid).is_err());
-    }
-
-    #[test]
-    fn test_default_exclude_patterns() {
-        let defaults = default_exclude_patterns();
-        assert!(defaults.contains(&"target/**".to_string()));
-        assert!(defaults.contains(&".git/**".to_string()));
     }
 }

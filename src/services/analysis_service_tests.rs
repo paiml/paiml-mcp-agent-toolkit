@@ -21,59 +21,9 @@ mod tests {
         assert_eq!(service.name(), "AnalysisService");
     }
 
-    #[test]
-    fn test_validate_input_invalid_path() {
-        let service = AnalysisService::new();
-        let input = AnalysisInput {
-            operation: AnalysisOperation::Complexity,
-            path: PathBuf::from("/nonexistent/path"),
-            options: AnalysisOptions::default(),
-        };
-        let result = service.validate_input(&input);
-        assert!(result.is_err());
-    }
 
-    #[test]
-    fn test_validate_input_invalid_complexity_zero() {
-        let service = AnalysisService::new();
-        let input = AnalysisInput {
-            operation: AnalysisOperation::Complexity,
-            path: PathBuf::from("."),
-            options: AnalysisOptions {
-                max_complexity: Some(0),
-                ..Default::default()
-            },
-        };
-        let result = service.validate_input(&input);
-        assert!(result.is_err());
-    }
 
-    #[test]
-    fn test_validate_input_invalid_complexity_too_high() {
-        let service = AnalysisService::new();
-        let input = AnalysisInput {
-            operation: AnalysisOperation::Complexity,
-            path: PathBuf::from("."),
-            options: AnalysisOptions {
-                max_complexity: Some(101),
-                ..Default::default()
-            },
-        };
-        let result = service.validate_input(&input);
-        assert!(result.is_err());
-    }
 
-    #[test]
-    fn test_validate_input_valid() {
-        let service = AnalysisService::new();
-        let input = AnalysisInput {
-            operation: AnalysisOperation::Complexity,
-            path: PathBuf::from("."),
-            options: AnalysisOptions::default(),
-        };
-        let result = service.validate_input(&input);
-        assert!(result.is_ok());
-    }
 
     #[test]
     fn test_complexity_results_struct() {

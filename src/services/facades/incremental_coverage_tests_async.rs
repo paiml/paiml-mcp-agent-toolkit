@@ -273,18 +273,6 @@ async fn test_analyze_project_with_valid_git_repo() {
     assert!(!result.summary.is_empty());
 }
 
-#[tokio::test]
-async fn test_quick_analysis() {
-    let temp_dir = create_test_git_repo();
-    let facade = create_test_facade();
-
-    let result = facade
-        .quick_analysis(temp_dir.path().to_path_buf(), "main".to_string())
-        .await
-        .expect("Failed to run quick analysis");
-
-    assert!(!result.summary.is_empty());
-}
 
 #[test]
 fn test_coverage_status_debug_format() {

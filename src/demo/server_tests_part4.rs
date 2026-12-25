@@ -7,63 +7,6 @@ use super::*;
 // Async Tests
 // =============================================================================
 
-#[tokio::test]
-async fn test_demo_content_with_ai_recommendations() {
-    let dag = DependencyGraph::default();
-    let content = DemoContent::from_analysis_results(&dag, 5, 4.0, 2, vec![], 10, 20, 30, 40);
-
-    let project_path = std::path::Path::new(".");
-    let enhanced = content.with_ai_recommendations(project_path, "rust").await;
-
-    // Recommendations may be populated
-    assert!(enhanced.recommendations.len() <= 5);
-}
-
-#[tokio::test]
-async fn test_demo_content_with_polyglot_analysis() {
-    let dag = DependencyGraph::default();
-    let content = DemoContent::from_analysis_results(&dag, 5, 4.0, 2, vec![], 10, 20, 30, 40);
-
-    let project_path = std::path::Path::new(".");
-    let enhanced = content.with_polyglot_analysis(project_path).await;
-
-    // Polyglot analysis may or may not be populated depending on project
-    let _ = enhanced.polyglot_analysis;
-}
-
-#[cfg(feature = "demo")]
-#[tokio::test]
-async fn test_local_demo_server_spawn_and_shutdown() {
-    let content = server_tests_part1::create_test_demo_content();
-
-    let result = LocalDemoServer::spawn(content).await;
-    assert!(result.is_ok());
-
-    let (server, port) = result.unwrap();
-    assert!(port > 0);
-
-    server.shutdown();
-}
-
-#[cfg(feature = "demo")]
-#[tokio::test]
-async fn test_local_demo_server_spawn_with_results() {
-    let content = server_tests_part1::create_test_demo_content();
-    let complexity_report = Some(Default::default());
-    let churn_analysis = Some(Default::default());
-    let dag = Some(server_tests_part1::create_test_dag());
-
-    let result =
-        LocalDemoServer::spawn_with_results(content, complexity_report, churn_analysis, dag).await;
-
-    assert!(result.is_ok());
-
-    let (server, port) = result.unwrap();
-    assert!(port > 0);
-
-    server.shutdown();
-}
-
 #[cfg(not(feature = "demo"))]
 #[tokio::test]
 async fn test_local_demo_server_spawn_disabled() {
@@ -89,18 +32,6 @@ async fn test_local_demo_server_spawn_with_results_disabled() {
 // =============================================================================
 // spawn_sync Test (cfg(feature = "demo"))
 // =============================================================================
-
-#[cfg(feature = "demo")]
-#[test]
-fn test_spawn_sync() {
-    let content = server_tests_part1::create_test_demo_content();
-
-    let result = spawn_sync(content);
-    assert!(result.is_ok());
-
-    let server = result.unwrap();
-    server.shutdown();
-}
 
 // =============================================================================
 // TDG Severity Calculation Tests

@@ -12,27 +12,7 @@ mod tests {
         assert!(engine.list_protocols().is_empty());
     }
 
-    #[tokio::test]
-    async fn test_context_cache() {
-        let config = DemoConfig::default();
-        let mut cache = ContextCache::new(config);
 
-        let result = AnalysisResult {
-            request_id: Uuid::new_v4(),
-            status: AnalysisStatus::Completed,
-            started_at: chrono::Utc::now(),
-            completed_at: Some(chrono::Utc::now()),
-            duration_ms: Some(1000),
-            cache_key: "test".to_string(),
-            path: "/test".to_string(),
-            context_data: Some(serde_json::json!({"test": "data"})),
-            error: None,
-        };
-
-        cache.insert("test_key".to_string(), result.clone());
-        assert!(cache.get("test_key").is_some());
-        assert_eq!(cache.get("test_key").unwrap().cache_key, "test");
-    }
 
     #[tokio::test]
     async fn test_trace_store() {
@@ -62,5 +42,6 @@ mod tests {
         assert!(retrieved.is_some());
         assert_eq!(retrieved.unwrap().protocol, "test");
     }
+
 }
 

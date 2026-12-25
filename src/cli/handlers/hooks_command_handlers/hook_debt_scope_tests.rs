@@ -6,8 +6,8 @@
 //! so the tests measure the VERDICT rule and not git.
 
 use super::{
-    diff_scoped_verdict, measure_source, parse_touched_ranges, touched_functions, DebtThresholds,
-    DebtVerdict, MeasuredFn,
+    diff_scoped_verdict, measure_source, parse_touched_ranges, DebtThresholds, DebtVerdict,
+    MeasuredFn,
 };
 
 /// Only cyclomatic drives these fixtures: `max_cognitive` is set out of reach
@@ -137,12 +137,19 @@ fn measured(source: &str, name: &str) -> MeasuredFn {
         .unwrap_or_else(|| panic!("fixture has no function named {name}"))
 }
 
+impl DebtVerdict {
+    pub(crate) fn is_allowed(&self) -> bool {
+        matches!(self, DebtVerdict::Allowed)
+    }
+}
+
 fn touched_names(source: &str, diff: &str) -> Vec<String> {
-    let functions = measure_source(source).expect("fixture must parse");
     let ranges = parse_touched_ranges(diff);
-    touched_functions(&functions, &ranges)
+    measure_source(source)
+        .expect("fixture must parse")
         .into_iter()
-        .map(|f| f.name.clone())
+        .filter(|f| f.overlaps(&ranges))
+        .map(|f| f.name)
         .collect()
 }
 
@@ -368,6 +375,7 @@ fn hook_debt_scope_a_file_absent_from_head_is_judged_on_the_threshold() {
 mod staged_repo {
     use super::super::{staged_verdict, staged_verdict_for_file, DebtThresholds};
     use super::{whole_file_verdict, GROWTH_IN_INNOCENT, HEAD_VERSION, ONE_LINE_IN_INNOCENT};
+    use crate::cli::handlers::hooks_command_handlers::hook_debt_scope::DebtVerdict;
     use std::path::Path;
 
     const LIMITS: DebtThresholds = DebtThresholds {
@@ -633,7 +641,7 @@ mod staged_repo {
             super::super::diff_scoped_verdict(old_source.as_deref(), &new_source, &diff, LIMITS)
                 .expect("the mutant path must still return a verdict, not an error");
         assert!(
-            !mutant_verdict.is_allowed(),
+            !matches!(mutant_verdict, DebtVerdict::Allowed),
             "mutant without rename resolution loses baseline and refuses pre-existing debt"
         );
     }
@@ -807,7 +815,7 @@ fn hook_debt_scope_pairing_mutant_bare_name_find() {
     let ranges = parse_touched_ranges("@@ -17 +17,7 @@\n");
 
     let mut growths = Vec::new();
-    for func in touched_functions(&new_functions, &ranges) {
+    for func in new_functions.iter().filter(|f| f.overlaps(&ranges)) {
         let previous = old_functions.iter().find(|old| old.name == func.name);
         growths.extend(super::growth_for(func, previous, LIMITS));
     }
@@ -820,6 +828,7 @@ fn hook_debt_scope_pairing_mutant_bare_name_find() {
 
     assert!(mutant_verdict.is_allowed(), "the mutant allows the growth because it matches against the first 'new' (cyc=7), hiding the growth of the second 'new' (cyc=6)");
 }
+
 #[test]
 fn hook_debt_scope_rename_to_deleted_name_inherits_baseline_pin() {
     // PIN: This asserts the CURRENT (wrong) behaviour where a touched function renamed to the name of a

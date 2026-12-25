@@ -11,10 +11,5 @@ mod tests;
 mod tests_part2;
 #[cfg(test)]
 mod tests_part3;
-pub mod types;
 
 pub use engine::ClusteringEngine;
-pub use types::{
-    Cluster, ClusterFilters, ClusterMember, ClusterResult, ClusteringMethod, Dendrogram,
-    DendrogramMerge, Linkage, OutlierPoint,
-};

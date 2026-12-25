@@ -5,7 +5,7 @@ use super::enrichment::{
     build_churn_map, enrich_results_with_churn, enrich_results_with_duplicates,
     enrich_results_with_entropy, enrich_results_with_faults, enrich_with_churn,
 };
-use super::formatters::{format_markdown, format_text, format_text_with_code};
+use super::formatters::{format_markdown, format_text, format_text_with_code_capped};
 use super::types::{CaseSensitivity, QueryOptions, QueryResult, SearchMode};
 use crate::services::agent_context::function_index::DefinitionType;
 use crate::services::agent_context::{AgentContextIndex, FunctionEntry, QualityMetrics};

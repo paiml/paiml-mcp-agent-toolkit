@@ -162,19 +162,4 @@ mod tests {
     }
 
     // === DetectorCapabilities tests ===
-
-    #[test]
-    fn test_detector_capabilities_all_fields() {
-        let caps = DetectorCapabilities {
-            supports_batch: true,
-            supports_streaming: true,
-            language_agnostic: true,
-            requires_ast: true,
-        };
-
-        assert!(caps.supports_batch);
-        assert!(caps.supports_streaming);
-        assert!(caps.language_agnostic);
-        assert!(caps.requires_ast);
-    }
 }

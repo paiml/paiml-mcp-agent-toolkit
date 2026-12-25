@@ -82,12 +82,6 @@ pub struct CodebaseGraph3d {
     pub labels: Vec<String>,
 }
 
-/// Build the real 3D codebase graph, real metrics, and ranked actionable queue.
-#[must_use]
-pub fn build_real_codebase_graph_3d(repo_path: &Path, files: &[PathBuf]) -> CodebaseGraph3d {
-    build_real_codebase_graph_3d_with_total(repo_path, files, files.len())
-}
-
 /// Build the real 3D codebase graph with explicit pre-truncation `total_repo_files`.
 #[must_use]
 #[provable_contracts_macros::contract("repo-showcase-v1.yaml", equation = "real_graph_metrics")]

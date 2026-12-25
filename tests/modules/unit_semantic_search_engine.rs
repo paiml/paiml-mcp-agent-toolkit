@@ -75,7 +75,7 @@ async fn test_search_by_query() {
     create_test_fixtures(&fixtures_dir);
 
     // Index test code
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     // Search for semantic concept
     let query = SearchQuery {
@@ -117,7 +117,7 @@ async fn test_search_with_limit() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let query = SearchQuery {
         query: "function".to_string(),
@@ -143,7 +143,7 @@ async fn test_find_similar_code() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let file_path = fixtures_dir.join("src/math.rs");
     let results = engine
@@ -172,12 +172,12 @@ async fn test_incremental_update() {
     create_test_fixtures(&fixtures_dir);
 
     // Initial index
-    let stats1 = engine.index_directory(&fixtures_dir).await.unwrap();
+    let stats1 = engine.index_files(&fixtures_dir, None).await.unwrap();
     assert!(stats1.total_chunks > 0);
     assert_eq!(stats1.created, stats1.total_chunks);
 
     // Re-index without changes (should skip all)
-    let stats2 = engine.index_directory(&fixtures_dir).await.unwrap();
+    let stats2 = engine.index_files(&fixtures_dir, None).await.unwrap();
     assert_eq!(stats2.skipped, stats2.total_chunks);
     assert_eq!(stats2.created, 0);
     assert_eq!(stats2.updated, 0);
@@ -191,7 +191,7 @@ async fn test_incremental_after_modification() {
     create_test_fixtures(&fixtures_dir);
 
     // Initial index
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     // Modify file
     fs::write(
@@ -206,7 +206,7 @@ fn add(a: i32, b: i32) -> i32 {
     .unwrap();
 
     // Re-index (should update changed chunks)
-    let stats = engine.index_directory(&fixtures_dir).await.unwrap();
+    let stats = engine.index_files(&fixtures_dir, None).await.unwrap();
     assert!(stats.updated > 0 || stats.created > 0);
 }
 
@@ -221,7 +221,7 @@ async fn test_language_filter() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let query = SearchQuery {
         query: "add".to_string(),
@@ -243,7 +243,7 @@ async fn test_file_pattern_filter() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let query = SearchQuery {
         query: "function".to_string(),
@@ -265,7 +265,7 @@ async fn test_chunk_type_filter() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let query = SearchQuery {
         query: "code".to_string(),
@@ -313,7 +313,7 @@ async fn test_snippet_extraction() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let query = SearchQuery {
         query: "function".to_string(),
@@ -342,7 +342,7 @@ async fn test_result_ranking() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    engine.index_directory(&fixtures_dir).await.unwrap();
+    engine.index_files(&fixtures_dir, None).await.unwrap();
 
     let query = SearchQuery {
         query: "function".to_string(),
@@ -372,7 +372,7 @@ async fn test_index_statistics() {
     let fixtures_dir = temp_dir.path().join("fixtures");
     create_test_fixtures(&fixtures_dir);
 
-    let stats = engine.index_directory(&fixtures_dir).await.unwrap();
+    let stats = engine.index_files(&fixtures_dir, None).await.unwrap();
 
     assert!(stats.total_files > 0);
     assert!(stats.total_chunks > 0);
@@ -380,26 +380,6 @@ async fn test_index_statistics() {
     assert_eq!(stats.updated, 0);
     assert_eq!(stats.skipped, 0);
     assert!(stats.duration_ms > 0);
-}
-
-// ============================================================================
-// Embedding Count Test (1 test)
-// ============================================================================
-
-#[ignore = "requires semantic engine setup"]
-#[tokio::test]
-async fn test_embedding_count() {
-    let (engine, temp_dir) = setup_test_engine().await;
-
-    let count1 = engine.embedding_count().await.unwrap();
-    assert_eq!(count1, 0);
-
-    let fixtures_dir = temp_dir.path().join("fixtures");
-    create_test_fixtures(&fixtures_dir);
-    engine.index_directory(&fixtures_dir).await.unwrap();
-
-    let count2 = engine.embedding_count().await.unwrap();
-    assert!(count2 > 0);
 }
 
 // ============================================================================

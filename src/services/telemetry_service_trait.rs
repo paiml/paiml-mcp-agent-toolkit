@@ -11,28 +11,6 @@ impl Service for TelemetryService {
             .await
     }
 
-    fn validate_input(&self, input: &Self::Input) -> Result<(), ValidationError> {
-        if input.event_type.is_empty() {
-            return Err(ValidationError::MissingField {
-                field: "event_type".to_string(),
-            });
-        }
-
-        if input.service_name.is_empty() {
-            return Err(ValidationError::MissingField {
-                field: "service_name".to_string(),
-            });
-        }
-
-        if input.operation.is_empty() {
-            return Err(ValidationError::MissingField {
-                field: "operation".to_string(),
-            });
-        }
-
-        Ok(())
-    }
-
     fn metrics(&self) -> ServiceMetrics {
         self.system_metrics
             .read()

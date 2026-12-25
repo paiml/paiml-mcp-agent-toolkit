@@ -61,10 +61,7 @@ use anyhow::Result;
 use dashmap::DashMap;
 use tokio::sync::{Mutex, Semaphore};
 
-use crate::models::tdg::{
-    RecommendationType, TDGAnalysis, TDGBucket, TDGComponents, TDGConfig, TDGDistribution,
-    TDGHotspot, TDGRecommendation, TDGScore, TDGSeverity, TDGSummary,
-};
+use crate::models::tdg::{TDGComponents, TDGConfig, TDGHotspot, TDGScore, TDGSeverity, TDGSummary};
 use crate::models::unified_ast::{AstKind, UnifiedAstNode};
 use crate::services::file_discovery::ProjectFileDiscovery;
 use crate::services::git_analysis::GitAnalysisService;
@@ -72,7 +69,6 @@ use crate::services::lightweight_provability_analyzer::{
     FunctionId, LightweightProvabilityAnalyzer,
 };
 use crate::services::unified_ast_engine::UnifiedAstEngine;
-use crate::services::verified_complexity::VerifiedComplexityAnalyzer;
 
 // Core types, struct definitions, constructors, and scoring primitives
 include!("tdg_calculator_core.rs");

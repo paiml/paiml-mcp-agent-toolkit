@@ -47,18 +47,7 @@ impl Detector for PolyglotDetector {
         Ok(DetectionOutput::Polyglot(result))
     }
 
-    fn name(&self) -> &'static str {
-        "polyglot"
-    }
 
-    fn capabilities(&self) -> DetectorCapabilities {
-        DetectorCapabilities {
-            supports_batch: true,
-            supports_streaming: false,
-            language_agnostic: true,
-            requires_ast: true,
-        }
-    }
 }
 
 impl PolyglotDetector {

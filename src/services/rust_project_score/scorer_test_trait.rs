@@ -129,51 +129,6 @@ mod scorer_trait_tests {
 
 mod scorer_error_handling_tests {
     use super::*;
-
-    #[test]
-    fn test_scorer_command_error() {
-        let scorer = FailingScorer::new("command");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_command_error());
-    }
-
-    #[test]
-    fn test_scorer_parse_error() {
-        let scorer = FailingScorer::new("parse");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_parse_error());
-    }
-
-    #[test]
-    fn test_scorer_tool_not_found() {
-        let scorer = FailingScorer::new("tool");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_tool_not_found());
-    }
-
-    #[test]
-    fn test_scorer_invalid_project() {
-        let scorer = FailingScorer::new("project");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_invalid_project());
-    }
-
-    #[test]
-    fn test_scorer_io_error() {
-        let scorer = FailingScorer::new("io");
-        let path = PathBuf::from("/tmp/test");
-        let result = scorer.score(&path);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().is_io_error());
-    }
 }
 
 // ==========================================================================
@@ -353,27 +308,5 @@ mod file_cache_integration_tests {
 
         let result = scorer.score_with_cache(&path, ScoringMode::Fast, Some(&cache));
         assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_scorer_cache_stats() {
-        let mut cache = FileCache::new();
-        cache.insert(PathBuf::from("/test/file1.rs"), "content1".to_string());
-        cache.insert(PathBuf::from("/test/file2.rs"), "content2".to_string());
-
-        let (file_count, total_bytes) = cache.stats();
-        assert_eq!(file_count, 2);
-        assert_eq!(total_bytes, 16); // "content1" + "content2"
-    }
-
-    #[test]
-    fn test_scorer_cache_get() {
-        let mut cache = FileCache::new();
-        let path = PathBuf::from("/test/file.rs");
-        cache.insert(path.clone(), "fn test() {}".to_string());
-
-        assert!(cache.get(&path).is_some());
-        assert_eq!(cache.get(&path).unwrap(), "fn test() {}");
-        assert!(cache.get(&PathBuf::from("/nonexistent")).is_none());
     }
 }

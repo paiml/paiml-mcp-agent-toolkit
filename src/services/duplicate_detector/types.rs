@@ -62,13 +62,6 @@ impl Token {
         };
         Self { kind, text }
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    #[must_use]
-    /// Hash.
-    pub fn hash(&self) -> u64 {
-        super::minhash::seeded_hash64(self.text.as_bytes(), 0)
-    }
 }
 
 /// `MinHash` signature for similarity estimation

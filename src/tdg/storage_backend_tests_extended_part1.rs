@@ -79,41 +79,8 @@
         assert!(result.is_none());
     }
 
-    #[test]
-    fn test_libsql_backend_contains() {
-        let backend = LibsqlBackend::new_temporary().unwrap();
 
-        assert!(!backend.contains(b"key").unwrap());
-        backend.put(b"key", b"value").unwrap();
-        assert!(backend.contains(b"key").unwrap());
-    }
 
-    #[test]
-    fn test_libsql_backend_delete() {
-        let backend = LibsqlBackend::new_temporary().unwrap();
-
-        backend.put(b"key", b"value").unwrap();
-        assert!(backend.contains(b"key").unwrap());
-
-        backend.delete(b"key").unwrap();
-        assert!(!backend.contains(b"key").unwrap());
-    }
-
-    #[test]
-    fn test_libsql_backend_clear() {
-        let backend = LibsqlBackend::new_temporary().unwrap();
-
-        for i in 0..5 {
-            backend
-                .put(format!("key{}", i).as_bytes(), b"value")
-                .unwrap();
-        }
-
-        backend.clear().unwrap();
-
-        let stats = backend.get_stats();
-        assert_eq!(stats.get("entries").unwrap(), "0");
-    }
 
     #[test]
     fn test_libsql_backend_size_on_disk_memory() {

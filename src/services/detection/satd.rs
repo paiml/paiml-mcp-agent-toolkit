@@ -1,10 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Toyota Way: Unified SATD Detection Strategy
 
-use super::{
-    DetectionConfig, DetectionInput, DetectionOutput, Detector, DetectorCapabilities,
-    DetectorSpecificConfig,
-};
+use super::{DetectionConfig, DetectionInput, DetectionOutput, Detector, DetectorSpecificConfig};
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -58,19 +55,6 @@ impl Detector for SATDDetector {
         };
 
         Ok(DetectionOutput::SATD(result))
-    }
-
-    fn name(&self) -> &'static str {
-        "satd"
-    }
-
-    fn capabilities(&self) -> DetectorCapabilities {
-        DetectorCapabilities {
-            supports_batch: true,
-            supports_streaming: true,
-            language_agnostic: true,
-            requires_ast: false,
-        }
     }
 }
 

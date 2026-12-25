@@ -111,21 +111,9 @@ bindings:
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
-  source_file: src/cli/handlers/advanced_analysis_handlers.rs
-  function: handle_analyze_tdg
-  module_path: pmat::cli::handlers::advanced_analysis_handlers::handle_analyze_tdg
-  status: implemented
-- contract: pmat-core.yaml
-  equation: path_exists
   source_file: src/cli/handlers/dead_code_handlers.rs
   function: handle_analyze_dead_code
   module_path: pmat::cli::handlers::dead_code_handlers::handle_analyze_dead_code
-  status: implemented
-- contract: pmat-core.yaml
-  equation: path_exists
-  source_file: src/cli/handlers/comprehensive_handler.rs
-  function: handle_analyze_comprehensive
-  module_path: pmat::cli::handlers::comprehensive_handler::handle_analyze_comprehensive
   status: implemented
 - contract: pmat-core.yaml
   equation: path_exists
@@ -267,9 +255,9 @@ bindings:
   status: implemented
 - contract: pmat-quality-acceptance-v1.yaml
   equation: quality_acceptance
-  source_file: src/cli/handlers/work_quality_handlers.rs
-  function: run_popper_falsification
-  module_path: pmat::cli::handlers::work_quality_handlers::run_popper_falsification
+  source_file: src/cli/handlers/work_handlers/core_handlers/contract.rs
+  function: run_contract_falsification
+  module_path: pmat::cli::handlers::work_handlers::core_handlers::contract::run_contract_falsification
   status: implemented
 # --- pmat-no-fabrication-v1: every function fixed in the anti-fabrication sweep
 # binds to the equation it now satisfies. A binding here is the claim that this
@@ -422,12 +410,6 @@ bindings:
   function: meets_threshold
   module_path: pmat::tdg::grade::Grade::meets_threshold
   status: implemented
-- contract: workspace-scoring-v1.yaml
-  equation: workspace_aggregate
-  source_file: src/services/rust_project_score/orchestrator.rs
-  function: score_workspace
-  module_path: pmat::services::rust_project_score::orchestrator::RustProjectScoreOrchestrator::score_workspace
-  status: implemented
 - contract: verdict-hygiene-v1.yaml
   equation: strict_exits_taxonomy
   source_file: src/utils/verdict_hygiene.rs
@@ -445,24 +427,6 @@ bindings:
   source_file: src/utils/output_budget.rs
   function: apply_output_budget
   module_path: pmat::utils::output_budget::apply_output_budget
-  status: implemented
-- contract: verifying-trace-cache-v1.yaml
-  equation: binary_hash_cache_key
-  source_file: src/utils/verifying_cache.rs
-  function: compute_binary_hash_key
-  module_path: pmat::utils::verifying_cache::compute_binary_hash_key
-  status: implemented
-- contract: verifying-trace-cache-v1.yaml
-  equation: atomic_cas_write_and_taint
-  source_file: src/utils/verifying_cache.rs
-  function: write_atomic_verified
-  module_path: pmat::utils::verifying_cache::write_atomic_verified
-  status: implemented
-- contract: verifying-trace-cache-v1.yaml
-  equation: antt_live_verifier_confinement
-  source_file: src/services/languages/antt_verifier.rs
-  function: antt_proof_status
-  module_path: pmat::services::languages::antt_verifier::antt_proof_status
   status: implemented
 - contract: jit-process-signals-v1.yaml
   equation: normalized_change_entropy
@@ -536,13 +500,6 @@ bindings:
   function: load_baked_prior
   module_path: pmat::services::embedded_decision_model::load_baked_prior
   status: implemented
-- contract: ml-decision-model-v1.yaml
-  equation: deterministic_logistic_inference
-  source_file: src/services/embedded_decision_model.rs
-  function: recall_at_20pct_loc
-  module_path: pmat::services::embedded_decision_model::recall_at_20pct_loc
-  status: implemented
-# Repo Showcase (v3.70.0, #2631)
 - contract: repo-showcase-v1.yaml
   equation: deterministic_receipt_canonicalization
   source_file: src/cli/handlers/showcase_handler/receipt.rs
@@ -564,13 +521,13 @@ bindings:
   status: implemented
 - contract: repo-showcase-v1.yaml
   equation: real_graph_metrics
-  source_file: src/services/showcase_graph_metrics.rs
+  source_file: src/services/showcase_graph_metrics/mod.rs
   function: build_real_codebase_graph_3d_with_total
   module_path: pmat::services::showcase_graph_metrics::build_real_codebase_graph_3d_with_total
   status: implemented
 - contract: repo-showcase-v1.yaml
   equation: loopback_server_bound
-  source_file: src/services/showcase_serve.rs
+  source_file: src/services/showcase_serve/mod.rs
   function: serve_showcase_loopback
   module_path: pmat::services::showcase_serve::serve_showcase_loopback
   status: implemented
@@ -606,25 +563,6 @@ bindings:
   module_path: pmat::cli::handlers::work_handlers::parse_lcov_coverage_percent
   status: implemented
 # Enhanced Reporting & Context Formatting (v3.74.0, #2666)
-- contract: reporting-v1.yaml
-  equation: health_score_bounded
-  source_file: src/services/enhanced_reporting_generation.rs
-  function: calculate_health_score
-  module_path: pmat::services::enhanced_reporting::EnhancedReportingService::calculate_health_score
-  status: implemented
-- contract: reporting-v1.yaml
-  equation: risk_level_monotonic
-  source_file: src/services/enhanced_reporting_generation.rs
-  function: assess_overall_risk
-  module_path: pmat::services::enhanced_reporting::EnhancedReportingService::assess_overall_risk
-  status: implemented
-- contract: reporting-v1.yaml
-  equation: indicator_threshold_partition
-  source_file: src/services/deep_context/analyzer_formatting/indicators.rs
-  function: collect_node_annotations
-  module_path: pmat::services::deep_context::DeepContextAnalyzer::collect_node_annotations
-  status: implemented
-# QA Work Handler Contract-First Redesign (v3.74.0, #2666)
 - contract: qa-validation-v1.yaml
   equation: overall_score_bounded
   source_file: src/cli/handlers/qa_work_handler/impl_validation.rs
@@ -650,56 +588,6 @@ bindings:
   module_path: pmat::cli::handlers::qa_work_handler::claim_credit
   status: implemented
 # Analysis Utilities Contract-First Redesign (v3.74.0, #2666)
-- contract: analysis-utilities-v1.yaml
-  equation: percentile_bounds
-  source_file: src/cli/analysis_utilities/tdg_helpers.rs
-  function: percentile
-  module_path: pmat::cli::analysis_utilities::percentile
-  status: implemented
-- contract: analysis-utilities-v1.yaml
-  equation: satd_severity_partition
-  source_file: src/cli/analysis_utilities/comprehensive_runners.rs
-  function: determine_satd_severity
-  module_path: pmat::cli::analysis_utilities::determine_satd_severity
-  status: implemented
-- contract: analysis-utilities-v1.yaml
-  equation: tdg_filter_soundness
-  source_file: src/cli/analysis_utilities/tdg_helpers.rs
-  function: should_include_score
-  module_path: pmat::cli::analysis_utilities::should_include_score
-  status: implemented
-- contract: analysis-utilities-v1.yaml
-  equation: top_files_truncation
-  source_file: src/cli/analysis_utilities/tdg_helpers.rs
-  function: apply_results_filtering
-  module_path: pmat::cli::analysis_utilities::apply_results_filtering
-  status: implemented
-# Onboarding & Alerts Contract-First Redesign (v3.74.0, #2666)
-- contract: onboarding-alerts-v1.yaml
-  equation: engagement_score_bounded
-  source_file: src/unified_quality/onboarding/onboarding_scoring.rs
-  function: calculate_engagement_score
-  module_path: pmat::unified_quality::onboarding::TeamOnboarding::calculate_engagement_score
-  status: implemented
-- contract: onboarding-alerts-v1.yaml
-  equation: phase_progress_bounded
-  source_file: src/unified_quality/onboarding/onboarding_scoring.rs
-  function: calculate_phase_progress
-  module_path: pmat::unified_quality::onboarding::TeamOnboarding::calculate_phase_progress
-  status: implemented
-- contract: onboarding-alerts-v1.yaml
-  equation: alert_history_bounded
-  source_file: src/tdg/alerts_manager.rs
-  function: add_to_history
-  module_path: pmat::tdg::alerts::AlertManager::add_to_history
-  status: implemented
-- contract: onboarding-alerts-v1.yaml
-  equation: onboarding_phase_terminal
-  source_file: src/unified_quality/onboarding/onboarding_scoring.rs
-  function: next_phase
-  module_path: pmat::unified_quality::onboarding::TeamOnboarding::next_phase
-  status: implemented
-# CB-1227 & CB-1228 Decision Kernel Contracts (LAB)
 - contract: deadlock-divzero-safety-v1.yaml
   equation: same_lock_conflict_soundness
   source_file: src/cli/handlers/comply_cb_detect/same_lock_deadlock.rs

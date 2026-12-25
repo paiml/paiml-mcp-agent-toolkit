@@ -113,29 +113,6 @@ async fn test_query_by_file() {
     cleanup_test_db(db_path);
 }
 
-#[tokio::test]
-async fn test_query_by_language() {
-    let db_path = "test_query_lang.db";
-    cleanup_test_db(db_path);
-
-    let db = TursoVectorDB::new_local(db_path).await.unwrap();
-
-    let mut entry1 = create_test_entry("src/main.rs", "fn1", vec![0.1; 1536]);
-    entry1.language = "rust".to_string();
-
-    let mut entry2 = create_test_entry("src/main.py", "fn2", vec![0.2; 1536]);
-    entry2.language = "python".to_string();
-
-    db.insert(&entry1).await.unwrap();
-    db.insert(&entry2).await.unwrap();
-
-    let results = db.query_by_language("rust").await.unwrap();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0].language, "rust");
-
-    cleanup_test_db(db_path);
-}
-
 // ============================================================================
 // Similarity Search Tests (2 tests)
 // ============================================================================
@@ -211,48 +188,9 @@ async fn test_similarity_with_limit() {
 // Batch Operations Test (1 test)
 // ============================================================================
 
-#[tokio::test]
-async fn test_batch_insert() {
-    let db_path = "test_batch.db";
-    cleanup_test_db(db_path);
-
-    let db = TursoVectorDB::new_local(db_path).await.unwrap();
-
-    let entries = vec![
-        create_test_entry("src/a.rs", "fn1", vec![0.1; 1536]),
-        create_test_entry("src/b.rs", "fn2", vec![0.2; 1536]),
-        create_test_entry("src/c.rs", "fn3", vec![0.3; 1536]),
-    ];
-
-    let ids = db.batch_insert(&entries).await.unwrap();
-    assert_eq!(ids.len(), 3);
-    assert!(ids.iter().all(|id| *id > 0));
-
-    cleanup_test_db(db_path);
-}
-
 // ============================================================================
 // Deletion Test (1 test)
 // ============================================================================
-
-#[tokio::test]
-async fn test_delete_by_file() {
-    let db_path = "test_delete.db";
-    cleanup_test_db(db_path);
-
-    let db = TursoVectorDB::new_local(db_path).await.unwrap();
-
-    let entry = create_test_entry("src/main.rs", "add", vec![0.1; 1536]);
-    db.insert(&entry).await.unwrap();
-
-    let deleted = db.delete_by_file("src/main.rs").await.unwrap();
-    assert_eq!(deleted, 1);
-
-    let results = db.query_by_file("src/main.rs").await.unwrap();
-    assert_eq!(results.len(), 0);
-
-    cleanup_test_db(db_path);
-}
 
 // ============================================================================
 // Checksum Handling Test (1 test)
@@ -297,24 +235,6 @@ async fn test_checksum_invalidation() {
 // Similarity Calculation Test (1 test)
 // ============================================================================
 
-#[test]
-fn test_cosine_similarity_calculation() {
-    // Test similarity computation (no DB needed)
-    let v1 = vec![1.0, 0.0, 0.0];
-    let v2 = vec![1.0, 0.0, 0.0];
-    let similarity = TursoVectorDB::cosine_similarity(&v1, &v2);
-    assert!((similarity - 1.0).abs() < 0.001); // Identical vectors
-
-    let v3 = vec![0.0, 1.0, 0.0];
-    let similarity2 = TursoVectorDB::cosine_similarity(&v1, &v3);
-    assert!((similarity2 - 0.0).abs() < 0.001); // Orthogonal vectors
-
-    let v4 = vec![0.6, 0.8, 0.0];
-    let v5 = vec![0.8, 0.6, 0.0];
-    let similarity3 = TursoVectorDB::cosine_similarity(&v4, &v5);
-    assert!(similarity3 > 0.9); // Similar vectors
-}
-
 // ============================================================================
 // Edge Cases Tests (2 tests)
 // ============================================================================
@@ -332,30 +252,6 @@ async fn test_empty_database_query() {
     let query_vector = vec![0.5; 256];
     let search_results = db.similarity_search(&query_vector, 10).await.unwrap();
     assert_eq!(search_results.len(), 0);
-
-    cleanup_test_db(db_path);
-}
-
-#[tokio::test]
-async fn test_large_batch_insert() {
-    let db_path = "test_large_batch.db";
-    cleanup_test_db(db_path);
-
-    let db = TursoVectorDB::new_local(db_path).await.unwrap();
-
-    // Create 100 entries
-    let entries: Vec<EmbeddingEntry> = (0..100)
-        .map(|i| {
-            create_test_entry(
-                &format!("src/file{i}.rs"),
-                &format!("fn{i}"),
-                vec![0.1; 1536],
-            )
-        })
-        .collect();
-
-    let ids = db.batch_insert(&entries).await.unwrap();
-    assert_eq!(ids.len(), 100);
 
     cleanup_test_db(db_path);
 }

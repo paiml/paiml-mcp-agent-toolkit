@@ -1,7 +1,13 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-use super::gate::SatdResult;
 use regex::Regex;
 use std::sync::LazyLock;
+
+/// What a search for debt markers found.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SatdResult {
+    pub count: usize,
+    pub patterns: Vec<String>,
+}
 
 /// Standard SATD patterns (traditional markers)
 static SATD_PATTERNS: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {

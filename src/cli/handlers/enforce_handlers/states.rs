@@ -362,27 +362,6 @@ pub async fn handle_validating_enforcement_state(
     .await
 }
 
-/// Handle analyzing state for enforcement - alias for clarity (complexity: ≤10)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_analyzing_enforcement_state(
-    project_path: &PathBuf,
-    profile: &QualityProfile,
-    single_file_mode: bool,
-    dry_run: bool,
-    specific_file: Option<&PathBuf>,
-) -> Result<EnforcementResult> {
-    handle_analyzing_state(
-        project_path,
-        profile,
-        single_file_mode,
-        dry_run,
-        specific_file,
-        None,
-        None,
-    )
-    .await
-}
-
 /// Test-only alias of the non-measuring handler above; see its doc comment.
 #[cfg(test)]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

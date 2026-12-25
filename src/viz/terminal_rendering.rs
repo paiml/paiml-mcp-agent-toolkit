@@ -142,7 +142,4 @@ impl Visualizable for VisGraph {
         Ok(encode_terminal_grid(&grid, &colors, config.mode))
     }
 
-    fn node_count(&self) -> usize {
-        self.nodes.len()
-    }
 }

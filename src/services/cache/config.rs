@@ -1,6 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
 /// Cache configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]

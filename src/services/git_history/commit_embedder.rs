@@ -97,10 +97,6 @@ impl SimpleVectorizer {
             .map(|s| s.to_string())
             .collect()
     }
-
-    fn vocabulary_size(&self) -> usize {
-        self.vocabulary.len().max(self.dimension)
-    }
 }
 
 /// Embedder for commit messages using TF-IDF
@@ -116,21 +112,6 @@ impl CommitEmbedder {
         Self {
             vectorizer: SimpleVectorizer::new(),
         }
-    }
-
-    /// Embed a commit message
-    /// Combines subject + body for richer semantic representation
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn embed(&self, message: &str) -> Vec<f32> {
-        if message.is_empty() {
-            return vec![0.0; 128]; // Default dimension
-        }
-
-        // Preprocess message
-        let processed = Self::preprocess_message(message);
-
-        // Generate TF-IDF embedding
-        self.vectorizer.transform(&processed)
     }
 
     /// Embed multiple commit messages (batched for efficiency)
@@ -181,12 +162,6 @@ impl CommitEmbedder {
         // Convert to lowercase for better matching
         without_prefix.to_lowercase()
     }
-
-    /// Get embedding dimension
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn dimension(&self) -> usize {
-        128 // Fixed dimension for consistency
-    }
 }
 
 impl Default for CommitEmbedder {
@@ -198,25 +173,6 @@ impl Default for CommitEmbedder {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_embed_simple_message() {
-        let embedder = CommitEmbedder::new();
-        let embedding = embedder.embed("Fix null pointer exception");
-
-        assert!(!embedding.is_empty(), "Embedding should not be empty");
-    }
-
-    #[test]
-    fn test_embed_empty_message() {
-        let embedder = CommitEmbedder::new();
-        let embedding = embedder.embed("");
-
-        assert!(
-            !embedding.is_empty(),
-            "Empty message should return default embedding"
-        );
-    }
 
     #[test]
     fn test_preprocess_removes_prefix() {
@@ -253,18 +209,6 @@ mod tests {
         let mut embedder = CommitEmbedder::new();
         let embeddings = embedder.embed_batch(&[]);
         assert!(embeddings.is_empty());
-    }
-
-    #[test]
-    fn test_dimension() {
-        let embedder = CommitEmbedder::new();
-        assert_eq!(embedder.dimension(), 128);
-    }
-
-    #[test]
-    fn test_default_trait() {
-        let embedder = CommitEmbedder::default();
-        assert_eq!(embedder.dimension(), 128);
     }
 
     #[test]
@@ -318,19 +262,6 @@ mod tests {
         let vec = vectorizer.transform("");
         assert_eq!(vec.len(), 128);
         assert!(vec.iter().all(|&v| v == 0.0));
-    }
-
-    #[test]
-    fn test_vocabulary_size() {
-        let mut vectorizer = SimpleVectorizer::new();
-        assert_eq!(vectorizer.vocabulary_size(), 128); // dimension default
-
-        vectorizer.fit(&[
-            "fix null pointer exception parser".to_string(),
-            "add feature dark mode support".to_string(),
-        ]);
-        // vocabulary_size returns max(vocab.len(), dimension)
-        assert!(vectorizer.vocabulary_size() >= 128);
     }
 
     // Falsification Test F2: Semantic clustering

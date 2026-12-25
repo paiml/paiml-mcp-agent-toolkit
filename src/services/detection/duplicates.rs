@@ -1,10 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Toyota Way: Unified Duplicate Detection Strategy
 
-use super::{
-    DetectionConfig, DetectionInput, DetectionOutput, Detector, DetectorCapabilities,
-    DetectorSpecificConfig,
-};
+use super::{DetectionConfig, DetectionInput, DetectionOutput, Detector, DetectorSpecificConfig};
 use anyhow::Result;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};

@@ -17,6 +17,7 @@ prompt: "Test ${VAR}"
         prop_assert_eq!(rendered1, rendered2);
     }
 
+
     #[test]
     fn test_to_yaml_roundtrip(name in "[a-z-]+", desc in ".*") {
         let prompt = WorkflowPrompt {
@@ -50,4 +51,5 @@ prompt: "Test ${VAR}"
         prop_assert_eq!(parsed.name, name);
         prop_assert_eq!(parsed.description, desc);
     }
+
 }

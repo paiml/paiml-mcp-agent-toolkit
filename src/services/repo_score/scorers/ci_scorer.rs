@@ -33,10 +33,6 @@ impl Default for CiScorer {
 
 #[async_trait]
 impl Scorer for CiScorer {
-    fn category_name(&self) -> &str {
-        "Continuous Integration"
-    }
-
     fn max_score(&self) -> f64 {
         20.0
     }

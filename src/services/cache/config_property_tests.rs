@@ -5,48 +5,10 @@
 mod property_tests {
     use super::*;
     use proptest::prelude::*;
-    use std::time::Duration;
 
     // =========================================================================
     // Property-Based Tests for TTL Conversions
     // =========================================================================
-
-    proptest! {
-        #[test]
-        fn ttl_conversion_roundtrip(secs in 0u64..10_000_000) {
-            let config = CacheConfig {
-                ast_ttl_secs: secs,
-                ..Default::default()
-            };
-
-            let duration = config.ast_ttl();
-            prop_assert_eq!(duration.as_secs(), secs);
-        }
-
-        #[test]
-        fn all_ttls_are_consistent(
-            ast in 0u64..1_000_000,
-            template in 0u64..1_000_000,
-            dag in 0u64..1_000_000,
-            churn in 0u64..1_000_000,
-            git_stats in 0u64..1_000_000
-        ) {
-            let config = CacheConfig {
-                ast_ttl_secs: ast,
-                template_ttl_secs: template,
-                dag_ttl_secs: dag,
-                churn_ttl_secs: churn,
-                git_stats_ttl_secs: git_stats,
-                ..Default::default()
-            };
-
-            prop_assert_eq!(config.ast_ttl(), Duration::from_secs(ast));
-            prop_assert_eq!(config.template_ttl(), Duration::from_secs(template));
-            prop_assert_eq!(config.dag_ttl(), Duration::from_secs(dag));
-            prop_assert_eq!(config.churn_ttl(), Duration::from_secs(churn));
-            prop_assert_eq!(config.git_stats_ttl(), Duration::from_secs(git_stats));
-        }
-    }
 
     // =========================================================================
     // Property-Based Tests for Memory Calculation
@@ -171,22 +133,6 @@ mod property_tests {
     // =========================================================================
 
     proptest! {
-        #[test]
-        fn ttl_ordering_preserved(
-            short in 1u64..100,
-            medium in 100u64..1000,
-            long in 1000u64..10000
-        ) {
-            let config = CacheConfig {
-                ast_ttl_secs: short,
-                template_ttl_secs: medium,
-                churn_ttl_secs: long,
-                ..Default::default()
-            };
-
-            prop_assert!(config.ast_ttl() < config.template_ttl());
-            prop_assert!(config.template_ttl() < config.churn_ttl());
-        }
 
         #[test]
         fn warmup_patterns_preserved(count in 0usize..10) {

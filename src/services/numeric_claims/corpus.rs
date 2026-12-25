@@ -45,9 +45,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
 
-/// File types R1 reads. `*.json` is deliberately absent — see the module note.
-pub const R1_PATHSPECS: &[&str] = &["*.md", "*.rs", "*.toml", "*.yaml", "*.yml"];
-
 /// File types R2 reads: everything R1 reads, plus JSON.
 ///
 /// R2 may read interchange formats because a config key is a config key
@@ -86,17 +83,6 @@ pub enum Exclusion {
     FixtureTree,
     /// A record of past state, not a claim about now.
     Changelog,
-}
-
-impl Exclusion {
-    /// A short, stable label for the census.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::MachineManaged => "machine-managed",
-            Self::FixtureTree => "fixture-tree",
-            Self::Changelog => "changelog",
-        }
-    }
 }
 
 /// The corpus could not be established. Never a zero — an unreadable tree must

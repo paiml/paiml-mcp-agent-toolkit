@@ -361,32 +361,6 @@ fn test_analysis_results_serialization() {
 // LocalDemoServer Tests
 // =============================================================================
 
-#[test]
-fn test_local_demo_server_port_accessor() {
-    // Create server directly with fields
-    let (tx, _rx) = tokio::sync::oneshot::channel();
-    let server = LocalDemoServer {
-        port: 8080,
-        shutdown_tx: tx,
-    };
-
-    assert_eq!(server.port(), 8080);
-}
-
-#[test]
-fn test_local_demo_server_shutdown() {
-    let (tx, mut rx) = tokio::sync::oneshot::channel();
-    let server = LocalDemoServer {
-        port: 3000,
-        shutdown_tx: tx,
-    };
-
-    server.shutdown();
-
-    // Verify the channel was used
-    assert!(rx.try_recv().is_ok() || rx.try_recv().is_err());
-}
-
 // =============================================================================
 // Default Implementations Tests
 // =============================================================================

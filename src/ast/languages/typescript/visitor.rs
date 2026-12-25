@@ -27,16 +27,6 @@ impl<'a> TypeScriptAstVisitor<'a> {
         }
     }
 
-    fn add_node(&mut self, kind: AstKind) -> u32 {
-        let mut node = UnifiedAstNode::new(kind, self.language);
-
-        if let Some(parent) = self.current_parent {
-            node.parent = parent;
-        }
-
-        self.dag.add_node(node)
-    }
-
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub(crate) fn visit_module(&mut self, module: &Module) {
         for item in &module.body {

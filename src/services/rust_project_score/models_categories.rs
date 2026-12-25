@@ -6,53 +6,8 @@ fn default_applicable() -> bool {
     true
 }
 
-/// Six scoring categories (106 points total)
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CategoryScores {
-    /// Rust tooling compliance (25pts)
-    pub rust_tooling: CategoryScore,
 
-    /// Code quality (26pts)
-    pub code_quality: CategoryScore,
 
-    /// Testing excellence (20pts)
-    pub testing: CategoryScore,
-
-    /// Documentation (15pts)
-    pub documentation: CategoryScore,
-
-    /// Performance & benchmarking (10pts)
-    pub performance: CategoryScore,
-
-    /// Dependency health (12pts)
-    pub dependencies: CategoryScore,
-}
-
-impl CategoryScores {
-    /// Calculate total score across all categories
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn total(&self) -> f64 {
-        self.rust_tooling.earned
-            + self.code_quality.earned
-            + self.testing.earned
-            + self.documentation.earned
-            + self.performance.earned
-            + self.dependencies.earned
-    }
-}
-
-impl Default for CategoryScores {
-    fn default() -> Self {
-        Self {
-            rust_tooling: CategoryScore::new(0.0, 25.0),
-            code_quality: CategoryScore::new(0.0, 26.0),
-            testing: CategoryScore::new(0.0, 20.0),
-            documentation: CategoryScore::new(0.0, 15.0),
-            performance: CategoryScore::new(0.0, 10.0),
-            dependencies: CategoryScore::new(0.0, 12.0),
-        }
-    }
-}
 
 // ============================================================================
 // CategoryScore - Individual Category Metrics

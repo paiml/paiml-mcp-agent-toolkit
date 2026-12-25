@@ -5,8 +5,20 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::unified_ast::{ConfidenceLevel, PropertyType};
     use std::path::PathBuf;
+    use std::time::Duration;
     use tempfile::TempDir;
+
+    /// A proof source with a fixed answer.
+    #[derive(Debug, Clone)]
+    struct MockProofSource {
+        name: String,
+        delay_ms: u64,
+        annotation_count: usize,
+    }
+
+    include!("proof_annotator_mock.rs");
 
     #[tokio::test]
     async fn test_proof_annotator_basic() {
@@ -46,32 +58,8 @@ mod tests {
         assert_eq!(proof_map.len(), 3, "Should have 3 unique annotations");
     }
 
-    #[tokio::test]
-    async fn test_proof_cache() {
-        let mut cache = ProofCache::new();
 
-        let annotations = vec![ProofAnnotation {
-            annotation_id: uuid::Uuid::new_v4(),
-            property_proven: PropertyType::MemorySafety,
-            specification_id: None,
-            method: VerificationMethod::BorrowChecker,
-            tool_name: "test".to_string(),
-            tool_version: "1.0.0".to_string(),
-            confidence_level: ConfidenceLevel::High,
-            assumptions: vec![],
-            evidence_type: crate::models::unified_ast::EvidenceType::ImplicitTypeSystemGuarantee,
-            evidence_location: None,
-            date_verified: chrono::Utc::now(),
-        }];
 
-        cache.insert("test_key".to_string(), annotations.clone());
-
-        assert_eq!(cache.get("test_key"), Some(&annotations));
-        assert_eq!(cache.size(), 1);
-
-        cache.clear();
-        assert_eq!(cache.size(), 0);
-    }
 
     #[test]
     fn test_proof_cache_new_is_empty() {
@@ -126,29 +114,8 @@ mod tests {
         assert_eq!(metrics.duration_ms, 0);
     }
 
-    #[test]
-    fn test_mock_proof_source_new() {
-        let source = MockProofSource::new("test".to_string(), 100, 5);
-        assert_eq!(source.name, "test");
-        assert_eq!(source.delay_ms, 100);
-        assert_eq!(source.annotation_count, 5);
-    }
 
-    #[test]
-    fn test_mock_proof_source_clone() {
-        let source = MockProofSource::new("test".to_string(), 50, 3);
-        let cloned = source.clone();
-        assert_eq!(cloned.name, source.name);
-        assert_eq!(cloned.delay_ms, source.delay_ms);
-        assert_eq!(cloned.annotation_count, source.annotation_count);
-    }
 
-    #[test]
-    fn test_mock_proof_source_clone_box() {
-        let source = MockProofSource::new("boxtest".to_string(), 10, 2);
-        let _boxed = source.clone_box();
-        // Just verify it doesn't panic
-    }
 
     #[test]
     fn test_proof_annotator_new() {
@@ -157,6 +124,7 @@ mod tests {
         assert_eq!(annotator.sources.len(), 0);
         assert_eq!(annotator.cache_stats().size, 0);
     }
+
 
     #[test]
     fn test_proof_annotator_add_source() {
@@ -171,6 +139,7 @@ mod tests {
         assert_eq!(annotator.sources.len(), 2);
     }
 
+
     #[test]
     fn test_proof_annotator_cache_stats() {
         let symbol_table = Arc::new(SymbolTable::new());
@@ -179,6 +148,7 @@ mod tests {
         assert_eq!(stats.size, 0);
         assert_eq!(stats.files_tracked, 0);
     }
+
 
     #[test]
     fn test_proof_annotator_clear_cache() {
@@ -192,6 +162,7 @@ mod tests {
         annotator.clear_cache();
         assert_eq!(annotator.cache_stats().size, 0);
     }
+
 
     #[test]
     fn test_proof_annotator_debug() {
@@ -263,20 +234,5 @@ mod tests {
         assert!(proof_map.is_empty());
     }
 
-    #[tokio::test]
-    async fn test_mock_proof_source_collect() {
-        let source = MockProofSource::new("collect_test".to_string(), 1, 3);
-        let cache = Arc::new(RwLock::new(ProofCache::new()));
-        let symbol_table = Arc::new(SymbolTable::new());
-
-        let result = source
-            .collect(Path::new("."), &cache, &symbol_table)
-            .await
-            .unwrap();
-
-        assert_eq!(result.annotations.len(), 3);
-        assert_eq!(result.metrics.annotations_found, 3);
-        assert!(result.errors.is_empty());
-    }
 }
 

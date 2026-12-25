@@ -8,19 +8,7 @@ fn test_scoring_mode_default() {
     assert_eq!(mode, ScoringMode::Fast);
 }
 
-#[test]
-fn test_scoring_mode_quick_skip_subprocesses() {
-    assert!(ScoringMode::Quick.skip_subprocesses());
-    assert!(!ScoringMode::Fast.skip_subprocesses());
-    assert!(!ScoringMode::Full.skip_subprocesses());
-}
 
-#[test]
-fn test_scoring_mode_skip_expensive_cargo() {
-    assert!(ScoringMode::Quick.skip_expensive_cargo());
-    assert!(ScoringMode::Fast.skip_expensive_cargo());
-    assert!(!ScoringMode::Full.skip_expensive_cargo());
-}
 
 #[test]
 fn test_scoring_mode_is_full() {
@@ -55,17 +43,6 @@ fn test_file_cache_default() {
     assert_eq!(files, 0);
 }
 
-#[test]
-fn test_file_cache_insert_and_get() {
-    let mut cache = FileCache::new();
-    let path = PathBuf::from("/test/file.rs");
-    let content = "fn main() {}".to_string();
-
-    cache.insert(path.clone(), content.clone());
-
-    let retrieved = cache.get(&path);
-    assert_eq!(retrieved, Some(&content));
-}
 
 #[test]
 fn test_file_cache_get_nonexistent() {
@@ -73,26 +50,8 @@ fn test_file_cache_get_nonexistent() {
     assert!(cache.get(&PathBuf::from("/nonexistent")).is_none());
 }
 
-#[test]
-fn test_file_cache_stats() {
-    let mut cache = FileCache::new();
-    cache.insert(PathBuf::from("/a.rs"), "hello".to_string());
-    cache.insert(PathBuf::from("/b.rs"), "world!".to_string());
 
-    let (files, bytes) = cache.stats();
-    assert_eq!(files, 2);
-    assert_eq!(bytes, 11); // "hello" (5) + "world!" (6)
-}
 
-#[test]
-fn test_file_cache_iter() {
-    let mut cache = FileCache::new();
-    cache.insert(PathBuf::from("/a.rs"), "a".to_string());
-    cache.insert(PathBuf::from("/b.rs"), "b".to_string());
-
-    let items: Vec<_> = cache.iter().collect();
-    assert_eq!(items.len(), 2);
-}
 
 #[test]
 fn test_file_cache_get_rust_files_in_dir() {
@@ -105,12 +64,7 @@ fn test_file_cache_get_rust_files_in_dir() {
     assert_eq!(src_files.len(), 2);
 }
 
-#[test]
-fn test_file_cache_age() {
-    let cache = FileCache::new();
-    std::thread::sleep(std::time::Duration::from_millis(10));
-    assert!(cache.age_ms() >= 10);
-}
+
 
 #[test]
 fn test_file_cache_populate_empty_dir() {
@@ -293,137 +247,38 @@ fn test_category_score_is_perfect() {
 // CategoryScores tests
 // ============================================================================
 
-#[test]
-fn test_category_scores_default() {
-    let scores = CategoryScores::default();
-    assert_eq!(scores.rust_tooling.max, 25.0);
-    assert_eq!(scores.code_quality.max, 26.0);
-    assert_eq!(scores.testing.max, 20.0);
-    assert_eq!(scores.documentation.max, 15.0);
-    assert_eq!(scores.performance.max, 10.0);
-    assert_eq!(scores.dependencies.max, 12.0);
-}
 
-#[test]
-fn test_category_scores_total() {
-    let mut scores = CategoryScores::default();
-    scores.rust_tooling.earned = 20.0;
-    scores.code_quality.earned = 22.0;
-    scores.testing.earned = 15.0;
-    scores.documentation.earned = 10.0;
-    scores.performance.earned = 8.0;
-    scores.dependencies.earned = 10.0;
-
-    assert_eq!(scores.total(), 85.0);
-}
 
 // ============================================================================
 // RustProjectScore tests
 // ============================================================================
 
-#[test]
-fn test_rust_project_score_new() {
-    let score = RustProjectScore::new();
-    assert_eq!(score.total_score, 0.0);
-    assert_eq!(score.grade, Grade::F);
-    assert!(score.recommendations.is_empty());
-}
 
-#[test]
-fn test_rust_project_score_default() {
-    let score = RustProjectScore::default();
-    assert_eq!(score.total_score, 0.0);
-}
 
 // ============================================================================
 // ScoreVelocity tests
 // ============================================================================
 
-#[test]
-fn test_score_velocity_calculate() {
-    let velocity = ScoreVelocity::calculate(50.0, 75.0, 10);
 
-    assert_eq!(velocity.previous, 50.0);
-    assert_eq!(velocity.current, 75.0);
-    assert_eq!(velocity.delta, 25.0);
-    assert_eq!(velocity.delta_percent, 50.0);
-    assert_eq!(velocity.days_elapsed, 10);
-    assert_eq!(velocity.points_per_day, 2.5);
-}
 
-#[test]
-fn test_score_velocity_zero_days() {
-    let velocity = ScoreVelocity::calculate(50.0, 75.0, 0);
-    assert_eq!(velocity.points_per_day, 0.0);
-}
 
-#[test]
-fn test_score_velocity_zero_previous() {
-    let velocity = ScoreVelocity::calculate(0.0, 50.0, 5);
-    assert_eq!(velocity.delta_percent, 0.0);
-}
-
-#[test]
-fn test_score_velocity_negative_delta() {
-    let velocity = ScoreVelocity::calculate(80.0, 70.0, 5);
-    assert_eq!(velocity.delta, -10.0);
-}
 
 // ============================================================================
 // RecommendationPriority tests
 // ============================================================================
 
-#[test]
-fn test_recommendation_priority_ordering() {
-    assert!(RecommendationPriority::Low < RecommendationPriority::Medium);
-    assert!(RecommendationPriority::Medium < RecommendationPriority::High);
-    assert!(RecommendationPriority::High < RecommendationPriority::Critical);
-}
 
-#[test]
-fn test_recommendation_priority_equality() {
-    assert_eq!(RecommendationPriority::High, RecommendationPriority::High);
-    assert_ne!(RecommendationPriority::High, RecommendationPriority::Low);
-}
 
 // ============================================================================
 // Recommendation tests
 // ============================================================================
 
-#[test]
-fn test_recommendation_new() {
-    let rec = Recommendation::new(
-        "Testing".to_string(),
-        "Add more unit tests".to_string(),
-        RecommendationPriority::High,
-        5.0,
-    );
-
-    assert_eq!(rec.category, "Testing");
-    assert_eq!(rec.description, "Add more unit tests");
-    assert_eq!(rec.priority, RecommendationPriority::High);
-    assert_eq!(rec.potential_points, 5.0);
-}
 
 // ============================================================================
 // ScoreMetadata tests
 // ============================================================================
 
-#[test]
-fn test_score_metadata_new() {
-    let meta = ScoreMetadata::new("my-project".to_string(), "1.1.0".to_string());
 
-    assert_eq!(meta.project_name, "my-project");
-    assert_eq!(meta.version, "1.1.0");
-    assert!(!meta.timestamp.is_empty());
-}
-
-#[test]
-fn test_score_metadata_timestamp_format() {
-    let meta = ScoreMetadata::new("test".to_string(), "1.0".to_string());
-    // RFC3339 format should contain 'T' and timezone
-    assert!(meta.timestamp.contains('T'));
-}
 
 // ============================================================================
 // Serialization tests
@@ -454,23 +309,4 @@ fn test_category_score_serialization() {
     assert_eq!(score.max, deserialized.max);
 }
 
-#[test]
-fn test_recommendation_serialization() {
-    let rec = Recommendation::new(
-        "Docs".to_string(),
-        "Add README".to_string(),
-        RecommendationPriority::Medium,
-        2.0,
-    );
-    let json = serde_json::to_string(&rec).unwrap();
-    let deserialized: Recommendation = serde_json::from_str(&json).unwrap();
-    assert_eq!(rec.category, deserialized.category);
-}
 
-#[test]
-fn test_rust_project_score_serialization() {
-    let score = RustProjectScore::new();
-    let json = serde_json::to_string(&score).unwrap();
-    assert!(json.contains("total_score"));
-    assert!(json.contains("grade"));
-}

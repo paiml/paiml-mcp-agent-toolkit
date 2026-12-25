@@ -50,7 +50,6 @@ include!("executor_single.rs");
 include!("executor_parallel.rs");
 
 // Resumable execution with signal handling
-include!("executor_resumable.rs");
 
 // Helper methods: backup, test execution, atomic write, parsing
 include!("executor_helpers.rs");

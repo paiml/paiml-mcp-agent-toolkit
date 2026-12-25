@@ -191,10 +191,6 @@ impl PmatScorer {
 
 #[async_trait]
 impl Scorer for PmatScorer {
-    fn category_name(&self) -> &str {
-        "PMAT Compliance"
-    }
-
     fn max_score(&self) -> f64 {
         5.0
     }
@@ -355,12 +351,5 @@ minimum_coverage = 80.0
         assert_eq!(f2.name, "No PMAT Violations");
         assert_eq!(f2.score, 2.5);
         assert_eq!(f2.max_score, 2.5);
-    }
-
-    #[tokio::test]
-    async fn test_pmat_category_name() {
-        let scorer = PmatScorer::new();
-        assert_eq!(scorer.category_name(), "PMAT Compliance");
-        assert_eq!(scorer.max_score(), 5.0);
     }
 }

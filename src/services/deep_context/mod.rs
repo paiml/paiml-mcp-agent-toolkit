@@ -135,19 +135,6 @@ impl Default for DeepContextConfig {
     }
 }
 
-impl DeepContextConfig {
-    /// Create configuration with auto-scaling concurrency based on system capabilities
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn with_auto_scaling() -> Self {
-        let mut config = Self::default();
-        let logical_cores = crate::utils::parallelism::logical_parallelism();
-        let physical_cores = crate::utils::parallelism::logical_parallelism();
-        config.parallel = std::cmp::min(physical_cores + 1, logical_cores);
-        config.parallel = std::cmp::max(2, config.parallel);
-        config
-    }
-}
-
 // --- Type definitions split into include files for file health (CB-040) ---
 
 // Core result types: DeepContext, DeepContextResult, AstSummary, DeadCodeAnalysis, ComplexityMetricsForQA
@@ -180,6 +167,6 @@ include!("analysis_helpers.rs");
 pub mod analysis_functions;
 pub use analysis_functions::{
     analyze_churn, analyze_csharp_file, analyze_file_by_language, analyze_java_file,
-    analyze_provability, analyze_python_language, analyze_rust_language, analyze_single_file,
-    analyze_swift_file, analyze_typescript_language,
+    analyze_python_language, analyze_rust_language, analyze_single_file, analyze_swift_file,
+    analyze_typescript_language,
 };

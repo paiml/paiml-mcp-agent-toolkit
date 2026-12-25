@@ -47,17 +47,6 @@ impl DemoEngine {
         self.protocols.keys().cloned().collect()
     }
 
-    /// Get metadata for a specific protocol
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_protocol_metadata(&self, name: &str) -> Result<ProtocolMetadata, DemoError> {
-        let protocol = self
-            .protocols
-            .get(name)
-            .ok_or_else(|| DemoError::ProtocolNotFound(name.to_string()))?;
-
-        Ok(protocol.get_protocol_metadata().await)
-    }
-
     /// Execute demo analysis through specified protocol
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn execute_demo(
@@ -131,17 +120,5 @@ impl DemoEngine {
         self.trace_store.add_trace(trace.clone()).await;
 
         Ok(trace)
-    }
-
-    /// Get API trace by ID
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_trace(&self, trace_id: Uuid) -> Option<ApiTrace> {
-        self.trace_store.get_trace(trace_id).await
-    }
-
-    /// Get all traces for introspection
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn get_all_traces(&self) -> Vec<ApiTrace> {
-        self.trace_store.get_all_traces().await
     }
 }

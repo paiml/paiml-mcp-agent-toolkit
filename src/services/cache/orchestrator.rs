@@ -27,7 +27,6 @@
 //! - **Resource Management**: Intelligent memory and storage allocation
 //! - **Fault Tolerance**: Graceful degradation and recovery
 
-use crate::services::cache::advanced_strategies::{CacheTier, EvictionPolicy};
 use anyhow::Result;
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
@@ -53,30 +52,6 @@ pub struct WorkloadProfile {
     pub target_hit_rate: f64,
     /// Latency sensitivity (0.0-1.0)
     pub latency_sensitivity: f64,
-}
-
-/// Cache strategy recommendation from the orchestrator
-#[derive(Debug, Clone)]
-pub struct StrategyRecommendation {
-    /// Recommended eviction policy
-    pub eviction_policy: EvictionPolicy,
-    /// Recommended tier configuration
-    pub tier_config: TierConfiguration,
-    /// Expected performance improvement
-    pub expected_improvement: f64,
-    /// Confidence in recommendation (0.0-1.0)
-    pub confidence: f64,
-}
-
-/// Configuration for cache tiers
-#[derive(Debug, Clone)]
-pub struct TierConfiguration {
-    /// Memory allocation per tier (bytes)
-    pub tier_allocations: FxHashMap<CacheTier, u64>,
-    /// Enable/disable specific tiers
-    pub enabled_tiers: FxHashMap<CacheTier, bool>,
-    /// Inter-tier promotion thresholds
-    pub promotion_thresholds: FxHashMap<CacheTier, f64>,
 }
 
 /// Performance metrics for strategy evaluation
@@ -157,36 +132,9 @@ struct PerformanceCounters {
 }
 
 /// Trait for pluggable cache strategies (simplified for dynamic dispatch)
-pub trait CacheStrategy {
-    /// Get strategy identifier
-    fn strategy_id(&self) -> &str;
-
-    /// Get cache statistics
-    fn get_stats(&self) -> PerformanceMetrics;
-}
-
-/// Configuration for individual cache strategies
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StrategyConfig {
-    /// Strategy-specific parameters
-    pub parameters: FxHashMap<String, serde_json::Value>,
-    /// Resource limits
-    pub resource_limits: ResourceLimits,
-}
-
-/// Resource limits for cache strategies
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ResourceLimits {
-    /// Maximum memory usage (bytes)
-    pub max_memory: u64,
-    /// Maximum disk usage (bytes)
-    pub max_disk: u64,
-    /// Maximum CPU usage (percentage)
-    pub max_cpu: f64,
-}
+pub trait CacheStrategy {}
 
 // --- Extracted implementation and test files ---
 
 include!("orchestrator_impls.rs");
-include!("orchestrator_analysis.rs");
 include!("orchestrator_tests.rs");

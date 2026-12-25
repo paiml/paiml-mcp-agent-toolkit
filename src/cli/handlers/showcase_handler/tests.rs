@@ -7,9 +7,7 @@ use super::receipt::{
     ShowcaseReceipt, ShowcaseTimings, StageId, StageResult, StageStatus, ToolVersion,
     SHOWCASE_SCHEMA_VERSION,
 };
-use super::render::{
-    canonical_stage_projection, escape_html, render_html, render_markdown, render_terminal_summary,
-};
+use super::render::{escape_html, render_html, render_markdown, render_terminal_summary};
 use super::stages::{run_graph_viz_stage, run_rag_query_stage};
 use super::stages_verify::{run_falsify_stage, run_wasm_budgets_stage};
 use super::write_showcase_artifacts;
@@ -171,7 +169,6 @@ fn test_pure_renderers_zero_js_and_textgrid() {
         escape_html("<script>&\"'"),
         "&lt;script&gt;&amp;&quot;&#39;"
     );
-    assert!(canonical_stage_projection(&receipt).contains("graph_viz=measured"));
 }
 
 #[test]

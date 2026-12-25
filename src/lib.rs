@@ -145,19 +145,13 @@ pub mod graph; // Graph-theoretic analysis for dependency networks
 #[cfg(feature = "standard-deps")]
 pub mod handlers;
 #[cfg(feature = "standard-deps")]
-pub mod maintenance; // Roadmap and ticket maintenance system (Sprint 17)
-#[cfg(feature = "standard-deps")]
 pub mod mcp; // MCP tools and handlers (Sprint 30: Semantic search tools)
 #[cfg(feature = "standard-deps")]
 pub mod mcp_pmcp; // Now always available with pmcp 1.0
 #[cfg(feature = "standard-deps")]
-pub mod mcp_server;
-#[cfg(feature = "standard-deps")]
 pub mod models;
 #[cfg(feature = "standard-deps")]
 pub mod prompts; // AI prompt generation from organizational intelligence (Phase 4)
-#[cfg(feature = "standard-deps")]
-pub mod protocol; // Unified protocol design per SPECIFICATION.md Section 3
 #[cfg(feature = "standard-deps")]
 pub mod qdd; // Quality-Driven Development tool
 #[cfg(feature = "standard-deps")]
@@ -171,15 +165,11 @@ pub mod scaffold;
 #[cfg(feature = "standard-deps")]
 pub mod services;
 #[cfg(feature = "standard-deps")]
-pub mod state; // State management with event sourcing
-#[cfg(feature = "standard-deps")]
 pub mod stateless_server;
 #[cfg(feature = "standard-deps")]
 pub mod tdg; // Technical Debt Grading system
 #[cfg(feature = "standard-deps")]
 pub mod test_performance;
-#[cfg(feature = "standard-deps")]
-pub mod unified_quality; // Unified Quality Enforcement System
 #[cfg(feature = "standard-deps")]
 pub mod utils;
 #[cfg(feature = "standard-deps")]

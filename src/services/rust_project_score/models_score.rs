@@ -2,73 +2,10 @@
 // RustProjectScore - Main Score Container
 // ============================================================================
 
-/// Comprehensive Rust project quality score (v1.1)
-///
-/// Total score: 0-106 points across 6 categories
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RustProjectScore {
-    /// Total score (0-106 points)
-    pub total_score: f64,
 
-    /// Letter grade (A+ to F)
-    pub grade: Grade,
 
-    /// Breakdown by category
-    pub categories: CategoryScores,
 
-    /// Actionable recommendations
-    pub recommendations: Vec<Recommendation>,
 
-    /// Metadata (timestamp, project, version)
-    pub metadata: ScoreMetadata,
-
-    /// Score velocity (Kaizen tracking) - NEW in v1.1
-    pub velocity: Option<ScoreVelocity>,
-}
-
-impl RustProjectScore {
-    /// Create a new score with zero values
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn new() -> Self {
-        Self {
-            total_score: 0.0,
-            grade: Grade::F,
-            categories: CategoryScores::default(),
-            recommendations: Vec::new(),
-            metadata: ScoreMetadata::new("unknown".to_string(), "1.1.0".to_string()),
-            velocity: None,
-        }
-    }
-}
-
-impl Default for RustProjectScore {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl NormalizedScore for RustProjectScore {
-    fn raw(&self) -> f64 {
-        self.total_score
-    }
-
-    fn max_raw(&self) -> f64 {
-        RUST_PROJECT_MAX_POINTS
-    }
-}
-
-impl fmt::Display for RustProjectScore {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "Rust Project Score: {:.1}/100 ({}) [raw: {:.1}/{}]",
-            self.normalized(),
-            self.grade,
-            self.total_score,
-            RUST_PROJECT_MAX_POINTS as u32
-        )
-    }
-}
 
 // ============================================================================
 // Grade - Letter Grade Enum

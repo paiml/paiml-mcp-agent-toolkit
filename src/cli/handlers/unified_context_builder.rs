@@ -7,36 +7,6 @@ use std::collections::HashMap;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
-/// Builder for constructing unified context instances.
-pub struct UnifiedContextBuilder {
-    output: String,
-    project_path: PathBuf,
-
-    annotations: HashMap<String, String>,
-}
-
-impl UnifiedContextBuilder {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Create a new instance.
-    pub fn new(project_path: &Path) -> Self {
-        Self {
-            output: String::new(),
-            project_path: project_path.to_path_buf(),
-            annotations: HashMap::new(),
-        }
-    }
-}
-
-impl Display for UnifiedContextBuilder {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.output)
-    }
-}
-
-include!("unified_context_sync_methods.rs");
-include!("unified_context_async_methods.rs");
-include!("unified_context_analysis.rs");
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
@@ -46,7 +16,4 @@ mod tests {
     fn create_temp_project() -> TempDir {
         TempDir::new().expect("Failed to create temp dir")
     }
-
-    include!("unified_context_builder_tests.rs");
-    include!("unified_context_builder_tests_async.rs");
 }

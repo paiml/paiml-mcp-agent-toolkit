@@ -268,29 +268,6 @@ fn test_tdg_score_contract_coverage_no_effect_below_aminus() {
 }
 
 #[test]
-fn test_tdg_score_set_metric() {
-    let mut score = TdgScore::default();
-
-    score.set_metric(MetricCategory::StructuralComplexity, 15.0);
-    assert_eq!(score.structural_complexity, 15.0);
-
-    score.set_metric(MetricCategory::SemanticComplexity, 12.0);
-    assert_eq!(score.semantic_complexity, 12.0);
-
-    score.set_metric(MetricCategory::Duplication, 18.0);
-    assert_eq!(score.duplication_ratio, 18.0);
-
-    score.set_metric(MetricCategory::Coupling, 10.0);
-    assert_eq!(score.coupling_score, 10.0);
-
-    score.set_metric(MetricCategory::Documentation, 8.0);
-    assert_eq!(score.doc_coverage, 8.0);
-
-    score.set_metric(MetricCategory::Consistency, 7.0);
-    assert_eq!(score.consistency_score, 7.0);
-}
-
-#[test]
 fn test_tdg_score_clone() {
     let score = TdgScore {
         structural_complexity: 20.0,

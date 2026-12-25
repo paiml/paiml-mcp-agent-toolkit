@@ -98,37 +98,6 @@ mod tests {
     }
 
     #[test]
-    fn test_baseline_ratchet_violation() {
-        let mut baseline = FileHealthBaseline::new();
-        baseline.files.insert(
-            "src/big.rs".to_string(),
-            BaselineEntry {
-                lines: 1000,
-                test_lines: 200,
-                tlr: 0.2,
-                health: 45,
-                status: "warning".to_string(),
-            },
-        );
-
-        // File grew - violation
-        let violation = baseline.check_ratchet("src/big.rs", 1050);
-        assert!(violation.is_some());
-        let v = violation.unwrap();
-        assert_eq!(v.baseline_lines, 1000);
-        assert_eq!(v.current_lines, 1050);
-        assert_eq!(v.growth, 50);
-
-        // File shrunk - no violation
-        let no_violation = baseline.check_ratchet("src/big.rs", 950);
-        assert!(no_violation.is_none());
-
-        // New file - no violation (not in baseline)
-        let new_file = baseline.check_ratchet("src/new.rs", 600);
-        assert!(new_file.is_none());
-    }
-
-    #[test]
     fn test_report_compliance() {
         let files = vec![
             FileHealthMetrics::calculate(PathBuf::from("good.rs"), 100, 50, 3.0, 1),
@@ -231,70 +200,29 @@ mod tests {
         let baseline = FileHealthBaseline::default();
         assert!(baseline.files.is_empty());
         assert_eq!(baseline.version, "1.0");
-    }
 
-    #[test]
-    fn test_baseline_save_and_load() {
-        let mut baseline = FileHealthBaseline::new();
-        let metrics = FileHealthMetrics::calculate(PathBuf::from("src/lib.rs"), 150, 75, 4.0, 2);
-        baseline.add_file(&metrics);
+        #[test]
+        fn test_baseline_save_and_load() {
+            let mut baseline = FileHealthBaseline::new();
+            let metrics =
+                FileHealthMetrics::calculate(PathBuf::from("src/lib.rs"), 150, 75, 4.0, 2);
+            baseline.add_file(&metrics);
 
-        // Save to temp file
-        let temp_dir = std::env::temp_dir();
-        let temp_path = temp_dir.join("test_baseline.json");
+            // Save to temp file
+            let temp_dir = std::env::temp_dir();
+            let temp_path = temp_dir.join("test_baseline.json");
 
-        baseline.save(&temp_path).expect("Failed to save");
+            baseline.save(&temp_path).expect("Failed to save");
 
-        // Load it back
-        let loaded = FileHealthBaseline::load(&temp_path).expect("Failed to load");
+            // Load it back
+            let loaded = FileHealthBaseline::load(&temp_path).expect("Failed to load");
 
-        assert_eq!(loaded.version, baseline.version);
-        assert!(loaded.files.contains_key("src/lib.rs"));
+            assert_eq!(loaded.version, baseline.version);
+            assert!(loaded.files.contains_key("src/lib.rs"));
 
-        // Cleanup
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    #[test]
-    fn test_analyze_file_function() {
-        // Create a temp file
-        let temp_dir = std::env::temp_dir();
-        let temp_path = temp_dir.join("test_analyze.rs");
-        std::fs::write(&temp_path, "fn main() {\n    println!(\"Hello\");\n}\n").unwrap();
-
-        let metrics = analyze_file(&temp_path, 10, 3.0, 1);
-        assert!(metrics.is_some());
-
-        let m = metrics.unwrap();
-        assert_eq!(m.lines, 3); // 3 lines (trailing newline doesn't count as line)
-        assert_eq!(m.test_lines, 10);
-
-        // Cleanup
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    #[test]
-    fn test_analyze_file_nonexistent() {
-        let result = analyze_file(Path::new("/nonexistent/file.rs"), 0, 0.0, 0);
-        assert!(result.is_none());
-    }
-
-    #[test]
-    fn test_count_lines_function() {
-        let temp_dir = std::env::temp_dir();
-        let temp_path = temp_dir.join("test_count.rs");
-        std::fs::write(&temp_path, "line1\nline2\nline3\n").unwrap();
-
-        let count = count_lines(&temp_path);
-        assert_eq!(count, Some(3));
-
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    #[test]
-    fn test_count_lines_nonexistent() {
-        let count = count_lines(Path::new("/nonexistent/file.rs"));
-        assert!(count.is_none());
+            // Cleanup
+            let _ = std::fs::remove_file(&temp_path);
+        }
     }
 
     #[test]
@@ -447,79 +375,4 @@ mod tests {
     }
 
     // ── StackBaseline tests ────────────────────────────────────────────────
-
-    #[test]
-    fn test_stack_baseline_new() {
-        let baseline = StackBaseline::new();
-        assert_eq!(baseline.version, "1.0");
-        assert!(baseline.projects.is_empty());
-        assert!(!baseline.generated.is_empty());
-    }
-
-    #[test]
-    fn test_stack_baseline_default() {
-        let baseline = StackBaseline::default();
-        assert_eq!(baseline.version, "1.0");
-        assert!(baseline.projects.is_empty());
-    }
-
-    #[test]
-    fn test_stack_baseline_add_project() {
-        let mut stack = StackBaseline::new();
-        let project_baseline = FileHealthBaseline::new();
-        stack.add_project("aprender".to_string(), project_baseline);
-
-        assert_eq!(stack.projects.len(), 1);
-        assert!(stack.projects.contains_key("aprender"));
-    }
-
-    #[test]
-    fn test_stack_baseline_add_multiple_projects() {
-        let mut stack = StackBaseline::new();
-        stack.add_project("project_a".to_string(), FileHealthBaseline::new());
-        stack.add_project("project_b".to_string(), FileHealthBaseline::new());
-        stack.add_project("project_c".to_string(), FileHealthBaseline::new());
-
-        assert_eq!(stack.projects.len(), 3);
-    }
-
-    #[test]
-    fn test_stack_baseline_save_and_load() {
-        let mut stack = StackBaseline::new();
-        let mut proj_baseline = FileHealthBaseline::new();
-        let metrics = FileHealthMetrics::calculate(PathBuf::from("lib.rs"), 200, 100, 5.0, 1);
-        proj_baseline.add_file(&metrics);
-        stack.add_project("test_proj".to_string(), proj_baseline);
-
-        let temp_dir = std::env::temp_dir();
-        let temp_path = temp_dir.join("test_stack_baseline.json");
-
-        stack.save(&temp_path).expect("save");
-        let loaded = StackBaseline::load(&temp_path).expect("load");
-
-        assert_eq!(loaded.version, "1.0");
-        assert_eq!(loaded.projects.len(), 1);
-        assert!(loaded.projects.contains_key("test_proj"));
-
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    #[test]
-    fn test_stack_baseline_overwrite_project() {
-        let mut stack = StackBaseline::new();
-        stack.add_project("proj".to_string(), FileHealthBaseline::new());
-
-        let mut updated = FileHealthBaseline::new();
-        let metrics = FileHealthMetrics::calculate(PathBuf::from("new.rs"), 300, 150, 5.0, 2);
-        updated.add_file(&metrics);
-        stack.add_project("proj".to_string(), updated);
-
-        assert_eq!(stack.projects.len(), 1);
-        assert!(stack
-            .projects
-            .get("proj")
-            .unwrap()
-            .files
-            .contains_key("new.rs"));
-    }
 }

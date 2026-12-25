@@ -34,42 +34,17 @@ mod tests {
         // Ensure proper alignment for SIMD operations
         assert_eq!(std::mem::align_of::<UnifiedAstNode>(), 32);
     }
-
-    #[test]
-    fn test_node_flags() {
-        let mut flags = NodeFlags::new();
-
-        flags.set(NodeFlags::ASYNC);
-        flags.set(NodeFlags::EXPORTED);
-
-        assert!(flags.has(NodeFlags::ASYNC));
-        assert!(flags.has(NodeFlags::EXPORTED));
-        assert!(!flags.has(NodeFlags::PRIVATE));
-
-        flags.unset(NodeFlags::ASYNC);
-        assert!(!flags.has(NodeFlags::ASYNC));
-    }
-
-    #[test]
-    fn test_ast_dag() {
-        let mut dag = AstDag::new();
-
-        let node = UnifiedAstNode::new(AstKind::Function(FunctionKind::Regular), Language::Rust);
-
-        let key = dag.add_node(node);
-
-        assert_eq!(dag.nodes.len(), 1);
-        assert!(dag.dirty_nodes.contains(&key));
-
-        dag.mark_clean(key);
-        assert!(!dag.dirty_nodes.contains(&key));
-    }
 }
 
 /// Comprehensive EXTREME TDD tests for ast/core module
 /// Tests all public structs, enums, and functions with edge cases
 mod coverage_tests {
     use super::*;
+    use crate::models::unified_ast::BytePos;
+    use crate::models::unified_ast::Location;
+    use crate::models::unified_ast::ProofMap;
+    use crate::models::unified_ast::QualifiedName;
+    use crate::models::unified_ast::Span;
     use chrono::Utc;
     use proptest::prelude::*;
     use std::collections::hash_map::DefaultHasher;

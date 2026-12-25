@@ -20,13 +20,6 @@ pub struct LeanAstVisitor {
     namespace: String,
 }
 
-/// Lean complexity analyzer for extracting Lean-specific metrics (complexity <=10)
-#[cfg(feature = "lean-ast")]
-pub struct LeanComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-}
-
 // LeanAstVisitor impl: AST extraction methods for definitions, theorems, types, instances, axioms
 #[cfg(feature = "lean-ast")]
 include!("lean_visitor.rs");

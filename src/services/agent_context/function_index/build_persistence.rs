@@ -171,11 +171,6 @@ impl AgentContextIndex {
         Ok(())
     }
 
-    /// Remove the persisted index so the next build starts clean. Only a lock
-    /// holder may call this (the rebuild path); readers never delete.
-    pub fn discard_for_rebuild(index_path: &Path) {
-        super::scale_guard::discard_stale_index(index_path);
-    }
 
     /// Save this index beside the live one, then swap it into place.
     ///
@@ -489,6 +484,17 @@ impl AgentContextIndex {
             db_path,
             coverage_off_files: HashSet::new(), // Legacy blob path — no cached data
         })
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl AgentContextIndex {
+    /// Remove the persisted index so the next build starts clean. Only a lock
+    /// holder may call this (the rebuild path); readers never delete.
+    pub fn discard_for_rebuild(index_path: &Path) {
+        let _ = std::fs::remove_file(index_path.with_extension("db"));
+        let _ = std::fs::remove_dir_all(index_path);
     }
 }
 

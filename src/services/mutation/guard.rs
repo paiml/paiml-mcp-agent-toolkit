@@ -83,27 +83,6 @@ impl MutantGuard {
         self.restored = true;
         Ok(())
     }
-
-    /// Mark this guard as restored without actually restoring
-    ///
-    /// This is useful when another mechanism has already restored the file
-    /// and we don't want the Drop handler to attempt restoration again.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn mark_restored(&mut self) {
-        self.restored = true;
-    }
-
-    /// Get the path to the backup file
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn backup_path(&self) -> &Path {
-        &self.backup_path
-    }
-
-    /// Get the path to the original file
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn original_path(&self) -> &Path {
-        &self.original_path
-    }
 }
 
 impl Drop for MutantGuard {
@@ -125,6 +104,15 @@ impl Drop for MutantGuard {
                 e
             );
         }
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl MutantGuard {
+    /// Get the path to the backup file
+    pub fn backup_path(&self) -> &Path {
+        &self.backup_path
     }
 }
 
@@ -191,33 +179,6 @@ mod tests {
 
         // Verify content was restored by Drop
         assert_eq!(fs::read_to_string(&temp_path)?, "initial content");
-
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn test_mark_restored_prevents_restoration() -> Result<()> {
-        // Create a temp file
-        let temp_file = NamedTempFile::new()?;
-        let temp_path = temp_file.path().to_owned();
-
-        // Write initial content
-        fs::write(&temp_path, "initial content")?;
-
-        // Create guard
-        let mut guard = MutantGuard::new(&temp_path).await?;
-
-        // Modify the file
-        fs::write(&temp_path, "modified by test")?;
-
-        // Mark as restored (without actually restoring)
-        guard.mark_restored();
-
-        // Guard is dropped here, but shouldn't restore
-        drop(guard);
-
-        // Verify content was NOT restored
-        assert_eq!(fs::read_to_string(&temp_path)?, "modified by test");
 
         Ok(())
     }

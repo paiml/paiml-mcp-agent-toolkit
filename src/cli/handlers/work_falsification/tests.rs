@@ -72,7 +72,7 @@ mod tests {
             all_passed: false,
         };
 
-        assert!(report.has_blocking_failures());
+        assert!(!report.blocking_failures().is_empty());
         assert_eq!(report.blocking_failures().len(), 1);
     }
 
@@ -117,30 +117,6 @@ mod tests {
         use crate::cli::handlers::work_falsification::pre_run_tree::parse_ahead_count;
         let status = "## main...origin/main [ahead 2]\n M file.rs\n?? new.rs";
         assert_eq!(parse_ahead_count(status), 2);
-    }
-
-    #[test]
-    fn test_github_sync_excludes_untracked_files() {
-        use crate::cli::handlers::work_falsification::pre_run_tree::count_dirty_files;
-        // Untracked files (??) should NOT count as dirty (#224)
-        let status = "## master...origin/master\n?? target\n?? docs/spec.md\n?? scripts/";
-        assert_eq!(
-            count_dirty_files(status),
-            0,
-            "Untracked files should not count as dirty"
-        );
-    }
-
-    #[test]
-    fn test_github_sync_counts_modified_files() {
-        use crate::cli::handlers::work_falsification::pre_run_tree::count_dirty_files;
-        // Modified/staged files should count as dirty
-        let status = "## master...origin/master\n M src/lib.rs\nA  src/new.rs\n?? untracked.txt";
-        assert_eq!(
-            count_dirty_files(status),
-            2,
-            "Modified and staged files should count"
-        );
     }
 
     // PMAT-154: pmat's own post-commit hook regenerates .pmat/baseline.json,
@@ -441,7 +417,7 @@ mod tests {
             all_passed: false,
         };
 
-        assert!(!report.has_blocking_failures());
+        assert!(report.blocking_failures().is_empty());
         assert_eq!(report.blocking_failures().len(), 0);
         assert_eq!(report.warning_failures().len(), 1);
     }
@@ -473,7 +449,7 @@ mod tests {
             all_passed: true,
         };
 
-        assert!(!report.has_blocking_failures());
+        assert!(report.blocking_failures().is_empty());
         assert_eq!(report.blocking_failures().len(), 0);
         assert_eq!(report.warning_failures().len(), 0);
     }
@@ -596,7 +572,7 @@ mod tests {
             claim_results: vec![],
             all_passed: true,
         };
-        assert!(!report.has_blocking_failures());
+        assert!(report.blocking_failures().is_empty());
         assert!(report.blocking_failures().is_empty());
         assert!(report.warning_failures().is_empty());
     }
@@ -653,7 +629,7 @@ mod tests {
             ],
             all_passed: false,
         };
-        assert!(report.has_blocking_failures());
+        assert!(!report.blocking_failures().is_empty());
         assert_eq!(report.blocking_failures().len(), 1);
         assert_eq!(report.warning_failures().len(), 1);
     }

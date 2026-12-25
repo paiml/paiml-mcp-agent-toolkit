@@ -62,19 +62,4 @@
             prop_assert_eq!(roundtrip.code, code);
         }
 
-        /// Property: PromptArgument required flag preserved
-        #[test]
-        fn prop_prompt_argument_required_preserved(name in "[a-z_]+", required in any::<bool>()) {
-            let arg = PromptArgument {
-                name: name.clone(),
-                description: None,
-                required,
-            };
-
-            let json = serde_json::to_string(&arg).unwrap();
-            let roundtrip: PromptArgument = serde_json::from_str(&json).unwrap();
-
-            prop_assert_eq!(roundtrip.name, name);
-            prop_assert_eq!(roundtrip.required, required);
-        }
     }

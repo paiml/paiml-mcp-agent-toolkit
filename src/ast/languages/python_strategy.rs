@@ -2,16 +2,6 @@
 
 #[async_trait]
 impl LanguageStrategy for PythonStrategy {
-    fn language(&self) -> Language {
-        Language::Python
-    }
-
-    fn can_parse(&self, path: &Path) -> bool {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext == "py" || ext == "pyi")
-    }
-
     #[cfg(feature = "python-ast")]
     async fn parse_file(&self, _path: &Path, content: &str) -> Result<AstDag> {
         // Use tree-sitter-python (modern approach)

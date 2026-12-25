@@ -71,12 +71,6 @@ impl WhyIteration {
         self.confidence = confidence.clamp(0.0, 1.0);
         self
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Add evidence.
-    pub fn add_evidence(&mut self, evidence: Evidence) {
-        self.evidence.push(evidence);
-    }
 }
 
 /// Evidence from PMAT analysis tools
@@ -164,12 +158,6 @@ impl Recommendation {
     /// Medium.
     pub fn medium(action: String, file: Option<PathBuf>) -> Self {
         Self::new(Priority::Medium, action, file)
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    /// Low.
-    pub fn low(action: String, file: Option<PathBuf>) -> Self {
-        Self::new(Priority::Low, action, file)
     }
 }
 
@@ -320,6 +308,15 @@ impl EvidenceSummary {
             }
         }
         summary
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl WhyIteration {
+    /// Add evidence.
+    pub fn add_evidence(&mut self, evidence: Evidence) {
+        self.evidence.push(evidence);
     }
 }
 

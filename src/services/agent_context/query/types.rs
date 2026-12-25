@@ -401,22 +401,4 @@ impl QueryResult {
         }
         result
     }
-
-    /// Format for display
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn format_display(&self) -> String {
-        format!(
-            "{}:{} - {}\n  Signature: {}\n  TDG: {} ({:.1}) | Complexity: {} | Big-O: {}\n  Doc: {}\n  Relevance: {:.2}",
-            self.file_path,
-            self.start_line,
-            self.function_name,
-            self.signature,
-            self.tdg_grade,
-            self.tdg_score,
-            self.complexity,
-            self.big_o,
-            self.doc_comment.as_deref().unwrap_or("(none)"),
-            self.relevance_score
-        )
-    }
 }

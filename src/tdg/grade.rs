@@ -499,4 +499,3 @@ fn grade_order_is_parseable() {
         "GRADE_VARIANTS and Grade::all() disagree"
     );
 }
-const GRADE_ORDER_IS_PARSEABLE: () = ();

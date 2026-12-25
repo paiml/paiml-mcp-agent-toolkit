@@ -15,9 +15,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use aprender_rag::index::BM25Index;
-use aprender_rag::{Chunk, ChunkId, DocumentId, SparseIndex};
-
 /// Search mode for hybrid engine
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HybridSearchMode {
@@ -71,8 +68,10 @@ pub struct HybridSearchEngine {
 // keyword/vector/hybrid search, RRF merging, filtering, utilities
 include!("hybrid_search_engine.rs");
 
-// BM25 search engine using trueno-rag: struct, impl, Default
-include!("hybrid_search_bm25.rs");
-
 // Unit tests for BM25 and RRF
 include!("hybrid_search_tests.rs");
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+#[path = "hybrid_search_modes_tests.rs"]
+mod modes_tests;

@@ -2,58 +2,7 @@
 // Included by roadmap_service.rs - shares parent module scope.
 
 impl RoadmapService {
-    /// Add or update an item in the roadmap (atomic read-modify-write with exclusive lock)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn upsert_item(&self, item: RoadmapItem) -> Result<()> {
-        // Acquire exclusive lock for entire read-modify-write operation
-        let lock = self.acquire_write_lock()?;
 
-        // Load roadmap (no lock needed - we already have exclusive lock).
-        // PMAT-1363: the view — base ⊕ entries/ in an opted-in repository.
-        let mut roadmap = match self.read_view_unlocked()? {
-            Some(contents) => self.parse_roadmap_yaml(&contents)?,
-            None => Roadmap::default(),
-        };
-
-        // Modify
-        roadmap.upsert_item(item);
-
-        // Save (no lock needed - we already have exclusive lock)
-        self.write_roadmap_unlocked(&lock, &roadmap)
-        // Lock released automatically
-    }
-
-    /// Upsert an item, refusing a roadmap `pmat work validate` would reject.
-    ///
-    /// PMAT-676 (#1199). `pmat work edit` saved through [`Self::upsert_item`],
-    /// which has no text check at all, so it was the second way to launder a
-    /// roadmap `validate` fails: the duplicate survived the round trip and
-    /// every field the serde model drops was silently discarded with it. The
-    /// check runs on the bytes just read, under the exclusive lock that will
-    /// do the write, so nothing can slip in between.
-    ///
-    /// # Errors
-    ///
-    /// The strict parse error, or the validator's `duplicate id X at
-    /// <path>:<line>, …`. In both cases the roadmap is untouched.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn upsert_item_checked(&self, item: RoadmapItem) -> Result<()> {
-        let lock = self.acquire_write_lock()?;
-
-        // PMAT-1363: judged on the view, so a duplicate a fragment introduces is
-        // refused exactly as one in the base is.
-        let raw = self.read_view_unlocked()?.unwrap_or_default();
-        let mut roadmap = if raw.trim().is_empty() {
-            Roadmap::default()
-        } else {
-            self.parse_roadmap_yaml(&raw)?
-        };
-        crate::services::roadmap_text::check_roadmap_text(&raw, &self.roadmap_path)?;
-
-        roadmap.upsert_item(item);
-        self.write_roadmap_unlocked(&lock, &roadmap)
-        // Lock released automatically
-    }
 
     /// Mint the next ticket id and add the item under ONE exclusive lock.
     ///
@@ -426,18 +375,7 @@ impl RoadmapService {
         Ok(roadmap.find_item(id).cloned())
     }
 
-    /// Find an item by GitHub issue number
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn find_item_by_github_issue(&self, issue: u64) -> Result<Option<RoadmapItem>> {
-        let roadmap = self.load()?;
-        Ok(roadmap.find_item_by_github_issue(issue).cloned())
-    }
 
-    /// Get the roadmap file path
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn path(&self) -> &Path {
-        &self.roadmap_path
-    }
 
     /// Check if roadmap file exists
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -470,3 +408,12 @@ pub(crate) use crate::services::roadmap_text::next_id_number;
 // file they act on. The mark used to be a fact about this checkout's sibling
 // lock; it is now a fact about the repository, and the two halves of that
 // claim — the path and the number — must not live apart.
+
+/// Only tests need these.
+#[cfg(test)]
+impl RoadmapService {
+    /// Get the roadmap file path
+    pub fn path(&self) -> &Path {
+        &self.roadmap_path
+    }
+}

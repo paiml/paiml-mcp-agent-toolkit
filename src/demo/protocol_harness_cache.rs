@@ -11,43 +11,6 @@ impl ContextCache {
             config,
         }
     }
-
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Get a cached value by key.
-    pub fn get(&self, key: &str) -> Option<&AnalysisResult> {
-        self.entries.get(key).map(|entry| &entry.result)
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Insert an element.
-    pub fn insert(&mut self, key: String, result: AnalysisResult) {
-        let entry = CacheEntry {
-            key: key.clone(),
-            result,
-            created_at: std::time::Instant::now(),
-            access_count: 1,
-            last_accessed: std::time::Instant::now(),
-        };
-        self.entries.insert(key, entry);
-        self.evict_if_needed();
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    fn evict_if_needed(&mut self) {
-        if self.entries.len() > self.config.max_cache_entries {
-            // Simple LRU eviction
-            let oldest_key = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.last_accessed)
-                .map(|(key, _)| key.clone());
-
-            if let Some(key) = oldest_key {
-                self.entries.remove(&key);
-            }
-        }
-    }
 }
 
 impl TraceStore {
@@ -86,16 +49,12 @@ impl TraceStore {
             }
         }
     }
+}
 
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+/// Only tests need these.
+#[cfg(test)]
+impl TraceStore {
     pub async fn get_trace(&self, trace_id: Uuid) -> Option<ApiTrace> {
         self.traces.read().await.get(&trace_id).cloned()
-    }
-
-    pub async fn get_all_traces(&self) -> Vec<ApiTrace> {
-        let traces = self.traces.read().await;
-        let mut trace_list: Vec<_> = traces.values().cloned().collect();
-        trace_list.sort_by_key(|t| t.created_at);
-        trace_list
     }
 }

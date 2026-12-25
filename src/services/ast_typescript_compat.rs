@@ -10,7 +10,7 @@ use std::path::Path;
 use crate::models::error::TemplateError;
 #[cfg(feature = "typescript-ast-swc")]
 use crate::services::complexity::ClassComplexity;
-use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
+use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics};
 #[cfg(feature = "typescript-ast-swc")]
 use crate::services::context::AstItem;
 use crate::services::context::FileContext;
@@ -66,7 +66,7 @@ pub async fn analyze_typescript_file_with_complexity_and_classifier(
             // Count functions from the items
             for item in &items {
                 if let AstItem::Function { name, .. } = item {
-                    function_metrics.push(FunctionComplexity {
+                    function_metrics.push(crate::services::complexity::FunctionComplexity {
                         name: name.clone(),
                         line_start: 1, // Placeholder
                         line_end: 10,  // Placeholder
@@ -216,69 +216,6 @@ pub async fn analyze_typescript_file_with_classifier(
         language: "typescript".to_string(),
         items,
         complexity_metrics: None,
-    })
-}
-
-/// Analyze a JavaScript file and return complexity metrics (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_javascript_file_with_complexity(
-    path: &Path,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    analyze_javascript_file_with_complexity_and_classifier(path, None).await
-}
-
-/// Analyze a JavaScript file with optional classifier (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_javascript_file_with_complexity_and_classifier(
-    path: &Path,
-    _classifier: Option<&FileClassifier>,
-) -> Result<FileComplexityMetrics, TemplateError> {
-    // Read the file content
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .map_err(TemplateError::Io)?;
-
-    // Use the new AST module to parse
-    let strategy = JavaScriptStrategy::new();
-    let ast = strategy
-        .parse_file(path, &content)
-        .await
-        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))?;
-
-    // Extract functions using the new API
-    let functions = strategy.extract_functions(&ast);
-
-    // Convert to old format
-    let mut function_metrics = Vec::new();
-    for (i, _node) in functions.iter().enumerate() {
-        function_metrics.push(FunctionComplexity {
-            name: format!("function_{i}"),
-            line_start: (i * 10) as u32,
-            line_end: ((i + 1) * 10) as u32,
-            metrics: ComplexityMetrics {
-                cyclomatic: 1, // Placeholder
-                cognitive: 1,  // Placeholder
-                nesting_max: 0,
-                lines: 10,
-                halstead: None,
-            },
-        });
-    }
-
-    // Calculate total complexity
-    let (cyclomatic, cognitive) = strategy.calculate_complexity(&ast);
-
-    Ok(FileComplexityMetrics {
-        path: path.display().to_string(),
-        total_complexity: ComplexityMetrics {
-            cyclomatic: cyclomatic as u16,
-            cognitive: cognitive as u16,
-            nesting_max: 2,
-            lines: 100,
-            halstead: None,
-        },
-        functions: function_metrics,
-        classes: Vec::new(), // JavaScript classes handled as functions
     })
 }
 

@@ -190,18 +190,6 @@ pub fn guard_zero(raw: Measurement, metric: &MetricBaseline) -> Measurement {
     }
 }
 
-/// Run `command` from `project_path` and read a count from its output.
-///
-/// The shell is `bash -o pipefail`. Both halves matter. `sh` is `dash` on
-/// Debian and does not reliably support `pipefail`; and without `pipefail` the
-/// canonical `<producer> | wc -l` shape reports `wc`'s status, so a producer
-/// that failed outright reads as a clean `0` — which a ratchet, looking only
-/// upward, greets as the largest improvement in the project's history and the
-/// lowering job then makes permanent.
-pub fn measure(project_path: &Path, command: &str) -> Measurement {
-    measure_with_budget(project_path, command, None)
-}
-
 /// [`measure`], with the metric's own wall-clock budget in seconds.
 ///
 /// `None` means the [`MEASUREMENT_TIMEOUT`] default; see

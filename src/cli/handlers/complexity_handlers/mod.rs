@@ -6,13 +6,10 @@
 mod analysis;
 mod churn;
 mod output;
-mod satd;
 mod watch;
 
 // Re-export public items
 pub use churn::handle_analyze_churn;
-pub use output::format_satd_summary;
-pub use satd::handle_analyze_satd;
 
 use crate::cli::{ComplexityOutputFormat, DagType};
 use anyhow::Result;

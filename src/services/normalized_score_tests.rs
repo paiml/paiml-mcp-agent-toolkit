@@ -93,30 +93,6 @@ mod tests {
     }
 
     #[test]
-    fn test_aggregate_score_weighted() {
-        let mut agg = AggregateScore::new("Combined");
-        agg.add(SimpleScore::new(80.0, 100.0, "a"), 1.0);
-        agg.add(SimpleScore::new(100.0, 100.0, "b"), 1.0);
-        // (80 + 100) / 2 = 90
-        assert_eq!(agg.normalized(), 90.0);
-    }
-
-    #[test]
-    fn test_aggregate_score_different_weights() {
-        let mut agg = AggregateScore::new("Weighted");
-        agg.add(SimpleScore::new(100.0, 100.0, "heavy"), 3.0);
-        agg.add(SimpleScore::new(0.0, 100.0, "light"), 1.0);
-        // (100*3 + 0*1) / 4 = 75
-        assert_eq!(agg.normalized(), 75.0);
-    }
-
-    #[test]
-    fn test_aggregate_empty() {
-        let agg = AggregateScore::new("Empty");
-        assert_eq!(agg.normalized(), 0.0);
-    }
-
-    #[test]
     fn test_display_format() {
         let score = SimpleScore::new(85.0, 100.0, "Test Score");
         let display = format!("{}", score);
@@ -199,32 +175,6 @@ mod tests {
     }
 
     #[test]
-    fn test_aggregate_display() {
-        let mut agg = AggregateScore::new("Combined Score");
-        agg.add(SimpleScore::new(80.0, 100.0, "a"), 1.0);
-        agg.add(SimpleScore::new(90.0, 100.0, "b"), 1.0);
-        let display = format!("{}", agg);
-        assert!(display.contains("Combined Score"));
-        assert!(display.contains("85.0"));
-    }
-
-    #[test]
-    fn test_aggregate_total_weight() {
-        let mut agg = AggregateScore::new("Test");
-        agg.add(SimpleScore::new(50.0, 100.0, "a"), 2.0);
-        agg.add(SimpleScore::new(50.0, 100.0, "b"), 3.0);
-        assert_eq!(agg.total_weight(), 5.0);
-    }
-
-    #[test]
-    fn test_aggregate_negative_weight_clamped() {
-        let mut agg = AggregateScore::new("Test");
-        agg.add(SimpleScore::new(50.0, 100.0, "a"), -1.0); // Negative weight should be clamped to 0
-        agg.add(SimpleScore::new(100.0, 100.0, "b"), 1.0);
-        assert_eq!(agg.total_weight(), 1.0); // -1 clamped to 0 + 1 = 1
-    }
-
-    #[test]
     fn test_simple_score_raw_and_max() {
         let score = SimpleScore::new(75.0, 100.0, "Test");
         assert_eq!(score.raw(), 75.0);
@@ -264,15 +214,6 @@ mod tests {
         let debug_str = format!("{:?}", score);
         assert!(debug_str.contains("SimpleScore"));
         assert!(debug_str.contains("75.0"));
-    }
-
-    #[test]
-    fn test_aggregate_score_debug() {
-        let mut agg = AggregateScore::new("Test");
-        agg.add(SimpleScore::new(50.0, 100.0, "a"), 1.0);
-        let debug_str = format!("{:?}", agg);
-        assert!(debug_str.contains("AggregateScore"));
-        assert!(debug_str.contains("Test"));
     }
 
     #[test]
@@ -334,23 +275,6 @@ mod tests {
                 }
             }
 
-            #[test]
-            fn aggregate_bounded(
-                s1 in 0.0f64..100.0,
-                s2 in 0.0f64..100.0,
-                w1 in 0.1f64..10.0,
-                w2 in 0.1f64..10.0
-            ) {
-                let mut agg = AggregateScore::new("test");
-                agg.add(SimpleScore::from_percentage(s1, "a"), w1);
-                agg.add(SimpleScore::from_percentage(s2, "b"), w2);
-                let result = agg.normalized();
-                prop_assert!((0.0..=100.0).contains(&result));
-                // Result should be between min and max component
-                let min = s1.min(s2);
-                let max = s1.max(s2);
-                prop_assert!(result >= min - 0.001 && result <= max + 0.001);
-            }
 
             #[test]
             fn threshold_consistent(score in 0.0f64..100.0, threshold in 0.0f64..100.0) {

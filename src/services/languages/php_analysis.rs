@@ -114,17 +114,6 @@ impl PhpScriptAnalyzer {
         Some(name_part.trim().to_string())
     }
 
-    /// Extracts method name from PHP line (complexity ≤10)
-    fn extract_method_name(&self, line: &str) -> Option<String> {
-        // public/private/protected function methodName(...) {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 3 && parts[1] == "function" {
-            let name_part = parts[2].split('(').next()?;
-            Some(name_part.trim().to_string())
-        } else {
-            None
-        }
-    }
 
     /// Gets qualified name for PHP symbol (complexity ≤10)
     fn get_qualified_name(&self, symbol_name: &str) -> String {

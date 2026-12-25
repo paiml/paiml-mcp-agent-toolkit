@@ -89,16 +89,6 @@ impl TypeScriptStrategy {
 
 #[async_trait]
 impl LanguageStrategy for TypeScriptStrategy {
-    fn language(&self) -> Language {
-        Language::TypeScript
-    }
-
-    fn can_parse(&self, path: &Path) -> bool {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| matches!(ext, "ts" | "tsx"))
-    }
-
     async fn parse_file(&self, path: &Path, content: &str) -> Result<AstDag> {
         let filename = path.display().to_string();
         #[cfg(feature = "typescript-ast-swc")]

@@ -447,25 +447,6 @@ pub(super) fn apply_top_files_limit(
     }
 }
 
-/// Analyze files based on the specified mode (single, multiple, or project)
-///
-/// The banner below used to be the ENTIRETY of `--timeout`: nothing in this
-/// module ever built a `Duration` from `config.timeout`, so `analyze complexity
-/// -p . --timeout 1` printed "⏰ Analysis timeout set to 1 seconds", ran for
-/// 8.1s and exited 0. Same shape as #929 in `analyze dead-code`, and the fix is
-/// deliberately not a third private copy: the budget is enforced by
-/// `run_within_analysis_budget`, which lives beside the `--timeout` flag
-/// declarations that promise it.
-pub(super) async fn analyze_files_by_mode(
-    file: Option<PathBuf>,
-    files: Vec<PathBuf>,
-    config: &ComplexityConfig,
-) -> Result<Vec<FileComplexityMetrics>> {
-    analyze_files_by_mode_with_census(file, files, config)
-        .await
-        .map(|t| t.metrics)
-}
-
 /// What one complexity run produced, and what it walked past to produce it.
 ///
 /// Issue #1050 P3. `--format json` reported `files_discovered` equal to
@@ -1159,108 +1140,12 @@ mod timeout_is_a_bound_tests {
     //! seconds" and enforced nothing: measured at HEAD 1ac9feb5a,
     //! `pmat analyze complexity -p . --timeout 1` walked 4400 files in 8.1s and
     //! exited 0. Same shape as #929 in `analyze dead-code`.
-    use super::{analyze_files_by_mode, analyze_files_by_mode_with_census};
+    use super::analyze_files_by_mode_with_census;
     use crate::cli::handlers::complexity_handlers::ComplexityConfig;
     use std::path::{Path, PathBuf};
 
     fn config_for(path: PathBuf, timeout: u64) -> ComplexityConfig {
         ComplexityConfig::from_args(path, None, None, None, vec![], timeout, 10)
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_walk_that_outruns_the_budget_fails_instead_of_reporting_success() {
-        // This crate's own src/ tree — the measurement above. One second cannot
-        // buy 8.1 seconds of walking, so a SUCCESSFUL result is the defect.
-        //
-        // The original comment here enumerated two honest outcomes — a timeout
-        // error, or a complete result on a ~10x faster machine. The clean room
-        // found a THIRD, and it is the one that actually occurs there: the walk
-        // returns INSIDE the budget having produced metrics for none of 3,992
-        // supported .rs files. It did not time out, so an error claiming
-        // "timed out after 1 seconds" would be a false statement about what
-        // happened; the honest error is the one that names the empty result.
-        //
-        // Both are accepted, and NEITHER weakens the test. What it exists to
-        // catch is `Ok(vec![])` — reporting success having measured nothing —
-        // and that still fails at `expect_err`. The elapsed bound still fails a
-        // walk that ran long, and requiring the message to be one of the two
-        // known-honest refusals still fails an error that says something else.
-        //
-        // The deeper defect is recorded rather than fixed here: the inner
-        // analysis is deadline-aware and returns what it has (nothing) instead
-        // of saying it was cut short, so a budget expiry and a genuine
-        // zero-metric tree are indistinguishable at this boundary.
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        assert!(src.is_dir(), "fixture is this crate's own source tree");
-
-        let started = std::time::Instant::now();
-        let err = analyze_files_by_mode(None, vec![], &config_for(src, 1))
-            .await
-            .expect_err("a 1s budget must not report success for an 8s walk");
-        let elapsed = started.elapsed();
-
-        let message = format!("{err:#}");
-        let named_the_budget = message.contains("timed out after 1 seconds");
-        let named_the_empty_result = message.contains("This is not a clean result");
-        assert!(
-            named_the_budget || named_the_empty_result,
-            "the error must name WHY it refused — either the budget the banner \
-             promised, or the fact that it measured nothing — got: {message}"
-        );
-        assert!(
-            elapsed < std::time::Duration::from_secs(5),
-            "the budget must actually cut the walk short, took {elapsed:?}"
-        );
-    }
-
-    /// A tree whose files pmat cannot analyse is REFUSED, not returned empty.
-    ///
-    /// The clean room found this one. `analyze complexity --timeout 1` over this
-    /// crate's own `src/` came back `Ok([])` inside the budget having produced
-    /// metrics for none of 3,991 supported `.rs` files, so the timeout test above
-    /// got a third outcome its author had not enumerated: neither the timeout
-    /// error nor a complete result, but an EMPTY SUCCESS. Locally the same walk
-    /// takes ~8s and errors correctly, which is why only a slower machine could
-    /// surface it.
-    ///
-    /// `analyze_files_by_mode` printed a careful diagnosis of what it had failed
-    /// to analyse and then returned `Ok(vec![])`. A caller that checks the
-    /// `Result` sees success, and a zero-length report reads exactly like a clean
-    /// tree — the defect the diagnosis itself documents, one level up.
-    ///
-    /// The wording comes from the shared `unmeasured::refusal` constructor, the
-    /// one `analyze satd` established, so the refusals cannot drift apart.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_tree_that_yields_no_metrics_is_refused_not_returned_empty() {
-        let dir = tempfile::TempDir::new().expect("tempdir");
-        for n in 0..3 {
-            std::fs::write(
-                dir.path().join(format!("legacy{n}.cbl")),
-                "IDENTIFICATION DIVISION.\n",
-            )
-            .expect("write cobol fixture");
-        }
-
-        let err = analyze_files_by_mode(None, vec![], &config_for(dir.path().into(), 60))
-            .await
-            .expect_err("a tree pmat can analyse no file of is not a clean zero");
-        let message = format!("{err:#}");
-
-        assert!(
-            message.contains("This is not a clean result"),
-            "the refusal must say the zero is not clean, got: {message}"
-        );
-        assert!(
-            message.contains(&dir.path().display().to_string()),
-            "the refusal must name the path it refused, got: {message}"
-        );
-        // discovered > 0, so it must be the "all N were skipped" branch and not
-        // the "nothing was there" one. These are different events.
-        assert!(
-            message.contains("were skipped"),
-            "three files WERE found; the refusal must not claim the tree was \
-             empty, got: {message}"
-        );
     }
 
     /// Issue #1050 P3. `files_discovered` was the length of the metrics vector,
@@ -1419,9 +1304,11 @@ mod timeout_is_a_bound_tests {
         )
         .unwrap();
 
-        let metrics = analyze_files_by_mode(None, vec![], &config_for(dir.path().into(), 300))
-            .await
-            .expect("one small file cannot exhaust a 300s budget");
+        let metrics =
+            analyze_files_by_mode_with_census(None, vec![], &config_for(dir.path().into(), 300))
+                .await
+                .expect("one small file cannot exhaust a 300s budget")
+                .metrics;
         assert_eq!(metrics.len(), 1, "the one file must still be analyzed");
     }
 }

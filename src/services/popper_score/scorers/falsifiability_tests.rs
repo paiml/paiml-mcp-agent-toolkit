@@ -6,15 +6,6 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn test_falsifiability_scorer_basics() {
-        let scorer = FalsifiabilityScorer::new();
-        assert_eq!(scorer.name(), "Falsifiability & Testability");
-        assert_eq!(scorer.category_id(), 'A');
-        assert_eq!(scorer.max_points(), 25.0);
-        assert!(scorer.is_gateway());
-    }
-
-    #[test]
     fn test_empty_project_low_score() {
         let temp_dir = tempdir().expect("internal error");
         let scorer = FalsifiabilityScorer::new();

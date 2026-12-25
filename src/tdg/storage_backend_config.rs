@@ -6,12 +6,6 @@
 pub struct StorageBackendFactory;
 
 impl StorageBackendFactory {
-    /// Create default backend (libsql)
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn create_default(path: &Path) -> Result<Box<dyn StorageBackend>> {
-        Ok(Box::new(LibsqlBackend::new(path)?))
-    }
-
     /// Create in-memory backend for testing
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -82,5 +76,14 @@ impl std::fmt::Display for StorageBackendType {
             StorageBackendType::Libsql => write!(f, "libsql"),
             StorageBackendType::InMemory => write!(f, "in-memory"),
         }
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl StorageBackendFactory {
+    /// Create default backend (libsql)
+    pub fn create_default(path: &Path) -> Result<Box<dyn StorageBackend>> {
+        Ok(Box::new(LibsqlBackend::new(path)?))
     }
 }

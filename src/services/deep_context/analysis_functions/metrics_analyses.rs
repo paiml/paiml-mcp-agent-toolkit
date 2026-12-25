@@ -152,21 +152,6 @@ pub async fn analyze_satd(path: &std::path::Path) -> anyhow::Result<SATDAnalysis
 // --- Provability analysis ---
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_provability(
-    path: &std::path::Path,
-) -> anyhow::Result<Vec<crate::services::lightweight_provability_analyzer::ProofSummary>> {
-    analyze_provability_with_cache(path, None).await
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_provability_with_cache(
-    path: &std::path::Path,
-    cache_manager: Option<std::sync::Arc<crate::services::cache::SessionCacheManager>>,
-) -> anyhow::Result<Vec<crate::services::lightweight_provability_analyzer::ProofSummary>> {
-    analyze_provability_with_context(path, cache_manager, None).await
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn analyze_provability_with_context(
     path: &std::path::Path,
     cache_manager: Option<std::sync::Arc<crate::services::cache::SessionCacheManager>>,
@@ -291,23 +276,6 @@ pub fn detect_project_language(path: &std::path::Path) -> &'static str {
 // --- DAG analysis ---
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_dag(
-    path: &std::path::Path,
-    dag_type: DagType,
-) -> anyhow::Result<DependencyGraph> {
-    analyze_dag_with_cache(path, dag_type, None).await
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_dag_with_cache(
-    path: &std::path::Path,
-    dag_type: DagType,
-    cache_manager: Option<std::sync::Arc<crate::services::cache::SessionCacheManager>>,
-) -> anyhow::Result<DependencyGraph> {
-    analyze_dag_with_context(path, dag_type, cache_manager, None).await
-}
-
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn analyze_dag_with_context(
     path: &std::path::Path,
     dag_type: DagType,
@@ -410,36 +378,6 @@ pub async fn analyze_big_o(
 mod dag_service_tests {
     use super::*;
 
-    /// The MCP `analyze_dag` tool goes through `analyze_dag_with_context`, not
-    /// through the CLI handler, and only the CLI handler added call edges — so
-    /// the tool reported "0 nodes, 0 edges" for a tree the CLI drew 24 edges
-    /// over. A call graph with no edges over real Rust sources is a wrong
-    /// answer, not an empty project.
-    #[tokio::test]
-    async fn call_graph_from_the_service_path_has_call_edges() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            dir.path().join("main.rs"),
-            "mod helper;\nfn main() { helper_one(); }\nfn helper_one() { helper_two(); }\nfn helper_two() {}\n",
-        )
-        .expect("write main.rs");
-
-        let graph = analyze_dag(dir.path(), DagType::CallGraph)
-            .await
-            .expect("call-graph analysis must succeed");
-
-        assert!(
-            !graph.edges.is_empty(),
-            "call graph over Rust sources must contain Calls edges, got {} nodes / {} edges",
-            graph.nodes.len(),
-            graph.edges.len()
-        );
-        assert!(
-            !graph.nodes.is_empty(),
-            "edges without nodes would be a filtered-away graph again"
-        );
-    }
-
     /// Write `files` modules that import each other and call round in a ring.
     ///
     /// Each module carries four `use crate::mN;` items, so the tree crosses the
@@ -526,81 +464,6 @@ mod dag_service_tests {
         assert!(
             reason.contains("no source file") || reason.contains("no function declarations"),
             "unhelpful reason: {reason}"
-        );
-    }
-
-    /// #1020: `top_nodes[].complexity` was 1 for every node, including a
-    /// function `analyze_complexity` scored 7 in the same process. The number on
-    /// the node must be the number the complexity analyzer reports for that
-    /// function — not a placeholder, and not a different metric wearing the name.
-    #[tokio::test]
-    async fn node_complexity_agrees_with_the_complexity_analyzer() {
-        use crate::services::complexity::analyze_file_complexity_uncached;
-
-        let dir = tempfile::tempdir().expect("tempdir");
-        let file = dir.path().join("branchy.rs");
-        std::fs::write(
-            &file,
-            r"
-pub fn caller() {
-    branchy(1, 2);
-}
-
-pub fn branchy(a: i32, b: i32) -> i32 {
-    if a > 0 && b > 0 {
-        return 1;
-    }
-    if a < 0 || b < 0 {
-        return 2;
-    }
-    for i in 0..a {
-        if i == b {
-            return 3;
-        }
-    }
-    match a {
-        0 => 4,
-        _ => 5,
-    }
-}
-",
-        )
-        .expect("write");
-
-        let expected = analyze_file_complexity_uncached(&file, None)
-            .await
-            .expect("the complexity analyzer must read the fixture")
-            .functions
-            .iter()
-            .find(|f| f.name == "branchy")
-            .expect("the complexity analyzer must see branchy")
-            .metrics
-            .cyclomatic;
-        assert!(
-            expected > 1,
-            "fixture must be branchy enough to tell a measurement from the old constant"
-        );
-
-        let graph = analyze_dag(dir.path(), DagType::CallGraph)
-            .await
-            .expect("call-graph analysis must succeed");
-        let node = graph
-            .nodes
-            .values()
-            .find(|n| n.id.ends_with("::branchy"))
-            .expect("branchy must be in the call graph");
-
-        assert_eq!(
-            node.complexity,
-            u32::from(expected),
-            "dag reports complexity {} for branchy while analyze_complexity reports {expected}",
-            node.complexity
-        );
-        assert_eq!(
-            node.metadata
-                .get(crate::services::dag_complexity::COMPLEXITY_SOURCE_KEY)
-                .map(String::as_str),
-            Some(crate::services::dag_complexity::SOURCE_CYCLOMATIC)
         );
     }
 }

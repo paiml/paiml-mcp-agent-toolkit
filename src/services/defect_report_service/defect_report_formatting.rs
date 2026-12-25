@@ -254,17 +254,4 @@ impl DefectReportService {
 
         Ok(txt)
     }
-
-    /// Generate filename with timestamp
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn generate_filename(&self, format: ReportFormat) -> String {
-        let timestamp = Utc::now().format("%Y%m%d-%H%M%S");
-        match format {
-            ReportFormat::Json => format!("defect-report-{timestamp}.json"),
-            ReportFormat::Csv => format!("defect-report-{timestamp}.csv"),
-            ReportFormat::Markdown => format!("defect-report-{timestamp}.md"),
-            ReportFormat::Text => format!("defect-report-{timestamp}.txt"),
-        }
-    }
 }

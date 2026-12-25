@@ -36,22 +36,9 @@ static PTX_CONSTANT_OFFSET_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(ld|st)\.shared\.\w+\s+[^,]+,\s*\[\w+\s*\+\s*\d+\]").expect("valid regex")
 });
 
-/// Pattern to detect WGSL workgroup barrier
-static WGSL_BARRIER_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"workgroupBarrier\s*\(\s*\)").expect("valid regex"));
 
-/// Pattern to detect WGSL if statement start
-static WGSL_IF_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\bif\s*\([^)]+\)\s*\{").expect("valid regex"));
 
-/// Pattern to detect WGSL else block
-static WGSL_ELSE_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\}\s*else\s*\{").expect("valid regex"));
 
-/// Pattern to detect WGSL for loop with thread-dependent bounds (divergent)
-static WGSL_DIVERGENT_LOOP_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"for\s*\([^)]*<\s*(?:local_id|global_id)\.\w+[^)]*\)").expect("valid regex")
-});
 
 /// Pattern to detect matrix store without bounds (tiled kernel)
 static TILED_STORE_PATTERN: LazyLock<Regex> =
@@ -135,85 +122,6 @@ pub fn detect_ptx_barrier_divergence_in_str(ptx: &str) -> Vec<(u32, &'static str
     violations
 }
 
-/// Detect WGSL barrier divergence patterns
-///
-/// WGSL workgroupBarrier() inside control flow (if/else) is dangerous because
-/// not all threads in the workgroup may execute the barrier.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn detect_wgsl_barrier_divergence_in_str(wgsl: &str) -> Vec<(u32, &'static str, String)> {
-    let mut violations = Vec::new();
-    let lines: Vec<&str> = wgsl.lines().collect();
-
-    // Track control flow state
-    let mut if_depth: usize = 0;
-    let mut in_divergent_loop = false;
-    let mut divergent_loop_depth: usize = 0;
-
-    for (line_idx, line) in lines.iter().enumerate() {
-        let line_num = (line_idx + 1) as u32;
-        let trimmed = line.trim();
-
-        // Skip comments
-        if trimmed.starts_with("//") || trimmed.starts_with("/*") {
-            continue;
-        }
-
-        // Track divergent loops (for with thread-dependent bounds)
-        if WGSL_DIVERGENT_LOOP_PATTERN.is_match(line) {
-            in_divergent_loop = true;
-            divergent_loop_depth = 1 + line
-                .matches('{')
-                .count()
-                .saturating_sub(line.matches('}').count());
-        }
-
-        // Track brace depth for divergent loop
-        if in_divergent_loop {
-            divergent_loop_depth += line.matches('{').count();
-            divergent_loop_depth = divergent_loop_depth.saturating_sub(line.matches('}').count());
-            if divergent_loop_depth == 0 {
-                in_divergent_loop = false;
-            }
-        }
-
-        // Track if/else depth
-        if WGSL_IF_PATTERN.is_match(line) {
-            if_depth += 1;
-        }
-        if WGSL_ELSE_PATTERN.is_match(line) {
-            // else maintains if_depth
-        }
-        // Count closing braces to track depth
-        if if_depth > 0 {
-            // Simplified: decrement on closing brace
-            // This is imprecise but avoids complex parsing
-            let opens = line.matches('{').count();
-            let closes = line.matches('}').count();
-            if closes > opens {
-                if_depth = if_depth.saturating_sub(closes - opens);
-            }
-        }
-
-        // Check for barrier in dangerous context
-        if WGSL_BARRIER_PATTERN.is_match(line) {
-            if if_depth > 0 {
-                violations.push((
-                    line_num,
-                    "CB-060-D",
-                    "workgroupBarrier() in divergent control flow (if/else)".to_string(),
-                ));
-            } else if in_divergent_loop {
-                violations.push((
-                    line_num,
-                    "CB-060-D",
-                    "workgroupBarrier() in divergent loop (thread-dependent bounds)".to_string(),
-                ));
-            }
-        }
-    }
-
-    violations
-}
 
 /// Detect unbounded shared memory access in PTX
 ///

@@ -2,94 +2,7 @@
 #[cfg(test)]
 mod coverage_tests_part2 {
     use super::*;
-
-    #[test]
-    fn test_node_kind_from_ast_item_kind_all_variants() {
-        // Declarations
-        assert_eq!(NodeKind::from_ast_item_kind("package"), NodeKind::Package);
-        assert_eq!(NodeKind::from_ast_item_kind("import"), NodeKind::Import);
-        assert_eq!(NodeKind::from_ast_item_kind("module"), NodeKind::Module);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("namespace"),
-            NodeKind::Namespace
-        );
-
-        // Types
-        assert_eq!(NodeKind::from_ast_item_kind("class"), NodeKind::Class);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("interface"),
-            NodeKind::Interface
-        );
-        assert_eq!(NodeKind::from_ast_item_kind("trait"), NodeKind::Trait);
-        assert_eq!(NodeKind::from_ast_item_kind("enum"), NodeKind::Enum);
-        assert_eq!(NodeKind::from_ast_item_kind("struct"), NodeKind::Struct);
-        assert_eq!(NodeKind::from_ast_item_kind("union"), NodeKind::Union);
-        assert_eq!(NodeKind::from_ast_item_kind("type"), NodeKind::Type);
-        assert_eq!(NodeKind::from_ast_item_kind("typealias"), NodeKind::Type);
-        assert_eq!(NodeKind::from_ast_item_kind("typedef"), NodeKind::Type);
-
-        // Type variations
-        assert_eq!(NodeKind::from_ast_item_kind("record"), NodeKind::Record);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("caseclass"),
-            NodeKind::CaseClass
-        );
-        assert_eq!(
-            NodeKind::from_ast_item_kind("abstracttype"),
-            NodeKind::AbstractType
-        );
-
-        // Functions & methods
-        assert_eq!(NodeKind::from_ast_item_kind("method"), NodeKind::Method);
-        assert_eq!(NodeKind::from_ast_item_kind("function"), NodeKind::Function);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("constructor"),
-            NodeKind::Constructor
-        );
-        assert_eq!(NodeKind::from_ast_item_kind("lambda"), NodeKind::Lambda);
-        assert_eq!(NodeKind::from_ast_item_kind("closure"), NodeKind::Closure);
-
-        // Variables
-        assert_eq!(NodeKind::from_ast_item_kind("field"), NodeKind::Field);
-        assert_eq!(NodeKind::from_ast_item_kind("property"), NodeKind::Property);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("localvariable"),
-            NodeKind::LocalVariable
-        );
-        assert_eq!(
-            NodeKind::from_ast_item_kind("parameter"),
-            NodeKind::Parameter
-        );
-        assert_eq!(NodeKind::from_ast_item_kind("variable"), NodeKind::Variable);
-
-        // Other elements
-        assert_eq!(
-            NodeKind::from_ast_item_kind("annotation"),
-            NodeKind::Annotation
-        );
-        assert_eq!(
-            NodeKind::from_ast_item_kind("decorator"),
-            NodeKind::Decorator
-        );
-        assert_eq!(NodeKind::from_ast_item_kind("comment"), NodeKind::Comment);
-        assert_eq!(NodeKind::from_ast_item_kind("macro"), NodeKind::Macro);
-
-        // Relationships
-        assert_eq!(NodeKind::from_ast_item_kind("inherits"), NodeKind::Inherits);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("implements"),
-            NodeKind::Implements
-        );
-        assert_eq!(NodeKind::from_ast_item_kind("uses"), NodeKind::Uses);
-
-        // Unknown
-        assert_eq!(NodeKind::from_ast_item_kind("unknown"), NodeKind::Unknown);
-        assert_eq!(
-            NodeKind::from_ast_item_kind("not_a_real_kind"),
-            NodeKind::Unknown
-        );
-        assert_eq!(NodeKind::from_ast_item_kind(""), NodeKind::Unknown);
-    }
+    use std::path::Path;
 
     #[test]
     fn test_node_kind_as_str_all_variants() {
@@ -170,76 +83,6 @@ mod coverage_tests_part2 {
     // PolyglotConfig tests
     // ==========================================================================
 
-    #[test]
-    fn test_polyglot_config_default_values() {
-        let config = PolyglotConfig::default();
-
-        assert_eq!(config.languages.len(), 5);
-        assert!(config.languages.contains(&Language::Java));
-        assert!(config.languages.contains(&Language::Kotlin));
-        assert!(config.languages.contains(&Language::Scala));
-        assert!(config.languages.contains(&Language::TypeScript));
-        assert!(config.languages.contains(&Language::JavaScript));
-        assert!(config.detect_relationships);
-        assert_eq!(config.relationship_depth, 3);
-        assert!(config.include_language_specific);
-    }
-
-    #[test]
-    fn test_polyglot_config_custom() {
-        let config = PolyglotConfig {
-            languages: vec![Language::Rust, Language::Python],
-            detect_relationships: false,
-            relationship_depth: 5,
-            include_language_specific: false,
-        };
-
-        assert_eq!(config.languages.len(), 2);
-        assert!(config.languages.contains(&Language::Rust));
-        assert!(config.languages.contains(&Language::Python));
-        assert!(!config.detect_relationships);
-        assert_eq!(config.relationship_depth, 5);
-        assert!(!config.include_language_specific);
-    }
-
-    #[test]
-    fn test_polyglot_config_clone() {
-        let config = PolyglotConfig::default();
-        let cloned = config.clone();
-
-        assert_eq!(config.languages, cloned.languages);
-        assert_eq!(config.detect_relationships, cloned.detect_relationships);
-        assert_eq!(config.relationship_depth, cloned.relationship_depth);
-        assert_eq!(
-            config.include_language_specific,
-            cloned.include_language_specific
-        );
-    }
-
-    #[test]
-    fn test_polyglot_config_debug() {
-        let config = PolyglotConfig::default();
-        let debug_str = format!("{:?}", config);
-
-        assert!(debug_str.contains("PolyglotConfig"));
-        assert!(debug_str.contains("languages"));
-        assert!(debug_str.contains("detect_relationships"));
-    }
-
-    #[test]
-    fn test_polyglot_config_serialize_deserialize() {
-        let config = PolyglotConfig::default();
-        let json = serde_json::to_string(&config).unwrap();
-        let deserialized: PolyglotConfig = serde_json::from_str(&json).unwrap();
-
-        assert_eq!(config.languages, deserialized.languages);
-        assert_eq!(
-            config.detect_relationships,
-            deserialized.detect_relationships
-        );
-        assert_eq!(config.relationship_depth, deserialized.relationship_depth);
-    }
-
     // ==========================================================================
     // Serialization tests
     // ==========================================================================
@@ -276,19 +119,6 @@ mod coverage_tests_part2 {
     // ==========================================================================
 
     #[test]
-    fn test_language_from_extension_with_dots() {
-        // Extensions should not include the dot
-        assert_eq!(Language::from_extension(".java"), None);
-        assert_eq!(Language::from_extension("..."), None);
-    }
-
-    #[test]
-    fn test_language_from_path_no_extension() {
-        assert_eq!(Language::from_path(Path::new("noextension")), None);
-        assert_eq!(Language::from_path(Path::new("/path/to/noextension")), None);
-    }
-
-    #[test]
     fn test_language_other_variant_equality() {
         // Different numeric values should not be equal
         assert_ne!(Language::Other(1), Language::Other(2));
@@ -303,14 +133,5 @@ mod coverage_tests_part2 {
             NodeKind::LanguageSpecific(100),
             NodeKind::LanguageSpecific(100)
         );
-    }
-
-    #[test]
-    fn test_language_from_ast_item_kind_case_insensitive() {
-        // Should handle case insensitivity
-        assert_eq!(NodeKind::from_ast_item_kind("FUNCTION"), NodeKind::Function);
-        assert_eq!(NodeKind::from_ast_item_kind("Function"), NodeKind::Function);
-        assert_eq!(NodeKind::from_ast_item_kind("CLASS"), NodeKind::Class);
-        assert_eq!(NodeKind::from_ast_item_kind("Class"), NodeKind::Class);
     }
 }

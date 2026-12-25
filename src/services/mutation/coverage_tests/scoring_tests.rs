@@ -27,14 +27,13 @@ fn create_test_result(status: MutantStatus, file: &str, line: usize) -> Mutation
 }
 
 #[test]
-fn test_mutation_scorer_creation() {
+fn a_score_counts_killed_and_survived() {
     let results = vec![
         create_test_result(MutantStatus::Killed, "foo.rs", 10),
         create_test_result(MutantStatus::Survived, "foo.rs", 20),
     ];
 
-    let scorer = MutationScorer::new(results);
-    let score = scorer.calculate_score();
+    let score = MutationScore::from_results(&results);
 
     assert_eq!(score.total, 2);
     assert_eq!(score.killed, 1);
@@ -43,69 +42,16 @@ fn test_mutation_scorer_creation() {
 }
 
 #[test]
-fn test_mutation_scorer_with_equivalents() {
+fn equivalent_mutants_do_not_count() {
     let results = vec![
         create_test_result(MutantStatus::Killed, "foo.rs", 10),
         create_test_result(MutantStatus::Killed, "foo.rs", 20),
         create_test_result(MutantStatus::Equivalent, "foo.rs", 30),
     ];
 
-    let scorer = MutationScorer::new(results);
-    let score = scorer.calculate_score();
+    let score = MutationScore::from_results(&results);
 
     // Score should be 2/2 = 1.0 (equivalent mutants excluded)
     assert_eq!(score.score, 1.0);
     assert_eq!(score.equivalent, 1);
-}
-
-#[test]
-fn test_mutation_summary_generation() {
-    let results = vec![
-        create_test_result(MutantStatus::Killed, "foo.rs", 10),
-        create_test_result(MutantStatus::Survived, "foo.rs", 20),
-        create_test_result(MutantStatus::Survived, "foo.rs", 25),
-        create_test_result(MutantStatus::CompileError, "bar.rs", 5),
-    ];
-
-    let scorer = MutationScorer::new(results);
-    let summary = scorer.summary();
-
-    assert_eq!(summary.total_mutants, 4);
-    assert_eq!(summary.killed, 1);
-    assert_eq!(summary.survived, 2);
-    assert_eq!(summary.compile_errors, 1);
-    assert!(!summary.weak_spots.is_empty()); // foo.rs has survivors
-}
-
-#[test]
-fn test_weak_spots_grouping() {
-    let results = vec![
-        create_test_result(MutantStatus::Survived, "fileA.rs", 10),
-        create_test_result(MutantStatus::Survived, "fileA.rs", 20),
-        create_test_result(MutantStatus::Survived, "fileA.rs", 30),
-        create_test_result(MutantStatus::Survived, "fileB.rs", 5),
-    ];
-
-    let scorer = MutationScorer::new(results);
-    let weak_spots = scorer.weak_spots();
-
-    assert_eq!(weak_spots.len(), 2);
-    // fileA should be first (more survivors)
-    assert_eq!(weak_spots[0].survived_mutants, 3);
-    assert_eq!(weak_spots[1].survived_mutants, 1);
-}
-
-#[test]
-fn test_weak_spots_line_range() {
-    let results = vec![
-        create_test_result(MutantStatus::Survived, "file.rs", 5),
-        create_test_result(MutantStatus::Survived, "file.rs", 15),
-        create_test_result(MutantStatus::Survived, "file.rs", 25),
-    ];
-
-    let scorer = MutationScorer::new(results);
-    let weak_spots = scorer.weak_spots();
-
-    assert_eq!(weak_spots.len(), 1);
-    assert_eq!(weak_spots[0].line_range, (5, 25));
 }

@@ -218,11 +218,4 @@ jobs:
         // E1: 1 (dir exists but empty), E2: 0, E3: 0 = 1
         assert!(result.score >= 0.0 && result.score <= 2.0);
     }
-
-    #[tokio::test]
-    async fn test_ci_category_name() {
-        let scorer = CiScorer::new();
-        assert_eq!(scorer.category_name(), "Continuous Integration");
-        assert_eq!(scorer.max_score(), 20.0);
-    }
 }

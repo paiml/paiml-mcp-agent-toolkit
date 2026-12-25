@@ -28,16 +28,6 @@ mod tests {
     }
 
     #[test]
-    fn test_token_creation_and_hash() {
-        let token = Token::new(TokenKind::Identifier("test".to_string()));
-        assert_eq!(token.text, "test");
-        assert!(matches!(token.kind, TokenKind::Identifier(_)));
-
-        let hash = token.hash();
-        assert_ne!(hash, 0);
-    }
-
-    #[test]
     fn test_all_token_kinds() {
         let identifier = Token::new(TokenKind::Identifier("var".to_string()));
         assert_eq!(identifier.text, "var");
@@ -646,13 +636,6 @@ mod tests {
     }
 
     #[test]
-    fn test_token_hash() {
-        let token1 = Token::new(TokenKind::Identifier("test".to_string()));
-        let token2 = Token::new(TokenKind::Identifier("test".to_string()));
-        assert_eq!(token1.hash(), token2.hash());
-    }
-
-    #[test]
     fn test_minhash_similarity() {
         let sig1 = MinHashSignature {
             values: vec![1, 2, 3, 4, 5],
@@ -722,178 +705,6 @@ mod tests {
     // TRUENO-RAG-4-MINHASH: LSH Index Tests
     // Tests for O(1) lookup via Locality-Sensitive Hashing
 
-    /// Test LSH index creation
-    #[test]
-    fn test_lsh_index_creation() {
-        let index = LshIndex::new(20, 5);
-        assert!(index.is_empty());
-        assert_eq!(index.len(), 0);
-    }
-
-    /// Test LSH index insertion and retrieval
-    #[test]
-    fn test_lsh_index_insert_and_query() {
-        let mut index = LshIndex::new(10, 10);
-
-        // Create two identical signatures
-        let sig1 = MinHashSignature {
-            values: (0..100).collect(),
-        };
-        let sig2 = MinHashSignature {
-            values: (0..100).collect(),
-        };
-
-        index.insert(1, sig1.clone());
-        index.insert(2, sig2.clone());
-
-        assert_eq!(index.len(), 2);
-
-        // Query with sig1 should find both (identical signatures)
-        let candidates = index.query(&sig1);
-        assert!(candidates.contains(&1));
-        assert!(candidates.contains(&2));
-    }
-
-    /// Test that identical signatures always collide
-    #[test]
-    fn test_lsh_identical_signatures_collide() {
-        let mut index = LshIndex::new(20, 5);
-
-        let sig = MinHashSignature {
-            values: (100..200).collect(),
-        };
-
-        index.insert(42, sig.clone());
-
-        let candidates = index.query(&sig);
-        assert!(
-            candidates.contains(&42),
-            "Identical signature should always be a candidate"
-        );
-    }
-
-    /// Test that dissimilar signatures rarely collide
-    #[test]
-    fn test_lsh_dissimilar_signatures_rarely_collide() {
-        let mut index = LshIndex::new(20, 5);
-
-        // Completely different signatures
-        let sig1 = MinHashSignature {
-            values: (0..100).collect(),
-        };
-        let sig2 = MinHashSignature {
-            values: (1000..1100).collect(),
-        };
-
-        index.insert(1, sig1);
-
-        // Query with dissimilar signature
-        let candidates = index.query(&sig2);
-
-        // With high probability, dissimilar signatures should not collide
-        // (they might occasionally due to hash collisions, but that's rare)
-        // We just verify the query completes
-        assert!(candidates.len() <= 1);
-    }
-
-    /// Test LSH find_similar returns correct similarities
-    #[test]
-    fn test_lsh_find_similar() {
-        let mut index = LshIndex::new(10, 10);
-
-        // Create signatures with varying similarity
-        let base: Vec<u64> = (0..100).collect();
-        let sig_base = MinHashSignature {
-            values: base.clone(),
-        };
-
-        // 90% similar (90 matching hashes)
-        let mut similar_90 = base.clone();
-        for i in 90..100 {
-            similar_90[i] = 9999 + i as u64;
-        }
-        let sig_90 = MinHashSignature { values: similar_90 };
-
-        // 50% similar (50 matching hashes)
-        let mut similar_50 = base.clone();
-        for i in 50..100 {
-            similar_50[i] = 8888 + i as u64;
-        }
-        let sig_50 = MinHashSignature { values: similar_50 };
-
-        index.insert(1, sig_base.clone());
-        index.insert(2, sig_90);
-        index.insert(3, sig_50);
-
-        // Find similar with threshold 0.8
-        let results = index.find_similar(&sig_base, 0.8);
-
-        // Should find sig_base (1.0) and sig_90 (0.9)
-        let ids: Vec<_> = results.iter().map(|(id, _)| *id).collect();
-        assert!(ids.contains(&1), "Should find identical signature");
-        // sig_90 might be found depending on LSH parameters
-    }
-
-    /// Test collision probability calculation
-    #[test]
-    fn test_lsh_collision_probability() {
-        let index = LshIndex::new(20, 5);
-
-        // High similarity should have high collision probability
-        let high_sim_prob = index.collision_probability(0.9);
-        assert!(
-            high_sim_prob > 0.99,
-            "P(0.9) should be near 1.0, got {}",
-            high_sim_prob
-        );
-
-        // Medium similarity (with b=20, r=5: P(0.5) ≈ 0.47)
-        let med_sim_prob = index.collision_probability(0.5);
-        assert!(
-            med_sim_prob > 0.3 && med_sim_prob < 0.8,
-            "P(0.5) should be moderate, got {}",
-            med_sim_prob
-        );
-
-        // Low similarity should have low collision probability
-        let low_sim_prob = index.collision_probability(0.2);
-        assert!(
-            low_sim_prob < 0.2,
-            "P(0.2) should be low, got {}",
-            low_sim_prob
-        );
-    }
-
-    /// Test that LSH provides O(1) lookup characteristics
-    /// (verifying candidates << total for large indices)
-    #[test]
-    fn test_lsh_o1_lookup_vs_o_n_scan() {
-        let mut index = LshIndex::new(20, 5);
-
-        // Insert 1000 random signatures
-        for i in 0..1000u64 {
-            let sig = MinHashSignature {
-                values: (i * 100..(i + 1) * 100).collect(),
-            };
-            index.insert(i, sig);
-        }
-
-        // Query with a signature that matches only one
-        let query_sig = MinHashSignature {
-            values: (0..100).collect(),
-        };
-
-        let candidates = index.query(&query_sig);
-
-        // With good LSH parameters, candidates should be << 1000
-        // (O(1) average case vs O(n) brute force)
-        assert!(
-            candidates.len() < 100,
-            "LSH should produce few candidates, got {}",
-            candidates.len()
-        );
-    }
-
     /// Test Jaccard similarity accuracy
     #[test]
     fn test_jaccard_similarity_accuracy() {
@@ -913,44 +724,6 @@ mod tests {
             "Jaccard similarity should be ~0.8, got {}",
             similarity
         );
-    }
-
-    /// Test LSH with empty query
-    #[test]
-    fn test_lsh_empty_query() {
-        let mut index = LshIndex::new(10, 10);
-
-        index.insert(
-            1,
-            MinHashSignature {
-                values: vec![1, 2, 3, 4, 5],
-            },
-        );
-
-        // Query with empty signature
-        let empty_sig = MinHashSignature { values: vec![] };
-        let candidates = index.query(&empty_sig);
-
-        // Should return empty or minimal candidates
-        assert!(candidates.len() <= 1);
-    }
-
-    /// Test get_signature retrieval
-    #[test]
-    fn test_lsh_get_signature() {
-        let mut index = LshIndex::new(10, 10);
-
-        let sig = MinHashSignature {
-            values: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        };
-        index.insert(42, sig.clone());
-
-        let retrieved = index.get_signature(42);
-        assert!(retrieved.is_some());
-        assert_eq!(retrieved.unwrap().values, sig.values);
-
-        let missing = index.get_signature(999);
-        assert!(missing.is_none());
     }
 }
 

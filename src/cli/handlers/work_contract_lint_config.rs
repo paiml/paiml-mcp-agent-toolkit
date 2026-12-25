@@ -175,16 +175,6 @@ impl LintConfig {
         Some(default)
     }
 
-    /// Check if a rule is suppressed
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn is_suppressed(&self, rule_id: &str) -> bool {
-        self.suppress.contains(&rule_id.to_string())
-            || self
-                .rules
-                .get(rule_id)
-                .map(|v| v == "off")
-                .unwrap_or(false)
-    }
 }
 
 /// Apply lint config to a completed LintReport, filtering and adjusting findings.
@@ -239,38 +229,6 @@ pub fn apply_lint_config(report: &LintReport, config: &LintConfig) -> LintReport
     }
 }
 
-/// List all changed contract IDs since a git ref (diff-aware linting, §13.6).
-///
-/// Scans `.pmat-work/*/contract.json` for contracts modified since `git_ref`.
-/// Returns work item IDs of changed contracts.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn changed_contracts_since(project_path: &Path, git_ref: &str) -> Vec<String> {
-    let output = std::process::Command::new("git")
-        .args(["diff", "--name-only", git_ref, "HEAD"])
-        .current_dir(project_path)
-        .output();
-
-    let output = match output {
-        Ok(o) if o.status.success() => o,
-        _ => return Vec::new(),
-    };
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut changed_ids = Vec::new();
-
-    for line in stdout.lines() {
-        // Match .pmat-work/<ID>/contract.json or .pmat-work/<ID>/checkpoints/*
-        if let Some(rest) = line.strip_prefix(".pmat-work/") {
-            if let Some(id) = rest.split('/').next() {
-                if id != "ledger.jsonl" && id != "trusted-stacks.json" && !changed_ids.contains(&id.to_string()) {
-                    changed_ids.push(id.to_string());
-                }
-            }
-        }
-    }
-
-    changed_ids
-}
 
 /// Codebase-level scoring: aggregate across all active work contracts (§14.6).
 ///

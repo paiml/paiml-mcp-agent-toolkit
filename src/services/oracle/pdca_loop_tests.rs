@@ -8,39 +8,6 @@ mod coverage_tests {
 
     // ==================== PdcaLoop Construction Tests ====================
 
-    #[test]
-    fn test_pdca_loop_new_uses_default_config() {
-        let pdca = PdcaLoop::new();
-        assert_eq!(pdca.max_iterations(), 100);
-    }
-
-    #[test]
-    fn test_pdca_loop_default_trait() {
-        let pdca = PdcaLoop::default();
-        assert_eq!(pdca.max_iterations(), 100);
-    }
-
-    #[test]
-    fn test_pdca_loop_with_custom_config() {
-        let config = OracleConfig {
-            max_iterations: 50,
-            min_progress_per_iteration: 0.01,
-            stagnation_threshold: 3,
-            andon_enabled: false,
-            require_human_approval_above: None,
-            auto_apply_threshold: 0.85,
-            review_threshold: 0.6,
-            batch_size: 5,
-        };
-        let targets = ConvergenceTargets {
-            test_coverage: 0.90,
-            mutation_score: 0.80,
-            ..Default::default()
-        };
-        let pdca = PdcaLoop::with_config(config, targets);
-        assert_eq!(pdca.max_iterations(), 50);
-    }
-
     // ==================== PdcaIterationResult Tests ====================
 
     #[test]

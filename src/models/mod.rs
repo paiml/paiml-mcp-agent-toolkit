@@ -62,7 +62,6 @@ pub mod git_context;
 pub mod mcp;
 pub mod pdmt;
 pub mod project_meta;
-pub mod project_metadata;
 pub mod prompt_model;
 pub mod proxy;
 pub mod quality_gate;
@@ -118,24 +117,6 @@ mod tests {
         let class_type = DeadCodeType::Class;
 
         assert_ne!(func_type, class_type);
-    }
-
-    /// Test error type accessibility
-    #[test]
-    fn test_error_types_accessible() {
-        use error::{AnalysisError, PmatError, TemplateError};
-
-        // Verify error types are constructible
-        let template_err = TemplateError::NotFound("test".to_string());
-        assert!(format!("{}", template_err).contains("Not found"));
-
-        let analysis_err = AnalysisError::ParseError("test parse error".to_string());
-        assert!(format!("{}", analysis_err).contains("Failed to parse"));
-
-        let pmat_err = PmatError::FileNotFound {
-            path: std::path::PathBuf::from("/test/path"),
-        };
-        assert!(format!("{}", pmat_err).contains("File not found"));
     }
 
     /// Test MCP types accessibility
@@ -226,30 +207,6 @@ mod coverage_tests {
 
     use super::*;
 
-    /// Test that all public modules are importable
-    #[test]
-    fn test_all_public_modules_importable() {
-        // Verify each module is accessible
-        let _ = std::any::type_name::<churn::FileChurnMetrics>();
-        let _ = std::any::type_name::<complexity_bound::ComplexityBound>();
-        let _ = std::any::type_name::<dag::DependencyGraph>();
-        let _ = std::any::type_name::<dead_code::DeadCodeRankingResult>();
-        let _ = std::any::type_name::<debug_analysis::WhyIteration>();
-        let _ = std::any::type_name::<deep_context_config::DeepContextConfig>();
-        let _ = std::any::type_name::<defect_report::DefectReport>();
-        let _ = std::any::type_name::<error::ErrorSeverity>();
-        let _ = std::any::type_name::<git_context::GitContext>();
-        let _ = std::any::type_name::<mcp::ToolCallParams>();
-        let _ = std::any::type_name::<pdmt::PdmtTodo>();
-        let _ = std::any::type_name::<project_meta::MetaFile>();
-        let _ = std::any::type_name::<quality_gate::QualityGateResult>();
-        let _ = std::any::type_name::<refactor::RefactorStateMachine>();
-        let _ = std::any::type_name::<roadmap::Roadmap>();
-        let _ = std::any::type_name::<tdg::TDGScore>();
-        let _ = std::any::type_name::<template::GeneratedTemplate>();
-        let _ = std::any::type_name::<unified_ast::UnifiedAstNode>();
-    }
-
     /// Test module documentation example compiles
     #[test]
     fn test_module_doc_example() {
@@ -306,31 +263,6 @@ mod coverage_tests {
 
         assert!(churn_json.contains("total_commits"));
         assert!(dead_json.contains("total_files_analyzed"));
-    }
-
-    /// Test error type hierarchy
-    #[test]
-    fn test_error_type_hierarchy() {
-        use error::{AnalysisError, PmatError, TemplateError};
-        use std::path::PathBuf;
-
-        // TemplateError can be converted to PmatError
-        let template_err = TemplateError::TemplateNotFound {
-            uri: "test://uri".to_string(),
-        };
-        let pmat_err: PmatError = template_err.into();
-        assert!(format!("{}", pmat_err).contains("Template"));
-
-        // AnalysisError can be converted to PmatError
-        let analysis_err = AnalysisError::InvalidPath("/invalid/path".to_string());
-        let pmat_err2: PmatError = analysis_err.into();
-        assert!(format!("{}", pmat_err2).contains("Analysis"));
-
-        // Test MCP code mapping
-        let file_not_found = PmatError::FileNotFound {
-            path: PathBuf::from("/test"),
-        };
-        assert_eq!(file_not_found.to_mcp_code(), -32001);
     }
 
     /// Test serialization round-trips for key types

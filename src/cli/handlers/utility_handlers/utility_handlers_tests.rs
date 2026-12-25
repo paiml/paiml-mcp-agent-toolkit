@@ -13,6 +13,3 @@ mod part2;
 
 #[path = "utility_handlers_tests_part3.rs"]
 mod part3;
-
-#[path = "utility_handlers_tests_part4.rs"]
-mod part4;

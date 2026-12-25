@@ -1,19 +1,4 @@
-/// Complexity variance metrics for TDG calculation
-#[derive(Debug, Clone)]
-pub struct ComplexityVariance {
-    pub mean: f64,
-    pub variance: f64,
-    pub gini: f64,
-    pub percentile_90: f64,
-}
 
-/// Coupling metrics for files
-#[derive(Debug, Clone)]
-pub struct CouplingMetrics {
-    pub afferent: usize,  // Incoming dependencies
-    pub efferent: usize,  // Outgoing dependencies
-    pub instability: f64, // efferent / (afferent + efferent)
-}
 
 /// TDG (Code Quality Gradient) Calculator
 /// Primary service for calculating TDG scores to replace defect probability

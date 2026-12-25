@@ -97,70 +97,7 @@ mod tests {
         assert!(Priority::from_str("P3").is_err());
     }
 
-    // Test Task seed generation
-    #[test]
-    fn test_task_seed_generation() {
-        let task = Task {
-            id: "PMAT-1234".to_string(),
-            description: "Test task".to_string(),
-            status: TaskStatus::Planned,
-            complexity: Complexity::Medium,
-            priority: Priority::P1,
-            assignee: None,
-            started_at: None,
-            completed_at: None,
-        };
 
-        assert_eq!(task.seed(), 1234);
-
-        let task_invalid = Task {
-            id: "INVALID-ID".to_string(),
-            description: "Test task".to_string(),
-            status: TaskStatus::Planned,
-            complexity: Complexity::Medium,
-            priority: Priority::P1,
-            assignee: None,
-            started_at: None,
-            completed_at: None,
-        };
-
-        assert_eq!(task_invalid.seed(), 42); // Default seed
-    }
-
-    // Test Roadmap file operations
-    #[test]
-    fn test_roadmap_save_and_load() {
-        let dir = tempdir().expect("internal error");
-        let roadmap_path = dir.path().join("test_roadmap.md");
-
-        let mut roadmap = Roadmap {
-            current_sprint: Some("v2.46.0".to_string()),
-            sprints: HashMap::new(),
-            backlog: vec![],
-            completed_sprints: vec![],
-        };
-
-        // Add a sprint
-        let sprint = Sprint {
-            version: "v2.46.0".to_string(),
-            title: "Test Sprint".to_string(),
-            start_date: Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap(),
-            end_date: Utc.with_ymd_and_hms(2025, 1, 7, 0, 0, 0).unwrap(),
-            priority: Priority::P0,
-            tasks: vec![],
-            definition_of_done: vec!["All tests pass".to_string()],
-            quality_gates: vec!["Coverage > 80%".to_string()],
-        };
-
-        roadmap.sprints.insert("v2.46.0".to_string(), sprint);
-
-        // Save and load
-        roadmap.to_file(&roadmap_path).expect("internal error");
-        let loaded = Roadmap::from_file(&roadmap_path).expect("internal error");
-
-        assert_eq!(loaded.current_sprint, Some("v2.46.0".to_string()));
-        assert!(loaded.sprints.contains_key("v2.46.0"));
-    }
 
     // Test Roadmap task operations
     #[test]
@@ -242,58 +179,6 @@ mod tests {
         assert!(roadmap.get_task("PMAT-0002").is_some());
     }
 
-    #[test]
-    fn test_roadmap_update_task_status() {
-        let mut roadmap = Roadmap {
-            current_sprint: None,
-            sprints: HashMap::new(),
-            backlog: vec![],
-            completed_sprints: vec![],
-        };
-
-        let task = Task {
-            id: "PMAT-0001".to_string(),
-            description: "Test task".to_string(),
-            status: TaskStatus::Planned,
-            complexity: Complexity::Medium,
-            priority: Priority::P1,
-            assignee: None,
-            started_at: None,
-            completed_at: None,
-        };
-
-        let sprint = Sprint {
-            version: "v2.46.0".to_string(),
-            title: "Test Sprint".to_string(),
-            start_date: Utc::now(),
-            end_date: Utc::now(),
-            priority: Priority::P0,
-            tasks: vec![task],
-            definition_of_done: vec![],
-            quality_gates: vec![],
-        };
-
-        roadmap.sprints.insert("v2.46.0".to_string(), sprint);
-
-        // Update to InProgress
-        roadmap
-            .update_task_status("PMAT-0001", TaskStatus::InProgress)
-            .expect("internal error");
-        let task = roadmap.get_task("PMAT-0001").expect("internal error");
-        assert_eq!(task.status, TaskStatus::InProgress);
-
-        // Update to Completed
-        roadmap
-            .update_task_status("PMAT-0001", TaskStatus::Completed)
-            .expect("internal error");
-        let task = roadmap.get_task("PMAT-0001").expect("internal error");
-        assert_eq!(task.status, TaskStatus::Completed);
-
-        // Try updating non-existent task
-        assert!(roadmap
-            .update_task_status("PMAT-9999", TaskStatus::Completed)
-            .is_err());
-    }
 
     // Test configuration defaults
     //
@@ -346,61 +231,5 @@ mod tests {
         assert_eq!(config.export_format, "markdown");
     }
 
-    // Test task status with timestamps
-    #[test]
-    fn test_update_task_status_timestamps() {
-        let mut roadmap = Roadmap {
-            current_sprint: None,
-            sprints: HashMap::new(),
-            backlog: vec![],
-            completed_sprints: vec![],
-        };
-
-        let task = Task {
-            id: "PMAT-0001".to_string(),
-            description: "Test task".to_string(),
-            status: TaskStatus::Planned,
-            complexity: Complexity::Medium,
-            priority: Priority::P1,
-            assignee: None,
-            started_at: None,
-            completed_at: None,
-        };
-
-        let sprint = Sprint {
-            version: "v2.46.0".to_string(),
-            title: "Test Sprint".to_string(),
-            start_date: Utc::now(),
-            end_date: Utc::now(),
-            priority: Priority::P0,
-            tasks: vec![task],
-            definition_of_done: vec![],
-            quality_gates: vec![],
-        };
-
-        roadmap.sprints.insert("v2.46.0".to_string(), sprint);
-
-        // Start task - should set started_at
-        roadmap
-            .update_task_status("PMAT-0001", TaskStatus::InProgress)
-            .expect("internal error");
-        if let Some(sprint) = roadmap.sprints.get("v2.46.0") {
-            if let Some(task) = sprint.tasks.iter().find(|t| t.id == "PMAT-0001") {
-                assert!(task.started_at.is_some());
-                assert!(task.completed_at.is_none());
-            }
-        }
-
-        // Complete task - should set completed_at
-        roadmap
-            .update_task_status("PMAT-0001", TaskStatus::Completed)
-            .expect("internal error");
-        if let Some(sprint) = roadmap.sprints.get("v2.46.0") {
-            if let Some(task) = sprint.tasks.iter().find(|t| t.id == "PMAT-0001") {
-                assert!(task.started_at.is_some());
-                assert!(task.completed_at.is_some());
-            }
-        }
-    }
 }
 

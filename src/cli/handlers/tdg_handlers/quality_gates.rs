@@ -54,15 +54,6 @@ pub(crate) fn run_tdg_analysis<'a>(
     })
 }
 
-/// Execute TDG analysis on file or directory (cognitive complexity ≤3)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn execute_tdg_analysis<'a>(
-    analyzer: &'a TdgAnalyzer,
-    config: &'a TdgCommandConfig,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<crate::tdg::TdgScore>> + 'a>> {
-    Box::pin(async move { Ok(run_tdg_analysis(analyzer, config).await?.score) })
-}
-
 /// Validate minimum grade requirement (cognitive complexity ≤4)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn validate_minimum_grade(

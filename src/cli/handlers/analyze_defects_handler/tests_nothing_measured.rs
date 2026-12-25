@@ -13,7 +13,7 @@
 //!      were the same empty vector rendered as the same sentence with exit 0.
 
 use super::handler::{
-    calculate_summary, collect_source_files, handle_analyze_defects, scan_files, ScanTally,
+    analyze_defects_to, calculate_summary, collect_source_files, scan_files, ScanTally,
     EXIT_NOTHING_MEASURED,
 };
 use super::types::OutputFormat;
@@ -50,7 +50,8 @@ async fn test_examples_only_walk_refuses_instead_of_reporting_clean() {
         ],
     );
 
-    let exit = handle_analyze_defects(
+    let exit = analyze_defects_to(
+        None,
         Some(&temp.path().join("examples")),
         None,
         None,
@@ -78,7 +79,8 @@ async fn test_single_excluded_file_refuses_instead_of_reporting_clean() {
         ],
     );
 
-    let exit = handle_analyze_defects(
+    let exit = analyze_defects_to(
+        None,
         None,
         Some(&temp.path().join("tests/t.rs")),
         None,
@@ -96,7 +98,7 @@ async fn test_directory_without_rust_sources_refuses() {
     let temp = TempDir::new().expect("temp dir");
     std::fs::write(temp.path().join("notes.md"), "# nothing here\n").expect("write");
 
-    let exit = handle_analyze_defects(Some(temp.path()), None, None, OutputFormat::Text)
+    let exit = analyze_defects_to(None, Some(temp.path()), None, None, OutputFormat::Text)
         .await
         .expect("handler runs");
 
@@ -119,7 +121,7 @@ async fn test_production_code_is_still_measured_and_still_fails() {
         ],
     );
 
-    let exit = handle_analyze_defects(Some(temp.path()), None, None, OutputFormat::Json)
+    let exit = analyze_defects_to(None, Some(temp.path()), None, None, OutputFormat::Json)
         .await
         .expect("handler runs");
 
@@ -131,7 +133,7 @@ async fn test_clean_production_code_still_passes() {
     let temp = TempDir::new().expect("temp dir");
     write_crate(temp.path(), &[("src/lib.rs", "pub fn ok() -> i32 { 1 }\n")]);
 
-    let exit = handle_analyze_defects(Some(temp.path()), None, None, OutputFormat::Json)
+    let exit = analyze_defects_to(None, Some(temp.path()), None, None, OutputFormat::Json)
         .await
         .expect("handler runs");
 
@@ -248,7 +250,7 @@ async fn test_lua_file_is_graded_not_skimmed() {
     source.push_str("os.execute(\"rm -rf /\")\n");
     std::fs::write(&lua, source).expect("write lua");
 
-    let exit = handle_analyze_defects(None, Some(&lua), None, OutputFormat::Json)
+    let exit = analyze_defects_to(None, None, Some(&lua), None, OutputFormat::Json)
         .await
         .expect("handler runs");
 
@@ -334,7 +336,7 @@ async fn test_unsupported_language_refuses_rather_than_passing() {
     let go = temp.path().join("main.go");
     std::fs::write(&go, "package main\n\nfunc main() {}\n").expect("write go");
 
-    let exit = handle_analyze_defects(None, Some(&go), None, OutputFormat::Json)
+    let exit = analyze_defects_to(None, None, Some(&go), None, OutputFormat::Json)
         .await
         .expect("handler runs");
 

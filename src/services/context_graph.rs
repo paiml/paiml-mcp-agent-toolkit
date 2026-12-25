@@ -132,32 +132,6 @@ impl ProjectContextGraph {
         Ok(())
     }
 
-    /// Add edge between items (e.g., function calls function)
-    ///
-    /// Creates a directed edge in the CSR graph representing a relationship.
-    ///
-    /// # Arguments
-    ///
-    /// * `from` - Source symbol name (caller)
-    /// * `to` - Target symbol name (callee)
-    ///
-    /// # Returns
-    ///
-    /// Ok(()) on success, silently ignores if either symbol doesn't exist
-    ///
-    /// # Errors
-    ///
-    /// Returns error if CSR graph operation fails
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn add_edge(&mut self, from: &str, to: &str) -> Result<()> {
-        if let (Some(&from_id), Some(&to_id)) = (self.node_map.get(from), self.node_map.get(to)) {
-            self.graph
-                .add_edge(from_id, to_id, 1.0)
-                .context("Failed to add edge to CSR graph")?;
-        }
-        Ok(())
-    }
-
     /// Get item by name (O(1))
     ///
     /// Fast hash-based lookup of AstItem by symbol name.
@@ -203,42 +177,6 @@ impl ProjectContextGraph {
 
         Ok(())
     }
-
-    /// Get hot symbols (sorted by PageRank score)
-    ///
-    /// Returns all symbols ranked by importance (PageRank score).
-    ///
-    /// # Returns
-    ///
-    /// Vec<(symbol_name, pagerank_score)> sorted by score (highest first)
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn hot_symbols(&self) -> Vec<(String, f32)> {
-        let mut symbols: Vec<_> = self
-            .hotness_cache
-            .iter()
-            .map(|(name, score)| (name.clone(), *score))
-            .collect();
-        symbols.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        symbols
-    }
-
-    /// Get number of nodes in graph
-    ///
-    /// Returns the count of nodes we've added to the graph (tracked via node_map),
-    /// not the CSR graph's node count (which only tracks nodes with edges).
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn num_nodes(&self) -> usize {
-        self.node_map.len()
-    }
-
-    /// Get number of edges in graph
-    #[must_use]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn num_edges(&self) -> usize {
-        self.graph.num_edges()
-    }
 }
 
 impl Default for ProjectContextGraph {
@@ -251,6 +189,28 @@ impl Default for ProjectContextGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the tests need to build a graph with edges and to look into it.
+    impl ProjectContextGraph {
+        pub(super) fn add_edge(&mut self, from: &str, to: &str) -> Result<()> {
+            if let (Some(&from), Some(&to)) = (self.node_map.get(from), self.node_map.get(to)) {
+                self.graph.add_edge(from, to, 1.0)?;
+            }
+            Ok(())
+        }
+        pub(super) fn hot_symbols(&self) -> Vec<(String, f32)> {
+            let mut symbols: Vec<_> = self.hotness_cache.clone().into_iter().collect();
+            symbols.sort_by(|a, b| b.1.total_cmp(&a.1));
+            symbols
+        }
+        pub(crate) fn num_nodes(&self) -> usize {
+            self.node_map.len()
+        }
+        pub(super) fn num_edges(&self) -> usize {
+            self.graph.num_edges()
+        }
+    }
+
     include!("context_graph_tests.rs");
 }
 

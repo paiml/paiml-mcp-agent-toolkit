@@ -426,3 +426,8 @@ mod tests {
         assert_eq!(AnalyzeTopicsTool::schema()["name"], "analyze_topics");
     }
 }
+
+#[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(test)]
+#[path = "semantic_search_tools_tests.rs"]
+mod tool_tests;

@@ -17,19 +17,13 @@ pub mod search_engine;
 pub mod topic_modeling;
 pub mod turso_vector_db;
 
-pub use chunker::{
-    chunk_code, chunk_text_fixed, chunk_text_recursive, chunk_text_with_overlap, ChunkType,
-    CodeChunk, Language,
-};
-pub use clustering::{
-    Cluster, ClusterFilters, ClusterMember, ClusterResult, ClusteringEngine, ClusteringMethod,
-    Dendrogram, DendrogramMerge, Linkage, OutlierPoint,
-};
+pub use chunker::{chunk_code, ChunkType, CodeChunk, Language};
+pub use clustering::ClusteringEngine;
 pub use hybrid_search::{
-    Bm25SearchEngine, HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
+    HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
 };
 pub(crate) use search_engine::indexed_language;
 pub use search_engine::SearchResult; // Primary search result type
 pub use search_engine::{IndexStats, SearchMode, SearchQuery, SemanticSearchEngine};
-pub use topic_modeling::{Topic, TopicChunk, TopicEngine, TopicFilters, TopicResult};
+pub use topic_modeling::TopicEngine;
 pub use turso_vector_db::{EmbeddingEntry, TursoVectorDB};

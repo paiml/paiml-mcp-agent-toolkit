@@ -357,13 +357,6 @@ pub fn render_client_config(
     out
 }
 
-/// Handle `pmat mcp config --client <profile>`.
-pub fn handle_mcp_config(
-    client: crate::cli::commands::mcp_commands::McpClientProfile,
-) -> Result<()> {
-    write_mcp_config(client, &mut std::io::stdout().lock())
-}
-
 /// Write the `pmat mcp config --client <profile>` snippet to `out`.
 ///
 /// # Errors

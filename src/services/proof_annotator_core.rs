@@ -216,12 +216,6 @@ impl ProofAnnotator {
             files_tracked: cache.file_times.len(),
         }
     }
-
-    /// Clear the cache
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn clear_cache(&self) {
-        self.cache.write().clear();
-    }
 }
 
 impl std::fmt::Debug for ProofAnnotator {
@@ -230,5 +224,14 @@ impl std::fmt::Debug for ProofAnnotator {
             .field("sources_count", &self.sources.len())
             .field("cache_stats", &self.cache_stats())
             .finish()
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl ProofAnnotator {
+    /// Clear the cache
+    pub fn clear_cache(&self) {
+        self.cache.write().cache.clear();
     }
 }

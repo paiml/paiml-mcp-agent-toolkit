@@ -225,16 +225,6 @@ coverage_target: 85
 }
 
 #[test]
-fn test_to_json_skips_none() {
-    let prompt = create_test_prompt();
-    let json = prompt.to_json().expect("internal error");
-
-    assert!(!json.contains("methodology"));
-    assert!(!json.contains("constraints"));
-    assert!(!json.contains("coverage_target"));
-}
-
-#[test]
 fn test_to_text() {
     let yaml = r#"
 name: test
@@ -250,26 +240,6 @@ prompt: "Run ${CMD} now"
 
     let text = prompt.to_text(&vars);
     assert_eq!(text, "Run cargo test now");
-}
-
-#[test]
-fn test_to_yaml() {
-    let prompt = create_test_prompt();
-    let yaml = prompt.to_yaml().expect("internal error");
-
-    assert!(yaml.contains("name: test"));
-    assert!(yaml.contains("description: Test prompt"));
-    assert!(yaml.contains("category: testing"));
-}
-
-#[test]
-fn test_to_yaml_skips_none() {
-    let prompt = create_test_prompt();
-    let yaml = prompt.to_yaml().expect("internal error");
-
-    assert!(!yaml.contains("methodology"));
-    assert!(!yaml.contains("constraints"));
-    assert!(!yaml.contains("coverage_target"));
 }
 
 #[test]

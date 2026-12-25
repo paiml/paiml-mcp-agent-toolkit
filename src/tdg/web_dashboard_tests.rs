@@ -981,7 +981,7 @@ mod integration_tests {
     /// Helper to create a minimal DashboardState for testing without real storage
     async fn create_test_state() -> DashboardState {
         // Use in-memory storage to avoid database conflicts
-        let storage = Arc::new(TieredStorageFactory::create_in_memory());
+        let storage = Arc::new(TieredStore::in_memory());
         let analyzer = Arc::new(TdgAnalyzer::new().unwrap());
 
         let initial_metrics = SystemMetrics {

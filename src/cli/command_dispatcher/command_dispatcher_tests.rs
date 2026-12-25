@@ -15,7 +15,7 @@ mod tests {
     // tests_config_extended.rs), which mirror demo_commands.rs's own gate.
     #[cfg(feature = "demo")]
     use crate::cli::DemoProtocol;
-    use crate::services::rich_reporter::OutputFormat;
+    use crate::cli::OutputFormat;
     use crate::stateless_server::StatelessTemplateServer;
     use std::path::PathBuf;
     use std::sync::Arc;

@@ -178,27 +178,6 @@ mod coverage_tests {
         );
     }
 
-    #[test]
-    fn test_analysis_clone() {
-        let analysis = Analysis {
-            module_info: ModuleInfo::from_validator(Validator::new()),
-            instruction_mix: InstructionMix {
-                total_instructions: 50,
-                control_flow: 10,
-                memory_ops: 15,
-                arithmetic: 20,
-                calls: 5,
-            },
-            vulnerability_patterns: vec![],
-            security_report: SecurityReport::new(),
-        };
-
-        let cloned = analysis.clone();
-        assert_eq!(
-            analysis.instruction_mix.total_instructions,
-            cloned.instruction_mix.total_instructions
-        );
-    }
 
     // ==================== AnalysisResult Tests ====================
 
@@ -256,22 +235,6 @@ mod coverage_tests {
 
     // ==================== ModuleInfo Tests ====================
 
-    #[test]
-    fn test_module_info_from_validator() {
-        let validator = Validator::new();
-        let info = ModuleInfo::from_validator(validator);
-
-        // Default values from simplified implementation
-        assert_eq!(info.num_functions, 0);
-        assert_eq!(info.num_imports, 0);
-        assert_eq!(info.num_exports, 0);
-        assert_eq!(info.num_tables, 0);
-        assert_eq!(info.num_memories, 0);
-        assert_eq!(info.num_globals, 0);
-        assert!(!info.has_start_function);
-        assert_eq!(info.code_size, 0);
-        assert_eq!(info.max_complexity, 0);
-    }
 
     #[test]
     fn test_real_wasm_binary_extracts_nonzero_metrics() {

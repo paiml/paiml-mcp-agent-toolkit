@@ -372,7 +372,6 @@ jobs:
               'diagnostics':          'lib-test delta unmeasured; compile-checked only',
               'watch':                'lib-test delta unmeasured; compile-checked only',
               'simd':                 'lib-test delta unmeasured; compile-checked only',
-              'sovereign-compression':'lib-test delta unmeasured; compile-checked only',
               'syntax-highlighting':  'lib-test delta unmeasured; compile-checked only',
               'org-intelligence':     'lib-test delta unmeasured; compile-checked only',
               'prometheus-metrics':   'lib-test delta unmeasured; compile-checked only',

@@ -6,15 +6,15 @@ use super::*;
 
 mod tests {
     use super::*;
+    use crate::entropy::EntropyCalculator;
+    use crate::models::unified_ast::Location;
+    use crate::roadmap::Priority;
 
     // SimilarityConfig, CloneType, SimilarityDetector core method tests
-    include!("similarity_tests_config_types.rs");
 
     // Winnowing, TokenAnalyzer, EntropyCalculator, and type clone tests
-    include!("similarity_tests_detector_internals.rs");
 
     // Internal helpers, serialization, and integration tests
-    include!("similarity_tests_helpers_integration.rs");
 }
 
 mod property_tests {

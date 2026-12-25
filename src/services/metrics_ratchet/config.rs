@@ -393,11 +393,6 @@ impl EnforcerIndex {
         )
     }
 
-    /// Build one directly, for tests.
-    pub fn from_existing<I: IntoIterator<Item = S>, S: Into<String>>(paths: I) -> Self {
-        EnforcerIndex(paths.into_iter().map(|p| (p.into(), true)).collect())
-    }
-
     /// Does this path exist? Unknown paths are absent, never assumed present.
     pub fn exists(&self, path: &str) -> bool {
         self.0.get(path).copied().unwrap_or(false)
@@ -911,5 +906,14 @@ pub fn evaluate_ratchet(
         unjustified_raises,
         holes,
         outcome,
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl EnforcerIndex {
+    /// Build one directly, for tests.
+    pub fn from_existing<I: IntoIterator<Item = S>, S: Into<String>>(paths: I) -> Self {
+        EnforcerIndex(paths.into_iter().map(|p| (p.into(), true)).collect())
     }
 }

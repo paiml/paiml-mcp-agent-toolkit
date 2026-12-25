@@ -112,18 +112,6 @@ pub struct FixResult {
     pub error: Option<String>,
 }
 
-/// Fix report summary
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FixReport {
-    pub total_diagnostics: usize,
-    pub successful_fixes: usize,
-    pub failed_fixes: usize,
-    pub skipped_low_confidence: usize,
-    pub success_rate: f64,
-    pub total_duration: Duration,
-    pub fixed_files: Vec<PathBuf>,
-}
-
 /// Main clippy fix engine
 pub struct ClippyFixEngine {
     cache: HashMap<String, FixResult>,

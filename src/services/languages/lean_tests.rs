@@ -140,18 +140,6 @@ structure Ring where
     }
 
     #[test]
-    fn test_sorry_detection() {
-        let count = count_sorry(LEAN_SORRY);
-        assert_eq!(count, 3, "Should detect 3 sorry occurrences");
-    }
-
-    #[test]
-    fn test_theorem_counting() {
-        let count = count_theorems(LEAN_SORRY);
-        assert_eq!(count, 2, "Should count 2 theorems");
-    }
-
-    #[test]
     fn test_lean_mixed_constructs() {
         let visitor = LeanAstVisitor::new(Path::new("test.lean"));
         let items = visitor
@@ -178,43 +166,12 @@ structure Ring where
     }
 
     #[test]
-    fn test_lean_complexity_analysis() {
-        let mut analyzer = LeanComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(LEAN_THEOREMS)
-            .expect("Should analyze Lean complexity");
-
-        assert!(
-            cyclomatic >= 1,
-            "Should have at least cyclomatic complexity of 1"
-        );
-        assert!(
-            cognitive >= 1,
-            "Should have at least cognitive complexity of 1"
-        );
-    }
-
-    #[test]
     fn test_empty_lean_source() {
         let visitor = LeanAstVisitor::new(Path::new("empty.lean"));
         let items = visitor
             .analyze_lean_source("")
             .expect("Should handle empty source");
         assert!(items.is_empty(), "Empty source should produce no AST items");
-    }
-
-    #[test]
-    fn test_sorry_in_comment_not_counted() {
-        let source = "-- sorry this is a comment\ntheorem real : True := by trivial";
-        let count = count_sorry(source);
-        assert_eq!(count, 0, "sorry in line comments should not be counted");
-    }
-
-    #[test]
-    fn test_sorry_in_block_comment_not_counted() {
-        let source = "/-!\nThis has sorry in a doc block\n-/\ntheorem real : True := by trivial";
-        let count = count_sorry(source);
-        assert_eq!(count, 0, "sorry in block comments should not be counted");
     }
 
     #[test]
@@ -254,43 +211,6 @@ structure Ring where
             "Second def should be in Bar namespace"
         );
     }
-
-    #[test]
-    fn test_sorry_in_identifier_not_counted() {
-        let source = "def sorry_helper := 42\ndef no_sorry_here := 0";
-        let count = count_sorry(source);
-        assert_eq!(
-            count, 0,
-            "sorry as substring of identifier should not be counted"
-        );
-    }
-
-    #[test]
-    fn test_sorry_in_inline_block_comment_not_counted() {
-        let source = "/- sorry -/ theorem real : True := by trivial";
-        let count = count_sorry(source);
-        assert_eq!(
-            count, 0,
-            "sorry inside inline block comment should not be counted"
-        );
-    }
-
-    #[test]
-    fn test_sorry_after_inline_block_comment_counted() {
-        let source = "/- comment -/ sorry";
-        let count = count_sorry(source);
-        assert_eq!(
-            count, 1,
-            "sorry after inline block comment should be counted"
-        );
-    }
-
-    #[test]
-    fn test_sorry_standalone_word() {
-        let source = "theorem t : True := by sorry";
-        let count = count_sorry(source);
-        assert_eq!(count, 1, "standalone sorry should be counted");
-    }
 }
 
 #[cfg(all(test, feature = "lean-ast"))]
@@ -317,36 +237,6 @@ mod property_tests {
             }
         }
 
-        #[test]
-        fn test_lean_sorry_count_nonnegative(
-            sorry_count in 0usize..5
-        ) {
-            let mut source = String::new();
-            for i in 0..sorry_count {
-                source.push_str(&format!("theorem t{} : True := by sorry\n", i));
-            }
 
-            let count = count_sorry(&source);
-            prop_assert_eq!(count, sorry_count);
-        }
-
-        #[test]
-        fn test_lean_complexity_stays_bounded(
-            depth in 1u32..5
-        ) {
-            let mut source = String::from("def complexFunc : Nat := by\n");
-            for _ in 0..depth {
-                source.push_str("  if true then\n");
-            }
-            source.push_str("  0\n");
-
-            let mut analyzer = LeanComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5);
-                prop_assert!(cognitive <= depth * 3 + 5);
-            }
-        }
     }
 }

@@ -26,4 +26,3 @@ mod tests {
 }
 
 // Property-based stability tests
-include!("refactor_docs_tests_property.rs");

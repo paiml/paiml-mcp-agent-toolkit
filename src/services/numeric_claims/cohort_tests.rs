@@ -707,59 +707,6 @@ fn guard_counters_are_ordered_g1_then_g2() {
 
 // --------------------------------------------- the live control --
 
-/// R1 over this repository, with the control that makes its silence mean
-/// something.
-///
-/// pmat reports **0** R1 findings at the default floor — the correct answer,
-/// and also exactly what a rotted extractor would report. So the same corpus is
-/// re-run at `--min-sites 3`, where the measured precision collapses to 1/10
-/// and the rule fires. Five findings there and none at seven is proof the
-/// silence is a threshold decision rather than a dead scanner, and it is the
-/// verified control `feedback_falsification_gates_need_a_verified_control`
-/// asks for.
-///
-/// Measured at pmat HEAD: 5,309 files scanned, 7,295 framed numerals, 180
-/// cohorts with two or more files, 1 reaching seven, 0 findings.
-#[test]
-fn r1_is_silent_on_this_repository_and_the_census_proves_it() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let out =
-        super::cohort::scan_repo(root, &CohortConfig::default()).expect("pmat is a work tree");
-
-    assert!(
-        out.findings.is_empty(),
-        "pmat's R1 baseline is zero findings; this is a real change, not a flake: {:#?}",
-        out.findings
-    );
-    // Vacuity guard: a zero over an empty corpus is not a pass.
-    assert!(out.census.files_scanned > 1_000, "census: {:?}", out.census);
-    assert!(
-        out.census.r1_framed_numerals > 1_000,
-        "the framing extractor rotted: {:?}",
-        out.census
-    );
-    assert!(
-        out.census.r1_cohorts_min2 > 10,
-        "the cohort builder rotted: {:?}",
-        out.census
-    );
-    assert!(out.warnings.is_empty());
-
-    let lowered = super::cohort::scan_repo(
-        root,
-        &CohortConfig {
-            min_sites: 3,
-            ..CohortConfig::default()
-        },
-    )
-    .expect("pmat is a work tree");
-    assert!(
-        !lowered.findings.is_empty(),
-        "the rule must be able to fire on this corpus, or the zero above proves nothing"
-    );
-    assert_eq!(lowered.warnings.len(), 1, "and a lowered floor must warn");
-}
-
 /// The modal tie-break is deterministic and unreachable. Two values tied for
 /// most-common would need `c/n >= 0.60` and `2c <= n` at once, which has no
 /// solution — so a tie is always filtered by the share gate before the

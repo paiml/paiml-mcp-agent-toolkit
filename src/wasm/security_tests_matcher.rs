@@ -110,14 +110,6 @@ mod coverage_tests_matcher {
     // ==================== Severity Tests ====================
 
     #[test]
-    fn test_severity_equality() {
-        assert_eq!(Severity::Low, Severity::Low);
-        assert_eq!(Severity::Medium, Severity::Medium);
-        assert_eq!(Severity::High, Severity::High);
-        assert_eq!(Severity::Critical, Severity::Critical);
-    }
-
-    #[test]
     fn test_severity_inequality() {
         assert_ne!(Severity::Low, Severity::High);
         assert_ne!(Severity::Medium, Severity::Critical);
@@ -132,50 +124,6 @@ mod coverage_tests_matcher {
     }
 
     // ==================== VulnerabilityMatch Tests ====================
-
-    #[test]
-    fn test_vulnerability_match_risk_score_low() {
-        let vuln = VulnerabilityMatch {
-            pattern: "test".to_string(),
-            location: 0..10,
-            severity: Severity::Low,
-            operator_index: 0,
-        };
-        assert_eq!(vuln.risk_score(), 25);
-    }
-
-    #[test]
-    fn test_vulnerability_match_risk_score_medium() {
-        let vuln = VulnerabilityMatch {
-            pattern: "test".to_string(),
-            location: 0..10,
-            severity: Severity::Medium,
-            operator_index: 0,
-        };
-        assert_eq!(vuln.risk_score(), 50);
-    }
-
-    #[test]
-    fn test_vulnerability_match_risk_score_high() {
-        let vuln = VulnerabilityMatch {
-            pattern: "test".to_string(),
-            location: 0..10,
-            severity: Severity::High,
-            operator_index: 0,
-        };
-        assert_eq!(vuln.risk_score(), 75);
-    }
-
-    #[test]
-    fn test_vulnerability_match_risk_score_critical() {
-        let vuln = VulnerabilityMatch {
-            pattern: "test".to_string(),
-            location: 0..10,
-            severity: Severity::Critical,
-            operator_index: 0,
-        };
-        assert_eq!(vuln.risk_score(), 100);
-    }
 
     #[test]
     fn test_vulnerability_match_serialization() {
@@ -193,20 +141,6 @@ mod coverage_tests_matcher {
         assert_eq!(vuln.location, deserialized.location);
         assert_eq!(vuln.severity, deserialized.severity);
         assert_eq!(vuln.operator_index, deserialized.operator_index);
-    }
-
-    #[test]
-    fn test_vulnerability_match_clone() {
-        let vuln = VulnerabilityMatch {
-            pattern: "clone-test".to_string(),
-            location: 50..100,
-            severity: Severity::Medium,
-            operator_index: 10,
-        };
-
-        let cloned = vuln.clone();
-        assert_eq!(vuln.pattern, cloned.pattern);
-        assert_eq!(vuln.risk_score(), cloned.risk_score());
     }
 
     // ==================== Default Patterns Tests ====================

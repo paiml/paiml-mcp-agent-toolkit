@@ -40,13 +40,6 @@ pub struct Enforcement {
 }
 
 impl Enforcement {
-    /// Is any invocation reachable from the union of the required contexts?
-    pub fn any_invocation_reachable(&self) -> bool {
-        self.invocation_nodes
-            .iter()
-            .any(|(node, _)| kernel::reachable(self.node_count, &self.edges, &self.roots, *node))
-    }
-
     /// The invocations one specific required context reaches. Used by the
     /// ledger to say *which* gate carries a rule, and to name the required
     /// contexts that carry nothing at all.

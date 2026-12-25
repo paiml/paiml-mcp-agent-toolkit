@@ -340,56 +340,7 @@ mod tests {
         assert!(!ledger.has_fresh_receipt("PMAT-999", "any_sha").unwrap());
     }
 
-    #[test]
-    fn verify_integrity_report() {
-        let temp_dir = tempfile::TempDir::new().unwrap();
-        let ledger = FalsificationLedger::new(temp_dir.path());
 
-        let report = make_report(true);
-        let receipt = FalsificationReceipt::from_report(
-            &report,
-            "abc".to_string(),
-            "PMAT-500".to_string(),
-            FalsificationTrigger::WorkComplete,
-            None,
-            None,
-        );
-        ledger.persist_receipt(&receipt).unwrap();
-
-        let integrity = ledger.verify_integrity("PMAT-500").unwrap();
-        assert_eq!(integrity.total, 1);
-        assert_eq!(integrity.valid, 1);
-        assert_eq!(integrity.tampered, 0);
-        assert_eq!(integrity.missing, 0);
-    }
-
-    #[test]
-    fn verify_integrity_detects_tampering() {
-        let temp_dir = tempfile::TempDir::new().unwrap();
-        let ledger = FalsificationLedger::new(temp_dir.path());
-
-        let report = make_report(true);
-        let receipt = FalsificationReceipt::from_report(
-            &report,
-            "abc".to_string(),
-            "PMAT-501".to_string(),
-            FalsificationTrigger::WorkComplete,
-            None,
-            None,
-        );
-        let path = ledger.persist_receipt(&receipt).unwrap();
-
-        // Tamper with the file
-        let mut content: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        content["git_sha"] = serde_json::Value::String("tampered".to_string());
-        std::fs::write(&path, serde_json::to_string_pretty(&content).unwrap()).unwrap();
-
-        let integrity = ledger.verify_integrity("PMAT-501").unwrap();
-        assert_eq!(integrity.total, 1);
-        assert_eq!(integrity.tampered, 1);
-        assert_eq!(integrity.valid, 0);
-    }
 
     #[test]
     fn hypothesis_to_claim_id_mapping() {

@@ -18,26 +18,6 @@ use pmat::services::mutation::cargo_mutants_wrapper::CargoMutantsWrapper;
 // ============================================================================
 
 #[test]
-fn test_wrapper_new_success_when_cargo_mutants_installed() {
-    // RED Phase Test 1: Wrapper initialization when cargo-mutants is installed
-    // Expected: Should detect cargo-mutants in PATH and initialize successfully
-
-    let wrapper = CargoMutantsWrapper::new();
-
-    // This should pass if cargo-mutants is installed
-    assert!(
-        wrapper.is_ok(),
-        "Wrapper should initialize successfully when cargo-mutants is installed"
-    );
-
-    let wrapper = wrapper.unwrap();
-    assert!(
-        wrapper.is_installed(),
-        "is_installed() should return true when cargo-mutants is in PATH"
-    );
-}
-
-#[test]
 fn test_wrapper_new_error_message_when_not_installed() {
     // RED Phase Test 2: Error handling when cargo-mutants is not installed
     // Expected: Should return graceful error with installation instructions
@@ -56,107 +36,6 @@ fn test_wrapper_new_error_message_when_not_installed() {
     // If cargo-mutants IS installed, we can't test the "not installed" scenario
     // This would require environment mocking (future enhancement)
     // For now, just verify wrapper initialized successfully
-}
-
-#[test]
-fn test_detect_cargo_mutants_in_path() {
-    // RED Phase Test 3: PATH detection functionality
-    // Expected: Should correctly detect cargo-mutants binary location
-
-    let wrapper = CargoMutantsWrapper::new().expect("Failed to create wrapper");
-
-    if wrapper.is_installed() {
-        assert!(
-            wrapper.cargo_mutants_path().is_some(),
-            "cargo_mutants_path should be Some when installed"
-        );
-
-        let path = wrapper.cargo_mutants_path().unwrap();
-        // cargo-mutants is a cargo subcommand, so we store "cargo" as the path
-        assert!(
-            path.to_string_lossy().contains("cargo"),
-            "Path should contain 'cargo'"
-        );
-    }
-}
-
-#[test]
-
-fn test_execute_cargo_mutants_version() {
-    // RED Phase Test 4: Basic subprocess execution (--version)
-    // Expected: Should execute cargo-mutants --version and return output
-
-    let wrapper = CargoMutantsWrapper::new().expect("Failed to create wrapper");
-
-    if wrapper.is_installed() {
-        let version = wrapper.version();
-        assert!(
-            version.is_ok(),
-            "version() should succeed when cargo-mutants is installed"
-        );
-
-        let version_string = version.unwrap();
-        assert!(
-            !version_string.is_empty(),
-            "Version string should not be empty"
-        );
-        assert!(
-            version_string.contains("cargo-mutants"),
-            "Version output should mention cargo-mutants"
-        );
-    }
-}
-
-#[test]
-
-fn test_version_check_requires_24_7_0_minimum() {
-    // RED Phase Test 5: Version validation
-    // Expected: Should enforce minimum version v24.7.0
-
-    let wrapper = CargoMutantsWrapper::new().expect("Failed to create wrapper");
-
-    if wrapper.is_installed() {
-        let version = wrapper.version().expect("Failed to get version");
-
-        // Parse version (example: "cargo-mutants 24.7.1")
-        let version_parts: Vec<&str> = version.split_whitespace().collect();
-        assert!(
-            version_parts.len() >= 2,
-            "Version should have at least 2 parts"
-        );
-
-        let version_number = version_parts[1];
-        let parts: Vec<&str> = version_number.split('.').collect();
-        assert!(
-            parts.len() >= 2,
-            "Version should have major.minor at minimum"
-        );
-
-        let major: u32 = parts[0].parse().expect("Major version should be a number");
-        let minor: u32 = parts[1].parse().expect("Minor version should be a number");
-
-        // Enforce minimum v24.7.0
-        assert!(major >= 24, "Major version should be at least 24");
-        if major == 24 {
-            assert!(minor >= 7, "Minor version should be at least 7 for v24.x");
-        }
-    }
-}
-
-#[test]
-
-fn test_wrapper_initialization_is_idempotent() {
-    // RED Phase Test 6: Idempotency check
-    // Expected: Calling new() multiple times should return same PATH
-
-    let wrapper1 = CargoMutantsWrapper::new().expect("First initialization failed");
-    let wrapper2 = CargoMutantsWrapper::new().expect("Second initialization failed");
-
-    assert_eq!(
-        wrapper1.cargo_mutants_path(),
-        wrapper2.cargo_mutants_path(),
-        "Multiple calls to new() should detect same cargo-mutants path"
-    );
 }
 
 #[test]
@@ -211,26 +90,6 @@ fn test_wrapper_handles_permission_denied() {
     );
 }
 
-#[test]
-
-fn test_wrapper_handles_corrupted_binary() {
-    // RED Phase Test 10: Handle corrupted/invalid binary
-    // Expected: version() should fail with clear error message
-
-    // This would require mocking a corrupted binary
-    // For now, test that version() returns Result (can fail)
-    let wrapper = CargoMutantsWrapper::new().expect("Failed to create wrapper");
-
-    if wrapper.is_installed() {
-        // version() should return Result<String, Error>, allowing for failure
-        let version_result = wrapper.version();
-        assert!(
-            version_result.is_ok() || version_result.is_err(),
-            "version() should return Result type"
-        );
-    }
-}
-
 // ============================================================================
 // RED PHASE - Property Tests (Placeholder)
 // ============================================================================
@@ -280,3 +139,16 @@ fn integration_test_full_wrapper_workflow() {
 // Expected Status: ALL SHOULD FAIL (unimplemented!)
 //
 // Next Phase: GREEN (implement minimal CargoMutantsWrapper to pass these tests)
+
+/// pmat needs v24.7 or newer. Nothing to check where cargo-mutants is not installed.
+#[test]
+fn an_installed_cargo_mutants_names_a_supported_version() {
+    let Ok(version) = CargoMutantsWrapper::new().unwrap().version() else {
+        return;
+    };
+    assert!(version.contains("cargo-mutants"), "{version}");
+    let number = version.split_whitespace().nth(1).unwrap();
+    let mut parts = number.split('.').map(|p| p.parse::<u32>().unwrap());
+    let found = (parts.next().unwrap(), parts.next().unwrap());
+    assert!(found >= (24, 7), "{version}");
+}

@@ -300,119 +300,21 @@ mod coverage_tests {
 
     // ==================== DifferentialTester Tests ====================
 
-    #[test]
-    fn test_differential_tester_new() {
-        let tester = DifferentialTester::new();
-        // Just verify it can be created
-        assert!(std::mem::size_of_val(&tester) > 0);
-    }
 
-    #[test]
-    fn test_differential_tester_default() {
-        let tester = DifferentialTester::default();
-        assert!(std::mem::size_of_val(&tester) > 0);
-    }
 
-    #[test]
-    fn test_generate_test_cases_zero() {
-        let mut tester = DifferentialTester::new();
-        let cases = tester.generate_test_cases(&minimal_wasm_module(), 0);
-        assert!(cases.is_empty());
-    }
 
-    #[test]
-    fn test_generate_test_cases_multiple() {
-        let mut tester = DifferentialTester::new();
-        let cases = tester.generate_test_cases(&minimal_wasm_module(), 5);
-        assert_eq!(cases.len(), 5);
-    }
 
-    #[test]
-    fn test_generate_test_cases_values() {
-        let mut tester = DifferentialTester::new();
-        let cases = tester.generate_test_cases(&minimal_wasm_module(), 3);
 
-        assert_eq!(cases[0].inputs, vec![0, 0]);
-        assert_eq!(cases[1].inputs, vec![1, 2]);
-        assert_eq!(cases[2].inputs, vec![2, 4]);
-
-        for case in &cases {
-            assert!(case.expected_output.is_none());
-        }
-    }
-
-    #[test]
-    fn test_differential_test_consistent() {
-        let tester = DifferentialTester::new();
-        let result = tester.differential_test(&minimal_wasm_module());
-        assert!(matches!(result, DifferentialResult::NotMeasured { .. }));
-    }
 
     // ==================== TestCase Tests ====================
 
-    #[test]
-    fn test_test_case_equality() {
-        let case1 = TestCase {
-            inputs: vec![1, 2, 3],
-            expected_output: Some(vec![6]),
-        };
-        let case2 = TestCase {
-            inputs: vec![1, 2, 3],
-            expected_output: Some(vec![6]),
-        };
-        assert_eq!(case1, case2);
-    }
 
-    #[test]
-    fn test_test_case_inequality() {
-        let case1 = TestCase {
-            inputs: vec![1, 2, 3],
-            expected_output: Some(vec![6]),
-        };
-        let case2 = TestCase {
-            inputs: vec![1, 2, 4],
-            expected_output: Some(vec![6]),
-        };
-        assert_ne!(case1, case2);
-    }
 
-    #[test]
-    fn test_test_case_clone() {
-        let case = TestCase {
-            inputs: vec![1, 2, 3],
-            expected_output: Some(vec![6]),
-        };
-        let cloned = case.clone();
-        assert_eq!(case, cloned);
-    }
 
     // ==================== DifferentialResult Tests ====================
 
-    #[test]
-    fn test_differential_result_consistent() {
-        let result = DifferentialResult::Consistent;
-        assert_eq!(result, DifferentialResult::Consistent);
-    }
 
-    #[test]
-    fn test_differential_result_divergence() {
-        let result = DifferentialResult::Divergence {
-            test_case: TestCase {
-                inputs: vec![1],
-                expected_output: None,
-            },
-            runtime1_result: vec![1],
-            runtime2_result: vec![2],
-        };
-        assert!(matches!(result, DifferentialResult::Divergence { .. }));
-    }
 
-    #[test]
-    fn test_differential_result_clone() {
-        let result = DifferentialResult::Consistent;
-        let cloned = result.clone();
-        assert_eq!(result, cloned);
-    }
 
     // ==================== InvariantChecker Tests ====================
 }

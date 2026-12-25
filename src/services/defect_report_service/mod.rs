@@ -43,4 +43,3 @@ include!("defect_report_core.rs");
 include!("defect_report_formatting.rs");
 
 // Filtering: filter_by_pattern
-include!("defect_report_filtering.rs");

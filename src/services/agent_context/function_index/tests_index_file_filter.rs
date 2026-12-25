@@ -50,6 +50,7 @@ fn has_function(idx: &AgentContextIndex, name: &str) -> bool {
     idx.functions.iter().any(|f| f.function_name == name)
 }
 
+
 #[test]
 fn incremental_update_keeps_the_full_build_filter() {
     let dir = tempfile::tempdir().expect("tempdir");

@@ -9,7 +9,7 @@ fn test_format_text_with_code_coverage_uncovered_rich() {
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_status = "uncovered".to_string();
     result.lines_total = 25;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("0/25"), "missing uncovered line count");
 }
 
@@ -19,7 +19,7 @@ fn test_format_text_with_code_coverage_partial_low_rich() {
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_status = "partial".to_string();
     result.line_coverage_pct = 30.0;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("30%"), "missing low coverage pct");
 }
 
@@ -29,7 +29,7 @@ fn test_format_text_with_code_coverage_partial_mid_rich() {
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_status = "partial".to_string();
     result.line_coverage_pct = 65.0;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("65%"), "missing mid coverage pct");
 }
 
@@ -39,7 +39,7 @@ fn test_format_text_with_code_coverage_partial_high_rich() {
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_status = "partial".to_string();
     result.line_coverage_pct = 90.0;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("90%"), "missing high coverage pct");
 }
 
@@ -48,7 +48,7 @@ fn test_format_text_with_code_coverage_full_rich() {
     let entry = create_test_entry("full_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_status = "full".to_string();
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("100%"), "missing full coverage indicator");
 }
 
@@ -57,7 +57,7 @@ fn test_format_text_with_code_coverage_impact_rich() {
     let entry = create_test_entry("impact_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.impact_score = 4.2;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("4.2"), "missing impact score");
 }
 
@@ -66,7 +66,7 @@ fn test_format_text_with_code_coverage_diff_positive_rich() {
     let entry = create_test_entry("diff_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_diff = 2.5;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("+2.5%"), "missing positive diff");
 }
 
@@ -75,7 +75,7 @@ fn test_format_text_with_code_coverage_diff_negative_rich() {
     let entry = create_test_entry("diff_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.8, true);
     result.coverage_diff = -3.0;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("-3.0%"), "missing negative diff");
 }
 
@@ -231,7 +231,7 @@ fn test_format_text_with_code_only_called_by() {
     let entry = create_test_entry("callee_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
     result.called_by = vec!["a".to_string(), "b".to_string()];
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("← a, b"), "missing called_by in call graph");
 }
 
@@ -242,7 +242,7 @@ fn test_format_text_with_code_syntect_source() {
     let entry = create_test_entry("src_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
     result.source = Some("fn src_fn() { let x = 42; }".to_string());
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(
         text.contains("src_fn"),
         "missing source content with syntect"
@@ -267,7 +267,7 @@ fn test_format_text_with_code_very_high_churn() {
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
     result.commit_count = 50;
     result.churn_score = 0.8;
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(text.contains("🔥"), "missing fire emoji for >0.7 churn");
     assert!(text.contains("50c"), "missing commit count");
 }
@@ -279,7 +279,7 @@ fn test_format_text_with_code_low_pagerank_no_star() {
     let entry = create_test_entry("low_pr_fn", 5, 88.0);
     let mut result = QueryResult::from_entry(&entry, 0.9, true);
     result.pagerank = 0.00005; // scaled: 0.5 -> below 1.0 threshold
-    let text = format_text_with_code(&[result], None);
+    let text = format_text_with_code_capped(&[result], None, 0);
     assert!(
         !text.contains("★"),
         "should not show star for very low pagerank"

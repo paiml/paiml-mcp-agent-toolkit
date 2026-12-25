@@ -333,28 +333,29 @@ harness = false
 
         // No benchmarks = 0 points
         assert_eq!(result.earned, 0.0);
-        assert_eq!(result.max, 10.0);
-    }
 
-    #[test]
-    fn test_score_with_cache() {
-        let temp_dir = TempDir::new().unwrap();
-        let cargo_content = "[package]\nname = \"test\"\n\n[[bench]]\nname = \"b\"\n";
-        fs::write(temp_dir.path().join("Cargo.toml"), cargo_content).unwrap();
+        #[test]
+        fn test_score_with_cache() {
+            let temp_dir = TempDir::new().unwrap();
+            let cargo_content = "[package]\nname = \"test\"\n\n[[bench]]\nname = \"b\"\n";
+            fs::write(temp_dir.path().join("Cargo.toml"), cargo_content).unwrap();
 
-        let mut cache = FileCache::new();
-        cache.insert(
-            temp_dir.path().join("Cargo.toml"),
-            cargo_content.to_string(),
-        );
+            let mut cache = FileCache::new();
+            cache.insert(
+                temp_dir.path().join("Cargo.toml"),
+                cargo_content.to_string(),
+            );
 
-        let scorer = PerformanceScorer::new();
-        let result = scorer
-            .score_with_cache(temp_dir.path(), ScoringMode::Fast, Some(&cache))
-            .unwrap();
+            let scorer = PerformanceScorer::new();
+            let result = scorer
+                .score_with_cache(temp_dir.path(), ScoringMode::Fast, Some(&cache))
+                .unwrap();
 
-        // Just [[bench]] = 5 points
-        assert_eq!(result.earned, 5.0);
+            // Just [[bench]] = 5 points
+            assert_eq!(result.earned, 5.0);
+            assert_eq!(result.max, 10.0);
+        }
+
         assert_eq!(result.max, 10.0);
     }
 

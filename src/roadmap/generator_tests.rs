@@ -3,7 +3,7 @@
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
+mod tests { use crate::roadmap::Complexity; use crate::roadmap::Priority;
     use super::*;
     use std::time::Duration;
 
@@ -48,89 +48,8 @@ mod tests {
         assert_eq!(generator.quality_config.coverage_min, config.coverage_min);
     }
 
-    #[test]
-    fn test_generate_todos_from_task() {
-        let config = QualityGateConfig::default();
-        let mut generator = RoadmapTodoGenerator::new(config);
 
-        let task = RoadmapTask {
-            id: "PMAT-2001".to_string(),
-            title: "Test task".to_string(),
-            description: "Test description".to_string(),
-            status: TaskStatus::Planned,
-            priority: Priority::P1,
-            estimated_hours: 8.0,
-            assigned_to: None,
-            dependencies: vec![],
-            tags: vec![],
-        };
 
-        let result = generator.generate_todos_from_task(&task);
-        assert!(result.is_ok());
-
-        let todos = result.unwrap();
-        assert!(!todos.is_empty());
-        assert!(todos[0].task_id.contains("PMAT-2001"));
-    }
-
-    #[test]
-    fn test_generate_todos_from_sprint() {
-        let config = QualityGateConfig::default();
-        let mut generator = RoadmapTodoGenerator::new(config);
-
-        let sprint = Sprint {
-            version: "v1.0.0".to_string(),
-            title: "Test Sprint".to_string(),
-            start_date: chrono::Utc::now(),
-            end_date: chrono::Utc::now() + chrono::Duration::days(14),
-            priority: Priority::P0,
-            tasks: vec![Task {
-                id: "PMAT-3001".to_string(),
-                description: "Task 1: Description 1".to_string(),
-                status: TaskStatus::Planned,
-                complexity: Complexity::Medium,
-                priority: Priority::P1,
-                assignee: None,
-                started_at: None,
-                completed_at: None,
-            }],
-            definition_of_done: vec!["All tests pass".to_string()],
-            quality_gates: vec!["Coverage >80%".to_string()],
-        };
-
-        let result = generator.generate_todos_from_sprint(&sprint);
-        assert!(result.is_ok());
-
-        let todos = result.unwrap();
-        assert!(!todos.is_empty());
-    }
-
-    #[test]
-    fn test_create_quality_enforced_todo() {
-        let config = QualityGateConfig::default();
-        let generator = RoadmapTodoGenerator::new(config);
-
-        let task = RoadmapTask {
-            id: "PMAT-4001".to_string(),
-            title: "Complex task".to_string(),
-            description: "A complex implementation task".to_string(),
-            status: TaskStatus::Planned,
-            priority: Priority::P0,
-            estimated_hours: 12.0,
-            assigned_to: Some("developer".to_string()),
-            dependencies: vec!["PMAT-4000".to_string()],
-            tags: vec!["feature".to_string(), "backend".to_string()],
-        };
-
-        let todo = generator.create_quality_enforced_todo(&task, 1);
-
-        assert_eq!(todo.task_id, "PMAT-4001");
-        assert!(todo.description.contains("A complex implementation"));
-        assert!(todo.quality_requirements.min_test_coverage >= 80);
-        assert_eq!(todo.quality_requirements.satd_allowed, 0);
-        assert!(todo.quality_requirements.lint_compliance);
-        assert!(!todo.dependencies.is_empty());
-    }
 
     /// `pmat roadmap todos` wrote two commands into every todo that pmat refuses.
     #[tokio::test]
@@ -157,79 +76,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_generate_validation_commands() {
-        let config = QualityGateConfig::default();
-        let generator = RoadmapTodoGenerator::new(config);
 
-        let task = RoadmapTask {
-            id: "PMAT-5001".to_string(),
-            title: "Test validation".to_string(),
-            description: "Test validation commands generation".to_string(),
-            status: TaskStatus::Planned,
-            priority: Priority::P2,
-            estimated_hours: 2.0,
-            assigned_to: None,
-            dependencies: vec![],
-            tags: vec!["testing".to_string()],
-        };
 
-        let commands = generator.generate_validation_commands(&task);
-
-        assert!(!commands.is_empty());
-        assert!(commands.iter().any(|cmd| cmd.contains("cargo test")));
-        assert!(commands.iter().any(|cmd| cmd.contains("cargo clippy")));
-    }
-
-    #[test]
-    fn test_generate_success_criteria() {
-        let config = QualityGateConfig::default();
-        let generator = RoadmapTodoGenerator::new(config);
-
-        let task = RoadmapTask {
-            id: "PMAT-6001".to_string(),
-            title: "Success criteria test".to_string(),
-            description: "Test success criteria generation".to_string(),
-            status: TaskStatus::Planned,
-            priority: Priority::P1,
-            estimated_hours: 6.0,
-            assigned_to: None,
-            dependencies: vec![],
-            tags: vec![],
-        };
-
-        let criteria = generator.generate_success_criteria(&task);
-
-        assert!(!criteria.is_empty());
-        assert!(criteria.iter().any(|c| c.contains("test")));
-        assert!(criteria.iter().any(|c| c.contains("coverage")));
-        assert!(criteria.iter().any(|c| c.contains("SATD")));
-    }
-
-    #[test]
-    fn test_format_todos_as_markdown() {
-        let config = QualityGateConfig::default();
-        let generator = RoadmapTodoGenerator::new(config);
-
-        let todos = vec![QualityEnforcedTodo {
-            id: "todo-001".to_string(),
-            task_id: "PMAT-7001".to_string(),
-            description: "Test todo 1".to_string(),
-            implementation_spec: "Implement with TDD".to_string(),
-            quality_requirements: QualityRequirements::default(),
-            validation_commands: vec!["cargo test".to_string()],
-            success_criteria: vec!["Tests pass".to_string()],
-            estimated_time: Duration::from_secs(2 * 3600),
-            dependencies: vec![],
-        }];
-
-        let markdown = generator.format_todos_as_markdown(&todos);
-
-        assert!(markdown.contains("PMAT-7001"));
-        assert!(markdown.contains("Test todo 1"));
-        assert!(markdown.contains("cargo test"));
-        assert!(markdown.contains("Tests pass"));
-    }
 
     #[test]
     fn test_quality_requirements_serialization() {

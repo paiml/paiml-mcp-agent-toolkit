@@ -45,18 +45,6 @@ impl UndirectedGraph {
         self.node_data.len()
     }
 
-    /// Edge count.
-    pub fn edge_count(&self) -> usize {
-        // Divide by 2 since we store both directions
-        self.edge_weights.len() / 2
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Node weight.
-    pub fn node_weight(&self, id: NodeId) -> Option<&NodeData> {
-        self.node_data.get(&id)
-    }
-
     /// Edge weight.
     pub fn edge_weight(&self, from: NodeId, to: NodeId) -> Option<f64> {
         self.edge_weights.get(&(from, to)).copied()
@@ -90,17 +78,6 @@ impl UndirectedGraph {
                 _phantom: std::marker::PhantomData,
             })
     }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Inner.
-    pub fn inner(&self) -> &CsrGraph {
-        &self.graph
-    }
-
-    /// Node references.
-    pub fn node_references(&self) -> impl Iterator<Item = (NodeId, &NodeData)> + '_ {
-        self.node_data.iter().map(|(id, data)| (*id, data))
-    }
 }
 
 impl UndirectedEdgeRef<'_> {
@@ -119,5 +96,15 @@ impl UndirectedEdgeRef<'_> {
     /// Weight.
     pub fn weight(&self) -> f64 {
         self.weight
+    }
+}
+
+/// Only tests need these.
+#[cfg(test)]
+impl UndirectedGraph {
+    /// Edge count.
+    pub fn edge_count(&self) -> usize {
+        // Divide by 2 since we store both directions
+        self.edge_weights.len() / 2
     }
 }

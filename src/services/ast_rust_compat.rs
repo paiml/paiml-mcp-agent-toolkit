@@ -10,12 +10,8 @@ use std::path::Path;
 use crate::models::error::TemplateError;
 use crate::services::accurate_complexity_analyzer::AccurateComplexityAnalyzer;
 use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
-use crate::services::context::FileContext;
 use crate::services::file_classifier::FileClassifier;
 use crate::services::source_line_index::LineSpan;
-
-// Import the enhanced visitor for real AST extraction
-use crate::services::enhanced_ast_visitor::EnhancedAstVisitor;
 
 /// Analyze a Rust file and return complexity metrics (compatibility function)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -118,39 +114,6 @@ fn clamp_u16(value: u32) -> u16 {
 
 fn clamp_u8(value: u32) -> u8 {
     u8::try_from(value).unwrap_or(u8::MAX)
-}
-
-/// Analyze a Rust file and return context (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_rust_file(path: &Path) -> Result<FileContext, TemplateError> {
-    analyze_rust_file_with_classifier(path, None).await
-}
-
-/// Analyze a Rust file with optional classifier and return context (compatibility function)
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_rust_file_with_classifier(
-    path: &Path,
-    _classifier: Option<&FileClassifier>,
-) -> Result<FileContext, TemplateError> {
-    // Read the file content
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .map_err(TemplateError::Io)?;
-
-    // Parse the Rust code with syn
-    let syntax_tree =
-        syn::parse_file(&content).map_err(|e| TemplateError::InvalidUtf8(e.to_string()))?;
-
-    // Use enhanced visitor to extract real AST information
-    let visitor = EnhancedAstVisitor::new(path, &content);
-    let items = visitor.extract_items(&syntax_tree);
-
-    Ok(FileContext {
-        path: path.display().to_string(),
-        language: "rust".to_string(),
-        items,
-        complexity_metrics: None,
-    })
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]

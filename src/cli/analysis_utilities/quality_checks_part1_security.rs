@@ -1,10 +1,3 @@
-// Security checking functions - extracted from quality_checks_part1.rs (CB-040)
-async fn check_security(project_path: &Path) -> Result<Vec<QualityViolation>> {
-    check_security_with_scope(project_path)
-        .await
-        .map(|(v, _)| v)
-}
-
 /// How much of the tree the hardcoded-credential scan actually read.
 ///
 /// `read` is the number of source files it opened; `descended` says whether it

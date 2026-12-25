@@ -30,11 +30,6 @@ pub struct Rgba {
 }
 
 impl Rgba {
-    /// Pure black.
-    pub const BLACK: Self = Self::new(0, 0, 0, 255);
-    /// Pure white.
-    pub const WHITE: Self = Self::new(255, 255, 255, 255);
-
     /// Construct a new RGBA color.
     #[must_use]
     pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
@@ -66,23 +61,6 @@ pub enum TerminalTheme {
     Light,
     /// Colorblind-safe theme (Okabe-Ito palette)
     ColorblindSafe,
-}
-
-/// Node shape for dual encoding (accessibility)
-///
-/// Per WCAG 2.1: Never rely on color alone.
-/// Shape + color provides redundant encoding.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum NodeShape {
-    /// Circle (default for normal nodes)
-    #[default]
-    Circle,
-    /// Square (for critical/high-importance nodes)
-    Square,
-    /// Diamond (for entry points)
-    Diamond,
-    /// Triangle (for leaf nodes)
-    Triangle,
 }
 
 /// Configuration for terminal rendering
@@ -122,15 +100,6 @@ pub trait Visualizable {
     ///
     /// Returns error if rendering fails
     fn render_terminal(&self, config: &RenderConfig) -> Result<String>;
-
-    /// Get node count for semantic zooming decisions
-    fn node_count(&self) -> usize;
-
-    /// Check if graph should use adjacency matrix fallback
-    /// (for very dense graphs where force-directed is less effective)
-    fn should_use_matrix_fallback(&self) -> bool {
-        self.node_count() > 100
-    }
 }
 
 /// Graph data for visualization

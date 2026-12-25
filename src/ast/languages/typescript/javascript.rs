@@ -61,16 +61,6 @@ impl JavaScriptStrategy {
 
 #[async_trait]
 impl LanguageStrategy for JavaScriptStrategy {
-    fn language(&self) -> Language {
-        Language::JavaScript
-    }
-
-    fn can_parse(&self, path: &Path) -> bool {
-        path.extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| matches!(ext, "js" | "jsx" | "mjs"))
-    }
-
     async fn parse_file(&self, path: &Path, content: &str) -> Result<AstDag> {
         let filename = path.display().to_string();
         #[cfg(feature = "typescript-ast-swc")]

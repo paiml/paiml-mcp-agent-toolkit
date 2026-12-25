@@ -59,7 +59,7 @@ mod tests {
             "verify_output",
             Some("Verify output is correct: not empty, no garbage, contains expected answer (PMAT-QA-PROTOCOL-001 §7.5)  Order of checks is CRITICAL for safety"),
         );
-        let output = format_text_with_code(&[result], None);
+        let output = format_text_with_code_capped(&[result], None, 0);
         assert!(output.contains("verify_output"));
         assert!(output.contains("..."));
     }
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn test_format_text_short_doc_no_truncation() {
         let result = make_result("foo", Some("Short doc"));
-        let output = format_text_with_code(&[result], None);
+        let output = format_text_with_code_capped(&[result], None, 0);
         assert!(output.contains("Short doc"));
     }
 
@@ -126,7 +126,7 @@ mod tests {
     fn test_format_text_with_code_literal_highlight() {
         let mut result = make_result("test_fn", None);
         result.source = Some("fn test_fn() {\n    unwrap();\n}".to_string());
-        let output = format_text_with_code(&[result], Some(("unwrap()", false)));
+        let output = format_text_with_code_capped(&[result], Some(("unwrap()", false)), 0);
         assert!(
             output.contains("unwrap()"),
             "missing matched text in output"

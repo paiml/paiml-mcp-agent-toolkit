@@ -224,99 +224,17 @@
         assert!(result.is_ok());
     }
 
-    #[test]
-    fn test_base_language_mapper_create_test_node() {
-        let mapper = BaseLanguageMapper::new(Language::Python);
-        let node = mapper.create_test_node(NodeKind::Function, "test_function");
-
-        assert_eq!(node.kind, NodeKind::Function);
-        assert_eq!(node.name, "test_function");
-        assert_eq!(node.language, Language::Python);
-    }
 
     // LanguageMapperFactory Tests (in language_mapper.rs)
 
-    #[test]
-    fn test_factory_create_all_languages() {
-        let mappers = LanguageMapperFactory::create_all();
 
-        // Should contain all supported languages
-        assert!(mappers.contains_key(&Language::Java));
-        assert!(mappers.contains_key(&Language::Kotlin));
-        assert!(mappers.contains_key(&Language::Scala));
-        assert!(mappers.contains_key(&Language::TypeScript));
-        assert!(mappers.contains_key(&Language::JavaScript));
 
-        // Verify each mapper returns correct language
-        for (lang, mapper) in &mappers {
-            assert_eq!(mapper.language(), *lang);
-        }
-    }
 
-    #[test]
-    fn test_factory_create_kotlin() {
-        let result = LanguageMapperFactory::create(Language::Kotlin);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::Kotlin);
-    }
 
-    #[test]
-    fn test_factory_create_typescript() {
-        let result = LanguageMapperFactory::create(Language::TypeScript);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::TypeScript);
-    }
 
-    #[test]
-    fn test_factory_create_javascript() {
-        let result = LanguageMapperFactory::create(Language::JavaScript);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::JavaScript);
-    }
 
-    #[test]
-    fn test_factory_create_for_file_kotlin() {
-        let result = LanguageMapperFactory::create_for_file(Path::new("Test.kt"));
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::Kotlin);
-    }
 
-    #[test]
-    fn test_factory_create_for_file_typescript() {
-        let result = LanguageMapperFactory::create_for_file(Path::new("app.ts"));
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::TypeScript);
-    }
 
-    #[test]
-    fn test_factory_create_for_file_javascript() {
-        let result = LanguageMapperFactory::create_for_file(Path::new("script.js"));
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::JavaScript);
-    }
 
-    #[test]
-    fn test_factory_create_for_file_scala() {
-        let result = LanguageMapperFactory::create_for_file(Path::new("Main.scala"));
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap().language(), Language::Scala);
-    }
 
-    #[test]
-    fn test_factory_create_for_file_unsupported() {
-        let result = LanguageMapperFactory::create_for_file(Path::new("readme.txt"));
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_factory_create_for_file_no_extension() {
-        let result = LanguageMapperFactory::create_for_file(Path::new("Makefile"));
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_factory_create_unsupported_other() {
-        let result = LanguageMapperFactory::create(Language::Other(999));
-        assert!(result.is_err());
-    }
 

@@ -558,7 +558,9 @@ mod output_tests {
 
     #[test]
     fn test_summary_with_dead_functions_emits_breakdown_section() {
-        let r = format_dead_code_as_summary(&populated_result()).unwrap();
+        let r =
+            format_dead_code_as_summary_scoped(&populated_result(), DeadCodeReportScope::default())
+                .unwrap();
         assert!(r.contains("Dead Code by Type"));
         assert!(r.contains("Top Files"));
     }
@@ -572,7 +574,7 @@ mod output_tests {
     fn test_summary_without_dead_functions_still_breaks_down_by_type() {
         let mut res = populated_result();
         res.summary.dead_functions = 0;
-        let r = format_dead_code_as_summary(&res).unwrap();
+        let r = format_dead_code_as_summary_scoped(&res, DeadCodeReportScope::default()).unwrap();
         assert!(r.contains("Dead Code by Type"));
         assert!(r.contains("Other (fields, constants, statics):"));
         // Top Files still emitted (files non-empty).
@@ -581,7 +583,8 @@ mod output_tests {
 
     #[test]
     fn test_summary_empty_files_skips_top_files_section() {
-        let r = format_dead_code_as_summary(&empty_result()).unwrap();
+        let r = format_dead_code_as_summary_scoped(&empty_result(), DeadCodeReportScope::default())
+            .unwrap();
         assert!(!r.contains("Top Files"));
     }
 
@@ -667,7 +670,7 @@ mod output_tests {
                 vec![],
             ));
         }
-        let r = format_dead_code_as_summary(&res).unwrap();
+        let r = format_dead_code_as_summary_scoped(&res, DeadCodeReportScope::default()).unwrap();
         // 10-file cap → extra-14 must NOT appear.
         assert!(!r.contains("src/extra-14.rs"));
     }
@@ -695,6 +698,17 @@ mod output_tests {
             column: 1,
             message: format!("`{name}` is never used"),
         }
+    }
+
+    /// The rows of a report: converted, then filtered by `--min-dead-lines`.
+    fn convert_cargo_files_to_metrics(
+        files: Vec<CargoFileDeadCode>,
+        min_dead_lines: usize,
+        include_unreachable: bool,
+    ) -> Vec<FileDeadCodeMetrics> {
+        let mut rows = cargo_files_to_metric_rows(files, include_unreachable);
+        rows.retain(|file| passes_min_dead_lines(file, min_dead_lines));
+        rows
     }
 
     /// Observed on the real repo: every listed file reported `total_lines: 100`

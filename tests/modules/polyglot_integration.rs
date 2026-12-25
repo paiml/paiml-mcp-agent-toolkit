@@ -14,7 +14,7 @@ use pmat::ast::polyglot::{
     unified_node::{NodeReference, ReferenceKind, SourcePosition},
     Language, NodeKind, UnifiedNode,
 };
-use pmat::services::polyglot_analyzer::{LanguageInfo, PolyglotAnalysis, PolyglotAnalyzer};
+use pmat::services::polyglot_analyzer::{PolyglotAnalysis, PolyglotAnalyzer};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use tempfile::tempdir;
@@ -332,79 +332,6 @@ export function mapToUserDto(user: any): UserDto {
     .await?;
 
     Ok(fixture_path)
-}
-
-// Original basic tests - keep for backward compatibility
-#[tokio::test]
-async fn test_polyglot_analyzer_initialization() {
-    let analyzer = PolyglotAnalyzer::new();
-
-    // Test that the analyzer initializes correctly by using public API
-    let test_insights = analyzer.generate_polyglot_insights(&PolyglotAnalysis {
-        languages: vec![],
-        cross_language_dependencies: vec![],
-        architecture_pattern: None,
-        integration_points: vec![],
-        recommendation_score: 0.5,
-    });
-
-    // Should generate some insights even for empty analysis
-    assert!(!test_insights.is_empty(), "Should generate insights");
-}
-
-#[tokio::test]
-async fn test_polyglot_analyzer_insights() {
-    let analyzer = PolyglotAnalyzer::new();
-
-    // Create a mock polyglot analysis
-    let analysis = PolyglotAnalysis {
-        languages: vec![
-            pmat::services::polyglot_analyzer::LanguageStats {
-                language: "rust".to_string(),
-                file_count: 10,
-                line_count: 1000,
-                complexity_score: 5.5,
-                test_coverage: 0.8,
-                primary_frameworks: vec!["Tokio".to_string(), "Serde".to_string()],
-            },
-            pmat::services::polyglot_analyzer::LanguageStats {
-                language: "python".to_string(),
-                file_count: 5,
-                line_count: 500,
-                complexity_score: 3.2,
-                test_coverage: 0.7,
-                primary_frameworks: vec!["Django".to_string()],
-            },
-            pmat::services::polyglot_analyzer::LanguageStats {
-                language: "javascript".to_string(),
-                file_count: 8,
-                line_count: 800,
-                complexity_score: 4.1,
-                test_coverage: 0.6,
-                primary_frameworks: vec!["React".to_string()],
-            },
-        ],
-        cross_language_dependencies: vec![],
-        architecture_pattern: Some(pmat::services::polyglot_analyzer::ArchitecturePattern::Mixed),
-        integration_points: vec![],
-        recommendation_score: 0.85,
-    };
-
-    // Generate insights
-    let insights = analyzer.generate_polyglot_insights(&analysis);
-
-    // Verify insights are generated
-    assert!(!insights.is_empty());
-    assert!(insights.iter().any(|i| i.contains("polyglot project")));
-    assert!(insights
-        .iter()
-        .any(|i| i.contains("Primary language: rust")));
-    assert!(insights
-        .iter()
-        .any(|i| i.contains("Architecture pattern: Mixed")));
-    assert!(insights
-        .iter()
-        .any(|i| i.contains("recommendation score: 0.85")));
 }
 
 #[test]
