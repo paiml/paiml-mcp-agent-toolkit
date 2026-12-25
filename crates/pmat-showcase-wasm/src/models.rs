@@ -164,6 +164,43 @@ impl FilterState {
     }
 }
 
+/// The sliders of the page: `churn-slider` shows its value in `churn-val`.
+pub const SLIDERS: [&str; 7] = ["tdg", "churn", "satd", "dup", "loc", "cyc", "pr"];
+
+impl FilterState {
+    /// Takes the value of a slider. Gives the text next to it, and the one for screen readers.
+    pub fn set_slider(&mut self, name: &str, value: f32) -> (String, String) {
+        let number = value.max(0.0) as u32;
+        let (text, unit) = match name {
+            "tdg" => {
+                let step = TDG_STEPS[(number as usize).min(TDG_STEPS.len() - 1)];
+                self.min_debt_rank = step.1;
+                (step.0.to_string(), "")
+            }
+            "pr" => {
+                self.min_pr = value.max(0.0) / 100.0;
+                (format!("{:.3}", self.min_pr), "")
+            }
+            "dup" => {
+                self.min_dup = number as f32;
+                (format!("{number}%"), "")
+            }
+            _ => {
+                let (field, unit) = match name {
+                    "churn" => (&mut self.min_churn, " commits"),
+                    "satd" => (&mut self.min_satd, ""),
+                    "loc" => (&mut self.min_loc, " LOC"),
+                    _ => (&mut self.min_cyc, ""),
+                };
+                *field = number;
+                (number.to_string(), unit)
+            }
+        };
+        let spoken = format!("{text}{unit}");
+        (text, spoken)
+    }
+}
+
 /// Debt severity rank for a TDG letter grade (`A=0 .. F=4`).
 #[must_use]
 pub fn tdg_debt_rank(grade: &str) -> u8 {
@@ -382,6 +419,31 @@ mod tests {
         f.rag_subgraph = Some(HashSet::from([1]));
         assert!(is_node_visible(&f, &n_lean));
         assert!(!is_node_visible(&f, &n_unp));
+    }
+
+    #[test]
+    fn every_slider_sets_its_own_limit() {
+        let node = sample_node(0, "C", 700, 2, false); // churn 12, dup 10, cyc 18, pr 0.25
+        let cases = [
+            ("tdg", 2.0, 3.0, "C-F", "C-F"),
+            ("churn", 12.0, 13.0, "12", "12 commits"),
+            ("satd", 2.0, 3.0, "2", "2"),
+            ("dup", 10.0, 11.0, "10%", "10%"),
+            ("loc", 700.0, 725.0, "700", "700 LOC"),
+            ("cyc", 18.0, 19.0, "18", "18"),
+            ("pr", 25.0, 26.0, "0.250", "0.250"),
+        ];
+        assert_eq!(cases.map(|case| case.0), SLIDERS);
+        for (name, shows, hides, text, spoken) in cases {
+            let mut filter = FilterState::initial(20);
+            let texts = filter.set_slider(name, shows);
+            assert_eq!(texts, (text.to_string(), spoken.to_string()), "{name}");
+            assert!(is_node_visible(&filter, &node), "{name}");
+            filter.set_slider(name, hides);
+            assert!(!is_node_visible(&filter, &node), "{name}");
+            filter.set_slider(name, 0.0);
+            assert!(!filter.has_active_filters(), "{name}");
+        }
     }
 
     #[test]
