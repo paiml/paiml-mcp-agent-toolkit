@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use crate::models::{
-    is_node_visible, FilterState, NodeInsightWasm, ShowcaseInsights, CHAPTER_NAMES, TDG_STEPS,
+    is_node_visible, FilterState, NodeInsightWasm, ShowcaseInsights, CHAPTER_NAMES,
 };
 use crate::render_dom::{draw_canvas2d, draw_hud_labels, draw_webgl2, init_webgl2, WebGl2State};
 use crate::widgets::ShowcaseWidgets;
@@ -19,9 +19,11 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    CanvasRenderingContext2d, Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement,
-    HtmlSelectElement, PointerEvent, Response, WebGl2RenderingContext, WheelEvent, Window,
+    CanvasRenderingContext2d, Document, Element, HtmlCanvasElement, HtmlElement, PointerEvent,
+    Response, WebGl2RenderingContext, WheelEvent, Window,
 };
+
+mod controls;
 
 struct AppState {
     window: Window,
@@ -43,6 +45,8 @@ struct AppState {
     tour_chapters: Vec<String>,
     gpu_errors: Vec<String>,
     app_errors: Vec<String>,
+    /// The text in the search field. The list shows the files with it in their path.
+    text: String,
 }
 
 fn el_by_id(doc: &Document, id: &str) -> Option<Element> {
@@ -191,16 +195,15 @@ fn render_inspector(st: &mut AppState) {
     ));
 }
 
-fn render_queue(st: &Rc<RefCell<AppState>>, query: &str) {
+fn render_queue(st: &Rc<RefCell<AppState>>) {
     let (doc, items, sel) = {
         let s = st.borrow();
-        let ql = query.trim().to_ascii_lowercase();
         let mut nodes: Vec<&NodeInsightWasm> = s
             .insights
             .nodes_insights
             .iter()
             .filter(|n| is_node_visible(&s.filter, n))
-            .filter(|n| ql.is_empty() || n.path.to_ascii_lowercase().contains(&ql))
+            .filter(|n| n.path.to_ascii_lowercase().contains(&s.text))
             .collect();
         nodes.sort_by(|a, b| {
             b.risk_score
@@ -242,13 +245,8 @@ fn render_queue(st: &Rc<RefCell<AppState>>, query: &str) {
         let st_c = Rc::clone(st);
         let id = node.id;
         let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                s.sel_idx = Some(id);
-                render_inspector(&mut s);
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
+            st_c.borrow_mut().sel_idx = Some(id);
+            controls::update(&st_c);
         });
         let _ = card.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
         cb.forget();
@@ -256,107 +254,7 @@ fn render_queue(st: &Rc<RefCell<AppState>>, query: &str) {
     }
 }
 
-fn bind_select_controls(st: &Rc<RefCell<AppState>>, doc: &Document) {
-    if let Some(el) = el_by_id(doc, "color-mode") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            let mut s = st_c.borrow_mut();
-            if let Some(sel) =
-                el_by_id(&s.doc, "color-mode").and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-            {
-                s.filter.color_mode = sel.value();
-            }
-            render_frame(&mut s);
-        });
-        let _ = el.add_event_listener_with_callback("change", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "proof-filter") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                if let Some(sel) = el_by_id(&s.doc, "proof-filter")
-                    .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-                {
-                    s.filter.proof_filter = sel.value();
-                }
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = el.add_event_listener_with_callback("change", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-}
-
-fn bind_slider_and_buttons(st: &Rc<RefCell<AppState>>, doc: &Document) {
-    if let Some(el) = el_by_id(doc, "tdg-slider") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                if let Some(inp) = el_by_id(&s.doc, "tdg-slider")
-                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                {
-                    let v = inp.value().parse::<usize>().unwrap_or(0).min(4);
-                    s.filter.min_debt_rank = TDG_STEPS[v].1;
-                    set_text(&s.doc, "tdg-val", TDG_STEPS[v].0);
-                    let f_clone = s.filter.clone();
-                    s.widgets.sync_from_filter(&f_clone);
-                }
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "btn-clear-filters") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                s.filter.clear();
-                let f_clone = s.filter.clone();
-                s.widgets.sync_from_filter(&f_clone);
-                set_text(&s.doc, "tdg-val", "All (A-F)");
-                set_text(&s.doc, "sr-status", "All filters cleared");
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = el.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "btn-reset") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            let mut s = st_c.borrow_mut();
-            s.explorer.reset_camera(0);
-            render_frame(&mut s);
-        });
-        let _ = el.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "search-node") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            let q = el_by_id(&st_c.borrow().doc, "search-node")
-                .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                .map(|i| i.value())
-                .unwrap_or_default();
-            render_queue(&st_c, &q);
-        });
-        let _ = el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-}
-
 fn bind_controls(st: &Rc<RefCell<AppState>>) {
-    let doc = st.borrow().doc.clone();
-    bind_select_controls(st, &doc);
-    bind_slider_and_buttons(st, &doc);
     // Pointer orbit & wheel zoom
     let canvas = st.borrow().canvas.clone();
     let dragging = Rc::new(RefCell::new((false, 0.0_f64, 0.0_f64)));
@@ -555,14 +453,16 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         tour_chapters: CHAPTER_NAMES.iter().map(|s| (*s).to_string()).collect(),
         gpu_errors,
         app_errors: Vec::new(),
+        text: String::new(),
     }));
+    controls::bind(&st);
     bind_controls(&st);
     {
         let mut s = st.borrow_mut();
         render_inspector(&mut s);
         resize_canvas(&mut s);
     }
-    render_queue(&st, "");
+    render_queue(&st);
     expose_hooks(&st);
     let _ = HashSet::<usize>::new();
     Ok(())
