@@ -10,7 +10,7 @@
         })
         .await;
         // Should execute without panicking (may fail due to missing state)
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -25,7 +25,7 @@
         })
         .await;
         // Should execute without panicking
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // COMPREHENSIVE COVERAGE TESTS - Added for increased test coverage
@@ -45,7 +45,7 @@
         };
         // May fail due to missing templates but routing works
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("No files were generated"));
     }
 
     #[tokio::test]
@@ -66,7 +66,7 @@
             },
         };
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Agent name must be alphanumeric with underscores only"));
     }
 
     #[tokio::test]
@@ -84,7 +84,7 @@
             },
         };
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("--quality is not implemented"));
     }
 
     #[tokio::test]
@@ -140,7 +140,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -188,7 +188,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -209,7 +209,7 @@
             true, // perf
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -233,7 +233,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -256,5 +256,5 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }

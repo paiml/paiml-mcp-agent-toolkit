@@ -22,7 +22,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -47,7 +47,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("--include-visualizations is not implemented"));
     }
 
     #[tokio::test]
@@ -72,7 +72,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -97,7 +97,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -122,7 +122,7 @@
             true, // csv
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_show_metrics_command
@@ -165,7 +165,7 @@
         )
         .await;
         // May fail if no metrics but routing works
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -178,7 +178,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("no measurements of `lint`"));
     }
 
     #[tokio::test]
@@ -191,7 +191,7 @@
             true, // failures_only
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_record_metric_command
@@ -204,7 +204,7 @@
             None,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -216,6 +216,6 @@
             Some(ts),
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 

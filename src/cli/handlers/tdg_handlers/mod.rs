@@ -308,6 +308,7 @@ fn refuse_baseline_option(config: &TdgCommandConfig) -> Result<()> {
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_tdg_command(config: TdgCommandConfig) -> Result<()> {
     refuse_baseline_option(&config)?;
+    crate::cli::ensure_analysis_path_exists(&config.path)?;
     if should_skip_path(&config) {
         if !config.quiet {
             // GH #716: was a bare `println!`, which put a sentence on stdout

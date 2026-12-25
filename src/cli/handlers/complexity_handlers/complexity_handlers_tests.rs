@@ -329,7 +329,7 @@ mod tests {
         let result = super::super::analyze_single_file(&test_file, &config).await;
 
         // Should handle absolute paths correctly, even if analysis fails
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -370,7 +370,7 @@ mod tests {
         let result = super::super::analyze_multiple_files(&files, &config).await;
 
         // Should handle errors gracefully or return partial results
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[test]

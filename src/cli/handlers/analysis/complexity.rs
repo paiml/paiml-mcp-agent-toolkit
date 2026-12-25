@@ -86,7 +86,8 @@ mod coverage_tests {
 
         let result = handle_complexity(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result)
+            .contains("Path not found: /nonexistent/path/for/complexity/test"));
     }
 
     /// Test handle_complexity with file option and thresholds
@@ -112,7 +113,7 @@ mod coverage_tests {
         };
 
         let result = handle_complexity(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-complexity"));
     }
 
     /// Test handle_complexity with files list for MCP tool composition
@@ -142,7 +143,7 @@ mod coverage_tests {
         };
 
         let result = handle_complexity(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("--ml is not implemented"));
     }
 
     /// Test handle_complexity with deprecated project_path
@@ -168,7 +169,7 @@ mod coverage_tests {
         };
 
         let result = handle_complexity(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/deprecated-path"));
     }
 
     /// Test that handler is async and returns proper Result type

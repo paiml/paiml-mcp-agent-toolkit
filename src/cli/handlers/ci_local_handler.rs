@@ -589,7 +589,7 @@ mod tests {
     async fn test_run_check_fmt() {
         // Just verify it doesn't panic - actual formatting check may pass or fail
         let result = run_check("cargo-fmt", Path::new("."), false, false).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 }
 

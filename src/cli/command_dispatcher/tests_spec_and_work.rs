@@ -9,7 +9,7 @@
             limit: 5,
         };
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -23,7 +23,7 @@
             )],
         };
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Template not found: template://test"));
     }
 
     #[tokio::test]
@@ -45,7 +45,7 @@
             languages: None,
         };
         let result = CommandDispatcher::execute_command(command, server).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_analyze_command routing
@@ -55,8 +55,9 @@
         use crate::cli::commands::AnalyzeCommands;
         use crate::cli::DeadCodeOutputFormat;
 
+        let folder = tempfile::tempdir().expect("folder");
         let analyze_cmd = AnalyzeCommands::DeadCode {
-            path: PathBuf::from("."),
+            path: folder.path().to_path_buf(),
             format: DeadCodeOutputFormat::Summary,
             top_files: None,
             include_unreachable: false,
@@ -72,7 +73,7 @@
             no_cache: false,
         };
         let result = CommandDispatcher::execute_analyze_command(analyze_cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Dead code analysis not supported for language"));
     }
 
     // Test: execute_qdd_command routing
@@ -91,7 +92,7 @@
             output_file: None,
         };
         let result = CommandDispatcher::execute_qdd_command(qdd_cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_refactor_command routing
@@ -110,7 +111,7 @@
             format: RefactorOutputFormat::Json,
         };
         let result = CommandDispatcher::execute_refactor_command(refactor_cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("`pmat refactor status` is not implemented"));
     }
 
     // Test: execute_roadmap_command routing
@@ -266,7 +267,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("there is no tests/integration.rs here, so no integration test was run"));
     }
 
     // Test: CommandHandler trait bounds (compile-time verification)
@@ -301,7 +302,7 @@
         )
         .await;
         // Should still work with just "complexity"
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: report analysis type conversions
@@ -348,7 +349,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: handle_spec_command variants
@@ -394,7 +395,7 @@
             format: SpecOutputFormat::Json,
         };
         let result = CommandDispatcher::handle_spec_command(command).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -411,7 +412,7 @@
             output: Some(temp_dir.path().to_path_buf()),
         };
         let result = CommandDispatcher::handle_spec_command(command).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -428,7 +429,7 @@
             format: SpecOutputFormat::Text,
         };
         let result = CommandDispatcher::handle_spec_command(command).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_work_command variants
@@ -446,7 +447,7 @@
             path: Some(temp_dir.path().to_path_buf()),
         };
         let result = CommandDispatcher::execute_work_command(&command).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     /// #1472: the dispatcher's Start path with `--with-spec --epic` must create
@@ -514,7 +515,7 @@
                 format: crate::cli::commands::SyncOutputFormat::Text,
             };
             let result = CommandDispatcher::execute_work_command(&command).await;
-            assert!(result.is_ok() || result.is_err());
+            assert!(crate::error_of(result).contains("no GitHub repository"));
         }
     }
 
@@ -532,7 +533,7 @@
             check_base: None,
         };
         let result = CommandDispatcher::execute_work_command(&command).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Roadmap not found"));
     }
 
     #[tokio::test]
@@ -549,7 +550,7 @@
             levels: false,
         };
         let result = CommandDispatcher::execute_work_command(&command).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Roadmap not found"));
     }
 
     #[tokio::test]

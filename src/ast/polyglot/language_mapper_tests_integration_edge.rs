@@ -69,8 +69,8 @@
         let kotlin_result = kotlin_mapper.map_directory(temp_dir.path(), false).await;
 
         // Results should be ok (may fail on actual parsing but directory traversal works)
-        assert!(java_result.is_ok() || java_result.is_err());
-        assert!(kotlin_result.is_ok() || kotlin_result.is_err());
+        assert!(crate::error_of(java_result).contains("Source mapping not implemented for this language"));
+        assert!(crate::error_of(kotlin_result).contains("Source mapping not implemented for this language"));
     }
 
     // Edge Cases and Error Handling Tests
@@ -157,7 +157,7 @@
         // Should not crash but may return empty or error
         let result = mapper.map_file(&file_path).await;
         // File exists but wrong type - should still work (validation passes, parsing may fail)
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Source mapping not implemented for this language"));
     }
 
     #[test]

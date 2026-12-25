@@ -73,7 +73,7 @@ mod tests {
         .await;
 
         // The directory is empty so it might fail, but that's okay
-        assert!(result.is_err() || result.is_ok());
+        assert!(crate::error_of(result).contains("no names were found under"));
     }
 
     #[tokio::test]
@@ -99,7 +99,7 @@ mod tests {
         )
         .await;
 
-        assert!(result.is_err() || result.is_ok());
+        assert!(crate::error_of(result).contains("no names were found under"));
     }
 
     #[test]
