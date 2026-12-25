@@ -11,7 +11,6 @@ mod slow_integration_tests {
     use pmat::stateless_server::StatelessTemplateServer;
     use std::path::Path;
     use std::sync::Arc;
-    use tempfile::TempDir;
 
     #[tokio::test]
     #[ignore = "slow integration test - run separately"]

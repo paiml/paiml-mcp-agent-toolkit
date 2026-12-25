@@ -207,10 +207,14 @@ fn roadmap_fragments_save_writes_only_the_changed_tickets_as_fragments() {
 }
 
 #[test]
-fn roadmap_fragments_an_edit_writes_a_fragment_too() {
+fn roadmap_fragments_upsert_and_edit_write_fragments_too() {
     let (_dir, path) = fixture(true);
     let svc = RoadmapService::new(&path);
 
+    svc.upsert_item_in_place(&an_item("PMAT-002".into()))
+        .expect("upsert");
+    svc.upsert_item_in_place(&an_item("PMAT-003".into()))
+        .expect("a second new ticket");
     let mut edited = svc
         .find_item("PMAT-001")
         .expect("the roadmap loads")
@@ -223,10 +227,17 @@ fn roadmap_fragments_an_edit_writes_a_fragment_too() {
         BASE,
         "roadmap.yaml untouched"
     );
-    assert_eq!(fragment_names(&path), ["PMAT-001.yaml"]);
+    assert_eq!(
+        fragment_names(&path),
+        ["PMAT-001.yaml", "PMAT-002.yaml", "PMAT-003.yaml"]
+    );
     let view = svc.load().expect("load");
     let ids: Vec<&str> = view.roadmap.iter().map(|i| i.id.as_str()).collect();
-    assert_eq!(ids, ["PMAT-001", "PMAT-005"], "sorted slots");
+    assert_eq!(
+        ids,
+        ["PMAT-001", "PMAT-002", "PMAT-003", "PMAT-005"],
+        "sorted slots"
+    );
     assert_eq!(
         view.find_item("PMAT-001")
             .expect("the ticket is present")
@@ -274,6 +285,17 @@ fn roadmap_fragments_a_header_change_is_refused_not_written() {
         fragment_names(&path).is_empty(),
         "nothing was written before the refusal"
     );
+}
+
+#[test]
+fn roadmap_fragments_entries_without_a_base_is_refused() {
+    let (_dir, path) = fixture(true);
+    std::fs::remove_file(&path).expect("rm base");
+    let svc = RoadmapService::new(&path);
+    assert!(svc.add_item_with_id("PMAT-2", an_item).is_err());
+    assert!(svc.upsert_item_in_place(&an_item("PMAT-2".into())).is_err());
+    assert!(!path.exists(), "no base was created");
+    assert!(fragment_names(&path).is_empty(), "no fragment was created");
 }
 
 // ------------------------------------------------------------------ readers
@@ -396,6 +418,14 @@ fn roadmap_fragments_an_add_waits_for_the_repository_lock() {
 }
 
 #[test]
+fn roadmap_fragments_a_save_waits_for_the_repository_lock() {
+    assert_blocks_on_the_lock(
+        |path| RoadmapService::new(path).upsert_item_in_place(&an_item("PMAT-008".into())),
+        "PMAT-008.yaml",
+    );
+}
+
+#[test]
 fn roadmap_fragments_aggregate_write_waits_for_the_repository_lock() {
     // `pmat roadmap aggregate --write` is the one writer of the aggregate itself.
     // Against a writer it must not read a half-landed fragment set; against a
@@ -427,6 +457,41 @@ fn roadmap_fragments_aggregate_write_waits_for_the_repository_lock() {
             .expect("read the roadmap")
             .contains("- id: PMAT-003"));
     }
+}
+
+#[test]
+fn roadmap_fragments_concurrent_fragment_writers_lose_nothing() {
+    // Eight writers, one repository: every ticket lands, and the view parses.
+    let (_dir, path) = fixture(true);
+    let handles: Vec<_> = (10..18)
+        .map(|n| {
+            let p = path.clone();
+            std::thread::spawn(move || {
+                let svc = RoadmapService::new(&p);
+                svc.add_item_with_id(&format!("PMAT-{n:03}"), an_item)
+                    .map(|_| ())
+                    .and_then(|()| {
+                        let mut item = svc.find_item(&format!("PMAT-{n:03}"))?.expect("just added");
+                        item.status = ItemStatus::InProgress;
+                        svc.upsert_item_in_place(&item)
+                    })
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().expect("thread").expect("write");
+    }
+    let view = RoadmapService::new(&path).load().expect("load");
+    assert_eq!(view.roadmap.len(), 10);
+    assert!(view
+        .roadmap
+        .iter()
+        .filter(|i| i.id.as_str() >= "PMAT-010")
+        .all(|i| i.status == ItemStatus::InProgress));
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("read the roadmap"),
+        BASE
+    );
 }
 
 // ---------------------------------------------------------------------- CLI

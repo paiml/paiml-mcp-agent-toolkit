@@ -18,7 +18,6 @@
 //! ```
 
 use anyhow::Result;
-use pmat::ast::core::Language;
 use pmat::ast::languages::LanguageStrategy;
 use pmat::tdg::TdgAnalyzer;
 

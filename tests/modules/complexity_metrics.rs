@@ -1,7 +1,6 @@
 use pmat::services::complexity::*;
 use pmat::stateless_server::StatelessTemplateServer;
 use pmat::TemplateServerTrait;
-use std::path::Path;
 
 #[cfg(test)]
 mod coverage_improvement {

@@ -3,7 +3,7 @@
 // Test-Driven Development for `pmat red-team analyze` command handler
 // Specification: Section 4.2 - CLI Interface
 
-use pmat::red_team::{ClaimExtractor, EvidenceGatherer, IntentClassifier, RepositoryContext};
+use pmat::red_team::ClaimExtractor;
 
 // RED Test 5: Handler respects confidence threshold
 #[test]

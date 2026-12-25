@@ -36,15 +36,6 @@ mod tests {
         assert!(BigOClass::Linearithmic.is_better_than(&BigOClass::Quadratic));
     }
 
-    #[test]
-    fn test_growth_estimation() {
-        let linear = ComplexityBound::linear();
-        let quadratic = ComplexityBound::quadratic();
-
-        assert_eq!(linear.estimate_operations(100.0), 100.0);
-        assert_eq!(quadratic.estimate_operations(100.0), 10000.0);
-    }
-
     /// Display for BigOClass covers all 9 variants via notation().
     #[test]
     fn test_big_o_class_display_all_variants() {

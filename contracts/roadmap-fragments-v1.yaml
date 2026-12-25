@@ -51,7 +51,7 @@ equations:
 
   opted_in_writers_write_fragments:
     formula: |
-      is_dir(dirname(roadmap) / entries) ⇒ ∀ op ∈ {save, upsert_item, upsert_item_checked, remove_item, replace_item_raw, add_item_with_id, add_item_with_next_id} :
+      is_dir(dirname(roadmap) / entries) ⇒ ∀ op ∈ {save, upsert_item_in_place, remove_item, replace_item_raw, add_item_with_id, add_item_with_next_id} :
           bytes(roadmap.yaml) after op = bytes(roadmap.yaml) before op
       ¬is_dir(dirname(roadmap) / entries) ⇒ op writes roadmap.yaml as before
     domain: "RoadmapService over a roadmap path"

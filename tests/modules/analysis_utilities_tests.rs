@@ -8,7 +8,7 @@
 //! Strategy: Test critical handlers, formatters, and utility functions
 
 use pmat::cli::analysis_utilities::*;
-use pmat::cli::{QualityGateOutputFormat, SatdOutputFormat, TdgOutputFormat};
+use pmat::cli::QualityGateOutputFormat;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::tempdir;
@@ -435,131 +435,6 @@ mod churn_formatter_comprehensive {
 }
 
 // ============================================================================
-// PHASE 2: Identifier Extraction Tests
-// ============================================================================
-
-mod identifier_extraction_comprehensive {
-    use super::*;
-}
-
-// ============================================================================
-// PHASE 2: Dead Code Formatter Tests
-// ============================================================================
-
-mod dead_code_formatter_comprehensive {
-
-    use pmat::models::dead_code::{
-        ConfidenceLevel, DeadCodeResult, DeadCodeSummary, FileDeadCodeMetrics,
-    };
-
-    fn create_sample_file_metrics(
-        path: &str,
-        dead_lines: usize,
-        total_lines: usize,
-    ) -> FileDeadCodeMetrics {
-        let mut metrics = FileDeadCodeMetrics::new(path.to_string());
-        metrics.dead_lines = dead_lines;
-        metrics.total_lines = total_lines;
-        metrics.dead_percentage = if total_lines > 0 {
-            (dead_lines as f32 / total_lines as f32) * 100.0
-        } else {
-            0.0
-        };
-        metrics.confidence = ConfidenceLevel::High;
-        metrics
-    }
-
-    fn create_sample_result(file_count: usize) -> DeadCodeResult {
-        let files: Vec<FileDeadCodeMetrics> = (0..file_count)
-            .map(|i| {
-                create_sample_file_metrics(
-                    &format!("src/file_{}.rs", i),
-                    (i + 1) * 10,
-                    (i + 1) * 100,
-                )
-            })
-            .collect();
-
-        let total_dead_lines: usize = files.iter().map(|f| f.dead_lines).sum();
-        let total_analyzed_lines: usize = files.iter().map(|f| f.total_lines).sum();
-        let dead_percentage = if total_analyzed_lines > 0 {
-            (total_dead_lines as f32 / total_analyzed_lines as f32) * 100.0
-        } else {
-            0.0
-        };
-
-        DeadCodeResult {
-            summary: DeadCodeSummary {
-                total_files_analyzed: file_count,
-                files_with_dead_code: file_count,
-                total_dead_lines,
-                dead_percentage,
-                dead_functions: file_count * 2,
-                dead_classes: file_count,
-                dead_modules: file_count,
-                unreachable_blocks: file_count,
-            },
-            files,
-            total_files: file_count,
-            analyzed_files: file_count,
-            files_with_dead_code_found: file_count,
-            files_truncated: false,
-            library_target: None,
-            // A fixture, so no compiler scan was performed. `None` is the honest
-            // value: it means "not run", which the field's own docs distinguish
-            // from a scan that ran and found nothing.
-            compiler_scan: None,
-            cache: None,
-        }
-    }
-}
-
-// ============================================================================
-// PHASE 2: Defect Prediction Formatter Tests
-// ============================================================================
-
-mod defect_prediction_formatter_comprehensive {}
-
-// ============================================================================
-// PHASE 2.5: Coverage Formatter Tests
-// ============================================================================
-
-mod coverage_formatter_comprehensive {
-
-    use std::path::PathBuf;
-}
-
-// ============================================================================
-// PHASE 3: SATD (Technical Debt) Helper Functions
-// ============================================================================
-// Tests for SATD analysis helper functions (pure, synchronous)
-// Location: analysis_utilities.rs:2723, 6806
-
-mod satd_helpers {
-
-    use pmat::cli::enums::SatdSeverity;
-    use pmat::services::satd_detector::{DebtCategory, Severity, TechnicalDebt};
-    use std::path::PathBuf;
-
-    // Helper: Create sample TechnicalDebt item
-    fn create_debt(severity: Severity, category: DebtCategory, text: &str) -> TechnicalDebt {
-        TechnicalDebt {
-            category,
-            severity,
-            text: text.to_string(),
-            file: PathBuf::from("test.rs"),
-            line: 1,
-            column: 1,
-            context_hash: [0u8; 16],
-        }
-    }
-
-    // === Tests for determine_satd_severity ===
-
-    // === Tests for apply_satd_filters ===
-}
-
-// ============================================================================
 // PHASE 3: TDG & Utility Helper Functions
 // ============================================================================
 // Tests for TDG calculations and utility mappers (pure, synchronous)
@@ -568,14 +443,7 @@ mod satd_helpers {
 mod tdg_utility_helpers {
 
     use pmat::cli::analysis_utilities::{get_gcc_level, get_sarif_level, get_severity_display};
-    use pmat::models::tdg::TDGComponents;
     use pmat::services::makefile_linter;
-
-    // === Tests for percentile ===
-
-    // === Tests for identify_primary_factor ===
-
-    // === Tests for estimate_refactoring_hours ===
 
     // === Tests for get_severity_display ===
 
