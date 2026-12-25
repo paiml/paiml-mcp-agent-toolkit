@@ -64,6 +64,7 @@ pub mod harness_comply; // GH #2066: `pmat comply harness` rules HC01-HC12
 pub mod language_registry;
 pub mod languages;
 pub mod loop_comply; // GH #2065: `pmat comply loop` rules LC01-LC10
+pub mod toml_contract; // the report and contract keys of the two above
 pub mod memory_manager;
 pub mod metric_trends;
 pub mod modularity_violations; // Phase 3: O(1) Quality Gates trend analysis

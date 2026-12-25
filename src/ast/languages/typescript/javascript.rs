@@ -14,7 +14,7 @@ use swc_ecma_parser::{lexer::Lexer, Parser, StringInput, Syntax};
 
 use super::super::LanguageStrategy;
 use super::strategy::TypeScriptStrategy;
-use crate::ast::core::{AstDag, Language, UnifiedAstNode};
+use crate::ast::core::{AstDag, Language};
 
 /// JavaScript language parsing strategy
 pub struct JavaScriptStrategy;
@@ -73,22 +73,5 @@ impl LanguageStrategy for JavaScriptStrategy {
         {
             super::treesitter_visitor::parse_to_dag(content, &filename, Language::JavaScript)
         }
-    }
-
-    // Delegate other methods to TypeScript strategy since the AST is the same
-    fn extract_imports(&self, ast: &AstDag) -> Vec<String> {
-        TypeScriptStrategy::new().extract_imports(ast)
-    }
-
-    fn extract_functions(&self, ast: &AstDag) -> Vec<UnifiedAstNode> {
-        TypeScriptStrategy::new().extract_functions(ast)
-    }
-
-    fn extract_types(&self, ast: &AstDag) -> Vec<UnifiedAstNode> {
-        TypeScriptStrategy::new().extract_types(ast)
-    }
-
-    fn calculate_complexity(&self, ast: &AstDag) -> (u32, u32) {
-        TypeScriptStrategy::new().calculate_complexity(ast)
     }
 }

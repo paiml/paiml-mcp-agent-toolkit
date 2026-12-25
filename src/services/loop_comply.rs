@@ -2,11 +2,16 @@
 //! `pmat loop comply` / `pmat comply loop` — validate recurring agent loops
 //! against a `loop.toml` contract (GH #2065).
 
-use anyhow::{bail, Result};
+use crate::services::toml_contract::{
+    req_positive, req_str, rule_by_id, strings, Finding, Report,
+};
+use anyhow::Result;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
+
+const SUBJECT: &str = "loop";
 use std::process::Command;
 
 /// Result of executing an external command (trait-abstracted for tests).
@@ -80,13 +85,7 @@ impl LoopRule {
     }
 
     pub fn parse(raw: &str) -> Result<Self> {
-        let up = raw.trim().to_ascii_uppercase();
-        for &r in Self::ALL {
-            if r.id() == up {
-                return Ok(r);
-            }
-        }
-        bail!("unknown loop comply rule id: `{raw}`")
+        rule_by_id(SUBJECT, Self::ALL, Self::id, raw)
     }
 }
 
@@ -115,68 +114,6 @@ const RULE_META: &[(&str, &str)] = &[
     ),
 ];
 
-#[derive(Debug, Clone, Serialize)]
-pub struct LoopFinding {
-    pub rule: String,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct LoopReport {
-    pub dir: String,
-    pub violations: Vec<LoopFinding>,
-    pub not_measured: Vec<LoopFinding>,
-}
-
-impl LoopReport {
-    #[must_use]
-    pub fn ok(&self) -> bool {
-        self.violations.is_empty() && self.not_measured.is_empty()
-    }
-
-    #[must_use]
-    pub fn render_text(&self) -> String {
-        self.render_text_with(crate::cli::colors::colors_enabled())
-    }
-
-    /// Render with an explicit colour switch. With colour off no colour codes
-    /// are emitted and the output is byte-identical to the plain text layout.
-    fn render_text_with(&self, colour: bool) -> String {
-        use crate::cli::colors;
-        let label = |styled: fn(&str) -> String, text: &str| {
-            if colour {
-                styled(text)
-            } else {
-                text.to_string()
-            }
-        };
-        let mut out = format!("loop comply: {}\n", self.dir);
-        for v in &self.violations {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::fail, "FAIL"),
-                v.rule,
-                v.message
-            ));
-        }
-        for nm in &self.not_measured {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::skip, "NOT_MEASURED"),
-                nm.rule,
-                nm.message
-            ));
-        }
-        if self.ok() {
-            out.push_str(&format!(
-                "  {}: all selected loop rules satisfied\n",
-                label(colors::pass, "PASS")
-            ));
-        }
-        out
-    }
-}
-
 /// Parsed `loop.toml` contract.
 #[derive(Debug, Clone)]
 pub struct LoopContract {
@@ -198,55 +135,15 @@ pub struct LoopContract {
     pub test_command: Vec<String>,
 }
 
-fn req_str(tbl: &toml::Table, key: &str) -> Result<String, String> {
-    let val = tbl
-        .get(key)
-        .and_then(toml::Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
-    if val.is_empty() {
-        return Err(format!("missing or empty required field `{key}`"));
-    }
-    Ok(val.to_string())
-}
-
-fn req_u64(tbl: &toml::Table, key: &str) -> Result<u64, String> {
-    let n = tbl
-        .get(key)
-        .and_then(toml::Value::as_integer)
-        .ok_or_else(|| format!("missing integer field `{key}`"))?;
-    if n <= 0 {
-        return Err(format!("field `{key}` must be > 0"));
-    }
-    Ok(n as u64)
-}
-
 fn req_str_vec(tbl: &toml::Table, key: &str) -> Result<Vec<String>, String> {
-    let arr = tbl
-        .get(key)
-        .and_then(toml::Value::as_array)
-        .ok_or_else(|| format!("missing array field `{key}`"))?;
-    let vals: Vec<String> = arr
-        .iter()
-        .filter_map(toml::Value::as_str)
-        .map(str::to_string)
-        .collect();
+    if !tbl.get(key).is_some_and(toml::Value::is_array) {
+        return Err(format!("missing array field `{key}`"));
+    }
+    let vals: Vec<String> = strings(tbl, key);
     if vals.is_empty() {
         return Err(format!("array field `{key}` cannot be empty"));
     }
     Ok(vals)
-}
-
-fn opt_str_set(tbl: &toml::Table, key: &str) -> HashSet<String> {
-    tbl.get(key)
-        .and_then(toml::Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(toml::Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 pub fn load_loop_contract(dir: &Path) -> Result<LoopContract, String> {
@@ -259,16 +156,16 @@ pub fn load_loop_contract(dir: &Path) -> Result<LoopContract, String> {
     Ok(LoopContract {
         name: req_str(tbl, "name")?,
         owner: req_str(tbl, "owner")?,
-        cadence_secs: req_u64(tbl, "cadence_secs")?,
-        command_timeout_secs: req_u64(tbl, "command_timeout_secs")?,
-        retro_interval_secs: req_u64(tbl, "retro_interval_secs")?,
+        cadence_secs: req_positive(tbl, "cadence_secs")?,
+        command_timeout_secs: req_positive(tbl, "command_timeout_secs")?,
+        retro_interval_secs: req_positive(tbl, "retro_interval_secs")?,
         prompt_file: req_str(tbl, "prompt_file")?,
         worker_model: req_str(tbl, "worker_model")?,
         allowed_write_kinds: req_str_vec(tbl, "allowed_write_kinds")?
             .into_iter()
             .collect(),
-        per_round_write_cap: req_u64(tbl, "per_round_write_cap")? as usize,
-        never_list: opt_str_set(tbl, "never_list"),
+        per_round_write_cap: req_positive(tbl, "per_round_write_cap")? as usize,
+        never_list: strings(tbl, "never_list"),
         ledger_path: req_str(tbl, "ledger_path")?,
         stop_file: req_str(tbl, "stop_file")?,
         heartbeat_file: req_str(tbl, "heartbeat_file")?,
@@ -278,15 +175,15 @@ pub fn load_loop_contract(dir: &Path) -> Result<LoopContract, String> {
     })
 }
 
-fn push_fail(report: &mut LoopReport, rule: LoopRule, msg: String) {
-    report.violations.push(LoopFinding {
+fn push_fail(report: &mut Report, rule: LoopRule, msg: String) {
+    report.violations.push(Finding {
         rule: rule.id().into(),
         message: msg,
     });
 }
 
-fn push_nm(report: &mut LoopReport, rule: LoopRule, msg: String) {
-    report.not_measured.push(LoopFinding {
+fn push_nm(report: &mut Report, rule: LoopRule, msg: String) {
+    report.not_measured.push(Finding {
         rule: rule.id().into(),
         message: msg,
     });
@@ -308,7 +205,7 @@ fn read_jsonl(path: &Path) -> Result<Vec<serde_json::Value>, String> {
     Ok(rows)
 }
 
-fn check_lc02(dir: &Path, c: &LoopContract, now_epoch: u64, report: &mut LoopReport) {
+fn check_lc02(dir: &Path, c: &LoopContract, now_epoch: u64, report: &mut Report) {
     let path = dir.join(&c.heartbeat_file);
     let Ok(raw) = fs::read_to_string(&path) else {
         push_nm(
@@ -342,7 +239,7 @@ fn check_lc02(dir: &Path, c: &LoopContract, now_epoch: u64, report: &mut LoopRep
     }
 }
 
-fn check_lc03(rows: &[serde_json::Value], report: &mut LoopReport) {
+fn check_lc03(rows: &[serde_json::Value], report: &mut Report) {
     for (i, row) in rows.iter().enumerate() {
         if row.get("kind").and_then(serde_json::Value::as_str) == Some("write") {
             let has_rb = row
@@ -360,7 +257,7 @@ fn check_lc03(rows: &[serde_json::Value], report: &mut LoopReport) {
     }
 }
 
-fn validate_stop_rows(stops: &[serde_json::Value], now_epoch: u64, report: &mut LoopReport) {
+fn validate_stop_rows(stops: &[serde_json::Value], now_epoch: u64, report: &mut Report) {
     for stop in stops {
         match stop
             .get("expires_at_epoch")
@@ -388,7 +285,7 @@ fn check_lc04(
     c: &LoopContract,
     rows: &[serde_json::Value],
     now_epoch: u64,
-    report: &mut LoopReport,
+    report: &mut Report,
 ) {
     let stops = match read_jsonl(&dir.join(&c.stop_file)) {
         Ok(s) => s,
@@ -424,7 +321,7 @@ fn check_write_row(
     c: &LoopContract,
     row: &serde_json::Value,
     per_round: &mut std::collections::HashMap<String, usize>,
-    report: &mut LoopReport,
+    report: &mut Report,
 ) {
     let action = row
         .get("action")
@@ -458,7 +355,7 @@ fn check_write_row(
     *per_round.entry(round.to_string()).or_default() += 1;
 }
 
-fn check_lc05(c: &LoopContract, rows: &[serde_json::Value], report: &mut LoopReport) {
+fn check_lc05(c: &LoopContract, rows: &[serde_json::Value], report: &mut Report) {
     let mut per_round = std::collections::HashMap::new();
     for row in rows {
         check_write_row(c, row, &mut per_round, report);
@@ -477,7 +374,7 @@ fn check_lc05(c: &LoopContract, rows: &[serde_json::Value], report: &mut LoopRep
     }
 }
 
-fn check_lc06(c: &LoopContract, rows: &[serde_json::Value], report: &mut LoopReport) {
+fn check_lc06(c: &LoopContract, rows: &[serde_json::Value], report: &mut Report) {
     for row in rows {
         if let Some(model) = row.get("worker_model").and_then(serde_json::Value::as_str) {
             if model != c.worker_model {
@@ -494,7 +391,7 @@ fn check_lc06(c: &LoopContract, rows: &[serde_json::Value], report: &mut LoopRep
     }
 }
 
-fn check_lc07(dir: &Path, c: &LoopContract, runner: &dyn CommandRunner, report: &mut LoopReport) {
+fn check_lc07(dir: &Path, c: &LoopContract, runner: &dyn CommandRunner, report: &mut Report) {
     let prog = &c.test_command[0];
     let args: Vec<&str> = c.test_command[1..].iter().map(String::as_str).collect();
     match runner.run(prog, &args, dir) {
@@ -525,7 +422,7 @@ fn script_swallows_read(line: &str) -> bool {
         && (trimmed.contains("|| true") || trimmed.contains("2>/dev/null"))
 }
 
-fn inspect_script_line(path: &Path, line_no: usize, line: &str, report: &mut LoopReport) {
+fn inspect_script_line(path: &Path, line_no: usize, line: &str, report: &mut Report) {
     let t = line.trim();
     if t.starts_with('#') {
         return;
@@ -553,7 +450,7 @@ fn inspect_script_line(path: &Path, line_no: usize, line: &str, report: &mut Loo
     }
 }
 
-fn inspect_script_file(path: &Path, report: &mut LoopReport) {
+fn inspect_script_file(path: &Path, report: &mut Report) {
     if path.extension().and_then(|e| e.to_str()) == Some("py") {
         push_fail(
             report,
@@ -569,7 +466,7 @@ fn inspect_script_file(path: &Path, report: &mut LoopReport) {
     }
 }
 
-fn check_lc08(dir: &Path, report: &mut LoopReport) {
+fn check_lc08(dir: &Path, report: &mut Report) {
     let scripts_dir = dir.join("scripts");
     let target = if scripts_dir.is_dir() {
         scripts_dir
@@ -593,7 +490,7 @@ fn check_lc08(dir: &Path, report: &mut LoopReport) {
     }
 }
 
-fn check_lc09(c: &LoopContract, rows: &[serde_json::Value], report: &mut LoopReport) {
+fn check_lc09(c: &LoopContract, rows: &[serde_json::Value], report: &mut Report) {
     let max_secs = rows
         .iter()
         .filter_map(|r| r.get("duration_secs").and_then(serde_json::Value::as_u64))
@@ -618,7 +515,7 @@ fn check_lc09(c: &LoopContract, rows: &[serde_json::Value], report: &mut LoopRep
     }
 }
 
-fn check_lc10(dir: &Path, c: &LoopContract, now_epoch: u64, report: &mut LoopReport) {
+fn check_lc10(dir: &Path, c: &LoopContract, now_epoch: u64, report: &mut Report) {
     let path = dir.join(&c.changelog_path);
     let Ok(raw) = fs::read_to_string(&path) else {
         push_nm(
@@ -657,8 +554,9 @@ pub fn evaluate_loop(
     rules: &[LoopRule],
     runner: &dyn CommandRunner,
     now_epoch: u64,
-) -> LoopReport {
-    let mut report = LoopReport {
+) -> Report {
+    let mut report = Report {
+        subject: SUBJECT,
         dir: loop_dir.display().to_string(),
         violations: Vec::new(),
         not_measured: Vec::new(),
@@ -684,7 +582,7 @@ pub fn evaluate_loop(
     report
 }
 
-type LedgerCheck = fn(&Path, &LoopContract, &[serde_json::Value], u64, &mut LoopReport);
+type LedgerCheck = fn(&Path, &LoopContract, &[serde_json::Value], u64, &mut Report);
 
 fn run_ledger_rules(
     dir: &Path,
@@ -692,7 +590,7 @@ fn run_ledger_rules(
     selected: &HashSet<LoopRule>,
     ledger: &Result<Vec<serde_json::Value>, String>,
     now_epoch: u64,
-    report: &mut LoopReport,
+    report: &mut Report,
 ) {
     let checks: &[(LoopRule, LedgerCheck)] = &[
         (LoopRule::Lc03, |_, _, rows, _, r| check_lc03(rows, r)),
@@ -719,7 +617,7 @@ fn run_loop_rules(
     ledger: &Result<Vec<serde_json::Value>, String>,
     runner: &dyn CommandRunner,
     now_epoch: u64,
-    report: &mut LoopReport,
+    report: &mut Report,
 ) {
     if selected.contains(&LoopRule::Lc02) {
         check_lc02(dir, c, now_epoch, report);
@@ -917,40 +815,4 @@ test_command = ["true"]
         assert_lc_fails(d10.path(), LoopRule::Lc10, 0);
     }
 
-    #[test]
-    fn render_text_with_colour_off_matches_plain_layout() {
-        let fail = LoopReport {
-            dir: "d".to_string(),
-            violations: vec![LoopFinding {
-                rule: "LC01".to_string(),
-                message: "m".to_string(),
-            }],
-            not_measured: vec![],
-        };
-        assert_eq!(
-            fail.render_text_with(false),
-            "loop comply: d\n  FAIL LC01: m\n"
-        );
-        let pass = LoopReport {
-            dir: "d".to_string(),
-            violations: vec![],
-            not_measured: vec![],
-        };
-        assert_eq!(
-            pass.render_text_with(false),
-            "loop comply: d\n  PASS: all selected loop rules satisfied\n"
-        );
-        let not_measured = LoopReport {
-            dir: "d".to_string(),
-            violations: vec![],
-            not_measured: vec![LoopFinding {
-                rule: "LC02".to_string(),
-                message: "m".to_string(),
-            }],
-        };
-        assert_eq!(
-            not_measured.render_text_with(false),
-            "loop comply: d\n  NOT_MEASURED LC02: m\n"
-        );
-    }
 }

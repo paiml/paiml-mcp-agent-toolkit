@@ -13,13 +13,11 @@ use async_trait::async_trait;
 use std::path::Path;
 
 // Modern tree-sitter-python support (preferred)
-#[cfg(feature = "python-ast")]
 use tree_sitter::{Parser as TsParser, Tree};
 
 use super::LanguageStrategy;
 use crate::ast::core::{AstDag, AstKind, Language, NodeFlags, UnifiedAstNode};
 
-#[cfg(feature = "python-ast")]
 use crate::ast::core::{ClassKind, FunctionKind, ImportKind, StmtKind};
 
 /// Python language parsing strategy

@@ -28,4 +28,13 @@ theorem Cognitive_At_Most_Cyclomatic {α : Type} (shared logic : α → Nat) (li
   | nil => simp [total]
   | cons line rest ih => simp only [total]; omega
 
+/-- The cyclomatic measure of a file: one path, and one more per decision. -/
+def paths {α : Type} (decides : α → Bool) (nodes : List α) : Nat :=
+  1 + (nodes.filter decides).length
+
+theorem One_More_Than_Decisions {α : Type} (decides : α → Bool) (nodes : List α) :
+    paths decides nodes = (nodes.filter decides).length + 1 ∧
+      (nodes.filter decides).length ≤ nodes.length :=
+  ⟨Nat.add_comm _ _, List.length_filter_le decides nodes⟩
+
 end Theorems.Quality.Counting

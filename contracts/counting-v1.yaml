@@ -35,6 +35,14 @@ equations:
       - "Each branch or case adds the same to both"
     lean_theorem: Theorems.Quality.Counting.Cognitive_At_Most_Cyclomatic
 
+  one_more_than_decisions:
+    formula: "cyclomatic == cognitive + 1 and cognitive <= |nodes|"
+    domain: "The nodes of one file and a test for a decision"
+    codomain: "(u32, u32)"
+    invariants:
+      - "A node counts once at most"
+    lean_theorem: Theorems.Quality.Counting.One_More_Than_Decisions
+
 proof_obligations:
   - type: invariant
     property: "Matching lines are at most all lines"
@@ -45,6 +53,10 @@ proof_obligations:
   - type: invariant
     property: "Cognitive complexity read line by line is at most the cyclomatic one"
     formal: "cognitive <= cyclomatic"
+
+  - type: invariant
+    property: "A file has one more path than decisions, and at most one decision per node"
+    formal: "cyclomatic == cognitive + 1 and cognitive <= |nodes|"
 
 falsification_tests:
   - id: FALSIFY-COUNT-001
@@ -62,3 +74,8 @@ falsification_tests:
     prediction: "(4, 3) for an if with &&, a case and a plain line"
     test: "src/services/languages/line_scan.rs::branches_count_twice_and_logic_once"
     if_fails: "Cognitive complexity exceeds the cyclomatic one"
+  - id: FALSIFY-COUNT-004
+    rule: "Only the nodes that decide are counted, and one path is always there"
+    prediction: "(1, 0) without nodes, (3, 2) for two of three"
+    test: "src/ast/languages/mod.rs::a_file_has_one_more_path_than_decisions"
+    if_fails: "A file without branches reports a decision, or none has a path"

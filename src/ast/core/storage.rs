@@ -45,7 +45,6 @@ impl<T: Clone> ColumnStore<T> {
         self.data.len()
     }
 
-    #[cfg(test)]
     pub(crate) fn iter(&self) -> std::slice::Iter<'_, T> {
         self.data.iter()
     }
@@ -104,8 +103,7 @@ impl AstDag {
     ///
     /// // Initially empty
     /// assert_eq!(dag.nodes.len(), 0);
-    /// assert!(dag.nodes.is_empty());
-    /// assert_eq!(dag.generation(), 0);
+    /// assert!(dag.dirty_nodes.is_empty());
     ///
     /// // Add a node
     /// let node = UnifiedAstNode::new(
@@ -115,8 +113,7 @@ impl AstDag {
     /// let key = dag.add_node(node);
     ///
     /// assert_eq!(dag.nodes.len(), 1);
-    /// assert_eq!(dag.generation(), 1);
-    /// assert!(dag.dirty_nodes().any(|k| k == key));
+    /// assert!(dag.dirty_nodes.contains(&key));
     /// ```
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

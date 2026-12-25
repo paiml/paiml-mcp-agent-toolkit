@@ -672,3 +672,9 @@ bindings:
   function: kotlin_complexity
   module_path: pmat::services::languages::kotlin::kotlin_complexity
   status: implemented
+- contract: counting-v1.yaml
+  equation: one_more_than_decisions
+  source_file: src/ast/languages/mod.rs
+  function: file_complexity
+  module_path: pmat::ast::languages::file_complexity
+  status: implemented

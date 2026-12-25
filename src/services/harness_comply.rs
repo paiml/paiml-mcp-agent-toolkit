@@ -3,11 +3,16 @@
 //! against a `harness.toml` contract (GH #2066).
 
 use crate::services::loop_comply::CommandRunner;
-use anyhow::{bail, Result};
+use crate::services::toml_contract::{
+    req_positive, req_str, rule_by_id, strings, Finding, Report,
+};
+use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
+
+const SUBJECT: &str = "harness";
 
 /// Harness compliance rules HC01..HC12.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -53,13 +58,7 @@ impl HarnessRule {
     }
 
     pub fn parse(raw: &str) -> Result<Self> {
-        let up = raw.trim().to_ascii_uppercase();
-        for &r in Self::ALL {
-            if r.id() == up {
-                return Ok(r);
-            }
-        }
-        bail!("unknown harness comply rule id: `{raw}`")
+        rule_by_id(SUBJECT, Self::ALL, Self::id, raw)
     }
 }
 
@@ -108,68 +107,6 @@ const RULE_META: &[(&str, &str)] = &[
     ),
 ];
 
-#[derive(Debug, Clone, Serialize)]
-pub struct HarnessFinding {
-    pub rule: String,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct HarnessReport {
-    pub dir: String,
-    pub violations: Vec<HarnessFinding>,
-    pub not_measured: Vec<HarnessFinding>,
-}
-
-impl HarnessReport {
-    #[must_use]
-    pub fn ok(&self) -> bool {
-        self.violations.is_empty() && self.not_measured.is_empty()
-    }
-
-    #[must_use]
-    pub fn render_text(&self) -> String {
-        self.render_text_with(crate::cli::colors::colors_enabled())
-    }
-
-    /// Render with an explicit colour switch. With colour off no colour codes
-    /// are emitted and the output is byte-identical to the plain text layout.
-    fn render_text_with(&self, colour: bool) -> String {
-        use crate::cli::colors;
-        let label = |styled: fn(&str) -> String, text: &str| {
-            if colour {
-                styled(text)
-            } else {
-                text.to_string()
-            }
-        };
-        let mut out = format!("harness comply: {}\n", self.dir);
-        for v in &self.violations {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::fail, "FAIL"),
-                v.rule,
-                v.message
-            ));
-        }
-        for nm in &self.not_measured {
-            out.push_str(&format!(
-                "  {} {}: {}\n",
-                label(colors::skip, "NOT_MEASURED"),
-                nm.rule,
-                nm.message
-            ));
-        }
-        if self.ok() {
-            out.push_str(&format!(
-                "  {}: all selected harness rules satisfied\n",
-                label(colors::pass, "PASS")
-            ));
-        }
-        out
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct InstructionBudget {
     pub path: String,
@@ -201,41 +138,6 @@ pub struct HarnessContract {
     pub required_deny: HashSet<String>,
 }
 
-fn req_str(tbl: &toml::Table, key: &str) -> Result<String, String> {
-    let s = tbl
-        .get(key)
-        .and_then(toml::Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
-    if s.is_empty() {
-        return Err(format!("missing required string `{key}`"));
-    }
-    Ok(s.to_string())
-}
-
-fn req_usize(tbl: &toml::Table, key: &str) -> Result<usize, String> {
-    let n = tbl
-        .get(key)
-        .and_then(toml::Value::as_integer)
-        .ok_or_else(|| format!("missing integer `{key}`"))?;
-    if n <= 0 {
-        return Err(format!("`{key}` must be > 0"));
-    }
-    Ok(n as usize)
-}
-
-fn str_vec(tbl: &toml::Table, key: &str) -> Vec<String> {
-    tbl.get(key)
-        .and_then(toml::Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(toml::Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn parse_instructions(tbl: &toml::Table) -> Result<Vec<InstructionBudget>, String> {
     let arr = tbl
         .get("instructions")
@@ -248,7 +150,7 @@ fn parse_instructions(tbl: &toml::Table) -> Result<Vec<InstructionBudget>, Strin
             .ok_or_else(|| "each instruction must be a table".to_string())?;
         out.push(InstructionBudget {
             path: req_str(t, "path")?,
-            max_bytes: req_usize(t, "max_bytes")?,
+            max_bytes: req_positive(t, "max_bytes")? as usize,
         });
     }
     if out.is_empty() {
@@ -295,38 +197,38 @@ pub fn load_harness_contract(dir: &Path) -> Result<HarnessContract, String> {
         .ok_or_else(|| "harness.toml root must be a table".to_string())?;
     Ok(HarnessContract {
         name: req_str(tbl, "name")?,
-        total_byte_budget: req_usize(tbl, "total_byte_budget")?,
+        total_byte_budget: req_positive(tbl, "total_byte_budget")? as usize,
         instructions: parse_instructions(tbl)?,
         copy_pairs: parse_copy_pairs(tbl),
         settings_file: req_str(tbl, "settings_file")?,
         expected_settings: parse_expected_settings(tbl),
-        required_hooks: str_vec(tbl, "required_hooks"),
+        required_hooks: strings(tbl, "required_hooks"),
         agents_dir: req_str(tbl, "agents_dir")?,
-        allowed_models: str_vec(tbl, "allowed_models").into_iter().collect(),
+        allowed_models: strings(tbl, "allowed_models"),
         skills_dir: req_str(tbl, "skills_dir")?,
         memory_dir: req_str(tbl, "memory_dir")?,
         memory_index: req_str(tbl, "memory_index")?,
-        required_tools: str_vec(tbl, "required_tools"),
-        allowed_permissions: str_vec(tbl, "allowed_permissions").into_iter().collect(),
-        required_deny: str_vec(tbl, "required_deny").into_iter().collect(),
+        required_tools: strings(tbl, "required_tools"),
+        allowed_permissions: strings(tbl, "allowed_permissions"),
+        required_deny: strings(tbl, "required_deny"),
     })
 }
 
-fn push_fail(r: &mut HarnessReport, rule: HarnessRule, msg: String) {
-    r.violations.push(HarnessFinding {
+fn push_fail(r: &mut Report, rule: HarnessRule, msg: String) {
+    r.violations.push(Finding {
         rule: rule.id().into(),
         message: msg,
     });
 }
 
-fn push_nm(r: &mut HarnessReport, rule: HarnessRule, msg: String) {
-    r.not_measured.push(HarnessFinding {
+fn push_nm(r: &mut Report, rule: HarnessRule, msg: String) {
+    r.not_measured.push(Finding {
         rule: rule.id().into(),
         message: msg,
     });
 }
 
-fn check_hc02(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc02(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let mut total = 0usize;
     for inst in &c.instructions {
         let p = dir.join(&inst.path);
@@ -361,7 +263,7 @@ fn check_hc02(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
     }
 }
 
-fn check_copy_pair(dir: &Path, pair: &CopyPair, report: &mut HarnessReport) {
+fn check_copy_pair(dir: &Path, pair: &CopyPair, report: &mut Report) {
     match (
         fs::read(dir.join(&pair.source)),
         fs::read(dir.join(&pair.host)),
@@ -380,7 +282,7 @@ fn check_copy_pair(dir: &Path, pair: &CopyPair, report: &mut HarnessReport) {
     }
 }
 
-fn check_hc03(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc03(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let mut seen = HashSet::new();
     for inst in &c.instructions {
         if !seen.insert(inst.path.as_str()) {
@@ -405,7 +307,7 @@ fn extract_ref_paths(content: &str) -> Vec<&str> {
         .collect()
 }
 
-fn check_hc04(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc04(dir: &Path, c: &HarnessContract, report: &mut Report) {
     for inst in &c.instructions {
         let Ok(raw) = fs::read_to_string(dir.join(&inst.path)) else {
             push_nm(
@@ -433,7 +335,7 @@ fn load_settings_json(dir: &Path, c: &HarnessContract) -> Result<serde_json::Val
     serde_json::from_str(&raw).map_err(|e| format!("invalid JSON in {}: {e}", c.settings_file))
 }
 
-fn check_hc05(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc05(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let settings = match load_settings_json(dir, c) {
         Ok(v) => v,
         Err(e) => {
@@ -453,7 +355,7 @@ fn check_hc05(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
     }
 }
 
-fn check_one_hook(dir: &Path, hook: &str, runner: &dyn CommandRunner, report: &mut HarnessReport) {
+fn check_one_hook(dir: &Path, hook: &str, runner: &dyn CommandRunner, report: &mut Report) {
     let p = dir.join(hook);
     if !p.is_file() {
         push_fail(
@@ -479,7 +381,7 @@ fn check_hc06(
     dir: &Path,
     c: &HarnessContract,
     runner: &dyn CommandRunner,
-    report: &mut HarnessReport,
+    report: &mut Report,
 ) {
     for hook in &c.required_hooks {
         check_one_hook(dir, hook, runner, report);
@@ -496,7 +398,7 @@ fn extract_frontmatter_field<'a>(content: &'a str, key: &str) -> Option<&'a str>
         .filter(|v| !v.is_empty())
 }
 
-fn check_one_agent(p: &Path, allowed: &HashSet<String>, report: &mut HarnessReport) {
+fn check_one_agent(p: &Path, allowed: &HashSet<String>, report: &mut Report) {
     if p.extension().and_then(|e| e.to_str()) != Some("md") {
         return;
     }
@@ -518,7 +420,7 @@ fn check_one_agent(p: &Path, allowed: &HashSet<String>, report: &mut HarnessRepo
     }
 }
 
-fn check_hc07(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc07(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let agents_dir = dir.join(&c.agents_dir);
     let Ok(entries) = fs::read_dir(&agents_dir) else {
         push_nm(
@@ -533,7 +435,7 @@ fn check_hc07(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
     }
 }
 
-fn check_hc08(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc08(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let skills_dir = dir.join(&c.skills_dir);
     let Ok(entries) = fs::read_dir(&skills_dir) else {
         push_nm(
@@ -570,7 +472,7 @@ fn check_memory_entry(
     p: &Path,
     mem_index: &str,
     indexed: &HashSet<String>,
-    report: &mut HarnessReport,
+    report: &mut Report,
 ) {
     let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if p.extension().and_then(|e| e.to_str()) != Some("md") || fname == mem_index {
@@ -592,7 +494,7 @@ fn check_memory_entry(
     }
 }
 
-fn check_hc09(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc09(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let mem_dir = dir.join(&c.memory_dir);
     let idx_path = mem_dir.join(&c.memory_index);
     let Ok(idx_raw) = fs::read_to_string(&idx_path) else {
@@ -631,7 +533,7 @@ fn contains_secret_or_email(text: &str) -> bool {
             .any(|tok| tok.contains('@') && tok.contains('.') && !tok.starts_with("@ref:"))
 }
 
-fn scan_file_for_secrets(path: &Path, label: &str, report: &mut HarnessReport) {
+fn scan_file_for_secrets(path: &Path, label: &str, report: &mut Report) {
     if fs::read_to_string(path).is_ok_and(|raw| contains_secret_or_email(&raw)) {
         push_fail(
             report,
@@ -641,7 +543,7 @@ fn scan_file_for_secrets(path: &Path, label: &str, report: &mut HarnessReport) {
     }
 }
 
-fn check_hc10(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc10(dir: &Path, c: &HarnessContract, report: &mut Report) {
     for inst in &c.instructions {
         scan_file_for_secrets(&dir.join(&inst.path), &inst.path, report);
     }
@@ -657,7 +559,7 @@ fn check_hc11(
     dir: &Path,
     c: &HarnessContract,
     runner: &dyn CommandRunner,
-    report: &mut HarnessReport,
+    report: &mut Report,
 ) {
     for tool in &c.required_tools {
         match runner.run(tool, &["--version"], dir) {
@@ -689,7 +591,7 @@ fn json_str_list(v: &serde_json::Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn check_hc12(dir: &Path, c: &HarnessContract, report: &mut HarnessReport) {
+fn check_hc12(dir: &Path, c: &HarnessContract, report: &mut Report) {
     let settings = match load_settings_json(dir, c) {
         Ok(v) => v,
         Err(e) => {
@@ -723,8 +625,9 @@ pub fn evaluate_harness(
     harness_dir: &Path,
     rules: &[HarnessRule],
     runner: &dyn CommandRunner,
-) -> HarnessReport {
-    let mut report = HarnessReport {
+) -> Report {
+    let mut report = Report {
+        subject: SUBJECT,
         dir: harness_dir.display().to_string(),
         violations: Vec::new(),
         not_measured: Vec::new(),
@@ -741,7 +644,7 @@ pub fn evaluate_harness(
     report
 }
 
-type StaticHarnessCheck = fn(&Path, &HarnessContract, &mut HarnessReport);
+type StaticHarnessCheck = fn(&Path, &HarnessContract, &mut Report);
 
 const STATIC_HARNESS_CHECKS: &[(HarnessRule, StaticHarnessCheck)] = &[
     (HarnessRule::Hc02, check_hc02),
@@ -760,7 +663,7 @@ fn dispatch_harness_rules(
     c: &HarnessContract,
     selected: &HashSet<HarnessRule>,
     runner: &dyn CommandRunner,
-    report: &mut HarnessReport,
+    report: &mut Report,
 ) {
     for &(rule, check_fn) in STATIC_HARNESS_CHECKS {
         if selected.contains(&rule) {
@@ -949,43 +852,6 @@ mode = "strict"
         )
         .expect("write");
         assert_hc_fails(d12.path(), HarnessRule::Hc12, 0);
-    }
-
-    #[test]
-    fn render_text_with_colour_off_matches_plain_layout() {
-        let fail = HarnessReport {
-            dir: "d".to_string(),
-            violations: vec![HarnessFinding {
-                rule: "HC01".to_string(),
-                message: "m".to_string(),
-            }],
-            not_measured: vec![],
-        };
-        assert_eq!(
-            fail.render_text_with(false),
-            "harness comply: d\n  FAIL HC01: m\n"
-        );
-        let pass = HarnessReport {
-            dir: "d".to_string(),
-            violations: vec![],
-            not_measured: vec![],
-        };
-        assert_eq!(
-            pass.render_text_with(false),
-            "harness comply: d\n  PASS: all selected harness rules satisfied\n"
-        );
-        let not_measured = HarnessReport {
-            dir: "d".to_string(),
-            violations: vec![],
-            not_measured: vec![HarnessFinding {
-                rule: "HC07".to_string(),
-                message: "m".to_string(),
-            }],
-        };
-        assert_eq!(
-            not_measured.render_text_with(false),
-            "harness comply: d\n  NOT_MEASURED HC07: m\n"
-        );
     }
 
     #[test]
