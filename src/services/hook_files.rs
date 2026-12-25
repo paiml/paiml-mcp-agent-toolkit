@@ -190,7 +190,7 @@ pub(crate) fn write_hook(path: &Path, content: &str, replace: bool) -> Result<Ho
         fs::rename(path, &backup)
             .with_context(|| format!("cannot move the existing hook to {}", backup.display()))?;
         HookWrite::Replaced { backup }
-    } else if let Some(copy) = save_generated(path, content)? {
+    } else if let Some(copy) = save_generated(path, vec![content.to_string()])? {
         HookWrite::Updated { copy }
     } else {
         HookWrite::Written
@@ -266,9 +266,9 @@ fn taken_backups(path: &Path) -> u32 {
     n
 }
 
-/// Copy a generated hook before `new` replaces it: it may have been edited by hand. Not
-/// when `new` or a backup has the same text. Returns where the copy went.
-fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
+/// Copy a generated hook before it goes: it may have been edited by hand. Not when one of
+/// `texts` or a backup has the same text. Returns where the copy went.
+fn save_generated(path: &Path, texts: Vec<String>) -> Result<Option<PathBuf>> {
     if !path.exists() {
         return Ok(None);
     }
@@ -276,7 +276,7 @@ fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
     let taken = taken_backups(path);
     let saved = (0..taken).filter_map(|n| read(&backup_name(path, n)).ok());
     if saved
-        .chain([new.to_string()])
+        .chain(texts)
         .any(|hook| undated(&hook) == undated(&old))
     {
         return Ok(None);
@@ -284,6 +284,14 @@ fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
     let backup = backup_name(path, taken);
     fs::copy(path, &backup).with_context(|| format!("cannot write {}", backup.display()))?;
     Ok(Some(backup))
+}
+
+/// Remove a hook pmat generated. A copy stays unless it is one of `texts`, which pmat writes
+/// today. Returns where the copy went.
+pub(crate) fn remove_generated(path: &Path, texts: Vec<String>) -> Result<Option<PathBuf>> {
+    let copy = save_generated(path, texts)?;
+    fs::remove_file(path).with_context(|| format!("cannot remove {}", path.display()))?;
+    Ok(copy)
 }
 
 /// Put the user's own hook back, the newest one that has a backup, unless a hook is in its
