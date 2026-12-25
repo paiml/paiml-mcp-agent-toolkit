@@ -103,7 +103,7 @@ pub fn add_to_changelog(project_path: &PathBuf, entry: ChangelogEntry) -> Result
     let content = fs::read_to_string(&changelog_path).context("Failed to read CHANGELOG.md")?;
 
     // Find or create Unreleased section
-    let updated_content = insert_entry(&content, &entry)?;
+    let updated_content = insert_entry(&content, &entry);
 
     fs::write(&changelog_path, updated_content).context("Failed to write CHANGELOG.md")?;
 
@@ -138,72 +138,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Ok(())
 }
 
-/// Check if a line is the Unreleased section header
-fn is_unreleased_header(line: &str) -> bool {
-    line.starts_with("## [Unreleased]")
-}
+/// Put the entry under its heading in "Unreleased". Every other byte stays as it is.
+///
+/// The newest entry comes first. A heading that is missing is added, and so is
+/// "Unreleased" itself, before the newest release.
+fn insert_entry(content: &str, entry: &ChangelogEntry) -> String {
+    let lines: Vec<&str> = content.split_inclusive('\n').collect();
+    let find = |from: usize, to: usize, test: &dyn Fn(&str) -> bool| {
+        (from..to).find(|&i| test(lines[i].trim_end()))
+    };
+    let blank = |i: usize| lines[i].trim().is_empty();
+    // Where text goes that ends the lines `from..to`: after the last line that is not blank.
+    let end_of = |from: usize, to: usize| {
+        (from..to)
+            .rev()
+            .find(|&i| !blank(i))
+            .map_or(from, |i| i + 1)
+    };
 
-/// Check if a line is a versioned section header (e.g., "## [1.0.0]")
-fn is_version_header(line: &str) -> bool {
-    line.starts_with("## [") && !is_unreleased_header(line)
-}
-
-/// Check if a line is a section boundary (subsection or version header)
-fn is_section_boundary(line: &str) -> bool {
-    line.starts_with("### ") || line.starts_with("## ")
-}
-
-/// Insert entry into changelog content
-fn insert_entry(content: &str, entry: &ChangelogEntry) -> Result<String> {
-    let lines: Vec<&str> = content.lines().collect();
-    let mut result = Vec::new();
-    let mut in_unreleased = false;
-    let mut in_target_section = false;
-    let mut inserted = false;
-
-    let section_header = entry.category.section_header();
-
-    for line in lines.iter() {
-        // Entering Unreleased section
-        if is_unreleased_header(line) {
-            in_unreleased = true;
-            result.push(line.to_string());
-            continue;
+    let heading = entry.category.section_header();
+    let item = entry.to_markdown();
+    let all = lines.len();
+    let (at, text) = match find(0, all, &|l| l.starts_with("## [Unreleased]")) {
+        None => match find(0, all, &|l| l.starts_with("## ")) {
+            Some(release) => (
+                release,
+                format!("## [Unreleased]\n\n{heading}\n\n{item}\n\n"),
+            ),
+            None => (
+                end_of(0, all),
+                format!("\n## [Unreleased]\n\n{heading}\n\n{item}\n"),
+            ),
+        },
+        Some(unreleased) => {
+            let first = unreleased + 1;
+            let end = find(first, all, &|l| l.starts_with("## ")).unwrap_or(all);
+            match find(first, end, &|l| l == heading) {
+                None => (end_of(first, end), format!("\n{heading}\n\n{item}\n")),
+                Some(at) => {
+                    let next = find(at + 1, end, &|l| l.starts_with("### ")).unwrap_or(end);
+                    match (at + 1..next).find(|&i| !blank(i)) {
+                        Some(newest) => (newest, format!("{item}\n")),
+                        None => (at + 1, format!("\n{item}\n")),
+                    }
+                }
+            }
         }
+    };
 
-        // Leaving Unreleased section (hit a versioned header)
-        if in_unreleased && is_version_header(line) {
-            in_unreleased = false;
-        }
-
-        // Entering the target subsection within Unreleased
-        if in_unreleased && line.starts_with(section_header) {
-            in_target_section = true;
-            result.push(line.to_string());
-            continue;
-        }
-
-        // Leaving the target subsection (hit next section boundary)
-        if in_target_section && is_section_boundary(line) {
-            in_target_section = false;
-        }
-
-        // Insert entry before first non-empty line in target section
-        if in_target_section && !inserted && !line.trim().is_empty() {
-            result.push(entry.to_markdown());
-            inserted = true;
-        }
-
-        result.push(line.to_string());
+    let mut before = lines[..at].concat();
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    if !before.is_empty() && !before.ends_with('\n') {
+        before.push_str(eol);
     }
-
-    // If we didn't insert (empty section), add at the end of section
-    if !inserted {
-        // This shouldn't happen with the template, but handle it anyway
-        result.push(entry.to_markdown());
-    }
-
-    Ok(result.join("\n"))
+    format!(
+        "{before}{}{}",
+        text.replace('\n', eol),
+        lines[at..].concat()
+    )
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -282,7 +278,7 @@ mod tests {
 
         let entry = ChangelogEntry::new(ChangeCategory::Added, "New feature".to_string(), Some(10));
 
-        let result = insert_entry(content, &entry).unwrap();
+        let result = insert_entry(content, &entry);
         assert!(result.contains("- New feature (#10)"));
     }
 
@@ -300,5 +296,70 @@ mod tests {
         let content = fs::read_to_string(project_path.join("CHANGELOG.md")).unwrap();
         assert!(content.contains("- Fix bug 1 (#1)"));
         assert!(content.contains("- Fix bug 2 (#2)"));
+    }
+
+    /// GH-2726: the entry went to the end of the file when its section was empty or missing.
+    #[test]
+    fn an_entry_goes_under_unreleased_and_nothing_else_changes() {
+        let added = ChangelogEntry::new(ChangeCategory::Added, "New".to_string(), Some(7));
+        let old = "## [1.0.0]\n\n### Added\n\n- Old\n";
+        for (name, before, after) in [
+            (
+                "section with entries",
+                format!("# C\n\n## [Unreleased]\n\n### Added\n\n- A\n\n{old}"),
+                format!("# C\n\n## [Unreleased]\n\n### Added\n\n- New (#7)\n- A\n\n{old}"),
+            ),
+            (
+                "empty section",
+                format!("## [Unreleased]\n\n### Added\n\n### Fixed\n\n- B\n\n{old}"),
+                format!("## [Unreleased]\n\n### Added\n\n- New (#7)\n\n### Fixed\n\n- B\n\n{old}"),
+            ),
+            (
+                "no such section",
+                format!("## [Unreleased]\n\n### Fixed\n\n- B\n\n{old}"),
+                format!("## [Unreleased]\n\n### Fixed\n\n- B\n\n### Added\n\n- New (#7)\n\n{old}"),
+            ),
+            (
+                "empty Unreleased",
+                format!("## [Unreleased]\n\n{old}"),
+                format!("## [Unreleased]\n\n### Added\n\n- New (#7)\n\n{old}"),
+            ),
+            (
+                "no Unreleased",
+                format!("# C\n\n{old}"),
+                format!("# C\n\n## [Unreleased]\n\n### Added\n\n- New (#7)\n\n{old}"),
+            ),
+            (
+                "no release yet, no last line break",
+                "# C".to_string(),
+                "# C\n\n## [Unreleased]\n\n### Added\n\n- New (#7)\n".to_string(),
+            ),
+            (
+                "Windows line endings",
+                "## [Unreleased]\r\n\r\n### Added\r\n\r\n- A\r\n".to_string(),
+                "## [Unreleased]\r\n\r\n### Added\r\n\r\n- New (#7)\r\n- A\r\n".to_string(),
+            ),
+            (
+                "last line without a break stays so",
+                "## [Unreleased]\n\n### Added\n\n- A".to_string(),
+                "## [Unreleased]\n\n### Added\n\n- New (#7)\n- A".to_string(),
+            ),
+        ] {
+            assert_eq!(insert_entry(&before, &added), after, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_new_changelog_gets_its_first_entry_in_the_right_section() {
+        let temp = TempDir::new().expect("a folder");
+        let project = temp.path().to_path_buf();
+        let entry = ChangelogEntry::new(ChangeCategory::Changed, "First".to_string(), None);
+        add_to_changelog(&project, entry).expect("the entry is written");
+        let text = fs::read_to_string(project.join("CHANGELOG.md")).expect("a changelog");
+        assert!(
+            text.contains("### Changed\n\n- First\n\n### Deprecated"),
+            "{text}"
+        );
+        assert!(text.ends_with("### Security\n"), "{text}");
     }
 }

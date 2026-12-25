@@ -13,6 +13,10 @@ pub async fn handle_maintain_roadmap(
     config: RoadmapMaintenanceConfig,
     format: OutputFormat,
 ) -> Result<()> {
+    if config.health || !config.has_actions() {
+        reject_unsupported_health_format(format)?;
+    }
+
     if config.validate {
         validate_roadmap(&roadmap_path, &tickets_dir).await?;
     }
@@ -314,5 +318,34 @@ mod roadmap_handler_commands_wave2_tests {
         handle_maintain_roadmap(roadmap, tickets, cfg_default, OutputFormat::Table)
             .await
             .expect("maintain roadmap default health succeeds");
+    }
+
+    /// GH-2726: csv, markdown, summary and junit printed the table.
+    #[tokio::test]
+    async fn a_health_format_that_does_not_exist_is_refused_before_anything_is_written() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let roadmap = dir.path().join("ROADMAP.md");
+        let text = "# Roadmap\n\n### Sprint 1: Core\n- [ ] TICKET-PMAT-1001 todo\n";
+        std::fs::write(&roadmap, text).expect("a roadmap");
+        for format in [
+            OutputFormat::Csv,
+            OutputFormat::Markdown,
+            OutputFormat::Summary,
+            OutputFormat::Junit,
+        ] {
+            let config = RoadmapMaintenanceConfig {
+                validate: false,
+                health: true,
+                fix: false,
+                generate_tickets: true,
+                dry_run: false,
+            };
+            let tickets = dir.path().join("tickets");
+            let error = handle_maintain_roadmap(roadmap.clone(), tickets.clone(), config, format)
+                .await
+                .expect_err("the format does not exist");
+            assert!(error.to_string().contains(&format.to_string()), "{error}");
+            assert!(!tickets.exists(), "refused, but tickets were written");
+        }
     }
 }

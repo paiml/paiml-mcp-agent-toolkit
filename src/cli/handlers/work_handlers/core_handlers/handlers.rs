@@ -145,6 +145,11 @@ pub async fn handle_work_start(
     agent: crate::cli::handlers::work_ledger::DeclaredAgent,
     level: Option<String>,
 ) -> Result<()> {
+    if id.trim().is_empty() {
+        anyhow::bail!(
+            "`pmat work start` needs a ticket: an issue number, or a name such as `my-feature`"
+        );
+    }
     let project_path = path.unwrap_or_else(|| PathBuf::from("."));
     crate::services::github_comply::pr_cap::guard_pr_cap_at(&project_path)?;
     let roadmap_path = project_path.join("docs/roadmaps/roadmap.yaml");
@@ -1528,6 +1533,32 @@ mod start_ordering_tests {
         assert!(res.is_err(), "bogus --implements must fail the start");
         let after = service.load().expect("reload").roadmap[0].status;
         assert_eq!(after, before, "a failed start must not move the ticket");
+    }
+
+    /// GH-2726: it made a ticket with an empty id.
+    #[tokio::test]
+    async fn a_start_without_a_name_is_refused_and_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for id in ["", "  "] {
+            let refused = handle_work_start(
+                id.to_string(),
+                false,
+                false,
+                Some(dir.path().to_path_buf()),
+                false,
+                None,
+                vec![],
+                1,
+                vec![],
+                Default::default(),
+                None,
+            )
+            .await
+            .expect_err("an empty name is no ticket");
+            assert!(refused.to_string().contains("needs a ticket"), "{refused}");
+        }
+        let written = std::fs::read_dir(dir.path()).expect("the folder").count();
+        assert_eq!(written, 0);
     }
 
     #[tokio::test]
