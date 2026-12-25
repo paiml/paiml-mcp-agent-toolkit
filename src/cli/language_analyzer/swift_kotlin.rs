@@ -104,9 +104,37 @@ fn extract_ident(s: &str) -> Option<String> {
     }
 }
 
-fn find_opening_brace_line(lines: &[&str], start: usize) -> Option<usize> {
-    let limit = (start + 6).min(lines.len());
-    (start..limit).find(|&i| lines[i].contains('{'))
+/// What follows the signature of a function.
+enum Body {
+    /// `{`, on this line.
+    Block(usize),
+    /// `= value`, in Kotlin.
+    Expression,
+    /// Nothing: a method of an interface, a protocol or an abstract class.
+    Missing,
+}
+
+/// Looks for the body of the function that begins on line `start`. The next line belongs
+/// to the signature only inside of its brackets, or if it begins with one of `GOES_ON`.
+fn body(lines: &[&str], start: usize, expressions: bool) -> Body {
+    const GOES_ON: [&str; 7] = ["{", ":", "=", "->", "where", "throws", "async"];
+    let mut depth = 0;
+    for (at, line) in lines.iter().enumerate().skip(start) {
+        let code = line.split("//").next().unwrap_or_default().trim();
+        if at > start && depth == 0 && !GOES_ON.iter().any(|word| code.starts_with(word)) {
+            return Body::Missing;
+        }
+        for c in code.chars() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                '{' if depth == 0 => return Body::Block(at),
+                '=' if depth == 0 && expressions => return Body::Expression,
+                _ => {}
+            }
+        }
+    }
+    Body::Missing
 }
 
 fn is_comment_or_blank(trimmed: &str) -> bool {
@@ -218,10 +246,10 @@ impl LanguageAnalyzer for SwiftAnalyzer {
         for (line_num, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
             if let Some(name) = Self::extract_swift_name(trimmed) {
-                let line_end = match find_opening_brace_line(&lines, line_num) {
-                    Some(brace_line) => find_brace_balanced_end(&lines, brace_line, false),
-                    None => line_num,
+                let Body::Block(brace_line) = body(&lines, line_num, false) else {
+                    continue;
                 };
+                let line_end = find_brace_balanced_end(&lines, brace_line, false);
                 functions.push(FunctionInfo {
                     name,
                     line_start: line_num,
@@ -245,7 +273,8 @@ impl KotlinAnalyzer {
         let body = strip_modifiers(trimmed, KOTLIN_MODIFIERS);
         let rest = body.strip_prefix("fun ")?.trim_start();
         let after_generics = skip_leading_generics(rest);
-        extract_ident(after_generics)
+        // `fun interface Name {` is a type
+        extract_ident(after_generics).filter(|name| name != "interface")
     }
 
     fn find_expression_end(lines: &[&str], start: usize) -> usize {
@@ -289,11 +318,10 @@ impl LanguageAnalyzer for KotlinAnalyzer {
         for (line_num, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
             if let Some(name) = Self::extract_kotlin_name(trimmed) {
-                let line_end = match find_opening_brace_line(&lines, line_num) {
-                    Some(brace_line) if !trimmed.contains(" = ") => {
-                        find_brace_balanced_end(&lines, brace_line, false)
-                    }
-                    _ => Self::find_expression_end(&lines, line_num),
+                let line_end = match body(&lines, line_num, true) {
+                    Body::Block(brace_line) => find_brace_balanced_end(&lines, brace_line, false),
+                    Body::Expression => Self::find_expression_end(&lines, line_num),
+                    Body::Missing => continue,
                 };
                 functions.push(FunctionInfo {
                     name,
@@ -385,5 +413,74 @@ class Repo {
             "expected cyclomatic >= 5, got {}",
             metrics.cyclomatic
         );
+    }
+
+    /// Name, first and last line of each function, counted from 1.
+    fn found(analyzer: &dyn LanguageAnalyzer, src: &str) -> Vec<(String, usize, usize)> {
+        let functions = analyzer.extract_functions(src).into_iter();
+        functions
+            .map(|f| (f.name, f.line_start + 1, f.line_end + 1))
+            .collect()
+    }
+
+    fn lines(expected: &[(&str, usize, usize)]) -> Vec<(String, usize, usize)> {
+        let expected = expected.iter();
+        expected.map(|e| (e.0.to_string(), e.1, e.2)).collect()
+    }
+
+    #[test]
+    fn a_kotlin_function_without_a_body_does_not_take_the_next_one() {
+        let src = "interface Users {
+    fun find(id: Int): User?
+}
+
+class Stored : Users {
+    override fun find(id: Int): User? {
+        return null
+    }
+
+    fun list(
+        name: String = \"a\",
+        limit: Int = 10
+    ): List<User> {
+        val all = load()
+
+        return all
+    }
+
+    fun next(a: Int) =
+        a + 1
+}
+
+fun interface Check {
+    fun ok(): Boolean
+}
+";
+        let expected = lines(&[("find", 6, 8), ("list", 10, 17), ("next", 19, 20)]);
+        assert_eq!(found(&KotlinAnalyzer, src), expected);
+    }
+
+    #[test]
+    fn a_swift_function_without_a_body_does_not_take_the_next_one() {
+        let src = "protocol Shape {
+    init(side: Double)
+    func area() -> Double
+}
+
+struct Square: Shape {
+    init(side: Double) {
+        self.side = side
+    }
+    func area() -> Double {
+        return side * side
+    }
+    func same<A, B>(_ a: A, _ b: B) -> Bool
+    where A == B {
+        return a == b
+    }
+}
+";
+        let expected = lines(&[("init", 7, 9), ("area", 10, 12), ("same", 13, 16)]);
+        assert_eq!(found(&SwiftAnalyzer, src), expected);
     }
 }

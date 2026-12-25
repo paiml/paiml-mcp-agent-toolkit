@@ -215,6 +215,10 @@ pub async fn handle_context(
 
     // Write output
     write_context_output(output, &output_content).await?;
+    if !language_override_requested {
+        use crate::services::unread_languages::{report_unread, Reader};
+        report_unread(&project_path, Reader::Context, "context");
+    }
 
     Ok(())
 }

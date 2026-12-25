@@ -189,9 +189,13 @@ fn index_one_file(state: &mut BuildState, path: &Path, project_root: &Path) {
     }
 
     // Detect language from extension
-    let language = match detect_language(path) {
-        Some(lang) => lang,
-        None => return,
+    let Some(language) = detect_language(path) else {
+        if let Some(language) = crate::services::unread_languages::language(path) {
+            let reason = "`pmat query` does not read this language".to_string();
+            let skipped = state.skipped_by_language.entry(language.to_string());
+            skipped.or_insert((0, reason)).0 += 1;
+        }
+        return;
     };
 
     // Read file content into reusable buffer
