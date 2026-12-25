@@ -3,11 +3,12 @@
 
 use super::cache::{read_cached_metric, read_deny_cache_fallback};
 use super::deny_refresh::{
-    refresh_deny_cache, run_with_timeout, DenyRefresh, CARGO_DENY_INSTALL_HINT, DENY_STATUS_PATH,
+    refresh_deny_cache, DenyRefresh, CARGO_DENY_INSTALL_HINT, DENY_STATUS_PATH,
 };
 use super::types::CachedMetric;
 use crate::cli::handlers::work_contract::{EvidenceType, FalsificationResult};
 use crate::cli::handlers::work_quality_handlers::gate_output;
+use crate::utils::bounded_command::run_with_timeout;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -15,8 +15,8 @@
 //! while `Makefile: lint` uses `--lib --bins`, and a gate that certifies the
 //! narrower set would certify a build CI then rejects.
 
-use super::deny_refresh::run_with_timeout;
 use super::types::CachedMetric;
+use crate::utils::bounded_command::run_with_timeout;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
