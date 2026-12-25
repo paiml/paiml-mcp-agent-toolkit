@@ -281,5 +281,28 @@ mod integration_tests {
             with_tests.len()
         );
     }
-}
 
+    /// `cargo` on the PATH can be a script that starts the real one. Its child
+    /// holds the pipes open after the script is killed, and pmat waited for that
+    /// child to the end, whatever `--timeout` said (GH-2759).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_budget_holds_when_cargo_is_a_wrapper_script() {
+        let analyzer =
+            CargoDeadCodeAnalyzer::new(".").with_timeout(std::time::Duration::from_secs(1));
+        let mut wrapper = Command::new("sh");
+        wrapper.args(["-c", "sleep 12; echo done"]);
+
+        let started = std::time::Instant::now();
+        let deadline = started + std::time::Duration::from_secs(1);
+        let outcome = analyzer.wait_for_cargo_check(wrapper, deadline).await;
+        let elapsed = started.elapsed();
+
+        let error = outcome.err().expect("the budget is spent").to_string();
+        assert!(error.contains("timed out after 1 seconds"), "{error}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(8),
+            "pmat waited for the wrapper's child: {elapsed:?}"
+        );
+    }
+}

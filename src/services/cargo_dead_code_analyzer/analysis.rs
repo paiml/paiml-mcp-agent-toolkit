@@ -402,10 +402,9 @@ impl CargoDeadCodeAnalyzer {
     ///
     /// So the child is spawned rather than waited on, the deadline is polled
     /// between `try_wait`s at a real `.await` point, and the child is KILLED
-    /// when the budget is spent. `cargo` in turn kills its own children on
-    /// SIGKILL of the job only for the rustc invocations it is waiting on; a
-    /// long-running build script may outlive it briefly, but the command
-    /// returns at the deadline instead of running to completion.
+    /// when the budget is spent. What it started may live on for a while: a
+    /// build script, or the real `cargo` when the one on the PATH is a wrapper
+    /// script. The command returns at the deadline all the same.
     ///
     /// stdout and stderr are drained by threads because `cargo check
     /// --message-format=json` writes far more than a pipe buffer holds, and a
@@ -444,10 +443,8 @@ impl CargoDeadCodeAnalyzer {
                     if std::time::Instant::now() >= deadline {
                         let _ = child.kill();
                         let _ = child.wait();
-                        // Let the drain threads finish now that the pipes are
-                        // closed, so no thread is left holding the child's fds.
-                        let _ = stdout_reader.join();
-                        let _ = stderr_reader.join();
+                        // Not joined: a surviving grandchild holds the pipes
+                        // open, and the drain threads end only when it does.
                         return Err(self.timeout_error());
                     }
                     tokio::time::sleep(std::time::Duration::from_millis(25)).await;

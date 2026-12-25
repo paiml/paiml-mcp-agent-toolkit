@@ -15,11 +15,11 @@
 //! - **`SecurityDefectAnalyzer`**: Identifies potential security vulnerabilities
 //! - **`TechnicalDebtAnalyzer`**: Tracks self-admitted technical debt (SATD)
 
+use crate::models::dead_code::{ConfidenceLevel, DeadCodeItem, FileDeadCodeMetrics};
 use crate::models::defect_report::{Defect, DefectCategory, Severity};
 use crate::models::tdg::{TDGScore, TDGSeverity};
 use crate::services::{
     big_o_analyzer::FunctionComplexity,
-    dead_code_analyzer::{DeadCodeItem, UnreachableBlock},
     defect_analyzer::{AnalyzerConfig, DefectAnalyzer},
     duplicate_detector::{CloneGroup, CloneType},
     satd_detector::{DebtCategory, TechnicalDebt},

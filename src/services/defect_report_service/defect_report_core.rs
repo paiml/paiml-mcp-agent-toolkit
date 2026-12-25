@@ -14,6 +14,17 @@ impl DefectReportService {
     /// Generate a comprehensive defect report
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn generate_report(&self, project_path: &Path) -> Result<DefectReport> {
+        self.generate_report_of(project_path, &[], 50).await
+    }
+
+    /// Generate a report of some analyses (none named: all of them), without the findings whose
+    /// confidence, from 0 to 100, is under `min_confidence`. Only performance findings have one.
+    pub async fn generate_report_of(
+        &self,
+        project_path: &Path,
+        analyses: &[AnalysisType],
+        min_confidence: u8,
+    ) -> Result<DefectReport> {
         let start_time = std::time::Instant::now();
         info!(
             "Starting comprehensive defect analysis for: {}",
@@ -21,7 +32,10 @@ impl DefectReportService {
         );
 
         // Collect defects from all analyzers in parallel
-        let defects = self.collect_all_defects(project_path).await?;
+        let (mut defects, not_checked) = self.collect_all_defects(project_path, analyses).await;
+        let confident = |c: &f64| *c >= f64::from(min_confidence);
+        defects.retain(|d| d.metrics.get("confidence").is_none_or(confident));
+        let project = crate::services::project_analyzer::Project::new(project_path)?;
 
         // Build file index
         let mut file_index = BTreeMap::new();
@@ -42,8 +56,9 @@ impl DefectReportService {
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 generated_at: Utc::now(),
                 project_root: project_path.to_path_buf(),
-                total_files_analyzed: file_index.len(),
+                total_files_analyzed: project.source_files().len(),
                 analysis_duration_ms: start_time.elapsed().as_millis() as u64,
+                not_checked,
             },
             defects,
             summary,
@@ -59,68 +74,55 @@ impl DefectReportService {
         Ok(report)
     }
 
-    /// Collect defects from all analyzers (with per-analyzer timeout)
-    async fn collect_all_defects(&self, project_path: &Path) -> Result<Vec<Defect>> {
-        use std::time::Duration;
-
-        let semaphore = self.semaphore.clone();
-        let project_path = project_path.to_path_buf();
-
-        let analyzer_timeout = Duration::from_secs(30);
-
-        // Run all analyzers in parallel with per-analyzer timeouts
-        let (complexity, satd, dead_code, duplication, perf, arch) = tokio::join!(
-            async {
-                match tokio::time::timeout(analyzer_timeout, self.analyze_complexity_defects(&project_path, &semaphore)).await {
-                    Ok(result) => result,
-                    Err(_) => { warn!("Complexity analyzer timed out after 30s"); Ok(Vec::new()) }
-                }
-            },
-            async {
-                match tokio::time::timeout(analyzer_timeout, self.analyze_satd_defects(&project_path, &semaphore)).await {
-                    Ok(result) => result,
-                    Err(_) => { warn!("SATD analyzer timed out after 30s"); Ok(Vec::new()) }
-                }
-            },
-            async {
-                match tokio::time::timeout(analyzer_timeout, self.analyze_dead_code_defects(&project_path, &semaphore)).await {
-                    Ok(result) => result,
-                    Err(_) => { warn!("Dead code analyzer timed out after 30s"); Ok(Vec::new()) }
-                }
-            },
-            async {
-                match tokio::time::timeout(analyzer_timeout, self.analyze_duplication_defects(&project_path, &semaphore)).await {
-                    Ok(result) => result,
-                    Err(_) => { warn!("Duplication analyzer timed out after 30s"); Ok(Vec::new()) }
-                }
-            },
-            async {
-                match tokio::time::timeout(analyzer_timeout, self.analyze_performance_defects(&project_path, &semaphore)).await {
-                    Ok(result) => result,
-                    Err(_) => { warn!("Performance analyzer timed out after 30s"); Ok(Vec::new()) }
-                }
-            },
-            async {
-                match tokio::time::timeout(analyzer_timeout, self.analyze_architecture_defects(&project_path, &semaphore)).await {
-                    Ok(result) => result,
-                    Err(_) => { warn!("Architecture analyzer timed out after 30s"); Ok(Vec::new()) }
-                }
-            },
+    /// The findings of the wanted checks, and the checks that have no result, with the reason. A check
+    /// that was stopped or failed must not look like one that found nothing (GH-2720).
+    async fn collect_all_defects(
+        &self,
+        path: &Path,
+        analyses: &[AnalysisType],
+    ) -> (Vec<Defect>, BTreeMap<String, String>) {
+        use AnalysisType as A;
+        let all = analyses.is_empty() || analyses.contains(&A::All);
+        let wanted = |analysis| all || analyses.contains(&analysis);
+        let limit = &self.semaphore;
+        let complexity = self.analyze_complexity_defects(path, limit);
+        let debt = self.analyze_satd_defects(path, limit);
+        let dead_code = self.analyze_dead_code_defects(path, limit);
+        let duplication = self.analyze_duplication_defects(path, limit);
+        let performance = self.analyze_performance_defects(path, limit);
+        let (complexity, debt, dead_code, duplication, performance) = tokio::join!(
+            run_check(wanted(A::Complexity), complexity),
+            run_check(wanted(A::TechnicalDebt), debt),
+            run_check(wanted(A::DeadCode), dead_code),
+            run_check(wanted(A::Duplication), duplication),
+            run_check(wanted(A::BigO), performance),
         );
 
-        // Merge all defects
-        let mut all_defects = Vec::with_capacity(10_000);
-        all_defects.extend(complexity?);
-        all_defects.extend(satd?);
-        all_defects.extend(dead_code?);
-        all_defects.extend(duplication?);
-        all_defects.extend(perf?);
-        all_defects.extend(arch?);
+        let mut defects = Vec::new();
+        let mut not_checked = BTreeMap::new();
+        for (name, result) in [
+            (A::Complexity, complexity),
+            (A::TechnicalDebt, debt),
+            (A::DeadCode, dead_code),
+            (A::Duplication, duplication),
+            (A::BigO, performance),
+        ] {
+            match result {
+                Ok(found) => defects.extend(found),
+                Err(reason) => {
+                    warn!("{name}: {reason}");
+                    not_checked.insert(name.to_string(), reason);
+                }
+            }
+        }
+        if all {
+            let reason = "this report does not look for circular dependencies";
+            not_checked.insert("architecture".to_string(), reason.to_string());
+        }
 
         // Sort by severity, then file, then line
-        all_defects.sort_by_key(|d| (d.severity, d.file_path.clone(), d.line_start));
-
-        Ok(all_defects)
+        defects.sort_by_key(|d| (d.severity, d.file_path.clone(), d.line_start));
+        (defects, not_checked)
     }
 
     /// Analyze complexity defects
@@ -208,23 +210,6 @@ impl DefectReportService {
         analyzer.analyze(project_path, config).await
     }
 
-    /// Analyze architecture defects
-    async fn analyze_architecture_defects(
-        &self,
-        project_path: &Path,
-        semaphore: &Arc<Semaphore>,
-    ) -> Result<Vec<Defect>> {
-        let _permit = semaphore.acquire().await?;
-        debug!("Analyzing architecture defects");
-
-        use crate::services::defect_analyzers::{ArchitectureConfig, ArchitectureDefectAnalyzer};
-
-        let analyzer = ArchitectureDefectAnalyzer::new();
-        let config = ArchitectureConfig::default();
-
-        analyzer.analyze(project_path, config).await
-    }
-
     /// Compute summary statistics
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "score_range")]
@@ -280,6 +265,22 @@ impl DefectReportService {
         }
     }
 }
+
+/// Run a wanted check for at most [`CHECK_LIMIT`]. The error is the reason why it has no result.
+async fn run_check(
+    wanted: bool,
+    check: impl std::future::Future<Output = Result<Vec<Defect>>>,
+) -> Result<Vec<Defect>, String> {
+    if !wanted {
+        return Ok(Vec::new());
+    }
+    match tokio::time::timeout(CHECK_LIMIT, check).await {
+        Ok(found) => found.map_err(|e| format!("failed: {e:#}")),
+        Err(_) => Err(format!("not finished after {} s", CHECK_LIMIT.as_secs())),
+    }
+}
+
+const CHECK_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl Default for DefectReportService {
     fn default() -> Self {

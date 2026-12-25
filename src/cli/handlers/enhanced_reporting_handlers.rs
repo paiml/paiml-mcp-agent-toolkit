@@ -186,8 +186,8 @@ pub async fn handle_generate_report(
     include_visualizations: bool,
     include_executive_summary: Option<bool>,
     include_recommendations: Option<bool>,
-    _analyses: Vec<AnalysisType>,
-    _confidence_threshold: u8,
+    analyses: Vec<AnalysisType>,
+    confidence_threshold: u8,
     output: Option<PathBuf>,
     perf: bool,
 ) -> Result<()> {
@@ -209,7 +209,9 @@ pub async fn handle_generate_report(
     log_report_generation_start(&project_path, &actual_format);
 
     let service = DefectReportService::new();
-    let report = service.generate_report(&project_path).await?;
+    let report = service
+        .generate_report_of(&project_path, &analyses, confidence_threshold)
+        .await?;
 
     let service_format = convert_to_service_format(actual_format)?;
     let formatted_output = if matches!(service_format, ReportFormat::Markdown) {
@@ -455,6 +457,7 @@ mod tests {
                 project_root: PathBuf::from("."),
                 total_files_analyzed,
                 analysis_duration_ms: 0,
+                not_checked: Default::default(),
             },
             defects: vec![],
             summary: DefectSummary {

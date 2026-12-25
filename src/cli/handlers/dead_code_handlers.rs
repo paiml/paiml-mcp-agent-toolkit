@@ -109,6 +109,16 @@ pub(crate) async fn run_dead_code_suite(
     path: &Path,
     include_tests: bool,
 ) -> Result<DeadCodeSuiteRun> {
+    let budget = std::time::Duration::from_secs(DEAD_CODE_DEFAULT_TIMEOUT_SECS);
+    run_dead_code_suite_within(path, include_tests, budget).await
+}
+
+/// The same, for a caller that cannot wait as long.
+pub(crate) async fn run_dead_code_suite_within(
+    path: &Path,
+    include_tests: bool,
+    budget: std::time::Duration,
+) -> Result<DeadCodeSuiteRun> {
     let outcome = run_dead_code_analysis_with_filters(
         path,
         DeadCodeAnalysisFilters {
@@ -121,7 +131,7 @@ pub(crate) async fn run_dead_code_suite(
             max_depth: DEAD_CODE_DEFAULT_MAX_DEPTH,
             no_cache: false,
         },
-        std::time::Duration::from_secs(DEAD_CODE_DEFAULT_TIMEOUT_SECS),
+        budget,
     )
     .await?;
 

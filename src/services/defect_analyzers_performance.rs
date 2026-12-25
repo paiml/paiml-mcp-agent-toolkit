@@ -43,7 +43,7 @@ impl DefectAnalyzer for PerformanceDefectAnalyzer {
             project_path: project_path.to_path_buf(),
             include_patterns: vec![],
             exclude_patterns: vec![],
-            confidence_threshold: 50,
+            confidence_threshold: 0, // the report drops what is under its threshold
             analyze_space_complexity: true,
         };
         let report = self.analyzer.analyze(analysis_config).await?;

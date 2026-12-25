@@ -40,6 +40,9 @@ pub struct ReportMetadata {
     pub total_files_analyzed: usize,
     /// Time taken to generate the report in milliseconds
     pub analysis_duration_ms: u64,
+    /// What the report says nothing about: the check, and why it has no result
+    #[serde(default)]
+    pub not_checked: BTreeMap<String, String>,
 }
 
 /// Individual defect found in the codebase

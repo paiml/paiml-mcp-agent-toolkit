@@ -168,6 +168,7 @@ fn create_sample_report() -> DefectReport {
             project_root: PathBuf::from("."),
             total_files_analyzed: file_index.len(),
             analysis_duration_ms: 100,
+            not_checked: Default::default(),
         },
         summary: DefectSummary {
             total_defects: defects.len(),

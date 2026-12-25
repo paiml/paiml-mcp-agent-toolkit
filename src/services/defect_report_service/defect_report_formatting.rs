@@ -53,6 +53,22 @@ impl DefectReportService {
             ]));
         }
 
+        for (check, reason) in &report.metadata.not_checked {
+            let row = [
+                "NOT-CHECKED",
+                "",
+                check,
+                "",
+                "",
+                "",
+                reason,
+                "not-checked",
+                "",
+                "",
+            ];
+            out.push_str(&csv_row(row));
+        }
+
         Ok(out)
     }
 
@@ -130,6 +146,14 @@ impl DefectReportService {
             }
         }
 
+        if !report.metadata.not_checked.is_empty() {
+            md.push_str("## Not Checked\n\n");
+            for (check, reason) in &report.metadata.not_checked {
+                md.push_str(&format!("- **{check}**: {reason}\n"));
+            }
+            md.push('\n');
+        }
+
         // Detailed Findings by Category
         md.push_str("## Detailed Findings\n\n");
 
@@ -198,6 +222,14 @@ impl DefectReportService {
             "Files Analyzed: {}\n\n",
             report.metadata.total_files_analyzed
         ));
+
+        if !report.metadata.not_checked.is_empty() {
+            txt.push_str("NOT CHECKED\n-----------\n");
+            for (check, reason) in &report.metadata.not_checked {
+                txt.push_str(&format!("{check}: {reason}\n"));
+            }
+            txt.push('\n');
+        }
 
         // Summary by severity
         txt.push_str("SEVERITY BREAKDOWN\n");

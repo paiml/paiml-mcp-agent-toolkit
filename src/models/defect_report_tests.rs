@@ -33,6 +33,7 @@ mod tests {
             project_root: PathBuf::from("/test/project"),
             total_files_analyzed: 10,
             analysis_duration_ms: 1000,
+            not_checked: Default::default(),
         };
 
         let defect = create_test_defect(Severity::High, DefectCategory::Complexity);
@@ -267,6 +268,7 @@ mod tests {
             project_root: PathBuf::from("/home/user/project"),
             total_files_analyzed: 100,
             analysis_duration_ms: 5000,
+            not_checked: Default::default(),
         };
 
         assert_eq!(metadata.tool, "pmat");

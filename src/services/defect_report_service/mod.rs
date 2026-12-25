@@ -3,6 +3,7 @@
 //!
 //! This service aggregates defects from all analyzers and generates
 //! reports in multiple formats (JSON, CSV, Markdown, Text).
+use crate::cli::AnalysisType;
 use crate::models::defect_report::{
     Defect, DefectCategory, DefectReport, DefectSummary, FileHotspot, ReportMetadata,
 };
@@ -44,3 +45,7 @@ include!("defect_report_formatting.rs");
 
 // Filtering: filter_by_pattern
 include!("defect_report_filtering.rs");
+
+#[cfg(test)]
+#[path = "not_checked_tests.rs"]
+mod not_checked_tests;
