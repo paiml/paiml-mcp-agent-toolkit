@@ -2,7 +2,7 @@
   github_issue: 2720
   item_type: task
   title: report and context --format sarif leave findings out without saying so
-  status: planned
+  status: inprogress
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:41+00:00"

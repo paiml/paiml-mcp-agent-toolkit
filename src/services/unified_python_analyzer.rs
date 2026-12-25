@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
+use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
+use crate::services::complexity::FileComplexityMetrics;
 use crate::services::context::AstItem;
 
 // Modern tree-sitter-python parsing (replaces rustpython-parser)

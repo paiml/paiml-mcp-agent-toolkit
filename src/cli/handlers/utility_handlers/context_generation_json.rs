@@ -68,21 +68,13 @@ fn build_json_item(
     use crate::services::context::AstItem;
     match item {
         AstItem::Function { name, line, .. } => {
-            let (complexity, cognitive) = file_metrics
-                .and_then(|fm| fm.functions.iter().find(|f| &f.name == name))
-                .map(|fc| {
-                    (
-                        Some(fc.metrics.cyclomatic as u32),
-                        Some(fc.metrics.cognitive as u32),
-                    )
-                })
-                .unwrap_or((None, None));
+            let measured = find_function_metrics(file_metrics, name, *line);
             Some(ContextJsonItem {
                 name: name.clone(),
                 item_type: "function".to_string(),
                 line: *line,
-                complexity,
-                cognitive_complexity: cognitive,
+                complexity: measured.map(|m| u32::from(m.cyclomatic)),
+                cognitive_complexity: measured.map(|m| u32::from(m.cognitive)),
                 fields_count: None,
                 variants_count: None,
             })

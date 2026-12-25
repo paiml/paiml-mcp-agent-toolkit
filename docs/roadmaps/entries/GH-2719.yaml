@@ -2,11 +2,11 @@
   github_issue: 2719
   item_type: task
   title: tdg --viz draws a link between all functions of a file and calls it a dependency
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:38+00:00"
-  updated: "2026-12-23T11:51:38+00:00"
+  updated: "2026-12-25T14:28:25+00:00"
   spec: null
   acceptance_criteria:
   - The links are the calls that the function index already knows, also between files, or the option is refused with a message
