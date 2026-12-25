@@ -7,7 +7,7 @@ use crate::services::roadmap_service::RoadmapService;
 use anyhow::Result;
 
 use super::github::{create_github_issue_from_item, fetch_github_issue};
-use super::helpers::parse_acceptance_criteria;
+use super::helpers::{claim_to_override_name, parse_acceptance_criteria};
 use crate::cli::handlers::work_falsification::{ClaimResult, FalsificationReport};
 
 /// Resolve a GitHub issue into a RoadmapItem (helper for handle_work_start)
@@ -154,6 +154,18 @@ pub(super) fn print_warning_failures(report: &FalsificationReport) {
     }
 }
 
+/// The names `--override-claims` needs for this report: each failed or unmeasured claim once.
+fn override_names(report: &FalsificationReport) -> String {
+    let mut names = Vec::new();
+    for failure in report.blocking_failures() {
+        let name = claim_to_override_name(&failure.hypothesis);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(",")
+}
+
 /// Print result when work is blocked
 pub(super) fn print_blocked_result(
     report: &FalsificationReport,
@@ -197,8 +209,9 @@ pub(super) fn print_blocked_result(
     println!(
         "  {}",
         c::dim(&format!(
-            "2. pmat work complete {} --override-claims coverage,complexity --ticket DEBT-XXX",
-            id
+            "2. pmat work complete {} --override-claims {} --ticket DEBT-XXX",
+            id,
+            override_names(report)
         ))
     );
 }
@@ -281,6 +294,18 @@ mod resolution_pure_tests {
     }
 
     // ── print_blocked_result ──
+
+    #[test]
+    fn the_override_advice_names_the_claims_that_failed() {
+        let r = report(vec![
+            fail_claim(1, "Supply chain is clean", true),
+            fail_claim(2, "No supply chain advisories", true),
+            fail_claim(3, "Coverage did not drop", false),
+            fail_claim(4, "Spec quality is sufficient", true),
+            pass_claim(5, "Complexity is low"),
+        ]);
+        assert_eq!(override_names(&r), "supply-chain,spec-quality");
+    }
 
     #[test]
     fn test_print_blocked_result_with_failures_only() {

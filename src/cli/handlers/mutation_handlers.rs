@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Mutation testing handlers
 //!
-//! Handles the `pmat analyze mutate` command for mutation testing with ML prediction.
+//! Handles the `pmat mutate` command for mutation testing with ML prediction.
 
 use crate::cli::OutputFormat;
 use crate::services::mutation::{

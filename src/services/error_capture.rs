@@ -231,7 +231,7 @@ pub fn generate_issue_markdown(error: &CapturedError, title: Option<&str>) -> St
 mod tests {
     use super::*;
 
-    /// The report named `pmat bug-report` as the command that wrote it.
+    /// The report named pmat's bug reporter as the command that wrote it.
     #[test]
     fn the_report_names_the_command_that_wrote_it() {
         let error = CapturedError::new("pmat", &["--version".to_string()], "broken");

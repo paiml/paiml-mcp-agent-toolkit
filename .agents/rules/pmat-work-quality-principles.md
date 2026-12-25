@@ -63,10 +63,10 @@ if project_path.join("Cargo.toml").exists() {
 **ALWAYS**:
 ```bash
 # When debugging ANY issue:
-pmat five-whys --issue "description"
+pmat five-whys "description"
 
 # Example: Stack overflow in test
-pmat five-whys --issue "thread panicked: stack overflow in test_multiple_parameter_types"
+pmat five-whys "thread panicked: stack overflow in test_multiple_parameter_types"
 
 # Output: Five iterations of "why?" to reach root cause
 Why 1: Test recursion exceeds stack limit
@@ -172,9 +172,9 @@ if project_path.join("renacer.toml").exists() {
 # On `pmat work complete <id>`:
 
 # 1. Capture scores (O(1) from .pmat-metrics/ cache)
-pmat tdg-score > .pmat-metrics/commit-$(git rev-parse --short HEAD)-tdg.json
-pmat repo-score > .pmat-metrics/commit-$(git rev-parse --short HEAD)-repo.json
-pmat rust-project-score > .pmat-metrics/commit-$(git rev-parse --short HEAD)-rust.json
+pmat tdg . --format json > .pmat-metrics/commit-$(git rev-parse --short HEAD)-tdg.json
+pmat repo-score --format json > .pmat-metrics/commit-$(git rev-parse --short HEAD)-repo.json
+pmat rust-project-score --format json > .pmat-metrics/commit-$(git rev-parse --short HEAD)-rust.json
 
 # 2. Create commit metadata file
 cat > .pmat-metrics/commit-$(git rev-parse --short HEAD)-meta.json << EOF

@@ -116,17 +116,17 @@ PMAT (Pragmatic Multi-language Analysis Tool) analyzes codebases across 14+ lang
 ### Quick Start Commands
 
 ```console
-# Analyze current directory
-pmat analyze .
+# Find the most complex functions
+pmat analyze complexity --path .
 
 # Get Technical Debt Grade
-pmat analyze tdg .
+pmat tdg .
 
 # Generate comprehensive context for AI assistants
 pmat context
 
 # Run quality gate checks
-pmat quality-gate --threshold B+
+pmat quality-gate
 ```
 
 ### 📚 Comprehensive User Documentation
@@ -190,7 +190,7 @@ Complete Rust/Ruchy → WebAssembly analysis pipeline with bidirectional tracing
 # no OPENAI_API_KEY and sends nothing to a third party. Enable it with
 # PMAT_SEMANTIC_ENABLED=1.
 export PMAT_SEMANTIC_ENABLED=1
-pmat embed sync .
+pmat embed sync
 pmat semantic search "authentication logic"
 pmat analyze cluster --method kmeans --k 5
 ```

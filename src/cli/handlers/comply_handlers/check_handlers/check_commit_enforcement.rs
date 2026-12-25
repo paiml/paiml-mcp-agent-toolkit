@@ -310,7 +310,7 @@ pub(crate) fn check_hook_determinism(project_path: &Path) -> ComplianceCheck {
 /// `.pmat-metrics/hook-timing.json` and nothing in the body ever opened that
 /// file, and the check reported "no expensive cold operations" — a performance
 /// verdict — for any hook whose expensive work happens behind an alias such as
-/// `pmat hook pre-commit --all`. Comments are also stripped before matching now,
+/// `make pre-commit`. Comments are also stripped before matching now,
 /// via the same helper repo-score's B2 uses, so `# cargo test` no longer counts
 /// as invoking cargo test.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]

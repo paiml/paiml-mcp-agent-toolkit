@@ -4,7 +4,7 @@
 // ─── CB-161x check implementations (all active, skip-if-absent) ──────────────
 
 /// CB-1612 (L3): L1 completion requires `cargo test --lib` green. Reads the
-/// evidence that `pmat work verify` writes into each ticket's
+/// evidence that the planned `work verify` writes into each ticket's
 /// `.pmat-work/<ID>/verification-report.json` under the `l1_test_evidence`
 /// key. Accepted shapes (all case-insensitive on status strings):
 ///   • `"l1_test_evidence": true`                          → pass
@@ -79,7 +79,7 @@ pub(crate) fn check_ladder_l1_test_evidence(project_path: &Path) -> ComplianceCh
         return ComplianceCheck {
             name: name.into(),
             status: CheckStatus::Skip,
-            message: "No ticket has `verification-report.json` yet".into(),
+            message: "No ticket has `verification-report.json`. pmat has no command that writes it yet".into(),
             severity: Severity::Info,
         };
     }

@@ -1,6 +1,6 @@
 //! Coverage Improvement Handler
 //!
-//! CLI handler for the `pmat coverage improve` command.
+//! CLI handler for the `pmat analyze coverage-improve` command.
 //! Autonomously improves test coverage using PMAT tools and Extreme TDD.
 
 use crate::services::coverage_improvement::{

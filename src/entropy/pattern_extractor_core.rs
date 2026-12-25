@@ -51,7 +51,7 @@ impl PatternExtractor {
 
     /// Read the source files to analyze.
     ///
-    /// DETERMINISM: this used to shell out to `pmat context <path> --format json`
+    /// DETERMINISM: this used to shell out to `pmat context --format json`
     /// and only scan the directory when that call failed. That made the analyzed
     /// file set depend on whichever `pmat` happened to be on `$PATH` (a stale or
     /// differently-configured binary yields a different file set, and a context
