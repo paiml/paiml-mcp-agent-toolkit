@@ -6,6 +6,7 @@
 // - B2: Hook Gate Coverage (10 points) - which quality gates the hook actually invokes
 
 use super::{Scorer, ScorerConfig};
+use crate::services::hook_files::active_hook;
 use crate::services::repo_score::error::Result;
 use crate::services::repo_score::models::*;
 use async_trait::async_trait;
@@ -25,8 +26,7 @@ impl PrecommitScorer {
 
     /// Score pre-commit hook presence (B1: 10 points)
     async fn score_hook_present(&self, repo_path: &Path) -> Result<SubcategoryScore> {
-        let git_hooks_path = repo_path.join(".git/hooks");
-        let precommit_path = git_hooks_path.join("pre-commit");
+        let precommit_path = active_hook(repo_path, "pre-commit");
 
         if !precommit_path.exists() {
             return Ok(SubcategoryScore {
@@ -126,7 +126,7 @@ impl PrecommitScorer {
         repo_path: &Path,
         _config: &ScorerConfig,
     ) -> Result<SubcategoryScore> {
-        let precommit_path = repo_path.join(".git/hooks/pre-commit");
+        let precommit_path = active_hook(repo_path, "pre-commit");
 
         if !precommit_path.exists() {
             // No hook = no gates to find.

@@ -4,8 +4,9 @@
 //! resolve the hooks dir the way git does. Every git call runs with the user's
 //! global and system config switched off, because a global `core.hooksPath` would
 //! otherwise decide the answer.
-use super::hooks_command::{git_hooks_dir, HooksCommand};
+use super::hooks_command::HooksCommand;
 use super::tdg_hooks::install_tdg_hooks_in;
+use crate::services::hook_files::git_hooks_dir;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
