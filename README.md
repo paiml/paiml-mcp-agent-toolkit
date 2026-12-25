@@ -416,8 +416,8 @@ pmat comply migrate                    # Update to latest version
 
 **Provable-Contracts Enforcement (CB-1200..1210):**
 - **CB-1208**: Binding existence — verifies `binding.yaml` functions exist in `src/`, detects ghost bindings (L0-L3 enforcement levels)
-- **CB-1209**: Contract trait enforcement — looks for the names of the 13 kernel traits in `tests/contract_traits.rs`
-- **CB-1210**: Precondition quality — flags mass-generated boilerplate, and counts the postconditions
+- **CB-1209**: Contract trait enforcement — needs an `impl` of each of the 13 kernel traits in `tests/contract_traits.rs`
+- **CB-1210**: Precondition quality — flags mass-generated boilerplate, and names contracts without postconditions
 
 Configure via `.pmat.yaml`:
 
