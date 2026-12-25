@@ -7,7 +7,6 @@ This tutorial walks through using PMAT's semantic search functionality.
 ## Prerequisites
 
 - PMAT installed
-- OpenAI API key (for embeddings)
 
 ## Getting Started
 

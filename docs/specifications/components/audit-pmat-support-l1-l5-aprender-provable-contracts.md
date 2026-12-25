@@ -14,13 +14,13 @@ vendors: []
 > **Method:** 6 subsystem maps + a per-level (L1–L5 + ratchet) gap analysis whose **49 candidate gaps were
 > each adversarially verified** against a named file/command; verdicts (CONFIRMED / PARTIAL / REFUTED) with
 > quoted evidence are in Appendix B.
-> **Normative refs:** [components/provable-contracts.md](specifications/components/provable-contracts.md) (C22),
-> [components/pv-compatibility.md](specifications/components/pv-compatibility.md),
-> [components/pmat-work-verification-ladder.md](specifications/components/pmat-work-verification-ladder.md) (C28),
-> [components/verification-backends.md](specifications/components/verification-backends.md) (C24),
-> [components/commit-level-contract-enforcement.md](specifications/components/commit-level-contract-enforcement.md) (C25),
-> [components/dbpc-scaffolding.md](specifications/components/dbpc-scaffolding.md),
-> [components/modern-agentic-coding-support.md](specifications/components/modern-agentic-coding-support.md) (MACS F2),
+> **Normative refs:** [components/provable-contracts.md](provable-contracts.md) (C22),
+> [components/pv-compatibility.md](pv-compatibility.md),
+> [components/pmat-work-verification-ladder.md](pmat-work-verification-ladder.md) (C28),
+> [components/verification-backends.md](verification-backends.md) (C24),
+> [components/commit-level-contract-enforcement.md](commit-level-contract-enforcement.md) (C25),
+> [components/dbpc-scaffolding.md](dbpc-scaffolding.md),
+> [components/modern-agentic-coding-support.md](modern-agentic-coding-support.md) (MACS F2),
 > aprender `.../sub/verification-ladder.md`, `.../sub/gradual-enforcement.md`.
 
 ---

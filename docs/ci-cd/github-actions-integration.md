@@ -697,4 +697,3 @@ ${report}
 - [GitHub Actions Documentation](https://docs.github.com/en/actions)
 - [Rust Example Project](../../examples/rust-mutation-testing/)
 - [Python Example Project](../../examples/python-mutation-testing/)
-- [TypeScript Example Project](../../examples/typescript-mutation-testing/)

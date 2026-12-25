@@ -726,8 +726,8 @@ This spec is satisfied when all are true:
 
 - [Quality & Testing (CB-1400 provable-contract gate)](components/quality-testing.md)
 - [Provable Contracts](components/provable-contracts.md)
-- [trueno COVERAGE_POLICY.md](/home/noah/src/trueno/COVERAGE_POLICY.md)
-- [aprender Makefile COV_THRESHOLD](/home/noah/src/aprender/Makefile)
-- [certeza Tier 1/2/3 gate ladder](/home/noah/src/certeza/Makefile)
-- [bashrs three-tier coverage](/home/noah/src/bashrs/Makefile)
+- `COVERAGE_POLICY.md` of trueno
+- `COV_THRESHOLD` in the Makefile of aprender
+- Tier 1/2/3 gate ladder in the Makefile of certeza
+- Three-tier coverage in the Makefile of bashrs
 - rust-lang/rust#84605 — `coverage_attribute` stabilization (still open on nightly 2026-04-18; PR #380 tracks the toolchain workaround)
