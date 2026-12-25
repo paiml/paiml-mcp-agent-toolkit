@@ -43,9 +43,11 @@ pub(crate) struct FileSource {
 /// Which comment syntax a file uses. Identifiers inside comments and string
 /// literals are not references, so they are masked out before scanning.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum CommentSyntax {
-    /// `//` line comments and `/* */` block comments (rust, c, c++, java, js, ts, go).
+pub(crate) enum CommentSyntax {
+    /// `//` line comments and `/* */` block comments (rust, c, c++, java, js, ts).
     CStyle,
+    /// The same, and raw strings between backticks (go).
+    Go,
     /// `#` line comments (python, ruby).
     Hash,
 }
@@ -53,6 +55,7 @@ enum CommentSyntax {
 fn comment_syntax_for(path: &str) -> CommentSyntax {
     match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("py" | "rb") => CommentSyntax::Hash,
+        Some("go") => CommentSyntax::Go,
         _ => CommentSyntax::CStyle,
     }
 }
@@ -63,6 +66,7 @@ enum MaskState {
     LineComment,
     BlockComment,
     StringLiteral,
+    RawString,
 }
 
 fn is_ident_start(b: u8) -> bool {
@@ -75,7 +79,7 @@ fn is_ident_char(b: u8) -> bool {
 
 /// Blank out comments and string literals, preserving every byte offset so that
 /// line/column positions still line up with the definitions we extracted.
-fn mask_non_code(content: &str, syntax: CommentSyntax) -> Vec<u8> {
+pub(crate) fn mask_non_code(content: &str, syntax: CommentSyntax) -> Vec<u8> {
     let bytes = content.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut state = MaskState::Code;
@@ -96,6 +100,12 @@ fn mask_non_code(content: &str, syntax: CommentSyntax) -> Vec<u8> {
             MaskState::LineComment => blank(&mut out, 1),
             MaskState::BlockComment => step_block_comment(bytes, i, &mut state, &mut out),
             MaskState::StringLiteral => step_string(bytes, i, &mut state, &mut out),
+            MaskState::RawString => {
+                if bytes[i] == b'`' {
+                    state = MaskState::Code;
+                }
+                blank(&mut out, 1)
+            }
         };
     }
 
@@ -119,6 +129,15 @@ fn step_code(
         *state = opened;
         return blank(out, width);
     }
+    // `'"'` and `'{'` are no string and no block. A Rust lifetime has no second quote.
+    let character = match bytes.get(i + 1) {
+        Some(b'\\') => 4,
+        _ => 3,
+    };
+    let is_character = bytes[i] == b'\'' && bytes.get(i + character - 1) == Some(&b'\'');
+    if is_character && syntax != CommentSyntax::Hash {
+        return blank(out, character);
+    }
     out.push(bytes[i]);
     1
 }
@@ -130,9 +149,11 @@ fn opening_delimiter(
     syntax: CommentSyntax,
 ) -> Option<(MaskState, usize)> {
     match (syntax, b, next) {
-        (CommentSyntax::CStyle, b'/', Some(b'/')) => Some((MaskState::LineComment, 2)),
-        (CommentSyntax::CStyle, b'/', Some(b'*')) => Some((MaskState::BlockComment, 2)),
         (CommentSyntax::Hash, b'#', _) => Some((MaskState::LineComment, 1)),
+        (CommentSyntax::Hash, b'/', _) => None,
+        (_, b'/', Some(b'/')) => Some((MaskState::LineComment, 2)),
+        (_, b'/', Some(b'*')) => Some((MaskState::BlockComment, 2)),
+        (CommentSyntax::Go, b'`', _) => Some((MaskState::RawString, 1)),
         (_, b'"', _) => Some((MaskState::StringLiteral, 1)),
         _ => None,
     }
