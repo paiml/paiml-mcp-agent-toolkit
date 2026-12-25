@@ -16,22 +16,22 @@
       "granularity": {
         "type": "string",
         "enum": ["low", "medium", "high"],
-        "description": "Tasks for each requirement: low 1, medium 2, high 3 (default: high)"
+        "description": "Tasks for each requirement: low 1, medium 2, high 3, one less from medium on if the requirement contains 'test' (default: high)"
       },
       "quality_config": {
         "type": "object",
         "description": "What the todos ask for (default: the values below)",
         "properties": {
           "enforcement_mode": {
-            "type": "string", "description": "How strict the quality check of the todos is (default: strict)",
+            "type": "string", "description": "Has no effect: the quality check of the todos is always the strict one (default: strict)",
             "enum": ["strict", "advisory", "auto_fix"]
           },
-          "coverage_threshold": { "type": "number", "description": "Test coverage in percent that each todo asks for (default: 80)" },
-          "max_complexity": { "type": "integer", "description": "Highest cyclomatic complexity that each todo allows (default: 8)" },
-          "require_doctests": { "type": "boolean", "description": "Ask for doctests in each todo (default: true)" },
+          "coverage_threshold": { "type": "number", "description": "Test coverage in percent that each todo asks for; below 80 the quality check fails (default: 80)" },
+          "max_complexity": { "type": "integer", "description": "Highest cyclomatic complexity that each todo allows; above 20 the quality check fails (default: 8)" },
+          "require_doctests": { "type": "boolean", "description": "Ask for doctests in each todo; with false the quality check fails (default: true)" },
           "require_property_tests": { "type": "boolean", "description": "Ask for property tests in each todo (default: true)" },
           "require_examples": { "type": "boolean", "description": "Ask for a runnable example in each todo (default: true)" },
-          "zero_satd_tolerance": { "type": "boolean", "description": "Allow no TODO, FIXME or HACK in the result (default: true)" }
+          "zero_satd_tolerance": { "type": "boolean", "description": "Has no effect: every todo asks for zero TODO, FIXME and HACK comments (default: true)" }
         }
       }
     },

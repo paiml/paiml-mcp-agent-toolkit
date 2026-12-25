@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.
 - **`pmat --version` names the commit again (`#2745`)**. From 3.73.0 to 3.75.1 it printed only the version number, without the lines `commit`, `worktree` and `source`. `pmat -V` stays one line.
 - **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.
-- **All parameters of the MCP tools are described (`#2728`)**. 25 of them had no useful description, or did not name their default. `strict` of `quality_gate` was described as "fail on any violation"; it asks for a TDG score of 70 and grade B instead of 50 and D. `top_files` of `analyze_big_o` and `analyze_complexity` limits functions, not files. `zero_satd_tolerance` of `pdmt_deterministic_todos` had no effect; with `false`, the todos allow debt comments now.
+- **All parameters of the MCP tools are described (`#2728`)**. 30 of them had no useful description, or did not name their default. `strict` of `quality_gate` was described as "fail on any violation"; it asks for a TDG score of 70 and grade B instead of 50 and D. `top_files` of `analyze_big_o` and `analyze_complexity` limits functions, not files. `enforcement_mode` and `zero_satd_tolerance` of `pdmt_deterministic_todos` have no effect, and say so now.
 
 ## [3.75.1] - 2026-12-24
 
