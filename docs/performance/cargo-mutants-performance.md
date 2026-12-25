@@ -377,8 +377,6 @@ The cargo-mutants integration demonstrates **production-ready performance**:
 
 ## Additional Resources
 
-- **User Guide**: `docs/user-guides/cargo-mutants-integration.md`
-- **Examples**: `docs/examples/cargo-mutants-examples.md`
 - **cargo-mutants Performance**: https://mutants.rs/performance.html
 
 ---

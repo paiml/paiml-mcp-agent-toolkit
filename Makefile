@@ -27,7 +27,7 @@
 # Delete partially-built files on error for safety (bashrs lint compliance)
 .DELETE_ON_ERROR:
 
-.PHONY: all validate validate-book-selftest format lint lint-main check test test-doc test-fast coverage coverage-ci coverage-summary coverage-open coverage-clean clean-coverage clean-profraw build release clean clean-tmp install install-latest reinstall status check-rebuild uninstall help format-scripts lint-scripts check-scripts test-scripts lint-makefile fix validate-docs ci-status validate-naming validate-book context setup audit docs run-mcp test-actions install-act check-act deps-validate dogfood dogfood-ci update-rust-docs size-report size-track size-check size-compare context-json context-sarif context-llm context-legacy context-benchmark analyze-top-files analyze-composite analyze-health-dashboard profile-binary-performance profile-deep-context analyze-memory-usage analyze-scaling kaizen test-slow-integration test-safe test-dogfood test-critical-scripts coverage-scripts test-workflow-dag test-workflow-dag-verbose context-root context-simple context-json-root context-benchmark-legacy local-install server-build-binary server-build-docker server-run-mcp server-benchmark server-test server-test-all server-outdated server-tokei build-target cargo-doc cargo-geiger update-deps update-deps-aggressive update-deps-security upgrade-deps audit-fix benchmark coverage-report outdated test-all-features clippy-strict server-build-release create-release test-curl-install cargo-rustdoc install-dev-tools tokei quickstart context-fast clear-swap config-swap test-unit test-services test-protocols test-e2e test-performance test-property test-property-slow test-all test-stratified coverage-stratified crate-release crate-docs dev commit sprint-close setup-quality quality-gate-full help-toyota-way test-examples examples example clean-quick clean-deep validate-doc-links validate-contracts release-dry release-verify publish-from-tag coverage-fast coverage-invalidate coverage-full coverage-broad check-install
+.PHONY: all validate validate-book-selftest format lint lint-main check test test-doc test-fast coverage coverage-ci coverage-summary coverage-open coverage-clean clean-coverage clean-profraw build release clean clean-tmp install install-latest reinstall status check-rebuild uninstall help format-scripts lint-scripts check-scripts test-scripts lint-makefile fix validate-docs ci-status validate-naming validate-book context setup audit docs run-mcp test-actions install-act check-act deps-validate dogfood dogfood-ci update-rust-docs size-report size-track size-check size-compare context-json context-sarif context-llm context-legacy context-benchmark analyze-top-files analyze-composite analyze-health-dashboard profile-binary-performance profile-deep-context analyze-memory-usage analyze-scaling kaizen test-slow-integration test-safe test-dogfood test-critical-scripts coverage-scripts test-workflow-dag test-workflow-dag-verbose context-root context-simple context-json-root context-benchmark-legacy local-install server-build-binary server-run-mcp server-benchmark server-test server-test-all server-outdated server-tokei build-target cargo-doc cargo-geiger update-deps update-deps-aggressive update-deps-security upgrade-deps audit-fix benchmark coverage-report outdated test-all-features clippy-strict server-build-release create-release test-curl-install cargo-rustdoc install-dev-tools tokei quickstart context-fast clear-swap config-swap test-unit test-services test-protocols test-e2e test-performance test-property test-property-slow test-all test-stratified coverage-stratified crate-release crate-docs dev commit sprint-close setup-quality quality-gate-full help-toyota-way test-examples examples example clean-quick clean-deep validate-doc-links validate-contracts release-dry release-verify publish-from-tag coverage-fast coverage-invalidate coverage-full coverage-broad check-install
 
 # Define sub-projects
 # NOTE: client project will be added when implemented
@@ -746,9 +746,8 @@ build: validate-docs validate-naming validate-book
 	@$(MAKE) dogfood || true
 	@echo ""
 	@echo "✅ Build completed successfully!"
-	@echo "   Server binary built (Docker NOT built)."
+	@echo "   Server binary built."
 	@echo "   Documentation updated with latest metrics."
-	@echo "   To build Docker: make server-build-docker"
 
 # Clean all projects
 clean: clean-profraw
@@ -1188,10 +1187,6 @@ uninstall:
 server-build-binary: ## Build server binary
 	@echo "🔨 Building server binary..."
 	@cargo build --release --manifest-path Cargo.toml
-
-server-build-docker: ## Build Docker image  
-	@echo "🐳 Building Docker image..."
-	@docker build -t paiml-mcp-agent-toolkit .
 
 server-run-mcp: ## Run MCP server in STDIO mode
 	@echo "🚀 Starting MCP server..."
@@ -1761,8 +1756,7 @@ help:
 	@echo ""
 	@echo "Examples:"
 	@echo "  make server-run-mcp       - Run MCP server in STDIO mode"
-	@echo "  make server-build-binary  - Build server binary only (no Docker)"
-	@echo "  make server-build-docker  - Build Docker image only"
+	@echo "  make server-build-binary  - Build server binary only"
 	@echo "  make client-build         - Build client only"
 	@echo ""
 	@echo "Enhanced Analysis (using built binary):"

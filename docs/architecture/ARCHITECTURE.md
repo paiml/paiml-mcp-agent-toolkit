@@ -381,7 +381,6 @@ pmat (15MB)
 1. **Direct Download**: GitHub releases
 2. **Package Managers**: brew, apt, yum [planned]
 3. **Cargo**: `cargo install pmat`
-4. **Docker**: `docker run paiml/pmat`
 
 ## Monitoring and Observability
 

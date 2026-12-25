@@ -23,13 +23,6 @@ This index provides quick access to all PMAT feature documentation, including bo
   - GNU Make compatibility checking
   - CI/CD integration with SARIF output
 
-### ✅ Infrastructure & Operations
-- [**💾 Memory Management**](./memory-management-guide.md) - Advanced memory optimization and monitoring
-  - Real-time memory statistics and pressure detection
-  - Pool management and optimization
-  - Automatic cleanup and garbage collection
-  - CI/CD memory profile configuration
-
 ### ✅ Code Generation & Scaffolding
 - [**🤖 Agent Scaffolding**](./agent-scaffolding-guide.md) - Deterministic MCP agent generation
   - Multiple agent templates (MCP server, state machine, hybrid)

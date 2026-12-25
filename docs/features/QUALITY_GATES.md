@@ -22,4 +22,3 @@ pmat quality-gate --fail-on-violation
 ## Related Documentation
 
 - [Complexity Analysis](./COMPLEXITY_ANALYSIS.md)
-- [Mutation Testing](./MUTATION_TESTING.md)

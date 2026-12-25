@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **39 pages about commands and services that pmat does not have are deleted (`#2727`)**, such as `pmat mutate`, `pmat unified-quality`, `pmat memory` and a REST interface.
 - **CB-1203 says how many contracts really check a result (`#2734`)**. `#[contract]` checks one only when the equation has postconditions and `build.rs` passes them to the compiler; otherwise the attribute compiles and checks nothing. The message of the check ends with the number, such as "1 of 3 functions with a contract check their result". For pmat itself it is 0.
 - **CB-1209 and CB-1210 check what they describe (`#2734`)**. CB-1209 passed when the names of the 13 kernel traits were anywhere in `tests/contract_traits.rs`, also in a comment. It needs an `impl` of each now. CB-1210 counted the postconditions of the contracts and passed without any. It warns now and names the contracts without postconditions and those that are not valid YAML. A project can have a new warning, and `comply check --strict` returns 2 for it.
 - **CB-1226 and `pmat comply check --actionability-report` count findings (`#2723`)**. They say which share of its findings `.pmat.yaml` suppresses for a rule. Every rule counted as one finding, whatever it had found, and the age of a suppression was the age of its newest change, or 0 days when git failed. The checks count their findings now, the age is that of the first commit that names the rule in `.pmat.yaml`, and `not_measured` names each rule without a number and why.
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The MCP page starts the right server (`#2727`)**: `pmat --mode mcp`. It named `pmat agent mcp-server`, which a normal build refuses, and four tools that do not exist.
 - **The `pre-commit` hooks check what you commit (`#2729`)**: the staged version of a file, not the one in the working tree. Files that are not part of the commit no longer stop it, and names with a quote or a backslash are checked too. The baseline of `hooks install --tdg-enforcement` no longer contains files that are in no commit. To get the new hooks, run your `pmat hooks install …` again.
 - **The agent rules and the CLI reference name only commands and options that exist (`#2727`)**. The CLI reference listed 42 options that pmat does not have.
+- **The files for Homebrew, Chocolatey, AUR, Debian and Docker are deleted (`#2727`)**. None of these packages existed, and the `Dockerfile` copied folders that are not in the project. `cargo install pmat` and the archives of each release stay.
 - **The five pmat skills use only commands that exist (`#2727`)**. 58 of their commands named something pmat does not have, and their examples showed invented results.
 - **The guide to `pmat tdg` describes the program (`#2727`)**. 20 of its 31 commands were refused, and so was its settings file.
 - **The guide to semantic search shows only commands that exist (`#2727`)**. pmat never needed an OpenAI key for it, although the pages said so.

@@ -479,7 +479,6 @@ pmat scaffold create-subagent complexity-analyst
 
 - [PMAT MCP Integration](./MCP_INTEGRATION.md)
 - [Quality Gates](./QUALITY_GATES.md)
-- [Mutation Testing](./MUTATION_TESTING.md)
 - [Complexity Analysis](./COMPLEXITY_ANALYSIS.md)
 
 ## Implementation Details

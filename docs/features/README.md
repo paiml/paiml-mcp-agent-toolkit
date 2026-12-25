@@ -15,9 +15,7 @@ This directory contains comprehensive documentation for all PMAT features, cross
 ## 📚 Feature Categories
 
 ### 🔧 Build & Quality Tools
-- [**Makefile Linter**](./makefile-linter.md) - Automated Makefile quality analysis with 50+ rules
-- [**Excellence Tracker**](./excellence-tracker.md) - Code quality metrics and tracking system
-- [**Documentation Enforcement**](./documentation-enforcement.md) - ✨ NEW v2.142.0 - Automated CLI/MCP documentation quality validation ⭐
+- [**Makefile Linting**](../makefile-linting-guide.md) - `pmat analyze makefile`
 
 ### 🚀 Refactoring & Optimization
 - [**Refactor Auto**](./refactor-auto.md) - Not implemented: a plan for automated refactoring
@@ -29,19 +27,8 @@ This directory contains comprehensive documentation for all PMAT features, cross
 - [**SATD Detection**](./satd-detection.md) - Self-Admitted Technical Debt identification
 <!-- TODO: Add dedicated documentation files for Complexity Analysis -->
 
-### 🧬 Multi-Language Mutation Testing
-Production-ready AST-based mutation testing quantifying test suite quality across 5 languages:
-- [**TypeScript Mutation Testing**](./TYPESCRIPT-MUTATION-TESTING.md) - 11 operators including optional chaining, strict equality ⭐
-- [**Python Mutation Testing**](./PYTHON-MUTATION-TESTING.md) - 9 operators including list comprehensions, decorators ⭐
-- [**Go Mutation Testing**](./GO-MUTATION-TESTING.md) - 7 operators including defer, goroutines, channels ⭐
-- [**C++ Mutation Testing**](./CPP-MUTATION-TESTING.md) - 7 operators including pointers, member access ⭐
-- [**Rust Mutation Testing**](./RUST-MUTATION-TESTING.md) - 8 operators including ranges, patterns, borrows 🦀 **NEW!**
-
-**Status:** 100% Complete - All 5 languages implemented with tree-sitter AST parsing
-
 ### 🌐 Protocol Support
 - [**MCP Protocol**](./mcp-protocol.md) - Model Context Protocol implementation
-- [**HTTP API**](../../rust-docs/http-api.md) - Not available: `pmat serve` serves MCP over HTTP
 - [**CLI Interface**](../../rust-docs/cli-reference.md) - Command-line interface reference
 
 ### 📈 Visualization & Reporting
