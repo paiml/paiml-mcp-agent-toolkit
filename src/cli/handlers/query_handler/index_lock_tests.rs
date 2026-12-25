@@ -3,7 +3,6 @@
 
 use super::indexing::load_query_index;
 use crate::services::agent_context::AgentContextIndex;
-use fs2::FileExt;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -61,7 +60,7 @@ fn hold_writer_lock(root: &Path) -> std::fs::File {
         .write(true)
         .open(root.join(".pmat/index.lock"))
         .expect("open the test index.lock");
-    lock.lock_exclusive().expect("take the writer lock");
+    lock.lock().expect("take the writer lock");
     lock
 }
 

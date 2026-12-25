@@ -1,0 +1,18 @@
+- id: GH-2762
+  github_issue: 2762
+  item_type: task
+  title: "analyze deep-context: include and exclude patterns are ignored or match nothing, depending on the format"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T17:40:43+00:00"
+  updated: "2026-12-24T17:40:43+00:00"
+  spec: null
+  acceptance_criteria:
+  - One rule for both options and all formats, applied to the path inside of the project
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

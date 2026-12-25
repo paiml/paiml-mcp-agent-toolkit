@@ -1,0 +1,19 @@
+- id: GH-2760
+  github_issue: 2760
+  item_type: task
+  title: "pmat mutate: only --use-cargo-mutants works, 21 pages describe more"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T17:11:29+00:00"
+  updated: "2026-12-24T17:11:29+00:00"
+  spec: null
+  acceptance_criteria:
+  - pmat mutate is removed, or it only calls cargo-mutants
+  - No page describes a call that does not work
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

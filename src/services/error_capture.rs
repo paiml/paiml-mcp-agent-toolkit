@@ -89,7 +89,8 @@ impl CapturedError {
 /// Get the path to the error capture file
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn get_error_capture_path() -> Result<PathBuf> {
-    let home = dirs::home_dir().context("Could not determine home directory")?;
+    let home =
+        crate::utils::pmat_cache_dir::home_dir().context("Could not determine home directory")?;
     let pmat_dir = home.join(".pmat");
 
     // Create directory if it doesn't exist

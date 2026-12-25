@@ -45,8 +45,6 @@ impl MetricTrendStore {
     /// cannot lose each other's updates.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn record(&mut self, metric: &str, value: f64, timestamp: i64) -> Result<()> {
-        use fs2::FileExt;
-
         let lock_path = self.storage_path.join(format!("{metric}.lock"));
         let lock_file = std::fs::OpenOptions::new()
             .create(true)
@@ -58,7 +56,7 @@ impl MetricTrendStore {
         // Bounded wait: a stuck holder must not hang recording forever
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            match lock_file.try_lock_exclusive() {
+            match lock_file.try_lock() {
                 Ok(()) => break,
                 Err(_) if std::time::Instant::now() < deadline => {
                     std::thread::sleep(std::time::Duration::from_millis(50));
@@ -73,7 +71,7 @@ impl MetricTrendStore {
         }
 
         let result = self.record_locked(metric, value, timestamp);
-        let _ = FileExt::unlock(&lock_file);
+        let _ = lock_file.unlock();
         result
     }
 

@@ -40,33 +40,37 @@ jobs:
     permissions:
       contents: read
     # In a container, because the job installs programs. The image is the one of `ci / test`,
-    # for x86-64 and arm64. It has no python3, jq or gh.
-    container:
+    # for x86-64 and arm64. It has no jq or gh, and python3 only on arm64.
+    container: &ci-container
       image: localhost:5000/sovereign-ci:stable@sha256:70f2cdc9e537fe4447306d33c317fea33017f78f1ffa3b7af99095391419ef36
       options: --cpus 8
     timeout-minutes: 30
-    defaults:
+    defaults: &bash
       run:
         shell: bash  # /bin/sh of the image has no `pipefail`
     steps:
       # This job builds and runs the code of the pull request on our own machine. Red and not
       # skipped, because a skipped check would count as passed.
-      - name: Refuse a pull request from a fork
+      - &refuse-fork
+        name: Refuse a pull request from a fork
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           echo "::error::this check does not run the code of a fork"
           exit 1
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # Full history for git churn/evoscore
           persist-credentials: false
 
       # The container runs as root and the workspace belongs to the runner. Git would refuse it.
-      - name: Trust the checked-out workspace
+      - &trust-workspace
+        name: Trust the checked-out workspace
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Checkout provable-contracts (path dep)
+      - &checkout-contracts
+        name: Checkout provable-contracts (path dep)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: paiml/provable-contracts
@@ -75,14 +79,17 @@ jobs:
 
       # The machine is kept, and another job may have left its own clone here. `ln` would put the
       # link into that folder and succeed, and the score would then read the old clone.
-      - name: Symlink provable-contracts for Cargo path deps
+      - &link-contracts
+        name: Symlink provable-contracts for Cargo path deps
         run: |
           rm -rf -- "${GITHUB_WORKSPACE:?}/../provable-contracts"
           ln -sT "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
 
-      - uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63  # 1.98.1
+      - &rust
+        uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63  # 1.98.1
 
-      - name: Install pmat
+      - &install-pmat
+        name: Install pmat
         run: cargo install --path . --locked
 
       # CB-1701 (supply chain). `pmat score` is a REQUIRED status check, so a
@@ -141,7 +148,8 @@ jobs:
 
       # The image has `pv` 0.3.1, which cannot read many of our contracts, and `pmat score` would use
       # it. Without `pv` it estimates `pv_lint` from the project, as it always did in this job (#2725).
-      - name: Remove the outdated pv of the image
+      - &remove-old-pv
+        name: Remove the outdated pv of the image
         run: |
           rm -f -- /usr/local/cargo/bin/pv
           ! command -v pv
@@ -166,9 +174,10 @@ jobs:
           [ -s score.json ] || exit 0
           { echo '### PMAT score'; echo '~~~json'; cat score.json; echo; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
-      # The machine is kept: no build folder stays on it, no link into this workspace, and no file
+      # The machine is kept: no target folder stays on it, no link into this workspace, and no file
       # that belongs to root. The next job here would fail on those.
-      - name: Give the workspace back to the runner
+      - &hand-back
+        name: Give the workspace back to the runner
         if: always()
         run: |
           rm -rf -- "${GITHUB_WORKSPACE:?}/target"
@@ -186,20 +195,26 @@ jobs:
   provable-ladder:
     if: ${{ github.event.pull_request.draft != true }}
     name: provable ladder
-    runs-on: ubuntu-24.04
+    # The same machine, container and first steps as `pmat score`, which explains them.
+    runs-on: [self-hosted, clean-room]
+    permissions:
+      contents: read
+    container: *ci-container
     timeout-minutes: 30
+    defaults: *bash
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - *refuse-fork
+      - *checkout
+      - *trust-workspace
 
       # ── L5: machine-checked Lean proofs (lighthouse: the ladder proves itself)
       - name: L5 — build Lean proofs (lake build)
-        uses: leanprover/lean-action@v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c  # v1.8.0
         with:
           lake-package-directory: contracts/lean
           build: true
           use-mathlib-cache: false
+          use-github-cache: false
 
       - name: L5 — assert zero proof holes (no sorry / admit)
         run: |
@@ -229,23 +244,10 @@ jobs:
           EOF
           cat contracts/lean/discharge-summary.json
 
-      - uses: dtolnay/rust-toolchain@1.98.1
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-
-      - name: Checkout provable-contracts (path dep)
-        uses: actions/checkout@v7
-        with:
-          repository: paiml/provable-contracts
-          path: provable-contracts
-
-      - name: Symlink provable-contracts for Cargo path deps
-        run: ln -sf "$GITHUB_WORKSPACE/provable-contracts" "$GITHUB_WORKSPACE/../provable-contracts"
-
-      - name: Install pmat
-        run: cargo install --path . --locked
+      - *checkout-contracts
+      - *link-contracts
+      - *rust
+      - *install-pmat
 
       # ── L1: the AllImplemented binding gate rides on `cargo install` above
       # (build.rs panics on any disallowed binding status). This step makes the
@@ -270,8 +272,11 @@ jobs:
       # upstream release that tightens validation would redden every pull
       # request without a commit here. 0.63.0 is the version the gate was
       # verified against; bump it deliberately and re-run the gate locally.
+      - *remove-old-pv
       - name: Install pv (provable-contracts CLI)
         run: cargo install aprender-contracts-cli --version 0.82.0 --locked
+      - name: Install the Python that pv-obligation-gate.py needs
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 python3-yaml
       - name: L2/L3 — self-tested planted-failure differential pv verifier (#2628)
         run: bash scripts/pv-obligation-diff-check.sh
       - name: L2/L3 — every contract validates and its obligations are visible to pv
@@ -338,6 +343,8 @@ jobs:
       - name: Ladder gate — pmat comply
         continue-on-error: true
         run: pmat comply check --failures-only
+
+      - *hand-back
 
   # Runs the full lib suite and requires the tree to be unchanged afterwards (PMAT-1329).
   # It repeats the suite `ci / test` already runs, so it runs once a day and on demand,

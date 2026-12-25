@@ -311,7 +311,7 @@ pub(crate) fn check_paiml_deps_workspace(project_path: &Path) -> ComplianceCheck
             Severity::Info,
         );
     }
-    let Some(home) = dirs::home_dir() else {
+    let Some(home) = crate::utils::pmat_cache_dir::home_dir() else {
         return make_paiml_check(
             CheckStatus::Skip,
             "Could not determine home directory".into(),

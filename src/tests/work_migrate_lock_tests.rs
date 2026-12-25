@@ -14,8 +14,6 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use fs2::FileExt;
-
 use crate::cli::handlers::work_handlers::handle_work_migrate;
 use crate::services::roadmap_id_authority::IdAuthority;
 use crate::services::roadmap_service::RoadmapService;
@@ -80,7 +78,7 @@ fn work_migrate_waits_for_the_repository_lock() {
             .truncate(false)
             .open(&lock_path)
             .expect("open lock");
-        held.lock_exclusive().expect("take the exclusive lock");
+        held.lock().expect("take the exclusive lock");
 
         let target = project.clone();
         let writer = std::thread::spawn(move || migrate(&target, false, true));
@@ -103,7 +101,7 @@ fn work_migrate_waits_for_the_repository_lock() {
             std::thread::sleep(Duration::from_millis(25));
         }
 
-        FileExt::unlock(&held).expect("release");
+        held.unlock().expect("release");
         drop(held);
         writer
             .join()

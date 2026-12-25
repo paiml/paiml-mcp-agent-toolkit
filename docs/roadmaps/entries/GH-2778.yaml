@@ -2,18 +2,18 @@
   github_issue: 2778
   item_type: task
   title: "Find dead code in every language pmat can parse, and enforce it in comply"
-  status: inprogress
+  status: planned
   priority: high
   assigned_to: null
-  created: "2026-12-25T09:30:00+00:00"
-  updated: "2026-12-25T09:30:00+00:00"
+  created: "2026-12-25T09:01:23+00:00"
+  updated: "2026-12-25T09:01:23+00:00"
   spec: null
   acceptance_criteria:
   - The list of orphaned files has no wrong entry
-  - For Rust the compiler decides, over every feature set the project builds
+  - "Rust: the compiler decides, over every feature set the project builds"
   - pmat itself has no dead code
-  - A new check runs in comply and blocks for pmat after three green nights
-  - Each further language finds planted dead code, spares code that only looks dead, and has at most one wrong finding in a sample of 100
+  - The new check runs in comply and blocks for pmat after three green nights
+  - Each further language finds planted dead code, spares code that only looks dead, and has at most one wrong finding in a sample of 100 from real projects
   phases: []
   subtasks: []
   estimated_effort: null
