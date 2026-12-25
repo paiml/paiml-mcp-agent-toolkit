@@ -7,6 +7,7 @@
 //! code locations and symbol names.
 
 use crate::services::context::AstItem;
+use crate::services::source_line_index::FunctionSpans;
 use std::path::{Path, PathBuf};
 use syn::spanned::Spanned;
 use syn::visit::Visit;
@@ -23,6 +24,12 @@ pub struct EnhancedAstVisitor {
     /// Without it the visitor had nothing to resolve against and fell back to
     /// an enumeration index -- see `resolve_line`.
     source: String,
+    /// The lines of the functions that are still to come.
+    spans: FunctionSpans,
+    /// The lines that begin an `impl` block and are still to come.
+    impl_lines: Vec<usize>,
+    /// The type whose `impl` block is being read.
+    owner: Option<String>,
 }
 
 impl EnhancedAstVisitor {
@@ -35,6 +42,9 @@ impl EnhancedAstVisitor {
             file_path: file_path.to_path_buf(),
             module_path: vec![],
             source: source.to_string(),
+            spans: FunctionSpans::from_source(source),
+            impl_lines: impl_lines(source),
+            owner: None,
         }
     }
 
@@ -117,6 +127,32 @@ impl EnhancedAstVisitor {
         self.resolve_line(keyword, name).unwrap_or(0)
     }
 
+    /// The line of the next `impl` block, if it names `owner`.
+    fn line_of_impl(&mut self, owner: &str) -> usize {
+        let text = |line: &usize| self.source.lines().nth(line - 1).unwrap_or_default();
+        match (self.impl_lines.iter()).position(|line| text(line).contains(owner)) {
+            Some(at) => self.impl_lines.drain(..=at).next_back().unwrap_or(0),
+            None => 0,
+        }
+    }
+
+    fn push_function(&mut self, signature: &syn::Signature, visibility: &Visibility) {
+        let ident = signature.ident.to_string();
+        let name = match &self.owner {
+            Some(owner) => format!("{owner}::{ident}"),
+            None => ident.clone(),
+        };
+        self.items.push(AstItem::Function {
+            name: self.get_qualified_name(&name),
+            visibility: self.get_visibility(visibility),
+            is_async: signature.asyncness.is_some(),
+            line: self
+                .spans
+                .take(&ident)
+                .map_or(0, |span| span.start as usize),
+        });
+    }
+
     /// Creates a qualified name for the current module context
     fn get_qualified_name(&self, name: &str) -> String {
         if self.module_path.is_empty() {
@@ -127,23 +163,56 @@ impl EnhancedAstVisitor {
     }
 }
 
+/// The lines that begin an `impl` block.
+fn impl_lines(source: &str) -> Vec<usize> {
+    let begins = |line: &str| {
+        let line = line.trim_start().trim_start_matches("unsafe ");
+        line.starts_with("impl ") || line.starts_with("impl<")
+    };
+    let lines = source.lines().enumerate();
+    lines
+        .filter(|(_, line)| begins(line))
+        .map(|(at, _)| at + 1)
+        .collect()
+}
+
+/// `quote!` writes `std :: vec :: Vec < u8 >`.
+#[cfg(feature = "rust-ast")]
+fn tidy(tokens: impl quote::ToTokens) -> String {
+    let pairs = [
+        (" :: ", "::"),
+        (":: ", "::"),
+        (" <", "<"),
+        ("< ", "<"),
+        (" >", ">"),
+        ("& ", "&"),
+        (" ,", ","),
+    ];
+    let text = tokens.to_token_stream().to_string();
+    pairs
+        .iter()
+        .fold(text, |text, (from, to)| text.replace(from, to))
+}
+
 impl<'ast> Visit<'ast> for EnhancedAstVisitor {
     fn visit_item_fn(&mut self, node: &'ast ItemFn) {
-        let name = self.get_qualified_name(&node.sig.ident.to_string());
-        let visibility = self.get_visibility(&node.vis);
-        let is_async = node.sig.asyncness.is_some();
-        // Resolve against the BARE ident: the qualified name carries the module
-        // prefix, which never appears in the declaration line.
-        let line = self.line_of("fn", &node.sig.ident.to_string());
-
-        self.items.push(AstItem::Function {
-            name,
-            visibility,
-            is_async,
-            line,
-        });
-
+        // A function inside of a method is not a method.
+        let owner = self.owner.take();
+        self.push_function(&node.sig, &node.vis);
         syn::visit::visit_item_fn(self, node);
+        self.owner = owner;
+    }
+
+    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+        self.push_function(&node.sig, &node.vis);
+        syn::visit::visit_impl_item_fn(self, node);
+    }
+
+    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+        if node.default.is_some() {
+            self.push_function(&node.sig, &Visibility::Inherited);
+        }
+        syn::visit::visit_trait_item_fn(self, node);
     }
 
     fn visit_item_struct(&mut self, node: &'ast ItemStruct) {
@@ -214,26 +283,29 @@ impl<'ast> Visit<'ast> for EnhancedAstVisitor {
             line,
         });
 
+        let outer = self.owner.replace(node.ident.to_string());
         syn::visit::visit_item_trait(self, node);
+        self.owner = outer;
     }
 
     fn visit_item_impl(&mut self, node: &'ast ItemImpl) {
         #[cfg(feature = "rust-ast")]
-        let type_name = quote::quote!(#node.self_ty).to_string();
+        let type_name = tidy(&node.self_ty);
         #[cfg(not(feature = "rust-ast"))]
         let type_name = format!("{:?}", node.self_ty);
         #[cfg(feature = "rust-ast")]
-        let trait_name = node
-            .trait_
-            .as_ref()
-            .map(|(_, path, _)| quote::quote!(#path).to_string());
+        let trait_name = node.trait_.as_ref().map(|(_, path, _)| tidy(path));
         #[cfg(not(feature = "rust-ast"))]
         let trait_name = node
             .trait_
             .as_ref()
             .map(|(_, path, _)| format!("{:?}", path));
-        // `impl` blocks are located by their type name.
-        let line = self.line_of("impl", &type_name);
+        let owner = match &*node.self_ty {
+            syn::Type::Path(path) => path.path.segments.last().map(|last| last.ident.to_string()),
+            _ => None,
+        };
+        let owner = owner.unwrap_or_else(|| type_name.clone());
+        let line = self.line_of_impl(&owner);
 
         self.items.push(AstItem::Impl {
             type_name,
@@ -241,7 +313,9 @@ impl<'ast> Visit<'ast> for EnhancedAstVisitor {
             line,
         });
 
+        let outer = self.owner.replace(owner);
         syn::visit::visit_item_impl(self, node);
+        self.owner = outer;
     }
 
     fn visit_item_mod(&mut self, node: &'ast ItemMod) {
@@ -281,6 +355,38 @@ impl<'ast> Visit<'ast> for EnhancedAstVisitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GH-2747: methods were missing, and an `impl` block had its source text for a name.
+    #[test]
+    fn methods_have_their_type_and_their_line() {
+        let code = "trait T {\n    fn go(&self);\n    fn twice(&self) {}\n}\nstruct A<X>(X);\nimpl<X> T for A<X> {\n    \
+                    fn go(&self) {\n        fn inner() {}\n    }\n}\nimpl std::fmt::Debug for B {\n    \
+                    pub async fn go() {}\n}\nfn go() {}\n";
+        let syntax = syn::parse_file(code).expect("test");
+        let items = EnhancedAstVisitor::new(Path::new("a.rs"), code).extract_items(&syntax);
+        let mut found = Vec::new();
+        for item in &items {
+            match item {
+                AstItem::Function { name, line, .. } => found.push((name.clone(), *line)),
+                AstItem::Impl {
+                    type_name,
+                    trait_name: Some(name),
+                    line,
+                } => found.push((format!("{name} for {type_name}"), *line)),
+                _ => {}
+            }
+        }
+        let expected = [
+            ("T::twice", 3),
+            ("T for A<X>", 6),
+            ("A::go", 7),
+            ("inner", 8),
+            ("std::fmt::Debug for B", 11),
+            ("B::go", 12),
+            ("go", 14),
+        ];
+        assert_eq!(found, expected.map(|(name, line)| (name.to_string(), line)));
+    }
 
     /// Test enhanced visitor extracts real function names
     #[test]
