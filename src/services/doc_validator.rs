@@ -4,6 +4,7 @@
 //! Designed with EXTREME TDD principles with property tests and comprehensive coverage.
 
 #![cfg_attr(coverage_nightly, coverage(off))]
+use crate::utils::markdown::{inline_code, CodeBlocks};
 use anyhow::{Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};

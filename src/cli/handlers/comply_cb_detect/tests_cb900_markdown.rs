@@ -221,3 +221,14 @@ fn test_cb900_pmat_yaml_file_health_exclude_skips_vendored_docs() {
     let violations = detect_cb900_broken_internal_link(temp.path());
     assert!(violations.is_empty());
 }
+
+/// GH-2739: a link in an example is not a link.
+#[test]
+fn test_cb900_leaves_out_code() {
+    let temp = TempDir::new().expect("folder");
+    let text = "```md\n[a](./a.md)\n```\nWrite `[b](./b.md)`.\n\n- ```\n  [c](./c.md)\n  ```\n\n[`d`](./d.md)\n";
+    fs::write(temp.path().join("README.md"), text).expect("write");
+    let found = detect_cb900_broken_internal_link(temp.path());
+    let lines: Vec<usize> = found.iter().map(|v| v.line).collect();
+    assert_eq!(lines, [10], "{found:?}");
+}
