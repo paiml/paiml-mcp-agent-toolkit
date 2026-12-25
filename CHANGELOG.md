@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Scores and `hooks status --stack` look for hooks where git does (`#2729`)**: in a linked worktree, and in the folder that `core.hooksPath` names. `repo-score` and `popper-score` took points off, and the overview said "missing".
 - **`comply enforce`, `work init` and `hooks install --stack` say when git will not run the hooks they wrote (`#2729`)**, because `core.hooksPath` makes it use another folder. The JSON output of `comply enforce` has it as `used_by_git`. `hooks install --stack` also works in a linked worktree.
+- **`hooks uninstall` and `comply enforce --disable` keep a copy of a hook that was edited (`#2729`)**, and say where it is. They deleted it. A hook that pmat would write the same way today is removed without a copy.
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.
 - **`pmat --version` names the commit again (`#2745`)**. From 3.73.0 to 3.75.1 it printed only the version number, without the lines `commit`, `worktree` and `source`. `pmat -V` stays one line.
 - **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.

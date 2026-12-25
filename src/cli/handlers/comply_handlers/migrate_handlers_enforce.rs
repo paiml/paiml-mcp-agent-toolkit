@@ -17,6 +17,16 @@ const ENFORCED: [(&str, &str); 3] = [
     ),
 ];
 
+/// The texts of the hooks in [`ENFORCED`], in the same order. The last one is the strict hook of
+/// `pmat hooks install --strict`: CB-2113 at commit time.
+fn enforced_hooks() -> Vec<String> {
+    vec![
+        include_str!("../../templates/pre_commit_hook.sh").to_string(),
+        include_str!("../../templates/pre_push_hook.sh").to_string(),
+        crate::cli::handlers::hooks_command_handlers::HooksCommand::commit_msg_hook(true),
+    ]
+}
+
 /// Remove a hook pmat generated. Any other hook is the user's, also when it mentions pmat.
 fn remove_pmat_hook(hook_path: &Path, hook_name: &str) -> Result<()> {
     use crate::cli::colors as c;
@@ -31,8 +41,14 @@ fn remove_pmat_hook(hook_path: &Path, hook_name: &str) -> Result<()> {
             ))
         );
     } else {
-        fs::remove_file(hook_path)?;
+        use crate::cli::handlers::hooks_command_handlers::HooksCommand;
+        let mut texts = enforced_hooks();
+        texts.push(HooksCommand::commit_msg_hook(false));
+        let copy = crate::services::hook_files::remove_generated(hook_path, texts)?;
         crate::status_println!("{}", c::pass(&format!("Removed PMAT {hook_name} hook")));
+        if let Some(copy) = copy {
+            println!("   The previous hook was saved as {}", copy.display());
+        }
     }
     Ok(())
 }
@@ -152,28 +168,14 @@ async fn handle_enforce(
         crate::status_println!("Hooks PMAT did not write are kept.");
     }
 
-    let write = |hook: &str, content: &str| {
-        crate::services::hook_files::write_hook(&hooks_dir.join(hook), content, false)
-    };
-    // CB-2113 at commit time: the strict hook that `pmat hooks install --strict` writes.
-    let commit_msg = crate::cli::handlers::hooks_command_handlers::HooksCommand::new(
-        hooks_dir.clone(),
-        project_path.join("pmat.toml"),
-    );
-    let hooks = [
-        (
-            "pre-commit",
-            write(
-                "pre-commit",
-                include_str!("../../templates/pre_commit_hook.sh"),
-            )?,
-        ),
-        (
-            "pre-push",
-            write("pre-push", include_str!("../../templates/pre_push_hook.sh"))?,
-        ),
-        ("commit-msg", commit_msg.install_commit_msg_hook(true)?),
-    ];
+    let mut hooks = Vec::new();
+    for ((hook, _), text) in ENFORCED.into_iter().zip(enforced_hooks()) {
+        let path = hooks_dir.join(hook);
+        hooks.push((
+            hook,
+            crate::services::hook_files::write_hook(&path, &text, false)?,
+        ));
+    }
     let unused = crate::services::hook_files::unused_by_git(project_path);
     print_enforce_result(&format, &hooks_dir, &hooks, unused)
 }
