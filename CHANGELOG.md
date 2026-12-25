@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.75.2] - 2026-12-25
+
 ### Changed
 
 - **A development build of pmat no longer names its commit (`#2745`)**. To keep the name right, a commit could make the next build compile the whole crate again, with not one line of code changed. `pmat --version` of such a build says `not recorded (development build)`. Release builds from a git checkout and all builds in CI name their commit as before.
-- **Five crates fewer (`#2680`)**: file locks, the home and cache folders, channels and CSV output come from the standard library. `fs2`, `dirs`, `roaring`, `crossbeam-channel` and `csv` are gone, and with them ten packages of the normal build (341 → 331). The locks are the same `flock` as before, so an older pmat and this one still keep each other out. CSV output now also quotes a field that holds a carriage return.
-- **The crates.io package no longer contains the examples, the Makefile and four folders of source files that no build compiles (`#2773`)**. It had reached its size limit of 9.0 MiB, which stops a release. Everything stays in the repository.
+- **Five crates fewer (`#2680`)**: file locks, the home and cache folders, channels and CSV output come from the standard library. `fs2`, `dirs`, `roaring`, `crossbeam-channel` and `csv` are gone, and with them ten packages of the normal build (341 → 331). The locks are the same `flock` as before, so an older pmat and this one still keep each other out. CSV output now also quotes a field that holds a carriage return. For users of the library: `AstDag::dirty_nodes` is a `BTreeSet`, `subscribe()` of `unified_quality` returns a receiver of the standard library, and the Cargo features `fs2`, `dirs`, `roaring` and `crossbeam-channel`, which had no use of their own, no longer exist.
+- **The crates.io package no longer contains the examples and the Makefile (`#2773`)**. It had reached its size limit of 9.0 MiB, which stops a release. Both stay in the repository.
 - **Feature Matrix runs on a clock instead of after every merge (`#2742`)**: every 3 hours, for the newest commit of master, if that commit has no result yet. If it is red, one issue is opened.
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.
 - **The ledger of unrun tests lists only the tests that nothing runs (`#2742`)**. It also held the number of all tests, so two changes with new tests were in conflict, or merged into a wrong number. `pmat analyze unrun-tests` still prints it, and at least 25,000 tests must run instead of 20,000.
@@ -25,11 +27,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Scores and `hooks status --stack` look for hooks where git does (`#2729`)**: in a linked worktree, and in the folder that `core.hooksPath` names. `repo-score` and `popper-score` took points off, and the overview said "missing".
 - **`comply enforce`, `work init` and `hooks install --stack` say when git will not run the hooks they wrote (`#2729`)**, because `core.hooksPath` makes it use another folder. The JSON output of `comply enforce` has it as `used_by_git`. `hooks install --stack` also works in a linked worktree.
-- **`hooks uninstall` and `comply enforce --disable` keep a copy of a hook that was edited (`#2729`)**, and say where it is. They deleted it. A hook that pmat would write the same way today is removed without a copy.
+- **`hooks uninstall` and `comply enforce --disable` keep a copy of a hook that was edited (`#2729`)**, and say where it is. They deleted it. `hooks uninstall` removes a hook that pmat would write the same way today without a copy.
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.
 - **`pmat --version` names the commit again (`#2745`)**. From 3.73.0 to 3.75.1 it printed only the version number, without the lines `commit`, `worktree` and `source`. `pmat -V` stays one line.
 - **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.
 - **All parameters of the MCP tools are described (`#2728`)**. 30 of them had no useful description, or did not name their default. `strict` of `quality_gate` was described as "fail on any violation"; it asks for a TDG score of 70 and grade B instead of 50 and D. `top_files` of `analyze_big_o` and `analyze_complexity` limits functions, not files. `enforcement_mode` and `zero_satd_tolerance` of `pdmt_deterministic_todos` have no effect, and say so now.
+
+### Known defects
+
+These commands still print wrong or incomplete results. The tickets have the details and some smaller points. The fixes are planned for 3.75.3; many are already written:
+
+- `analyze provability --high-confidence-only` shows the scores of other functions (`#2716`).
+- `analyze assembly-script` shows the same numbers for every file. `analyze dag` and `analyze graph-metrics` invent the names of Python classes and functions (`#2717`).
+- `context` and `analyze deep-context` give every JavaScript, TypeScript, Python and Go function the complexity of its whole file (`#2718`).
+- `tdg --viz` draws links between functions that do not call one another (`#2719`).
+- `report` never finds dead code or circular dependencies, ignores `--analyses` and `--confidence-threshold`, and takes a check that needs more than 30 seconds for one without findings. `context --format sarif` never has a finding (`#2720`).
+- `query` ignores `--changed-since` when nothing has changed and a `--coverage-file` that it cannot read. `--min-pagerank` has no effect with `--coverage-gaps`; without a search text and such an option, `query` stops with a panic message (`#2721`).
+- `analyze complexity` with `--max-cyclomatic` or `--max-cognitive` reports 0 files and 0 as the maximum when every function is within the limit, and `analyze comprehensive` prints 0 as the maximum. The cognitive complexity of Python code is too high, because blocks that follow one another count as nested (`#2722`).
+- `comply mine`, `show-metrics --trend`, `deps-audit` without a `Cargo.lock`, `comply check --actionability-report` and `analyze wasm --baseline` print constants as results (`#2723`).
+- `semantic search --search-mode vector` gives every result the score 0, and `semantic similar` ignores `--format json` (`#2724`).
+- `roadmap status` and `maintain roadmap --health` ignore some formats, and `work start` accepts an empty name. `roadmap complete` does not commit the roadmap after `roadmap start`. `work complete` puts its entry at the end of `CHANGELOG.md` when "Unreleased" has no fitting section, and removes the last line break of the file (`#2726`).
+- `docs/` in the repository has 72 broken links, and many guides, some skills and the example `complexity_demo` name commands or options that do not exist. So do two messages of `comply check`. The advice after a blocked `work complete` always names the claims `coverage,complexity`, whatever failed (`#2727`).
+- `quality-gates` compares its limit for the coverage with the coverage of regions, not of lines, and `rust-docs/cli-reference.md` lists exit codes that pmat does not use (`#2728`).
+- The `pre-commit` hooks check the file as it is in your folder, not the staged version of it. They skip a file that you staged and then deleted, and a file with a quote or a backslash in the name (`#2729`).
+- In `.pmat/tdg-rules.toml` the settings `min_grades`, `auto_update_on_merge` and `[ci_cd]` have no effect: the hook always asks for grade B+ (`#2729`).
+- `context`, `query`, `analyze complexity` and `analyze satd` leave out some languages, mostly without a message; the README has a table (`#2733`).
+- `comply check` passes CB-1209 when a comment names the traits, and CB-1210 when the contracts have no postconditions. Some of pmat's own tests pass whatever the code does (`#2734`).
+- `test-discovery run --timeout` has no effect, `test-discovery resolve-paths` does not find `async` and `pub` tests, `test-discovery mark` does not find a test that has only `#[quickcheck]` or `#[cfg_attr(…)]`, `kaizen` cannot create GitHub issues in a repository without its labels, and CB-304 counts only Rust code that is marked `allow(dead_code)` or `allow(unused…)` and code in comments (`#2736`).
+- `extract` lists no methods of Python, TypeScript and JavaScript classes, and leaves out what it cannot read in a file with syntax errors. The CB-500 checks read only `src/`, not the crates of a workspace, and CB-900 reports links in code blocks as broken. `showcase` checks only the first `.wasm` file, its numbers for a file end at the first `#[cfg(test)]`, and "Lean proven" means only that a contract mentions Lean. `repo-score --update-badge` can put the badge into an indented code block (`#2739`).
+- `context` lists no Rust method, only free functions, and prints the whole text of an `impl` block as its name (`#2747`).
+- `query` does not find the methods of Python, TypeScript, JavaScript and C++ classes (`#2754`).
+- `analyze complexity` misses functions in C, C++, Java, C#, Go, Python and Ruby, for example every C function with its `{` on the next line (`#2756`).
+- `analyze big-o` closes a loop at the first `}`: it reports some nested loops as O(n), and two Python loops one after the other as O(n²). It leaves out C, C++ and Java functions without a loop (`#2761`).
+- `analyze deep-context` ignores `--include-pattern` and `--exclude-pattern`, or matches nothing, depending on the format (`#2762`).
+- `analyze dead-code` counts only the first unused method of a type, and no field or variant when rustc names several in one message (`#2803`). Its `--timeout` has no effect when `cargo` is a wrapper script (`#2759`).
+- `verify`, and with it the `pre-commit` hook, can pass code that does not compile when two checkouts of a project share one target folder (`#2767`).
+- `--strict-exits` never exits with code 5 for a recovered panic, because nothing records one (`#2780`).
+- `analyze lint-hotspot` on a project without findings prints the same text for `json` and `enforcement-json`, and for `summary` and `detailed` (`#2794`).
+- Most sliders and buttons on the page of `showcase --webgpu` do nothing (`#2758`).
+- The MCP tool `proof_status`, and the checks CB-1700 and later of `comply check`, report a timeout when `pv`, `git log` or `gh` prints more than 64 KB (`#2801`).
+
+These are planned for 3.76.0:
+
+- `tdg`, `rust-project-score`, `repo-score`, `infra-score` and `cuda-tdg` give points for checks that did not run. `qa-work validate` cannot pass: it needs 80%, and only 7 of its 25 points are checked automatically. `qa-work spec` does not test a limit written with `<=`. `repo-score --deep` does not find a large file that was committed and deleted later (`#2725`).
+- `analyze complexity` shows the numbers of a function under another one with the same name when a trait declares it without a body (`#2712`).
+- The MCP tools `pmat_get_function` and `pmat_find_similar` take the first of several functions with the same name in a file, and `scaffold_project` only counts files and lines. The sub-agents of `scaffold create-subagent` name MCP tools that do not exist (`#2740`).
+- Some public functions of the library that no command uses return constants instead of results (`#2730`).
+- The default settings of `comply` switch on the checks `cb-050` and `cb-070`, which never run (`#2792`).
+- The limits for memory and processor time of `tdg` never apply, because nothing measures the usage (`#2793`).
+- The web page of `demo`, which only builds with the feature `demo` have, shows invented numbers (`#2795`).
+- `enforcement_mode` and `zero_satd_tolerance` of the MCP tool `pdmt_deterministic_todos` have no effect (`#2799`).
 
 ## [3.75.1] - 2026-12-24
 

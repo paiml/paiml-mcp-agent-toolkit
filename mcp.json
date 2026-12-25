@@ -1,6 +1,6 @@
 {
   "name": "pmat",
-  "version": "3.75.1",
+  "version": "3.75.2",
   "description": "Project Analysis and Intelligence Modeling Toolkit",
   "main": "pmat",
   "bin": {
