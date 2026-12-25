@@ -30,7 +30,7 @@ fn strict_repo() -> tempfile::TempDir {
     assert!(git(d, &["add", "."]).status.success());
     assert!(git(d, &["commit", "-q", "-m", "init"]).status.success());
     let cmd = HooksCommand::new(d.join(".git").join("hooks"), d.join("pmat.toml"));
-    cmd.write_commit_msg_hook(true, false)
+    cmd.install_commit_msg_hook(true)
         .expect("install commit-msg hook");
     tmp
 }
@@ -119,7 +119,7 @@ fn without_strict_the_hook_warns_and_lets_the_commit_through() {
     assert!(git(d, &["add", "."]).status.success());
     assert!(git(d, &["commit", "-q", "-m", "init"]).status.success());
     HooksCommand::new(d.join(".git").join("hooks"), d.join("pmat.toml"))
-        .write_commit_msg_hook(false, false)
+        .install_commit_msg_hook(false)
         .expect("install");
     std::fs::write(d.join("README.md"), "one\ntwo\n").expect("write");
     let out = git(d, &["commit", "-qam", "no trailer"]);
@@ -269,7 +269,7 @@ fn roadmap_repo(items: &[(&str, &str)]) -> tempfile::TempDir {
     assert!(git(d, &["commit", "-q", "-m", "init"]).status.success());
     assert!(git(d, &["switch", "-q", "-c", "feature"]).status.success());
     HooksCommand::new(d.join(".git").join("hooks"), d.join("pmat.toml"))
-        .write_commit_msg_hook(true, false)
+        .install_commit_msg_hook(true)
         .expect("install commit-msg hook");
     tmp
 }

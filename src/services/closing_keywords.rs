@@ -232,7 +232,7 @@ mod tests {
                     d.clone(),
                     root.join("pmat.toml"),
                 )
-                .write_commit_msg_hook(true, false)
+                .install_commit_msg_hook(true)
                 .expect("pmat hooks install");
                 ("pmat hooks install", d)
             },

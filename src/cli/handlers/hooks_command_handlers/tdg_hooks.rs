@@ -117,24 +117,13 @@ pub(crate) fn install_tdg_pre_commit_hook(
     config: &TdgHooksConfig,
     replace: bool,
 ) -> Result<HookWrite> {
-    hook_files::write_hook(
-        &hooks_dir.join("pre-commit"),
-        &pre_commit_text(config),
-        replace,
-    )
-}
+    let hook_path = hooks_dir.join("pre-commit");
 
-/// The two hooks of `--tdg-enforcement` with the settings `config`.
-pub(super) fn hook_texts(config: &TdgHooksConfig) -> [String; 2] {
-    [pre_commit_text(config), post_commit_text(config)]
-}
-
-fn pre_commit_text(config: &TdgHooksConfig) -> String {
     // Read template
     let template = include_str!("../../../../templates/hooks/pre-commit-tdg.sh");
 
     // Substitute configuration values (shell-escaped to prevent injection per CB-1336)
-    template
+    let hook_content = template
         .replace(
             "{{BASELINE_PATH}}",
             &shell_escape(&config.baseline.baseline_path),
@@ -165,7 +154,9 @@ fn pre_commit_text(config: &TdgHooksConfig) -> String {
                 .quality_gates
                 .block_on_new_files_below_threshold
                 .to_string(),
-        )
+        );
+
+    hook_files::write_hook(&hook_path, &hook_content, replace)
 }
 
 /// Install post-commit hook for baseline auto-update
@@ -175,19 +166,13 @@ pub(crate) fn install_tdg_post_commit_hook(
     config: &TdgHooksConfig,
     replace: bool,
 ) -> Result<HookWrite> {
-    hook_files::write_hook(
-        &hooks_dir.join("post-commit"),
-        &post_commit_text(config),
-        replace,
-    )
-}
+    let hook_path = hooks_dir.join("post-commit");
 
-fn post_commit_text(config: &TdgHooksConfig) -> String {
     // Read template
     let template = include_str!("../../../../templates/hooks/post-commit-tdg.sh");
 
     // Substitute configuration values (shell-escaped to prevent injection per CB-1336)
-    template
+    let hook_content = template
         .replace(
             "{{BASELINE_PATH}}",
             &shell_escape(&config.baseline.baseline_path),
@@ -199,7 +184,9 @@ fn post_commit_text(config: &TdgHooksConfig) -> String {
         .replace(
             "{{STORE_IN_GIT}}",
             &config.baseline.store_in_git.to_string(),
-        )
+        );
+
+    hook_files::write_hook(&hook_path, &hook_content, replace)
 }
 
 #[cfg(test)]

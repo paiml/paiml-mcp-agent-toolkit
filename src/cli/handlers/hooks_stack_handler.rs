@@ -103,14 +103,21 @@ fi
     )
 }
 
-/// Detect the state of a pre-commit hook in a given repository.
-fn detect_hook_state(repo_path: &PathBuf) -> HookState {
-    let hook_path = active_hook(repo_path, "pre-commit");
+/// The pre-commit hook in the folder of the repository itself. `install --stack` writes there and
+/// not where git looks: `core.hooksPath` may name a folder that all repositories share.
+fn own_hook(repo: &Path) -> PathBuf {
+    let dir = hook_files::repository_hooks_dir(repo);
+    dir.unwrap_or_else(|| repo.join(".git").join("hooks"))
+        .join("pre-commit")
+}
+
+/// Detect the state of the pre-commit hook at `hook_path`.
+fn detect_hook_state(hook_path: &Path) -> HookState {
     if !hook_path.exists() {
         return HookState::Missing;
     }
 
-    match std::fs::read_to_string(&hook_path) {
+    match std::fs::read_to_string(hook_path) {
         Ok(content) => {
             if !content.contains(PMAT_STACK_MARKER) {
                 HookState::NonPmat
@@ -130,7 +137,10 @@ fn detect_hook_state(repo_path: &PathBuf) -> HookState {
 /// latest template.  Non-PMAT hooks are never overwritten.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub async fn handle_hooks_install_stack(update: bool) -> Result<()> {
-    let repos = discover_stack_repos();
+    install_in(&discover_stack_repos(), update)
+}
+
+fn install_in(repos: &[StackRepo], update: bool) -> Result<()> {
     let hook_content = generate_hook_content();
 
     println!("{}", c::header("Installing PMAT hooks across stack repos"));
@@ -141,7 +151,7 @@ pub async fn handle_hooks_install_stack(update: bool) -> Result<()> {
     let mut missing_repos = 0u32;
     let mut errors = 0u32;
 
-    for repo in &repos {
+    for repo in repos {
         if !repo.exists {
             missing_repos += 1;
             println!(
@@ -153,8 +163,8 @@ pub async fn handle_hooks_install_stack(update: bool) -> Result<()> {
             continue;
         }
 
-        let hook_path = active_hook(&repo.path, "pre-commit");
-        let state = detect_hook_state(&repo.path);
+        let hook_path = own_hook(&repo.path);
+        let state = detect_hook_state(&hook_path);
 
         match state {
             HookState::Missing => match write_hook(&hook_path, &hook_content) {
@@ -214,6 +224,9 @@ pub async fn handle_hooks_install_stack(update: bool) -> Result<()> {
                     );
                 }
             }
+        }
+        if let Some(note) = hook_files::unused_by_git(&repo.path) {
+            println!("    {note}");
         }
     }
 
@@ -282,7 +295,8 @@ fn print_status_table(repos: &[StackRepo]) {
         }
 
         total_present += 1;
-        let state = detect_hook_state(&repo.path);
+        let hook_path = active_hook(&repo.path, "pre-commit");
+        let state = detect_hook_state(&hook_path);
         let status_str = match &state {
             HookState::Installed => {
                 installed_count += 1;
@@ -293,7 +307,6 @@ fn print_status_table(repos: &[StackRepo]) {
             HookState::Outdated => c::warn("outdated"),
         };
 
-        let hook_path = active_hook(&repo.path, "pre-commit");
         let path_str = if hook_path.exists() {
             c::path(hook_path.to_string_lossy().as_ref())
         } else {
@@ -319,8 +332,8 @@ fn print_status_json(repos: &[StackRepo]) {
         let (status, path_str) = if !repo.exists {
             ("not_found".to_string(), String::new())
         } else {
-            let state = detect_hook_state(&repo.path);
             let hook_path = active_hook(&repo.path, "pre-commit");
+            let state = detect_hook_state(&hook_path);
             (
                 state.to_string(),
                 if hook_path.exists() {
@@ -364,8 +377,26 @@ mod tests {
         let hook = shared.join("pre-commit");
         std::fs::write(hook, generate_hook_content()).expect("a hook");
         for project in projects {
-            assert!(matches!(detect_hook_state(&project), HookState::Installed));
+            let found = detect_hook_state(&active_hook(&project, "pre-commit"));
+            assert_eq!(found, HookState::Installed);
         }
+    }
+
+    /// GH-2729: the folder of `core.hooksPath` may belong to every repository of the user.
+    #[test]
+    fn install_stays_out_of_a_shared_folder() {
+        let (_tmp, projects, shared) = hook_files::repo_with_shared_hooks();
+        for path in projects.clone() {
+            let (name, exists) = ("x".to_string(), true);
+            install_in(&[StackRepo { name, path, exists }], true).expect("install");
+        }
+        assert_eq!(std::fs::read_dir(shared).expect("list").count(), 0);
+        let own = projects[0].join(".git/hooks/pre-commit");
+        assert_eq!(detect_hook_state(&own), HookState::Installed);
+        assert_eq!(
+            own_hook(&projects[1]).canonicalize().expect("same"),
+            own.canonicalize().expect("own")
+        );
     }
 
     #[test]
@@ -439,11 +470,11 @@ mod tests {
         write_hook(&hook_path, &content).unwrap();
 
         // Detect state - should be Installed
-        assert_eq!(detect_hook_state(&tmp), HookState::Installed);
+        assert_eq!(detect_hook_state(&hook_path), HookState::Installed);
 
         // Modify the hook slightly to make it outdated
         std::fs::write(&hook_path, format!("{}\n# extra", content)).unwrap();
-        assert_eq!(detect_hook_state(&tmp), HookState::Outdated);
+        assert_eq!(detect_hook_state(&hook_path), HookState::Outdated);
         write_hook(&hook_path, &content).expect("update");
         let copy = std::fs::read_to_string(git_hooks.join("pre-commit.pmat-backup"));
         assert!(copy
@@ -453,7 +484,7 @@ mod tests {
         // Write a non-PMAT hook
         let own = "#!/bin/sh\necho hello\n";
         std::fs::write(&hook_path, own).unwrap();
-        assert_eq!(detect_hook_state(&tmp), HookState::NonPmat);
+        assert_eq!(detect_hook_state(&hook_path), HookState::NonPmat);
         assert!(write_hook(&hook_path, &content).is_err());
         assert_eq!(std::fs::read_to_string(&hook_path).expect("hook"), own);
 
