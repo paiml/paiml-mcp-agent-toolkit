@@ -4,7 +4,6 @@ use crate::demo::assets::{decompress_asset, get_asset};
 use crate::demo::showcase::ShowcaseGallery;
 use crate::models::dag::DependencyGraph;
 use crate::services::mermaid_generator::{MermaidGenerator, MermaidOptions};
-use crate::services::polyglot_analyzer::PolyglotAnalysis;
 use crate::services::recommendation_engine::{
     ComplexityTier, RecommendationEngine, RepositoryRecommendation,
 };

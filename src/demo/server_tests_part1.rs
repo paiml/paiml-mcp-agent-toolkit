@@ -47,7 +47,6 @@ pub(crate) fn create_test_demo_content() -> DemoContent {
         churn_time_ms: 200,
         dag_time_ms: 250,
         recommendations: vec![],
-        polyglot_analysis: None,
     }
 }
 

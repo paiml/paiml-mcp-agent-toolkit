@@ -17,7 +17,6 @@ pub struct DemoContent {
     pub churn_time_ms: u64,
     pub dag_time_ms: u64,
     pub recommendations: Vec<RepositoryRecommendation>,
-    pub polyglot_analysis: Option<PolyglotAnalysis>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -79,7 +79,9 @@ mod tests {
         assert_eq!(coverage_health(true, total, "").status, CheckStatus::Pass);
         let failed = coverage_health(false, total, "error: test failed, to rerun pass `--lib`");
         assert_eq!(failed.status, CheckStatus::Fail);
-        assert!(failed.details.is_some_and(|text| text.contains("test failed")));
+        assert!(failed
+            .details
+            .is_some_and(|text| text.contains("test failed")));
         assert_eq!(coverage_health(true, "", "").status, CheckStatus::Fail);
         let missing = coverage_health(false, "", "error: no such command: `llvm-cov`");
         assert_eq!(missing.status, CheckStatus::Skip);
@@ -89,10 +91,39 @@ mod tests {
     async fn test_a_project_without_source_files_is_not_healthy() {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().to_path_buf();
-        for check in [run_complexity_check(&root).await, run_satd_check(&root).await] {
+        for check in [
+            run_complexity_check(&root).await,
+            run_satd_check(&root).await,
+        ] {
             let check = check.expect("the check reports");
             assert_ne!(check.status, CheckStatus::Pass, "{}", check.message);
         }
+    }
+
+    #[tokio::test]
+    async fn the_debt_check_counts_items_and_the_files_they_are_in() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().to_path_buf();
+        for folder in ["src", ".hidden"] {
+            std::fs::create_dir(root.join(folder)).expect("folder");
+        }
+        let two = "// TODO: one\nfn a() {}\n// FIXME: two\nfn b() {}\n";
+        std::fs::write(root.join("src/two.rs"), two).expect("write");
+        std::fs::write(root.join("one.py"), "# TODO: three\nx = 1\n").expect("write");
+        std::fs::write(root.join("none.go"), "package a\n").expect("write");
+        std::fs::write(root.join("notes.md"), two).expect("write");
+        std::fs::write(root.join(".hidden/c.rs"), two).expect("write");
+
+        let (read, debt) = debt_below(&root).expect("readable");
+        assert_eq!((read, debt.len()), (3, 3));
+        let check = run_satd_check(&root).await.expect("the check reports");
+        assert!(
+            check.message.starts_with("3 technical debt items"),
+            "{}",
+            check.message
+        );
+        let details = check.details.expect("details");
+        assert!(details.starts_with("Files with debt: 2."), "{details}");
     }
 
     #[test]

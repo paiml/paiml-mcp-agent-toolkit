@@ -53,13 +53,9 @@ impl DemoContent {
             churn_time_ms,
             dag_time_ms,
             recommendations: Vec::new(),
-            polyglot_analysis: None,
         }
     }
-
-
 }
-
 
 impl Default for crate::services::complexity::ComplexityReport {
     fn default() -> Self {
@@ -102,4 +98,3 @@ impl Default for crate::models::churn::CodeChurnAnalysis {
         }
     }
 }
-

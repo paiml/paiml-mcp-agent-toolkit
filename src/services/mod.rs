@@ -59,7 +59,6 @@ pub mod comply_mine; // GH #2507: OIP + 8-Haiku historical fault mining (`pmat c
 pub mod contract_index; // R-9: O(1) contract binding lookup from binding-index.json
 #[cfg(feature = "dap")]
 pub mod dap; // Sprint 71: Debug Adapter Protocol server (optional - 13 transitive deps)
-pub mod detection; // Toyota Way: Unified detection framework (consolidates detection services)
 pub mod facades;
 pub mod gate_smells; // GH-1673: gate-smell detectors GS-03/04/05/12/14
 pub mod github_comply; // GHC-001: `pmat comply github` rules R1-R6 and the work add guards
@@ -209,7 +208,6 @@ mod deep_context_property_tests;
 #[cfg(feature = "deep-wasm")]
 pub mod deep_wasm;
 pub mod local_semantic; // Local semantic analysis using aprender (no external API required)
-pub mod polyglot_analyzer;
 pub mod quality_proxy;
 pub mod ranking;
 pub mod reachability;

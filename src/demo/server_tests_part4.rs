@@ -198,12 +198,6 @@ fn test_demo_content_recommendations_empty_by_default() {
     assert!(content.recommendations.is_empty());
 }
 
-#[test]
-fn test_demo_content_polyglot_none_by_default() {
-    let content = server_tests_part1::create_test_demo_content();
-    assert!(content.polyglot_analysis.is_none());
-}
-
 // =============================================================================
 // Additional Coverage Tests
 // =============================================================================
@@ -383,7 +377,6 @@ fn test_demo_content_language_stats_multiple_languages() {
         churn_time_ms: 100,
         dag_time_ms: 100,
         recommendations: vec![],
-        polyglot_analysis: None,
     };
 
     assert_eq!(content.language_stats.len(), 3);

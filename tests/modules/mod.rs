@@ -129,7 +129,6 @@ mod parallel_mutation_execution;
 mod parse_sprint_section_refactor_test;
 mod pdmt_integration_test;
 mod performance_scorer_tests;
-mod polyglot_integration;
 mod predict_quality_integration_test;
 mod progress_reporting_tests;
 #[cfg(feature = "cli-integration")]

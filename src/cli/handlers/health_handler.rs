@@ -7,7 +7,7 @@ use crate::cli::colors;
 use crate::cli::OutputFormat;
 use anyhow::Result;
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tokio::task::JoinSet;
 
 /// Configuration for health checks
