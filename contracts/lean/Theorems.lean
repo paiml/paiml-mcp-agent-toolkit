@@ -11,5 +11,6 @@ import Theorems.Work.Checkpoint
 import Theorems.Comply.QaGate
 import Theorems.Reporting.HealthScore
 import Theorems.Cli.AnalysisUtilities
+import Theorems.Quality.DuplicateFunctions
 import Theorems.Quality.OnboardingAlerts
 import Theorems.Comply.DeadlockDivZero

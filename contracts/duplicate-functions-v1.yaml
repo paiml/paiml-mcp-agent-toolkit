@@ -1,0 +1,77 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-25'
+  author: PAIML Engineering
+  description: >
+    The numbers of the duplicate detection: how similar two functions are, which
+    pairs their sizes rule out, and how many lines a group of copies could save.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2779'
+
+equations:
+  similarity_share_of_average:
+    formula: "similarity(a, b) = 2 * |a & b| / (|a| + |b|), computed as 2 * j / (1 + j) with j = |a & b| / |a | b|"
+    domain: "Two sets of runs of five symbols"
+    codomain: "f64 in [0.0, 1.0]"
+    invariants:
+      - "Both forms are the same fraction"
+    lean_theorem: Theorems.Quality.DuplicateFunctions.Similarity_Is_Share_Of_Average
+
+  similarity_bounded:
+    formula: "0 <= similarity(a, b) <= 1"
+    domain: "Two sets of runs of five symbols"
+    codomain: "f64 in [0.0, 1.0]"
+    invariants:
+      - "The shared runs are at most the runs of either function"
+    lean_theorem: Theorems.Quality.DuplicateFunctions.Similarity_Bounded
+
+  similarity_one_iff_same:
+    formula: "similarity(a, b) == 1 <==> a == b"
+    domain: "Two sets of runs of five symbols"
+    codomain: "bool"
+    invariants:
+      - "Only equal sets reach 1"
+    lean_theorem: Theorems.Quality.DuplicateFunctions.Similarity_One_Iff_Same
+
+  size_filter_loses_nothing:
+    formula: "similarity(a, b) >= t ==> 2 * min(|a|, |b|) >= t * (|a| + |b|)"
+    domain: "Two sets of runs and a threshold t in [0, 1]"
+    codomain: "bool"
+    invariants:
+      - "A pair that reaches the threshold is never ruled out by its sizes"
+    lean_theorem: Theorems.Quality.DuplicateFunctions.Size_Filter_Loses_Nothing
+
+  spare_lines_keep_the_longest:
+    formula: "spare(group) = sum(lines) - max(lines), and spare(group) + max(lines) == sum(lines)"
+    domain: "The line counts of the functions of a group"
+    codomain: "usize"
+    invariants:
+      - "Never below zero"
+      - "A function without a copy has nothing to spare"
+    lean_theorem: Theorems.Quality.DuplicateFunctions.Spare_Lines_Keep_The_Longest
+
+proof_obligations:
+  - type: invariant
+    property: "The similarity is a share: between 0 and 1, and 1 only for the same runs"
+    formal: "0.0 <= similarity(a, b) && similarity(a, b) <= 1.0"
+  - type: invariant
+    property: "Skipping a pair because of its sizes loses no result"
+    formal: "similarity(a, b) >= t ==> can_reach(|a|, |b|, t)"
+
+falsification_tests:
+  - id: FALSIFY-DUP-001
+    rule: "The similarity is the share of the average, in both orders, and 1 only for the same runs"
+    prediction: "similarity over all pairs of small sets equals 2 * shared / (|a| + |b|)"
+    test: "src/services/duplicate_functions/measure_tests.rs::the_similarity_is_the_proven_fraction_for_all_small_sets"
+    if_fails: "The list of similar functions shows made-up percentages"
+  - id: FALSIFY-DUP-002
+    rule: "The size filter loses no pair"
+    prediction: "can_reach is true for every pair of small sets that reaches the threshold"
+    test: "src/services/duplicate_functions/measure_tests.rs::the_similarity_is_the_proven_fraction_for_all_small_sets"
+    if_fails: "Similar functions of different length are silently missing"
+  - id: FALSIFY-DUP-003
+    rule: "The spare lines of a group are all lines but those of its longest function"
+    prediction: "two copies of 12 lines save 12"
+    test: "src/services/duplicate_functions/tests.rs::a_copied_function_is_one_group_with_its_whole_range"
+    if_fails: "The report promises a saving that merging does not bring"

@@ -164,6 +164,8 @@ pub mod deterministic_mermaid_engine;
 pub mod doc_validator;
 pub mod dogfooding_engine;
 pub mod duplicate_detector;
+#[cfg(feature = "standard-deps")]
+pub mod duplicate_functions;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod duplicate_detector_property_tests;
