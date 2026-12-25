@@ -117,9 +117,8 @@ pub struct MetricBaseline {
     /// CRUX-19 names in `pmat score` — and is absent altogether under
     /// `cargo test --lib` in CI, where `the_committed_ratchet_holds_at_head`
     /// runs every metric. An analyzer this crate already contains is measured
-    /// by calling it. Known names: `reachability.orphan_count`,
-    /// `reachability.quarantined_count`. An unknown name is `Unavailable`,
-    /// never a zero (CRUX-12, #1152).
+    /// by calling it. Known name: `reachability.orphan_count`. An unknown name
+    /// is `Unavailable`, never a zero (CRUX-12, #1152).
     #[serde(default)]
     pub analyzer: Option<String>,
     /// Wall-clock budget, in seconds, for ONE measurement of this metric.

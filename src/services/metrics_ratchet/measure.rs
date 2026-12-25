@@ -144,7 +144,7 @@ pub fn measure_metric(project_path: &Path, metric: &MetricBaseline) -> Measureme
 /// not read as zero.
 fn measure_analyzer(project_path: &Path, name: &str) -> Measurement {
     match name {
-        "reachability.orphan_count" | "reachability.quarantined_count" => {
+        "reachability.orphan_count" => {
             use crate::services::reachability;
             let (roots, tracked) = match reachability::discover(project_path) {
                 Ok(v) => v,
@@ -162,12 +162,7 @@ fn measure_analyzer(project_path: &Path, name: &str) -> Measurement {
                 ));
             }
             let report = reachability::analyze(project_path, &roots, &tracked);
-            let n = if name == "reachability.orphan_count" {
-                report.orphans.len()
-            } else {
-                report.quarantined.len()
-            };
-            match i64::try_from(n) {
+            match i64::try_from(report.orphans.len()) {
                 Ok(v) => Measurement::Value(v),
                 Err(_) => Measurement::Unavailable("count does not fit in i64".into()),
             }

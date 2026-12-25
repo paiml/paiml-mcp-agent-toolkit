@@ -106,15 +106,7 @@ lint-main:
 
 # The feature set CI actually runs tests under.
 #
-# This was NOT `--all-features` because `--all-features` implied `broken-tests`,
-# a deliberate non-compiling quarantine, so any target reaching for it could
-# never pass:
-#
-#   cargo check --all-features --tests   -> error: unexpected closing delimiter: `}`
-#
-# #1023 moved that quarantine to the cfg flag `pmat_broken_tests`, which
-# `--all-features` cannot reach, and the command above now exits 0. The named
-# set stays anyway, for a different and still-valid reason: `--all-features`
+# NOT `--all-features`: it
 # turns on experimental features no release advertises (`mcp-integration` drags
 # in sysinfo, which outranks our MSRV; `gpu` needs hardware no runner has), so
 # testing under it would measure a configuration nobody installs. These three
@@ -123,9 +115,7 @@ lint-main:
 TEST_FEATURES := full,mcp-integration,unified-protocol
 
 # Type check all projects: (1) the lib under every feature, (2) every target
-# under the default set. Since #1023 retired the `broken-tests` feature in
-# favour of the unreachable cfg `pmat_broken_tests`, `--all-features --tests`
-# also compiles — the first line no longer has to avoid it.
+# under the default set.
 check:
 	@echo "✅ Type checking Rust code..."
 	@cargo check --manifest-path Cargo.toml --all-features

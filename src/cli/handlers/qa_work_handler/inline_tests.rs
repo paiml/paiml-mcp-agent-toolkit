@@ -726,8 +726,6 @@ mod checklist_gen_tests {
 mod epic_helpers_tests {
     //! Wave 39 PR7 — coverage for impl_epic.rs pure helpers
     //! (`calculate_epic_summary` + `generate_example_scripts`).
-    //! Existing tests for these in qa_work_tests_part1.rs are behind
-    //! `#[cfg(all(test, pmat_broken_tests))]` (disabled per spec §4.5 R1).
     use super::*;
 
     // ── calculate_epic_summary ──────────────────────────────────────────────
