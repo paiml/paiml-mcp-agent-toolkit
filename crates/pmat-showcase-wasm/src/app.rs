@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 use crate::models::{
-    is_node_visible, FilterState, NodeInsightWasm, ShowcaseInsights, CHAPTER_NAMES,
+    card_html, inspector_html, is_node_visible, FilterState, NodeInsightWasm, ShowcaseInsights,
+    CHAPTER_NAMES,
 };
 use crate::render_dom::{draw_canvas2d, draw_hud_labels, draw_webgl2, init_webgl2, WebGl2State};
 use crate::widgets::ShowcaseWidgets;
@@ -24,6 +25,7 @@ use web_sys::{
 };
 
 mod controls;
+mod graph;
 
 struct AppState {
     window: Window,
@@ -158,99 +160,39 @@ fn resize_canvas(st: &mut AppState) {
 }
 
 fn render_inspector(st: &mut AppState) {
-    let Some(insp) = el_by_id(&st.doc, "inspector") else {
-        return;
-    };
-    let Some(idx) = st.sel_idx else { return };
-    let Some(node) = st.insights.nodes_insights.get(idx).cloned() else {
+    let node = st.sel_idx.and_then(|i| st.insights.nodes_insights.get(i));
+    let Some(node) = node.cloned() else {
         return;
     };
     st.widgets.set_inspector_node(&node);
-    let callers = st.callers.get(idx).map_or(0, Vec::len);
-    let callees = st.callees.get(idx).map_or(0, Vec::len);
-    let proof = if node.lean_proven {
-        " [CONTRACT NAMES LEAN]"
-    } else if node.contract_bound {
-        " [CONTRACT]"
-    } else {
-        ""
+    let files = |neighbours: &[Vec<usize>]| -> Vec<&NodeInsightWasm> {
+        let nodes = &st.insights.nodes_insights;
+        let ids = neighbours.get(node.id).into_iter().flatten();
+        ids.filter_map(|id| nodes.get(*id)).collect()
     };
-    let contracts_line = if node.contracts.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "<div class='card-meta'>Contracts: {}</div>",
-            node.contracts.join(", ")
-        )
-    };
-    insp.set_inner_html(&format!(
-        "<div class='card-title'>{} ({} {:.0}){}</div>\
-         <div class='card-meta'>LOC {} · Cyc {} · SATD {} · Dup {:.1}% · Callers {} · Callees {}</div>\
-         {contracts_line}\
-         <div class='card-action'>{}</div>\
-         <div class='cmd-box'><code tabindex='0'>{}</code></div>",
-        node.path, node.tdg_grade, node.tdg_score, proof,
-        node.loc, node.complexity, node.satd, node.dup_pct, callers, callees,
-        node.action_title, node.action_cmd
-    ));
+    let html = inspector_html(&node, &files(&st.callers), &files(&st.callees));
+    if let Some(inspector) = el_by_id(&st.doc, "inspector") {
+        inspector.set_inner_html(&html);
+    }
 }
 
+/// The files with the highest risk that the filters and the search field leave.
 fn render_queue(st: &Rc<RefCell<AppState>>) {
-    let (doc, items, sel) = {
-        let s = st.borrow();
-        let mut nodes: Vec<&NodeInsightWasm> = s
-            .insights
-            .nodes_insights
-            .iter()
-            .filter(|n| is_node_visible(&s.filter, n))
-            .filter(|n| n.path.to_ascii_lowercase().contains(&s.text))
-            .collect();
-        nodes.sort_by(|a, b| {
-            b.risk_score
-                .partial_cmp(&a.risk_score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let owned: Vec<NodeInsightWasm> = nodes.into_iter().take(40).cloned().collect();
-        (s.doc.clone(), owned, s.sel_idx)
-    };
-    let Some(queue) = el_by_id(&doc, "action-queue") else {
-        return;
-    };
-    queue.set_inner_html("");
-    for node in items {
-        let Ok(card) = doc.create_element("div") else {
-            continue;
-        };
-        let active = if sel == Some(node.id) { " active" } else { "" };
-        let _ = card.set_attribute("class", &format!("card grade-{}{active}", node.tdg_grade));
-        let _ = card.set_attribute("tabindex", "0");
-        let badge = if node.lean_proven {
-            " [CONTRACT NAMES LEAN]"
-        } else if node.contract_bound {
-            " [CONTRACT]"
-        } else {
-            ""
-        };
-        card.set_inner_html(&format!(
-            "<div class='card-title'>{}</div>\
-             <div class='card-meta'>Grade {} ({:.0}) · LOC {} · Cyc {} · Risk {:.1}{}</div>",
-            node.path,
-            node.tdg_grade,
-            node.tdg_score,
-            node.loc,
-            node.complexity,
-            node.risk_score,
-            badge
-        ));
-        let st_c = Rc::clone(st);
-        let id = node.id;
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            st_c.borrow_mut().sel_idx = Some(id);
-            controls::update(&st_c);
-        });
-        let _ = card.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-        let _ = queue.append_child(&card);
+    let s = st.borrow();
+    let mut nodes: Vec<&NodeInsightWasm> = s
+        .insights
+        .nodes_insights
+        .iter()
+        .filter(|n| is_node_visible(&s.filter, n))
+        .filter(|n| n.path.to_ascii_lowercase().contains(&s.text))
+        .collect();
+    nodes.sort_by(|a, b| b.risk_score.total_cmp(&a.risk_score));
+    let cards = nodes.iter().take(40);
+    let cards: String = cards
+        .map(|node| card_html(node, s.sel_idx == Some(node.id)))
+        .collect();
+    if let Some(queue) = el_by_id(&s.doc, "action-queue") {
+        queue.set_inner_html(&cards);
     }
 }
 
@@ -456,6 +398,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         text: String::new(),
     }));
     controls::bind(&st);
+    graph::bind(&st);
     bind_controls(&st);
     {
         let mut s = st.borrow_mut();
