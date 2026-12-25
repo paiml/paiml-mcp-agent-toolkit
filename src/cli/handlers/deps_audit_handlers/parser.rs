@@ -61,24 +61,17 @@ pub fn parse_cargo_toml(
 /// Looks in path, parent, and grandparent (for workspace roots)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn parse_cargo_lock(path: &Path) -> Result<(Vec<String>, Vec<DepEdge>)> {
-    // Try path, parent, grandparent (workspace root)
-    let candidates = [
-        path.join("Cargo.lock"),
-        path.parent()
-            .map(|p| p.join("Cargo.lock"))
-            .unwrap_or_default(),
-        path.parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join("Cargo.lock"))
-            .unwrap_or_default(),
-    ];
-
-    let lock_path = candidates.iter().find(|p| p.exists());
-    let Some(lock_path) = lock_path else {
-        return Ok((Vec::new(), Vec::new()));
+    // The folder itself, or the workspace up to two levels above it
+    let folder = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let mut candidates = folder.ancestors().take(3).map(|dir| dir.join("Cargo.lock"));
+    let Some(lock_path) = candidates.find(|lock| lock.exists()) else {
+        anyhow::bail!(
+            "deps-audit needs a Cargo.lock, and there is none for {}; `cargo generate-lockfile` writes it",
+            path.display()
+        );
     };
 
-    let content = fs::read_to_string(lock_path)
+    let content = fs::read_to_string(&lock_path)
         .with_context(|| format!("Failed to read {}", lock_path.display()))?;
 
     let toml: toml::Value =
@@ -110,6 +103,22 @@ pub fn parse_cargo_lock(path: &Path) -> Result<(Vec<String>, Vec<DepEdge>)> {
     }
 
     Ok((all_packages, edges))
+}
+
+/// The packages `path` depends on, and which of them needs which.
+///
+/// GH-2723: the audited package itself is in `Cargo.lock`, too. It counted as one of its own
+/// dependencies, and as somebody who needs each of them, so none was ever an orphan.
+pub(super) fn dependency_edges(path: &Path) -> Result<(Vec<String>, Vec<DepEdge>)> {
+    let manifest: toml::Table = fs::read_to_string(path.join("Cargo.toml"))?.parse()?;
+    let own = manifest
+        .get("package")
+        .and_then(|p| p.get("name"))
+        .and_then(|n| n.as_str());
+    let (mut packages, mut edges) = parse_cargo_lock(path)?;
+    packages.retain(|name| Some(name.as_str()) != own);
+    edges.retain(|edge| Some(edge.from.as_str()) != own);
+    Ok((packages, edges))
 }
 
 #[cfg(test)]
@@ -189,11 +198,40 @@ mod parser_tests {
     // ── parse_cargo_lock ──
 
     #[test]
-    fn test_parse_cargo_lock_no_lock_returns_empty() {
+    fn without_a_lock_file_nothing_is_counted() {
+        // GH-2723: it was "0 transitive dependencies, and every one is easy to remove".
         let tmp = tempfile::tempdir().unwrap();
-        let (packages, edges) = parse_cargo_lock(tmp.path()).unwrap();
-        assert!(packages.is_empty());
-        assert!(edges.is_empty());
+        let error = parse_cargo_lock(tmp.path())
+            .expect_err("no lock")
+            .to_string();
+        assert!(error.contains("needs a Cargo.lock"), "{error}");
+    }
+
+    #[test]
+    fn the_audited_package_is_not_its_own_dependency() {
+        let tmp = tempfile::tempdir().unwrap();
+        let write =
+            |file: &str, text: &str| std::fs::write(tmp.path().join(file), text).expect("test");
+        write(
+            "Cargo.toml",
+            "[package]\nname = \"app\"\n[dependencies]\nserde = \"1\"\nserde_json = \"1\"\n",
+        );
+        write(
+            "Cargo.lock",
+            "[[package]]\nname = \"app\"\ndependencies = [\"serde\", \"serde_json\"]\n\
+             [[package]]\nname = \"serde\"\n\
+             [[package]]\nname = \"serde_json\"\ndependencies = [\"serde\"]\n",
+        );
+        let (packages, edges) = dependency_edges(tmp.path()).expect("test");
+        assert_eq!(packages, ["serde", "serde_json"]);
+        let direct = packages.clone();
+        let graph = super::super::graph::analyze_dependency_graph(&direct, &packages, &edges);
+        let orphans: Vec<&String> = graph.orphans.iter().collect();
+        assert_eq!(
+            orphans,
+            ["serde_json"],
+            "serde_json needs serde, and nothing needs serde_json"
+        );
     }
 
     #[test]

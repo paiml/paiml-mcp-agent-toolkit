@@ -8,8 +8,11 @@ use super::classify::analyze_dep;
 use super::graph::{analyze_dependency_graph, apply_graph_analysis};
 use super::output::{print_pareto_report, print_text_report};
 use super::pareto::run_pareto_analysis;
-use super::parser::{parse_cargo_lock, parse_cargo_toml};
+use super::parser::{dependency_edges, parse_cargo_toml};
 use super::types::{DepCategory, DepsAuditReport, SortMode};
+
+/// Where every size in this report comes from (GH-2723).
+pub(super) const SIZE_SOURCE: &str = "built-in table, not measured in this project";
 
 /// Derive the (total, direct, transitive) headline counts from one population.
 ///
@@ -44,7 +47,7 @@ pub fn handle_deps_audit(
     let (deps, dev_deps) = parse_cargo_toml(&cargo_toml)?;
 
     // Parse Cargo.lock for graph analysis
-    let (all_packages, edges) = parse_cargo_lock(path)?;
+    let (all_packages, edges) = dependency_edges(path)?;
     let direct_dep_names: Vec<String> = deps.iter().map(|(n, _, _)| n.clone()).collect();
 
     // Build and analyze dependency graph
@@ -146,8 +149,8 @@ pub fn handle_deps_audit(
 
     if heavy_count > 0 {
         recommendations.push(format!(
-            "Consider removing/replacing {} heavy dependencies to reduce binary size by ~{}KB",
-            heavy_count, estimated_savings
+            "Consider removing or replacing the {heavy_count} heavy dependencies. With the removable and \
+             replaceable ones that is about {estimated_savings}KB by the built-in table (not measured)."
         ));
     }
 
@@ -158,28 +161,28 @@ pub fn handle_deps_audit(
         .collect();
     if !swc_deps.is_empty() {
         recommendations.push(
-            "SWC dependencies add ~15MB. Consider using tree-sitter-typescript only.".to_string(),
+            "SWC dependencies are large. Consider using tree-sitter-typescript only.".to_string(),
         );
     }
 
     // Git2 recommendation
     if all_deps.iter().any(|d| d.name == "git2") {
         recommendations.push(
-            "git2 (libgit2) adds ~6MB. Consider shelling out to `git` CLI instead.".to_string(),
+            "git2 (libgit2) is large. Consider shelling out to `git` CLI instead.".to_string(),
         );
     }
 
     // Octocrab recommendation
     if all_deps.iter().any(|d| d.name == "octocrab") {
         recommendations.push(
-            "octocrab adds ~5MB. Consider using ureq + serde_json for GitHub API.".to_string(),
+            "octocrab is large. Consider using ureq + serde_json for GitHub API.".to_string(),
         );
     }
 
     // Graph-based recommendations
     if !removal_candidates.is_empty() {
         recommendations.push(format!(
-            "Graph analysis: {} orphan deps are safe to remove: {}",
+            "No other package needs these {}, so removing one takes it out of the build: {}",
             removal_candidates.len(),
             removal_candidates
                 .iter()
@@ -209,7 +212,11 @@ pub fn handle_deps_audit(
     // Run Pareto analysis if requested (before consuming all_deps)
     if pareto {
         let pareto_entries = run_pareto_analysis(&all_deps, path);
-        print_pareto_report(&pareto_entries);
+        match format {
+            "json" => println!("{}", serde_json::to_string_pretty(&pareto_entries)?),
+            "yaml" => println!("{}", crate::yaml::to_string(&pareto_entries)?),
+            _ => print_pareto_report(&pareto_entries),
+        }
         return Ok(());
     }
 
@@ -227,6 +234,7 @@ pub fn handle_deps_audit(
         orphan_deps: orphan_count,
         bridge_deps: bridge_count,
         estimated_savings_kb: estimated_savings,
+        size_source: SIZE_SOURCE.to_string(),
         dependencies: if show_all {
             all_deps
         } else {

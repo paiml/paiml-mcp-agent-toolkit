@@ -8,7 +8,10 @@
 use super::CommandDispatcher;
 use crate::cli::colors as c;
 use crate::cli::OutputFormat;
-use crate::services::metric_trends::{metric_limit, TrendAnalysis, TrendDirection};
+use crate::services::metric_trends::{
+    metric_limit, MetricTrendStore, TrendAnalysis, TrendDirection,
+};
+use std::path::Path;
 
 impl CommandDispatcher {
     /// Execute show-metrics command (Phase 3.1 O(1) Quality Gates)
@@ -20,127 +23,138 @@ impl CommandDispatcher {
         format: OutputFormat,
         failures_only: bool,
     ) -> anyhow::Result<()> {
-        use crate::services::metric_trends::MetricTrendStore;
+        let mut store = crate::services::metric_trends::MetricTrendStore::new()?;
+        let (project, metric) = (Path::new("."), metric.as_deref());
+        let report = Self::metrics_report(
+            &mut store,
+            project,
+            trend,
+            days,
+            metric,
+            format,
+            failures_only,
+        )?;
+        println!("{report}");
+        Ok(())
+    }
 
-        // `--trend` is the documented opt-in for the trend view (direction,
-        // std dev, slope, recommendations). It used to be dropped here with
-        // `let _ = trend`, so `show-metrics` and `show-metrics --trend`
-        // produced byte-identical output and the flag meant nothing. Without
-        // it the command reports the observations it holds, and nothing it
-        // would need a regression to say.
-        let mut store = MetricTrendStore::new()?;
-
-        let metrics = if let Some(m) = metric {
-            vec![m]
-        } else {
-            store.metrics()?
+    /// The text of `show-metrics`.
+    ///
+    /// GH-2723: a metric nobody recorded is an error, and so is a format this command does not
+    /// have. Both printed the heading of the table and ended with exit code 0.
+    fn metrics_report(
+        store: &mut MetricTrendStore,
+        project: &Path,
+        trend: bool,
+        days: usize,
+        metric: Option<&str>,
+        format: OutputFormat,
+        failures_only: bool,
+    ) -> anyhow::Result<String> {
+        use OutputFormat::{Json, Plain, Table, Text, Yaml};
+        if !matches!(format, Table | Text | Plain | Json | Yaml) {
+            anyhow::bail!(
+                "show-metrics has no format `{format}`; use table, text, plain, json or yaml"
+            );
+        }
+        let recorded = store.metrics()?;
+        let wanted = match metric {
+            Some(name) if !recorded.iter().any(|known| known == name) => {
+                anyhow::bail!(
+                    "no measurements of `{name}`; recorded: [{}]",
+                    recorded.join(", ")
+                )
+            }
+            Some(name) => vec![name.to_string()],
+            None => recorded,
         };
 
-        // Load all metrics into graph first (for PageRank)
-        for metric_name in &metrics {
-            let _ = store.trend(metric_name, days); // This loads data and populates graph
+        let mut analyses = Vec::with_capacity(wanted.len());
+        for name in wanted {
+            match store.trend(&name, days) {
+                Ok(analysis) => analyses.push(analysis),
+                Err(e) if metric.is_some() => return Err(e.context(format!("metric `{name}`"))),
+                Err(e) => eprintln!("{} {name}: {e:#}", c::warn("")),
+            }
         }
-
-        // Update PageRank hotness scores (after data is loaded)
+        // The graph for PageRank has the measurements that `trend` loaded.
         store.update_hotness()?;
+        let hot = store.hot_metrics();
+        if failures_only {
+            analyses.retain(|a| a.direction == TrendDirection::Regressing);
+        }
 
         match format {
-            OutputFormat::Json => {
-                let mut results = serde_json::Map::new();
-
-                // Add hot metrics ranking
-                let hot_metrics = store.hot_metrics();
-                let mut hot_map = serde_json::Map::new();
-                for (name, score) in hot_metrics {
-                    hot_map.insert(name, serde_json::json!(score));
-                }
-                results.insert(
-                    "hot_metrics".to_string(),
-                    serde_json::Value::Object(hot_map),
-                );
-
-                // Add trend analysis (only the observations without `--trend`)
-                for metric_name in metrics {
-                    if let Ok(trend_analysis) = store.trend(&metric_name, days) {
-                        if failures_only && trend_analysis.direction != TrendDirection::Regressing {
-                            continue;
-                        }
-                        let value = if trend {
-                            serde_json::to_value(&trend_analysis)?
-                        } else {
-                            serde_json::json!({
-                                "metric": trend_analysis.metric,
-                                "count": trend_analysis.count,
-                                "mean": trend_analysis.mean,
-                                "min": trend_analysis.min,
-                                "max": trend_analysis.max,
-                            })
-                        };
-                        results.insert(metric_name, value);
-                    }
-                }
-                println!("{}", serde_json::to_string_pretty(&results)?);
-            }
-            _ => {
-                // Table output (default)
-                let heading = if trend {
-                    "Quality Metrics Trends"
-                } else {
-                    "Quality Metrics"
-                };
-                println!(
-                    "\n{}{} ({} days){}\n",
-                    c::BOLD_BLUE,
-                    heading,
-                    days,
-                    c::RESET
-                );
-
-                // Show hot metrics ranking (PageRank)
-                let hot_metrics = store.hot_metrics();
-                if !hot_metrics.is_empty() {
-                    println!("{}Hot Metrics (PageRank){}", c::BOLD_YELLOW, c::RESET);
-                    for (idx, (name, score)) in hot_metrics.iter().enumerate().take(5) {
-                        println!("  {}. {} (score: {:.4})", idx + 1, name, score);
-                    }
-                    println!();
-                }
-
-                // Sort metrics by hotness for display
-                let mut sorted_metrics: Vec<(String, f32)> = metrics
-                    .iter()
-                    .map(|m| {
-                        let score = hot_metrics
-                            .iter()
-                            .find(|(name, _)| name == m)
-                            .map(|(_, s)| *s)
-                            .unwrap_or(0.0);
-                        (m.clone(), score)
-                    })
-                    .collect();
-                sorted_metrics.sort_by(|a, b| b.1.total_cmp(&a.1));
-
-                for (metric_name, _hotness) in sorted_metrics {
-                    if let Ok(trend_analysis) = store.trend(&metric_name, days) {
-                        if failures_only && trend_analysis.direction != TrendDirection::Regressing {
-                            continue;
-                        }
-
-                        print!(
-                            "{}",
-                            Self::render_metric_block(
-                                &metric_name,
-                                &trend_analysis,
-                                metric_limit(std::path::Path::new("."), &metric_name),
-                                trend,
-                            )
-                        );
-                    }
-                }
-            }
+            Json => Ok(serde_json::to_string_pretty(&Self::metrics_map(
+                &hot, &analyses, trend,
+            )?)?),
+            Yaml => Ok(crate::yaml::to_string(&Self::metrics_map(
+                &hot, &analyses, trend,
+            )?)?),
+            _ => Ok(Self::metrics_table(project, &hot, analyses, trend, days)),
         }
+    }
 
-        Ok(())
+    /// The report for `--format json` and `yaml`; without `--trend` only the observations.
+    fn metrics_map(
+        hot: &[(String, f32)],
+        analyses: &[TrendAnalysis],
+        trend: bool,
+    ) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+        let ranking: serde_json::Map<_, _> = hot
+            .iter()
+            .map(|(name, score)| (name.clone(), serde_json::json!(score)))
+            .collect();
+        let mut results = serde_json::Map::new();
+        results.insert("hot_metrics".to_string(), ranking.into());
+        for a in analyses {
+            let value = if trend {
+                serde_json::to_value(a)?
+            } else {
+                serde_json::json!({
+                    "metric": a.metric, "count": a.count, "mean": a.mean, "min": a.min, "max": a.max,
+                })
+            };
+            results.insert(a.metric.clone(), value);
+        }
+        Ok(results)
+    }
+
+    /// The report for people, the hottest metric first.
+    fn metrics_table(
+        project: &Path,
+        hot: &[(String, f32)],
+        mut analyses: Vec<TrendAnalysis>,
+        trend: bool,
+        days: usize,
+    ) -> String {
+        let heading = if trend {
+            "Quality Metrics Trends"
+        } else {
+            "Quality Metrics"
+        };
+        let mut out = format!("\n{}{heading} ({days} days){}\n\n", c::BOLD_BLUE, c::RESET);
+        if !hot.is_empty() {
+            out += &format!("{}Hot Metrics (PageRank){}\n", c::BOLD_YELLOW, c::RESET);
+            for (idx, (name, score)) in hot.iter().enumerate().take(5) {
+                out += &format!("  {}. {name} (score: {score:.4})\n", idx + 1);
+            }
+            out.push('\n');
+        }
+        if analyses.is_empty() {
+            out += "Nothing to show. `pmat record-metric NAME VALUE` records a measurement.\n";
+        }
+        let score = |a: &TrendAnalysis| {
+            hot.iter()
+                .find(|(n, _)| *n == a.metric)
+                .map_or(0.0, |h| h.1)
+        };
+        analyses.sort_by(|a, b| score(b).total_cmp(&score(a)));
+        for a in &analyses {
+            out +=
+                &Self::render_metric_block(&a.metric, a, metric_limit(project, &a.metric), trend);
+        }
+        out
     }
 
     /// Whether the last measurement is over the limit, or gets there within 30 days.
@@ -223,8 +237,6 @@ impl CommandDispatcher {
         value: f64,
         timestamp: Option<i64>,
     ) -> anyhow::Result<()> {
-        use crate::services::metric_trends::MetricTrendStore;
-
         let mut store = MetricTrendStore::new()?;
 
         // Use provided timestamp or current time
@@ -341,6 +353,21 @@ mod trend_flag_tests {
         }
     }
 
+    /// A store with one measurement of `lint` a day, the last one yesterday.
+    fn store_with(dir: &Path, values: &[f64]) -> MetricTrendStore {
+        let mut store = MetricTrendStore::from_path(dir.join("trends")).expect("store");
+        for (days, value) in (1i64..)
+            .zip(values.iter().rev())
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
+            let at = chrono::Utc::now().timestamp() - days * 86_400;
+            store.record("lint", *value, at).expect("record");
+        }
+        store
+    }
+
     /// GH-2723: the warning was calculated from a "current value" and a limit in the source code.
     #[test]
     fn the_warning_uses_the_last_measurement_and_the_limit_of_the_project() {
@@ -370,5 +397,46 @@ mod trend_flag_tests {
         analysis.direction = TrendDirection::Stable;
         let over = block(&analysis, Some(25_000.0), true);
         assert!(over.contains("25500 is over the limit of 25000"), "{over}");
+    }
+
+    /// GH-2723: both printed an empty table with exit code 0.
+    #[test]
+    fn an_unknown_metric_or_format_is_an_error() {
+        use OutputFormat::{Csv, Junit, Markdown, Summary, Table, Yaml};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut store = store_with(dir.path(), &[1.0, 2.0]);
+        let mut report = |metric: &str, days: usize, format: OutputFormat| {
+            CommandDispatcher::metrics_report(
+                &mut store,
+                dir.path(),
+                false,
+                days,
+                Some(metric),
+                format,
+                false,
+            )
+        };
+        let unknown = report("lnt", 30, Table)
+            .expect_err("not recorded")
+            .to_string();
+        assert!(
+            unknown.contains("`lnt`") && unknown.contains("[lint]"),
+            "{unknown}"
+        );
+        assert!(
+            report("lint", 0, Table).is_err(),
+            "nothing measured since then"
+        );
+        for format in [Csv, Junit, Markdown, Summary] {
+            assert!(report("lint", 30, format).is_err(), "it printed the table");
+        }
+        let yaml = report("lint", 30, Yaml).expect("yaml");
+        assert!(
+            yaml.contains("count: 2") && !yaml.contains("Observations"),
+            "{yaml}"
+        );
+        assert!(report("lint", 30, Table)
+            .expect("table")
+            .contains("Observations: 2"));
     }
 }
