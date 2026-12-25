@@ -3177,7 +3177,7 @@ dependencies = [
 
 [[package]]
 name = "pmat"
-version = "3.75.1"
+version = "3.75.2"
 dependencies = [
  "actix",
  "actix-rt",
