@@ -201,6 +201,84 @@ impl FilterState {
     }
 }
 
+/// `text` for a place in HTML. File names can hold `<` and `&`.
+fn escape_html(text: &str) -> String {
+    let text = text.replace('&', "&amp;").replace('<', "&lt;");
+    text.replace('>', "&gt;").replace('\'', "&#39;")
+}
+
+fn contract_mark(node: &NodeInsightWasm) -> &'static str {
+    match (node.lean_proven, node.contract_bound) {
+        (true, _) => " [CONTRACT NAMES LEAN]",
+        (false, true) => " [CONTRACT]",
+        _ => "",
+    }
+}
+
+/// A file in the list. A click on it selects the file `data-file`.
+#[must_use]
+pub fn card_html(node: &NodeInsightWasm, selected: bool) -> String {
+    format!(
+        "<div class='card grade-{}{}' tabindex='0' data-file='{}'>\
+         <div class='card-title'>{}</div>\
+         <div class='card-meta'>Grade {} ({:.0}) · LOC {} · Cyc {} · Risk {:.1}{}</div></div>",
+        escape_html(&node.tdg_grade),
+        if selected { " active" } else { "" },
+        node.id,
+        escape_html(&node.path),
+        escape_html(&node.tdg_grade),
+        node.tdg_score,
+        node.loc,
+        node.complexity,
+        node.risk_score,
+        contract_mark(node),
+    )
+}
+
+/// Buttons for the files that call the selected one, or that it calls.
+fn neighbours_html(title: &str, files: &[&NodeInsightWasm]) -> String {
+    let button = |file: &&NodeInsightWasm| {
+        let (id, path) = (file.id, escape_html(&file.path));
+        format!("<button type='button' class='chip' data-file='{id}'>{path}</button>")
+    };
+    let buttons: String = files.iter().take(12).map(button).collect();
+    let count = files.len();
+    format!("<div class='card-meta'>{title}: {count}</div><div class='chip-list'>{buttons}</div>")
+}
+
+/// What the page says about the selected file.
+#[must_use]
+pub fn inspector_html(
+    node: &NodeInsightWasm,
+    callers: &[&NodeInsightWasm],
+    callees: &[&NodeInsightWasm],
+) -> String {
+    let contracts = match node.contracts.is_empty() {
+        true => "none".to_string(),
+        false => escape_html(&node.contracts.join(", ")),
+    };
+    format!(
+        "<div class='card-title'>{} ({} {:.0}){}</div>\
+         <div class='card-meta'>LOC {} · Cyc {} · Churn {} · SATD {} · Dup {:.1}% · Contracts: {contracts}</div>\
+         {}{}\
+         <div class='card-action'>{}</div>\
+         <div class='cmd-box'><code tabindex='0'>{}</code></div>",
+        escape_html(&node.path),
+        escape_html(&node.tdg_grade),
+        node.tdg_score,
+        contract_mark(node),
+        node.loc,
+        node.complexity,
+        node.churn,
+        node.satd,
+        node.dup_pct,
+        neighbours_html("Called by", callers),
+        neighbours_html("Calls", callees),
+        escape_html(&node.action_title),
+        escape_html(&node.action_cmd),
+    )
+}
+
 /// Debt severity rank for a TDG letter grade (`A=0 .. F=4`).
 #[must_use]
 pub fn tdg_debt_rank(grade: &str) -> u8 {
@@ -444,6 +522,27 @@ mod tests {
             filter.set_slider(name, 0.0);
             assert!(!filter.has_active_filters(), "{name}");
         }
+    }
+
+    #[test]
+    fn a_file_name_is_no_html() {
+        let mut node = sample_node(7, "C", 10, 0, true);
+        node.path = "<img src='a'>&.rs".to_string();
+        let name = "&lt;img src=&#39;a&#39;&gt;&amp;.rs";
+        let card = card_html(&node, true);
+        assert!(card.contains(&format!("<div class='card-title'>{name}</div>")));
+        assert!(card.starts_with("<div class='card grade-C active' tabindex='0' data-file='7'>"));
+        assert!(!card_html(&node, false).contains("active"));
+
+        let other = sample_node(2, "A", 10, 0, false);
+        let html = inspector_html(&node, &[&other, &node], &[]);
+        assert!(html.contains(&format!("{name} (C 0) [CONTRACT NAMES LEAN]")));
+        assert!(html.contains("Called by: 2") && html.contains("Calls: 0"));
+        assert!(html.contains("data-file='2'>src/mod_2.rs</button>"));
+        assert!(html.contains(&format!("data-file='7'>{name}</button>")));
+        assert!(html.contains("Contracts: none") && !html.contains("<img"));
+        node.contracts = vec!["a<b".to_string()];
+        assert!(inspector_html(&node, &[], &[]).contains("Contracts: a&lt;b"));
     }
 
     #[test]
