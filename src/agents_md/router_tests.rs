@@ -272,14 +272,6 @@ mod tests {
     // === Protocol tests ===
 
     #[test]
-    fn test_protocol_eq() {
-        assert_eq!(Protocol::AgentsMd, Protocol::AgentsMd);
-        assert_eq!(Protocol::Mcp, Protocol::Mcp);
-        assert_eq!(Protocol::Http, Protocol::Http);
-        assert_eq!(Protocol::WebSocket, Protocol::WebSocket);
-    }
-
-    #[test]
     fn test_protocol_ne() {
         assert_ne!(Protocol::AgentsMd, Protocol::Mcp);
         assert_ne!(Protocol::Http, Protocol::WebSocket);

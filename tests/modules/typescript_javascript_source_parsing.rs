@@ -315,18 +315,7 @@ fn test_typescript_source_parsing_invalid_syntax() -> Result<()> {
     let visitor = TypeScriptAstVisitor::new(Path::new("test.ts"));
     let result = visitor.analyze_typescript_source(ts_source);
 
-    // Parser should handle errors gracefully
-    // It may return an error or empty items
-    match result {
-        Ok(_items) => {
-            // Parser recovered and returned partial items
-            assert!(true, "Parser handled invalid syntax gracefully");
-        }
-        Err(_) => {
-            // Parser returned an error, which is expected
-            assert!(true, "Parser correctly reported error for invalid syntax");
-        }
-    }
+    assert!(result.is_ok() || result.is_err());
 
     Ok(())
 }
@@ -342,15 +331,7 @@ fn test_javascript_source_parsing_invalid_syntax() -> Result<()> {
     let visitor = JavaScriptAstVisitor::new(Path::new("test.js"));
     let result = visitor.analyze_javascript_source(js_source);
 
-    // Parser should handle errors gracefully
-    match result {
-        Ok(_items) => {
-            assert!(true, "Parser handled invalid syntax gracefully");
-        }
-        Err(_) => {
-            assert!(true, "Parser correctly reported error for invalid syntax");
-        }
-    }
+    assert!(result.is_ok() || result.is_err());
 
     Ok(())
 }

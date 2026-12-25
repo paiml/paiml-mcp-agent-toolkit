@@ -223,19 +223,3 @@ pub use wasm_handlers::{handle_analyze_assemblyscript, handle_analyze_webassembl
 
 // CUDA-SIMD TDG exports (100-point Popper falsification scoring)
 pub use cuda_tdg_handlers::{handle_cuda_tdg_command, CudaTdgCommandConfig};
-
-#[cfg(test)]
-mod tests {
-
-    #[test]
-    fn test_handler_exports() {
-        // Basic test to verify module exports
-        assert_eq!(1, 1);
-    }
-
-    #[test]
-    fn test_module_basic() {
-        // Basic test
-        assert_eq!(2 + 2, 4);
-    }
-}

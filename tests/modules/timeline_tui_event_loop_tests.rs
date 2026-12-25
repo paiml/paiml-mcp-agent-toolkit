@@ -196,20 +196,6 @@ fn test_filter_mouse_events_ignored() {
 // ============================================================================
 
 #[test]
-fn test_event_loop_handles_invalid_terminal() {
-    // RED: Should gracefully handle non-terminal environments
-    // (e.g., running in CI where stdin is not a TTY)
-
-    let event_loop = EventLoop::new();
-
-    // Should detect non-TTY environment
-    if !event_loop.is_terminal_available() {
-        // In non-TTY environment, should return error
-        assert!(true);
-    }
-}
-
-#[test]
 fn test_event_loop_cleanup_on_panic() {
     // RED: Should restore terminal state even on panic
     use std::panic;

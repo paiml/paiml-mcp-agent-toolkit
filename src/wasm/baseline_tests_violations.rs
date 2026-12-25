@@ -207,13 +207,6 @@ mod coverage_tests_violations {
     // ==================== Severity Tests ====================
 
     #[test]
-    fn test_severity_equality() {
-        assert_eq!(Severity::Info, Severity::Info);
-        assert_eq!(Severity::Warning, Severity::Warning);
-        assert_eq!(Severity::Error, Severity::Error);
-    }
-
-    #[test]
     fn test_severity_inequality() {
         assert_ne!(Severity::Info, Severity::Warning);
         assert_ne!(Severity::Warning, Severity::Error);

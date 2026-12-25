@@ -660,14 +660,6 @@ mod unified_ast_types_tests {
     // ============================================================================
 
     #[test]
-    fn test_verification_method_equality() {
-        assert_eq!(
-            VerificationMethod::BorrowChecker,
-            VerificationMethod::BorrowChecker
-        );
-    }
-
-    #[test]
     fn test_verification_method_serialization() {
         let method = VerificationMethod::BorrowChecker;
         let json = serde_json::to_string(&method).unwrap();
@@ -678,14 +670,6 @@ mod unified_ast_types_tests {
     // ============================================================================
     // EvidenceType Tests
     // ============================================================================
-
-    #[test]
-    fn test_evidence_type_equality() {
-        assert_eq!(
-            EvidenceType::ImplicitTypeSystemGuarantee,
-            EvidenceType::ImplicitTypeSystemGuarantee
-        );
-    }
 
     #[test]
     fn test_evidence_type_serialization() {

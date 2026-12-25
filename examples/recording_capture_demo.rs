@@ -262,7 +262,7 @@
 //! - **Sprint 75**: `REPLAY-003` recording format specification
 //! - **Sprint 72**: `TRACE-005` ExecutionRecorder implementation
 //! - **Sprint 71**: `DEBUG-002` DAP server infrastructure
-//! - **Tests**: `server/tests/recording_workflow_e2e_tests.rs`
+//! - **Tests**: `tests/modules/execution_recorder_integration_tests.rs`
 
 fn main() {
     println!("📚 PMAT Recording Capture Demo");

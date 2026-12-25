@@ -122,14 +122,6 @@ fn test_trend_direction_serialization() {
     assert_eq!(deserialized, TrendDirection::Volatile);
 }
 
-#[test]
-fn test_trend_direction_all_variants() {
-    assert_eq!(TrendDirection::Rising, TrendDirection::Rising);
-    assert_eq!(TrendDirection::Falling, TrendDirection::Falling);
-    assert_eq!(TrendDirection::Stable, TrendDirection::Stable);
-    assert_eq!(TrendDirection::Volatile, TrendDirection::Volatile);
-}
-
 // ============ AnomalyPoint Tests ============
 
 #[test]
@@ -157,14 +149,6 @@ fn test_anomaly_point_serialization() {
 }
 
 // ============ AnomalySeverity Tests ============
-
-#[test]
-fn test_anomaly_severity_all_variants() {
-    assert_eq!(AnomalySeverity::Low, AnomalySeverity::Low);
-    assert_eq!(AnomalySeverity::Medium, AnomalySeverity::Medium);
-    assert_eq!(AnomalySeverity::High, AnomalySeverity::High);
-    assert_eq!(AnomalySeverity::Critical, AnomalySeverity::Critical);
-}
 
 #[test]
 fn test_anomaly_severity_serialization() {
@@ -315,14 +299,6 @@ fn test_alert_serialization() {
 }
 
 // ============ AlertSeverity Tests ============
-
-#[test]
-fn test_alert_severity_all_variants() {
-    assert_eq!(AlertSeverity::Info, AlertSeverity::Info);
-    assert_eq!(AlertSeverity::Warning, AlertSeverity::Warning);
-    assert_eq!(AlertSeverity::Error, AlertSeverity::Error);
-    assert_eq!(AlertSeverity::Critical, AlertSeverity::Critical);
-}
 
 #[test]
 fn test_alert_severity_serialization() {

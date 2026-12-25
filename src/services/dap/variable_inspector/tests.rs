@@ -6,12 +6,6 @@ use std::path::Path;
 use tree_sitter::Parser;
 
 #[test]
-fn test_inspector_creation() {
-    let _inspector = VariableInspector::new();
-    assert!(true); // Just test creation
-}
-
-#[test]
 fn test_find_scope_basic() {
     let inspector = VariableInspector::new();
     let source = "fn main() { let x = 1; }";
