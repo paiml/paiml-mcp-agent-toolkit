@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`analyze lint-hotspot` prints the format you asked for when there is nothing to report (`#2794`)**. `json` had the text of `enforcement-json`, `detailed` that of `summary`, and `--perf` did nothing. `json` now has the same three keys as with findings.
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.
 - **`pmat --version` names the commit again (`#2745`)**. From 3.73.0 to 3.75.1 it printed only the version number, without the lines `commit`, `worktree` and `source`. `pmat -V` stays one line.
 - **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.

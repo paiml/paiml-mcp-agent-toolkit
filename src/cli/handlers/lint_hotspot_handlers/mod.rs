@@ -129,7 +129,7 @@ async fn handle_analyze_lint_hotspot_with_params(params: LintHotspotParams) -> R
     // argv" into "project is clean", which is the one outcome a linter must
     // never invent.
     let Some(mut result) = run_analysis_by_mode(&params).await? else {
-        return report_measured_clean(&params).await;
+        return report_measured_clean(&params, start_time.elapsed()).await;
     };
 
     apply_file_filters(&mut result, &params)?;
@@ -143,15 +143,6 @@ async fn handle_analyze_lint_hotspot_with_params(params: LintHotspotParams) -> R
     check_exit_conditions(&final_result, &params);
 
     Ok(())
-}
-
-/// Write the machine/human "clean project" report to stdout (or `--output`).
-///
-/// Uses the same sink as `output_results` so a clean run and a dirty run of the
-/// same command land in the same place.
-async fn emit_clean_output(params: &LintHotspotParams, elapsed: std::time::Duration) -> Result<()> {
-    let content = output::format_clean_output(&params.format, params.perf, elapsed)?;
-    write_output(&content, params).await
 }
 
 /// Single stdout/`--output` sink for every lint-hotspot report.
@@ -209,15 +200,14 @@ async fn run_analysis_by_mode(params: &LintHotspotParams) -> Result<Option<LintH
 ///
 /// Before this, the clean path wrote a line to STDERR and produced NOTHING on
 /// stdout, so `--format json` (a declared format) yielded an empty document.
-async fn report_measured_clean(params: &LintHotspotParams) -> Result<()> {
+async fn report_measured_clean(
+    params: &LintHotspotParams,
+    elapsed: std::time::Duration,
+) -> Result<()> {
     use crate::cli::colors as c;
 
-    let content = output::format_clean_result(&params.format)?;
-    if let Some(output_path) = &params.output {
-        tokio::fs::write(output_path, &content).await?;
-    } else {
-        println!("{content}");
-    }
+    let content = output::format_clean_output(&params.format, params.perf, elapsed)?;
+    write_output(&content, params).await?;
     crate::status_eprintln!(
         "{}",
         c::pass("cargo clippy completed and reported no lint violations")
@@ -661,5 +651,35 @@ mod pure_helper_tests {
         let mut params = make_params(vec![], vec![]);
         params.enforce = true;
         assert!(generate_enforcement_metadata_if_needed(&hotspot, &params).is_some());
+    }
+
+    /// GH-2794: the command wrote the same bytes for `json` and `enforcement-json`, and for
+    /// `summary` and `detailed`. The tests asked another function than the command did.
+    #[tokio::test]
+    async fn a_clean_project_gets_the_format_it_asked_for() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let mut texts = Vec::new();
+        for format in [
+            LintHotspotOutputFormat::Summary,
+            LintHotspotOutputFormat::Detailed,
+            LintHotspotOutputFormat::Json,
+            LintHotspotOutputFormat::EnforcementJson,
+            LintHotspotOutputFormat::Sarif,
+        ] {
+            let file = folder.path().join(format.to_string());
+            let mut params = make_params(vec![], vec![]);
+            params.output = Some(file.clone());
+            params.format = format;
+            report_measured_clean(&params, std::time::Duration::ZERO)
+                .await
+                .expect("a report");
+            let text = std::fs::read_to_string(&file).expect("read");
+            assert!(
+                !texts.contains(&text),
+                "{} is not the first",
+                file.display()
+            );
+            texts.push(text);
+        }
     }
 }
