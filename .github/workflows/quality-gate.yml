@@ -40,7 +40,7 @@ jobs:
     permissions:
       contents: read
     # In a container, because the job installs programs. The image is the one of `ci / test`,
-    # for x86-64 and arm64. It has no python3, jq or gh.
+    # for x86-64 and arm64. It has no jq or gh, and python3 only on arm64.
     container: &ci-container
       image: localhost:5000/sovereign-ci:stable@sha256:70f2cdc9e537fe4447306d33c317fea33017f78f1ffa3b7af99095391419ef36
       options: --cpus 8
@@ -174,7 +174,7 @@ jobs:
           [ -s score.json ] || exit 0
           { echo '### PMAT score'; echo '~~~json'; cat score.json; echo; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
-      # The machine is kept: no build folder stays on it, no link into this workspace, and no file
+      # The machine is kept: no target folder stays on it, no link into this workspace, and no file
       # that belongs to root. The next job here would fail on those.
       - &hand-back
         name: Give the workspace back to the runner
