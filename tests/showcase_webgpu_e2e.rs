@@ -225,6 +225,36 @@ fn the_page_names_what_was_measured() {
     }
 }
 
+/// From v3.73.0 on, most sliders and buttons did nothing (GH-2758). This test only finds a control
+/// that the program does not know. `tests/showcase_controls.mjs` operates them all in a browser.
+#[test]
+fn every_control_of_the_page_is_in_its_program() {
+    let folder = tempfile::tempdir().expect("folder");
+    write_webgpu_explorer_files(folder.path(), "demo", "<svg/>").expect("page");
+    let page = std::fs::read_to_string(folder.path().join("index.html")).expect("page");
+    let program = std::fs::read(folder.path().join("pmat_showcase_wasm_bg.wasm")).expect("wasm");
+    let program = String::from_utf8_lossy(&program);
+    let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/pmat-showcase-wasm/src");
+    let model = std::fs::read_to_string(model.join("models.rs")).expect("model");
+    let sliders = model.split("pub const SLIDERS").nth(1).expect("sliders");
+    let sliders = sliders.lines().next().expect("sliders");
+
+    let control =
+        regex::Regex::new(r#"<(?:input|select|button)\s[^>]*?\bid="([^"]+)""#).expect("regex");
+    let ids: Vec<&str> = control
+        .captures_iter(&page)
+        .map(|found| found.get(1).expect("id").as_str())
+        .collect();
+    assert!(ids.len() >= 18, "{ids:?}");
+    for id in ids {
+        let known = match id.strip_suffix("-slider") {
+            Some(name) => sliders.contains(&format!("\"{name}\"")),
+            None => program.contains(id),
+        };
+        assert!(known, "nothing happens at {id}");
+    }
+}
+
 #[test]
 fn test_probar_playbook_has_required_states_and_invariants() {
     let playbook = std::fs::read_to_string(

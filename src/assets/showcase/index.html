@@ -61,7 +61,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   <span id="debt-badge" class="pill pill-debt">debt hotspots: -</span>
   <span id="proof-badge" class="pill" style="border-color:#34d399;color:#34d399">contracts: -</span>
   <span id="fps-badge" class="pill">cpu: - ms</span>
-  <output id="sr-status" aria-live="polite" style="font-size:0.72rem;color:#94a3b8"></output>
+  <output id="sr-status" aria-live="polite" style="flex:1 1 12rem;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:0.72rem;color:#94a3b8"></output>
   <a href="showcase.html" style="margin-left:auto;color:#38bdf8;font-size:0.78rem">Static Report</a>
 </header>
 <div class="controls">
@@ -97,7 +97,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   <button id="btn-tour" type="button">Play 60s 3D Tour</button>
   <button id="btn-export-mp4" data-mp4-export-trigger type="button" style="border-color:#38bdf8;color:#38bdf8;font-weight:700">Export 1080p60 MP4</button>
   <button id="btn-cancel-mp4" data-mp4-cancel type="button" style="display:none;border-color:#ef4444;color:#fca5a5">Cancel</button>
-  <progress id="mp4-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3600" aria-valuenow="0" max="3600" value="0" style="display:none;width:110px"></progress>
+  <progress id="mp4-progress" aria-label="Video export runs" style="display:none;width:110px"></progress>
   <button id="btn-logs" type="button">Logs</button>
   <button id="btn-export-logs" type="button">Export JSON Log</button>
 </div>

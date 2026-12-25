@@ -20,12 +20,13 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    CanvasRenderingContext2d, Document, Element, HtmlCanvasElement, HtmlElement, PointerEvent,
-    Response, WebGl2RenderingContext, WheelEvent, Window,
+    AbortController, AbortSignal, CanvasRenderingContext2d, Document, Element, HtmlCanvasElement,
+    HtmlElement, PointerEvent, RequestInit, Response, WebGl2RenderingContext, WheelEvent, Window,
 };
 
 mod controls;
 mod graph;
+mod play;
 
 struct AppState {
     window: Window,
@@ -44,9 +45,11 @@ struct AppState {
     callees: Vec<Vec<usize>>,
     last_labels: Vec<String>,
     last_coords: HashMap<usize, [f32; 2]>,
-    tour_chapters: Vec<String>,
-    gpu_errors: Vec<String>,
-    app_errors: Vec<String>,
+    errors: Vec<String>,
+    /// Odd while the tour runs. Every start and every stop adds one.
+    tour: u32,
+    /// Stops the video export that runs.
+    video: Option<AbortController>,
     /// The text in the search field while it filters the list by path.
     text: String,
     /// Grows with every search, so that a late answer to an old one is left out.
@@ -77,27 +80,24 @@ fn build_adjacency(insights: &ShowcaseInsights) -> (Vec<Vec<usize>>, Vec<Vec<usi
     (callers, callees)
 }
 
-async fn fetch_bytes(win: &Window, url: &str) -> Result<Vec<u8>, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!(
-            "HTTP {} for {url}",
-            resp.status()
-        )));
+async fn fetch(win: &Window, url: &str, abort: Option<&AbortSignal>) -> Result<Response, JsValue> {
+    let options = RequestInit::new();
+    options.set_signal(abort);
+    let resp = JsFuture::from(win.fetch_with_str_and_init(url, &options)).await?;
+    let resp: Response = resp.dyn_into()?;
+    if resp.ok() {
+        return Ok(resp);
     }
-    let buf = JsFuture::from(resp.array_buffer()?).await?;
+    Err(format!("HTTP {} for {url}", resp.status()).into())
+}
+
+async fn fetch_bytes(win: &Window, url: &str) -> Result<Vec<u8>, JsValue> {
+    let buf = JsFuture::from(fetch(win, url, None).await?.array_buffer()?).await?;
     Ok(js_sys::Uint8Array::new(&buf).to_vec())
 }
 
 async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!(
-            "HTTP {} for {url}",
-            resp.status()
-        )));
-    }
-    let txt = JsFuture::from(resp.text()?).await?;
+    let txt = JsFuture::from(fetch(win, url, None).await?.text()?).await?;
     Ok(txt.as_string().unwrap_or_default())
 }
 
@@ -256,7 +256,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         .unwrap_or_default();
     let insights: ShowcaseInsights = serde_json::from_str(&ins_txt).unwrap_or_default();
 
-    let mut gpu_errors = Vec::new();
+    let mut errors = Vec::new();
     let gl = canvas
         .get_context("webgl2")
         .ok()
@@ -265,7 +265,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         .and_then(|ctx| match init_webgl2(ctx) {
             Ok(g) => Some(g),
             Err(e) => {
-                gpu_errors.push(e);
+                errors.push(e);
                 None
             }
         });
@@ -345,14 +345,15 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         callees,
         last_labels: Vec::new(),
         last_coords: HashMap::new(),
-        tour_chapters: CHAPTER_NAMES.iter().map(|s| (*s).to_string()).collect(),
-        gpu_errors,
-        app_errors: Vec::new(),
+        errors,
+        tour: 0,
+        video: None,
         text: String::new(),
         request: 0,
     }));
     controls::bind(&st);
     graph::bind(&st);
+    play::bind(&st);
     {
         let mut s = st.borrow_mut();
         render_inspector(&mut s);
