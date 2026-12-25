@@ -546,10 +546,17 @@ mod http_e2e_tests {
             .is_success());
         stop.send(()).expect("server is running");
         assert_eq!(task.await.expect("server task"), Shutdown::Drained);
-        assert!(
-            tokio::net::TcpStream::connect(addr).await.is_err(),
-            "a stopped server must not accept connections"
-        );
+        // Other tests start programs. Between fork and exec such a child still holds
+        // a copy of the listening socket, so the first attempt can succeed.
+        let mut attempts = 0;
+        while tokio::net::TcpStream::connect(addr).await.is_ok() {
+            attempts += 1;
+            assert!(
+                attempts < 100,
+                "a stopped server must not accept connections"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
     }
 
     /// A request that never finishes (its body never arrives) must not hold

@@ -118,18 +118,14 @@ fn test_issue_2639_pv_comply_skips_non_contract_ontology_yaml() {
             reason: None,
         },
     );
+    // Neither file is a contract, so nothing was validated, and the stage says so (#2738).
     let res = run_pv_comply_stage(tmp.path(), &tools);
     assert_eq!(
         res.status,
-        StageStatus::Measured,
+        StageStatus::NotMeasured,
         "ontology.yaml must not fail pv_comply: {res:?}"
     );
-    assert_eq!(
-        res.metrics
-            .get("skipped_non_contracts")
-            .and_then(|v| v.as_u64()),
-        Some(2)
-    );
+    assert_eq!(res.reason.as_deref(), Some("no_contracts"), "{res:?}");
 }
 
 #[test]

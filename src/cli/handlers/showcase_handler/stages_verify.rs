@@ -236,7 +236,7 @@ pub(crate) fn is_non_contract_yaml(path: &Path) -> bool {
     !content.lines().any(|l| l.starts_with("metadata:"))
 }
 
-fn build_pv_comply_result(
+pub(crate) fn build_pv_comply_result(
     passed: usize,
     skipped_non_contracts: usize,
     failed_names: Vec<String>,

@@ -1,0 +1,58 @@
+# Every integration test program, once a night (#2769).
+#
+# The feature matrix builds tests/all and starts a few of its tests by name. The other programs
+# ran in no job at all: `pmat --version` lost its commit in 3.73.0 and nobody noticed (#2745).
+# After three green nights this job moves into feature-matrix.yml, where it blocks a release.
+name: Integration Tests
+
+on:
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-tests
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  RUST_MIN_STACK: "8388608"
+
+jobs:
+  integration:
+    name: all integration test programs
+    runs-on: [self-hosted, clean-room]
+    # The image of `pmat score` (quality-gate.yml), for x86-64 and arm64.
+    container:
+      image: localhost:5000/sovereign-ci:stable@sha256:70f2cdc9e537fe4447306d33c317fea33017f78f1ffa3b7af99095391419ef36
+      options: --cpus 8
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The machine is kept. The checkout removes what an earlier job left in the workspace, and
+      # the build folder and the tests' files stay in the container, which goes away with the job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # churn and bottleneck read the history
+          persist-credentials: false
+      - name: Trust the checked-out workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63  # 1.98.1
+        with:
+          components: clippy  # the quality proxy runs it
+      # `*` takes every program, so a new one runs without an edit here. The three features switch
+      # on the programs and tests that ask for them. The job is root; without the two rights that
+      # setpriv takes away, root could write to the read-only folders that some tests set up.
+      - name: Run them
+        env:
+          CARGO_TARGET_DIR: /tmp/target
+        run: >-
+          setpriv --bounding-set=-dac_override,-dac_read_search
+          cargo test --locked --no-fail-fast --test '*'
+          --features integration-tests,e2e-tests,perf-tests -- --test-threads 8

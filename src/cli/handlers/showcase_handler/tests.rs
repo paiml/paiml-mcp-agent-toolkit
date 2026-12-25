@@ -259,3 +259,12 @@ async fn webgpu_without_a_folder_is_refused() {
     let error = super::handle_showcase(args).await.expect_err("no --out");
     assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
 }
+
+/// Files that are no contracts are counted apart, and do not make the stage fail (#2639).
+#[test]
+fn the_contract_stage_counts_the_files_it_skipped() {
+    let stage = super::stages_verify::build_pv_comply_result(3, 2, Vec::new());
+    assert_eq!(stage.status, StageStatus::Measured, "{stage:?}");
+    assert_eq!(stage.metrics["contracts_validated"], 3);
+    assert_eq!(stage.metrics["skipped_non_contracts"], 2);
+}

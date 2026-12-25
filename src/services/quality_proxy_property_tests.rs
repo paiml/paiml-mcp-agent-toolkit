@@ -60,11 +60,12 @@ mod property_tests {
             })
     }
 
-    // Skip all property tests in CI to prevent timeout
+    // Most cases start a real `cargo clippy`, so CI runs two and not sixteen.
+    // With zero, as until 3.75.1, these tests were green and checked nothing.
     #[cfg(test)]
     proptest! {
         #![proptest_config(if std::env::var("SKIP_SLOW_TESTS").is_ok() || std::env::var("CI").is_ok() {
-            ProptestConfig::with_cases(0)
+            ProptestConfig::with_cases(2)
         } else {
             ProptestConfig::with_cases(16)
         })]

@@ -178,11 +178,9 @@ fn walk_items(
     }
 }
 
+/// `#[test]`, `#[tokio::test]` and `#[tokio::test(flavor = "multi_thread")]`.
 fn is_test_attr(a: &syn::Attribute) -> bool {
-    a.path()
-        .segments
-        .last()
-        .is_some_and(|s| s.ident == "test" && matches!(a.meta, syn::Meta::Path(_)))
+    a.path().segments.last().is_some_and(|s| s.ident == "test")
 }
 
 fn record_fn(ctx: &mut Ctx, f: &syn::ItemFn, file: &Path, modpath: &str, cfg_ctx: &CfgExpr) {
