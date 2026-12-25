@@ -441,7 +441,7 @@ pmat scaffold validate-subagent .claude/subagents/custom.md
 
 ```bash
 # Regenerate when PMAT updates
-pmat scaffold create-all-subagents --force
+pmat scaffold create-all-subagents --output .claude/subagents
 ```
 
 ## Troubleshooting
@@ -461,8 +461,8 @@ pmat scaffold list-subagents --all
 
 **Solution**: Ensure PMAT MCP server is running:
 ```bash
-# Start MCP server
-pmat serve mcp --port 3000
+# Talk to the MCP server over stdin and stdout
+pmat --mode mcp
 ```
 
 ### Validation Failures

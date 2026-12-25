@@ -14,7 +14,7 @@ PMAT provides comprehensive complexity analysis for code.
 ## Usage
 
 ```bash
-pmat context --complexity-threshold 10
+pmat analyze complexity --max-cyclomatic 10
 ```
 
 ## Related Documentation

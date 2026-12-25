@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`pmat showcase` checks every `.wasm` file and counts whole source files (`#2739`)**. The stage `wasm_budgets` read only the first file, so another one over its budget passed. It reads all of them and names each file that fails. Lines, complexity and grade of a source file ended at the first `#[cfg(test)]`, also when that was at the top. Only the item with the attribute is left out now.
 - **`pmat tdg` and `pmat analyze tdg` name a path that does not exist (`#2734`)**. They said "Permission denied" and "this file is not a source file".
 - **pmat says which files it leaves out because of their language (`#2733`)**. `pmat context`, `pmat query` and `pmat analyze satd` name them on stderr with the number of files, such as "12 Kotlin, 3 Bash". A project in such a language looked like one without functions. A test compares the table of languages in the README with what each command finds.
+- **Ten more guides describe only what pmat does (`#2727`)**. The pages about Java, Kotlin, Scala, WebAssembly, big-O, provability, deep context, the demo, clippy and stored grades listed commands and numbers that did not exist. A test now checks their commands.
 
 ## [3.75.2] - 2026-12-25
 

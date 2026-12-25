@@ -51,7 +51,7 @@ pmat tdg . --include-components
 
 # Output formats
 pmat tdg . --format json
-pmat tdg . --format csv
+pmat tdg . --format markdown
 ```
 
 ### API Usage

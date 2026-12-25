@@ -143,8 +143,8 @@ This will configure:
 # Basic quality check
 pmat quality-gate
 
-# Strict mode (zero tolerance) 
-pmat quality-gate --strict
+# Exit code 1 when there is a finding
+pmat quality-gate --fail-on-violation
 
 # Check specific file
 pmat quality-gate --file src/main.rs

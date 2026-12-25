@@ -19,10 +19,9 @@ class Pmat < Formula
     
     # Test basic functionality
     system "#{bin}/pmat", "context", "--help"
-    system "#{bin}/pmat", "agent", "--help"
     
-    # Test MCP server can start (will exit quickly without stdin)
-    output = shell_output("timeout 2s #{bin}/pmat agent mcp-server 2>&1 || true")
-    assert_match(/MCP server|JSON-RPC|protocol/, output.downcase)
+    # The MCP server answers
+    init = %q({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}})
+    assert_match "serverInfo", pipe_output("#{bin}/pmat --mode mcp", "#{init}\n")
   end
 end

@@ -46,7 +46,7 @@ makepkg -si
 
 # Test installed binary
 pmat --version
-pmat agent --help
+pmat --help
 
 # Clean up test
 sudo pacman -R pmat

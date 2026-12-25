@@ -19,7 +19,7 @@ brew install paiml/pmat/pmat
 
 ### Verify installation:
 pmat --version
-pmat agent mcp-server --help
+pmat --help
 
 ### Use with Claude Code:
 # Configure in Claude Code settings.json:
@@ -27,7 +27,7 @@ pmat agent mcp-server --help
   "mcpServers": {
     "pmat": {
       "command": "pmat",
-      "args": ["agent", "mcp-server"],
+      "args": ["--mode", "mcp"],
       "env": {}
     }
   }

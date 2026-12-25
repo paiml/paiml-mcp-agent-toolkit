@@ -23,11 +23,11 @@ try {
       Write-Host "  pmat --version                    # Verify installation" -ForegroundColor White  
       Write-Host "  pmat context                      # Generate AI context" -ForegroundColor White
       Write-Host "  pmat quality-gate                 # Run quality checks" -ForegroundColor White
-      Write-Host "  pmat agent mcp-server             # Start Claude Code Agent Mode" -ForegroundColor White
+      Write-Host "  pmat --mode mcp                   # Start the MCP server" -ForegroundColor White
       Write-Host ""
       Write-Host "🤖 Claude Code Integration:" -ForegroundColor Cyan
       Write-Host "  Add to settings.json:" -ForegroundColor White
-      Write-Host '  "mcpServers": { "pmat": { "command": "pmat", "args": ["agent", "mcp-server"] } }' -ForegroundColor Gray
+      Write-Host '  "mcpServers": { "pmat": { "command": "pmat", "args": ["--mode", "mcp"] } }' -ForegroundColor Gray
       Write-Host ""
       Write-Host "📚 Documentation: https://github.com/paiml/paiml-mcp-agent-toolkit" -ForegroundColor Blue
       return
@@ -98,7 +98,7 @@ if %ERRORLEVEL% EQU 0 (
     echo Quick start:
     echo   pmat --version
     echo   pmat context  
-    echo   pmat agent mcp-server
+    echo   pmat --mode mcp
     echo.
 ) else (
     echo ❌ Installation failed. Please check your internet connection and try again.

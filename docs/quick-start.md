@@ -27,7 +27,7 @@ pmat context
 ### Analyze Complexity
 
 ```bash
-pmat context --complexity-threshold 10
+pmat analyze complexity --max-cyclomatic 10
 ```
 
 ### Run Quality Gates

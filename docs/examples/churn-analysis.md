@@ -7,7 +7,7 @@ Examples of using PMAT for code churn analysis.
 ## Basic Example
 
 ```bash
-pmat context --include-churn
+pmat analyze churn --days 30 --top-files 10
 ```
 
 ## Related Documentation

@@ -6,15 +6,17 @@ PMAT enforces quality gates based on Toyota Way principles.
 
 ## Quality Checks
 
-- Code complexity limits
-- Test coverage thresholds
-- Mutation score requirements
-- Dead code detection
+- Complexity, dead code, duplicates and entropy
+- Test coverage
+- TODO comments and security patterns
+- Required sections of the README, and provability
+
+`--checks` selects some of them, for example `--checks complexity,satd`.
 
 ## Usage
 
 ```bash
-pmat quality-gate --config quality-gate.toml
+pmat quality-gate --fail-on-violation
 ```
 
 ## Related Documentation

@@ -44,7 +44,7 @@ After installing the binary via cargo or npm:
   "mcpServers": {
     "pmat": {
       "command": "pmat",
-      "args": ["agent", "mcp-server"],
+      "args": ["--mode", "mcp"],
       "env": {}
     }
   }

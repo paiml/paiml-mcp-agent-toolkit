@@ -38,12 +38,8 @@ pmat analyze wasm module.wasm
 
 ### Complete Analysis Suite
 ```bash
-# Run all analysis features
-pmat analyze wasm module.wasm \
-  --verify \      # Formal verification
-  --security \    # Security scanning
-  --profile \     # Performance profiling
-  --baseline reference.wasm  # Quality comparison
+# Verification, security, profile, and a comparison with an older file
+pmat analyze wasm module.wasm --verify --security --profile --baseline reference.wasm
 ```
 
 ## Core Features
