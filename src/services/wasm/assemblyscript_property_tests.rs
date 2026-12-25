@@ -5,7 +5,6 @@ mod tests {
     use proptest::prelude::*;
     use std::io::Write;
     use std::path::PathBuf;
-    use std::time::Duration;
     use tempfile::NamedTempFile;
 
     proptest! {

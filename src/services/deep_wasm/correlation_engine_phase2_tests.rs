@@ -7,7 +7,7 @@
 #[cfg(test)]
 mod line_program_integration_tests {
     use crate::services::deep_wasm::correlation_engine::CorrelationEngine;
-    use crate::services::deep_wasm::{DwarfDebugEntry, Location, SourceMapEntry};
+    use crate::services::deep_wasm::Location;
 
     #[test]
     #[cfg(feature = "deep-wasm")]
@@ -52,6 +52,4 @@ mod line_program_integration_tests {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod enhanced_confidence_scoring_tests {
-    use crate::services::deep_wasm::correlation_engine::CorrelationEngine;
-}
+mod enhanced_confidence_scoring_tests {}

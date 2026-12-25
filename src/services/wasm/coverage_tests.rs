@@ -283,7 +283,7 @@ mod types_coverage_tests {
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod complexity_coverage_tests {
-    use crate::models::unified_ast::{AstDag, AstKind, FunctionKind, Language, UnifiedAstNode};
+    use crate::models::unified_ast::AstDag;
     use crate::services::wasm::complexity::WasmComplexityAnalyzer;
 
     #[test]

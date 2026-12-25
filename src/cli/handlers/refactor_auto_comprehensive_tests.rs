@@ -16,7 +16,6 @@ use crate::cli::handlers::refactor_auto_types::{
     analyze_markdown_issues, create_markdown_refactor_request, has_broken_relative_links,
     print_markdown_summary,
 };
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 // Setup and context creation tests

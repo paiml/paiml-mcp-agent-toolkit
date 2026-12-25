@@ -127,9 +127,7 @@ mod scorer_trait_tests {
 // Scorer Error Handling Tests
 // ==========================================================================
 
-mod scorer_error_handling_tests {
-    use super::*;
-}
+mod scorer_error_handling_tests {}
 
 // ==========================================================================
 // Scorer Thread Safety Tests

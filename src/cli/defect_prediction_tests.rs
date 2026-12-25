@@ -4,7 +4,7 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
- use crate::cli::handlers::defect_prediction_handler::DefectPredictionConfig;     fn strip_ansi(s: &str) -> String {
+     fn strip_ansi(s: &str) -> String {
         let re = regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap();
         re.replace_all(s, "").to_string()
     }

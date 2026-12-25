@@ -42,7 +42,6 @@ mod coverage_tests {
     use super::*;
     use crate::models::unified_ast::BytePos;
     use crate::models::unified_ast::Location;
-    use crate::models::unified_ast::ProofMap;
     use crate::models::unified_ast::QualifiedName;
     use crate::models::unified_ast::Span;
     use chrono::Utc;

@@ -1142,7 +1142,7 @@ mod timeout_is_a_bound_tests {
     //! exited 0. Same shape as #929 in `analyze dead-code`.
     use super::analyze_files_by_mode_with_census;
     use crate::cli::handlers::complexity_handlers::ComplexityConfig;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     fn config_for(path: PathBuf, timeout: u64) -> ComplexityConfig {
         ComplexityConfig::from_args(path, None, None, None, vec![], timeout, 10)

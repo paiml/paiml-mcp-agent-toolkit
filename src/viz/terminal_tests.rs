@@ -5,7 +5,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use batuta_common::display::WithDimensions;
 
     // ==========================================================
     // RED TESTS - These define the expected behavior

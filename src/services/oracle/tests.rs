@@ -404,9 +404,7 @@ mod aggregated_collector_tests {
     }
 }
 
-mod pdca_loop_tests {
-    use super::*;
-}
+mod pdca_loop_tests {}
 
 mod integration_tests {
     use super::*;

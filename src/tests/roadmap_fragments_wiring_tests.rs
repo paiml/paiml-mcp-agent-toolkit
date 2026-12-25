@@ -207,7 +207,6 @@ fn roadmap_fragments_save_writes_only_the_changed_tickets_as_fragments() {
 }
 
 #[test]
-#[test]
 fn roadmap_fragments_an_edit_writes_a_fragment_too() {
     let (_dir, path) = fixture(true);
     let svc = RoadmapService::new(&path);

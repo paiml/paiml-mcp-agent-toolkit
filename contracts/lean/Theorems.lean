@@ -10,3 +10,4 @@ import Theorems.Comply.Ratchet
 import Theorems.Work.Checkpoint
 import Theorems.Comply.QaGate
 import Theorems.Comply.DeadlockDivZero
+import Theorems.Comply.HealthDebt

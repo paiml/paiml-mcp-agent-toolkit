@@ -1,8 +1,6 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests { use std::path::Path;
-    use super::*;
-    use std::path::PathBuf;
+mod tests {     use super::*;
 
 
 

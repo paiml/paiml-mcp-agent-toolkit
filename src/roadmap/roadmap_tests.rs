@@ -4,8 +4,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
-    use tempfile::tempdir;
 
     // Test TaskStatus functionality
     #[test]

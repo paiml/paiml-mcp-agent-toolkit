@@ -113,8 +113,6 @@ mod tests {
 
 mod coverage_tests {
     use super::*;
-    use crate::cli::RefactorMode;
-    use std::path::PathBuf;
 
     // RefactorPhase Tests
 

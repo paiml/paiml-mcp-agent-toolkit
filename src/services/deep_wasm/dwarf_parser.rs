@@ -195,7 +195,6 @@ impl Default for DwarfParser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::unified_ast::Location;
 
     #[test]
     fn test_parser_creation() {

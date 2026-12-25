@@ -4,7 +4,6 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
-    use crate::cli::analysis_utilities::QualityGateResults;
     use crate::cli::QualityCheckType;
 
     #[test]

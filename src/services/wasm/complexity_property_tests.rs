@@ -2,9 +2,6 @@
 #[cfg(test)]
 mod tests {
     use super::super::complexity::*;
-    use crate::models::unified_ast::{
-        AstDag, AstKind, FunctionKind, Language, NodeKey, UnifiedAstNode,
-    };
     use proptest::prelude::*;
 
     proptest! {

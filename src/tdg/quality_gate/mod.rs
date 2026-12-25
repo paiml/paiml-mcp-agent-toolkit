@@ -19,6 +19,4 @@ pub use types::{GateConfig, GateResult, QualityGate, Severity, Violation, Violat
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
-    use super::*;
-}
+mod tests {}

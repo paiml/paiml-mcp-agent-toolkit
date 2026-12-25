@@ -68,10 +68,6 @@ include!("ranking_complexity.rs");
 mod tests {
     use super::*;
     use crate::services::complexity::{ClassComplexity, ComplexityMetrics, FunctionComplexity};
-    use std::fs::File;
-    use std::io::Write;
-    use std::path::Path;
-    use tempfile::TempDir;
 
     // Core tests: mock ranker, score types, vectorized ranking, engine basics
     include!("ranking_tests.rs");

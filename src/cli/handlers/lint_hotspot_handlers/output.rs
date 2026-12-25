@@ -544,6 +544,95 @@ fn sarif_envelope(results: Vec<serde_json::Value>) -> serde_json::Value {
     })
 }
 
+/// Render the report for a project with zero lint violations.
+///
+/// Two defects are fixed here at once.
+///
+/// 1. `--format summary` and `--format detailed` used to write **zero bytes**
+///    to stdout on a clean project (md5 `d41d8cd9…`, the empty digest) and put
+///    everything on stderr, so `pmat analyze lint-hotspot | …` handed the pipe
+///    nothing. Analysis output belongs on stdout.
+/// 2. `--format json` and `--format enforcement-json` used to emit one shared
+///    174-byte blob (md5 `572e6006…`) — two separately declared formats with
+///    different `--help` descriptions producing byte-identical output. Each
+///    format now emits the *same key set it emits when violations exist*:
+///    `json` the two-key summary document, `enforcement-json` the full
+///    enforcement document.
+///
+/// `hotspot` is `null` rather than a zero-filled object: there is no hotspot to
+/// report, and a fabricated `{"sloc": 0, "defect_density": 0.0}` would read as
+/// a measurement.
+pub(crate) fn format_clean_output(
+    format: &LintHotspotOutputFormat,
+    perf: bool,
+    elapsed: std::time::Duration,
+) -> Result<String> {
+    let doc = match format {
+        LintHotspotOutputFormat::Summary => return Ok(clean_human_report(false, perf, elapsed)),
+        LintHotspotOutputFormat::Detailed => return Ok(clean_human_report(true, perf, elapsed)),
+        // Mirrors `SimpleResult` in `format_json`
+        // (hotspot + density_basis + quality_gate). `density_basis` is null for
+        // the same reason `hotspot` is: there is no file to explain.
+        LintHotspotOutputFormat::Json => serde_json::json!({
+            "hotspot": serde_json::Value::Null,
+            "density_basis": serde_json::Value::Null,
+            "quality_gate": clean_quality_gate(),
+        }),
+        // Mirrors the full `LintHotspotResult` serialization.
+        LintHotspotOutputFormat::EnforcementJson => serde_json::json!({
+            "hotspot": serde_json::Value::Null,
+            "all_violations": [],
+            "summary_by_file": {},
+            "total_project_violations": 0,
+            "enforcement": serde_json::Value::Null,
+            "refactor_chain": serde_json::Value::Null,
+            "quality_gate": clean_quality_gate(),
+            "density_basis": serde_json::Value::Null,
+        }),
+        LintHotspotOutputFormat::Sarif => sarif_envelope(vec![]),
+    };
+
+    serde_json::to_string_pretty(&doc).context("Failed to serialize clean lint-hotspot result")
+}
+
+/// Quality-gate object for a project with no violations.
+fn clean_quality_gate() -> serde_json::Value {
+    serde_json::json!({
+        "passed": true,
+        "violations": [],
+        "blocking": false,
+    })
+}
+
+/// Human-readable report for a clean project. `detailed` adds the two extra
+/// sections `format_detailed` adds, so the two formats never coincide.
+fn clean_human_report(detailed: bool, perf: bool, elapsed: std::time::Duration) -> String {
+    let mut output = String::new();
+    output.push_str("# Lint Hotspot Analysis (EXTREME Quality Mode)\n\n");
+    output.push_str("**Total Project Violations**: 0\n");
+    output.push_str("**Files with Issues**: 0\n\n");
+    output.push_str("## Top Files with Lint Issues\n\n");
+    output.push_str("_No lint violations found — project is clean._\n\n");
+    output.push_str("## Hottest File Details\n");
+    output.push_str("**File**: none (no file has any violation)\n");
+
+    if detailed {
+        output.push_str("\n## Detailed Violations in Hotspot File\n");
+        output.push_str("_None._\n");
+        output.push_str("\n## Top Files by Violations\n");
+        output.push_str("_None._\n");
+    }
+
+    if perf {
+        output.push_str(&format!(
+            "\n⏱️  Analysis completed in {:.2}s\n",
+            elapsed.as_secs_f64()
+        ));
+    }
+
+    output
+}
+
 #[cfg(test)]
 mod lint_hotspot_output_tests {
     //! Covers format_output dispatcher + format_json/sarif in

@@ -5,7 +5,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
 
     #[tokio::test]
     async fn test_configuration_service_creation() {

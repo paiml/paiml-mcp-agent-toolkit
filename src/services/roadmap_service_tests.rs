@@ -5,7 +5,6 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::roadmap::ItemStatus;
     use tempfile::TempDir;
 
     fn setup_temp_service() -> (TempDir, RoadmapService) {

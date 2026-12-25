@@ -126,6 +126,18 @@ mod tests {
         assert!(details.starts_with("Files with debt: 2."), "{details}");
     }
 
+    /// `contracts/health-debt-v1.yaml`: the two counts decide the status.
+    #[test]
+    fn the_debt_status_is_the_proven_one() {
+        for total in 0..=20 {
+            for severe in 0..=total {
+                let status = classify_satd_status(total, severe);
+                assert_eq!(status == CheckStatus::Pass, total == 0, "{total}/{severe}");
+                assert_eq!(status == CheckStatus::Fail, severe > 0, "{total}/{severe}");
+            }
+        }
+    }
+
     #[test]
     fn test_determine_checks_quick_mode() {
         let checks = determine_checks_to_run(true, false, false, false, false, false, false);

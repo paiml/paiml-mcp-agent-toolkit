@@ -258,8 +258,4 @@ impl CargoMutantsReport {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::services::mutation::MutantStatus;
-    use std::path::PathBuf;
-}
+mod tests {}

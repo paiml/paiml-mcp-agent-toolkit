@@ -66,7 +66,6 @@ impl Default for WasmComplexityAnalyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::unified_ast::NodeKey;
 
     #[test]
     fn test_complexity_analyzer_new() {
