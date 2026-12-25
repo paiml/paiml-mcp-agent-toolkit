@@ -345,36 +345,79 @@ mod tests {
 
     // Path resolution tests
 
+    /// GH-2736: only a line that begins with `fn ` was a function, and the last file won.
     #[test]
-    fn test_resolve_test_path_exact_match() {
-        use std::collections::HashMap;
-
-        let mut map = HashMap::new();
-        map.insert("test_foo".to_string(), PathBuf::from("src/tests.rs"));
-
-        let result = resolve_test_path("test_foo", &map);
-        assert_eq!(result, Some(PathBuf::from("src/tests.rs")));
+    fn a_test_is_resolved_to_the_file_that_has_it() {
+        let folder = tempfile::tempdir().expect("folder");
+        for (file, text) in [
+            ("src/a.rs", "mod tests {\n    #[tokio::test]\n    async fn works() {}\n    #[test]\n    pub fn alone() {}\n}\nfn helper() {}\n"),
+            ("src/b/mod.rs", "mod tests { #[test] fn works() {} }"),
+            ("tests/one.rs", "#[test]\nfn same() {}\n"),
+            ("tests/two.rs", "#[test]\nfn same() {}\n"),
+            ("target/package/src/a.rs", "#[test]\nfn alone() {}\n"),
+        ] {
+            let path = folder.path().join(file);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            std::fs::write(path, text).expect("write");
+        }
+        let map = build_test_file_map(folder.path()).expect("map");
+        let files = |name: &str| -> Vec<String> {
+            let found = resolve_test_path(name, &map).into_iter();
+            let inside = found.map(|path| path.strip_prefix(folder.path()).expect("inside"));
+            inside.map(|path| path.to_string_lossy().replace('\\', "/")).collect()
+        };
+        assert_eq!(files("a::tests::works"), ["src/a.rs"]);
+        assert_eq!(files("b::tests::works"), ["src/b/mod.rs"]);
+        assert_eq!(files("some::other::place::alone"), ["src/a.rs"]);
+        assert_eq!(files("same"), ["tests/one.rs", "tests/two.rs"]);
+        assert!(files("helper").is_empty() && files("nonexistent_test").is_empty());
     }
 
+    /// GH-2736: the lines above a function were read as text.
     #[test]
-    fn test_resolve_test_path_module_prefix() {
-        use std::collections::HashMap;
+    fn a_test_is_marked_whatever_its_attributes_are() {
+        let source = "#[quickcheck]\nfn quick(x: u8) -> bool { x == x }\n\
+            #[cfg_attr(all(unix, test), test)]\nfn on_unix() {}\n\
+            #[cfg_attr(all(unix, test), inline)]\nfn no_test() {}\n\
+            #[test_case(\n    \"{\";\n    \"a name\"\n)]\npub(crate) async fn long(_: &str) {}\n\
+            #[test] fn one() { let _ = \"// #[ignore]\"; }\n#[test]\nfn below() {}\n\
+            proptest! {\n    #[test]\n    fn random(x in 0..5) { assert!(x < 5); }\n}\n\
+            mod a {\n    #[test]\n    #[ignore]\n    fn done() {}\n    #[test] fn two() {}\n}\n\
+            mod b {\n    #[test] fn two() {}\n}\n";
+        let folder = tempfile::tempdir().expect("folder");
+        let file = folder.path().join("lib.rs");
+        std::fs::write(&file, source).expect("write");
+        let names = ["quick", "on_unix", "no_test", "long", "one", "below", "random", "a::done"];
+        let edits = names.map(|name| TestEdit {
+            file: file.clone(),
+            test_name: name.to_string(),
+            line: None,
+            reason: "a \"slow\" test".to_string(),
+        });
+        let result = mark_tests_in_file(&file, &edits, true).expect("marked");
+        assert_eq!(result, (6, 1), "all but `done`, which is marked, and `no_test`");
+        assert!(find_test(&test_functions(source), "two").is_err());
 
-        let mut map = HashMap::new();
-        map.insert("test_bar".to_string(), PathBuf::from("src/module/tests.rs"));
-
-        // Should resolve module::submodule::test_bar to test_bar
-        let result = resolve_test_path("module::submodule::test_bar", &map);
-        assert_eq!(result, Some(PathBuf::from("src/module/tests.rs")));
+        let mark = r##"#[ignore = "a \"slow\" test"]"##;
+        let mut expected = source.to_string();
+        for function in ["fn quick", "fn on_unix", "pub(crate) async fn long", "fn below"] {
+            expected = expected.replace(function, &format!("{mark}\n{function}"));
+        }
+        expected = expected.replace("fn one", &format!("{mark} fn one"));
+        expected = expected.replace("fn random", &format!("{mark}\n    fn random"));
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), expected);
     }
 
+    /// GH-2736: the time was printed and never applied.
+    #[cfg(unix)]
     #[test]
-    fn test_resolve_test_path_not_found() {
-        use std::collections::HashMap;
-
-        let map: HashMap<String, PathBuf> = HashMap::new();
-
-        let result = resolve_test_path("nonexistent_test", &map);
-        assert!(result.is_none());
+    fn the_test_run_ends_when_its_time_is_up() {
+        let started = std::time::Instant::now();
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 60 & wait"]);
+        let error = run_tests(&mut command, 0).expect_err("stopped");
+        assert!(error.to_string().contains("--timeout"), "{error}");
+        assert!(started.elapsed().as_secs() < 30);
+        assert!(run_tests(Command::new("sh").args(["-c", "true"]), 60).is_ok());
     }
 }

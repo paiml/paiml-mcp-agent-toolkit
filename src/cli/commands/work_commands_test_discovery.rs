@@ -30,7 +30,7 @@ pub enum TestDiscoveryCommands {
         )]
         use_nextest: bool,
 
-        /// Maximum test timeout in seconds
+        /// Stop the whole test run after this many seconds
         #[arg(long, default_value = "600")]
         timeout: u64,
     },
