@@ -53,28 +53,25 @@ impl DagBuilder {
         items: &[String],
         file_module_id: &str,
     ) {
-        // Handle language-specific imports (Python, JavaScript, etc.)
-        // Create import edge to the module
-        if let Some(target_id) = self.resolve_import_path(module) {
+        // `a.b` in Python is `a::b` here, and a leading `.` means the folder of the file.
+        let module = match module.contains('/') {
+            true => module.to_string(),
+            false => module.replace('.', "::"),
+        };
+        let paths = items.iter().map(|item| format!("{module}::{item}"));
+        // `from a import b, c` is one edge, unless `b` is a module of its own.
+        let targets: BTreeSet<String> = paths
+            .chain([module.clone()])
+            .filter_map(|path| self.resolve_import_path(&path))
+            .filter(|target| target != file_module_id)
+            .collect();
+        for to in targets {
             self.add_edge(Edge {
                 from: file_module_id.to_string(),
-                to: target_id.clone(),
+                to,
                 edge_type: EdgeType::Imports,
                 weight: 1,
             });
-        }
-
-        // Also create edges for specific imported items
-        for item in items {
-            let full_path = format!("{module}.{item}");
-            if let Some(target_id) = self.resolve_import_path(&full_path) {
-                self.add_edge(Edge {
-                    from: file_module_id.to_string(),
-                    to: target_id,
-                    edge_type: EdgeType::Imports,
-                    weight: 1,
-                });
-            }
         }
     }
 

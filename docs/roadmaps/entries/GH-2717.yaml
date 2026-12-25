@@ -2,11 +2,11 @@
   github_issue: 2717
   item_type: task
   title: Dependency graphs and complexity of Python and AssemblyScript contain invented names and numbers
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:32+00:00"
-  updated: "2026-12-24T10:46:57+00:00"
+  updated: "2026-12-25T14:33:16+00:00"
   spec: null
   acceptance_criteria:
   - The graph has the real names of Python classes and functions, and their real lines
