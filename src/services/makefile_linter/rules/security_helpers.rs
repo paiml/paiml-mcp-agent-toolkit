@@ -184,3 +184,27 @@ fn suggest_safe_alternative(pattern: &str) -> String {
         _ => "Review command for security implications".to_string(),
     }
 }
+
+#[cfg(test)]
+mod truncate_command_tests {
+    use super::*;
+
+    #[test]
+    fn truncate_command_keeps_a_fifty_byte_ascii_command_whole() {
+        let command = "a".repeat(50);
+        assert_eq!(truncate_command(&command), command);
+    }
+
+    #[test]
+    fn truncate_command_cuts_a_fifty_one_byte_ascii_command_to_fifty_bytes() {
+        let command = format!("{}z", "a".repeat(50));
+        assert_eq!(truncate_command(&command), "a".repeat(50));
+    }
+
+    #[test]
+    fn truncate_command_backs_off_when_byte_fifty_splits_a_two_byte_character() {
+        // 49 ASCII bytes followed by "é" (2 bytes): 51 bytes, and byte 50 falls inside "é".
+        let command = format!("{}é", "a".repeat(49));
+        assert_eq!(truncate_command(&command), "a".repeat(49));
+    }
+}

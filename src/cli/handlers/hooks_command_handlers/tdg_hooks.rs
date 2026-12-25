@@ -188,3 +188,29 @@ pub(crate) fn install_tdg_post_commit_hook(
 
     hook_files::write_hook(&hook_path, &hook_content, replace)
 }
+
+#[cfg(test)]
+mod shell_escape_tests {
+    use super::shell_escape;
+
+    /// The cases cover `$`, `"`, `\` and newline, plus one input without any of
+    /// them that must come back unchanged.
+    #[test]
+    fn shell_escape_prefixes_listed_characters_with_a_backslash() -> anyhow::Result<()> {
+        let cases: [(&str, &str); 5] = [
+            ("cp $HOME/x", "cp \\$HOME/x"),
+            ("say \"hi\"", "say \\\"hi\\\""),
+            ("a\\b", "a\\\\b"),
+            ("x\ny", "x\\\ny"),
+            ("plain-path/file.txt", "plain-path/file.txt"),
+        ];
+        for (input, want) in cases {
+            let got = shell_escape(input);
+            anyhow::ensure!(
+                got == want,
+                "shell_escape({input:?}) = {got:?}, want {want:?}"
+            );
+        }
+        Ok(())
+    }
+}
