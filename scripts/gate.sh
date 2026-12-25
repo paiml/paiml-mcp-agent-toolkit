@@ -250,12 +250,14 @@ run = s.get("run")
 if not isinstance(run, str) or not run.strip():
     sys.exit(f"{wf} job '{job}' step '{name}' has no run: script")
 blockers = [k for k in ("if", "env", "working-directory") if k in s]
-shell = s.get("shell")
+# A job default that only names the shell is the shell of each step without its own.
+defaults = (j.get("defaults") or {}).get("run") or {}
+shell = s.get("shell") or (defaults.get("shell") if set(defaults) == {"shell"} else None)
 if shell not in (None, "bash"):
     blockers.append(f"shell: {shell}")
 if "${{" in run:
     blockers.append("${{ }} in run")
-if (j.get("defaults") or {}).get("run"):
+if set(defaults) - {"shell"}:
     blockers.append("job defaults.run")
 if blockers:
     sys.exit(f"{wf} job '{job}' step '{name}' needs GitHub Actions ({', '.join(blockers)}) — declare it cmd or ci-only instead")

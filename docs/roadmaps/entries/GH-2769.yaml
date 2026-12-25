@@ -1,0 +1,19 @@
+- id: GH-2769
+  github_issue: 2769
+  item_type: task
+  title: "tests: no CI job runs tests/all, and six of its tests fail"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T21:04:06+00:00"
+  updated: "2026-12-24T21:04:06+00:00"
+  spec: null
+  acceptance_criteria:
+  - The six failing tests pass because what they check is repaired
+  - A CI job runs tests/all and the seven smaller test programs, and a failure blocks
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

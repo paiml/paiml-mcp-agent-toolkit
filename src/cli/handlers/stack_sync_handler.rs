@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::cli::colors as c;
 use crate::cli::enums::OutputFormat;
+use crate::utils::csv::csv_field;
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -779,15 +780,6 @@ fn render_status_csv(
         ));
     }
     out
-}
-
-/// Quote a CSV field that carries a separator, quote or newline (RFC 4180).
-fn csv_field(value: &str) -> String {
-    if value.contains([',', '"', '\n']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
 }
 
 fn render_status_markdown(

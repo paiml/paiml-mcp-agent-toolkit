@@ -1,0 +1,21 @@
+- id: GH-2747
+  github_issue: 2747
+  item_type: task
+  title: context leaves out Rust methods and prints whole impl blocks as names
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: "2026-12-24T10:50:51+00:00"
+  updated: "2026-12-24T10:50:51+00:00"
+  spec: null
+  acceptance_criteria:
+  - "`context` lists the methods of an `impl` block as `Type::method`, with their line and complexity"
+  - An `impl` block has the name of its type, and its line
+  - Big-O and churn are measured for the function or file, or are not shown
+  - "`analyze dag` has the methods, or says that it leaves them out"
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

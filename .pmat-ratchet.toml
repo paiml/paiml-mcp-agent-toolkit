@@ -209,7 +209,7 @@ comments after code are not counted.
 """
 
 [metric.orphan_files]
-baseline = 401
+baseline = 39
 unit = "count"
 band = 0
 includes_test_files = true
@@ -228,7 +228,7 @@ docs/status/orphan-files-ledger.md, checked by `--check-ledger` in CI.
 """
 
 [metric.quarantined_files]
-baseline = 75
+baseline = 0
 unit = "count"
 band = 0
 includes_test_files = true

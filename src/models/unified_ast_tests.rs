@@ -347,10 +347,10 @@ fn test_ast_dag() {
     let key = dag.add_node(node);
 
     assert_eq!(dag.nodes.len(), 1);
-    assert!(dag.dirty_nodes.contains(key));
+    assert!(dag.dirty_nodes.contains(&key));
 
     dag.mark_clean(key);
-    assert!(!dag.dirty_nodes.contains(key));
+    assert!(!dag.dirty_nodes.contains(&key));
 }
 
 #[test]
@@ -388,7 +388,7 @@ fn test_ast_dag_dirty_nodes() {
     let key = dag.add_node(node);
 
     // New nodes are dirty by default
-    assert!(dag.dirty_nodes.contains(key));
+    assert!(dag.dirty_nodes.contains(&key));
 }
 
 // === INVALID_NODE_KEY tests ===

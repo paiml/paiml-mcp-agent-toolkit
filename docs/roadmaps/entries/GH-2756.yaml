@@ -1,0 +1,20 @@
+- id: GH-2756
+  github_issue: 2756
+  item_type: task
+  title: analyze complexity misses functions in C, C++, Java, C#, Go, Python and Ruby
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: "2026-12-24T15:31:47+00:00"
+  updated: "2026-12-24T15:31:47+00:00"
+  spec: null
+  acceptance_criteria:
+  - Every case of the table in the ticket gives the right function with its lines, and there is a test for it
+  - "`--file` refuses a file that no analyzer reads, as the run for a folder does"
+  - The lists for real projects in these languages are compared before and after
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

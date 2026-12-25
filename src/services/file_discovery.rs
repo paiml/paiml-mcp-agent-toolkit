@@ -12,6 +12,7 @@ use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
     sync::{Arc, LazyLock},
 };
 use tracing::{debug, trace};

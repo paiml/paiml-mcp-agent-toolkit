@@ -23,6 +23,7 @@
 
 pub mod canonical_json;
 pub mod command_suggestions;
+pub(crate) mod csv;
 pub mod file_filter;
 pub mod glance;
 pub mod helpers;

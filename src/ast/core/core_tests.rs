@@ -59,10 +59,10 @@ mod tests {
         let key = dag.add_node(node);
 
         assert_eq!(dag.nodes.len(), 1);
-        assert!(dag.dirty_nodes.contains(key));
+        assert!(dag.dirty_nodes.contains(&key));
 
         dag.mark_clean(key);
-        assert!(!dag.dirty_nodes.contains(key));
+        assert!(!dag.dirty_nodes.contains(&key));
     }
 }
 
