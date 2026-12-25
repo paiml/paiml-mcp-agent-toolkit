@@ -12,16 +12,30 @@
 //! functions and cannot be disambiguated by file produces **no** edge, because a
 //! guessed edge is worse than a missing one.
 
-use crate::models::dag::{DependencyGraph, Edge, EdgeType, NodeType};
+use crate::models::dag::{DependencyGraph, Edge, EdgeType, NodeInfo, NodeType};
+use crate::services::source_line_index::FunctionSpans;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 
 /// Add `EdgeType::Calls` edges to `graph` for every resolvable Rust call.
 ///
+/// The items of a file name its free functions only, so this adds the nodes of the methods, too (GH-2747).
+///
 /// `root` is the analyzed project root, used to locate sources whose recorded
 /// path is relative. Returns the number of edges added.
 pub fn add_call_edges(graph: &mut DependencyGraph, root: &Path) -> usize {
+    let mut calls_by_file = BTreeMap::new();
+    for (file_path, module) in rust_files(graph) {
+        let Some(source) = read_source(&file_path, root) else {
+            continue;
+        };
+        let found = collect_calls(&source);
+        if let Some(module) = module {
+            add_methods(graph, &module, found.methods);
+        }
+        calls_by_file.insert(file_path, found.calls);
+    }
     let functions_by_file = index_functions_by_file(graph);
     let functions_by_name = index_functions_by_name(graph);
 
@@ -35,10 +49,7 @@ pub fn add_call_edges(graph: &mut DependencyGraph, root: &Path) -> usize {
     let mut added = 0;
 
     for (file_path, local_functions) in &functions_by_file {
-        let Some(source) = read_source(file_path, root) else {
-            continue;
-        };
-        for (caller, callee) in collect_calls(&source) {
+        for (caller, callee) in calls_by_file.remove(file_path).unwrap_or_default() {
             let Some(from) = local_functions.get(&caller) else {
                 continue;
             };
@@ -59,6 +70,51 @@ pub fn add_call_edges(graph: &mut DependencyGraph, root: &Path) -> usize {
     }
 
     added
+}
+
+/// The Rust files with their module node, ordered for deterministic output.
+fn rust_files(graph: &DependencyGraph) -> BTreeMap<String, Option<NodeInfo>> {
+    let mut files = BTreeMap::new();
+    for node in graph
+        .nodes
+        .values()
+        .filter(|n| n.file_path.ends_with(".rs"))
+    {
+        let module = files.entry(node.file_path.clone()).or_insert(None);
+        // `mod b;` has a module node as well: `src_main::b`.
+        if node.node_type == NodeType::Module && !node.id.contains("::") {
+            *module = Some(node.clone());
+        }
+    }
+    files
+}
+
+fn add_methods(graph: &mut DependencyGraph, module: &NodeInfo, methods: Vec<(String, usize)>) {
+    for (label, line_number) in methods {
+        let id = format!("{}::{label}", module.id);
+        // `impl Debug for A` and `impl Display for A` both have a method `A::fmt`.
+        if graph.nodes.contains_key(&id) {
+            continue;
+        }
+        let mut node = NodeInfo {
+            id,
+            label,
+            node_type: NodeType::Function,
+            line_number,
+            complexity: 1,
+            ..module.clone()
+        };
+        let changed = [
+            ("display_name", node.label.clone()),
+            ("node_type", "Function".to_string()),
+            ("line_number", line_number.to_string()),
+            ("complexity", "1".to_string()),
+            ("complexity_source", "not-measured".to_string()),
+        ];
+        node.metadata
+            .extend(changed.map(|(key, value)| (key.to_string(), value)));
+        graph.add_node(node);
+    }
 }
 
 /// file path -> (function label -> node id), ordered for deterministic output
@@ -120,53 +176,131 @@ fn resolve_callee(
     }
 }
 
-/// Extract `(enclosing function, called function)` pairs from Rust source.
-fn collect_calls(source: &str) -> Vec<(String, String)> {
-    let Ok(file) = syn::parse_file(source) else {
-        return Vec::new();
+/// Read the methods of a Rust file, and `(enclosing function, called function)` pairs.
+fn collect_calls(source: &str) -> CallCollector {
+    let mut collector = CallCollector {
+        spans: FunctionSpans::from_source(source),
+        ..CallCollector::default()
     };
-    let mut collector = CallCollector::default();
-    collector.visit_file(&file);
-    collector.calls
+    if let Ok(file) = syn::parse_file(source) {
+        collector.visit_file(&file);
+    }
+    collector
 }
 
 #[derive(Default)]
 struct CallCollector {
+    /// The lines of the functions that are still to come.
+    spans: FunctionSpans,
+    /// The type or trait whose methods are being read.
+    owner: Option<String>,
     enclosing: Vec<String>,
+    /// How many `mod name { … }` are around. Nothing in them has a node.
+    inline_modules: usize,
+    /// `Type::method` and its line.
+    methods: Vec<(String, usize)>,
     calls: Vec<(String, String)>,
 }
 
 impl CallCollector {
     fn record(&mut self, callee: String) {
-        if let Some(caller) = self.enclosing.last() {
+        if let (Some(caller), 0) = (self.enclosing.last(), self.inline_modules) {
             self.calls.push((caller.clone(), callee));
         }
+    }
+
+    fn enter(&mut self, signature: &syn::Signature) {
+        let name = signature.ident.to_string();
+        let line = self.spans.take(&name).map_or(0, |span| span.start as usize);
+        let Some(owner) = &self.owner else {
+            return self.enclosing.push(name);
+        };
+        let name = format!("{owner}::{name}");
+        if self.inline_modules == 0 {
+            self.methods.push((name.clone(), line));
+        }
+        self.enclosing.push(name);
+    }
+
+    /// `helper` for `helper()` and `module::helper()`, `Type::new` for `Type::new()` and `Self::new()`.
+    fn callee(&self, call: &syn::ExprPath) -> Option<String> {
+        let mut segments = call.path.segments.iter().rev().map(|s| s.ident.to_string());
+        let name = segments.next()?;
+        let owner = match segments.next() {
+            _ if call.qself.is_some() => return None,
+            Some(first) if first == "Self" => self.owner.clone()?,
+            Some(first) if first.starts_with(char::is_uppercase) => first,
+            _ => return Some(name),
+        };
+        Some(format!("{owner}::{name}"))
     }
 }
 
 impl<'ast> Visit<'ast> for CallCollector {
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        self.inline_modules += 1;
+        syn::visit::visit_item_mod(self, node);
+        self.inline_modules -= 1;
+    }
+
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        let owner = match &*node.self_ty {
+            syn::Type::Path(path) => path.path.segments.last().map(|s| s.ident.to_string()),
+            _ => None,
+        };
+        // `impl T for [u8]`: this type has no name.
+        let outer = self.owner.replace(owner.unwrap_or_else(|| "_".to_string()));
+        syn::visit::visit_item_impl(self, node);
+        self.owner = outer;
+    }
+
+    fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
+        let outer = self.owner.replace(node.ident.to_string());
+        syn::visit::visit_item_trait(self, node);
+        self.owner = outer;
+    }
+
     fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
-        self.enclosing.push(node.sig.ident.to_string());
+        // A function inside of a method is not a method.
+        let owner = self.owner.take();
+        self.enter(&node.sig);
         syn::visit::visit_item_fn(self, node);
         self.enclosing.pop();
+        self.owner = owner;
     }
 
     fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-        self.enclosing.push(node.sig.ident.to_string());
+        self.enter(&node.sig);
         syn::visit::visit_impl_item_fn(self, node);
         self.enclosing.pop();
     }
 
+    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+        if node.default.is_some() {
+            self.enter(&node.sig);
+            syn::visit::visit_trait_item_fn(self, node);
+            self.enclosing.pop();
+        }
+    }
+
     fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
-        // Only path calls (`helper_one()`, `helper::helper_one()`, `Self::new()`).
-        // Method calls are intentionally ignored: receivers are untyped here, so
-        // matching `x.build()` to a free function named `build` would fabricate edges.
         if let syn::Expr::Path(path) = node.func.as_ref() {
-            if let Some(segment) = path.path.segments.last() {
-                self.record(segment.ident.to_string());
+            if let Some(callee) = self.callee(path) {
+                self.record(callee);
             }
         }
         syn::visit::visit_expr_call(self, node);
+    }
+
+    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        // Other receivers are untyped here, so matching `x.build()` to a function named `build` would
+        // fabricate edges.
+        let on_self =
+            matches!(&*node.receiver, syn::Expr::Path(path) if path.path.is_ident("self"));
+        if let (true, Some(owner)) = (on_self, &self.owner) {
+            self.record(format!("{owner}::{}", node.method));
+        }
+        syn::visit::visit_expr_method_call(self, node);
     }
 }
 
@@ -174,7 +308,6 @@ impl<'ast> Visit<'ast> for CallCollector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::dag::NodeInfo;
     use rustc_hash::FxHashMap;
 
     fn function_node(id: &str, label: &str, file: &str) -> NodeInfo {
@@ -191,7 +324,7 @@ mod tests {
 
     #[test]
     fn test_collect_calls_finds_direct_calls() {
-        let calls = collect_calls("fn main() { helper_one(); helper_two(); }");
+        let calls = collect_calls("fn main() { helper_one(); helper_two(); }").calls;
         assert_eq!(
             calls,
             vec![
@@ -203,13 +336,13 @@ mod tests {
 
     #[test]
     fn test_collect_calls_uses_last_path_segment() {
-        let calls = collect_calls("fn main() { helper::helper_one(); }");
+        let calls = collect_calls("fn main() { helper::helper_one(); }").calls;
         assert_eq!(calls, vec![("main".to_string(), "helper_one".to_string())]);
     }
 
     #[test]
     fn test_collect_calls_ignores_method_calls() {
-        let calls = collect_calls("fn main() { let x = 1; x.build(); }");
+        let calls = collect_calls("fn main() { let x = 1; x.build(); }").calls;
         assert!(calls.is_empty());
     }
 
@@ -283,5 +416,47 @@ mod tests {
 
         assert_eq!(add_call_edges(&mut graph, dir.path()), 0);
         assert!(graph.edges.is_empty());
+    }
+
+    /// GH-2747: a method had no node, and `Vec::new()` was a call of any function `new`.
+    #[test]
+    fn methods_have_a_node_and_call_each_other() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let code = "struct A;\nimpl A {\n    fn new() -> Self { Self::check(); A }\n    fn run(&self) {\n        \
+                    self.stop();\n        helper();\n        let v = Vec::new();\n        v.stop();\n    }\n    \
+                    fn stop(&self) {}\n    fn check() {}\n}\nfn helper() { A::new(); m::new(); }\nfn new() {}\n\
+                    mod m {\n    fn helper() { stop() }\n    impl B { fn b() {} }\n}\nfn stop() {}\nimpl T for [u8] { fn stop(&self) { new() } }\n";
+        std::fs::write(dir.path().join("a.rs"), code).expect("write");
+        let mut graph = DependencyGraph::new();
+        let mut module = function_node("a", "a", "a.rs");
+        (module.node_type, module.line_number) = (NodeType::Module, 0);
+        graph.add_node(module);
+        for name in ["helper", "new", "stop"] {
+            graph.add_node(function_node(&format!("a::{name}"), name, "a.rs"));
+        }
+
+        add_call_edges(&mut graph, dir.path());
+
+        let edges = graph.edges.iter().map(|e| (e.from.as_str(), e.to.as_str()));
+        let expected = [
+            ("a::A::new", "a::A::check"),
+            ("a::A::run", "a::A::stop"),
+            ("a::A::run", "a::helper"),
+            ("a::helper", "a::A::new"),
+            ("a::helper", "a::new"),
+            ("a::_::stop", "a::new"),
+        ];
+        assert_eq!(edges.collect::<Vec<_>>(), expected);
+        let methods = graph.nodes.values().filter(|n| n.label.contains("::"));
+        let mut methods: Vec<_> = methods.map(|n| (n.line_number, n.label.as_str())).collect();
+        methods.sort_unstable();
+        let expected = [
+            (3, "A::new"),
+            (4, "A::run"),
+            (10, "A::stop"),
+            (11, "A::check"),
+            (20, "_::stop"),
+        ];
+        assert_eq!(methods, expected);
     }
 }
