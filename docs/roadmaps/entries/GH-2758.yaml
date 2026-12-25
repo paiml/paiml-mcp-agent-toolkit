@@ -1,0 +1,19 @@
+- id: GH-2758
+  github_issue: 2758
+  item_type: task
+  title: "showcase: most sliders and buttons of the 3D page do nothing since v3.73.0"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T15:59:35+00:00"
+  updated: "2026-12-24T15:59:35+00:00"
+  spec: null
+  acceptance_criteria:
+  - Every control on the page has an effect, or is gone from the page
+  - A script in the project operates every control in a browser and fails when one has no effect
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

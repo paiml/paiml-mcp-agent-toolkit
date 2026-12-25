@@ -148,7 +148,7 @@ impl TieredStorageFactory {
     /// Create storage instance with default configuration
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn create_default() -> Result<TieredStore> {
-        let home_dir = dirs::home_dir().ok_or_else(|| anyhow!("Could not find home directory"))?;
+        let home_dir = crate::utils::pmat_cache_dir::home_dir().ok_or_else(|| anyhow!("Could not find home directory"))?;
         TieredStore::new(home_dir)
     }
 

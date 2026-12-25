@@ -34,9 +34,10 @@
 # them.
 name: Feature Matrix
 
+# Not after every merge (#2742). matrix-clock.yml starts this workflow for the newest commit of
+# master every 3 hours, if that commit has no result yet, and release.yml refuses a tag whose
+# commit has no green run. By hand: gh workflow run feature-matrix.yml --ref master
 on:
-  push:
-    branches: [main, master]
   pull_request:
     branches: [main, master]
     # infra#3828 RS-09: a draft starts nothing; marking it ready starts the run.
@@ -57,43 +58,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
-  # The user-facing bundles: what someone actually types after
-  # `cargo install pmat --features …`. Fast, and blocking.
-  bundles:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: bundle / ${{ matrix.feature }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        feature:
-          - default
-          - full
-          - all-languages
-          - most-languages
-          - core-languages
-          - extended-languages
-          - rust-only
-          - advanced-analysis
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: featmatrix-${{ matrix.feature }}
-      # --tests for the same reason as the individual shards below: `--lib`
-      # cannot see a feature whose test targets do not compile.
-      - name: cargo check --lib --tests --features ${{ matrix.feature }}
-        run: cargo check --lib --tests --locked --features '${{ matrix.feature }}'
-      # The bin is what `cargo install` builds; a lib that compiles and a binary
-      # that does not is still a broken install.
-      - name: cargo check --bin pmat --features ${{ matrix.feature }}
-        run: cargo check --bin pmat --locked --features '${{ matrix.feature }}'
-
-  # Every individual feature, sharded so the wall clock stays reasonable.
+  # Every individual feature, sharded so the wall clock stays reasonable, and the binary of
+  # every bundle people install with `cargo install pmat --features …`.
   # Deps compile once per shard; each feature after that is a lib recompile.
   #
   # The list is derived from Cargo.toml at run time rather than duplicated here,
@@ -101,7 +67,7 @@ jobs:
   # which is the same "the check does not know what it is not checking" defect
   # this job exists to catch.
   individual:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: individual / shard ${{ matrix.shard }}
@@ -127,18 +93,19 @@ jobs:
           # One feature per group is compiled: 72 features were 47 different builds.
           bash scripts/feature-build-plan.sh --self-test || exit 1
           plan=$(bash scripts/feature-build-plan.sh) || exit 1
-          mapfile -t FEATURES < <(cut -f1 <<< "$plan")
+          commands=$(bash scripts/feature-build-plan.sh --commands) || exit 1
+          mapfile -t COMMANDS <<< "$commands"
           total=$(cut -f2 <<< "$plan" | wc -w)
-          echo "::notice::${total} features in ${#FEATURES[@]} distinct builds; this is shard ${{ matrix.shard }} of 6"
+          echo "::notice::${total} features in $(wc -l <<< "$plan") distinct builds, ${#COMMANDS[@]} checks; this is shard ${{ matrix.shard }} of 6"
           if [ "$total" -lt 40 ]; then
             echo "::error::only ${total} features read from Cargo.toml — the plan is broken, not the crate"
             exit 1
           fi
-          printf '%s\n' "$plan"
+          printf '%s\n' "$plan" "$commands"
           failed=()
-          for i in "${!FEATURES[@]}"; do
+          for i in "${!COMMANDS[@]}"; do
             if [ $(( i % 6 )) -ne ${{ matrix.shard }} ]; then continue; fi
-            f="${FEATURES[$i]}"
+            IFS=$'\t' read -r f targets <<< "${COMMANDS[$i]}"
             # --tests, not just --lib. `cargo check --lib` does not build test
             # targets, so a feature whose TESTS have rotted looks perfectly
             # healthy here. `src/agents_md/` — 27 files, 4,299 lines, 255 test
@@ -152,11 +119,12 @@ jobs:
             # A feature-gated module is exactly where this hides: nothing else
             # compiles it, so "the feature compiles" is the only signal there
             # is, and --lib makes that signal blind to half the code.
-            echo "::group::cargo check --lib --tests --features $f"
-            if cargo check --lib --tests --locked --features "$f"; then
-              echo "ok $f"
+            echo "::group::cargo check $targets --features $f"
+            # shellcheck disable=SC2086 # $targets is two arguments
+            if cargo check $targets --locked --features "$f"; then
+              echo "ok $f $targets"
             else
-              echo "::error::feature '$f' does not compile (lib or tests); same build as: $(grep "^$f"$'\t' <<< "$plan" | cut -f2)"
+              echo "::error::feature '$f' does not compile ($targets); same build as: $(grep "^$f"$'\t' <<< "$plan" | cut -f2)"
               failed+=("$f")
             fi
             echo "::endgroup::"
@@ -171,7 +139,7 @@ jobs:
   # never touches, and both were broken this release by a field added to a
   # public struct. `--all-targets` is the only invocation that sees them.
   all-targets:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: clippy --all-targets
@@ -211,7 +179,7 @@ jobs:
   # Scope, deliberately: only features VERIFIED green go in the matrix. Each
   # entry below records the run that earned it a slot.
   feature-tests:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: run the tests / ${{ matrix.features }}
@@ -241,6 +209,7 @@ jobs:
           # lands red blocks every PR and gets reverted, which is how the last
           # one stopped covering anything.
           - features: unified-protocol
+            only: "unified_protocol::"
 
           # `full` is the bundle `cargo install pmat --features full` builds,
           # and until this commit NOTHING had ever executed a line of its
@@ -271,10 +240,11 @@ jobs:
           #
           # Per-PR rather than nightly, deliberately: 303s of test time is the
           # same order as the `unified-protocol` leg already running here, and
-          # the `bundles` job above already pays for `full`'s dependency
+          # the shards above already pay for `full`'s dependency
           # compile. A nightly-only gate reports a break to nobody who can
           # still fix it cheaply.
           - features: full
+            only: "demo::"
 
           # `mcp-integration` gates 910 lib tests that no invocation had ever
           # run, INCLUDING three regression tests added in this very release
@@ -295,6 +265,7 @@ jobs:
           #   cargo test --lib --features mcp-integration
           #     -> 21,056 passed; 0 failed; 145 ignored; finished in 302.10s
           - features: mcp-integration
+            only: "mcp_integration::"
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -312,15 +283,14 @@ jobs:
           set -uo pipefail
           # A feature whose test bodies do not run is not tested, however green
           # `cargo check` is. Print the count so the log carries the evidence.
-          # Floor, not an equality: a feature build is default + delta, so this
-          # only trips when the flag silently did nothing. Measured at
-          # f47d75170 with `cargo test --lib -- --list | grep -c ': test$'`.
-          default_tests=20291
-          n=$(cargo test --lib --locked --features '${{ matrix.features }}' -- --list \
-                | grep -c ': test$')
-          echo "::notice::${{ matrix.features }} -> ${n} lib tests"
-          if [ "$n" -le "$default_tests" ]; then
-            echo "::error::${n} tests is not more than the ${default_tests} a default build already runs — the feature flag did not take effect, so this job is measuring nothing"
+          # `only` names a module whose tests no default build has. None of them listed: the
+          # flag did nothing. A number (20291) stood here and was 3,057 below the default.
+          list=$(cargo test --lib --locked --features '${{ matrix.features }}' -- --list) || exit 1
+          n=$(grep -c ': test$' <<< "$list" || true)
+          own=$(grep -c '^${{ matrix.only }}.*: test$' <<< "$list" || true)
+          echo "::notice::${{ matrix.features }} -> ${n} lib tests, ${own} in ${{ matrix.only }}"
+          if [ "$own" -eq 0 ]; then
+            echo "::error::no test in ${{ matrix.only }}: the feature flag did not take effect, so this job is measuring nothing"
             exit 1
           fi
           # Two tests assert tree-wide state (the committed ratchet and the orphan
@@ -331,7 +301,7 @@ jobs:
             --skip the_committed_ratchet_holds_at_head \
             --skip the_committed_ledger_matches_the_tree
 
-  # A feature reachable from neither `default` nor `full` is one no bundle job
+  # A feature reachable from neither `default` nor `full` is one no bundle
   # ever tests. That set is derived here rather than hand-listed, because a
   # hand-copied list silently stops covering features added later — the same
   # defect the `individual` job exists to catch, one level up.
@@ -340,7 +310,7 @@ jobs:
   # written reason. Adding a new feature that is in neither fails this job, so
   # "nobody noticed the feature existed" stops being a possible outcome.
   orphan-ledger:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: no silent orphan features
@@ -493,7 +463,7 @@ jobs:
   # Fail well before the wall, so the failure lands on the PR that added the
   # weight rather than on whoever next tries to release.
   package-size:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: package size
@@ -553,7 +523,7 @@ jobs:
   # unmaintained/yanked findings Dependabot does not model, so neither source
   # subsumes the other.
   dependabot-alerts:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: dependabot alerts
@@ -632,62 +602,6 @@ jobs:
       # does not reproduce is the defect this whole file is about, so it is not
       # shipped until the discrepancy is explained.
 
-  # ── The size gate that had never run, and then could not be asked to.
-  #
-  # `src/tests/binary_size.rs` asserted `size < 50 MiB` and NEVER COMPILED:
-  # nothing declares `src/tests/`, so `cargo test binary_size_regression`
-  # reported `0 passed; 0 filtered out` while the binary sat at 55.2 MB, 2.8 MB
-  # past the limit it was supposedly enforcing. #1079 replaced it with a band in
-  # `tests/modules/binary_size_band.rs`, reachable from `tests/all.rs`.
-  #
-  # That fix left half the defect standing. The band DECLINES when it finds no
-  # release binary unless `PMAT_REQUIRE_BINARY_SIZE=1` says the caller wanted the
-  # measurement — and NOTHING SET THAT VARIABLE, in this repository or anywhere
-  # else. Every leg that ran it printed "THIS RUN VERIFIED NOTHING" and passed.
-  # A gate nobody asks to assert is the same gate as one that never compiled.
-  #
-  # So this job exists to be the caller. It builds the release binary and sets
-  # the variable, which makes a missing binary a FAILURE here even though a bare
-  # `cargo test` still declines (a developer running the suite must not be made
-  # to produce a release build).
-  #
-  # NOT folded into `package-size` below — that job measures the crates.io
-  # TARBALL, which is a different artefact with a different limit for a
-  # different reason. One job, one measurement.
-  binary-size:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: binary size band
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: binary-size
-      - name: cargo build --release --bin pmat
-        run: cargo build --release --locked --bin pmat
-      # unrun-tests and reachability-ledger run this same binary instead of each building it again.
-      - name: share the release pmat with the ledger jobs
-        uses: actions/upload-artifact@v4
-        with:
-          name: pmat-release
-          path: target/release/pmat
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-      # The test resolves the path from CARGO_TARGET_DIR, else `cargo metadata`.
-      # Never a literal `target/release/pmat`: a local `.cargo/config.toml` or a
-      # `target` symlink redirects where cargo writes, and the literal then
-      # measures a stale binary while reporting success. Two release gates in
-      # this repo did exactly that before it was noticed.
-      - name: the shipped binary stays inside its size band
-        env:
-          PMAT_REQUIRE_BINARY_SIZE: "1"
-        run: cargo test --test all --locked the_shipped_binary_size_stays_in_band -- --nocapture
-
   # `orphan-ledger` above asks whether every orphan FEATURE is tested or
   # explained. It says nothing about a TEST that lives behind a feature no leg
   # runs, and that gap shipped four regression tests in the 3.32.0 cycle which
@@ -702,7 +616,7 @@ jobs:
   # printed the name while the hidden copy compiled in no invocation. This job
   # keys on the full module path, never the bare name.
   #
-  # `cargo check --features X` — what `bundles` and `individual` run — is not
+  # `cargo check --features X` — what `individual` runs — is not
   # coverage here and is not counted as a leg: it compiles no `#[cfg(test)]`
   # item and executes no body.
   #
@@ -710,19 +624,19 @@ jobs:
   # `mcp-integration` became a leg, i.e. f32f57dcf's parent): all four named,
   # neither twin flagged.
   unrun-tests:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    # !cancelled(): still reports when binary-size fails after it shared its pmat.
+    # !cancelled(): still reports when falsification fails after it shared its pmat.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: no test behind a feature nothing runs
-    needs: binary-size
+    needs: falsification
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-      # The binary comes from binary-size in this same run, downloaded fresh, so it cannot be stale.
-      - name: fetch the release pmat built once for this run (binary-size)
+      # The binary comes from falsification in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (falsification)
         uses: actions/download-artifact@v4
         with:
           name: pmat-release
@@ -755,19 +669,19 @@ jobs:
   # In `feature-gate`'s `needs` AND its require-every-leg loop, because that
   # gate is `if: always()` — a job named only in `needs` cannot fail it.
   reachability-ledger:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    # !cancelled(): still reports when binary-size fails after it shared its pmat.
+    # !cancelled(): still reports when falsification fails after it shared its pmat.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: every unreachable .rs file is ledgered, and the ledger is current
-    needs: binary-size
+    needs: falsification
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
-      # The binary comes from binary-size in this same run, downloaded fresh, so it cannot be stale.
-      - name: fetch the release pmat built once for this run (binary-size)
+      # The binary comes from falsification in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (falsification)
         uses: actions/download-artifact@v4
         with:
           name: pmat-release
@@ -794,7 +708,7 @@ jobs:
   #
   # Default features on purpose — that is what `make gate-differential` runs. The
   # harness resolves the binary through `env!("CARGO_BIN_EXE_pmat")`, so cargo
-  # builds `pmat` for the integration test itself; no separate build step.
+  # builds `pmat` for the integration test itself.
   #
   # It lives HERE, not in quality-gate.yml, because `feature-gate` below is the
   # aggregator this repository already uses to make a leg blocking — and it is a
@@ -803,13 +717,16 @@ jobs:
   # which is the exact defect this gate exists to catch. `feature-gate` already
   # carries legs that are not about features (orphan-ledger, package-size,
   # unrun-tests); it is the general "every leg must pass" gate.
-  differential-corpus:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+  # The falsification gates and the size band drive the same test program, tests/all, so one job
+  # builds it once. Each check, with the 10 minutes for that build, has no more time than its old job
+  # had. Each gate still runs when an earlier one failed: one red gate does not hide another.
+  falsification:
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: falsification / differential-corpus
+    name: falsification
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     # Pinned so the report path is a fact rather than a coincidence: the harness
     # writes to `std::env::temp_dir()` (differential_corpus.rs:665), which honours
     # TMPDIR, while the upload step below names /tmp. They agree by default on
@@ -824,96 +741,131 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
         with:
-          key: differential-corpus
-      - name: every metric must differ between an empty and a defect-rich project
-        run: make gate-differential
-      - name: upload the per-leaf report when the gate fails
-        if: failure()
-        uses: actions/upload-artifact@v7
+          key: falsification
+      # First, because unrun-tests and reachability-ledger run this same binary.
+      - name: cargo build --release --bin pmat
+        timeout-minutes: 30
+        run: cargo build --release --locked --bin pmat
+      - name: share the release pmat with the ledger jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: differential-corpus-report
-          path: /tmp/pmat-differential-corpus-report.txt
-          if-no-files-found: warn
-
-  # ── The second falsification gate, wired up now that it is green.
-  #
-  # `make gate-flag-efficacy` asserts that every CLI flag changes something
-  # observable. It went 19 no-ops -> 0 over this release:
-  #
-  #   19  starting point
-  #   15  --lower denied (it rewrites a tracked baseline), --color fixed on four
-  #       analyze commands
-  #   13  --fail-on-violation discloses itself instead of being accepted silently
-  #    6  RUST_LOG scrubbed in the harness and declared per-flag in PROBE_ENV —
-  #       seven --quiet "no-ops" were the sweep reading the developer's shell
-  #    2  the corpus given a machine path, a vacuous test and an unrun lib test,
-  #       so the four --fail-on-* flags have something to fail on
-  #    0  --mutation-threshold enforced, coverage-improve --color honoured
-  #
-  # Same placement reasoning as differential-corpus: it is in `feature-gate`'s
-  # needs, which is a required branch-protection context, so a red result blocks
-  # the merge. A gate that reports and cannot block is not a gate.
-  #
-  # ~6 minutes: it spawns several hundred processes against three corpora.
-  flag-efficacy:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: falsification / flag-efficacy
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    env:
-      TMPDIR: /tmp
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: flag-efficacy
-      - name: every CLI flag must change something observable
-        run: make gate-flag-efficacy
-      - name: upload the per-flag report when the gate fails
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: flag-efficacy-report
-          path: /tmp/pmat-flag-efficacy-report.txt
-          if-no-files-found: warn
-
-  # ── #1228: the CLI drift guard reported 5/5 green while asserting nothing.
-  # Three independent defects each made it vacuous on their own (two `.parent()`
-  # climbs out of the repo, plus a section marker that matched zero times in the
-  # document), so "the suite is green" carried no information at all.
-  #
-  # The fix is only trustworthy if the suite can still FAIL, so this leg proves it
-  # can, on every run: take the document away and the suite must go red naming the
-  # missing file; put it back and it must go green. A guard nobody has watched fail
-  # is indistinguishable from the one this replaced.
-  cli-doc-sync-falsifier:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: falsification / cli-doc-sync
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      TMPDIR: /tmp
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: cli-doc-sync-falsifier
-      - name: green, and measuring something
+          name: pmat-release
+          path: target/release/pmat
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: build tests/all once
+        id: build
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          all=$(env -u RUST_MIN_STACK cargo test --test all --locked --no-run --message-format=json-render-diagnostics \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "all" and .executable != null) | .executable')
+          test -x "$all"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+      # ── The size gate that had never run, and then could not be asked to.
+      #
+      # `src/tests/binary_size.rs` asserted `size < 50 MiB` and NEVER COMPILED:
+      # nothing declares `src/tests/`, so `cargo test binary_size_regression`
+      # reported `0 passed; 0 filtered out` while the binary sat at 55.2 MB, 2.8 MB
+      # past the limit it was supposedly enforcing. #1079 replaced it with a band in
+      # `tests/modules/binary_size_band.rs`, reachable from `tests/all.rs`.
+      #
+      # That fix left half the defect standing. The band DECLINES when it finds no
+      # release binary unless `PMAT_REQUIRE_BINARY_SIZE=1` says the caller wanted the
+      # measurement — and NOTHING SET THAT VARIABLE, in this repository or anywhere
+      # else. Every leg that ran it printed "THIS RUN VERIFIED NOTHING" and passed.
+      # A gate nobody asks to assert is the same gate as one that never compiled.
+      #
+      # So this step is the caller. The release binary is built above and the step sets
+      # the variable, which makes a missing binary a FAILURE here even though a bare
+      # `cargo test` still declines (a developer running the suite must not be made
+      # to produce a release build).
+      # The test resolves the path from CARGO_TARGET_DIR, else `cargo metadata`.
+      # Never a literal `target/release/pmat`: a local `.cargo/config.toml` or a
+      # `target` symlink redirects where cargo writes, and the literal then
+      # measures a stale binary while reporting success. Two release gates in
+      # this repo did exactly that before it was noticed.
+      - name: the shipped binary stays inside its size band
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          PMAT_REQUIRE_BINARY_SIZE: "1"
+          ALL_TESTS: ${{ steps.build.outputs.all }}
         run: |
           set -o pipefail
-          # Both filters go AFTER `--`: cargo takes ONE positional TESTNAME, libtest
-          # takes many. `cargo test --test all a:: b::` is a cargo usage error.
-          cargo test --test all --release -- \
+          "$ALL_TESTS" the_shipped_binary_size_stays_in_band --nocapture | tee size.log
+          grep -q '^test result: ok. 1 passed' size.log
+      - name: every metric must differ between an empty and a defect-rich project
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          make gate-differential 2>&1 | tee "$RUNNER_TEMP/gate.log"
+          grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/gate.log"
+      # ── The second falsification gate, wired up now that it is green.
+      #
+      # `make gate-flag-efficacy` asserts that every CLI flag changes something
+      # observable. It went 19 no-ops -> 0 over this release:
+      #
+      #   19  starting point
+      #   15  --lower denied (it rewrites a tracked baseline), --color fixed on four
+      #       analyze commands
+      #   13  --fail-on-violation discloses itself instead of being accepted silently
+      #    6  RUST_LOG scrubbed in the harness and declared per-flag in PROBE_ENV —
+      #       seven --quiet "no-ops" were the sweep reading the developer's shell
+      #    2  the corpus given a machine path, a vacuous test and an unrun lib test,
+      #       so the four --fail-on-* flags have something to fail on
+      #    0  --mutation-threshold enforced, coverage-improve --color honoured
+      #
+      # Same placement reasoning as differential-corpus: it is in `feature-gate`'s
+      # needs, which is a required branch-protection context, so a red result blocks
+      # the merge. A gate that reports and cannot block is not a gate.
+      #
+      # 10 to 17 minutes: it spawns several hundred processes against three corpora.
+      - name: every CLI flag must change something observable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          make gate-flag-efficacy 2>&1 | tee "$RUNNER_TEMP/gate.log"
+          grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/gate.log"
+      - name: upload the reports when a gate fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: falsification-reports
+          path: |
+            /tmp/pmat-differential-corpus-report.txt
+            /tmp/pmat-flag-efficacy-report.txt
+          if-no-files-found: warn
+      # ── #1228: the CLI drift guard reported 5/5 green while asserting nothing.
+      # Three independent defects each made it vacuous on their own (two `.parent()`
+      # climbs out of the repo, plus a section marker that matched zero times in the
+      # document), so "the suite is green" carried no information at all.
+      #
+      # The fix is only trustworthy if the suite can still FAIL, so this leg proves it
+      # can, on every run: take the document away and the suite must go red naming the
+      # missing file; put it back and it must go green. A guard nobody has watched fail
+      # is indistinguishable from the one this replaced.
+      - name: green, and measuring something
+        id: docs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
+          # The program that users get, as before: without this the tests take the debug build.
+          PMAT_BIN: ${{ github.workspace }}/target/release/pmat
+        run: |
+          set -o pipefail
+          "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples:: \
             --nocapture 2>&1 | tee before.log
+          # A renamed module would end green with no test at all.
+          for module in cli_documentation_sync documentation_examples; do
+            grep -q "^test modules::$module::.* ok$" before.log
+          done
           # Three ways this suite has reported ok while measuring nothing (#1228).
           # All three are now impossible in code; assert it, because "impossible"
           # is exactly what was believed about the last five.
@@ -924,13 +876,18 @@ jobs:
             fi
           done
       - name: RED with the document removed
+        if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
+          PMAT_BIN: ${{ github.workspace }}/target/release/pmat
         run: |
           mv rust-docs/cli-reference.md "$RUNNER_TEMP/cli-reference.md"
           rc=0
           # BOTH modules, matching the green step. Falsifying only one leaves the
           # other free to go vacuous while this job still reports ok — which is
           # the exact shape of the defect being fixed.
-          cargo test --test all --release -- \
+          "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples:: \
             > after.log 2>&1 || rc=$?
           if [ "$rc" -eq 0 ]; then
@@ -959,16 +916,21 @@ jobs:
             mv "$RUNNER_TEMP/cli-reference.md" rust-docs/cli-reference.md
           fi
       - name: green again once restored
+        if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
+          PMAT_BIN: ${{ github.workspace }}/target/release/pmat
         run: |
-          cargo test --test all --release -- \
+          "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples::
 
   feature-gate:
     name: feature-gate
-    # Roll-up only: portable ci capability pool, hosted for fork PRs.
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
+    # Reads results only, no checkout: the light pool, hosted for fork PRs.
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
     timeout-minutes: 15
-    needs: [bundles, individual, all-targets, feature-tests, orphan-ledger, package-size, binary-size, dependabot-alerts, unrun-tests, reachability-ledger, differential-corpus, flag-efficacy, cli-doc-sync-falsifier]
+    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -979,19 +941,15 @@ jobs:
           # reports NOT MEASURED (never a pass of the legs); the train/* batch and master run them,
           # and there anything but success is red. A leg that RAN and failed is red everywhere.
           rc=0; unmeasured=0
-          for j in "bundles:${{ needs.bundles.result }}" \
-                   "individual:${{ needs.individual.result }}" \
+          for j in "individual:${{ needs.individual.result }}" \
                    "all-targets:${{ needs.all-targets.result }}" \
                    "feature-tests:${{ needs.feature-tests.result }}" \
                    "orphan-ledger:${{ needs.orphan-ledger.result }}" \
                    "package-size:${{ needs.package-size.result }}" \
-                   "binary-size:${{ needs.binary-size.result }}" \
                    "dependabot-alerts:${{ needs.dependabot-alerts.result }}" \
                    "unrun-tests:${{ needs.unrun-tests.result }}" \
                    "reachability-ledger:${{ needs.reachability-ledger.result }}" \
-                   "differential-corpus:${{ needs.differential-corpus.result }}" \
-                   "flag-efficacy:${{ needs.flag-efficacy.result }}" \
-                   "cli-doc-sync-falsifier:${{ needs.cli-doc-sync-falsifier.result }}"; do
+                   "falsification:${{ needs.falsification.result }}"; do
             name=${j%%:*}
             result=${j#*:}
             if [ "$result" = "skipped" ] && [ "$HEAVY" != "true" ]; then
@@ -1011,3 +969,25 @@ jobs:
             exit 0
           fi
           echo "every advertised feature compiles, its tests run or its exemption is written down, no test hides behind a feature nothing runs, the package fits, the binary is inside its size band, and no Dependabot advisory is open that cargo-deny cannot see"
+
+  # Nobody waits for a run the clock started, so a red one says so in one issue, refreshed.
+  report-red:
+    name: report a red matrix on master
+    needs: feature-gate
+    if: ${{ failure() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or refresh the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Feature Matrix is red on master"
+          body="$(printf 'Commit: %s\nRun: %s/%s/actions/runs/%s\n\nNo release is possible from this commit. The clock starts no second run for it; after the repair is merged it starts one for the new commit.' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --label no-roadmap --title "$title" --body "$body"; fi

@@ -5,6 +5,7 @@
 //! Makefile, Models (MLOps)
 
 use crate::cli::{self, AnalyzeCommands};
+use crate::utils::csv::csv_field;
 use anyhow::Result;
 
 // Route handlers for graph, name similarity, proof, coverage, symbol table,

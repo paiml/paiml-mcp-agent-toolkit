@@ -63,6 +63,17 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
+    /// A small project. The tests read all of pmat before, which took 4 to 60 seconds each.
+    fn project() -> TempDir {
+        let folder = TempDir::new().expect("folder");
+        std::fs::write(
+            folder.path().join("lib.rs"),
+            "// TODO: test\n// memory leak detected\npub fn issue() {}\n",
+        )
+        .expect("write");
+        folder
+    }
+
     #[tokio::test]
     async fn test_handle_debug_basic() {
         let result = handle_debug(
@@ -70,7 +81,7 @@ mod tests {
             5,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -86,7 +97,7 @@ mod tests {
             3,
             DebugOutputFormat::Json,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -102,7 +113,7 @@ mod tests {
             3,
             DebugOutputFormat::Markdown,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -118,7 +129,7 @@ mod tests {
             1,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -134,7 +145,7 @@ mod tests {
             10,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -153,7 +164,7 @@ mod tests {
             3,
             DebugOutputFormat::Text,
             Some(&output_path),
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -173,7 +184,7 @@ mod tests {
             3,
             DebugOutputFormat::Json,
             Some(&output_path),
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -198,7 +209,7 @@ mod tests {
             3,
             DebugOutputFormat::Markdown,
             Some(&output_path),
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -228,7 +239,7 @@ mod tests {
                 3,
                 DebugOutputFormat::Text,
                 None,
-                Path::new("."),
+                project().path(),
                 None,
                 false,
             )
@@ -245,7 +256,7 @@ mod tests {
             3,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -264,7 +275,7 @@ mod tests {
             3,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -280,7 +291,7 @@ mod tests {
             3,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )
@@ -296,7 +307,7 @@ mod tests {
             3,
             DebugOutputFormat::Text,
             None,
-            Path::new("."),
+            project().path(),
             None,
             false,
         )

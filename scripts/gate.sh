@@ -113,14 +113,10 @@ cmd     | feature-gate | dependabot-alerts-live | feature-matrix.yml dependabot-
 # a ./target path, for the reason feature-matrix.yml gives: a redirected target dir measures a stale binary.
 cmd     | feature-gate | unrun-tests | feature-matrix.yml unrun-tests "every test is executed by some leg, or the ledger says why" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze unrun-tests --executed '' --check-ledger
 cmd     | feature-gate | reachability-ledger | feature-matrix.yml reachability-ledger "the committed orphan-files ledger matches the tree" | CI runs the release build; this runs the debug build | cargo run --locked --quiet --bin pmat -- analyze reachability --check-ledger
-ci-only | feature-gate | bundles | feature-matrix.yml bundles | cost: cargo check --lib --tests and --bin once per feature bundle | -
-ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every distinct feature build (scripts/feature-build-plan.sh), in 6 shards | -
+ci-only | feature-gate | individual | feature-matrix.yml individual | cost: cargo check of every distinct feature build and every bundle binary (scripts/feature-build-plan.sh), in 6 shards | -
 ci-only | feature-gate | feature-tests | feature-matrix.yml feature-tests | cost: clippy and the whole lib suite rebuilt once per feature set | -
 ci-only | feature-gate | package-size | feature-matrix.yml package-size | cost: cargo package verifies the tarball with a from-scratch build | -
-ci-only | feature-gate | binary-size | feature-matrix.yml binary-size | cost: a release build of pmat | -
-ci-only | feature-gate | differential-corpus | feature-matrix.yml differential-corpus | cost: make gate-differential builds and sweeps generated corpora | -
-ci-only | feature-gate | flag-efficacy | feature-matrix.yml flag-efficacy | cost: make gate-flag-efficacy exercises every CLI flag | -
-ci-only | feature-gate | cli-doc-sync-falsifier | feature-matrix.yml cli-doc-sync-falsifier | cost: three release-mode runs of tests/all | -
+ci-only | feature-gate | falsification | feature-matrix.yml falsification | cost: a release build of pmat for the size band, then builds tests/all, sweeps generated corpora and exercises every CLI flag | -
 
 # ── pmat score — quality-gate.yml job score (cargo-deny, above, is its first step)
 cmd     | pmat score | pmat-score | quality-gate.yml score "Run unified quality gate" | CI runs a release `cargo install --path .`; this runs the tree's debug build and writes score.json to the log directory, not the tree | "$PMAT_BIN" score --gate 60 --format json -o "$GATE_LOGDIR/score.json"
@@ -254,12 +250,14 @@ run = s.get("run")
 if not isinstance(run, str) or not run.strip():
     sys.exit(f"{wf} job '{job}' step '{name}' has no run: script")
 blockers = [k for k in ("if", "env", "working-directory") if k in s]
-shell = s.get("shell")
+# A job default that only names the shell is the shell of each step without its own.
+defaults = (j.get("defaults") or {}).get("run") or {}
+shell = s.get("shell") or (defaults.get("shell") if set(defaults) == {"shell"} else None)
 if shell not in (None, "bash"):
     blockers.append(f"shell: {shell}")
 if "${{" in run:
     blockers.append("${{ }} in run")
-if (j.get("defaults") or {}).get("run"):
+if set(defaults) - {"shell"}:
     blockers.append("job defaults.run")
 if blockers:
     sys.exit(f"{wf} job '{job}' step '{name}' needs GitHub Actions ({', '.join(blockers)}) — declare it cmd or ci-only instead")

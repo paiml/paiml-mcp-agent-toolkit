@@ -6,8 +6,7 @@
 //! a 0-byte `index.lock` left by a dead process holds nothing and never blocks.
 //! Readers take no lock at all.
 
-use fs2::FileExt;
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 
 /// An exclusive `flock` on an open file, held until the guard is dropped.
@@ -17,10 +16,10 @@ pub(crate) struct LockGuard(File);
 impl LockGuard {
     /// Take the lock on `file` without waiting. `Ok(None)` means it is held elsewhere.
     pub(crate) fn try_take(file: File) -> std::io::Result<Option<Self>> {
-        match file.try_lock_exclusive() {
+        match file.try_lock() {
             Ok(()) => Ok(Some(Self(file))),
-            Err(e) if is_contended(&e) => Ok(None),
-            Err(e) => Err(e),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(e)) => Err(e),
         }
     }
 }
@@ -30,14 +29,8 @@ impl Drop for LockGuard {
     /// descriptor is closed, and a process that another thread is starting holds a
     /// copy until it execs.
     fn drop(&mut self) {
-        let _ = FileExt::unlock(&self.0);
+        let _ = self.0.unlock();
     }
-}
-
-/// Whether a failed try-lock failed because the lock is held elsewhere.
-fn is_contended(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::WouldBlock
-        || e.raw_os_error() == fs2::lock_contended_error().raw_os_error()
 }
 
 /// Try to take the index writer lock without waiting.

@@ -186,6 +186,15 @@ fn every_step_leg_names_one_runnable_step_in_its_workflow() {
         assert!(job_v.is_some(), "step `{}`: {wf} has no job `{job}`", r.leg);
         let null = Value::Null;
         let job_v = job_v.unwrap_or(&null);
+        // gate.sh honours a job default only when it does nothing but name bash.
+        if let Some(defaults) = job_v.get("defaults") {
+            assert_eq!(
+                *defaults,
+                serde_json::json!({"run": {"shell": "bash"}}),
+                "step `{}`: the job defaults of `{job}` need GitHub Actions",
+                r.leg
+            );
+        }
         let hits: Vec<&Value> = job_v
             .get("steps")
             .and_then(Value::as_array)

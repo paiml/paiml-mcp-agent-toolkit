@@ -19,6 +19,17 @@ fn create_test_evidence(source: EvidenceSource, value: serde_json::Value) -> Evi
     )
 }
 
+/// A small project with a known problem. The tests searched all of pmat before.
+fn project() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().expect("folder");
+    std::fs::create_dir(folder.path().join("src")).expect("src");
+    let source = "// TODO: limit the depth\n\
+        /// Deep input ends in a stack overflow of the parser.\n\
+        pub fn parse(depth: u32) -> u32 {\n    if depth > 0 { parse(depth - 1) } else { 0 }\n}\n";
+    std::fs::write(folder.path().join("src/lib.rs"), source).expect("write");
+    folder
+}
+
 /// True when at least one "why" carried evidence that pinned the issue to a
 /// place in the source. `extract_root_cause` withholds the root cause unless
 /// this holds, so it is the precondition every reported root cause must meet.
@@ -39,13 +50,14 @@ fn issue_was_located(analysis: &DebugAnalysis) -> bool {
 async fn test_01_five_whys_executes_with_default_depth() {
     let analyzer = FiveWhysAnalyzer::new();
     let result = analyzer
-        .analyze("Stack overflow in parser", Path::new("."), 5)
+        .analyze("Stack overflow in parser", project().path(), 5)
         .await;
 
     assert!(result.is_ok());
     let analysis = result.unwrap();
     assert!(analysis.whys.len() <= 5); // May terminate early
     assert_eq!(analysis.issue, "Stack overflow in parser");
+    assert!(issue_was_located(&analysis), "{:?}", analysis.whys);
 }
 
 /// TEST 2: Five Whys should support custom depth
@@ -55,14 +67,14 @@ async fn test_02_five_whys_supports_custom_depth() {
 
     // Test depth = 3
     let result = analyzer
-        .analyze("Memory leak", Path::new("."), 3)
+        .analyze("Memory leak", project().path(), 3)
         .await
         .unwrap();
     assert!(result.whys.len() <= 3);
 
     // Test depth = 10
     let result = analyzer
-        .analyze("API timeout", Path::new("."), 10)
+        .analyze("API timeout", project().path(), 10)
         .await
         .unwrap();
     assert!(result.whys.len() <= 10);
@@ -74,11 +86,11 @@ async fn test_03_five_whys_validates_depth_range() {
     let analyzer = FiveWhysAnalyzer::new();
 
     // Depth = 0 should fail
-    let result = analyzer.analyze("Issue", Path::new("."), 0).await;
+    let result = analyzer.analyze("Issue", project().path(), 0).await;
     assert!(result.is_err());
 
     // Depth > 10 should fail
-    let result = analyzer.analyze("Issue", Path::new("."), 11).await;
+    let result = analyzer.analyze("Issue", project().path(), 11).await;
     assert!(result.is_err());
 }
 
@@ -87,7 +99,7 @@ async fn test_03_five_whys_validates_depth_range() {
 async fn test_04_why_iteration_has_required_fields() {
     let analyzer = FiveWhysAnalyzer::new();
     let result = analyzer
-        .analyze("Test issue", Path::new("."), 5)
+        .analyze("Test issue", project().path(), 5)
         .await
         .unwrap();
 
@@ -108,7 +120,7 @@ async fn test_04_why_iteration_has_required_fields() {
 async fn test_05_gathers_evidence_from_services() {
     let analyzer = FiveWhysAnalyzer::new();
     let result = analyzer
-        .analyze("High complexity", Path::new("."), 5)
+        .analyze("High complexity", project().path(), 5)
         .await
         .unwrap();
 
@@ -121,7 +133,10 @@ async fn test_05_gathers_evidence_from_services() {
 #[tokio::test]
 async fn test_06_09_evidence_gathering() {
     let analyzer = FiveWhysAnalyzer::new();
-    let result = analyzer.analyze("Issue", Path::new("."), 3).await.unwrap();
+    let result = analyzer
+        .analyze("Issue", project().path(), 3)
+        .await
+        .unwrap();
 
     // Verify evidence has required fields
     for why in &result.whys {
@@ -215,11 +230,14 @@ async fn test_12_confidence_bounded() {
 #[tokio::test]
 async fn test_13_17_root_cause_and_recommendations() {
     let analyzer = FiveWhysAnalyzer::new();
-    let result = analyzer.analyze("Issue", Path::new("."), 5).await.unwrap();
+    let result = analyzer
+        .analyze("Issue", project().path(), 5)
+        .await
+        .unwrap();
 
     assert!(
-        result.root_cause.is_none() || issue_was_located(&result),
-        "root cause reported without locating the issue: {:?}",
+        !issue_was_located(&result) && result.root_cause.is_none(),
+        "nothing in the project names this issue, so there is no root cause: {:?}",
         result.root_cause
     );
     assert!(!result.recommendations.is_empty());
@@ -238,7 +256,7 @@ async fn test_13_17_root_cause_and_recommendations() {
 #[tokio::test]
 async fn test_18_formats_text_output() {
     let analyzer = FiveWhysAnalyzer::new();
-    let analysis = analyzer.analyze("Test", Path::new("."), 3).await.unwrap();
+    let analysis = analyzer.analyze("Test", project().path(), 3).await.unwrap();
     let output = format_text(&analysis).unwrap();
 
     assert!(output.contains("PMAT Five Whys"));
@@ -251,7 +269,7 @@ async fn test_18_formats_text_output() {
 #[tokio::test]
 async fn test_19_formats_json_output() {
     let analyzer = FiveWhysAnalyzer::new();
-    let analysis = analyzer.analyze("Test", Path::new("."), 3).await.unwrap();
+    let analysis = analyzer.analyze("Test", project().path(), 3).await.unwrap();
     let output = format_json(&analysis).unwrap();
 
     let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
@@ -264,7 +282,7 @@ async fn test_19_formats_json_output() {
 #[tokio::test]
 async fn test_20_formats_markdown_output() {
     let analyzer = FiveWhysAnalyzer::new();
-    let analysis = analyzer.analyze("Test", Path::new("."), 3).await.unwrap();
+    let analysis = analyzer.analyze("Test", project().path(), 3).await.unwrap();
     let output = format_markdown(&analysis).unwrap();
 
     assert!(output.contains("# Five Whys Root Cause Analysis"));
@@ -291,7 +309,7 @@ async fn test_21_handles_nonexistent_path() {
 #[tokio::test]
 async fn test_22_handles_empty_issue() {
     let analyzer = FiveWhysAnalyzer::new();
-    let result = analyzer.analyze("", Path::new("."), 5).await;
+    let result = analyzer.analyze("", project().path(), 5).await;
 
     assert!(result.is_err());
 }
@@ -301,7 +319,7 @@ async fn test_22_handles_empty_issue() {
 async fn test_23_26_integration() {
     let analyzer = FiveWhysAnalyzer::new();
     let result = analyzer
-        .analyze("Real issue", Path::new("."), 5)
+        .analyze("Real issue", project().path(), 5)
         .await
         .unwrap();
 
@@ -312,8 +330,8 @@ async fn test_23_26_integration() {
     assert!(!result.issue.is_empty());
     assert!(!result.whys.is_empty());
     assert!(
-        result.root_cause.is_none() || issue_was_located(&result),
-        "root cause reported without locating the issue: {:?}",
+        !issue_was_located(&result) && result.root_cause.is_none(),
+        "nothing in the project names this issue, so there is no root cause: {:?}",
         result.root_cause
     );
     assert!(!result.recommendations.is_empty());

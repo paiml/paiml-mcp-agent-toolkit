@@ -103,15 +103,6 @@ fn format_task_status(task: &Task, format: OutputFormat) -> Result<String> {
     Ok(out)
 }
 
-/// Escape a value for the CSV renderers: quote when it carries a delimiter.
-fn csv_field(value: &str) -> String {
-    if value.contains([',', '"', '\n']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
-}
-
 fn render_task_details(task: &Task) -> String {
     use std::fmt::Write as _;
 

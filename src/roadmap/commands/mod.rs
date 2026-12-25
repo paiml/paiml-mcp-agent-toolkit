@@ -9,6 +9,7 @@ use super::{
 };
 use crate::cli::OutputFormat;
 use crate::services::git_snapshot::{Snapshot, ALL_FILES};
+use crate::utils::csv::csv_field;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;

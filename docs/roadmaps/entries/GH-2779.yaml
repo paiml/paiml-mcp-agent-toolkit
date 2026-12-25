@@ -1,0 +1,22 @@
+- id: GH-2779
+  github_issue: 2779
+  item_type: task
+  title: "Find duplicate functions reliably, and enforce it in comply"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-25T09:29:20+00:00"
+  updated: "2026-12-25T09:29:20+00:00"
+  spec: null
+  acceptance_criteria:
+  - Planted copies (same, renamed, with added lines) are found as whole functions, and look-alikes are not
+  - The run on pmat takes less than 20 seconds
+  - The old implementations are gone
+  - pmat has no duplicate that the check counts
+  - The check runs in comply and blocks for pmat after three green nights
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

@@ -108,8 +108,8 @@ jobs:
   # `success` exits 1 — so `always()` converts "the check never reported" into
   # a red gate rather than a missing one.
   gate:
-    # Roll-up only (reads results, no checkout): portable ci capability pool, hosted for fork PRs.
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
+    # Reads results only, no checkout: the light pool, hosted for fork PRs.
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
     timeout-minutes: 15
     needs: [ci, windows-check, reusable-pin-drift, dp1-dp5-release-lint, roadmap-validate, orphan-files-ledger, traceability, tdg-ratchet]
     if: ${{ always() && github.event.pull_request.draft != true }}
@@ -481,7 +481,7 @@ jobs:
   reusable-pin-drift:
     if: ${{ github.event.pull_request.draft != true }}
     name: reusable workflow pins agree
-    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","Linux","X64","ci"]') }}
+    runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","clean-room"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -511,7 +511,7 @@ jobs:
       - name: Self-test DP-1/DP-5 release lint (falsifiers)
         shell: bash
         run: bash scripts/lint-dp1-dp5-release.sh --self-test
-      # release.yml trusts this verdict, so its falsifiers run on every push.
+      # release.yml and matrix-clock.yml trust this verdict, so its falsifiers run on every push.
       - name: Self-test the Feature Matrix verdict (falsifiers)
         shell: bash
         run: bash scripts/matrix-verdict.sh --self-test

@@ -355,7 +355,7 @@ mod getter_tests {
             b.starts_with(beta.path().to_str().unwrap()),
             "store must live under its own workspace, got {b}"
         );
-        let home = dirs::home_dir().unwrap_or_default().join(".pmat");
+        let home = crate::utils::pmat_cache_dir::home_dir().unwrap_or_default().join(".pmat");
         assert!(
             !a.starts_with(home.to_str().unwrap_or("\u{0}")),
             "store fell back to the machine-global path: {a}"

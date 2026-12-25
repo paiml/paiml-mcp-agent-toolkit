@@ -1,0 +1,19 @@
+- id: GH-2750
+  github_issue: 2750
+  item_type: task
+  title: "test: the unit tests measure the whole repository again and again"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T12:32:05+00:00"
+  updated: "2026-12-24T16:00:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - The tests of five_whys use a small project
+  - The time of the suite is measured before and after
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
