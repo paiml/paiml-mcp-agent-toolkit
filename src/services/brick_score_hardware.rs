@@ -187,7 +187,7 @@ impl HardwareCapability {
 /// Default path for hardware.toml
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn default_hardware_path() -> PathBuf {
-    dirs::home_dir()
+    crate::utils::pmat_cache_dir::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(".pmat")
         .join("hardware.toml")

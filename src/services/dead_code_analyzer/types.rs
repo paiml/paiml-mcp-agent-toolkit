@@ -5,9 +5,9 @@ use crate::models::unified_ast::NodeKey;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// Hierarchical bitset for efficient reachability tracking
+/// The set of reachable nodes.
 pub struct HierarchicalBitSet {
-    levels: Vec<roaring::RoaringBitmap>,
+    set: HashSet<u32>,
 
     total_nodes: usize,
 }
@@ -18,7 +18,7 @@ impl HierarchicalBitSet {
     /// Create a new instance.
     pub fn new(capacity: usize) -> Self {
         Self {
-            levels: vec![roaring::RoaringBitmap::new()],
+            set: HashSet::new(),
             total_nodes: capacity,
         }
     }
@@ -36,7 +36,7 @@ impl HierarchicalBitSet {
     /// ```
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn set(&mut self, index: u32) {
-        self.levels[0].insert(index);
+        self.set.insert(index);
     }
 
     /// Checks if the bit at the given index is set
@@ -54,7 +54,7 @@ impl HierarchicalBitSet {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn is_set(&self, index: u32) -> bool {
-        self.levels[0].contains(index)
+        self.set.contains(&index)
     }
 
     /// As mut slice.
@@ -82,7 +82,7 @@ impl HierarchicalBitSet {
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn count_set(&self) -> usize {
-        self.levels[0].len() as usize
+        self.set.len()
     }
 }
 

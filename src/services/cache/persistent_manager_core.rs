@@ -24,10 +24,8 @@ impl PersistentCacheManager {
     /// Get default cache directory
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn default_cache_dir() -> Result<PathBuf> {
-        if let Some(cache_dir) = dirs::cache_dir() {
+        if let Some(cache_dir) = crate::utils::pmat_cache_dir::system_cache_dir() {
             Ok(cache_dir.join("paiml-mcp-agent-toolkit"))
-        } else if let Some(home_dir) = dirs::home_dir() {
-            Ok(home_dir.join(".cache").join("paiml-mcp-agent-toolkit"))
         } else {
             // Fallback to /tmp
             Ok(PathBuf::from("/tmp/paiml-mcp-agent-toolkit-cache"))

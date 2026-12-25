@@ -227,10 +227,40 @@ pub fn user_cache_root() -> PathBuf {
             return PathBuf::from(raw);
         }
     }
-    dirs::cache_dir()
-        .or_else(|| dirs::home_dir().map(|h| h.join(".cache")))
+    system_cache_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join(CACHE_NAMESPACE)
+}
+
+/// The home folder of the user. An empty `HOME` counts as none.
+#[must_use]
+pub fn home_dir() -> Option<PathBuf> {
+    std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
+}
+
+/// Where this system keeps the caches of the user.
+#[must_use]
+pub fn system_cache_dir() -> Option<PathBuf> {
+    let dir = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let (local, xdg) = (dir("LOCALAPPDATA"), dir("XDG_CACHE_HOME"));
+    cache_dir_of(std::env::consts::OS, local, xdg, home_dir())
+}
+
+/// [`system_cache_dir`] for the system `os` and the folders its environment names.
+fn cache_dir_of(
+    os: &str,
+    local: Option<PathBuf>,
+    xdg: Option<PathBuf>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let in_home = |folder: &str| home.map(|home| home.join(folder));
+    match os {
+        "windows" => local.or_else(|| in_home("AppData/Local")),
+        "macos" => in_home("Library/Caches"),
+        _ => xdg
+            .filter(|dir| dir.is_absolute())
+            .or_else(|| in_home(".cache")),
+    }
 }
 
 /// A directory name that identifies one project, readably and without
@@ -662,6 +692,25 @@ mod tests {
 #[cfg(test)]
 mod tests_user_cache {
     use super::*;
+
+    #[test]
+    fn each_system_keeps_its_caches_where_the_dirs_crate_put_them() {
+        let path = |text: &str| Some(PathBuf::from(text));
+        let of = |os, local, xdg| cache_dir_of(os, local, xdg, path("/home/u"));
+        assert_eq!(of("linux", None, None), path("/home/u/.cache"));
+        assert_eq!(of("linux", None, path("/x")), path("/x"));
+        assert_eq!(
+            of("linux", None, path("not/absolute")),
+            path("/home/u/.cache")
+        );
+        assert_eq!(
+            of("macos", None, path("/x")),
+            path("/home/u/Library/Caches")
+        );
+        assert_eq!(of("windows", path("/local"), None), path("/local"));
+        assert_eq!(of("windows", None, None), path("/home/u/AppData/Local"));
+        assert_eq!(cache_dir_of("linux", None, None, None), None);
+    }
 
     /// `$PMAT_CACHE_DIR`, restored on drop so a failing assertion cannot leak
     /// it into the rest of the suite.

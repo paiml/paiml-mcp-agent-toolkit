@@ -19,8 +19,6 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use fs2::FileExt;
-
 use crate::models::roadmap::{ItemStatus, RoadmapItem};
 use crate::roadmap::aggregate::{run_aggregate, AggregateMode};
 use crate::services::roadmap_id_authority::IdAuthority;
@@ -363,8 +361,8 @@ fn hold_the_lock(path: &Path, holder: Holder) -> (std::fs::File, PathBuf) {
         .open(&lock_path)
         .expect("open lock");
     match holder {
-        Holder::Exclusive => file.lock_exclusive().expect("take exclusive lock"),
-        Holder::Shared => FileExt::lock_shared(&file).expect("take shared lock"),
+        Holder::Exclusive => file.lock().expect("take exclusive lock"),
+        Holder::Shared => file.lock_shared().expect("take shared lock"),
     }
     (file, lock_path)
 }
@@ -393,7 +391,7 @@ fn assert_blocks_on_the_lock(
             "the writer returned without waiting for the {holder:?} lock"
         );
 
-        FileExt::unlock(&held).expect("release");
+        held.unlock().expect("release");
         drop(held);
         writer
             .join()
@@ -450,7 +448,7 @@ fn roadmap_fragments_aggregate_write_waits_for_the_repository_lock() {
             "aggregate --write returned without waiting for the {holder:?} lock"
         );
 
-        FileExt::unlock(&held).expect("release");
+        held.unlock().expect("release");
         drop(held);
         let report = writer.join().expect("writer thread");
         assert_eq!(report.code, 0, "{}", report.stderr);

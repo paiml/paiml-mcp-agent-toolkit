@@ -68,23 +68,26 @@ impl ProjectFileDiscovery {
         let max_files = self.config.max_files.unwrap_or(usize::MAX);
 
         // Use parallel walker for performance
-        let (tx, rx) = crossbeam_channel::unbounded();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let found = AtomicUsize::new(0);
         let filter_external = self.config.filter_external_repos;
 
         walker.run(|| {
             let tx = tx.clone();
             let classifier = self.classifier.clone();
+            let found = &found;
 
             Box::new(move |result| {
                 if let Ok(entry) = result {
                     if Self::should_include_entry(&entry, filter_external, &classifier, extensions)
                     {
                         let _ = tx.send(entry.into_path());
+                        found.fetch_add(1, Ordering::Relaxed);
                     }
                 }
 
                 // Stop if we've found enough files
-                if tx.len() >= max_files {
+                if found.load(Ordering::Relaxed) >= max_files {
                     return WalkState::Quit;
                 }
 

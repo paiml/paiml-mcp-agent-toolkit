@@ -66,7 +66,7 @@ pub struct AstDag {
     pub parsers: LanguageParsers,
 
     /// Incremental update tracking
-    pub dirty_nodes: roaring::RoaringBitmap,
+    pub dirty_nodes: std::collections::BTreeSet<NodeKey>,
 
     /// Generation counter for cache invalidation
     pub generation: std::sync::atomic::AtomicU32,
@@ -83,7 +83,7 @@ impl AstDag {
     ///
     /// Initializes an empty DAG with:
     /// - Column store with 10,000 initial node capacity
-    /// - Empty roaring bitmap for dirty node tracking
+    /// - Empty set for dirty node tracking
     /// - Generation counter starting at 0
     /// - Default language parsers
     ///
@@ -125,7 +125,7 @@ impl AstDag {
         Self {
             nodes: ColumnStore::new(10000), // Initial capacity
             parsers: LanguageParsers::default(),
-            dirty_nodes: roaring::RoaringBitmap::new(),
+            dirty_nodes: std::collections::BTreeSet::new(),
             generation: std::sync::atomic::AtomicU32::new(0),
         }
     }
@@ -196,7 +196,7 @@ impl AstDag {
     ///
     /// # Performance
     ///
-    /// - Time: O(1) for roaring bitmap removal
+    /// - Time: O(log n) for the set removal
     /// - Space: No additional allocation
     ///
     /// # Examples
@@ -228,7 +228,7 @@ impl AstDag {
     /// ```
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn mark_clean(&mut self, key: NodeKey) {
-        self.dirty_nodes.remove(key);
+        self.dirty_nodes.remove(&key);
     }
 
     /// Returns an iterator over all dirty (unprocessed) node keys.
@@ -276,7 +276,7 @@ impl AstDag {
     /// ```
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn dirty_nodes(&self) -> impl Iterator<Item = NodeKey> + '_ {
-        self.dirty_nodes.iter()
+        self.dirty_nodes.iter().copied()
     }
 
     /// Returns the current generation number for cache invalidation.
