@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A development build of pmat no longer names its commit (`#2745`)**. To keep the name right, a commit could make the next build compile the whole crate again, with not one line of code changed. `pmat --version` of such a build says `not recorded (development build)`. Release builds from a git checkout and all builds in CI name their commit as before.
 - **Five crates fewer (`#2680`)**: file locks, the home and cache folders, channels and CSV output come from the standard library. `fs2`, `dirs`, `roaring`, `crossbeam-channel` and `csv` are gone, and with them ten packages of the normal build (341 → 331). The locks are the same `flock` as before, so an older pmat and this one still keep each other out. CSV output now also quotes a field that holds a carriage return.
 - **The crates.io package no longer contains the examples, the Makefile and four folders of source files that no build compiles (`#2773`)**. It had reached its size limit of 9.0 MiB, which stops a release. Everything stays in the repository.
 - **Feature Matrix runs on a clock instead of after every merge (`#2742`)**: every 3 hours, for the newest commit of master, if that commit has no result yet. If it is red, one issue is opened.

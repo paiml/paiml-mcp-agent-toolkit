@@ -32,8 +32,6 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/demo/");
     println!("cargo:rerun-if-changed=templates/");
     println!("cargo:rerun-if-env-changed=PMAT_FAST_BUILD");
-    println!("cargo:rerun-if-env-changed=CARGO_LLVM_COV");
-    println!("cargo:rerun-if-env-changed=SKIP_MCP_TABLES");
 
     // Declare custom cfg flags
     println!("cargo:rustc-check-cfg=cfg(cargo_publish)");
@@ -49,16 +47,8 @@ fn main() {
         println!("cargo:rustc-cfg=coverage_attr_stable");
     }
 
-    // What this build does about the generated MCP discovery tables is decided
-    // once, up front, from the environment (see `build_plan` in build_support.rs).
-    let plan = build_plan(
-        env::var("PMAT_FAST_BUILD").is_ok(),
-        env::var("CARGO_LLVM_COV").is_ok(),
-        env::var("SKIP_MCP_TABLES").is_ok(),
-    );
-
     // Fast build mode for development - skip heavy operations but generate stubs
-    if plan == BuildPlan::FastStubs {
+    if env::var("PMAT_FAST_BUILD").is_ok() {
         println!("cargo:warning=Fast build mode enabled - skipping heavy build operations");
         let out_dir = env::var("OUT_DIR").expect("OUT_DIR must be set");
         generate_stub_files(&out_dir);
@@ -90,16 +80,9 @@ fn main() {
     // Compile Cap'n Proto schema for MCP server
     // compile_capnp_schema(); // REMOVED: Cap'n Proto dependency eliminated (unused bloat)
 
-    // Generate MCP discovery optimization tables
-    // Skip during coverage builds to prevent hangs
-    if plan == BuildPlan::StubTables {
-        println!("cargo:warning=Skipping MCP discovery table generation (coverage build or SKIP_MCP_TABLES set)");
-        // Generate stub files to allow compilation
-        let out_dir = env::var("OUT_DIR").expect("OUT_DIR must be set");
-        generate_stub_files(&out_dir);
-    } else {
-        generate_mcp_discovery_tables();
-    }
+    // Generate MCP discovery optimization tables. Coverage builds get the real ones too, so the
+    // coverage job tests what ships.
+    generate_mcp_discovery_tables();
 }
 
 /// GH-283: Return true when the compiler is Rust >= 1.94.
@@ -1507,7 +1490,16 @@ fn emit_build_provenance() {
     // and a broken git build were indistinguishable — and `pmat 3.40.0` names two
     // different CLIs (#1349), which is exactly when the reader needs to tell them
     // apart. Each case now states what is true.
+    let records = records_commit(
+        std::env::var_os("CI").is_some(),
+        &std::env::var("PROFILE").unwrap_or_default(),
+    );
     let (sha, dirty, source) = match (git_sha, baked) {
+        (Some(_), _) if !records => (
+            "not recorded (development build)".to_string(),
+            "not recorded (development build)".to_string(),
+            "git checkout; development build".to_string(),
+        ),
         (Some(sha), _) => (
             sha,
             git_dirty.unwrap_or("unavailable").to_string(),
@@ -1535,16 +1527,9 @@ fn emit_build_provenance() {
     // `<main>/.git/worktrees/<name>/`, so the literal path does not exist, cargo
     // treats the watch as permanently stale, and every worktree build recompiles
     // the whole crate (CRUX-06 — found by the gate in build_support.rs).
-    // Local dev builds watch only HEAD so `git add` does not force a full-crate
-    // recompile (#2430, Pillar A2). CI and release builds watch both HEAD and
-    // index so PMAT_GIT_DIRTY is exact on every shipped artifact.
-    let watch_index =
-        std::env::var("CI").is_ok() || std::env::var("PROFILE").as_deref() == Ok("release");
-    let git_watches: &[&str] = if watch_index {
-        &["HEAD", "index"]
-    } else {
-        &["HEAD"]
-    };
+    // CI and release builds watch both HEAD and index, so PMAT_GIT_DIRTY is exact on every shipped
+    // artifact. A development build records no commit and watches neither (see `records_commit`).
+    let git_watches: &[&str] = if records { &["HEAD", "index"] } else { &[] };
     println!("cargo:rerun-if-env-changed=CI");
     for name in git_watches {
         if let Some(path) = git_path(name) {

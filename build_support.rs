@@ -12,36 +12,6 @@
 // library denies unused imports. Nothing here may be duplicated back into
 // `build.rs` — one rule, one implementation.
 
-/// What `main` decides to do about the generated MCP discovery tables, from
-/// the environment alone.
-///
-/// Extracted so the decision can be tested. In `build.rs` it was three
-/// `env::var(..).is_ok()` calls threaded through two `if`s, half of which no
-/// ordinary build ever takes: a coverage run reported `main` at 56.1%
-/// precisely because the fast-build and coverage branches never execute
-/// together with the normal one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BuildPlan {
-    /// `PMAT_FAST_BUILD`: emit stubs and skip every heavy step.
-    FastStubs,
-    /// Coverage run or `SKIP_MCP_TABLES`: do the heavy steps, stub the tables.
-    StubTables,
-    /// The ordinary build: generate the real tables.
-    GenerateTables,
-}
-
-/// Decide the build plan. `PMAT_FAST_BUILD` dominates: it short-circuits
-/// before any heavy work, so the table flags cannot alter its outcome.
-const fn build_plan(fast_build: bool, coverage: bool, skip_tables: bool) -> BuildPlan {
-    if fast_build {
-        BuildPlan::FastStubs
-    } else if coverage || skip_tables {
-        BuildPlan::StubTables
-    } else {
-        BuildPlan::GenerateTables
-    }
-}
-
 /// GH-283: does `rustc --version` output report Rust >= 1.94?
 ///
 /// Split out of `rustc_is_at_least_1_94` so the parse can be tested without
@@ -60,6 +30,16 @@ fn version_output_is_at_least_1_94(version_output: &str) -> bool {
         return false;
     };
     major > 1 || (major == 1 && minor >= 94)
+}
+
+/// Does this build name the commit it was made from?
+///
+/// Everything that ships or is measured does: release builds and all of CI. A development build does
+/// not. To record the commit it would have to watch `HEAD`, and then every commit runs the build
+/// script again and compiles the whole crate again: 29 s of clippy instead of 0.6 s, with not one
+/// line of code changed.
+fn records_commit(ci: bool, profile: &str) -> bool {
+    ci || profile == "release"
 }
 
 /// Is this directory the extracted copy `cargo publish` builds in?
@@ -225,26 +205,6 @@ mod tests {
         dir
     }
 
-    // ---- build_plan -----------------------------------------------------
-
-    #[test]
-    fn fast_build_wins_over_every_other_flag() {
-        assert_eq!(build_plan(true, false, false), BuildPlan::FastStubs);
-        assert_eq!(build_plan(true, true, true), BuildPlan::FastStubs);
-    }
-
-    #[test]
-    fn coverage_or_skip_tables_stubs_the_tables_but_not_the_build() {
-        assert_eq!(build_plan(false, true, false), BuildPlan::StubTables);
-        assert_eq!(build_plan(false, false, true), BuildPlan::StubTables);
-        assert_eq!(build_plan(false, true, true), BuildPlan::StubTables);
-    }
-
-    #[test]
-    fn an_unflagged_build_generates_the_real_tables() {
-        assert_eq!(build_plan(false, false, false), BuildPlan::GenerateTables);
-    }
-
     // ---- rustc version parsing -----------------------------------------
 
     #[test]
@@ -271,6 +231,17 @@ mod tests {
     }
 
     // ---- publish detection ---------------------------------------------
+
+    #[test]
+    fn only_a_development_build_leaves_the_commit_out() {
+        assert!(
+            records_commit(false, "release"),
+            "an installed pmat names its commit"
+        );
+        assert!(records_commit(true, "debug"), "a CI build names its commit");
+        assert!(records_commit(true, "release"));
+        assert!(!records_commit(false, "debug"));
+    }
 
     #[test]
     fn only_the_cargo_publish_staging_directory_counts_as_publishing() {

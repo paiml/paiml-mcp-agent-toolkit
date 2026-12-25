@@ -2,7 +2,7 @@
   github_issue: 2745
   item_type: task
   title: "build: every commit makes the next development build compile pmat again"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-24T10:04:42+00:00"
