@@ -22,6 +22,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use syn::buffer::{Cursor, TokenBuffer};
 
 /// A tracked `.rs` file no compilation unit reaches.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,6 +171,52 @@ fn quoted(text: &str) -> Option<String> {
     text.split('"').nth(1).map(str::to_string)
 }
 
+/// The Rust files `src` includes as TEXT, with `include_str!` or `include_bytes!`,
+/// and whether the item around the call is behind [`QUARANTINE_FEATURE`].
+///
+/// The build needs such a file, so it is no orphan. Its own `mod` lines are only
+/// text there and lead nowhere.
+///
+/// Read as tokens: a call in a comment or in a string is none, and a call may
+/// span several lines or stand next to another one.
+fn text_includes(src: &str) -> Vec<Edge> {
+    let mut files = Vec::new();
+    if src.contains("include_str!") || src.contains("include_bytes!") {
+        if let Ok(tokens) = src.parse() {
+            collect_text_includes(TokenBuffer::new2(tokens).begin(), false, &mut files);
+        }
+    }
+    files.retain(|(file, _)| file.ends_with(".rs"));
+    files
+}
+
+fn collect_text_includes(mut at: Cursor<'_>, around: bool, files: &mut Vec<Edge>) {
+    let is = |at: Cursor<'_>, sign: char| at.punct().is_some_and(|(p, _)| p.as_char() == sign);
+    let mut quarantined = around;
+    while let Some((tree, next)) = at.token_tree() {
+        if let Some((inside, ..)) = at.any_group() {
+            collect_text_includes(inside, quarantined, files);
+        }
+        // `#[cfg(…)]` counts up to the end of its item: a `;` or a block.
+        if is(at, '#') {
+            let cfg = next
+                .token_tree()
+                .map(|(attribute, _)| attribute.to_string());
+            quarantined |= cfg.is_some_and(|text| text.contains(QUARANTINE_FEATURE));
+        } else if quarantined && (is(at, ';') || tree.to_string().starts_with('{')) {
+            quarantined = around;
+        }
+        let call = at
+            .ident()
+            .filter(|(name, _)| name == "include_str" || name == "include_bytes");
+        let bang = call.filter(|(_, rest)| is(*rest, '!'));
+        let path = bang.and_then(|(_, rest)| rest.punct()?.1.any_group()?.0.literal());
+        let file = path.and_then(|(file, _)| quoted(&file.to_string()));
+        files.extend(file.map(|file| (file, quarantined)));
+        at = next;
+    }
+}
+
 /// Module declarations in one file: `mod x;`, `#[path = "y.rs"] mod x;`,
 /// `include!("z.rs")`.
 ///
@@ -292,6 +339,8 @@ fn walk(
 ) -> (BTreeSet<PathBuf>, Vec<String>) {
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     let mut unresolved = Vec::new();
+    // Kept apart from `seen`: a file that is also a module must still be walked.
+    let mut texts: BTreeSet<PathBuf> = BTreeSet::new();
     let root_set: BTreeSet<PathBuf> = roots.iter().filter_map(|p| p.canonicalize().ok()).collect();
     let mut queue: VecDeque<PathBuf> = roots.iter().filter(|p| p.is_file()).cloned().collect();
 
@@ -329,7 +378,11 @@ fn walk(
             .filter(|(_, quarantined)| followed(*quarantined))
             .map(|(rel, _)| folder.join(rel));
         queue.extend(included.filter(|p| p.is_file()));
+        let included = text_includes(&src).into_iter();
+        let included = included.filter(|(_, quarantined)| followed(*quarantined));
+        texts.extend(included.filter_map(|(rel, _)| folder.join(rel).canonicalize().ok()));
     }
+    seen.extend(texts);
     (seen, unresolved)
 }
 
@@ -542,6 +595,112 @@ mod tests {
             "#[path] and include! targets are reachable: {:?}",
             report.orphans
         );
+    }
+
+    /// The demo page is three `.rs` files that `concat!(include_str!(…))` puts
+    /// together. They were listed as orphans, and deleting them broke the build
+    /// with `--features demo`.
+    #[test]
+    fn a_file_included_as_text_is_no_orphan_but_its_modules_are() {
+        let tmp = tempfile::tempdir().expect("a folder");
+        let root = tmp.path();
+        write(
+            root,
+            "src/lib.rs",
+            "pub const PAGE: &str = concat!(\n    include_str!(\"page.rs\"),\n);\n\
+             pub const RAW: &[u8] = include_bytes!(\"raw.rs\");\nmod both;\n\
+             pub const BOTH: &str = include_str!(\"both.rs\"); // include_str!(\"gone.rs\")\n",
+        );
+        write(root, "src/page.rs", "mod only_text;\n");
+        write(root, "src/raw.rs", "");
+        write(root, "src/both.rs", "mod child;\n");
+        write(root, "src/both/child.rs", "");
+        write(root, "src/only_text.rs", "");
+        write(root, "src/gone.rs", "");
+
+        let tracked = [
+            "lib",
+            "page",
+            "raw",
+            "both",
+            "both/child",
+            "only_text",
+            "gone",
+        ];
+        let report = analyze(
+            root,
+            &[root.join("src/lib.rs")],
+            &tracked.map(|name| PathBuf::from(format!("src/{name}.rs"))),
+        );
+        let orphans: Vec<_> = report.orphans.iter().map(|o| o.path.clone()).collect();
+        assert_eq!(
+            orphans,
+            ["src/gone.rs", "src/only_text.rs"],
+            "a text include reaches the file itself and nothing below it"
+        );
+    }
+
+    #[test]
+    fn text_includes_are_read_as_code() {
+        for (src, files) in [
+            (
+                r#"[include_str!("a.rs"), include_str!("b.rs")]"#,
+                &["a.rs", "b.rs"][..],
+            ),
+            ("include_str!(\n    \"a.rs\",\n)", &["a.rs"]),
+            (
+                r##"include_bytes!(r"a.rs"); include_str!("page.html")"##,
+                &["a.rs"],
+            ),
+            (r#"/* include_str!("a.rs") */ // include_str!("b.rs")"#, &[]),
+            (r##"r#"include_str!("a.rs")"#"##, &[]),
+            (
+                r#"my_include_str!("a.rs"); include_str("b.rs"); include_str!(env!("X"))"#,
+                &[],
+            ),
+            (r#"(include_str, ("a.rs", 1)) // include_str!"#, &[]),
+            (r#"include_str!("a.rs"#, &[]),
+        ] {
+            let found: Vec<_> = text_includes(src).into_iter().map(|(f, _)| f).collect();
+            assert_eq!(found, files, "{src}");
+        }
+    }
+
+    /// Up to the end of its item, and no further.
+    #[test]
+    fn a_text_include_behind_the_quarantine_is_quarantined() {
+        for (src, expected) in [
+            (
+                r#"#[cfg(pmat_broken_tests)] const A: &str = include_str!("a.rs"); const B: &str = include_str!("b.rs");"#,
+                [true, false],
+            ),
+            (
+                r#"#[cfg(all(test, pmat_broken_tests))] #[test] fn a() { f(include_str!("a.rs")) } fn b() { g(include_str!("b.rs")) }"#,
+                [true, false],
+            ),
+            (
+                r#"#[cfg(pmat_broken_tests)] mod m { const A: &str = include_str!("a.rs"); const B: &str = include_str!("b.rs"); }"#,
+                [true, true],
+            ),
+            (
+                r#"#[cfg(test)] const A: &str = include_str!("a.rs"); #[doc(hidden)] const B: &str = include_str!("b.rs");"#,
+                [false, false],
+            ),
+        ] {
+            let found: Vec<_> = text_includes(src).into_iter().map(|(_, q)| q).collect();
+            assert_eq!(found, expected, "{src}");
+        }
+        let tmp = tempfile::tempdir().expect("a folder");
+        let root = tmp.path();
+        write(
+            root,
+            "src/lib.rs",
+            "#[cfg(pmat_broken_tests)]\nconst A: &str = include_str!(\"a.rs\");\n",
+        );
+        write(root, "src/a.rs", "");
+        let tracked = [PathBuf::from("src/lib.rs"), PathBuf::from("src/a.rs")];
+        let report = analyze(root, &[root.join("src/lib.rs")], &tracked);
+        assert_eq!((report.orphans.len(), report.quarantined.len()), (0, 1));
     }
 
     /// A `mod` inside a comment must not create reachability. Over-reporting

@@ -209,7 +209,7 @@ comments after code are not counted.
 """
 
 [metric.orphan_files]
-baseline = 401
+baseline = 398
 unit = "count"
 band = 0
 includes_test_files = true
@@ -217,7 +217,7 @@ zero_is_reachable = true
 analyzer = "reachability.orphan_count"
 command = '''pmat analyze reachability -f json | jq -er .orphan_count'''
 description = """
-Tracked .rs files that no compilation unit reaches — no `mod`, `#[path]` or
+Tracked .rs files that no compilation unit reaches — no `mod`, `#[path]`, include as text or
 `include!` from any target root `cargo metadata` declares — as `pmat analyze
 reachability` reports them. 407 files, 126,933 lines and 6,292 `#[test]` fns at
 the baseline commit, growing since 3.34.0 while nothing was required to look.
