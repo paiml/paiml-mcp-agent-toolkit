@@ -3,7 +3,7 @@
 //! The status of `pmat … | sed` is that of `sed`: a `pmat` that failed was a passed check.
 
 use super::command_dispatch::{cache_with, pmat_settings, run_verdict, update_hooks_cache};
-use super::tdg_hooks::install_tdg_pre_commit_hook;
+use super::tdg_hooks::{install_tdg_post_commit_hook, install_tdg_pre_commit_hook};
 use super::types::HookRunResult;
 use super::HooksCommand;
 use crate::services::agent_context::function_index::GIT_DISCOVERY_ENV;
@@ -14,7 +14,7 @@ use std::process::Command;
 
 /// Logs its arguments. The command that `FAIL` names says `SAYS` and fails.
 const PMAT: &str = r#"#!/bin/sh
-echo "$*" >> "$PMAT_LOG"
+printf "%s\n" "$*" >> "$PMAT_LOG"
 case "$*" in
     *"$FAIL"*) echo "${SAYS:-Error: cannot parse}"; exit 5 ;;
     "analyze satd") echo "Total violations: 0" ;;
@@ -235,6 +235,28 @@ fn scripts_without_bashrs_are_not_checked_and_that_is_said() {
     assert_eq!(verdict(code, &text), CacheResult::Warn, "{text}");
 }
 
+/// Every language had to have B+, whatever the settings said.
+#[tokio::test]
+async fn the_grades_of_the_settings_reach_the_check() {
+    let dir = project();
+    let install = |grades: &str| {
+        let settings = format!("[quality_gates]\nrust_min_grade = 'A'\n[baseline]\nbaseline_path = 'baseline.json'\n[quality_gates.min_grades]\n{grades}\n");
+        write(dir.path(), ".pmat/tdg-rules.toml", &settings);
+        super::tdg_hooks::install_tdg_hooks_in(dir.path(), dir.path(), true)
+    };
+    std::fs::create_dir(dir.path().join(".pmat")).expect(".pmat");
+    write(dir.path(), "baseline.json", "{}");
+    install("python = 'B'").await.expect("installed");
+    let (code, text, log) = run(dir.path(), &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(log.contains("--min-grade B+,python=B,rust=A"), "{log}");
+
+    for wrong in ["cobol = 'B'", "python = 'E'"] {
+        let refusal = install(wrong).await.expect_err(wrong);
+        assert!(refusal.to_string().contains("tdg-rules.toml"), "{refusal}");
+    }
+}
+
 /// Nor with the checks switched off in `.pmat/tdg-rules.toml`.
 #[test]
 fn a_hook_that_is_switched_off_has_checked_nothing() {
@@ -308,6 +330,118 @@ fn files_with_unusual_names_are_checked_too() {
         let (_, _, log) = run(dir.path(), &[("PMAT_HOOKS_ALL_FILES", all_files)]);
         assert!(log.contains("complexity --file größe.py"), "{log}");
     }
+}
+
+/// git wrote such a name in quotes, and no file has that name.
+#[test]
+fn files_with_a_quote_or_a_backslash_in_the_name_are_checked_too() {
+    for name in ["it's \"it\"", "a\\b"] {
+        let dir = project_with_tdg_hook(EnforcementMode::Strict);
+        write(dir.path(), &format!("{name}.sh"), "echo a\n");
+        write(
+            dir.path(),
+            &format!("{name}.rs"),
+            &"// a line\n".repeat(501),
+        );
+        sh(dir.path(), "git add '*.sh' '*.rs'");
+        let (code, text, _) = run(dir.path(), &[]);
+        assert_eq!(code, Some(1), "{text}");
+        let long = format!("500 lines: {name}.rs");
+        assert!(text.contains(&long), "{text}");
+        sh(dir.path(), "git rm -q --cached '*.rs'");
+        let (code, text, _) = run(dir.path(), &[("SHELL_ERRORS", "1")]);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains(&format!("errors in {name}.sh")), "{text}");
+
+        let dir = project_with_hook();
+        write(dir.path(), &format!("{name}.py"), "x = 1\n");
+        sh(dir.path(), "git add '*.py'");
+        let (_, _, log) = run(dir.path(), &[]);
+        assert!(log.contains(&format!("--file {name}.py")), "{log}");
+    }
+}
+
+/// Says what is in the folder that it runs in.
+const PMAT_THAT_READS: &str = r#"#!/bin/sh
+printf "%s\n" "$* sees $(cat a.py) and $(ls new.py 2>&1)" >> "$PMAT_LOG"
+[ "$*" != "analyze satd" ] || echo "Total violations: 0"
+"#;
+
+/// The hooks read the files as they are in the folder: a finding that was staged and then
+/// corrected got through, and a file that is not part of the commit stopped it.
+#[test]
+fn the_staged_version_is_checked() {
+    let staged = project_with_hook();
+    let tdg = project_with_tdg_hook(EnforcementMode::Strict);
+    for (dir, checks) in [
+        (&staged, ["analyze complexity", "analyze satd"]),
+        (&tdg, ["tdg check-regression", "tdg check-quality"]),
+    ] {
+        install(dir.path(), "pmat", PMAT_THAT_READS);
+        sh(dir.path(), "echo staged > a.py && git add a.py");
+        sh(dir.path(), "echo later > a.py && echo new > new.py");
+        let (code, text, log) = run(dir.path(), &[]);
+        assert_eq!(code, Some(0), "{text}");
+        for check in checks {
+            let line = log.lines().find(|line| line.starts_with(check));
+            let line = line.expect(check);
+            assert!(line.contains(" sees staged and "), "{line}");
+            assert!(!line.ends_with(" and new.py"), "{line}");
+        }
+        let left = std::fs::read_to_string(dir.path().join("a.py")).expect("read");
+        assert_eq!(left, "later\n", "the hook leaves the folder alone");
+    }
+    let (_, _, log) = run(staged.path(), &[("PMAT_HOOKS_ALL_FILES", "1")]);
+    assert!(log.contains(" sees later and new.py"), "{log}");
+}
+
+/// The baseline had files that were in no commit yet, and later they were not new.
+#[test]
+fn the_baseline_is_that_of_the_commit() {
+    let dir = project();
+    install(dir.path(), "pmat", PMAT_THAT_READS);
+    let mut config = TdgHooksConfig::default();
+    config.baseline.baseline_path = "baseline.json".to_string();
+    install_tdg_post_commit_hook(dir.path(), &config, false).expect("hook");
+    sh(dir.path(), "mv post-commit pre-commit");
+    sh(
+        dir.path(),
+        "echo staged > a.py && git add a.py && echo b > new.py",
+    );
+    let (code, text, log) = run(dir.path(), &[]);
+    assert_eq!(code, Some(0), "{text}");
+    let baseline = dir.path().join("baseline.json");
+    let update = format!("--baseline {} --path .", baseline.display());
+    assert!(log.contains(&update), "{log}");
+    assert!(log.contains(" sees x = 1 and "), "{log}");
+    assert!(!log.contains(" and new.py"), "{log}");
+    assert!(text.contains("Baseline updated"), "{text}");
+}
+
+/// The same for the checks that the TDG hook makes itself.
+#[test]
+fn the_tdg_hook_reads_staged_scripts_and_line_counts() {
+    let dir = project_with_tdg_hook(EnforcementMode::Strict);
+    install(
+        dir.path(),
+        "bashrs",
+        "#!/bin/sh\necho \"Summary: $(grep -c bad \"$2\") error(s), 0 warning(s)\"\n",
+    );
+    write(dir.path(), "a.sh", "bad\n");
+    sh(dir.path(), "git add a.sh && echo good > a.sh");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("errors in a.sh"), "{text}");
+
+    sh(dir.path(), "git add a.sh && echo bad > a.sh");
+    write(dir.path(), "new.rs", &"// a line\n".repeat(501));
+    sh(dir.path(), "git add new.rs && echo '// short' > new.rs");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("500 lines: new.rs (501 lines)"), "{text}");
+    sh(dir.path(), "git add new.rs");
+    let (code, text, _) = run(dir.path(), &[]);
+    assert_eq!(code, Some(0), "{text}");
 }
 
 /// A renamed file was in no list, whatever changed in it. It is not a new file either: a long

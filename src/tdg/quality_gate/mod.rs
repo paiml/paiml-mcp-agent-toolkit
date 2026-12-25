@@ -13,6 +13,7 @@ mod types;
 pub use critical_defect::CriticalDefectGate;
 pub use f_grade::FGradeGate;
 pub use grade::MinimumGradeGate;
+pub(crate) use grade::{graded_languages, LanguageGrades};
 pub use newfile::NewFileGate;
 pub use regression::RegressionGate;
 pub use types::{GateConfig, GateResult, QualityGate, Severity, Violation, ViolationType};

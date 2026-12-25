@@ -50,9 +50,7 @@ fn test_tdg_hooks_config_create_default_idempotent() {
 fn test_quality_gates_config_default() {
     let config = QualityGatesConfig::default();
 
-    assert_eq!(config.min_grades.get("rust"), Some(&"B+".to_string()));
-    assert_eq!(config.min_grades.get("typescript"), Some(&"B+".to_string()));
-    assert_eq!(config.min_grades.get("python"), Some(&"B".to_string()));
+    assert_eq!(config.min_grade_option(), "B+");
     assert_eq!(config.max_score_drop, 5.0);
     assert!(!config.allow_grade_drop);
     assert_eq!(config.mode, EnforcementMode::Strict);
@@ -62,18 +60,61 @@ fn test_quality_gates_config_default() {
 
 #[test]
 fn test_quality_gates_get_min_grade() {
-    let config = QualityGatesConfig::default();
+    let mut config = QualityGatesConfig::default();
+    assert_eq!(config.get_min_grade("rust"), None);
 
-    assert_eq!(config.get_min_grade("rust"), Some("B+"));
-    assert_eq!(config.get_min_grade("typescript"), Some("B+"));
+    config.min_grades.insert("rust".into(), "A".into());
+    config.rust_min_grade = Some("C".into());
+    config.python_min_grade = Some("B".into());
+    assert_eq!(config.get_min_grade("rust"), Some("A"));
     assert_eq!(config.get_min_grade("python"), Some("B"));
     assert_eq!(config.get_min_grade("unknown"), None);
+    assert_eq!(config.min_grade_option(), "B+,python=B,rust=A");
+}
+
+/// They were read and had no effect.
+#[test]
+fn settings_without_an_effect_are_refused() {
+    let dir = tempdir().expect("folder");
+    let load = |text: &str| {
+        std::fs::create_dir_all(dir.path().join(".pmat")).expect(".pmat");
+        std::fs::write(dir.path().join(".pmat/tdg-rules.toml"), text).expect("settings");
+        TdgHooksConfig::load(dir.path()).map_err(|e| e.to_string())
+    };
+    let refusal = load(
+        "[quality_gates]\nmode = 'warning'\ngo_min_grade = 'A'\n[baseline]\n\
+         auto_update_on_merge = true\n[ci_cd]\nfail_fast = true\n",
+    )
+    .unwrap_err();
+    for unused in [
+        "baseline.auto_update_on_merge",
+        "ci_cd",
+        "quality_gates.go_min_grade",
+    ] {
+        assert!(refusal.contains(unused), "{refusal}");
+    }
+    assert!(!refusal.contains("mode"), "{refusal}");
+
+    let all = SETTINGS.iter().map(|(section, settings)| {
+        let lines = settings.iter().map(|setting| match *setting {
+            "min_grades" => "min_grades = { rust = 'A' }".to_string(),
+            "max_score_drop" => "max_score_drop = 1.5".to_string(),
+            "mode" => "mode = 'warning'".to_string(),
+            text if text.ends_with("grade") || text.ends_with("path") => format!("{text} = 'B'"),
+            flag => format!("{flag} = false"),
+        });
+        format!("[{section}]\n{}\n", lines.collect::<Vec<_>>().join("\n"))
+    });
+    load(&all.collect::<String>()).expect("every setting with an effect");
 }
 
 #[test]
 fn test_quality_gates_get_min_grade_fallback() {
-    let mut config = QualityGatesConfig::default();
-    config.min_grades.clear(); // Clear the new format
+    let config = QualityGatesConfig {
+        rust_min_grade: Some("B+".into()),
+        typescript_min_grade: Some("B+".into()),
+        ..Default::default()
+    };
 
     // Should fallback to deprecated fields
     assert_eq!(config.get_min_grade("rust"), Some("B+"));
