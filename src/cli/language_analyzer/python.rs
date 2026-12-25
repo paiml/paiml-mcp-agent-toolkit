@@ -4,6 +4,15 @@
 use super::complexity::ComplexityVisitor;
 use super::types::{FunctionInfo, LanguageAnalyzer};
 use crate::services::complexity::ComplexityMetrics;
+#[cfg(feature = "python-ast")]
+use crate::services::semantic::chunker::python_blocks;
+use std::collections::HashMap;
+
+/// Without the parser, a block ends at the next line that is not deeper.
+#[cfg(not(feature = "python-ast"))]
+fn python_blocks(_source: &str) -> HashMap<usize, usize> {
+    HashMap::new()
+}
 
 /// The synthetic unit that carries a Python file's MODULE-LEVEL control flow.
 ///
@@ -61,13 +70,19 @@ impl LanguageAnalyzer for PythonAnalyzer {
     fn extract_functions(&self, content: &str) -> Vec<FunctionInfo> {
         let mut functions = Vec::new();
         let lines: Vec<&str> = content.lines().collect();
+        let blocks = match self.module_unit {
+            true => python_blocks(content),
+            false => HashMap::new(),
+        };
 
         for (line_num, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
 
             if trimmed.starts_with("def ") || trimmed.starts_with("async def ") {
                 if let Some(name) = self.extract_function_name(trimmed) {
-                    let line_end = self.find_function_end(&lines, line_num);
+                    let line_end = blocks.get(&line_num).copied();
+                    let line_end =
+                        line_end.unwrap_or_else(|| self.find_function_end(&lines, line_num));
                     functions.push(FunctionInfo {
                         name,
                         line_start: line_num,
@@ -116,11 +131,13 @@ impl PythonAnalyzer {
     fn extract_function_name(&self, line: &str) -> Option<String> {
         let line = line.trim();
         if let Some(pos) = line.find("def ") {
-            let after = line.get(pos + 4..).unwrap_or_default();
-            if let Some(paren_pos) = after.find('(') {
-                let name = after.get(..paren_pos).unwrap_or_default().trim();
-                return Some(name.to_string());
-            }
+            let after = line.get(pos + 4..).unwrap_or_default().trim_start();
+            // `one(a)`, in Python also `one[T](a)`, in Ruby also `one`
+            let mut parts = after.split(|c: char| c == '(' || c == ';' || c.is_whitespace());
+            let name = parts.next()?;
+            let generic = name.find('[').filter(|at| *at > 0);
+            let name = &name[..generic.unwrap_or(name.len())];
+            return (!name.is_empty()).then(|| name.to_string());
         }
         None
     }
@@ -178,6 +195,7 @@ impl PythonAnalyzer {
     /// that says "if the caller passes None" is prose, not a branch.
     fn module_level_lines(lines: &[&str]) -> Vec<String> {
         let mut out = vec![String::new(); lines.len()];
+        let blocks = python_blocks(&lines.join("\n"));
         let mut fence: Option<char> = None;
         let mut i = 0;
 
@@ -197,7 +215,8 @@ impl PythonAnalyzer {
                 i = if trimmed.starts_with('@') {
                     i + 1
                 } else {
-                    Self::block_end(lines, i) + 1
+                    let end = blocks.get(&i).copied();
+                    end.unwrap_or_else(|| Self::block_end(lines, i)) + 1
                 };
                 continue;
             }
@@ -607,5 +626,48 @@ Run it if you like, for as long as you like, while it works.
         let metrics = analyze("");
         assert!(metrics.functions.is_empty());
         assert_eq!(metrics.total_complexity.cyclomatic, 1);
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    fn functions(analyzer: &PythonAnalyzer, code: &str) -> Vec<(String, usize, usize, u16)> {
+        let found = analyzer.extract_functions(code).into_iter();
+        let measured = found.map(|f| {
+            let metrics = analyzer.estimate_complexity(code, &f);
+            (f.name, f.line_start + 1, f.line_end + 1, metrics.cyclomatic)
+        });
+        measured.collect()
+    }
+
+    /// GH-2756: the function ended at the first line that is not indented, also in its signature.
+    #[cfg(feature = "python-ast")]
+    #[test]
+    fn a_python_function_ends_where_its_block_ends() {
+        let code = "def one(\n    a,\n):\n    if a:\n        return 1\n    return 2\n\n\nclass A(\n    \
+                    Base,\n):\n    async def two[T](self, a: T):\n        text = \"\"\"\nleft\n\"\"\"\n        \
+                    if a:\n            return text\n        return 1\n";
+        let expected = [("one".to_string(), 1, 6, 2), ("two".to_string(), 12, 18, 2)];
+        assert_eq!(functions(&PythonAnalyzer::new(), code), expected);
+    }
+
+    /// GH-2756: only a `def` with parentheses was found.
+    #[test]
+    fn a_ruby_method_needs_no_parentheses() {
+        let code = "class A\n  def one\n    if a\n      1\n    end\n  end\n  def ok? = true\n  \
+                    def self.make; new; end\n  def ==(other)\n    1\n  end\nend\n";
+        let found = functions(&PythonAnalyzer::without_module_unit(), code);
+        let names: Vec<_> = found.iter().map(|f| (f.0.as_str(), f.1, f.3)).collect();
+        assert_eq!(
+            names,
+            [
+                ("one", 2, 2),
+                ("ok?", 7, 1),
+                ("self.make", 8, 1),
+                ("==", 9, 1)
+            ]
+        );
     }
 }
