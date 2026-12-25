@@ -88,6 +88,34 @@ fn record_line_metrics(
     }
 }
 
+/// Knows for each line whether it belongs to an item with `#[cfg(test)]`. The numbers of a
+/// file ended at the first one, also when it was at the top (GH-2739).
+#[derive(Default)]
+struct TestCode {
+    /// The indentation of the open item, and how many of its braces are open
+    item: Option<(usize, i32)>,
+}
+
+impl TestCode {
+    fn contains(&mut self, line: &str) -> bool {
+        let text = line.trim();
+        let indent = line.len() - line.trim_start().len();
+        if self.item.is_none() && !text.starts_with("#[cfg(test)]") {
+            return false;
+        }
+        let (limit, open) = self.item.unwrap_or((indent, 0));
+        let count = |brace: char| text.matches(brace).count() as i32;
+        let open = open + count('{') - count('}');
+        // A text with a single brace makes the count wrong, so the end needs both
+        let ends = open <= 0
+            && indent <= limit
+            && !text.starts_with("//")
+            && text.ends_with(['}', ';', ',']);
+        self.item = (!ends).then_some((limit, open));
+        true
+    }
+}
+
 /// Single-pass line scanner for LOC, branch complexity, SATD, symbols, and inline contracts.
 pub(crate) fn measure_content_metrics(content: &str) -> (u32, u32, u32, Vec<String>, Vec<String>) {
     if content.is_empty() {
@@ -95,12 +123,12 @@ pub(crate) fn measure_content_metrics(content: &str) -> (u32, u32, u32, Vec<Stri
     }
     let (mut loc, mut cyc, mut satd) = (0u32, 1u32, 0u32);
     let (mut symbols, mut inline_contracts) = (Vec::new(), Vec::new());
-    let mut in_cfg_test = false;
-    for t in content.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        in_cfg_test |= t.starts_with("#[cfg(test)]");
-        if in_cfg_test {
+    let mut tests = TestCode::default();
+    for line in content.lines().filter(|l| !l.trim().is_empty()) {
+        if tests.contains(line) {
             continue;
         }
+        let t = line.trim();
         let non_code =
             t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') || t.starts_with("#[");
         loc += u32::from(!non_code);
@@ -243,7 +271,7 @@ pub(crate) fn recommend_action(path: &str, m: ActionMetrics) -> (String, String)
     } else if m.loc >= 600 || m.tdg_ascii >= b'D' {
         (
             format!(
-                "Decompose oversized module ({} LOC, TDG {}, cyc {})",
+                "Decompose oversized module ({} LOC, grade {}, cyc {})",
                 m.loc, m.tdg_ascii as char, m.complexity
             ),
             format!("pmat tdg {quoted} --include-components"),
@@ -251,7 +279,7 @@ pub(crate) fn recommend_action(path: &str, m: ActionMetrics) -> (String, String)
     } else {
         (
             format!(
-                "Healthy module (TDG {}, {} LOC, cyc {})",
+                "Healthy module (grade {}, {} LOC, cyc {})",
                 m.tdg_ascii as char, m.loc, m.complexity
             ),
             format!("pmat tdg {quoted}"),

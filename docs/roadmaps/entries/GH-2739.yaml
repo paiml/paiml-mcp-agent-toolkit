@@ -2,11 +2,11 @@
   github_issue: 2739
   item_type: task
   title: extract, comply and showcase leave out code and do not say so
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-24T03:06:47+00:00"
-  updated: "2026-12-24T03:06:47+00:00"
+  updated: "2026-12-24T19:08:38+00:00"
   spec: null
   acceptance_criteria:
   - "`extract` lists methods, and names the parts of a file that it could not read"

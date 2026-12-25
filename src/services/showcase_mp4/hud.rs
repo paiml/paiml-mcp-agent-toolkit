@@ -122,7 +122,7 @@ fn draw_action_card(rgba: &mut [u8], rank: usize, ins: &NodeInsight) {
         TOUR_HEIGHT - 24,
         tdg_risk_rgb(ins.tdg_ascii),
     );
-    let line1 = format!("ACTION #{rank}: {}  [TDG {}]", ins.path, ins.tdg_grade);
+    let line1 = format!("ACTION #{rank}: {}  [GRADE {}]", ins.path, ins.tdg_grade);
     let line2 = format!(
         "LOC: {} | CYC: {} | SATD: {} | CALLERS: {} | RISK: {:.0}",
         ins.loc, ins.complexity, ins.satd, ins.fan_in, ins.risk_score

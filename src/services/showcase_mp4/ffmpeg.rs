@@ -62,7 +62,7 @@ fn push_chapter_drawtext(
     let Some(ins) = graph.nodes_insights.get(node_id) else {
         return;
     };
-    let badge = escape_drawtext(&format!("TDG {}", ins.tdg_grade));
+    let badge = escape_drawtext(&format!("GRADE {}", ins.tdg_grade));
     let badge_col = tdg_badge_color(ins.tdg_ascii);
     let l1 = escape_drawtext(&format!(
         "{}   ·   LOC {}  Cyc {}  SATD {}  Dup {:.1}%  Callers {}",
@@ -106,7 +106,7 @@ pub(crate) fn build_ffmpeg_vf_graph(graph: &CodebaseGraph3d, total_frames: u32) 
 
     let title = escape_drawtext(&format!("PMAT 3D Audit  |  {}", graph.target_name));
     let stats = escape_drawtext(&format!(
-        "FILES {}/{}  ·  EDGES {}  ·  DEBT {}  ·  PROVEN {}",
+        "FILES {}/{}  ·  EDGES {}  ·  DEBT {}  ·  WITH CONTRACT {}",
         graph.total_files,
         graph.total_repo_files,
         graph.total_edges,

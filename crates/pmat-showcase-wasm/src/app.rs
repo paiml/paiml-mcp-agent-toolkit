@@ -165,7 +165,7 @@ fn render_inspector(st: &mut AppState) {
     let callers = st.callers.get(idx).map_or(0, Vec::len);
     let callees = st.callees.get(idx).map_or(0, Vec::len);
     let proof = if node.lean_proven {
-        " [LEAN PROVEN]"
+        " [CONTRACT NAMES LEAN]"
     } else if node.contract_bound {
         " [CONTRACT]"
     } else {
@@ -222,7 +222,7 @@ fn render_queue(st: &Rc<RefCell<AppState>>, query: &str) {
         let _ = card.set_attribute("class", &format!("card grade-{}{active}", node.tdg_grade));
         let _ = card.set_attribute("tabindex", "0");
         let badge = if node.lean_proven {
-            " [LEAN PROVEN]"
+            " [CONTRACT NAMES LEAN]"
         } else if node.contract_bound {
             " [CONTRACT]"
         } else {
@@ -525,7 +525,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         &doc,
         "proof-badge",
         &format!(
-            "proven: {} contracts · {} lean",
+            "files with a contract: {} · naming Lean: {}",
             insights.contract_bound_count, insights.lean_proven_count
         ),
     );

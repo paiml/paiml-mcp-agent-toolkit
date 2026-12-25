@@ -49,7 +49,7 @@ machine:
 
     proof_filtered:
       id: "proof_filtered"
-      description: "Contract & Lean 4 proof coverage filter (All, Contract Bound, Lean Proven, Unproven)"
+      description: "Contract filter (All Files, With Contract, Contract Names Lean, Without Contract)"
       invariants:
         - description: "All contract names match strict identifier regex and visibleIds matches proof filter"
           condition: "garbage_contracts == 0 && contract_bound_count >= 1"
