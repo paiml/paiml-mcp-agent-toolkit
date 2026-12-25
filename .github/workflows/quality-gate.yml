@@ -146,7 +146,10 @@ jobs:
           rm -f -- /usr/local/cargo/bin/pv
           ! command -v pv
 
+      # The two steps after this one need its file. If this one did not run, a file in the kept
+      # workspace is from an earlier job.
       - name: Run unified quality gate
+        id: score
         run: pmat score --gate 60 --format json -o score.json
 
       - name: Upload score artifact
@@ -154,11 +157,11 @@ jobs:
         with:
           name: pmat-score
           path: score.json
-        if: always()
+        if: ${{ always() && steps.score.outcome != 'skipped' }}
 
       # `null` in it means "not measured", never 0.
       - name: Post score summary
-        if: always()
+        if: ${{ always() && steps.score.outcome != 'skipped' }}
         run: |
           [ -s score.json ] || exit 0
           { echo '### PMAT score'; echo '~~~json'; cat score.json; echo; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
