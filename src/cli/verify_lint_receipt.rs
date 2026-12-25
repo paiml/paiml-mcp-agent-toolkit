@@ -98,8 +98,7 @@ const FORCE_ENV: &str = "PMAT_VERIFY_NO_CACHE";
 /// question.
 pub fn fingerprint(project: &Path, flags: &str) -> Result<String> {
     let mut hasher = Sha256::new();
-    // v1 could prove a tree with the result of another checkout (#2767).
-    hasher.update(b"pmat-clippy-receipt-v2\n");
+    hasher.update(b"pmat-clippy-receipt-v2\n"); // v1 could hold a foreign result (#2767)
     hasher.update(flags.as_bytes());
     hasher.update(b"\n");
     hasher.update(toolchain_id().as_bytes());
