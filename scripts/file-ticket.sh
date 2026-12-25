@@ -14,6 +14,10 @@
 # Seam: FILE_TICKET_GH names the gh binary (the self-test points it at a stub).
 set -euo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 gh_bin="${FILE_TICKET_GH:-gh}"
 repo="paiml/paiml-mcp-agent-toolkit"
 parent=""
@@ -76,6 +80,6 @@ gh_api api -X POST "repos/${repo}/issues/${parent}/sub_issues" -F "sub_issue_id=
   || die "issue ${number} created but NOT linked to ${parent}; link it by hand" 1
 subs="$(sub_issues "${repo}" "${parent}")" \
   || die "issue ${number} created but sub-issue list fetch for ${parent} failed" 1
-printf '%s\n' "${subs}" | grep -qx "${number}" || die "issue ${number} link to ${parent} is missing from the sub-issue list" 1
+printf '%s\n' "${subs}" | has -x "${number}" || die "issue ${number} link to ${parent} is missing from the sub-issue list" 1
 
 echo "filed issue ${number} under ${parent} (milestone ${milestone}, labels: ${labels})"

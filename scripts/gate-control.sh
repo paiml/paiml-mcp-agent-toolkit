@@ -31,6 +31,10 @@
 # (bash, make, python3 with PyYAML) is missing, so nothing was judged.
 set -uo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 here="$(cd "$(dirname "$0")/.." && pwd)"
 gate="$here/scripts/gate.sh"
 failed=0
@@ -47,7 +51,7 @@ trap 'rm -rf "${work:?}"' EXIT
 
 # ── arm 1: DECLARED ────────────────────────────────────────────────────────────────────────
 if out=$(make -C "$here" -n gate 2>&1); then
-  printf '%s\n' "$out" | grep -q 'scripts/gate.sh' \
+  printf '%s\n' "$out" | has 'scripts/gate.sh' \
     || fail_arm 1 "make -n gate resolves but does not run scripts/gate.sh: $(printf '%s\n' "$out" | grep -v '^make' | head -3 | tr '\n' ' ')…"
 else
   fail_arm 1 "make -n gate does not resolve: $(printf '%s\n' "$out" | tail -2 | tr '\n' ' ')"
@@ -100,9 +104,9 @@ run_fixture() {  # run_fixture <name> <extra rows> — sets RC, OUT
 prints_unmeasured() {
   local leg
   for leg in r-gate r-ci-gate r-docs r-feature r-score r-ladder; do
-    printf '%s\n' "$OUT" | grep -qE "^  $leg +\[" || return 1
+    printf '%s\n' "$OUT" | has -E "^  $leg +\[" || return 1
   done
-  printf '%s\n' "$OUT" | grep -qF 'NOT MEASURED HERE'
+  printf '%s\n' "$OUT" | has -F 'NOT MEASURED HERE'
 }
 
 # ── arm 3: GREEN ───────────────────────────────────────────────────────────────────────────
@@ -110,7 +114,7 @@ f3=$failed
 run_fixture green 'cmd | ci / gate | ok-cmd | fixture | - | true\nstep | gate | ok-step | .github/workflows/w.yml#j#passes | - | -'
 [ "$RC" -eq 0 ] || fail_arm 3 "passing legs must exit 0, got $RC: $(printf '%s' "$OUT" | tail -5)"
 prints_unmeasured || fail_arm 3 "a green run must still print every CI-ONLY row by name"
-printf '%s\n' "$OUT" | grep -q 'never a substitute for the required checks' || fail_arm 3 "a green run must say it is a floor"
+printf '%s\n' "$OUT" | has 'never a substitute for the required checks' || fail_arm 3 "a green run must say it is a floor"
 logdir=$(printf '%s\n' "$OUT" | sed -n 's/^logs: //p')
 grep -qs 'step text read from the workflow' "$logdir"/*-ok-step.log || fail_arm 3 "the step leg must run the text read from the workflow"
 [ -z "$logdir" ] || rm -rf "${logdir:?}"
@@ -120,7 +124,7 @@ grep -qs 'step text read from the workflow' "$logdir"/*-ok-step.log || fail_arm 
 f4=$failed
 run_fixture red "cmd | ci / gate | bad-cmd | fixture | - | false\ncmd | gate | after-bad | fixture | - | touch '$work/after-bad-ran'"
 [ "$RC" -eq 1 ] || fail_arm 4 "a failing leg must exit 1, got $RC"
-printf '%s\n' "$OUT" | grep -qE 'verdict: RED .*bad-cmd' || fail_arm 4 "the verdict must name the failing leg"
+printf '%s\n' "$OUT" | has -E 'verdict: RED .*bad-cmd' || fail_arm 4 "the verdict must name the failing leg"
 prints_unmeasured || fail_arm 4 "a red run must still print every CI-ONLY row by name"
 [ -f "$work/after-bad-ran" ] || fail_arm 4 "a failing leg must not stop the legs after it"
 logdir=$(printf '%s\n' "$OUT" | sed -n 's/^logs: //p'); [ -z "$logdir" ] || rm -rf "${logdir:?}"
@@ -129,7 +133,7 @@ logdir=$(printf '%s\n' "$OUT" | sed -n 's/^logs: //p'); [ -z "$logdir" ] || rm -
 # ── arms 5-7: step legs that cannot run are FAIL, never skipped ─────────────────────────────
 arm_step() {  # arm_step <arm> <name> <step source> <why>
   run_fixture "step$1" "step | gate | s$1 | $3 | - | -"
-  if [ "$RC" -ne 1 ] || ! printf '%s\n' "$OUT" | grep -qE "FAIL +s$1 "; then
+  if [ "$RC" -ne 1 ] || ! printf '%s\n' "$OUT" | has -E "FAIL +s$1 "; then
     fail_arm "$1" "$4 must be a FAIL (exit 1), got exit $RC"
   else
     echo "gate-control: arm $1 $2 — exit 1, the leg reported FAIL"
@@ -144,7 +148,7 @@ arm_step 7 "STEP-RED   " ".github/workflows/w.yml#j#fails" "a step whose script 
 arm_refused() {  # arm_refused <arm> <name> <legs file content> <expected text> <why>
   printf '%b\n' "$3" > "$work/refuse$1.legs"
   OUT=$(bash "$gate" --legs "$work/refuse$1.legs" --root "$root" 2>&1); RC=$?
-  if [ "$RC" -ne 2 ] || ! printf '%s\n' "$OUT" | grep -qF "$4" || [ -e "$work/refused-ran-$1" ]; then
+  if [ "$RC" -ne 2 ] || ! printf '%s\n' "$OUT" | has -F "$4" || [ -e "$work/refused-ran-$1" ]; then
     fail_arm "$1" "$5 must be refused (exit 2, '$4') before any leg runs; got exit $RC: $(printf '%s' "$OUT" | tail -3)"
   else
     echo "gate-control: arm $1 $2 — exit 2, refused before any leg ran"
@@ -224,7 +228,7 @@ PY2
 )
 names=$(printf '%s\n' "$sel" | awk -F'|' 'NF { gsub(/[[:space:]]/, "", $3); print $3 }')
 for must in cb-2113-cb-2115 pmat-score roadmap-validate traceability-control unrun-tests; do
-  printf '%s\n' "$names" | grep -qx -- "$must" \
+  printf '%s\n' "$names" | has -x -- "$must" \
     || fail_arm 12 "the real table's pmat legs were not all found — '$must' is missing (found: $(echo $names))"
 done
 { required_rows; printf '%s\n' "$sel"; } > "$work/fresh.legs"
@@ -245,9 +249,9 @@ OUT=$(PATH="$bin12:$PATH" GH_TOKEN=fixture-token bash "$gate" --legs "$work/fres
 [ "$RC" -eq 1 ] || fail_arm 12 "with no pmat reported by cargo the gate must exit 1, got $RC"
 for leg in $names; do
   case "$leg" in unrun-tests|reachability-ledger) continue ;; esac   # cargo run: cargo itself runs the binary
-  printf '%s\n' "$OUT" | grep -qE "^  FAIL +$leg " || fail_arm 12 "leg $leg did not FAIL when cargo reported no pmat"
+  printf '%s\n' "$OUT" | has -E "^  FAIL +$leg " || fail_arm 12 "leg $leg did not FAIL when cargo reported no pmat"
 done
-! printf '%s\n' "$OUT" | grep -q STALE-PMAT-RAN || fail_arm 12 "a leg fell back to the stale ./target/debug/pmat when cargo reported no pmat"
+! printf '%s\n' "$OUT" | has STALE-PMAT-RAN || fail_arm 12 "a leg fell back to the stale ./target/debug/pmat when cargo reported no pmat"
 logdir=$(printf '%s\n' "$OUT" | sed -n 's/^logs: //p')
 ! grep -qs STALE-PMAT-RAN "$logdir"/*.log || fail_arm 12 "a leg fell back to the stale ./target/debug/pmat when cargo reported no pmat"
 [ -z "$logdir" ] || rm -rf "${logdir:?}"
