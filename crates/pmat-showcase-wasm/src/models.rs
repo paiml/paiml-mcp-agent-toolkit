@@ -201,6 +201,18 @@ impl FilterState {
     }
 }
 
+/// The answer of `/api/query`: the files found, and those together with their neighbours.
+#[derive(Debug, Default, Deserialize)]
+pub struct QueryAnswer {
+    pub matches: Vec<QueryMatch>,
+    pub subgraph_nodes: Vec<usize>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct QueryMatch {
+    pub id: usize,
+}
+
 /// `text` for a place in HTML. File names can hold `<` and `&`.
 fn escape_html(text: &str) -> String {
     let text = text.replace('&', "&amp;").replace('<', "&lt;");
@@ -522,6 +534,14 @@ mod tests {
             filter.set_slider(name, 0.0);
             assert!(!filter.has_active_filters(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_answer_of_the_server_is_read() {
+        let answer = r#"{"query":"a","matches":[{"id":3,"score":1.5}],"subgraph_nodes":[3,4]}"#;
+        let answer: QueryAnswer = serde_json::from_str(answer).expect("answer");
+        assert_eq!(answer.matches[0].id, 3);
+        assert_eq!(answer.subgraph_nodes, [3, 4]);
     }
 
     #[test]

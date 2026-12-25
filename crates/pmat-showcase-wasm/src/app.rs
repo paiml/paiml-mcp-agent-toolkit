@@ -47,8 +47,10 @@ struct AppState {
     tour_chapters: Vec<String>,
     gpu_errors: Vec<String>,
     app_errors: Vec<String>,
-    /// The text in the search field. The list shows the files with it in their path.
+    /// The text in the search field while it filters the list by path.
     text: String,
+    /// Grows with every search, so that a late answer to an old one is left out.
+    request: u32,
 }
 
 fn el_by_id(doc: &Document, id: &str) -> Option<Element> {
@@ -100,6 +102,7 @@ async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
 }
 
 fn render_frame(st: &mut AppState) {
+    fit_canvas(st);
     let w = st.canvas.width().max(1) as f32;
     let h = st.canvas.height().max(1) as f32;
     let t0 = st.window.performance().map(|p| p.now()).unwrap_or(0.0);
@@ -146,17 +149,20 @@ fn render_frame(st: &mut AppState) {
     );
 }
 
-fn resize_canvas(st: &mut AppState) {
-    if let Some(host) = el_by_id(&st.doc, "canvas-host") {
-        let rect = host.get_bounding_client_rect();
-        let w = (rect.width().max(320.0)) as u32;
-        let h = (rect.height().max(240.0)) as u32;
-        st.canvas.set_width(w);
-        st.canvas.set_height(h);
-        st.hud.set_width(w);
-        st.hud.set_height(h);
+/// Gives the canvas the size of its place on the page, so that the picture is not stretched.
+fn fit_canvas(st: &AppState) {
+    let Some(host) = el_by_id(&st.doc, "canvas-host") else {
+        return;
+    };
+    let rect = host.get_bounding_client_rect();
+    let w = rect.width().max(320.0) as u32;
+    let h = rect.height().max(240.0) as u32;
+    if (st.canvas.width(), st.canvas.height()) != (w, h) {
+        for canvas in [&st.canvas, &st.hud] {
+            canvas.set_width(w);
+            canvas.set_height(h);
+        }
     }
-    render_frame(st);
 }
 
 fn render_inspector(st: &mut AppState) {
@@ -193,59 +199,6 @@ fn render_queue(st: &Rc<RefCell<AppState>>) {
         .collect();
     if let Some(queue) = el_by_id(&s.doc, "action-queue") {
         queue.set_inner_html(&cards);
-    }
-}
-
-fn bind_controls(st: &Rc<RefCell<AppState>>) {
-    // Pointer orbit & wheel zoom
-    let canvas = st.borrow().canvas.clone();
-    let dragging = Rc::new(RefCell::new((false, 0.0_f64, 0.0_f64)));
-    {
-        let drag = Rc::clone(&dragging);
-        let cb = Closure::<dyn FnMut(PointerEvent)>::new(move |e: PointerEvent| {
-            *drag.borrow_mut() = (true, f64::from(e.client_x()), f64::from(e.client_y()));
-        });
-        let _ = canvas.add_event_listener_with_callback("pointerdown", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    {
-        let drag = Rc::clone(&dragging);
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut(PointerEvent)>::new(move |e: PointerEvent| {
-            let (is_down, lx, ly) = *drag.borrow();
-            if !is_down {
-                return;
-            }
-            let dx = f64::from(e.client_x()) - lx;
-            let dy = f64::from(e.client_y()) - ly;
-            *drag.borrow_mut() = (true, f64::from(e.client_x()), f64::from(e.client_y()));
-            let mut s = st_c.borrow_mut();
-            s.explorer
-                .orbit((-dx * 0.008) as f32, (dy * 0.008) as f32, 0);
-            render_frame(&mut s);
-        });
-        let _ = canvas.add_event_listener_with_callback("pointermove", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    {
-        let drag = Rc::clone(&dragging);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            drag.borrow_mut().0 = false;
-        });
-        let _ = canvas.add_event_listener_with_callback("pointerup", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut(WheelEvent)>::new(move |e: WheelEvent| {
-            e.prevent_default();
-            let mut s = st_c.borrow_mut();
-            s.explorer
-                .zoom(if e.delta_y() > 0.0 { 1.1 } else { 0.91 }, 0);
-            render_frame(&mut s);
-        });
-        let _ = canvas.add_event_listener_with_callback("wheel", cb.as_ref().unchecked_ref());
-        cb.forget();
     }
 }
 
@@ -396,14 +349,14 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         gpu_errors,
         app_errors: Vec::new(),
         text: String::new(),
+        request: 0,
     }));
     controls::bind(&st);
     graph::bind(&st);
-    bind_controls(&st);
     {
         let mut s = st.borrow_mut();
         render_inspector(&mut s);
-        resize_canvas(&mut s);
+        render_frame(&mut s);
     }
     render_queue(&st);
     expose_hooks(&st);
