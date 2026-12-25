@@ -8,167 +8,106 @@ const PLACEHOLDER_PRECONDITIONS: &[&str] = &[
     "!x.is_empty()",
 ];
 
+/// The conditions of all contracts, as far as CB-1210 needs them.
+#[derive(Default)]
+struct ConditionCensus {
+    preconditions: Vec<String>,
+    postconditions: usize,
+    equations_with_pre: usize,
+    placeholder_only_equations: usize,
+    /// The contracts whose equations promise no result
+    without_postconditions: Vec<String>,
+    unreadable: Vec<String>,
+}
+
+impl ConditionCensus {
+    fn add(&mut self, name: String, content: &str) {
+        let Ok(contract) = crate::utils::yaml::from_str::<serde_json::Value>(content) else {
+            self.unreadable.push(name);
+            return;
+        };
+        let equations: Vec<&serde_json::Value> = match &contract["equations"] {
+            serde_json::Value::Object(named) => named.values().collect(),
+            serde_json::Value::Array(listed) => listed.iter().collect(),
+            _ => Vec::new(),
+        };
+        if equations.is_empty() {
+            return;
+        }
+        let texts = |equation: &serde_json::Value, key: &str| -> Vec<String> {
+            let listed = equation[key].as_array().into_iter().flatten();
+            listed.map(|text| text.as_str().map_or_else(|| text.to_string(), str::to_string)).collect()
+        };
+        let before = self.postconditions;
+        for equation in equations {
+            self.postconditions += texts(equation, "postconditions").len();
+            let mut conditions = texts(equation, "preconditions");
+            if !conditions.is_empty() {
+                let placeholder = |text: &String| PLACEHOLDER_PRECONDITIONS.contains(&text.as_str());
+                self.equations_with_pre += 1;
+                self.placeholder_only_equations += usize::from(conditions.iter().all(placeholder));
+                self.preconditions.append(&mut conditions);
+            }
+        }
+        if self.postconditions == before {
+            self.without_postconditions.push(name);
+        }
+    }
+
+    /// What is left out, with up to five names each.
+    fn gaps(&self) -> Vec<String> {
+        let gap = |names: &[String], what: &str| {
+            let more = if names.len() > 5 { ", …" } else { "" };
+            let listed: Vec<&str> = names.iter().take(5).map(String::as_str).collect();
+            (!names.is_empty()).then(|| format!("{} {what}: {}{more}", names.len(), listed.join(", ")))
+        };
+        let promise_nothing = gap(&self.without_postconditions, "contract(s) without postconditions");
+        let unreadable = gap(&self.unreadable, "contract(s) are not valid YAML");
+        promise_nothing.into_iter().chain(unreadable).collect()
+    }
+}
+
 /// CB-1210: Precondition/Postcondition Quality — detect placeholder boilerplate
 ///
 /// Checks YAML precondition diversity and flags known placeholder patterns.
 /// FAIL if >70% of preconditions are identical or contain known placeholders
-/// without accompanying domain constraints.
+/// without accompanying domain constraints. WARN names contracts without postconditions.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_precondition_quality(project_path: &Path) -> ComplianceCheck {
-    let contracts_dir = match resolve_contracts_dir(project_path) {
-        Some(d) => d,
-        None => {
-            return ComplianceCheck {
-                name: "CB-1210: Precondition Quality".into(),
-                status: CheckStatus::Skip,
-                message: "No preconditions found in contracts".into(),
-                severity: Severity::Info,
-            };
-        }
+    let result = |status: CheckStatus, severity: Severity, message: String| ComplianceCheck {
+        name: "CB-1210: Precondition Quality".into(),
+        status,
+        message,
+        severity,
     };
-
-    let mut preconditions: Vec<String> = Vec::new();
-    let mut postcondition_count = 0usize;
-    let mut equations_with_pre = 0usize;
-    let mut placeholder_only_equations = 0usize;
-
-    for entry in walkdir::WalkDir::new(&contracts_dir)
-        .max_depth(3)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
+    let mut census = ConditionCensus::default();
+    let folders = resolve_contracts_dir(project_path).into_iter();
+    let entries = folders.flat_map(|dir| walkdir::WalkDir::new(dir).max_depth(3).sort_by_file_name());
+    for entry in entries.flatten().filter(|entry| entry.path().is_file()) {
         let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        if !path.extension().is_some_and(|e| e == "yaml" || e == "yml") {
-            continue;
-        }
-        if path.file_name().is_some_and(|n| n.to_string_lossy().contains("binding")) {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let yaml = path.extension().is_some_and(|e| e == "yaml" || e == "yml");
+        if !yaml || name.contains("binding") {
             continue;
         }
         if let Ok(content) = std::fs::read_to_string(path) {
-            let mut in_equations = false;
-            let mut in_preconditions = false;
-            let mut in_postconditions = false;
-            let mut eq_pres: Vec<String> = Vec::new();
-            for line in content.lines() {
-                let trimmed = line.trim();
-                // Track whether we're inside the equations: block
-                if trimmed == "equations:" && !line.starts_with(' ') {
-                    in_equations = true;
-                    continue;
-                }
-                // Exit equations block on next top-level key
-                if in_equations
-                    && !line.starts_with(' ')
-                    && !trimmed.is_empty()
-                    && !trimmed.starts_with('#')
-                    && trimmed != "equations:"
-                {
-                    // Flush
-                    if !eq_pres.is_empty() {
-                        check_equation_preconditions(
-                            &eq_pres,
-                            &mut equations_with_pre,
-                            &mut placeholder_only_equations,
-                        );
-                        preconditions.append(&mut eq_pres);
-                    }
-                    in_equations = false;
-                    in_preconditions = false;
-                    in_postconditions = false;
-                }
-                if !in_equations {
-                    continue;
-                }
-                if trimmed == "preconditions:" {
-                    // Flush previous equation's preconditions
-                    if !eq_pres.is_empty() {
-                        check_equation_preconditions(
-                            &eq_pres,
-                            &mut equations_with_pre,
-                            &mut placeholder_only_equations,
-                        );
-                        preconditions.append(&mut eq_pres);
-                    }
-                    in_preconditions = true;
-                    in_postconditions = false;
-                    continue;
-                }
-                if trimmed == "postconditions:" {
-                    if !eq_pres.is_empty() {
-                        check_equation_preconditions(
-                            &eq_pres,
-                            &mut equations_with_pre,
-                            &mut placeholder_only_equations,
-                        );
-                        preconditions.append(&mut eq_pres);
-                    }
-                    in_postconditions = true;
-                    in_preconditions = false;
-                    continue;
-                }
-                if !trimmed.starts_with('-')
-                    && !trimmed.starts_with('#')
-                    && !line.starts_with(' ')
-                {
-                    if !eq_pres.is_empty() {
-                        check_equation_preconditions(
-                            &eq_pres,
-                            &mut equations_with_pre,
-                            &mut placeholder_only_equations,
-                        );
-                        preconditions.append(&mut eq_pres);
-                    }
-                    in_preconditions = false;
-                    in_postconditions = false;
-                }
-                if in_preconditions && trimmed.starts_with("- ") {
-                    eq_pres.push(
-                        trimmed
-                            .trim_start_matches("- ")
-                            .trim_matches('\'')
-                            .to_string(),
-                    );
-                }
-                if in_postconditions && trimmed.starts_with("- ") {
-                    postcondition_count += 1;
-                }
-            }
-            // Flush final equation
-            if !eq_pres.is_empty() {
-                check_equation_preconditions(
-                    &eq_pres,
-                    &mut equations_with_pre,
-                    &mut placeholder_only_equations,
-                );
-                preconditions.extend(eq_pres);
-            }
+            census.add(name, &content);
         }
     }
 
-    if preconditions.is_empty() {
-        return ComplianceCheck {
-            name: "CB-1210: Precondition Quality".into(),
-            status: CheckStatus::Skip,
-            message: "No preconditions found in contracts".into(),
-            severity: Severity::Info,
-        };
-    }
-
-    // Check diversity: what % are identical?
-    let total = preconditions.len();
+    let gaps = census.gaps();
+    let total = census.preconditions.len();
     let mut freq: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for p in &preconditions {
+    for p in &census.preconditions {
         *freq.entry(p.as_str()).or_insert(0) += 1;
     }
     let Some((most_common, most_count)) = freq.iter().max_by_key(|(_, c)| *c) else {
-        return ComplianceCheck {
-            name: "CB-1210: Precondition Quality".into(),
-            status: CheckStatus::Skip,
-            message: "No preconditions found in contracts".into(),
-            severity: Severity::Info,
+        let message = "No preconditions found in contracts".to_string();
+        return if gaps.is_empty() {
+            result(CheckStatus::Skip, Severity::Info, message)
+        } else {
+            let message = format!("{message}; {}", gaps.join("; "));
+            result(CheckStatus::Warn, Severity::Warning, message)
         };
     };
     let diversity_pct = (1.0 - (*most_count as f64 / total as f64)) * 100.0;
@@ -176,59 +115,37 @@ pub(crate) fn check_precondition_quality(project_path: &Path) -> ComplianceCheck
 
     let mut issues = Vec::new();
 
-    // FAIL: >70% identical (diversity < 30%)
-    if diversity_pct < 30.0 {
+    // FAIL: >70% identical (diversity < 30%). One precondition is not identical to anything.
+    if total > 1 && diversity_pct < 30.0 {
         issues.push(format!(
             "{most_count}/{total} preconditions are identical: `{most_common}` ({diversity_pct:.0}% diverse, need ≥30%)"
         ));
     }
 
     // FAIL: >5% of equations with ONLY placeholder preconditions (no domain logic)
-    if equations_with_pre > 0 {
-        let placeholder_pct =
-            placeholder_only_equations as f64 / equations_with_pre as f64 * 100.0;
-        if placeholder_pct > 5.0 {
-            issues.push(format!(
-                "{placeholder_only_equations}/{equations_with_pre} ({placeholder_pct:.0}%) equations have only placeholder preconditions"
-            ));
-        }
+    let (placeholder_only, with_pre) =
+        (census.placeholder_only_equations, census.equations_with_pre);
+    let placeholder_pct = placeholder_only as f64 / with_pre as f64 * 100.0;
+    if placeholder_pct > 5.0 {
+        issues.push(format!(
+            "{placeholder_only}/{with_pre} ({placeholder_pct:.0}%) equations have only placeholder preconditions"
+        ));
     }
 
-    if issues.is_empty() {
-        ComplianceCheck {
-            name: "CB-1210: Precondition Quality".into(),
-            status: CheckStatus::Pass,
-            message: format!(
-                "{total} preconditions, {unique_count} unique ({diversity_pct:.0}% diverse), {postcondition_count} postconditions"
-            ),
-            severity: Severity::Info,
-        }
-    } else {
-        ComplianceCheck {
-            name: "CB-1210: Precondition Quality".into(),
-            status: CheckStatus::Fail,
-            message: format!("Low quality: {}", issues.join("; ")),
-            severity: Severity::Error,
-        }
+    if !issues.is_empty() {
+        issues.extend(gaps);
+        let message = format!("Low quality: {}", issues.join("; "));
+        return result(CheckStatus::Fail, Severity::Error, message);
     }
-}
-
-/// Helper: check if an equation's preconditions are all placeholders.
-fn check_equation_preconditions(
-    pres: &[String],
-    equations_with_pre: &mut usize,
-    placeholder_only_equations: &mut usize,
-) {
-    if pres.is_empty() {
-        return;
+    let mut parts = vec![format!(
+        "{total} preconditions, {unique_count} unique ({diversity_pct:.0}% diverse), {} postconditions",
+        census.postconditions
+    )];
+    if gaps.is_empty() {
+        return result(CheckStatus::Pass, Severity::Info, parts.remove(0));
     }
-    *equations_with_pre += 1;
-    let all_placeholder = pres
-        .iter()
-        .all(|p| PLACEHOLDER_PRECONDITIONS.contains(&p.as_str()));
-    if all_placeholder {
-        *placeholder_only_equations += 1;
-    }
+    parts.extend(gaps);
+    result(CheckStatus::Warn, Severity::Warning, parts.join("; "))
 }
 
 /// CB-1211: Codegen Fidelity — verify generated assertions match YAML preconditions
@@ -657,6 +574,32 @@ mod check_pv_quality_tests {
         let check = check_precondition_quality(tmp.path());
         assert!(matches!(check.status, CheckStatus::Skip));
         assert_eq!(check.name, "CB-1210: Precondition Quality");
+    }
+
+    /// GH-2734: the postconditions were counted, and none was a pass as well.
+    #[test]
+    fn a_contract_without_postconditions_is_named() {
+        let folder = tempfile::tempdir().expect("folder");
+        let contracts = folder.path().join("contracts");
+        std::fs::create_dir(&contracts).expect("folder");
+        let write = |name: &str, text: &str| std::fs::write(contracts.join(name), text).expect("write");
+        write("whole.yaml", "equations:\n  a:\n    preconditions: [x > 0]\n    postconditions: [y]\n");
+        let check = check_precondition_quality(folder.path());
+        assert!(matches!(check.status, CheckStatus::Pass), "{}", check.message);
+
+        let whole = "equations:\n  a:\n    preconditions: [x > 0, 'y > 0']\n    postconditions:\n    - result > x\n";
+        write("whole.yaml", whole);
+        let check = check_precondition_quality(folder.path());
+        assert!(matches!(check.status, CheckStatus::Pass), "{}", check.message);
+        assert!(check.message.starts_with("2 preconditions, 2 unique"), "{}", check.message);
+
+        write("half.yaml", "equations:\n  b:\n    preconditions: [z > 0]\n");
+        write("broken.yaml", "equations: [\n");
+        write("other.yaml", "name: no equations here\n");
+        let check = check_precondition_quality(folder.path());
+        assert!(matches!(check.status, CheckStatus::Warn), "{}", check.message);
+        assert!(check.message.contains("1 contract(s) without postconditions: half.yaml"), "{}", check.message);
+        assert!(check.message.contains("not valid YAML: broken.yaml"), "{}", check.message);
     }
 
     // ── check_codegen_fidelity: no generated_contracts.rs → Skip or pass through ──
