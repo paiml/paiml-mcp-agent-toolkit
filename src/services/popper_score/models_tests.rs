@@ -222,4 +222,32 @@ mod tests {
 
         assert_eq!(rec.command, Some("cargo mutants".to_string()));
     }
+
+    // ========================================================================
+    // Grade bands - PopperGrade::from_normalized_score
+    // ========================================================================
+
+    #[test]
+    fn from_normalized_score_maps_scores_inside_two_bands() -> anyhow::Result<()> {
+        assert_eq!(PopperGrade::from_normalized_score(92.5), PopperGrade::A);
+        assert_eq!(PopperGrade::from_normalized_score(72.0), PopperGrade::B);
+        Ok(())
+    }
+
+    #[test]
+    fn from_normalized_score_grants_a_band_at_its_lower_cutoff() -> anyhow::Result<()> {
+        assert_eq!(PopperGrade::from_normalized_score(50.0), PopperGrade::D);
+        assert_eq!(PopperGrade::from_normalized_score(49.99), PopperGrade::F);
+        Ok(())
+    }
+
+    #[test]
+    fn from_normalized_score_maps_100_to_aplus_and_0_to_f() -> anyhow::Result<()> {
+        assert_eq!(
+            PopperGrade::from_normalized_score(100.0),
+            PopperGrade::APlus
+        );
+        assert_eq!(PopperGrade::from_normalized_score(0.0), PopperGrade::F);
+        Ok(())
+    }
 }

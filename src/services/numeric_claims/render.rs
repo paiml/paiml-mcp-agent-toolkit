@@ -354,3 +354,45 @@ mod plural_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod pct_tests {
+    use super::pct;
+
+    #[test]
+    fn pct_is_n_a_without_a_denominator() -> anyhow::Result<()> {
+        let zero: usize = "0".parse()?;
+        assert_eq!(pct(zero, zero), "n/a");
+        let seven: usize = "7".parse()?;
+        assert_eq!(pct(seven, zero), "n/a");
+        Ok(())
+    }
+
+    #[test]
+    fn pct_prints_one_decimal_place() -> anyhow::Result<()> {
+        let one: usize = "1".parse()?;
+        let two: usize = "2".parse()?;
+        let three: usize = "3".parse()?;
+        assert_eq!(pct(one, three), "33.3%");
+        assert_eq!(pct(two, three), "66.7%");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod elapsed_tests {
+    use super::elapsed;
+
+    #[test]
+    fn elapsed_switches_to_seconds_at_one_second() -> anyhow::Result<()> {
+        let sub: u128 = "999".parse()?;
+        assert_eq!(elapsed(sub), "999ms");
+        let exact: u128 = "1000".parse()?;
+        assert_eq!(elapsed(exact), "1.0s");
+        let later: u128 = "2500".parse()?;
+        assert_eq!(elapsed(later), "2.5s");
+        Ok(())
+    }
+}
