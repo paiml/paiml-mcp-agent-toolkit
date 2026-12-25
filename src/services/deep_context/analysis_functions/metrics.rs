@@ -2,6 +2,7 @@
 // SATD, provability, DAG, Big-O)
 // Extracted for file health (CB-040)
 
+use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::models::churn::CodeChurnAnalysis;
 use crate::models::dag::DependencyGraph;
 use crate::services::complexity::{ComplexityReport, FileComplexityMetrics};
@@ -43,3 +44,7 @@ include!("metrics_dead_code.rs");
 
 // Dead code helpers (Python dead code, name extractors, usage checks)
 include!("metrics_dead_code_helpers.rs");
+
+#[cfg(test)]
+#[path = "metrics_complexity_tests.rs"]
+mod complexity_tests;

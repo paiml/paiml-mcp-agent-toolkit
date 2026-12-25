@@ -2,11 +2,11 @@
   github_issue: 2716
   item_type: task
   title: analyze provability --high-confidence-only shows the scores of other functions
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:29+00:00"
-  updated: "2026-12-23T11:51:29+00:00"
+  updated: "2026-12-25T14:28:25+00:00"
   spec: null
   acceptance_criteria:
   - Functions and scores are filtered together, in every output format, with a test that has one function below the limit in front of one above it

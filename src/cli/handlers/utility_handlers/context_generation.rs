@@ -54,7 +54,11 @@ async fn generate_enhanced_ast_context(
     }
     match format {
         ContextFormat::Json => generate_json_context(toolchain, project_path, context),
-        ContextFormat::Sarif => generate_sarif_stub(toolchain, project_path),
+        ContextFormat::Sarif => {
+            let analyzer =
+                crate::services::deep_context::DeepContextAnalyzer::new(Default::default());
+            analyzer.format_as_sarif(context)
+        }
         // #1474: llm-optimized is an explicit alias of markdown (see `ContextFormat`).
         ContextFormat::Markdown | ContextFormat::LlmOptimized => {
             generate_markdown_context(toolchain, project_path, context)
@@ -62,57 +66,40 @@ async fn generate_enhanced_ast_context(
     }
 }
 
+use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
+
 /// Find file-level complexity metrics for a given FileContext (shared by markdown + json)
 fn find_file_metrics<'a>(
     file: &crate::services::context::FileContext,
     analyses: &'a crate::services::deep_context::AnalysisResults,
-) -> Option<&'a crate::services::complexity::FileComplexityMetrics> {
-    analyses.complexity_report.as_ref().and_then(|report| {
-        report.files.iter().find(|f| {
-            use std::path::Path;
-            let file_path = Path::new(&file.path);
-            let metric_path = Path::new(&f.path);
-            if file.path == f.path {
-                return true;
-            }
-            if file.path.ends_with(&f.path) || f.path.ends_with(&file.path) {
-                return true;
-            }
-            if let (Some(a), Some(b)) = (file_path.file_name(), metric_path.file_name()) {
-                if a == b {
-                    return true;
-                }
-            }
-            false
-        })
-    })
+) -> Option<&'a FileComplexityMetrics> {
+    let files = &analyses.complexity_report.as_ref()?.files;
+    let path = Path::new(&file.path);
+    // The same file first. A file that only has the same name is another file (GH-2718).
+    let same = |f: &&FileComplexityMetrics| Path::new(&f.path) == path;
+    let below = |f: &&FileComplexityMetrics| {
+        let other = Path::new(f.path.trim_start_matches("./"));
+        path.ends_with(other) || other.ends_with(file.path.trim_start_matches("./"))
+    };
+    files.iter().find(same).or_else(|| files.iter().find(below))
 }
 
-/// Generate minimal SARIF v2.1 stub
-fn generate_sarif_stub(toolchain: &str, project_path: &Path) -> Result<String> {
-    let sarif = serde_json::json!({
-        "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{
-            "tool": {
-                "driver": {
-                    "name": "pmat",
-                    "informationUri": "https://github.com/paiml/pmat",
-                    "semanticVersion": env!("CARGO_PKG_VERSION"),
-                }
-            },
-            "invocations": [{
-                "executionSuccessful": true,
-                "toolConfigurationNotifications": [],
-            }],
-            "properties": {
-                "language": toolchain,
-                "projectPath": project_path.display().to_string(),
-            },
-            "results": []
-        }]
-    });
-    serde_json::to_string_pretty(&sarif).map_err(|e| anyhow::anyhow!("SARIF serialize: {e}"))
+/// The numbers of the function that starts at `line`. A method is `m` in one list and `K::m` in the
+/// other, and two types can have one of the same name, so the line decides (GH-2718).
+fn find_function_metrics<'a>(
+    file: Option<&'a FileComplexityMetrics>,
+    name: &str,
+    line: usize,
+) -> Option<&'a ComplexityMetrics> {
+    fn last(name: &str) -> Option<&str> {
+        name.rsplit([':', '.', ' ']).next()
+    }
+    let functions = &file?.functions;
+    let at_line =
+        |f: &&FunctionComplexity| f.line_start as usize == line && last(&f.name) == last(name);
+    let found = functions.iter().find(at_line);
+    let found = found.or_else(|| functions.iter().find(|f| f.name == name));
+    found.map(|f| &f.metrics)
 }
 
 /// Detect toolchain or use provided one

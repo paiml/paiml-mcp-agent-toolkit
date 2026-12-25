@@ -261,65 +261,6 @@ mod tests {
         assert_eq!(analyzer.parse_count(), 3);
     }
 
-    // === Complexity estimation tests ===
-
-    #[test]
-    fn test_estimate_complexity_simple() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("const x = 1;");
-        assert_eq!(complexity, 1); // Base complexity
-    }
-
-    #[test]
-    fn test_estimate_complexity_if_statement() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("if (x > 0) { return x; }");
-        assert!(complexity > 1);
-    }
-
-    #[test]
-    fn test_estimate_complexity_for_loop() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("for (let i = 0; i < 10; i++) {}");
-        assert!(complexity > 1);
-    }
-
-    #[test]
-    fn test_estimate_complexity_while_loop() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("while (x > 0) { x--; }");
-        assert!(complexity > 1);
-    }
-
-    #[test]
-    fn test_estimate_complexity_switch() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity =
-            analyzer.estimate_complexity("switch (x) { case 1: break; case 2: break; }");
-        assert!(complexity > 2); // switch + 2 cases
-    }
-
-    #[test]
-    fn test_estimate_complexity_try_catch() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("try { foo(); } catch (e) { bar(); }");
-        assert!(complexity > 1);
-    }
-
-    #[test]
-    fn test_estimate_complexity_logical_operators() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("if (a && b || c) {}");
-        assert!(complexity > 2); // if + && + ||
-    }
-
-    #[test]
-    fn test_estimate_complexity_ternary() {
-        let analyzer = UnifiedTypeScriptAnalyzer::new(PathBuf::from("test.ts"));
-        let complexity = analyzer.estimate_complexity("const x = a ? b : c;");
-        assert!(complexity > 1);
-    }
-
     // === UnifiedAnalysis tests ===
 
     #[tokio::test]

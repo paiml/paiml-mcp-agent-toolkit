@@ -39,7 +39,7 @@ captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 15768
+baseline = 15763
 unit = "count"
 band = 200
 includes_test_files = true
@@ -259,7 +259,7 @@ after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 471
+baseline = 469
 unit = "count"
 band = 20
 includes_test_files = true

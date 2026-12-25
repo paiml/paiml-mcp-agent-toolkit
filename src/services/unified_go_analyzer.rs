@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
+use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
+use crate::services::complexity::FileComplexityMetrics;
 use crate::services::context::AstItem;
 use crate::services::languages::go::GoAstVisitor;
 
@@ -94,8 +95,9 @@ impl UnifiedGoAnalyzer {
             .analyze_go_source(&content)
             .map_err(AnalysisError::Analysis)?;
 
-        // 3. Extract complexity metrics (minimal implementation for GREEN phase)
-        let file_metrics = self.extract_complexity_metrics(&content);
+        // 3. Measure each function, with the counter behind `pmat analyze complexity`
+        let file_metrics = analyze_with_heuristics(&self.file_path, &content, Language::Go)
+            .map_err(|e| AnalysisError::Analysis(e.to_string()))?;
 
         Ok(UnifiedAnalysis {
             ast_items,
@@ -109,84 +111,6 @@ impl UnifiedGoAnalyzer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn parse_count(&self) -> usize {
         self.parse_count.load(Ordering::SeqCst)
-    }
-
-    /// Extract complexity metrics from Go content
-    ///
-    /// GREEN PHASE: Minimal implementation using simple pattern counting.
-    /// This will be enhanced in REFACTOR phase with proper complexity calculation.
-    fn extract_complexity_metrics(&self, content: &str) -> FileComplexityMetrics {
-        let mut functions = Vec::new();
-
-        // Count lines for rough estimation
-        let lines = content.lines().count();
-
-        // Simple function detection (GREEN phase - basic regex)
-        let function_pattern = regex::Regex::new(r"(?m)^func\s+(?:\([^)]+\)\s+)?(\w+)\s*\(")
-            .expect("valid static Go function regex");
-
-        for cap in function_pattern.captures_iter(content) {
-            let name = cap
-                .get(1)
-                .map(|m| m.as_str().to_string())
-                .unwrap_or_else(|| "anonymous".to_string());
-
-            // Simple complexity: count control flow keywords
-            let cyclomatic = self.estimate_complexity(content);
-
-            functions.push(FunctionComplexity {
-                name,
-                line_start: 0, // Will be improved in REFACTOR
-                line_end: 0,
-                metrics: ComplexityMetrics {
-                    cyclomatic: cyclomatic as u16,
-                    cognitive: cyclomatic as u16, // Simplified for GREEN phase
-                    nesting_max: 0,
-                    lines: 10, // Rough estimate
-                    halstead: None,
-                },
-            });
-        }
-
-        // Calculate file-level metrics
-        let total_cyclomatic: u32 = functions.iter().map(|f| f.metrics.cyclomatic as u32).sum();
-
-        let avg_cyclomatic = if functions.is_empty() {
-            1
-        } else {
-            total_cyclomatic / functions.len() as u32
-        };
-
-        FileComplexityMetrics {
-            path: self.file_path.display().to_string(),
-            total_complexity: ComplexityMetrics {
-                cyclomatic: avg_cyclomatic as u16,
-                cognitive: avg_cyclomatic as u16,
-                nesting_max: 0,
-                lines: lines as u16,
-                halstead: None,
-            },
-            functions,
-            classes: Vec::new(), // Go doesn't have classes
-        }
-    }
-
-    /// Estimate complexity by counting control flow keywords
-    /// GREEN PHASE: Simple pattern matching
-    fn estimate_complexity(&self, content: &str) -> u32 {
-        let mut complexity = 1; // Base complexity
-
-        // Count control flow keywords
-        let keywords = [
-            "if ", "else if", "for ", "switch ", "case ", "&&", "||",      // Logical operators
-            "select ", // Go channel select
-        ];
-
-        for keyword in &keywords {
-            complexity += content.matches(keyword).count() as u32;
-        }
-
-        complexity
     }
 }
 

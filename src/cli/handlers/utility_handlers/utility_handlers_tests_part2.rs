@@ -198,6 +198,41 @@ mod coverage_tests {
 
     // Integration Tests
 
+    /// GH-2720: `context --format sarif` had an empty list of results in every project.
+    #[tokio::test]
+    async fn sarif_has_the_findings_of_the_wanted_languages() {
+        let dir = TempDir::new().expect("test");
+        std::fs::write(
+            dir.path().join("a.py"),
+            "def a():\n    # TODO: slow in python\n    return 1\n",
+        )
+        .expect("test");
+        std::fs::write(
+            dir.path().join("b.js"),
+            "// TODO: slow in script\nfunction b() { return 1; }\n",
+        )
+        .expect("test");
+        for (language, python, script) in [(None, true, true), (Some("python"), true, false)] {
+            let file = dir.path().join("out.sarif");
+            let (path, language) = (dir.path().to_path_buf(), language.map(str::to_string));
+            handle_context(
+                None,
+                path,
+                Some(file.clone()),
+                ContextFormat::Sarif,
+                false,
+                true,
+                language,
+                None,
+            )
+            .await
+            .expect("test");
+            let sarif = std::fs::read_to_string(&file).expect("test");
+            assert_eq!(sarif.contains("slow in python"), python, "{sarif}");
+            assert_eq!(sarif.contains("slow in script"), script, "{sarif}");
+        }
+    }
+
     #[test]
     fn test_context_format_variants() {
         // Verify all ContextFormat variants are handled

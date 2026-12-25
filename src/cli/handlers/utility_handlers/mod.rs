@@ -230,6 +230,33 @@ fn retain_languages(context: &mut crate::services::deep_context::DeepContext, wa
         .analyses
         .ast_contexts
         .retain(|f| wanted.contains(&canonical_language(&f.base.language)));
+
+    // The findings, which `--format sarif` prints, belong to the same files. Their paths may be
+    // absolute or relative.
+    let analyses = &mut context.analyses;
+    let kept: Vec<PathBuf> = analyses
+        .ast_contexts
+        .iter()
+        .map(|f| plain_path(&f.base.path))
+        .collect();
+    let is_kept = |path: &str| {
+        let path = plain_path(path);
+        kept.iter().any(|k| k.ends_with(&path) || path.ends_with(k))
+    };
+    if let Some(report) = &mut analyses.complexity_report {
+        report.files.retain(|f| is_kept(&f.path));
+    }
+    if let Some(debt) = &mut analyses.satd_results {
+        debt.items
+            .retain(|item| is_kept(&item.file.to_string_lossy()));
+    }
+    if let Some(dead) = &mut analyses.dead_code_results {
+        dead.ranked_files.retain(|f| is_kept(&f.path));
+    }
+}
+
+fn plain_path(path: &str) -> PathBuf {
+    PathBuf::from(path.trim_start_matches("./"))
 }
 
 /// One spelling per language, so alias and canonical name compare equal.

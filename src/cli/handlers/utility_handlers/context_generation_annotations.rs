@@ -1,12 +1,13 @@
 /// Get simple function annotations with basic metrics
 fn get_simple_function_annotations(
     func_name: &str,
+    line: usize,
     file: &crate::services::context::FileContext,
     analyses: &crate::services::deep_context::AnalysisResults,
 ) -> String {
     let mut annotations = String::new();
 
-    add_complexity_annotation(&mut annotations, func_name, file, analyses);
+    add_complexity_annotation(&mut annotations, func_name, line, file, analyses);
     // No `[provability: N%]` annotation is emitted: it used to average
     // `provability_score` over the WHOLE `provability_results` vector and stamp
     // that one number onto every row — 22,925 functions on this repo all read
@@ -35,6 +36,7 @@ fn get_simple_function_annotations(
 fn add_complexity_annotation(
     annotations: &mut String,
     func_name: &str,
+    line: usize,
     file: &crate::services::context::FileContext,
     analyses: &crate::services::deep_context::AnalysisResults,
 ) {
@@ -45,40 +47,15 @@ fn add_complexity_annotation(
     // metrics beside the real ones on the row above. The JSON path already emits
     // no complexity keys in this case; the markdown path now matches it. See
     // contracts/pmat-no-fabrication-v1.yaml, equation `measured_or_absent`.
-    let _measured = analyses
-        .complexity_report
-        .as_ref()
-        .and_then(|report| {
-            report
-                .files
-                .iter()
-                .find(|f| file.path.ends_with(&f.path))
-                .and_then(|file_metrics| {
-                    file_metrics
-                        .functions
-                        .iter()
-                        .find(|f| f.name == func_name)
-                        .map(|func_complexity| {
-                            annotations.push_str(&format!(
-                                " [complexity: {}]",
-                                func_complexity.metrics.cyclomatic
-                            ));
-                            annotations.push_str(&format!(
-                                " [cognitive: {}]",
-                                func_complexity.metrics.cognitive
-                            ));
-                            let big_o = match func_complexity.metrics.cyclomatic {
-                                1..=3 => "O(1)",
-                                4..=7 => "O(n)",
-                                8..=15 => "O(n log n)",
-                                16..=25 => "O(n\u{00B2})",
-                                _ => "O(?)",
-                            };
-                            annotations.push_str(&format!(" [big-o: {big_o}]"));
-                        })
-                })
-        })
-        .is_some();
+    let measured = find_function_metrics(find_file_metrics(file, analyses), func_name, line);
+    if let Some(metrics) = measured {
+        // No `[big-o: …]`: it was read off the cyclomatic complexity, which says nothing about it
+        // (GH-2747). `pmat analyze big-o` looks at the loops.
+        annotations.push_str(&format!(
+            " [complexity: {}] [cognitive: {}]",
+            metrics.cyclomatic, metrics.cognitive
+        ));
+    }
 }
 
 fn add_satd_annotation(
@@ -146,32 +123,22 @@ fn add_churn_annotation(
     file: &crate::services::context::FileContext,
     analyses: &crate::services::deep_context::AnalysisResults,
 ) {
-    let churn_added = analyses
-        .churn_analysis
-        .as_ref()
-        .and_then(|churn| {
-            churn
-                .files
-                .iter()
-                .find(|f| file.path.contains(&f.relative_path))
-                .map(|file_churn| {
-                    if file_churn.commit_count > 10 {
-                        annotations
-                            .push_str(&format!(" [churn: high({})]", file_churn.commit_count));
-                    } else if file_churn.commit_count > 5 {
-                        annotations
-                            .push_str(&format!(" [churn: med({})]", file_churn.commit_count));
-                    } else if file_churn.commit_count > 0 {
-                        annotations
-                            .push_str(&format!(" [churn: low({})]", file_churn.commit_count));
-                    }
-                })
-        })
-        .is_some();
-
-    if !churn_added {
-        annotations.push_str(" [churn: low(1)]");
-    }
+    let path = Path::new(file.path.trim_start_matches("./"));
+    let same = |relative: &str| {
+        path == Path::new(relative) || (path.is_absolute() && path.ends_with(relative))
+    };
+    let churn = analyses.churn_analysis.as_ref();
+    let commits = churn
+        .and_then(|churn| churn.files.iter().find(|f| same(&f.relative_path)))
+        .map_or(0, |f| f.commit_count);
+    // A file without a history has none. It used to be shown as `low(1)` (GH-2747).
+    let level = match commits {
+        0 => return,
+        1..=5 => "low",
+        6..=10 => "med",
+        _ => "high",
+    };
+    annotations.push_str(&format!(" [churn: {level}({commits})]"));
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -198,7 +165,7 @@ mod function_annotation_tests {
         let analyses = AnalysisResults::default();
         let file = file_ctx("src/lib.rs");
 
-        let annotations = super::get_simple_function_annotations("main", &file, &analyses);
+        let annotations = super::get_simple_function_annotations("main", 1, &file, &analyses);
 
         assert!(
             !annotations.contains("[tdg:"),
@@ -214,7 +181,7 @@ mod function_annotation_tests {
         let analyses = AnalysisResults::default();
         for (path, func) in [("src/a.rs", "alpha"), ("src/b/c.rs", "beta")] {
             let annotations =
-                super::get_simple_function_annotations(func, &file_ctx(path), &analyses);
+                super::get_simple_function_annotations(func, 1, &file_ctx(path), &analyses);
             assert!(!annotations.contains("tdg"), "{path}: {annotations}");
         }
     }
@@ -228,7 +195,7 @@ mod function_annotation_tests {
         let analyses = AnalysisResults::default();
         let file = file_ctx("app.ts");
 
-        let annotations = super::get_simple_function_annotations("anonymous", &file, &analyses);
+        let annotations = super::get_simple_function_annotations("anonymous", 1, &file, &analyses);
 
         assert!(
             !annotations.contains("[complexity:"),
@@ -291,11 +258,24 @@ mod function_annotation_tests {
             ..Default::default()
         };
 
-        let annotations =
-            super::get_simple_function_annotations("complex", &file_ctx("src/lib.rs"), &analyses);
+        let annotations = super::get_simple_function_annotations(
+            "complex",
+            1,
+            &file_ctx("src/lib.rs"),
+            &analyses,
+        );
 
         assert!(annotations.contains("[complexity: 6]"), "{annotations}");
         assert!(annotations.contains("[cognitive: 4]"), "{annotations}");
+        let of = |name, line, path| {
+            super::get_simple_function_annotations(name, line, &file_ctx(path), &analyses)
+        };
+        // The two lists do not write the name of a method alike, but they agree on its line.
+        assert!(of("K::complex", 1, "src/lib.rs").contains("[complexity: 6]"));
+        assert!(!of("K::complex", 20, "src/lib.rs").contains("[complexity"));
+        // A file with the same name in another folder is another file.
+        assert!(of("complex", 1, "./src/lib.rs").contains("[complexity: 6]"));
+        assert!(!of("complex", 1, "other/lib.rs").contains("[complexity"));
     }
 
     /// `[provability: N%]` was a project-wide mean (or the 0.75 default) stamped
@@ -308,7 +288,8 @@ mod function_annotation_tests {
 
         // No analysis at all: the old code still printed the 0.75 default.
         let empty = AnalysisResults::default();
-        let annotations = super::get_simple_function_annotations("add", &file_ctx("l.rs"), &empty);
+        let annotations =
+            super::get_simple_function_annotations("add", 1, &file_ctx("l.rs"), &empty);
         assert!(
             !annotations.contains("provability"),
             "provability is not measured per function: {annotations}"
@@ -335,7 +316,7 @@ mod function_annotation_tests {
         };
         for func in ["add", "dangerous"] {
             let annotations =
-                super::get_simple_function_annotations(func, &file_ctx("l.rs"), &with_results);
+                super::get_simple_function_annotations(func, 1, &file_ctx("l.rs"), &with_results);
             assert!(
                 !annotations.contains("provability"),
                 "{func}: {annotations}"

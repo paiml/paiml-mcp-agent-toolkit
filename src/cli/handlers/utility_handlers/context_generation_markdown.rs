@@ -159,8 +159,8 @@ fn format_ast_item_line(
     analyses: &crate::services::deep_context::AnalysisResults,
 ) -> String {
     match item {
-        crate::services::context::AstItem::Function { name, .. } => {
-            let annotations = get_simple_function_annotations(name, file, analyses);
+        crate::services::context::AstItem::Function { name, line, .. } => {
+            let annotations = get_simple_function_annotations(name, *line, file, analyses);
             format!("- **Function**: `{}`{}\n", name, annotations)
         }
         crate::services::context::AstItem::Struct { name, fields_count, .. } => {

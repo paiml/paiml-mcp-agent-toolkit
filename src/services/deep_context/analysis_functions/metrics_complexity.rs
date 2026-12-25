@@ -117,89 +117,10 @@ async fn analyze_single_file_complexity(
         "go" => GO_UNIFIED_CACHE.get(file_path).map(|r| r.value().clone()),
         "wat" | "wasm" => WASM_UNIFIED_CACHE.get(file_path).map(|r| r.value().clone()),
         "sh" | "bash" => BASH_UNIFIED_CACHE.get(file_path).map(|r| r.value().clone()),
-        "lua" => analyze_lua_complexity_metrics(file_path).await,
+        "lua" => {
+            let content = tokio::fs::read_to_string(file_path).await.ok()?;
+            analyze_with_heuristics(file_path, &content, Language::Lua).ok()
+        }
         _ => None,
     }
-}
-
-/// Lua complexity metrics: tree-sitter for totals, regex for function names
-#[cfg(feature = "lua-ast")]
-#[allow(clippy::cast_possible_truncation)]
-async fn analyze_lua_complexity_metrics(
-    file_path: &std::path::Path,
-) -> Option<crate::services::complexity::FileComplexityMetrics> {
-    use crate::ast::languages::lua::LuaStrategy;
-    use crate::ast::languages::LanguageStrategy;
-    use crate::services::complexity::{
-        ComplexityMetrics as CMetrics, FileComplexityMetrics as FCMetrics,
-    };
-
-    let content = tokio::fs::read_to_string(file_path).await.ok()?;
-    let strategy = LuaStrategy::new();
-    let ast = strategy.parse_file(file_path, &content).await.ok()?;
-    let (cyclomatic, cognitive) = strategy.calculate_complexity(&ast);
-
-    let mut func_complexities = extract_lua_function_complexities(&content);
-    let func_count = func_complexities.len().max(1) as u32;
-    for fc in &mut func_complexities {
-        fc.metrics.cyclomatic = (cyclomatic / func_count) as u16;
-        fc.metrics.cognitive = (cognitive / func_count) as u16;
-    }
-
-    Some(FCMetrics {
-        path: file_path.to_string_lossy().to_string(),
-        total_complexity: CMetrics {
-            cyclomatic: cyclomatic as u16,
-            cognitive: cognitive as u16,
-            nesting_max: 0,
-            lines: content.lines().count() as u16,
-            halstead: None,
-        },
-        functions: func_complexities,
-        classes: vec![],
-    })
-}
-
-#[cfg(not(feature = "lua-ast"))]
-async fn analyze_lua_complexity_metrics(
-    _file_path: &std::path::Path,
-) -> Option<crate::services::complexity::FileComplexityMetrics> {
-    None
-}
-
-/// Extract Lua function names and line numbers using regex patterns
-#[allow(clippy::cast_possible_truncation)]
-fn extract_lua_function_complexities(
-    content: &str,
-) -> Vec<crate::services::complexity::FunctionComplexity> {
-    use crate::services::complexity::{ComplexityMetrics as CMetrics, FunctionComplexity as FComp};
-
-    let patterns = [
-        r"(?m)^\s*function\s+(\w+(?:[.:]\w+)*)\s*\(",
-        r"(?m)^\s*local\s+function\s+(\w+)\s*\(",
-    ];
-    let mut funcs = Vec::new();
-    for pat in &patterns {
-        if let Ok(re) = regex::Regex::new(pat) {
-            for cap in re.captures_iter(content) {
-                if let Some(m) = cap.get(1) {
-                    let line = content.get(..m.start()).unwrap_or_default().lines().count() as u32;
-                    funcs.push(FComp {
-                        name: m.as_str().to_string(),
-                        line_start: line,
-                        line_end: 0,
-                        metrics: CMetrics {
-                            cyclomatic: 0,
-                            cognitive: 0,
-                            nesting_max: 0,
-                            lines: 0,
-                            halstead: None,
-                        },
-                    });
-                }
-            }
-        }
-    }
-    funcs.sort_by_key(|f| f.line_start);
-    funcs
 }
