@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Output above 64 KB no longer ends in a timeout (`#2801`)**: the MCP tool `proof_status` and the checks CB-1700 to CB-1702 of `comply check` read the output of `pv`, `git log` and `gh` only after the end, and a full pipe never let it end. They now read it meanwhile. Refreshing the results of `cargo deny` and clippy no longer hangs when the command leaves something running.
+- **`analyze dead-code` counts every unused item (`#2803`)**. rustc puts the unused methods, fields and variants of one type into one message. pmat counted the first method of such a group and no field or variant, and nothing at all from seven items on.
 
 ## [3.75.2] - 2026-12-25
 

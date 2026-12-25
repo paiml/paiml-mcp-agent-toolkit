@@ -1,0 +1,42 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-25'
+  author: PAIML Engineering
+  description: >
+    How many unused items `pmat analyze dead-code` reads from the messages of
+    rustc, which puts several items of one type into one message.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2803'
+
+equations:
+  dead_items_per_message:
+    formula: "|items(m)| = |{s in spans(m) : primary(s)}|"
+    domain: "A dead_code message of rustc"
+    codomain: "usize"
+    invariants:
+      - "Every item of a group counts, also when the text does not name it"
+    lean_theorem: Theorems.Quality.DeadItems.One_Item_Per_Primary_Span
+
+  dead_items_total:
+    formula: "total(messages) = sum of |items(m)| over all messages m"
+    domain: "The dead_code messages of one compiler run"
+    codomain: "usize"
+    invariants:
+      - "The total does not depend on how rustc groups the items"
+    lean_theorem: Theorems.Quality.DeadItems.Grouping_Keeps_The_Total
+
+proof_obligations:
+  - type: invariant
+    property: "One message gives as many items as it has primary spans"
+    formal: "items(m).len() == primary_spans(m).len()"
+  - type: invariant
+    property: "The report counts the items of all messages"
+    formal: "report.total_dead_items == sum(items(m).len())"
+
+falsification_tests:
+  - id: FALSIFY-DEADITEMS-001
+    rule: "Every item of a grouped message is reported with its own name, kind and line"
+    prediction: "a program with 25 unused items in 14 messages gives 25 items"
+    test: "src/services/cargo_dead_code_analyzer/grouped_items_tests.rs::every_item_of_a_grouped_message_is_reported"
+    if_fails: "Dead code is missing from the report"
