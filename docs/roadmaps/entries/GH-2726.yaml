@@ -2,11 +2,11 @@
   github_issue: 2726
   item_type: task
   title: roadmap status ignores --format, and work start accepts an empty name
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:52:00+00:00"
-  updated: "2026-12-23T11:52:00+00:00"
+  updated: "2026-12-25T14:25:53+00:00"
   spec: null
   acceptance_criteria:
   - Each format works or is refused

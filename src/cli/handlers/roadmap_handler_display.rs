@@ -1,6 +1,20 @@
 // Display and formatting functions for roadmap health reports
 // Included by roadmap_handler.rs - shares parent module scope
 
+/// The report exists as a table, JSON and YAML. Any other format is refused by name,
+/// before `--fix` or `--generate-tickets` write something (GH-2726).
+fn reject_unsupported_health_format(format: OutputFormat) -> Result<()> {
+    if matches!(
+        format,
+        OutputFormat::Markdown | OutputFormat::Csv | OutputFormat::Summary | OutputFormat::Junit
+    ) {
+        anyhow::bail!(
+            "the roadmap health report has no format `{format}`. Use table, text, plain, json or yaml."
+        );
+    }
+    Ok(())
+}
+
 /// Show roadmap health report
 async fn show_health_report(
     roadmap_path: &Path,
@@ -20,12 +34,7 @@ async fn show_health_report(
         OutputFormat::Yaml => {
             print_health_yaml(&sprints);
         }
-        OutputFormat::Table => {
-            print_health_console(&sprints);
-        }
-        _ => {
-            print_health_console(&sprints);
-        }
+        _ => print_health_console(&sprints),
     }
 
     Ok(())
@@ -101,7 +110,7 @@ mod roadmap_handler_display_coverage_tests {
             .await
             .is_err());
 
-        // Valid roadmap -> Json, Yaml, Table, and fallback (_) formats
+        // Valid roadmap: every format that exists
         std::fs::write(
             &roadmap_path,
             "# Roadmap\n\n## Sprint 1: Core\n- [x] TICKET-1 done\n\n## Sprint 2: Next\n- [ ] TICKET-2 todo\n",
@@ -111,7 +120,8 @@ mod roadmap_handler_display_coverage_tests {
             OutputFormat::Json,
             OutputFormat::Yaml,
             OutputFormat::Table,
-            OutputFormat::Summary,
+            OutputFormat::Text,
+            OutputFormat::Plain,
         ] {
             show_health_report(&roadmap_path, &tickets_dir, &fmt)
                 .await
