@@ -41,6 +41,7 @@ fn the_banner_names_where_the_build_came_from() {
         .unwrap_or_else(|| panic!("no `source:` line in --version output:\n{v}"));
     assert!(
         source == "git checkout"
+            || source == "git checkout; development build"
             || source == "source archive"
             || source == "source archive; commit supplied by the builder (PMAT_BUILD_SHA)",
         "unrecognised build source {source:?}; add the case here rather than widening the check"
@@ -83,6 +84,17 @@ fn the_version_is_still_the_first_token() {
     );
 }
 
+/// `-V` is for packagers and scripts: one line, nothing but the version.
+#[test]
+fn the_short_version_stays_one_line() {
+    let out = pmat_cmd::pmat()
+        .arg("-V")
+        .output()
+        .expect("the built binary runs");
+    let v = String::from_utf8_lossy(&out.stdout).to_string();
+    assert_eq!(v, format!("pmat {}\n", env!("CARGO_PKG_VERSION")));
+}
+
 /// A git build names its commit and its worktree state.
 ///
 /// Skipped rather than failed off a git checkout: the assertion is about what a
@@ -96,6 +108,18 @@ fn a_git_build_names_its_commit() {
         .find_map(|l| l.strip_prefix("source: "))
         .unwrap_or_default()
         .to_string();
+    if source == "git checkout; development build" {
+        // It must say so, and it must not name a commit it does not keep up to date.
+        for key in ["commit: ", "worktree: "] {
+            let value = v.lines().find_map(|l| l.strip_prefix(key));
+            assert_eq!(value, Some("not recorded (development build)"), "{v}");
+        }
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "a CI build names its commit:\n{v}"
+        );
+        return;
+    }
     if source != "git checkout" {
         eprintln!("SKIP a_git_build_names_its_commit: source is {source:?}, not a git checkout");
         return;
