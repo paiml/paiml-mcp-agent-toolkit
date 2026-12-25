@@ -195,6 +195,20 @@ where
     }
 }
 
+/// What `pmat --version` and `pmat -V` print, `None` for any other call.
+///
+/// The binary answers these two before it starts a runtime or builds the
+/// command tree. The text is the one clap would print (#2745).
+#[must_use]
+pub fn version_text(args: &[String]) -> Option<String> {
+    let version = match args {
+        [_, flag] if flag == "--version" => commands::LONG_VERSION,
+        [_, flag] if flag == "-V" => env!("CARGO_PKG_VERSION"),
+        _ => return None,
+    };
+    Some(format!("pmat {version}\n"))
+}
+
 /// Restore default POSIX SIGPIPE handling in short-lived CLI mode so piping
 /// output (e.g. `pmat query ... | head -n 5`) exits cleanly instead of panicking
 /// in Rust's `println!`. Never called in MCP or long-running server mode.
@@ -472,9 +486,24 @@ mod sigpipe_policy_tests {
     }
 
     /// `pmat --version | head -1`: the clap `DisplayVersion` branch resets SIGPIPE.
+    /// The shortcut in the binary prints what clap would print, the commit
+    /// included: from 3.73.0 to 3.75.1 it printed only the number (#2745).
     #[cfg(unix)]
     #[test]
-    fn test_display_version_resets_sigpipe() {
+    fn test_display_version_names_the_commit_and_resets_sigpipe() {
+        let shortcut = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+            super::version_text(&args)
+        };
+        for flag in ["--version", "-V"] {
+            let clap = commands::on_big_stack(move || {
+                commands::Cli::try_parse_from(["pmat", flag]).map_err(|e| e.to_string())
+            });
+            assert_eq!(shortcut(&["pmat", flag]), clap.err(), "{flag}");
+        }
+        let long = shortcut(&["pmat", "--version"]).unwrap_or_default();
+        assert!(long.contains("\ncommit: ") && long.contains("\nsource: "), "{long}");
+        assert_eq!(shortcut(&["pmat", "query", "--version"]), None);
         assert_child_killed_by_sigpipe("display_version");
     }
 

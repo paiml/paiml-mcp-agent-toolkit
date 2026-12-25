@@ -159,9 +159,10 @@ mod full {
         let args: Vec<String> = std::env::args().collect();
         // Fast-path --version / -V with 0 Tokio worker threads (v3.73.0 renacer fix:
         // eliminates 48x clone3 syscalls on startup).
-        if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
-            println!("pmat {}", env!("CARGO_PKG_VERSION"));
-            return;
+        if let Some(text) = cli::version_text(&args) {
+            #[cfg(unix)]
+            cli::reset_sigpipe_default();
+            return print!("{text}");
         }
         pmat::self_update::run(&args);
         let workers = std::thread::available_parallelism()

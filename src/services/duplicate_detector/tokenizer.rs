@@ -412,3 +412,34 @@ impl IdentifierScope {
         canonical
     }
 }
+
+#[cfg(test)]
+mod is_delimiter_tests {
+    //! `is_delimiter` decides which characters become `Delimiter` tokens.
+    use super::*;
+
+    fn extractor() -> UniversalFeatureExtractor {
+        UniversalFeatureExtractor::new(DuplicateDetectionConfig::default())
+    }
+
+    /// Each of the nine listed characters is a delimiter.
+    #[test]
+    fn listed_brackets_separators_and_dot_are_delimiters() -> anyhow::Result<()> {
+        let ex = extractor();
+        for ch in ['(', ')', '[', ']', '{', '}', ',', ';', '.'] {
+            assert!(ex.is_delimiter(ch), "{ch:?} should be a delimiter");
+        }
+        Ok(())
+    }
+
+    /// Sampled operators, letters, digits, quotes and whitespace are not
+    /// delimiters.
+    #[test]
+    fn sampled_operators_letters_digits_and_whitespace_are_not_delimiters() -> anyhow::Result<()> {
+        let ex = extractor();
+        for ch in ['+', '=', ':', '_', 'a', '7', '"', ' ', '\n'] {
+            assert!(!ex.is_delimiter(ch), "{ch:?} should not be a delimiter");
+        }
+        Ok(())
+    }
+}
