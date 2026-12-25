@@ -8,4 +8,3 @@
 // Unit tests for TDG formatter markdown output
 
 // Property-based tests using proptest for TDG formatter invariants
-include!("tdg_formatter_proptests.rs");

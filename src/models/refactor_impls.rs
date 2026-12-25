@@ -39,42 +39,6 @@ impl Default for RefactorStrategies {
 }
 
 
-#[cfg(test)]
-mod session_summary_tests {
-    //! The Complete summary must describe the session that ran, not a
-    //! `Summary::default()` of hardcoded zeros.
-    //!
-    //! #975: `completing_a_one_file_session_reports_that_file` used
-    //! `let State::X { .. } = .. else { panic!(..) }`. Those `else` arms only
-    //! execute when the test *fails*, so four of its lines were permanently
-    //! uncovered and no passing run could ever close the gap. The state is
-    //! projected through the two helpers below instead, and a dedicated test
-    //! exercises their rejecting arm — so every line here is reachable by a
-    //! green run.
-    use super::*;
-
-    /// `Some` iff the machine is currently analysing a file.
-    fn analysed_file(state: &State) -> Option<&FileId> {
-        match state {
-            State::Analyze { current } => Some(current),
-            _ => None,
-        }
-    }
-
-    /// `Some` iff the session has finished.
-    fn finished_summary(state: &State) -> Option<&Summary> {
-        match state {
-            State::Complete { summary } => Some(summary),
-            _ => None,
-        }
-    }
-
-
-
-
-
-
-}
 
 impl Default for MetricSet {
     fn default() -> Self {

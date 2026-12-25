@@ -16,7 +16,3 @@ pub use grade::MinimumGradeGate;
 pub use newfile::NewFileGate;
 pub use regression::RegressionGate;
 pub use types::{GateConfig, GateResult, QualityGate, Severity, Violation, ViolationType};
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {}

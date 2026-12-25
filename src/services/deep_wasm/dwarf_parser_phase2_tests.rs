@@ -5,10 +5,6 @@
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod dwarf_line_program_tests {}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
 mod dwarf_enhanced_die_tests {
     use crate::services::deep_wasm::dwarf_parser::DwarfParser;
 

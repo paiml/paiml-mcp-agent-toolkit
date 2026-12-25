@@ -35,12 +35,3 @@ pub trait LanguageStrategy: Send + Sync {
     /// Calculate complexity metrics
     fn calculate_complexity(&self, ast: &AstDag) -> (u32, u32); // (cyclomatic, cognitive)
 }
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod coverage_tests {
-
-    // ==================== LanguageRegistry Tests ====================
-
-    // ==================== Edge case tests ====================
-}

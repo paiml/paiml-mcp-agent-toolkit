@@ -342,8 +342,6 @@ mod oracle_config_tests {
     }
 }
 
-mod convergence_tracker_tests {}
-
 mod aggregated_collector_tests {
     use super::*;
 
@@ -403,8 +401,6 @@ mod aggregated_collector_tests {
         assert_eq!(defects[0].severity, Severity::High);
     }
 }
-
-mod pdca_loop_tests {}
 
 mod integration_tests {
     use super::*;

@@ -24,7 +24,3 @@ pub mod rattle_lexer;
 pub mod swift;
 #[cfg(feature = "wasm-ast")]
 pub mod wasm;
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {}

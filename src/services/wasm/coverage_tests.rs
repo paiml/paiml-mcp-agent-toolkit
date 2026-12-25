@@ -5,14 +5,6 @@
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod error_coverage_tests {}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod memory_pool_coverage_tests {}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
 mod security_coverage_tests {
     use crate::services::wasm::security::{
         SecurityCategory, SecurityIssue, SecurityValidation, WasmSecurityValidator,
@@ -143,10 +135,6 @@ mod security_coverage_tests {
         }
     }
 }
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod traits_coverage_tests {}
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

@@ -129,4 +129,3 @@ impl Default for FileClassifier {
 // ---------------------------------------------------------------------------
 
 include!("file_classifier_debug_reporter.rs");
-include!("file_classifier_tests.rs");

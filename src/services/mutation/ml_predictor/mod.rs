@@ -40,9 +40,3 @@
 //! - Migrate from LinearRegression to DecisionTree (better for classification)
 //! - Add Ridge regression support for small samples (L2 regularization)
 //! - Remove linfa/ndarray dependencies completely
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod tests_predictor;

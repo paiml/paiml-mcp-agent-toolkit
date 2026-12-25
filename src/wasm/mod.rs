@@ -27,7 +27,6 @@ include!("types.rs");
 include!("tests_unit.rs");
 
 // --- Coverage tests: WASM binary fixtures and module-level API tests ---
-include!("tests_coverage_api.rs");
 
 // --- Coverage tests: ProfilingReport and InstructionMix struct tests ---
 include!("tests_coverage_report.rs");

@@ -71,9 +71,3 @@ fn todos_written_line(output_path: &Path, count: usize, include_quality_gates: b
         output_path.display()
     )
 }
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod todos_file_tests {
-    use super::*;
-}

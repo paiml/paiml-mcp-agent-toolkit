@@ -118,10 +118,6 @@ mod lint_config_tests {
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
-mod violations_tests {}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
 mod tests {
     use super::*;
 

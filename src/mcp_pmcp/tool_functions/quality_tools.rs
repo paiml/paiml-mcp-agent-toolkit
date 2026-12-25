@@ -481,22 +481,6 @@ pub async fn check_quality_gate_file(file_path: &Path, strict: bool) -> Result<V
     }))
 }
 
-#[cfg(test)]
-mod quality_gate_compare_json_tests {
-    use super::*;
-    use crate::tdg::{FileComparison, Grade, TdgScore};
-
-    fn fc(path: &str) -> FileComparison {
-        FileComparison {
-            path: PathBuf::from(path),
-            old_score: TdgScore::default(),
-            new_score: TdgScore::default(),
-            delta: -23.4,
-            grade_change: (Grade::AMinus, Grade::CPlus),
-        }
-    }
-}
-
 /// The MCP `quality_gate` tool and `pmat quality-gate` carry one name, so they
 /// must reach one verdict — and neither may grade a file that did not parse.
 #[cfg(test)]

@@ -21,16 +21,3 @@ pub(crate) fn pmat_with_debt(args: &[&str]) -> std::io::Result<std::process::Out
 
 
 
-#[cfg(test)]
-mod quality_validation_coverage_tests {
-    use super::*;
-    use std::os::unix::process::ExitStatusExt;
-    use std::process::{ExitStatus, Output};
-
-    struct MockRoadmapRunner {
-        code: i32,
-        stdout: &'static str,
-    }
-
-
-}

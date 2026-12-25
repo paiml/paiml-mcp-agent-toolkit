@@ -155,6 +155,3 @@ pub(crate) fn query_callers(conn: &Connection, func_idx: usize) -> Result<Vec<us
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("Bad caller row: {e}"))
 }
-
-#[cfg(test)]
-mod prefilter_tests {}

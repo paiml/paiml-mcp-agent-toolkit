@@ -3,16 +3,8 @@
 
 use super::*;
 
-mod tests {
-    use super::*;
-}
-
 mod property_tests {
     use proptest::prelude::*;
 
     include!("alerts_tests_property.rs");
-}
-
-mod comprehensive_tests {
-    use super::*;
 }

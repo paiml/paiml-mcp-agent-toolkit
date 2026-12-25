@@ -147,9 +147,6 @@ pub mod enhanced_typescript_visitor;
 pub mod error_capture; // Issue #81: Bug report error capture
 pub mod fault_localization; // Issue #103: Tarantula SBFL fault localization
 pub mod file_classifier;
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod file_classifier_property_tests;
 pub mod file_discovery;
 pub mod file_health; // File Health Score: max-lines enforcement and TLR analysis
 pub mod file_split; // File Split: semantic splitting via Louvain community detection

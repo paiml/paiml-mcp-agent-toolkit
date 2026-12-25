@@ -12,16 +12,3 @@
 
 pub mod languages;
 pub mod strategy;
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod additional_tests {
-
-    // UnifiedAstAnalyzer::with_config test removed - method doesn't exist
-
-    // process_file and process_files tests removed - methods don't exist in UnifiedAstAnalyzer
-}

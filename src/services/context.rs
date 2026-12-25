@@ -69,6 +69,3 @@ include!("context_impl/formatting.rs");
 
 // Unit tests
 include!("context_impl/tests.rs");
-
-#[cfg(test)]
-mod persistent_analysis_tests {}

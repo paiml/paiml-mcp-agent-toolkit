@@ -23,8 +23,6 @@ mod coverage_tests {
     // Property-Based Tests
     // ============================================================
 
-    mod server_property_tests { 
-    }
 
     // ============================================================
     // Tool Registration Tests (via Server Builder pattern)

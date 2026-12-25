@@ -21,7 +21,3 @@ pub trait DefectAnalyzer: Send + Sync {
     /// Analyze the project and return defects
     async fn analyze(&self, project: &Path, config: Self::Config) -> Result<Vec<Defect>>;
 }
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {}

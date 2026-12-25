@@ -49,7 +49,3 @@ mod line_program_integration_tests {
         assert_eq!(location.unwrap().line, 43);
     }
 }
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod enhanced_confidence_scoring_tests {}

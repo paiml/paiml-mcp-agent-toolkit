@@ -255,7 +255,3 @@ impl CargoMutantsReport {
         self.mutants.iter().filter(|m| m.outcome == outcome).count()
     }
 }
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {}
