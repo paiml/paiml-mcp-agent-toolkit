@@ -1,0 +1,19 @@
+- id: GH-2780
+  github_issue: 2780
+  item_type: task
+  title: "--strict-exits never sees a recovered panic: nothing records one"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-25T09:50:44+00:00"
+  updated: "2026-12-25T09:50:44+00:00"
+  spec: null
+  acceptance_criteria:
+  - The places where pmat recovers from a panic during a verdict record it, or the option, the JSON field and the contract no longer promise it
+  - A test runs the real program with a planted panic and reads exit code 5
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
