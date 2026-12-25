@@ -6,6 +6,7 @@
 // R22-2 / D102: Glob-aware `project_path` resolution lives in the shared
 // `crate::services::path_glob` module so both MCP dispatcher trees call the
 // same implementation.
+use super::tools::require_project_path;
 use crate::services::path_glob::{resolve_project_path_with_globs, ResolvedProjectPath};
 
 include!("tools_advanced_part1.rs");
@@ -414,30 +415,30 @@ mod part1_pure_helpers_tests {
     //! async and hit disk/analysis pipelines — skipped here.
     use super::*;
 
-    // ── require_project_path_advanced (D101 guard) ──
+    // ── require_project_path (D101 guard) ──
 
     #[test]
-    fn test_require_project_path_advanced_none_is_rejected() {
-        let err = require_project_path_advanced(None).unwrap_err();
+    fn test_require_project_path_none_is_rejected() {
+        let err = require_project_path(None).unwrap_err();
         assert!(err.contains("'project_path' is required"), "got: {err}");
         assert!(err.contains("R22-1"), "must tag R22-1/D101: {err}");
     }
 
     #[test]
-    fn test_require_project_path_advanced_empty_string_is_rejected() {
-        let err = require_project_path_advanced(Some(String::new())).unwrap_err();
+    fn test_require_project_path_empty_string_is_rejected() {
+        let err = require_project_path(Some(String::new())).unwrap_err();
         assert!(err.contains("non-empty string"), "got: {err}");
     }
 
     #[test]
-    fn test_require_project_path_advanced_whitespace_is_rejected() {
-        let err = require_project_path_advanced(Some("   \t\n  ".to_string())).unwrap_err();
+    fn test_require_project_path_whitespace_is_rejected() {
+        let err = require_project_path(Some("   \t\n  ".to_string())).unwrap_err();
         assert!(err.contains("non-empty string"), "got: {err}");
     }
 
     #[test]
-    fn test_require_project_path_advanced_valid_returns_pathbuf() {
-        let path = require_project_path_advanced(Some("/tmp/proj".to_string())).unwrap();
+    fn test_require_project_path_valid_returns_pathbuf() {
+        let path = require_project_path(Some("/tmp/proj".to_string())).unwrap();
         assert_eq!(path, std::path::PathBuf::from("/tmp/proj"));
     }
 

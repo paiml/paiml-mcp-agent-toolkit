@@ -37,7 +37,7 @@ use tracing::{error, info};
 ///
 /// Mirrors the R21-1 / D100 fail-loud pattern already in
 /// `handle_analyze_dead_code`.
-fn require_project_path(project_path_arg: Option<String>) -> Result<PathBuf, String> {
+pub(super) fn require_project_path(project_path_arg: Option<String>) -> Result<PathBuf, String> {
     let Some(raw) = project_path_arg else {
         return Err(
             "'project_path' is required and must be a non-empty string — \

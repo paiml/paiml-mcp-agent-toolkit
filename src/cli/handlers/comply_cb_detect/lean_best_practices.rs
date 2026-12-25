@@ -28,35 +28,9 @@ const SKIP_DIRS: &[&str] = &[
 /// Walk directory recursively for `.lean` files, skipping common non-source dirs.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_lean_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk_lean_recursive(dir, &mut files);
+    let mut files = files_with_extensions(dir, &["lean"], SKIP_DIRS);
+    files.retain(|file| !file.ends_with("lakefile.lean"));
     files
-}
-
-fn walk_lean_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        let path = entry.path();
-        if path.is_dir() {
-            let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !SKIP_DIRS.contains(&dir_name) {
-                walk_lean_recursive(&path, files);
-            }
-        } else if path.extension().is_some_and(|e| e == "lean") {
-            // Skip lakefile.lean and lean-toolchain
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name != "lakefile.lean" {
-                files.push(path);
-            }
-        }
-    }
 }
 
 /// CB-1050: Detect sorry usage (incomplete proofs).

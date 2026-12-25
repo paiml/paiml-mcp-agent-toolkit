@@ -7,28 +7,7 @@ use tracing::{debug, info};
 use super::processing::extract_analysis_from_demo_report;
 use super::runner::DemoRunner;
 use super::server::{DemoContent, Hotspot, LocalDemoServer};
-
-/// Open URL in default browser using platform-specific command
-/// Replaces webbrowser crate to reduce transitive dependencies
-// Used only when "demo" feature is enabled
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn open_browser(url: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open").arg(url).spawn()?;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open").arg(url).spawn()?;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", url])
-            .spawn()?;
-    }
-    Ok(())
-}
+use crate::utils::browser::open_browser;
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) async fn run_web_demo(
@@ -126,15 +105,11 @@ pub(crate) async fn run_web_demo(
     println!("   Analysis completed in {elapsed} ms");
 
     // Open browser unless disabled
-    #[cfg(feature = "demo")]
     if !no_browser {
         if let Err(e) = open_browser(&url) {
             println!("   Please open {url} in your browser (auto-open failed: {e})");
         }
     }
-
-    #[cfg(not(feature = "demo"))]
-    let _ = no_browser; // Avoid unused variable warning when demo is disabled
 
     println!("\nPress Ctrl+C to stop the demo server");
 

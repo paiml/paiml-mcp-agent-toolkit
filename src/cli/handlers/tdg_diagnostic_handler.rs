@@ -5,27 +5,6 @@ use anyhow::Result;
 use serde_json::json;
 use std::path::PathBuf;
 
-#[cfg(feature = "http-server")]
-/// Open URL in default browser using platform-specific command
-/// Replaces webbrowser crate to reduce transitive dependencies
-fn open_browser(url: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open").arg(url).spawn()?;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open").arg(url).spawn()?;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", url])
-            .spawn()?;
-    }
-    Ok(())
-}
-
 /// Handle TDG diagnostic commands
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn handle_tdg_diagnostics(command: &TdgCommand, base_path: &PathBuf) -> Result<()> {
@@ -490,7 +469,7 @@ async fn handle_dashboard_command(
 
     // Open browser if requested
     if open {
-        if let Err(e) = open_browser(&format!("http://{host}:{port}")) {
+        if let Err(e) = crate::utils::browser::open_browser(&format!("http://{host}:{port}")) {
             eprintln!("{}", c::warn(&format!("Could not open browser: {e}")));
         } else {
             println!("{}", c::dim("Opening dashboard in browser..."));

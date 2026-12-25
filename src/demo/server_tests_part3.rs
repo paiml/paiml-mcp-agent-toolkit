@@ -3,7 +3,6 @@
 
 use super::*;
 
-#[cfg(feature = "demo")]
 pub(crate) mod demo_feature_tests_continued {
     use super::*;
 
@@ -431,58 +430,5 @@ pub(crate) mod demo_feature_tests_continued {
         let as_str = std::str::from_utf8(&serialized).unwrap();
 
         assert_header(as_str, "Content-Length", "0");
-    }
-}
-
-// =============================================================================
-// Non-Demo Feature Tests (serve_* stubs)
-// =============================================================================
-
-#[cfg(not(feature = "demo"))]
-pub mod non_demo_tests {
-    use super::*;
-
-    #[test]
-    fn test_serve_static_asset_disabled() {
-        let response = serve_static_asset("/some/path");
-
-        assert_eq!(response.status(), http::StatusCode::NOT_FOUND);
-        let body_str = std::str::from_utf8(response.body()).unwrap();
-        assert!(body_str.contains("Demo mode disabled"));
-    }
-
-    #[test]
-    fn test_serve_architecture_analysis_disabled() {
-        let state = Arc::new(parking_lot::RwLock::new(DemoState {
-            repository: std::path::PathBuf::from("."),
-            analysis_results: AnalysisResults {
-                files_analyzed: 0,
-                avg_complexity: 0.0,
-                tech_debt_hours: 0,
-                complexity_report: Default::default(),
-                churn_analysis: Default::default(),
-                dependency_graph: Default::default(),
-                tdg_summary: None,
-            },
-            mermaid_cache: Arc::new(DashMap::new()),
-            system_diagram: None,
-        }));
-
-        let response = serve_architecture_analysis(&state);
-        assert_eq!(response.status(), http::StatusCode::NOT_FOUND);
-    }
-
-    #[test]
-    fn test_calculate_graph_density_disabled() {
-        let graph = DependencyGraph::default();
-        let density = calculate_graph_density(&graph);
-        assert!((density - 0.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn test_calculate_avg_degree_disabled() {
-        let graph = DependencyGraph::default();
-        let degree = calculate_avg_degree(&graph);
-        assert!((degree - 0.0).abs() < f64::EPSILON);
     }
 }

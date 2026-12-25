@@ -2,6 +2,7 @@
 //! Helper functions for Lua file walking, test detection, production line extraction,
 //! and string/identifier utilities.
 
+use super::super::types::files_with_extensions;
 use super::constants::SKIP_DIRS;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,31 +10,7 @@ use std::path::{Path, PathBuf};
 /// Walk directory recursively for `.lua` files, skipping common non-source dirs.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_lua_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk_lua_recursive(dir, &mut files);
-    files
-}
-
-fn walk_lua_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-    for entry in entries {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        let path = entry.path();
-        if path.is_dir() {
-            let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !SKIP_DIRS.contains(&dir_name) {
-                walk_lua_recursive(&path, files);
-            }
-        } else if path.extension().map(|e| e == "lua").unwrap_or(false) {
-            files.push(path);
-        }
-    }
+    files_with_extensions(dir, &["lua"], SKIP_DIRS)
 }
 
 /// Check if a file is a Lua test file based on naming conventions.

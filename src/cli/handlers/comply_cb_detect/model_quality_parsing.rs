@@ -4,29 +4,7 @@
 /// Walk directory for model files (*.gguf, *.apr, *.safetensors).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_model_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk_model_recursive(dir, &mut files);
-    files
-}
-
-fn walk_model_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !SKIP_DIRS.contains(&dir_name) {
-                walk_model_recursive(&path, files);
-            }
-        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            if MODEL_EXTENSIONS.contains(&ext) {
-                files.push(path);
-            }
-        }
-    }
+    files_with_extensions(dir, MODEL_EXTENSIONS, SKIP_DIRS)
 }
 
 /// Whether the file's magic bytes agree with the format its extension claims.

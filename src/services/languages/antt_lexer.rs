@@ -65,7 +65,7 @@ fn is_antt_name_char(c: char) -> bool {
     !c.is_whitespace() && !is_antt_delimiter(c)
 }
 
-fn push_span(spans: &mut Vec<MaskSpan>, start: usize, end: usize, kind: MaskKind) {
+pub(super) fn push_span(spans: &mut Vec<MaskSpan>, start: usize, end: usize, kind: MaskKind) {
     if start >= end {
         return;
     }
@@ -78,39 +78,21 @@ fn push_span(spans: &mut Vec<MaskSpan>, start: usize, end: usize, kind: MaskKind
     spans.push(MaskSpan { start, end, kind });
 }
 
-fn scan_block_comment(src: &str, start: usize) -> usize {
+/// The end of a comment or hole that starts at `start` and may contain others of its kind.
+/// Without an end it is the end of the text. `open` and `close` are two bytes long.
+pub(super) fn scan_nested(src: &str, start: usize, open: &[u8; 2], close: &[u8; 2]) -> usize {
     let bytes = src.as_bytes();
     let mut i = start + 2;
     let mut depth = 1usize;
     while i < bytes.len() && depth > 0 {
-        if bytes[i..].starts_with(b"{-") {
+        if bytes[i..].starts_with(open) {
             depth += 1;
             i += 2;
-        } else if bytes[i..].starts_with(b"-}") {
+        } else if bytes[i..].starts_with(close) {
             depth -= 1;
             i += 2;
         } else {
-            let ch = src[i..].chars().next().map_or(1, char::len_utf8);
-            i += ch;
-        }
-    }
-    i
-}
-
-fn scan_hole_shed(src: &str, start: usize) -> usize {
-    let bytes = src.as_bytes();
-    let mut i = start + 2;
-    let mut depth = 1usize;
-    while i < bytes.len() && depth > 0 {
-        if bytes[i..].starts_with(b"{!") {
-            depth += 1;
-            i += 2;
-        } else if bytes[i..].starts_with(b"!}") {
-            depth -= 1;
-            i += 2;
-        } else {
-            let ch = src[i..].chars().next().map_or(1, char::len_utf8);
-            i += ch;
+            i += src[i..].chars().next().map_or(1, char::len_utf8);
         }
     }
     i
@@ -170,13 +152,13 @@ fn scan_question_hole(src: &str, start: usize) -> usize {
 fn step_antt_comment_or_hole(src: &str, i: usize) -> Option<(usize, MaskKind)> {
     let rest = &src[i..];
     if rest.starts_with("{-") {
-        return Some((scan_block_comment(src, i), MaskKind::Comment));
+        return Some((scan_nested(src, i, b"{-", b"-}"), MaskKind::Comment));
     }
     if rest.starts_with("--") && dashes_begin_a_comment(src, i) {
         return Some((scan_line_comment(src, i), MaskKind::Comment));
     }
     if rest.starts_with("{!") && !src[..i].ends_with('.') {
-        return Some((scan_hole_shed(src, i), MaskKind::Hole));
+        return Some((scan_nested(src, i, b"{!", b"!}"), MaskKind::Hole));
     }
     None
 }

@@ -4,36 +4,6 @@
 use super::*;
 
 // =============================================================================
-// Async Tests
-// =============================================================================
-
-#[cfg(not(feature = "demo"))]
-#[tokio::test]
-async fn test_local_demo_server_spawn_disabled() {
-    let content = server_tests_part1::create_test_demo_content();
-
-    let result = LocalDemoServer::spawn(content).await;
-    assert!(result.is_err());
-
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("Demo mode not available"));
-}
-
-#[cfg(not(feature = "demo"))]
-#[tokio::test]
-async fn test_local_demo_server_spawn_with_results_disabled() {
-    let content = server_tests_part1::create_test_demo_content();
-
-    let result = LocalDemoServer::spawn_with_results(content, None, None, None).await;
-
-    assert!(result.is_err());
-}
-
-// =============================================================================
-// spawn_sync Test (cfg(feature = "demo"))
-// =============================================================================
-
-// =============================================================================
 // TDG Severity Calculation Tests
 // =============================================================================
 

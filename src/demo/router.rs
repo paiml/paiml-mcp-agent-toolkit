@@ -1,4 +1,3 @@
-#[cfg(feature = "demo")]
 mod implementation {
     use bytes::Bytes;
     use http::{Response, StatusCode};
@@ -255,21 +254,7 @@ mod implementation {
     }
 }
 
-#[cfg(feature = "demo")]
 pub use implementation::handle_request;
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Handle request.
-pub fn handle_request(
-    _path: &str,
-    _state: &std::sync::Arc<parking_lot::RwLock<crate::demo::server::DemoState>>,
-) -> http::Response<bytes::Bytes> {
-    http::Response::builder()
-        .status(http::StatusCode::NOT_FOUND)
-        .body(bytes::Bytes::from_static(b"Demo mode disabled"))
-        .expect("internal error")
-}
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

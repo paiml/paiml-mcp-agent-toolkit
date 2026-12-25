@@ -4,32 +4,7 @@
 /// Walk directory recursively for `.yaml`/`.yml` files.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn walkdir_yaml_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    walk_yaml_recursive(dir, &mut files);
-    files
-}
-
-fn walk_yaml_recursive(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return,
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let dir_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !SKIP_DIRS.contains(&dir_name) {
-                walk_yaml_recursive(&path, files);
-            }
-        } else if path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| matches!(e, "yaml" | "yml"))
-            .unwrap_or(false)
-        {
-            files.push(path);
-        }
-    }
+    files_with_extensions(dir, &["yaml", "yml"], SKIP_DIRS)
 }
 
 /// Compute production lines (strip YAML comments).

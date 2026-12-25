@@ -41,10 +41,10 @@ fn parse_deep_context_args(arguments: serde_json::Value) -> Result<AnalyzeDeepCo
 /// the shared `services::path_glob` helper (D102). Empty glob expansion is
 /// surfaced to the caller as `-32602`.
 fn resolve_deep_context_project_path(project_path: Option<String>) -> Result<PathBuf, String> {
-    let _validated = require_project_path_advanced(project_path.clone())?;
+    let _validated = require_project_path(project_path.clone())?;
     let raw = project_path
         .as_deref()
-        .expect("require_project_path_advanced returned Ok for None");
+        .expect("require_project_path returned Ok for None");
     match resolve_project_path_with_globs(raw) {
         ResolvedProjectPath::Concrete(p) => Ok(p),
         e @ ResolvedProjectPath::EmptyGlob(_) => Err(e.into_error_message()),

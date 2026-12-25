@@ -1,6 +1,4 @@
-#[cfg(feature = "demo")]
 use std::collections::HashMap;
-#[cfg(feature = "demo")]
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, Copy)]
@@ -19,7 +17,6 @@ pub enum AssetEncoding {
 }
 
 // Compile-time embedded assets with zero runtime overhead
-#[cfg(feature = "demo")]
 static ASSETS: LazyLock<HashMap<&'static str, EmbeddedAsset>> = LazyLock::new(|| {
     #[allow(unused_mut)]
     let mut m = HashMap::with_capacity(8);
@@ -80,18 +77,10 @@ static ASSETS: LazyLock<HashMap<&'static str, EmbeddedAsset>> = LazyLock::new(||
     m
 });
 
-#[cfg(feature = "demo")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 /// Get asset.
 pub fn get_asset(path: &str) -> Option<&'static EmbeddedAsset> {
     ASSETS.get(path)
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-/// Get asset.
-pub fn get_asset(_path: &str) -> Option<&'static EmbeddedAsset> {
-    None
 }
 
 /// Decompress an asset if needed
@@ -127,7 +116,7 @@ mod tests {
 
     /// Every `/vendor/` key served from `ASSETS` must be loaded by a template,
     /// so no embedded vendor file is downloaded and shipped without a reader.
-    #[cfg(all(feature = "demo", not(docsrs), not(cargo_publish)))]
+    #[cfg(all(not(docsrs), not(cargo_publish)))]
     #[test]
     fn every_vendor_asset_is_referenced_by_a_template() {
         let templates = [

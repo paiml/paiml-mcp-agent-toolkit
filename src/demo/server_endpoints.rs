@@ -1,4 +1,3 @@
-#[cfg(feature = "demo")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn serve_dashboard(state: &Arc<RwLock<DemoState>>) -> Response<Bytes> {
     let state = state.read();
@@ -44,7 +43,6 @@ pub(crate) fn serve_dashboard(state: &Arc<RwLock<DemoState>>) -> Response<Bytes>
         .expect("HTTP response construction cannot fail")
 }
 
-#[cfg(feature = "demo")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn serve_static_asset(path: &str) -> Response<Bytes> {
     if let Some(asset) = get_asset(path) {
@@ -62,124 +60,3 @@ pub(crate) fn serve_static_asset(path: &str) -> Response<Bytes> {
             .expect("HTTP response construction cannot fail")
     }
 }
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_static_asset(_path: &str) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-// Disabled demo mode stubs for new endpoints
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_architecture_analysis(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_defect_analysis(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_statistics_analysis(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_system_diagram(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_analysis_stream(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_recommendations_json(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_polyglot_analysis(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_showcase_gallery(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-fn calculate_graph_density(_graph: &DependencyGraph) -> f64 {
-    0.0
-}
-
-#[cfg(not(feature = "demo"))]
-fn calculate_avg_degree(_graph: &DependencyGraph) -> f64 {
-    0.0
-}
-
-#[cfg(not(feature = "demo"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub(crate) fn serve_analysis_data(
-    _state: &std::sync::Arc<parking_lot::RwLock<DemoState>>,
-) -> Response<Bytes> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .body(Bytes::from_static(b"Demo mode disabled"))
-        .expect("HTTP response construction cannot fail")
-}
-

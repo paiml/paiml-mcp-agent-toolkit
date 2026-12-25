@@ -289,12 +289,12 @@ fn parse_tdg_args(arguments: serde_json::Value) -> Result<AnalyzeTdgArgs, serde_
 /// JSON-RPC `-32602`).
 /// R22-2 / D102: glob-aware resolution via shared `services::path_glob`.
 fn extract_tdg_project_path(args: &AnalyzeTdgArgs) -> Result<PathBuf, String> {
-    let _validated = require_project_path_advanced(args.project_path.clone())?;
-    // Safe: `require_project_path_advanced` rejected None/empty above.
+    let _validated = require_project_path(args.project_path.clone())?;
+    // Safe: `require_project_path` rejected None/empty above.
     let raw = args
         .project_path
         .as_deref()
-        .expect("require_project_path_advanced returned Ok for None");
+        .expect("require_project_path returned Ok for None");
     match resolve_project_path_with_globs(raw) {
         ResolvedProjectPath::Concrete(p) => Ok(p),
         e @ ResolvedProjectPath::EmptyGlob(_) => Err(e.into_error_message()),

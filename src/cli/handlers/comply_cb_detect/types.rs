@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Severity level for compliance issues
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -152,22 +152,6 @@ fn has_preceding_safety_comment(lines: &[&str], line_num: usize) -> bool {
         .any(|l| l.contains("// SAFETY:") || l.contains("// SAFETY :") || l.contains("/ SAFETY:"))
 }
 
-/// Helper to walk directory for .rs files
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn walkdir_rs_files(dir: &Path) -> Result<Vec<std::path::PathBuf>, std::io::Error> {
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_dir() {
-            files.extend(walkdir_rs_files(&path)?);
-        } else if path.extension().map(|e| e == "rs").unwrap_or(false) {
-            files.push(path);
-        }
-    }
-    Ok(files)
-}
-
 /// Check if a file is entirely test code based on naming conventions.
 /// Matches: *_tests.rs, *_test.rs, tests.rs, tests_*.rs, *_tests_*.rs (include!() fragments)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -180,4 +164,50 @@ pub fn is_test_file(path: &Path) -> bool {
         || name.contains("_tests_")   // include!() test fragments like executor_tests_basic
         || name.starts_with("test_")
         || path.components().any(|c| c.as_os_str() == "tests")
+}
+
+/// All `.rs` files below `dir`. Fails when a directory cannot be read.
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub fn walkdir_rs_files(dir: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
+    walkdir_files(dir, "rs")
+}
+
+/// All files below `dir` with this extension. Fails when a directory cannot be read.
+pub(super) fn walkdir_files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>, std::io::Error> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            files.extend(walkdir_files(&path, extension)?);
+        } else if path.extension().is_some_and(|e| e == extension) {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+/// All files below `dir` with one of these extensions, without the directories named in
+/// `skip_dirs`. Leaves out what cannot be read.
+pub(super) fn files_with_extensions(
+    dir: &Path,
+    extensions: &[&str],
+    skip_dirs: &[&str],
+) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !skip_dirs.contains(&name) {
+                files.extend(files_with_extensions(&path, extensions, skip_dirs));
+            }
+        } else if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| extensions.contains(&e))
+        {
+            files.push(path);
+        }
+    }
+    files
 }

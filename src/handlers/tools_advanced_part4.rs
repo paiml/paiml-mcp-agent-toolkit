@@ -721,30 +721,30 @@ mod r22_1_d101_cwd_guard_tests {
         assert_invalid_params(&response, "analyze_lint_hotspot / empty");
     }
 
-    // --- require_project_path_advanced helper ------------------------------
+    // --- require_project_path helper ------------------------------
 
     #[test]
-    fn require_project_path_advanced_accepts_nonempty() {
-        let out = require_project_path_advanced(Some("/tmp/x".to_string())).unwrap();
+    fn require_project_path_accepts_nonempty() {
+        let out = require_project_path(Some("/tmp/x".to_string())).unwrap();
         assert_eq!(out, PathBuf::from("/tmp/x"));
     }
 
     #[test]
-    fn require_project_path_advanced_rejects_none() {
-        let err = require_project_path_advanced(None).unwrap_err();
+    fn require_project_path_rejects_none() {
+        let err = require_project_path(None).unwrap_err();
         assert!(err.contains("project_path"), "{err}");
         assert!(err.contains("D101"), "{err}");
     }
 
     #[test]
-    fn require_project_path_advanced_rejects_empty() {
-        let err = require_project_path_advanced(Some(String::new())).unwrap_err();
+    fn require_project_path_rejects_empty() {
+        let err = require_project_path(Some(String::new())).unwrap_err();
         assert!(err.contains("non-empty"), "{err}");
     }
 
     #[test]
-    fn require_project_path_advanced_rejects_whitespace() {
-        let err = require_project_path_advanced(Some("  \t ".to_string())).unwrap_err();
+    fn require_project_path_rejects_whitespace() {
+        let err = require_project_path(Some("  \t ".to_string())).unwrap_err();
         assert!(err.contains("non-empty"), "{err}");
     }
 

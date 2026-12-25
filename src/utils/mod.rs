@@ -22,6 +22,8 @@
 //! ```
 
 pub(crate) mod bounded_command;
+#[cfg(feature = "http-server")]
+pub(crate) mod browser;
 pub mod canonical_json;
 pub(crate) mod csv;
 pub mod file_filter;

@@ -5,10 +5,9 @@
 use super::*;
 
 // =============================================================================
-// Helper Function Tests (cfg(feature = "demo"))
+// Helper Function Tests
 // =============================================================================
 
-#[cfg(feature = "demo")]
 pub(crate) mod demo_feature_tests {
     use super::*;
     use parking_lot::RwLock;

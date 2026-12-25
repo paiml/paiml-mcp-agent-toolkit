@@ -14,7 +14,6 @@ impl std::fmt::Debug for LocalDemoServer {
 }
 
 impl LocalDemoServer {
-    #[cfg(feature = "demo")]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn spawn_with_results(
         initial_content: DemoContent,
@@ -77,30 +76,12 @@ impl LocalDemoServer {
         Ok((Self { port, shutdown_tx }, port))
     }
 
-    #[cfg(not(feature = "demo"))]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn spawn(_initial_content: DemoContent) -> Result<(Self, u16)> {
-        anyhow::bail!("Demo mode not available. Build with --features demo")
-    }
-
-    #[cfg(not(feature = "demo"))]
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn spawn_with_results(
-        _initial_content: DemoContent,
-        _complexity_report: Option<crate::services::complexity::ComplexityReport>,
-        _churn_analysis: Option<crate::models::churn::CodeChurnAnalysis>,
-        _dependency_graph: Option<DependencyGraph>,
-    ) -> Result<(Self, u16)> {
-        anyhow::bail!("Demo mode not available. Build with --features demo")
-    }
-
     /// Shutdown.
     pub fn shutdown(self) {
         let _ = self.shutdown_tx.send(());
     }
 }
 
-#[cfg(feature = "demo")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 async fn handle_connection(mut stream: TcpStream, state: Arc<RwLock<DemoState>>) -> Result<()> {
     let mut buffer = BytesMut::with_capacity(4096);
@@ -120,13 +101,11 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<RwLock<DemoState>>)
     Ok(())
 }
 
-#[cfg(feature = "demo")]
 #[derive(Debug)]
 struct MinimalRequest {
     path: String,
 }
 
-#[cfg(feature = "demo")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 fn parse_minimal_request(buffer: &[u8]) -> Result<MinimalRequest> {
     let request_str = std::str::from_utf8(buffer)?;
@@ -145,7 +124,6 @@ fn parse_minimal_request(buffer: &[u8]) -> Result<MinimalRequest> {
     })
 }
 
-#[cfg(feature = "demo")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 fn serialize_response(response: Response<Bytes>) -> Vec<u8> {
     let mut output = Vec::new();

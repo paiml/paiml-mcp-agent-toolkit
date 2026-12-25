@@ -1,6 +1,4 @@
-#[cfg(feature = "demo")]
 use crate::demo::assets::{decompress_asset, get_asset};
-#[cfg(feature = "demo")]
 use crate::demo::showcase::ShowcaseGallery;
 use crate::models::dag::DependencyGraph;
 use crate::services::mermaid_generator::{MermaidGenerator, MermaidOptions};
@@ -14,19 +12,13 @@ use http::{Response, StatusCode};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[cfg(feature = "demo")]
 use super::templates::HTML_TEMPLATE;
 
-#[cfg(feature = "demo")]
 use parking_lot::RwLock;
 
-#[cfg(feature = "demo")]
 use bytes::BytesMut;
-#[cfg(feature = "demo")]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-#[cfg(feature = "demo")]
 use tokio::net::{TcpListener, TcpStream};
-#[cfg(feature = "demo")]
 use tokio::sync::Semaphore;
 
 // --- Struct and type definitions ---

@@ -53,7 +53,7 @@ pub fn detect_cb001_wgsl_no_bounds_check(project_path: &Path) -> Vec<CbPatternVi
             continue;
         }
 
-        if let Ok(entries) = walkdir_wgsl_files(&dir) {
+        if let Ok(entries) = walkdir_files(&dir, "wgsl") {
             for entry in entries {
                 violations.extend(check_wgsl_file_for_bounds_violations(&entry));
             }
@@ -61,20 +61,6 @@ pub fn detect_cb001_wgsl_no_bounds_check(project_path: &Path) -> Vec<CbPatternVi
     }
 
     violations
-}
-
-pub(super) fn walkdir_wgsl_files(dir: &Path) -> Result<Vec<std::path::PathBuf>, std::io::Error> {
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_dir() {
-            files.extend(walkdir_wgsl_files(&path)?);
-        } else if path.extension().map(|e| e == "wgsl").unwrap_or(false) {
-            files.push(path);
-        }
-    }
-    Ok(files)
 }
 
 /// Check a single line for barrier usage inside a conditional block (CB-002).
@@ -149,7 +135,7 @@ pub fn detect_cb002_wgsl_barrier_divergence(project_path: &Path) -> Vec<CbPatter
             continue;
         }
 
-        if let Ok(entries) = walkdir_wgsl_files(&dir) {
+        if let Ok(entries) = walkdir_files(&dir, "wgsl") {
             for entry in entries {
                 violations.extend(check_wgsl_file_for_barrier_divergence(&entry));
             }
@@ -229,12 +215,12 @@ mod safety_checks_wgsl_tests {
         assert!(v.is_empty());
     }
 
-    // ── walkdir_wgsl_files ──
+    // ── walkdir_files ──
 
     #[test]
     fn test_walkdir_wgsl_files_empty_dir_returns_empty() {
         let tmp = tempfile::tempdir().unwrap();
-        let out = walkdir_wgsl_files(tmp.path()).unwrap();
+        let out = walkdir_files(tmp.path(), "wgsl").unwrap();
         assert!(out.is_empty());
     }
 
@@ -246,7 +232,7 @@ mod safety_checks_wgsl_tests {
         std::fs::create_dir(&nested).unwrap();
         std::fs::write(nested.join("b.wgsl"), "").unwrap();
         std::fs::write(nested.join("c.rs"), "").unwrap();
-        let out = walkdir_wgsl_files(tmp.path()).unwrap();
+        let out = walkdir_files(tmp.path(), "wgsl").unwrap();
         assert_eq!(out.len(), 2, "2 .wgsl files, 0 .rs");
     }
 
