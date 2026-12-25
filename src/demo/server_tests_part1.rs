@@ -383,8 +383,7 @@ fn test_local_demo_server_shutdown() {
 
     server.shutdown();
 
-    // Verify the channel was used
-    assert!(rx.try_recv().is_ok() || rx.try_recv().is_err());
+    assert!(rx.try_recv().is_ok());
 }
 
 // =============================================================================

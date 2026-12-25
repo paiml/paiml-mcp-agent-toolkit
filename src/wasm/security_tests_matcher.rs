@@ -110,14 +110,6 @@ mod coverage_tests_matcher {
     // ==================== Severity Tests ====================
 
     #[test]
-    fn test_severity_equality() {
-        assert_eq!(Severity::Low, Severity::Low);
-        assert_eq!(Severity::Medium, Severity::Medium);
-        assert_eq!(Severity::High, Severity::High);
-        assert_eq!(Severity::Critical, Severity::Critical);
-    }
-
-    #[test]
     fn test_severity_inequality() {
         assert_ne!(Severity::Low, Severity::High);
         assert_ne!(Severity::Medium, Severity::Critical);

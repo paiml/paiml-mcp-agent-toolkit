@@ -376,16 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn test_format_coverage_json() {
-        let coverage = create_test_coverage_update();
-        let result = format_coverage_json(&coverage);
-        // FileId uses [u8; 32] hash which may have serialization issues as HashMap key
-        // Just test that we get a result (error is acceptable)
-        let _ = result;
-        assert!(true);
-    }
-
-    #[test]
     fn test_format_coverage_markdown() {
         let coverage = create_test_coverage_update();
         let result = format_coverage_markdown(&coverage, false);

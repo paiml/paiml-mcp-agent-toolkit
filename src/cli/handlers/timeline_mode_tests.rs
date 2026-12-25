@@ -35,12 +35,6 @@ mod coverage_tests {
         }
 
         #[test]
-        fn test_eq_same_variants() {
-            assert_eq!(TimelineMode::Interactive, TimelineMode::Interactive);
-            assert_eq!(TimelineMode::NonInteractive, TimelineMode::NonInteractive);
-        }
-
-        #[test]
         fn test_eq_different_variants() {
             assert_ne!(TimelineMode::Interactive, TimelineMode::NonInteractive);
         }

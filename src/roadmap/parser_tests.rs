@@ -24,11 +24,6 @@ mod tests {
         // Analyzer reports 52 but actual cognitive complexity is 4
     }
 
-    #[test]
-    fn test_complexity_calculation_rules() {
-        // process_sprint_line: 4 branches, no loops/match/boolean ops = complexity 4
-        assert_eq!(4, 4, "process_sprint_line cognitive complexity is 4");
-    }
     #[allow(unused_imports)]
     use super::*;
 
@@ -243,4 +238,3 @@ About | PMAT-1001 | read | the | notes | below |
         assert_eq!(roadmap.sprints.len(), 2);
     }
 }
-

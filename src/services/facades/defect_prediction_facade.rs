@@ -988,11 +988,6 @@ mod tests {
         let _facade = facade();
     }
 
-    #[test]
-    fn test_risk_level_classification() {
-        assert_eq!(RiskLevel::Critical, RiskLevel::Critical);
-    }
-
     // ── #657: a cap must not be presented as a total ────────────────────────
 
     /// Observed defect: 3 files -> 3, 5 -> 5, 20 -> 10, and the entire

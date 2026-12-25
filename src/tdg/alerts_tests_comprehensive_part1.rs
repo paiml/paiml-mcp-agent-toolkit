@@ -59,33 +59,6 @@
     }
 
     #[test]
-    fn test_alert_condition_variants() {
-        assert_eq!(AlertCondition::GreaterThan, AlertCondition::GreaterThan);
-        assert_eq!(AlertCondition::LessThan, AlertCondition::LessThan);
-        assert_eq!(AlertCondition::Equal, AlertCondition::Equal);
-        assert_eq!(AlertCondition::NotEqual, AlertCondition::NotEqual);
-        assert_eq!(
-            AlertCondition::GreaterThanOrEqual,
-            AlertCondition::GreaterThanOrEqual
-        );
-        assert_eq!(
-            AlertCondition::LessThanOrEqual,
-            AlertCondition::LessThanOrEqual
-        );
-        assert_eq!(AlertCondition::RateOfChange, AlertCondition::RateOfChange);
-        assert_eq!(AlertCondition::Anomaly, AlertCondition::Anomaly);
-    }
-
-    #[test]
-    fn test_alert_state_variants() {
-        assert_eq!(AlertState::Triggered, AlertState::Triggered);
-        assert_eq!(AlertState::Active, AlertState::Active);
-        assert_eq!(AlertState::Acknowledged, AlertState::Acknowledged);
-        assert_eq!(AlertState::Resolved, AlertState::Resolved);
-        assert_eq!(AlertState::Silenced, AlertState::Silenced);
-    }
-
-    #[test]
     fn test_alert_manager_config_default() {
         let config = AlertManagerConfig::default();
         assert_eq!(config.max_active_alerts, 100);
@@ -497,4 +470,3 @@
         let debug = format!("{:?}", config);
         assert!(debug.contains("max_active_alerts"));
     }
-
