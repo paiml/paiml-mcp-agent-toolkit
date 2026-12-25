@@ -73,7 +73,6 @@ pub mod context_handlers;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod dead_code_payload_contract_tests; // analyze_dead_code payload-key contract
-pub mod discovery;
 pub mod http_server;
 pub mod pdmt_handler;
 pub mod proof_status_handler; // GH #2109: MCP proof_status tool delegating to `pv proof-status`

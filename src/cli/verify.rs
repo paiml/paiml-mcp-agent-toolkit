@@ -543,9 +543,7 @@ fn stage_tests() -> StageResult {
 /// variables, which can block work CI would accept.
 ///
 /// Deliberately NOT `--all-features`: that pulls optional batuta-stack feature
-/// combos CI never builds and that fail to compile. (PMAT_FAST_BUILD is also
-/// deliberately unset — it stubs build.rs codegen and conflicts with a normal
-/// build's target state.)
+/// combos CI never builds and that fail to compile.
 pub(crate) const CLIPPY_TARGETS: &str = "--all-targets";
 pub(crate) const CLIPPY_LINTS: &[&str] = &["-D", "warnings", "-A", "unused-variables"];
 

@@ -5,8 +5,6 @@ pub mod entropy;
 pub mod gate_runner;
 pub mod gates; // TICKET-PMAT-5020: Quality gate executor
 pub mod ladder_evidence; // MACS F2 (Component 32): evidence-computed ladder level
-pub mod satd;
-pub mod satd_item;
 
 // Re-export quality gate executor (TICKET-PMAT-5020)
 pub use gates::{

@@ -57,8 +57,6 @@ pub mod closing_keywords; // PMAT-900001: find and neutralise GitHub closing key
 pub mod commit_classifier; // Sovereign Stack: ML-based commit classification
 pub mod comply_mine; // GH #2507: OIP + 8-Haiku historical fault mining (`pmat comply mine`)
 pub mod contract_index; // R-9: O(1) contract binding lookup from binding-index.json
-#[cfg(feature = "dap")]
-pub mod dap; // Sprint 71: Debug Adapter Protocol server (optional - 13 transitive deps)
 pub mod facades;
 pub mod gate_smells; // GH-1673: gate-smell detectors GS-03/04/05/12/14
 pub mod github_comply; // GHC-001: `pmat comply github` rules R1-R6 and the work add guards
@@ -81,7 +79,6 @@ pub mod ast_python;
 pub mod ast_python_compat; // Compatibility layer for Python AST migration
 pub mod ast_rust;
 pub mod ast_rust_compat; // Compatibility layer during migration
-pub mod ast_strategies;
 #[cfg(feature = "typescript-ast")]
 pub mod ast_typescript;
 #[cfg(feature = "typescript-ast")]
@@ -94,7 +91,6 @@ pub mod cache;
 pub mod canonical_query;
 pub mod cargo_dead_code_analyzer;
 pub mod clippy_fix;
-pub mod code_intelligence;
 pub mod complexity;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

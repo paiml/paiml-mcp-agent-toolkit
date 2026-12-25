@@ -366,7 +366,6 @@ jobs:
               'polyglot-kotlin':      'lib-test delta unmeasured; compile-checked only',
               'kotlin-ast':           'lib-test delta unmeasured; compile-checked only',
               'tui':                  'lib-test delta unmeasured; compile-checked only',
-              'dap':                  'lib-test delta unmeasured; compile-checked only',
               'git-lib':              'lib-test delta unmeasured; compile-checked only',
               'github-api':           'lib-test delta unmeasured; compile-checked only',
               'diagnostics':          'lib-test delta unmeasured; compile-checked only',

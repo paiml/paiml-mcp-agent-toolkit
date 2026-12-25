@@ -13,7 +13,6 @@ pub mod csharp;
 pub mod go;
 #[cfg(feature = "java-ast")]
 pub mod java;
-pub mod javascript;
 #[cfg(feature = "kotlin-ast")]
 pub mod kotlin;
 #[cfg(feature = "lean-ast")]
@@ -21,11 +20,8 @@ pub mod lean;
 #[cfg(feature = "php-ast")]
 pub mod php;
 pub mod rattle_lexer;
-#[cfg(feature = "scala-ast")]
-pub mod scala;
 #[cfg(feature = "swift-ast")]
 pub mod swift;
-pub mod typescript;
 #[cfg(feature = "wasm-ast")]
 pub mod wasm;
 

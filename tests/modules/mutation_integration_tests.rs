@@ -1067,7 +1067,7 @@ async fn test_graceful_shutdown_on_error() {
 #[ignore = "slow mutation test - run manually"]
 async fn test_mutation_of_actual_pmat_code() {
     use std::path::Path;
-    let pmat_file = Path::new("src/utils/path_validator.rs");
+    let pmat_file = Path::new("src/services/path_glob.rs");
     if !pmat_file.exists() {
         return;
     }

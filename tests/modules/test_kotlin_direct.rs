@@ -1,8 +1,7 @@
 #[cfg(feature = "kotlin-ast")]
 #[tokio::test]
 async fn test_kotlin_parser_directly() {
-    use pmat::services::ast_strategies::{AstStrategy, KotlinAstStrategy};
-    use pmat::services::file_classifier::FileClassifier;
+    use pmat::services::languages::kotlin::analyze_kotlin_file;
     use std::io::Write;
     use tempfile::NamedTempFile;
 
@@ -25,36 +24,27 @@ class TestClass {
     writeln!(file, "{}", kotlin_code).unwrap();
     let path = file.path();
 
-    let classifier = FileClassifier::new();
-    let strategy = KotlinAstStrategy;
-
-    match strategy.analyze(path, &classifier).await {
-        Ok(context) => {
-            println!(
-                "Success! Language: {}, Items: {}",
-                context.language,
-                context.items.len()
-            );
-            assert_eq!(context.language, "kotlin");
+    match analyze_kotlin_file(path).await {
+        Ok(items) => {
             assert!(
-                !context.items.is_empty(),
+                !items.is_empty(),
                 "Should have found at least one function"
             );
 
             // Verify we found the main function
-            let main_found = context.items.iter().any(|item| {
+            let main_found = items.iter().any(|item| {
                 matches!(item, pmat::services::context::AstItem::Function { name, .. } if name == "com.example.test::main")
             });
             assert!(main_found, "Should find main function");
 
             // Verify we found the TestClass
-            let class_found = context.items.iter().any(|item| {
+            let class_found = items.iter().any(|item| {
                 matches!(item, pmat::services::context::AstItem::Struct { name, .. } if name == "com.example.test::TestClass")
             });
             assert!(class_found, "Should find TestClass");
 
             // Verify we found the testMethod
-            let method_found = context.items.iter().any(|item| {
+            let method_found = items.iter().any(|item| {
                 matches!(item, pmat::services::context::AstItem::Function { name, .. } if name == "com.example.test::testMethod")
             });
             assert!(method_found, "Should find testMethod");

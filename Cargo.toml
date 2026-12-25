@@ -383,11 +383,8 @@ tokio-util = "0.7.18"
 
 [build-dependencies]
 flate2 = "1.1"
-serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-# hex removed: generated code now uses inline hex_decode_templates() (CB-081)
 sha2 = { version = "0.11", optional = true }  # For O(1) build artifact hash caching
-# capnpc = "0.20" # REMOVED: Unused Cap'n Proto compiler
 
 # ── Release gates this crate OWNS ───────────────────────────────────────────
 #
@@ -555,9 +552,6 @@ watch = ["dep:notify"]
 # System diagnostics (pmat diagnose)
 diagnostics = []
 
-# DAP (Debug Adapter Protocol) for time-travel debugging
-# Requires rmp-serde for MessagePack serialization (13 transitive deps)
-dap = ["rmp-serde"]
 # Enables nothing since octocrab was removed in v3.73.0; kept so existing
 # `--features github-api` installs still resolve. GitHub access uses the `gh` CLI.
 github-api = []

@@ -91,17 +91,16 @@ fix: format
 
 # Run linting in all projects
 # Production code: no unwrap allowed (use expect instead). Tests: unwrap allowed.
-# PMAT_FAST_BUILD=1 skips heavy build.rs operations for faster iteration
 # Target: <30 seconds (incremental)
 lint:
 	@echo "🔍 Linting Rust production code..."
-	@PMAT_FAST_BUILD=1 cargo clippy --manifest-path Cargo.toml --lib --bins -- -D warnings
+	@cargo clippy --manifest-path Cargo.toml --lib --bins -- -D warnings
 	@echo "✅ All linting checks passed!"
 
 # Lint only main code (skip tests)
 lint-main:
 	@echo "🔍 Linting Rust library and binaries..."
-	@PMAT_FAST_BUILD=1 cargo clippy --manifest-path Cargo.toml --lib --bins -- -D warnings -D clippy::cargo -A clippy::multiple-crate-versions -A clippy::uninlined-format-args
+	@cargo clippy --manifest-path Cargo.toml --lib --bins -- -D warnings -D clippy::cargo -A clippy::multiple-crate-versions -A clippy::uninlined-format-args
 	@echo "✅ Main code linting passed!"
 
 # The feature set CI actually runs tests under.
@@ -125,7 +124,7 @@ check:
 # Toyota Way: cargo-nextest AUTOMATICALLY SKIPS #[ignore] tests by default
 test-fast: ## Run ALL 20k lib tests via nextest in ~2.5 min
 	@echo "⚡ Running all lib tests via nextest (target: <3 min)..."
-	@PMAT_FAST_BUILD=1 PROPTEST_CASES=5 RUST_MIN_STACK=33554432 cargo nextest run \
+	@PROPTEST_CASES=5 RUST_MIN_STACK=33554432 cargo nextest run \
 		--manifest-path Cargo.toml \
 		--lib \
 		--no-fail-fast \
@@ -346,15 +345,15 @@ test-mutation-pmat-quick:
 		echo "❌ PMAT binary not found. Build with 'make release' first."; \
 		exit 1; \
 	fi
-	@echo "  Testing path_validator.rs (security-critical)..."
+	@echo "  Testing path_glob.rs..."
 	@./target/release/pmat analyze mutation \
-		--file src/utils/path_validator.rs \
+		--file src/services/path_glob.rs \
 		--timeout 60 \
 		--format json \
-		--output mutation_results/pmat_path_validator.json || true
-	@echo "  Testing calculator.rs (TDG business logic)..."
+		--output mutation_results/pmat_path_glob.json || true
+	@echo "  Testing tdg_calculator.rs (TDG business logic)..."
 	@./target/release/pmat analyze mutation \
-		--file src/quality/calculator.rs \
+		--file src/services/tdg_calculator.rs \
 		--timeout 60 \
 		--format json \
 		--output mutation_results/pmat_calculator.json || true
@@ -391,16 +390,16 @@ test-mutation-cargo-quick:
 		cargo install cargo-mutants || exit 1; \
 	fi
 	@mkdir -p mutation_results
-	@echo "  Testing path_validator.rs..."
+	@echo "  Testing path_glob.rs..."
 	@cargo mutants \
 		--manifest-path Cargo.toml \
-		--file src/utils/path_validator.rs \
+		--file src/services/path_glob.rs \
 		--timeout 60 \
-		--output mutation_results/cargo_path_validator.txt || true
-	@echo "  Testing calculator.rs..."
+		--output mutation_results/cargo_path_glob.txt || true
+	@echo "  Testing tdg_calculator.rs..."
 	@cargo mutants \
 		--manifest-path Cargo.toml \
-		--file src/quality/calculator.rs \
+		--file src/services/tdg_calculator.rs \
 		--timeout 60 \
 		--output mutation_results/cargo_calculator.txt || true
 	@echo "✅ cargo-mutants quick tests completed!"
@@ -453,15 +452,15 @@ test-mutation-ci:
 		echo "❌ PMAT binary not found. Build with 'make release' first."; \
 		exit 1; \
 	fi
-	@echo "  Testing path_validator.rs (30s timeout)..."
+	@echo "  Testing path_glob.rs (30s timeout)..."
 	@timeout 30 ./target/release/pmat analyze mutation \
-		--file src/utils/path_validator.rs \
+		--file src/services/path_glob.rs \
 		--timeout 30 \
 		--format json \
-		--output mutation_results/ci_path_validator.json || echo "⚠️  Timed out"
-	@echo "  Testing calculator.rs (30s timeout)..."
+		--output mutation_results/ci_path_glob.json || echo "⚠️  Timed out"
+	@echo "  Testing tdg_calculator.rs (30s timeout)..."
 	@timeout 30 ./target/release/pmat analyze mutation \
-		--file src/quality/calculator.rs \
+		--file src/services/tdg_calculator.rs \
 		--timeout 30 \
 		--format json \
 		--output mutation_results/ci_calculator.json || echo "⚠️  Timed out"

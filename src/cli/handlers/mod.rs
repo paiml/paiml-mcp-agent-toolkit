@@ -121,10 +121,8 @@ pub mod tdg_history_tests; // Sprint 65 Phase 3: TDG History Commands
 pub mod telemetry_handlers;
 pub mod test_discovery_handlers; // GH-98: Systematic test discovery and fixing
 pub mod test_stability_handler; // Flaky test detection and timeout sensitivity analysis
-pub mod timeline_mode; // Sprint 78: TUI-006 - Timeline CLI integration
 #[cfg(test)]
 pub mod unified_context_advanced_tests;
-pub mod unified_context_builder;
 #[cfg(test)]
 pub mod unified_context_property_tests;
 pub mod utility_handlers;

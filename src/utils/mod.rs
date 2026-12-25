@@ -28,7 +28,6 @@ pub mod glance;
 pub mod helpers;
 pub mod output_budget;
 pub mod parallelism;
-pub mod path_validator;
 pub mod pattern_helpers;
 pub mod pmat_cache_dir;
 pub mod scratch;
