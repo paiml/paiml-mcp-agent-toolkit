@@ -288,11 +288,6 @@ pub fn generate_proof_sarif_rules() -> Vec<serde_json::Value> {
 #[path = "property_tests.rs"]
 mod property_tests;
 
-// BROKEN: coverage_tests_part1.rs truncated mid-expression at line 400
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "coverage_tests.rs"]
-mod coverage_tests;
-
 #[cfg(test)]
 mod proof_annotation_formatter_tests {
     //! Covers proof_annotation_formatter/mod.rs (37 uncov on broad, 0% cov).

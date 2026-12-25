@@ -2,7 +2,7 @@
   github_issue: 2744
   item_type: task
   title: "build: coverage builds test a hand-written copy of the MCP tool table"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-24T09:51:13+00:00"

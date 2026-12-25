@@ -40,10 +40,8 @@ exclude = ["target/", "*.log", "*.profraw", ".pmat-cache", "proptest-regressions
     # cargo drops the [[test]] targets with a warning. Master measured 9.0 MiB
     # compressed, at the package-size job budget; this brings it to 8.4 MiB (full cargo package verify passed).
     "/tests/*", "!/tests/fixtures/",
-    # Back at 9.0 MiB on 2026-12-25 (#2773). Examples and the Makefile are for work on the
-    # repository. No target compiles the four folders in src (docs/status/orphan-files-ledger.md).
-    "/examples/", "/Makefile", "/src/tdg/scorers/", "/src/tests/repo_score/",
-    "/src/tests/property_expansion/", "/src/unified_protocol/adapters/cli_tests/"]
+    # Back at 9.0 MiB on 2026-12-25 (#2773). Examples and the Makefile are for work on the repository.
+    "/examples/", "/Makefile"]
 # PERF: Disable autotest discovery - 193 .rs files = 193 binaries = slow coverage
 # Instead, use explicit [[test]] declarations for unified test binaries
 autotests = false
@@ -530,16 +528,6 @@ swift-ast = []
 lean-ast = []
 skip-slow-tests = []
 internal_tests = []
-# `broken-tests` WAS a feature here. It is now the cfg flag `pmat_broken_tests`
-# (declared in [lints.rust] check-cfg below), and the move is the whole point:
-# a Cargo feature is reachable by `--all-features`, and this quarantine does not
-# compile, so `cargo check --all-features --tests` failed on every tree forever.
-# Five separate workarounds existed in this repo alone to route around that —
-# in the Makefile, post-release.yml, feature-matrix.yml and the dogfood runner.
-# A cfg flag cannot be reached by `--all-features` at all, so the quarantine
-# stays quarantined and `--all-features` becomes a usable command again.
-# Enable it deliberately with RUSTFLAGS="--cfg pmat_broken_tests" (it will not
-# compile; that is what it is for). See #1023.
 # Feature flag for red-phase TDD tests (expected failures, not yet passing)
 # Empty feature: exists only so cfg(feature = "red-phase-tests") compiles without warnings
 # NEVER add to any feature bundle (default, full, all-languages, etc.)
@@ -1006,7 +994,9 @@ unreachable_pub = "warn"
 missing_docs = "allow"
 dead_code = "allow"
 # Coverage: Allow coverage cfg flags from cargo-llvm-cov
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(coverage_nightly)', 'cfg(coverage_attr_stable)', 'cfg(pmat_broken_tests)'] }
+# A test that does not compile is repaired or deleted, not hidden behind a cfg that no build sets (#1023).
+# src/broken_tests_quarantine_tests.rs looks where the compiler does not.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(coverage_nightly)', 'cfg(coverage_attr_stable)'] }
 
 [lints.clippy]
 correctness = { level = "deny", priority = -1 }

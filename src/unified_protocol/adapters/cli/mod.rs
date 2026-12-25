@@ -70,8 +70,3 @@ include!("cli_input_impl.rs");
 #[cfg(test)]
 #[path = "wire_name_delegation_tests.rs"]
 mod wire_name_delegation_tests;
-
-// TEMPORARILY DISABLED: File splitting broke syntax
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "../cli_tests.rs"]
-mod tests;
