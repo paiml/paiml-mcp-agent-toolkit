@@ -71,6 +71,13 @@ async fn analyze_included_fragments(root: &Path) -> Result<Vec<FileComplexityMet
 
     let mut fragments = Vec::with_capacity(included.len());
     for path in &included {
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            eprintln!(
+                "⚠️  Not analyzed: {} (included, no .rs file)",
+                path.display()
+            );
+            continue;
+        }
         fragments.push(
             crate::services::complexity::analyze_file_complexity_uncached(path, None)
                 .await
