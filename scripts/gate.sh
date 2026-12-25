@@ -46,6 +46,10 @@
 #       a CI-ONLY row gives no reason, or nothing in it runs.
 set -uo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 REQUIRED_CONTEXTS=(
   "gate"
   "ci / gate"
@@ -222,7 +226,7 @@ for req in "${REQUIRED_CONTEXTS[@]}"; do
   [ "$found" = 1 ] || refuse "required context '$req' has no row — it would be neither run nor named"
 done
 if [ -z "$LEGS_FILE" ]; then
-  legs_table | grep -qF "$EXTENSION_MARKER" || refuse "the extension-point marker is missing"
+  legs_table | has -F "$EXTENSION_MARKER" || refuse "the extension-point marker is missing"
 fi
 
 # step_script <workflow> <job> <step name> — print the step's run: text; non-zero with a reason.

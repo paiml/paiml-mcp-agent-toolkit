@@ -6,6 +6,10 @@
 # usage: scripts/reusable-pins-selftest.sh
 set -uo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 here=$(cd "$(dirname "$0")" && pwd)
 check="$here/reusable-pins.sh"
 work=$(mktemp -d)
@@ -30,7 +34,7 @@ commit() {
 expect() {
   local out rc=0
   out=$(bash --noprofile --norc -e -o pipefail "$check" "$4" 2>&1) || rc=$?
-  if [ "$rc" -ne "$2" ] || ! printf '%s' "$out" | grep -qF -- "$3"; then
+  if [ "$rc" -ne "$2" ] || ! printf '%s' "$out" | has -F -- "$3"; then
     echo "FAIL $1: want exit $2 with '$3', got exit $rc:"
     printf '%s\n' "$out" | sed 's/^/    /'
     fails=$((fails + 1))

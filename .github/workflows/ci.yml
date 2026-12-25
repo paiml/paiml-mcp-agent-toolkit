@@ -219,7 +219,7 @@ jobs:
             echo "::error::control: --check-ledger exited $rc with an unledgered orphan planted (want 1) — this gate cannot fail, or cannot run"
             exit 1
           fi
-          if ! printf "%s\n" "$out" | grep -qF "NEWLY UNREACHABLE  $plant"; then
+          if ! grep -qF "NEWLY UNREACHABLE  $plant" <<<"$out"; then
             printf "%s\n" "$out" | tail -n 20
             echo "::error::control: --check-ledger exited 1 but did not name $plant as NEWLY UNREACHABLE — it failed for another reason"
             exit 1
@@ -396,7 +396,8 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ]; then echo "touched=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           base="${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}"
           if [ -z "$base" ]; then echo "touched=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --name-only "$base"...HEAD | grep -qx 'docs/roadmaps/roadmap.yaml'; then
+          changed="$(git diff --name-only "$base"...HEAD)"
+          if grep -qx 'docs/roadmaps/roadmap.yaml' <<<"$changed"; then
             echo "touched=true" >> "$GITHUB_OUTPUT"
           else
             echo "touched=false" >> "$GITHUB_OUTPUT"

@@ -15,13 +15,17 @@
 #   bash scripts/release-check.sh --self-test     # prove it can fail: a 9.9.9 fixture must fail every leg
 #   CRATE=<name> REPO=<owner/name> override the crate and repository (defaults: pmat, paiml/paiml-mcp-agent-toolkit)
 set -euo pipefail
+
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
 fail(){ echo "FAIL: release-check: $*"; exit 1; }
 CRATE="${CRATE:-pmat}"
 REPO="${REPO:-paiml/paiml-mcp-agent-toolkit}"
 
 check_version(){ # $1 version → 0 if fully released, 1 naming the first missing channel
   local v=$1
-  git tag -l "v$v" | grep -q . || { echo "FAIL: release-check: Cargo.toml says $v but no tag v$v"; return 1; }
+  git tag -l "v$v" | has . || { echo "FAIL: release-check: Cargo.toml says $v but no tag v$v"; return 1; }
   gh_release_leg "v$v" || return $?
   crates_leg "$v" || return $?
   echo "release-check: $v is tagged, released and on crates.io"
