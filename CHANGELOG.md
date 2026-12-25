@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`tdg --viz` draws the calls between functions (`#2719`)**, also between files. It linked every function with every later one of the same file, so its ranking of critical functions meant nothing.
 - **`work complete` puts its changelog entry under "Unreleased" (`#2726`)**, and adds the heading when it is missing. The entry went to the end of the file, and the last line break was lost.
 - **`work start ""` is refused (`#2726`)**. It made a ticket with an empty id.
+- **CB-1226 and `pmat comply check --actionability-report` count findings (`#2723`)**. They say which share of its findings `.pmat.yaml` suppresses for a rule. Every rule counted as one finding, whatever it had found, and the age of a suppression was the age of its newest change, or 0 days when git failed. The checks count their findings now, the age is that of the first commit that names the rule in `.pmat.yaml`, and `not_measured` names each rule without a number and why.
+- **CB-304 is called "Code Marked as Unused" (`#2736`)**. It was called "Dead Code Percentage" and counts code marked `allow(dead_code)` or `allow(unused…)`, and code in comments. Functions that nobody calls do not count: `pmat analyze dead-code` finds those. The result of the check is the same, its message is new.
 
 ## [3.75.2] - 2026-12-25
 

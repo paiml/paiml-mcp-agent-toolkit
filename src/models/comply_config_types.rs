@@ -85,7 +85,15 @@ pub struct ComplyConfig {
     /// Per-project suppression rules for false positive management
     #[serde(default)]
     pub suppressions: Vec<SuppressionYamlRule>,
+
+    /// While CB-1226 counts: (suppressed, all) findings of each rule.
+    #[serde(skip)]
+    pub finding_counts: Option<FindingCounts>,
 }
+
+/// The findings of each rule, as (suppressed, all). A rule that was not checked is absent.
+pub type FindingCounts =
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, (usize, usize)>>>;
 
 /// A suppression rule loaded from .pmat.yaml
 ///

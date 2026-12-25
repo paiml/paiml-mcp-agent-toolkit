@@ -20,6 +20,7 @@ impl Default for ComplyConfig {
             fail_fast: false,
             output: OutputConfig::default(),
             suppressions: Vec::new(),
+            finding_counts: None,
         }
     }
 }
