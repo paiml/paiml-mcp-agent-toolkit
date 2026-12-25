@@ -5,6 +5,7 @@
 //! the result of the other checkout. Its JSON output says which results it reused.
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Result};
 use std::path::{Path, PathBuf};
@@ -33,20 +34,62 @@ struct Built {
     is_program: bool,
 }
 
-/// The compiled result that a line of cargo's output names. The run of a build script
-/// is none: cargo does not say if it reused that. What we cannot read counts as reused.
-fn result_in(line: &[u8]) -> Option<Built> {
-    let v: Value = serde_json::from_slice(line).ok()?;
-    let on_disk = v["package_id"].as_str()?.contains("path+file://");
-    (on_disk && v["reason"] == "compiler-artifact").then_some(())?;
-    let file = PathBuf::from(v["filenames"][0].as_str().unwrap_or_default());
-    Some(Built {
+/// What cargo's messages have said so far.
+#[derive(Default)]
+struct Said {
+    /// The time of the first message. From then on this cargo holds the lock of the
+    /// target folder, so what is newer was written by it and by nobody else.
+    locked: Option<SystemTime>,
+    /// For each package its build script, and whether this run compiled it.
+    scripts: HashMap<String, (PathBuf, bool)>,
+}
+
+impl Said {
+    /// The result that a line of cargo's output names. What we cannot read counts as reused.
+    fn result_in(&mut self, line: &[u8]) -> Option<Built> {
+        let v: Value = serde_json::from_slice(line).ok()?;
+        let reason = v["reason"].as_str()?;
+        let locked = *self.locked.get_or_insert_with(SystemTime::now);
+        let package = v["package_id"].as_str()?;
+        package.contains("path+file://").then_some(())?;
+        if reason == "build-script-executed" {
+            let (source, compiled) = self.scripts.get(package).cloned().unwrap_or_default();
+            return Some(script_run(&v["out_dir"], source, compiled, locked));
+        }
+        (reason == "compiler-artifact").then_some(())?;
+        let source = PathBuf::from(v["target"]["src_path"].as_str().unwrap_or_default());
+        let reused = v["fresh"].as_bool().unwrap_or(true);
+        if v["target"]["kind"][0] == "custom-build" {
+            let script = self.scripts.entry(package.to_string());
+            script.or_insert((source.clone(), true)).1 &= !reused;
+        }
+        let file = PathBuf::from(v["filenames"][0].as_str().unwrap_or_default());
+        Some(Built {
+            line: line_of(&file),
+            file,
+            source,
+            reused,
+            is_program: v["executable"].is_string(),
+        })
+    }
+}
+
+/// Cargo does not say whether it reused the run of a build script. It did not if it had just
+/// compiled the script. Else the time of `root-output` tells: cargo writes that file last in
+/// each run, next to `OUT_DIR` or in `run` (since 1.100).
+fn script_run(out_dir: &Value, source: PathBuf, compiled: bool, locked: SystemTime) -> Built {
+    let dir = Path::new(out_dir.as_str().unwrap_or_default()).parent();
+    let dir = dir.unwrap_or(Path::new(""));
+    let file = Some(dir.join("run/root-output")).filter(|f| f.exists());
+    let file = file.unwrap_or_else(|| dir.join("root-output"));
+    let time = file.metadata().and_then(|m| m.modified());
+    Built {
         line: line_of(&file),
         file,
-        source: v["target"]["src_path"].as_str().unwrap_or_default().into(),
-        reused: v["fresh"].as_bool().unwrap_or(true),
-        is_program: v["executable"].is_string(),
-    })
+        source,
+        reused: !compiled && !time.is_ok_and(|t| t >= locked),
+        is_program: false,
+    }
 }
 
 /// Runs cargo and looks at each result at the moment cargo names it.
@@ -61,11 +104,12 @@ pub(crate) fn cargo(cmd: &mut Command) -> Result<Run> {
         text
     });
     let (mut text, mut built, mut start) = (Vec::new(), Vec::new(), 0);
+    let mut said = Said::default();
     if let Some(mut out) = child.stdout.take().map(BufReader::new) {
         let mut building = true;
         while out.read_until(b'\n', &mut text)? > 0 {
             let line = &text[start..];
-            built.extend(result_in(line).filter(|_| building));
+            built.extend(said.result_in(line).filter(|_| building));
             // What follows comes from the tests, and they may run cargo themselves.
             building &= !line.starts_with(b"{\"reason\":\"build-finished\"");
             start = text.len();

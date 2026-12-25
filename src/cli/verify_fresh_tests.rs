@@ -105,7 +105,7 @@ fn a_result_that_stays_foreign_is_not_a_pass() {
             Ok(Run {
                 ok: true,
                 output: String::new(),
-                built: result_in(line.as_bytes()).into_iter().collect(),
+                built: Vec::from_iter(Said::default().result_in(line.as_bytes())),
             })
         })
     };
@@ -198,4 +198,99 @@ fn a_write_protected_checkout_can_pass() {
     protect(0o644);
     assert!(first && second.0 && runs == 1, "{}", second.1);
     assert!(next_process.iter().all(|(ok, _)| *ok));
+}
+
+const SCRIPT: &str = r#"
+use std::{env, fs, path::Path, thread, time::Duration};
+fn main() {
+    println!("cargo:rerun-if-changed=text");
+    if Path::new("slow").exists() {
+        fs::write("started", "").expect("write");
+        thread::sleep(Duration::from_secs(2));
+    }
+    let to = env::var("OUT_DIR").expect("set") + "/text.rs";
+    fs::copy("text", to).expect("copy");
+}
+"#;
+
+/// Two checkouts with a build script that writes `text` into the library.
+fn checkouts_with_a_script(ours: &str, other: &str) -> tempfile::TempDir {
+    let library = "include!(concat!(env!(\"OUT_DIR\"), \"/text.rs\"));\n";
+    let dir = checkouts(library, library);
+    for (checkout, text) in [("ours", ours), ("other", other)] {
+        let root = dir.path().join(checkout);
+        std::fs::write(root.join("build.rs"), SCRIPT).expect("write");
+        std::fs::write(root.join("text"), text).expect("write");
+    }
+    dir
+}
+
+/// `ours` was checked once and is broken now. `other` runs the build script again:
+/// before our cargo starts, or while it waits for the lock of the target folder.
+fn verdict_after_a_script_run_elsewhere(while_we_wait: bool) -> bool {
+    let dir = checkouts_with_a_script(GOOD, GOOD);
+    let root = dir.path();
+    let put = |name: &str, text: &str| std::fs::write(root.join(name), text).expect("write");
+    assert!(verdict(&dir, "ours", LINT).0);
+    put("ours/text", DOES_NOT_COMPILE);
+    put("other/text", "pub fn other() {}\n");
+    put("other/slow", "");
+    std::thread::scope(|scope| {
+        // Not `check`: that would replace our library too and give the case away.
+        let elsewhere = scope.spawn(|| cargo(root, "other", &["build"]).ok);
+        while while_we_wait && !root.join("other/started").exists() {
+            assert!(!elsewhere.is_finished());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if !while_we_wait {
+            assert!(elsewhere.join().expect("cargo runs"));
+        }
+        verdict(&dir, "ours", LINT).0
+    })
+}
+
+/// Cargo reuses the run of a build script like any other result, but does not say so.
+#[test]
+fn code_that_a_build_script_wrote_elsewhere_does_not_count() {
+    assert!(!verdict_after_a_script_run_elsewhere(false));
+}
+
+#[test]
+fn nor_does_code_that_it_wrote_while_we_waited_for_the_lock() {
+    assert!(!verdict_after_a_script_run_elsewhere(true));
+}
+
+#[test]
+fn an_own_run_of_a_build_script_counts_and_is_not_repeated() {
+    let dir = checkouts_with_a_script(GOOD, GOOD);
+    let runs = |checkout: &str| verdict(&dir, checkout, LINT);
+    assert_eq!([runs("ours"), runs("ours")], [(true, 1), (true, 1)]);
+    // The script runs again without being compiled again. The time of the run proves it.
+    std::fs::write(dir.path().join("ours/text"), "pub fn new() {}\n").expect("write");
+    assert_eq!([runs("ours"), runs("ours")], [(true, 1), (true, 1)]);
+    assert!(runs("other").0 && runs("ours").0);
+    assert_eq!(runs("ours"), (true, 1));
+}
+
+/// Without a file that proves the time, a run counts only right after the compilation.
+#[test]
+fn a_script_run_without_a_witness_counts_as_reused() {
+    let reused = |script_is_fresh: bool| {
+        let id = "path+file:///x#demo@0.1.0";
+        let script = serde_json::json!({"reason": "compiler-artifact", "package_id": id,
+            "target": {"kind": ["custom-build"], "src_path": "/x/build.rs"},
+            "filenames": ["/x/script"], "fresh": script_is_fresh});
+        let run = serde_json::json!({"reason": "build-script-executed", "package_id": id,
+            "out_dir": "/no/out"});
+        let mut said = Said::default();
+        let mut built = |v: Value| said.result_in(v.to_string().as_bytes());
+        [script, run].map(|v| built(v).map(|b| (b.reused, b.source)))
+    };
+    let both = |reused: bool| {
+        [
+            Some((reused, "/x/build.rs".into())),
+            Some((reused, "/x/build.rs".into())),
+        ]
+    };
+    assert_eq!([reused(false), reused(true)], [both(false), both(true)]);
 }
