@@ -34,7 +34,7 @@ pub struct DepAnalysis {
     pub in_degree: usize,  // How many deps depend on this
     pub out_degree: usize, // How many deps this brings in
     pub is_bridge: bool,   // Connects otherwise disconnected clusters
-    pub is_orphan: bool,   // Nothing depends on this (easy to remove)
+    pub is_orphan: bool,   // No other package needs it, so removing it takes it out of the build
 }
 
 /// Full audit report
@@ -50,11 +50,14 @@ pub struct DepsAuditReport {
     pub orphan_deps: usize,
     pub bridge_deps: usize,
     pub estimated_savings_kb: usize,
+    /// Where the sizes come from
+    #[serde(default)]
+    pub size_source: String,
     pub dependencies: Vec<DepAnalysis>,
     pub recommendations: Vec<String>,
     // Graph analysis
     pub top_critical: Vec<(String, f32)>, // Top deps by PageRank
-    pub removal_candidates: Vec<String>,  // Orphans that are safe to remove
+    pub removal_candidates: Vec<String>,  // Orphans that are removable or heavy
 }
 
 /// Pareto analysis result - ROI for removing a dependency
@@ -100,6 +103,22 @@ impl ParetoEffort {
         }
     }
 }
+
+/// What `--sort-by` accepts; [`SortMode::parse`] knows each of them.
+pub const SORT_NAMES: [&str; 12] = [
+    "transitive",
+    "size",
+    "binary",
+    "kb",
+    "pagerank",
+    "rank",
+    "critical",
+    "name",
+    "alpha",
+    "alphabetical",
+    "category",
+    "cat",
+];
 
 /// Sort mode for deps-audit output
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

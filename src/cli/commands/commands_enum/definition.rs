@@ -998,7 +998,7 @@ pub enum Commands {
         path: PathBuf,
 
         /// Output format (text, json, yaml)
-        #[arg(short = 'f', long, default_value = "text")]
+        #[arg(short = 'f', long, default_value = "text", value_parser = ["text", "json", "yaml"])]
         format: String,
 
         /// Show all dependencies including Core and Sovereign
@@ -1009,8 +1009,8 @@ pub enum Commands {
         #[arg(long)]
         pareto: bool,
 
-        /// Sort results by metric: transitive (default), size, pagerank, name
-        #[arg(long, default_value = "transitive")]
+        /// Sort results by metric: transitive (default), size, pagerank, name, category
+        #[arg(long, default_value = "transitive", ignore_case = true, value_parser = crate::cli::handlers::deps_audit_handlers::types::SORT_NAMES)]
         sort_by: String,
     },
 
