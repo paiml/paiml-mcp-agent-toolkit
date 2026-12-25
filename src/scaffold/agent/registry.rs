@@ -608,20 +608,20 @@ mod tests {
         bl.sort();
         assert_eq!(al, bl);
         assert_eq!(al.len(), 4);
+    }
 
-        #[test]
-        fn test_list_available_is_sorted_and_includes_custom_remote() {
-            let mut registry = TemplateRegistry::new();
-            registry.register_custom("zz-custom", "/p");
-            registry.register_remote("aa-remote", Url::parse("https://x.example").unwrap());
-            let list = registry.list_available();
-            let mut sorted = list.clone();
-            sorted.sort();
-            assert_eq!(list, sorted, "list_available must be sorted");
-            assert!(list.contains(&"zz-custom".to_string()));
-            assert!(list.contains(&"aa-remote".to_string()));
-            assert_eq!(list.len(), 6);
-        }
+    #[test]
+    fn test_list_available_is_sorted_and_includes_custom_remote() {
+        let mut registry = TemplateRegistry::new();
+        registry.register_custom("zz-custom", "/p");
+        registry.register_remote("aa-remote", Url::parse("https://x.example").unwrap());
+        let list = registry.list_available();
+        let mut sorted = list.clone();
+        sorted.sort();
+        assert_eq!(list, sorted, "list_available must be sorted");
+        assert!(list.contains(&"zz-custom".to_string()));
+        assert!(list.contains(&"aa-remote".to_string()));
+        assert_eq!(list.len(), 6);
     }
 
     #[test]

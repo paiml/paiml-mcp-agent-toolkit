@@ -206,26 +206,26 @@ mod tests {
         // Should not panic even if cargo-mutants is not installed
         let result = CargoMutantsWrapper::new();
         assert!(result.is_ok(), "Wrapper initialization should never fail");
+    }
 
-        #[test]
-        #[ignore] // Only run if cargo-mutants is actually installed
-        fn test_version_returns_string_when_installed() {
-            let wrapper = CargoMutantsWrapper::new().unwrap();
+    #[test]
+    #[ignore] // Only run if cargo-mutants is actually installed
+    fn test_version_returns_string_when_installed() {
+        let wrapper = CargoMutantsWrapper::new().unwrap();
 
-            if wrapper.is_installed() {
-                let version = wrapper.version();
-                assert!(version.is_ok(), "version() should succeed when installed");
+        if wrapper.is_installed() {
+            let version = wrapper.version();
+            assert!(version.is_ok(), "version() should succeed when installed");
 
-                let version_str = version.unwrap();
-                assert!(
-                    !version_str.is_empty(),
-                    "Version string should not be empty"
-                );
-                assert!(
-                    version_str.contains("cargo-mutants"),
-                    "Version should mention cargo-mutants"
-                );
-            }
+            let version_str = version.unwrap();
+            assert!(
+                !version_str.is_empty(),
+                "Version string should not be empty"
+            );
+            assert!(
+                version_str.contains("cargo-mutants"),
+                "Version should mention cargo-mutants"
+            );
         }
     }
 

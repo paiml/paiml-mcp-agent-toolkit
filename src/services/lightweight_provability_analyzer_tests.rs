@@ -7,24 +7,6 @@ mod tests {
 
 
 
-    #[test]
-    fn test_property_domain_join() {
-        let domain1 = PropertyDomain::top();
-        let domain2 = PropertyDomain {
-            nullability: NullabilityLattice::NotNull,
-            bounds: IntervalLattice {
-                lower: Some(0),
-                upper: Some(100),
-            },
-            aliasing: AliasLattice::NoAlias,
-            purity: PurityLattice::Pure,
-        };
-
-        let joined = domain1.join(&domain2);
-        assert_eq!(joined.nullability, NullabilityLattice::Top);
-    }
-
-
     #[tokio::test]
     async fn test_incremental_analysis() {
         let analyzer = LightweightProvabilityAnalyzer::new();

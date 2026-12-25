@@ -243,79 +243,79 @@ mod tests {
         let files = GeneratedFiles::new();
         assert_eq!(files.file_count(), 0);
         assert!(!files.contains_file(Path::new("missing.txt")));
+    }
 
-        #[tokio::test]
-        async fn test_write_to_disk_writes_binary_and_template_variants() {
-            let tmp = TempDir::new().unwrap();
-            let mut files = GeneratedFiles::new();
-            files.add_binary_file("data.bin", vec![0xDE, 0xAD, 0xBE, 0xEF]);
-            files.add_template_file("tpl.txt", "raw template content");
+    #[tokio::test]
+    async fn test_write_to_disk_writes_binary_and_template_variants() {
+        let tmp = TempDir::new().unwrap();
+        let mut files = GeneratedFiles::new();
+        files.add_binary_file("data.bin", vec![0xDE, 0xAD, 0xBE, 0xEF]);
+        files.add_template_file("tpl.txt", "raw template content");
 
-            files.write_to_disk(tmp.path()).await.expect("write");
+        files.write_to_disk(tmp.path()).await.expect("write");
 
-            let bin = fs::read(tmp.path().join("data.bin"))
-                .await
-                .expect("read bin");
-            assert_eq!(bin, vec![0xDE, 0xAD, 0xBE, 0xEF]);
+        let bin = fs::read(tmp.path().join("data.bin"))
+            .await
+            .expect("read bin");
+        assert_eq!(bin, vec![0xDE, 0xAD, 0xBE, 0xEF]);
 
-            let tpl = fs::read_to_string(tmp.path().join("tpl.txt"))
-                .await
-                .expect("read tpl");
-            assert_eq!(tpl, "raw template content");
-        }
+        let tpl = fs::read_to_string(tmp.path().join("tpl.txt"))
+            .await
+            .expect("read tpl");
+        assert_eq!(tpl, "raw template content");
+    }
 
-        #[cfg(unix)]
-        #[tokio::test]
-        async fn test_write_to_disk_applies_permissions_on_unix() {
-            use std::os::unix::fs::PermissionsExt;
-            let tmp = TempDir::new().unwrap();
-            let mut files = GeneratedFiles::new();
-            files.add_text_file("run.sh", "#!/bin/sh\necho hi");
-            files.set_permissions("run.sh", 0o755);
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_write_to_disk_applies_permissions_on_unix() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let mut files = GeneratedFiles::new();
+        files.add_text_file("run.sh", "#!/bin/sh\necho hi");
+        files.set_permissions("run.sh", 0o755);
 
-            files.write_to_disk(tmp.path()).await.expect("write");
+        files.write_to_disk(tmp.path()).await.expect("write");
 
-            let meta = std::fs::metadata(tmp.path().join("run.sh")).expect("meta");
-            let mode = meta.permissions().mode() & 0o777;
-            assert_eq!(mode, 0o755, "expected 0o755, got 0o{:o}", mode);
-        }
+        let meta = std::fs::metadata(tmp.path().join("run.sh")).expect("meta");
+        let mode = meta.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755, "expected 0o755, got 0o{:o}", mode);
+    }
 
-        #[cfg(unix)]
-        #[tokio::test]
-        async fn test_write_to_disk_creates_symlinks_when_source_exists() {
-            let tmp = TempDir::new().unwrap();
-            let mut files = GeneratedFiles::new();
-            files.add_text_file("real.txt", "the real file");
-            files.add_symlink("real.txt", "alias.txt");
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_write_to_disk_creates_symlinks_when_source_exists() {
+        let tmp = TempDir::new().unwrap();
+        let mut files = GeneratedFiles::new();
+        files.add_text_file("real.txt", "the real file");
+        files.add_symlink("real.txt", "alias.txt");
 
-            files.write_to_disk(tmp.path()).await.expect("write");
+        files.write_to_disk(tmp.path()).await.expect("write");
 
-            let alias = tmp.path().join("alias.txt");
-            // symlink_metadata follows symlinks only when called via metadata() —
-            // use symlink_metadata to distinguish a link from a regular file.
-            let sym_meta = std::fs::symlink_metadata(&alias).expect("symlink metadata");
-            assert!(
-                sym_meta.file_type().is_symlink(),
-                "alias.txt is not a symlink: {:?}",
-                sym_meta.file_type()
-            );
-            // Reading through the symlink returns the real content.
-            let read_through = std::fs::read_to_string(&alias).expect("read through symlink");
-            assert_eq!(read_through, "the real file");
-        }
+        let alias = tmp.path().join("alias.txt");
+        // symlink_metadata follows symlinks only when called via metadata() —
+        // use symlink_metadata to distinguish a link from a regular file.
+        let sym_meta = std::fs::symlink_metadata(&alias).expect("symlink metadata");
+        assert!(
+            sym_meta.file_type().is_symlink(),
+            "alias.txt is not a symlink: {:?}",
+            sym_meta.file_type()
+        );
+        // Reading through the symlink returns the real content.
+        let read_through = std::fs::read_to_string(&alias).expect("read through symlink");
+        assert_eq!(read_through, "the real file");
+    }
 
-        #[cfg(unix)]
-        #[tokio::test]
-        async fn test_write_to_disk_skips_symlink_when_source_missing() {
-            // Covers the `if source_path.exists()` guard: when source does not exist,
-            // no symlink should be created and no error should bubble up.
-            let tmp = TempDir::new().unwrap();
-            let mut files = GeneratedFiles::new();
-            files.add_symlink("does-not-exist", "alias.txt");
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_write_to_disk_skips_symlink_when_source_missing() {
+        // Covers the `if source_path.exists()` guard: when source does not exist,
+        // no symlink should be created and no error should bubble up.
+        let tmp = TempDir::new().unwrap();
+        let mut files = GeneratedFiles::new();
+        files.add_symlink("does-not-exist", "alias.txt");
 
-            files.write_to_disk(tmp.path()).await.expect("write");
-            assert!(!tmp.path().join("alias.txt").exists());
-        }
+        files.write_to_disk(tmp.path()).await.expect("write");
+        assert!(!tmp.path().join("alias.txt").exists());
     }
 
     #[tokio::test]

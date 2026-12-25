@@ -378,9 +378,10 @@ mod http_e2e_tests {
     //! looks right and serves open.
     use super::*;
 
-    async fn start() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+    async fn start() -> (std::net::SocketAddr, tokio::task::JoinHandle<Shutdown>) {
         let auth = BearerToken::new("0123456789abcdef0123").expect("token");
-        serve("127.0.0.1:0".parse().expect("addr"), auth)
+        let addr = "127.0.0.1:0".parse().expect("addr");
+        serve_until(addr, auth, std::future::pending(), DRAIN_LIMIT)
             .await
             .expect("server starts")
     }

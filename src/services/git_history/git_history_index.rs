@@ -34,6 +34,7 @@ impl GitHistoryIndex {
 
     /// The commit the index was last brought up to.
     pub fn get_last_indexed_commit(&self) -> Result<Option<String>, GitHistoryError> {
+        use rusqlite::OptionalExtension;
         let result: Option<String> = self
             .conn
             .query_row(

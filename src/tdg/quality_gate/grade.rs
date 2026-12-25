@@ -148,102 +148,102 @@ mod tests {
         let config = GateConfig::default();
         let gate = MinimumGradeGate::new(config);
         assert_eq!(gate.name(), "MinimumGradeGate");
+    }
 
-        #[test]
-        fn test_get_min_grade_for_rust_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("src/main.rs");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::BPlus);
-        }
+    #[test]
+    fn test_get_min_grade_for_rust_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("src/main.rs");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::BPlus);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_typescript_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("src/app.ts");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::BPlus);
+    #[test]
+    fn test_get_min_grade_for_typescript_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("src/app.ts");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::BPlus);
 
-            let tsx_path = PathBuf::from("components/App.tsx");
-            assert_eq!(gate.get_min_grade_for_file(&tsx_path), Grade::BPlus);
-        }
+        let tsx_path = PathBuf::from("components/App.tsx");
+        assert_eq!(gate.get_min_grade_for_file(&tsx_path), Grade::BPlus);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_javascript_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("src/app.js");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    #[test]
+    fn test_get_min_grade_for_javascript_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("src/app.js");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
 
-            let jsx_path = PathBuf::from("components/App.jsx");
-            assert_eq!(gate.get_min_grade_for_file(&jsx_path), Grade::B);
-        }
+        let jsx_path = PathBuf::from("components/App.jsx");
+        assert_eq!(gate.get_min_grade_for_file(&jsx_path), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_python_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("src/main.py");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
-        }
+    #[test]
+    fn test_get_min_grade_for_python_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("src/main.py");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_unknown_extension() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("readme.md");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // default
+    #[test]
+    fn test_get_min_grade_for_unknown_extension() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("readme.md");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // default
 
-            let unknown = PathBuf::from("data.xyz");
-            assert_eq!(gate.get_min_grade_for_file(&unknown), Grade::B);
-        }
+        let unknown = PathBuf::from("data.xyz");
+        assert_eq!(gate.get_min_grade_for_file(&unknown), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_no_extension() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("Makefile");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // default
-        }
+    #[test]
+    fn test_get_min_grade_for_no_extension() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("Makefile");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // default
+    }
 
-        #[test]
-        fn test_get_min_grade_for_go_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("main.go");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // not in min_grades
-        }
+    #[test]
+    fn test_get_min_grade_for_go_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("main.go");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B); // not in min_grades
+    }
 
-        #[test]
-        fn test_get_min_grade_for_java_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("Main.java");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
-        }
+    #[test]
+    fn test_get_min_grade_for_java_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("Main.java");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_ruby_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("app.rb");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
-        }
+    #[test]
+    fn test_get_min_grade_for_ruby_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("app.rb");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_php_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("index.php");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
-        }
+    #[test]
+    fn test_get_min_grade_for_php_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("index.php");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_swift_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("App.swift");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
-        }
+    #[test]
+    fn test_get_min_grade_for_swift_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("App.swift");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    }
 
-        #[test]
-        fn test_get_min_grade_for_kotlin_file() {
-            let gate = MinimumGradeGate::with_defaults();
-            let path = PathBuf::from("Main.kt");
-            assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
+    #[test]
+    fn test_get_min_grade_for_kotlin_file() {
+        let gate = MinimumGradeGate::with_defaults();
+        let path = PathBuf::from("Main.kt");
+        assert_eq!(gate.get_min_grade_for_file(&path), Grade::B);
 
-            let kts_path = PathBuf::from("build.gradle.kts");
-            assert_eq!(gate.get_min_grade_for_file(&kts_path), Grade::B);
-        }
+        let kts_path = PathBuf::from("build.gradle.kts");
+        assert_eq!(gate.get_min_grade_for_file(&kts_path), Grade::B);
     }
 
     #[test]

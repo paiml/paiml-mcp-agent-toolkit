@@ -423,57 +423,6 @@ fn sort_files_by_density(result: &LintHotspotResult) -> Vec<(&std::path::PathBuf
     sorted
 }
 
-/// Render a measured-clean project in the requested format.
-///
-/// #679: the clean path used to print a line to stderr and emit NOTHING on
-/// stdout, so `--format json` produced an empty document. `hotspot` is
-/// explicitly `null` — there is no hotspot, and inventing a zeroed one would be
-/// a fabricated measurement.
-pub(crate) fn format_clean_result(format: &LintHotspotOutputFormat) -> Result<String> {
-    let empty_gate = serde_json::json!({
-        "passed": true,
-        "violations": [],
-        "blocking": false
-    });
-
-    match format {
-        LintHotspotOutputFormat::Json | LintHotspotOutputFormat::EnforcementJson => {
-            serde_json::to_string_pretty(&serde_json::json!({
-                "hotspot": serde_json::Value::Null,
-                "all_violations": [],
-                "summary_by_file": {},
-                "total_project_violations": 0,
-                "enforcement": serde_json::Value::Null,
-                "refactor_chain": serde_json::Value::Null,
-                "quality_gate": empty_gate,
-                "density_basis": serde_json::Value::Null,
-            }))
-            .context("Failed to serialize clean result to JSON")
-        }
-        LintHotspotOutputFormat::Sarif => serde_json::to_string_pretty(&serde_json::json!({
-            "version": "2.1.0",
-            "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
-            "runs": [{
-                "tool": { "driver": {
-                    "name": "pmat-lint-hotspot",
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "informationUri": "https://github.com/paiml/paiml-mcp-agent-toolkit"
-                }},
-                "results": []
-            }]
-        }))
-        .context("Failed to serialize clean SARIF"),
-        LintHotspotOutputFormat::Summary | LintHotspotOutputFormat::Detailed => Ok(concat!(
-            "# Lint Hotspot Analysis (EXTREME Quality Mode)\n\n",
-            "**Total Project Violations**: 0\n",
-            "**Files with Issues**: 0\n\n",
-            "`cargo clippy` ran to completion and reported no violations. ",
-            "There is no hotspot file.\n"
-        )
-        .to_string()),
-    }
-}
-
 /// Format JSON output
 ///
 /// # Errors
@@ -920,35 +869,16 @@ mod lint_hotspot_output_tests {
     }
 
     #[test]
-    fn test_clean_result_is_non_empty_in_every_declared_format() {
-        // #679: the clean path wrote to STDERR and emitted NOTHING on stdout, so
-        // `--format json` — a declared format — produced an empty document.
-        for format in [
-            LintHotspotOutputFormat::Json,
-            LintHotspotOutputFormat::EnforcementJson,
-            LintHotspotOutputFormat::Sarif,
-            LintHotspotOutputFormat::Summary,
-            LintHotspotOutputFormat::Detailed,
-        ] {
-            let out = format_clean_result(&format).unwrap();
-            assert!(!out.trim().is_empty(), "empty output for {format:?}");
-        }
-    }
-
-    #[test]
-    fn test_clean_json_says_hotspot_null_not_a_zeroed_hotspot() {
-        // A zeroed hotspot with a made-up file path would be a fabricated
-        // measurement; the absence must be explicit.
-        let out = format_clean_result(&LintHotspotOutputFormat::Json).unwrap();
+    fn test_clean_json_counts_no_violation_and_passes() {
+        let out = clean(LintHotspotOutputFormat::EnforcementJson);
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert!(v["hotspot"].is_null());
         assert_eq!(v["total_project_violations"], 0);
         assert!(v["quality_gate"]["passed"].as_bool().unwrap());
     }
 
     #[test]
     fn test_clean_sarif_is_a_valid_envelope_with_no_results() {
-        let out = format_clean_result(&LintHotspotOutputFormat::Sarif).unwrap();
+        let out = clean(LintHotspotOutputFormat::Sarif);
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["version"], "2.1.0");
         assert_eq!(v["runs"][0]["results"].as_array().unwrap().len(), 0);

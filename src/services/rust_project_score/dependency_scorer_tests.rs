@@ -203,28 +203,29 @@ full = ["std", "async"]
 
         // 4 features = full points
 
-        #[test]
-        fn test_feature_flags_with_cache() {
-            let temp_dir = TempDir::new().unwrap();
-            let cargo_content =
-                "[package]\nname = \"test\"\n\n[features]\ndefault = []\nstd = []\nfull = []\n";
-            fs::write(temp_dir.path().join("Cargo.toml"), cargo_content).unwrap();
 
-            let mut cache = FileCache::new();
-            cache.insert(
-                temp_dir.path().join("Cargo.toml"),
-                cargo_content.to_string(),
-            );
+        assert_eq!(result, 4.0);
+    }
 
-            let scorer = DependencyScorer::new();
-            let result = scorer
-                .score_feature_flags(temp_dir.path(), Some(&cache))
-                .unwrap();
+    #[test]
+    fn test_feature_flags_with_cache() {
+        let temp_dir = TempDir::new().unwrap();
+        let cargo_content =
+            "[package]\nname = \"test\"\n\n[features]\ndefault = []\nstd = []\nfull = []\n";
+        fs::write(temp_dir.path().join("Cargo.toml"), cargo_content).unwrap();
 
-            // 3 features = full points
-            assert_eq!(result, 4.0);
-        }
+        let mut cache = FileCache::new();
+        cache.insert(
+            temp_dir.path().join("Cargo.toml"),
+            cargo_content.to_string(),
+        );
 
+        let scorer = DependencyScorer::new();
+        let result = scorer
+            .score_feature_flags(temp_dir.path(), Some(&cache))
+            .unwrap();
+
+        // 3 features = full points
         assert_eq!(result, 4.0);
     }
 

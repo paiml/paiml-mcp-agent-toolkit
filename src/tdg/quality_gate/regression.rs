@@ -368,73 +368,73 @@ mod tests {
     fn test_format_delta_zero() {
         let result = format_delta(0.0);
         assert!(result.contains("0"));
+    }
 
-        /// #1162: pzsh's `src/parser/mod.rs`, untouched for nine months, was scored
-        /// A- (93.3) in a baseline written before the critical-defect cap existed,
-        /// and C+ (69.9) by the current scorer. The content hash was identical on
-        /// both sides, and the gate failed a commit whose only staged file was a
-        /// workflow. The same bytes cannot have regressed.
-        #[test]
-        fn a_byte_identical_file_that_rescored_lower_is_not_a_regression() {
-            let path = PathBuf::from("src/parser/mod.rs");
-            let same = "fn parse() {}".to_string();
-            let baseline = create_test_baseline_with_content(vec![(
-                path.clone(),
-                93.3,
-                Grade::AMinus,
-                same.clone(),
-            )]);
-            let current = create_test_baseline_with_content(vec![(path, 69.9, Grade::CPlus, same)]);
+    /// #1162: pzsh's `src/parser/mod.rs`, untouched for nine months, was scored
+    /// A- (93.3) in a baseline written before the critical-defect cap existed,
+    /// and C+ (69.9) by the current scorer. The content hash was identical on
+    /// both sides, and the gate failed a commit whose only staged file was a
+    /// workflow. The same bytes cannot have regressed.
+    #[test]
+    fn a_byte_identical_file_that_rescored_lower_is_not_a_regression() {
+        let path = PathBuf::from("src/parser/mod.rs");
+        let same = "fn parse() {}".to_string();
+        let baseline = create_test_baseline_with_content(vec![(
+            path.clone(),
+            93.3,
+            Grade::AMinus,
+            same.clone(),
+        )]);
+        let current = create_test_baseline_with_content(vec![(path, 69.9, Grade::CPlus, same)]);
 
-            let comparison = baseline.compare(&current);
-            assert!(
-                comparison.regressed.is_empty(),
-                "same bytes read as a regression"
-            );
-            assert_eq!(
-                comparison.rescored.len(),
-                1,
-                "the score change must still be reported"
-            );
+        let comparison = baseline.compare(&current);
+        assert!(
+            comparison.regressed.is_empty(),
+            "same bytes read as a regression"
+        );
+        assert_eq!(
+            comparison.rescored.len(),
+            1,
+            "the score change must still be reported"
+        );
 
-            let result = RegressionGate::with_defaults()
-                .check(&baseline, &current)
-                .expect("the gate compares two in-memory baselines");
-            assert!(result.passed, "{}", result.message);
-            assert!(
-                result
-                    .message
-                    .contains("1 file(s) rescored with unchanged content"),
-                "a stale baseline must be disclosed, not hidden: {}",
-                result.message
-            );
-        }
+        let result = RegressionGate::with_defaults()
+            .check(&baseline, &current)
+            .expect("the gate compares two in-memory baselines");
+        assert!(result.passed, "{}", result.message);
+        assert!(
+            result
+                .message
+                .contains("1 file(s) rescored with unchanged content"),
+            "a stale baseline must be disclosed, not hidden: {}",
+            result.message
+        );
+    }
 
-        /// The control: the SAME scores with different bytes is an edit, and the
-        /// gate must still fail it. Without this, "never fail" would pass the test
-        /// above.
-        #[test]
-        fn an_edited_file_that_scores_lower_is_still_a_regression() {
-            let path = PathBuf::from("src/parser/mod.rs");
-            let baseline = create_test_baseline_with_content(vec![(
-                path.clone(),
-                93.3,
-                Grade::AMinus,
-                "fn parse() {}".to_string(),
-            )]);
-            let current = create_test_baseline_with_content(vec![(
-                path,
-                69.9,
-                Grade::CPlus,
-                "fn parse() { todo!() }".to_string(),
-            )]);
+    /// The control: the SAME scores with different bytes is an edit, and the
+    /// gate must still fail it. Without this, "never fail" would pass the test
+    /// above.
+    #[test]
+    fn an_edited_file_that_scores_lower_is_still_a_regression() {
+        let path = PathBuf::from("src/parser/mod.rs");
+        let baseline = create_test_baseline_with_content(vec![(
+            path.clone(),
+            93.3,
+            Grade::AMinus,
+            "fn parse() {}".to_string(),
+        )]);
+        let current = create_test_baseline_with_content(vec![(
+            path,
+            69.9,
+            Grade::CPlus,
+            "fn parse() { todo!() }".to_string(),
+        )]);
 
-            assert!(baseline.compare(&current).rescored.is_empty());
-            let result = RegressionGate::with_defaults()
-                .check(&baseline, &current)
-                .expect("the gate compares two in-memory baselines");
-            assert!(!result.passed);
-            assert_eq!(result.violations.len(), 1);
-        }
+        assert!(baseline.compare(&current).rescored.is_empty());
+        let result = RegressionGate::with_defaults()
+            .check(&baseline, &current)
+            .expect("the gate compares two in-memory baselines");
+        assert!(!result.passed);
+        assert_eq!(result.violations.len(), 1);
     }
 }

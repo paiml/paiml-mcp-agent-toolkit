@@ -97,13 +97,13 @@ mod tests {
                 defect.ticket_id
             );
         }
+    }
 
-        #[test]
-        fn test_with_tauranta_patterns_all_iterator_count() {
-            let taxonomy = DefectTaxonomy::with_tauranta_patterns();
-            let count = taxonomy.all().count();
-            assert_eq!(count, taxonomy.len());
-        }
+    #[test]
+    fn test_with_tauranta_patterns_all_iterator_count() {
+        let taxonomy = DefectTaxonomy::with_tauranta_patterns();
+        let count = taxonomy.all().count();
+        assert_eq!(count, taxonomy.len());
     }
 
     #[test]

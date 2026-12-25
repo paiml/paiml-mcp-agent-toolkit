@@ -218,19 +218,19 @@ fn only_the_absence_is_excused_a_bad_trailer_on_an_app_commit_is_still_judged() 
         m.findings[0].violation,
         Violation::UnknownTicket("PMAT-999".into())
     );
+}
 
-    #[test]
-    fn an_exempt_app_commit_does_not_excuse_a_human_one_in_the_same_range() {
-        let f = fixture();
-        commit(&f, BOT_EMAIL, true, None);
-        let human = commit(&f, HUMAN_EMAIL, false, None);
-        let m = measure_against_trusting(f.repo.path(), None, &trusting(&f, &[f.fpr.as_str()]))
-            .expect("measured");
-        assert_eq!((m.commits, m.exempt), (2, 1), "{m:?}");
-        assert_eq!(m.findings.len(), 1, "{:?}", m.findings);
-        assert_eq!(m.findings[0].hash, human);
-        assert!(!m.clean());
-    }
+#[test]
+fn an_exempt_app_commit_does_not_excuse_a_human_one_in_the_same_range() {
+    let f = fixture();
+    commit(&f, BOT_EMAIL, true, None);
+    let human = commit(&f, HUMAN_EMAIL, false, None);
+    let m = measure_against_trusting(f.repo.path(), None, &trusting(&f, &[f.fpr.as_str()]))
+        .expect("measured");
+    assert_eq!((m.commits, m.exempt), (2, 1), "{m:?}");
+    assert_eq!(m.findings.len(), 1, "{:?}", m.findings);
+    assert_eq!(m.findings[0].hash, human);
+    assert!(!m.clean());
 }
 
 #[test]

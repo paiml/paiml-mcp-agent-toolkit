@@ -148,10 +148,11 @@ mod tests {
 
     #[test]
     fn test_core_spec_builder() {
-        let spec = CoreSpec::new()
+        let mut spec = CoreSpec::new()
             .verification_method(VerificationMethod::FormalProof)
-            .max_complexity(5)
-            .add_invariant(Invariant::new("test", "Test invariant"));
+            .max_complexity(5);
+        spec.invariants
+            .push(Invariant::new("test", "Test invariant"));
 
         assert!(matches!(
             spec.verification_method,

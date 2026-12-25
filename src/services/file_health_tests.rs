@@ -200,29 +200,29 @@ mod tests {
         let baseline = FileHealthBaseline::default();
         assert!(baseline.files.is_empty());
         assert_eq!(baseline.version, "1.0");
+    }
 
-        #[test]
-        fn test_baseline_save_and_load() {
-            let mut baseline = FileHealthBaseline::new();
-            let metrics =
-                FileHealthMetrics::calculate(PathBuf::from("src/lib.rs"), 150, 75, 4.0, 2);
-            baseline.add_file(&metrics);
+    #[test]
+    fn test_baseline_save_and_load() {
+        let mut baseline = FileHealthBaseline::new();
+        let metrics =
+            FileHealthMetrics::calculate(PathBuf::from("src/lib.rs"), 150, 75, 4.0, 2);
+        baseline.add_file(&metrics);
 
-            // Save to temp file
-            let temp_dir = std::env::temp_dir();
-            let temp_path = temp_dir.join("test_baseline.json");
+        // Save to temp file
+        let temp_dir = std::env::temp_dir();
+        let temp_path = temp_dir.join("test_baseline.json");
 
-            baseline.save(&temp_path).expect("Failed to save");
+        baseline.save(&temp_path).expect("Failed to save");
 
-            // Load it back
-            let loaded = FileHealthBaseline::load(&temp_path).expect("Failed to load");
+        // Load it back
+        let loaded = FileHealthBaseline::load(&temp_path).expect("Failed to load");
 
-            assert_eq!(loaded.version, baseline.version);
-            assert!(loaded.files.contains_key("src/lib.rs"));
+        assert_eq!(loaded.version, baseline.version);
+        assert!(loaded.files.contains_key("src/lib.rs"));
 
-            // Cleanup
-            let _ = std::fs::remove_file(&temp_path);
-        }
+        // Cleanup
+        let _ = std::fs::remove_file(&temp_path);
     }
 
     #[test]

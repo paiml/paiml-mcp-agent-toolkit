@@ -526,17 +526,17 @@ fn a_row_a_fragment_completed_at_the_base_is_still_a_finding() {
     commit(dir.path(), "feat: late", Some("Pmat-Ticket: PMAT-001"));
     let m = measure_against(dir.path(), None).expect("measured");
     assert_eq!(violations(&m), terminal("PMAT-001", "completed"), "{m:?}");
+}
 
-    #[test]
-    fn a_fragment_only_row_open_at_the_base_may_be_completed_by_the_pr() {
-        let dir = repo();
-        fragment(dir.path(), "PMAT-005", "planned", "Pmat-Ticket: PMAT-001");
-        on_feature(dir.path());
-        fragment(dir.path(), "PMAT-005", "completed", "Pmat-Ticket: PMAT-005");
-        let m = measure_against(dir.path(), None).expect("measured");
-        assert_eq!(m.commits, 1, "{m:?}");
-        assert!(m.clean(), "{:?}", m.findings);
-    }
+#[test]
+fn a_fragment_only_row_open_at_the_base_may_be_completed_by_the_pr() {
+    let dir = repo();
+    fragment(dir.path(), "PMAT-005", "planned", "Pmat-Ticket: PMAT-001");
+    on_feature(dir.path());
+    fragment(dir.path(), "PMAT-005", "completed", "Pmat-Ticket: PMAT-005");
+    let m = measure_against(dir.path(), None).expect("measured");
+    assert_eq!(m.commits, 1, "{m:?}");
+    assert!(m.clean(), "{:?}", m.findings);
 }
 
 #[test]

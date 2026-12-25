@@ -177,34 +177,34 @@ mod tests {
             assert!(result.is_ok());
             let output = result.unwrap();
             assert!(!output.is_empty());
+        }
 
-            #[test]
-            fn test_tdg_graph_node_count() {
-                let mut graph = TdgGraph::new();
+        #[test]
+        fn test_tdg_graph_node_count() {
+            let mut graph = TdgGraph::new();
 
-                for i in 0..10 {
-                    graph.add_function(format!("func_{}", i)).unwrap();
-                }
-
-                assert_eq!(graph.num_nodes(), 10);
+            for i in 0..10 {
+                graph.add_function(format!("func_{}", i)).unwrap();
             }
 
-            #[test]
-            fn test_tdg_graph_vis_edge_count() {
-                let mut graph = TdgGraph::new();
-                graph.add_function("a".to_string()).unwrap();
-                graph.add_function("b".to_string()).unwrap();
-                graph.add_function("c".to_string()).unwrap();
-                graph.add_edge("a", "b").unwrap();
-                graph.add_edge("b", "c").unwrap();
-                graph.add_edge("a", "c").unwrap();
-                graph.update_criticality().unwrap();
+            assert_eq!(graph.num_nodes(), 10);
+        }
 
-                let vis = graph.to_vis_graph();
-                assert_eq!(vis.nodes.len(), 3);
-                // Verify edges were copied from the CSR graph
-                assert_eq!(vis.edges.len(), 3);
-            }
+        #[test]
+        fn test_tdg_graph_vis_edge_count() {
+            let mut graph = TdgGraph::new();
+            graph.add_function("a".to_string()).unwrap();
+            graph.add_function("b".to_string()).unwrap();
+            graph.add_function("c".to_string()).unwrap();
+            graph.add_edge("a", "b").unwrap();
+            graph.add_edge("b", "c").unwrap();
+            graph.add_edge("a", "c").unwrap();
+            graph.update_criticality().unwrap();
+
+            let vis = graph.to_vis_graph();
+            assert_eq!(vis.nodes.len(), 3);
+            // Verify edges were copied from the CSR graph
+            assert_eq!(vis.edges.len(), 3);
         }
 
         #[test]

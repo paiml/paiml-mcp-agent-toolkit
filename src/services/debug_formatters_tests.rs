@@ -67,7 +67,8 @@ fn create_multi_why_analysis() -> DebugAnalysis {
         "Medium priority refactor".to_string(),
         None,
     ));
-    analysis.recommendations.push(Recommendation::low(
+    analysis.recommendations.push(Recommendation::new(
+        Priority::Low,
         "Low priority cleanup".to_string(),
         None,
     ));

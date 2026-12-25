@@ -256,22 +256,22 @@ mod coverage_tests {
 
         // 2 hits out of 4 total = 0.5
         assert!((stats.hit_rate() - 0.5).abs() < f64::EPSILON);
+    }
 
-        #[test]
-        fn test_cache_stats_total_requests() {
-            let stats = CacheStats::new();
-            assert_eq!(stats.total_requests(), 0);
+    #[test]
+    fn test_cache_stats_total_requests() {
+        let stats = CacheStats::new();
+        assert_eq!(stats.total_requests(), 0);
 
-            stats.record_hit();
-            assert_eq!(stats.total_requests(), 1);
+        stats.record_hit();
+        assert_eq!(stats.total_requests(), 1);
 
-            stats.record_miss();
-            assert_eq!(stats.total_requests(), 2);
+        stats.record_miss();
+        assert_eq!(stats.total_requests(), 2);
 
-            stats.record_hit();
-            stats.record_miss();
-            assert_eq!(stats.total_requests(), 4);
-        }
+        stats.record_hit();
+        stats.record_miss();
+        assert_eq!(stats.total_requests(), 4);
     }
 
     #[test]

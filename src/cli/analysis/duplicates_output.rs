@@ -630,29 +630,46 @@ mod top_files_is_a_row_limit_tests {
         assert_ne!(summary, human);
         assert_ne!(human, detailed);
         assert_ne!(summary, detailed);
+    }
 
-        /// Changing the row limit must not touch a single measured figure.
-        #[test]
-        fn the_summary_is_identical_at_every_row_limit() {
-            let report = report_with_files(25);
-            let summary_of = |limit: usize| {
-                format_text_output(&report, limit, TextDetail::Human)
-                    .unwrap()
-                    .lines()
-                    .filter(|l| {
-                        l.contains("Duplication percentage") || l.contains("Duplicate lines")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            };
-            let baseline = summary_of(1);
-            for limit in [2usize, 3, 10, 0] {
-                assert_eq!(
-                    baseline,
-                    summary_of(limit),
-                    "limit {limit} changed the summary"
-                );
-            }
+
+    /// SARIF `tool.driver.version` / `semanticVersion` were the literals
+    /// "1.0.0" and "2.97.0" — a run of any later pmat reported provenance for
+    /// a release it was not.
+    #[test]
+    fn sarif_reports_the_running_pmat_version() {
+        let report = report_with_blocks(1);
+        let sarif = format_sarif_output(&report, 10).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&sarif).unwrap();
+        let driver = &parsed["runs"][0]["tool"]["driver"];
+
+        assert_eq!(driver["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(driver["semanticVersion"], env!("CARGO_PKG_VERSION"));
+        assert_ne!(driver["version"], "1.0.0");
+        assert_ne!(driver["semanticVersion"], "2.97.0");
+    }
+
+    /// Changing the row limit must not touch a single measured figure.
+    #[test]
+    fn the_summary_is_identical_at_every_row_limit() {
+        let report = report_with_files(25);
+        let summary_of = |limit: usize| {
+            format_text_output(&report, limit, TextDetail::Human)
+                .unwrap()
+                .lines()
+                .filter(|l| {
+                    l.contains("Duplication percentage") || l.contains("Duplicate lines")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let baseline = summary_of(1);
+        for limit in [2usize, 3, 10, 0] {
+            assert_eq!(
+                baseline,
+                summary_of(limit),
+                "limit {limit} changed the summary"
+            );
         }
     }
 }

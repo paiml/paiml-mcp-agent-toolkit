@@ -317,34 +317,34 @@ mod tests {
         assert_eq!(explained.functions[0].name, "high_impact");
         assert_eq!(explained.functions[1].name, "medium_impact");
         assert_eq!(explained.functions[2].name, "low_impact");
+    }
 
-        #[test]
-        fn test_explained_score_threshold_filtering() {
-            let mut explained = ExplainedTDGScore::new(TdgScore::default());
+    #[test]
+    fn test_explained_score_threshold_filtering() {
+        let mut explained = ExplainedTDGScore::new(TdgScore::default());
 
-            explained.add_function(FunctionComplexity {
-                name: "simple".to_string(),
-                line_number: 10,
-                cyclomatic: 5,
-                cognitive: 6,
-                tdg_impact: 1.0,
-                severity: ComplexitySeverity::Low,
-            });
+        explained.add_function(FunctionComplexity {
+            name: "simple".to_string(),
+            line_number: 10,
+            cyclomatic: 5,
+            cognitive: 6,
+            tdg_impact: 1.0,
+            severity: ComplexitySeverity::Low,
+        });
 
-            explained.add_function(FunctionComplexity {
-                name: "complex".to_string(),
-                line_number: 50,
-                cyclomatic: 20,
-                cognitive: 25,
-                tdg_impact: 4.5,
-                severity: ComplexitySeverity::Critical,
-            });
+        explained.add_function(FunctionComplexity {
+            name: "complex".to_string(),
+            line_number: 50,
+            cyclomatic: 20,
+            cognitive: 25,
+            tdg_impact: 4.5,
+            severity: ComplexitySeverity::Critical,
+        });
 
-            explained.filter_functions_by_threshold(10);
+        explained.filter_functions_by_threshold(10);
 
-            assert_eq!(explained.total_functions(), 1);
-            assert_eq!(explained.functions[0].name, "complex");
-        }
+        assert_eq!(explained.total_functions(), 1);
+        assert_eq!(explained.functions[0].name, "complex");
     }
 
     #[test]

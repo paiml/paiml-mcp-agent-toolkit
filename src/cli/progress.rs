@@ -274,13 +274,13 @@ mod tests {
     fn test_progress_indicator_creation() {
         let progress = ProgressIndicator::new("Testing...");
         assert!(progress.progress_bar.is_none() || progress.progress_bar.is_some());
+    }
 
-        #[test]
-        fn test_progress_indicator_messages() {
-            let progress = ProgressIndicator::new("Initial");
-            progress.set_message("Updated");
-            progress.finish_with_message("Done");
-        }
+    #[test]
+    fn test_progress_indicator_messages() {
+        let progress = ProgressIndicator::new("Initial");
+        progress.set_message("Updated");
+        progress.finish_with_message("Done");
     }
 
     #[test]
