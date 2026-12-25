@@ -52,8 +52,3 @@ pub use visitor::ComplexityVisitor;
 
 #[cfg(test)]
 mod tests;
-
-// BROKEN: complexity_tests_part1.rs truncated at line 500
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "complexity_tests.rs"]
-mod broken_tests;

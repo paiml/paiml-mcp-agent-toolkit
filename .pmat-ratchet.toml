@@ -39,7 +39,7 @@ captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 16980
+baseline = 15770
 unit = "count"
 band = 200
 includes_test_files = true
@@ -178,7 +178,7 @@ reports a nonzero number for everything.
 """
 
 [metric.unwrap_calls_src_outside_cfg_test]
-baseline = 6662
+baseline = 5746
 unit = "count"
 band = 100
 includes_test_files = false
@@ -195,7 +195,7 @@ in a known direction rather than an argument.
 """
 
 [metric.satd_markers_src_comments]
-baseline = 276
+baseline = 254
 unit = "count"
 band = 10
 includes_test_files = true
@@ -228,7 +228,7 @@ docs/status/orphan-files-ledger.md, checked by `--check-ledger` in CI.
 """
 
 [metric.quarantined_files]
-baseline = 75
+baseline = 0
 unit = "count"
 band = 0
 includes_test_files = true
@@ -244,7 +244,7 @@ the other moves this number up, and up is red.
 """
 
 [metric.panic_macro_calls_src]
-baseline = 553
+baseline = 497
 unit = "count"
 band = 20
 includes_test_files = true
@@ -259,7 +259,7 @@ after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 472
+baseline = 471
 unit = "count"
 band = 20
 includes_test_files = true

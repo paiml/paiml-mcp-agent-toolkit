@@ -142,10 +142,5 @@ include!("onboarding_scoring.rs");
 // get_tutorials_for_phase, count_tutorials
 include!("tutorial_library.rs");
 
-// TEMPORARILY DISABLED: File splitting broke syntax
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "tests.rs"]
-mod tests;
-
 #[cfg(test)]
 mod onboarding_scoring_tests;

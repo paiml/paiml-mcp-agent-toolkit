@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **Source files that no build compiles (`#2730`)**: 120,000 lines that no command, no feature and no test run ever reached. No command changes.
+- **Tests behind a setting that no build uses (`#1023`)**: 88 files whose tests never ran and no longer compiled.
 
 ### Fixed
 

@@ -222,9 +222,3 @@ include!("refactor_handlers_config.rs");
 #[cfg(test)]
 #[path = "refactor_refusal_tests.rs"]
 mod refusal_tests;
-
-// Tests extracted to refactor_handlers_tests.rs for file health compliance (CB-040)
-// TEMPORARILY DISABLED: File splitting broke syntax
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "refactor_handlers_tests.rs"]
-mod tests;
