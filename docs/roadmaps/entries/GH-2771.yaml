@@ -1,0 +1,21 @@
+- id: GH-2771
+  github_issue: 2771
+  item_type: task
+  title: "ci: most jobs run on GitHub-hosted machines"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T22:12:54+00:00"
+  updated: "2026-12-24T22:12:54+00:00"
+  spec: null
+  acceptance_criteria:
+  - pmat score, a required check, runs on our own machines and gives the same score as before
+  - Every other job runs on our own machines, or its exception is written down
+  - A pull request from a fork never runs its code on our own machines
+  - A new job on a GitHub-hosted machine is refused, not only counted
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
