@@ -147,7 +147,7 @@ exclude = [
 # 2026-12-23, LOWERED 1647 -> 1646 (GH-2707, PR #2708). Splitting direct_sites in test_env_hygiene.rs brought one below-A definition to grade A; CI measured 1646 on the branch head; banked with zero slack.
 # 2026-12-23, LOWERED 1646 -> 1638 (GH-2710). The commands that overwrote files were rewritten in smaller functions; measured with scripts/cb200-ratchet-gate.sh on the branch; banked with zero slack.
 # 2026-12-23, LOWERED 1638 -> 1627 (GH-2714). Checks that can say "not measured" were split into smaller functions; measured with scripts/cb200-ratchet-gate.sh on the branch; banked with zero slack.
-baseline = 1627
+baseline = 1595
 
 [entropy]
 # Entropy analysis configuration (#227)

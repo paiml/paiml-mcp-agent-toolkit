@@ -33,12 +33,6 @@ mod tests {
     }
 }
 
-// Coverage tests extracted to comply_handlers_coverage_tests.rs for file health compliance (CB-040)
-// TEMPORARILY DISABLED: File splitting broke syntax (missing imports from comply_cb_detect.rs)
-#[cfg(pmat_broken_tests)]
-#[path = "comply_handlers_coverage_tests.rs"]
-mod coverage_tests;
-
 mod property_tests {
     use super::*;
     use proptest::prelude::*;
