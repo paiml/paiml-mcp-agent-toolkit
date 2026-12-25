@@ -93,16 +93,6 @@ pub async fn handle_vectorized_tools(
 include!("vectorized_tools_handlers.rs");
 include!("vectorized_tools_info.rs");
 
-// Tests split for file health compliance (CB-040)
-// TEMPORARILY DISABLED: File splitting broke syntax
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "tests.rs"]
-mod tests;
-
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "property_tests.rs"]
-mod property_tests;
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 #[path = "coverage_tests.rs"]

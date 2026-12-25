@@ -21,8 +21,3 @@ mod tests {
     include!("similarity_tests_format_entropy_csv_sarif.rs");
     include!("similarity_tests_collect_integration.rs");
 }
-
-/// NOTE: Temporarily disabled due to struct definition mismatches
-#[cfg(all(test, pmat_broken_tests))]
-#[path = "similarity_handler_coverage_tests.rs"]
-mod coverage_tests;

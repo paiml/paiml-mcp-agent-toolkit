@@ -4,11 +4,6 @@
 //! Split into parts for CB-040 compliance.
 
 mod c_cpp_strategy;
-// TEMPORARILY DISABLED: File splitting broke syntax (missing c_cpp_strategy import path)
-#[cfg(all(test, pmat_broken_tests))]
-mod c_cpp_tests;
-#[cfg(all(test, pmat_broken_tests))]
-mod c_cpp_tests_feature;
 mod c_cpp_visitor;
 
 pub use c_cpp_strategy::{CStrategy, CppStrategy};

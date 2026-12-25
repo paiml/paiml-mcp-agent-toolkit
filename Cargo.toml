@@ -39,11 +39,7 @@ exclude = ["target/", "*.log", "*.profraw", ".pmat-cache", "proptest-regressions
     # Integration test tree minus tests/fixtures (src include_str!s those): nothing else reads it and
     # cargo drops the [[test]] targets with a warning. Master measured 9.0 MiB
     # compressed, at the package-size job budget; this brings it to 8.4 MiB (full cargo package verify passed).
-    "/tests/*", "!/tests/fixtures/",
-    # Back at 9.0 MiB on 2026-12-25 (#2773). Examples and the Makefile are for work on the
-    # repository. No target compiles the four folders in src (docs/status/orphan-files-ledger.md).
-    "/examples/", "/Makefile", "/src/tdg/scorers/", "/src/tests/repo_score/",
-    "/src/tests/property_expansion/", "/src/unified_protocol/adapters/cli_tests/"]
+    "/tests/*", "!/tests/fixtures/"]
 # PERF: Disable autotest discovery - 193 .rs files = 193 binaries = slow coverage
 # Instead, use explicit [[test]] declarations for unified test binaries
 autotests = false
