@@ -2,11 +2,11 @@
   github_issue: 2723
   item_type: task
   title: comply mine, show-metrics, deps-audit and the actionability report print constants as results
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:50+00:00"
-  updated: "2026-12-23T11:51:50+00:00"
+  updated: "2026-12-25T14:37:37+00:00"
   spec: null
   acceptance_criteria:
   - Each number is measured, or the output says that it was not

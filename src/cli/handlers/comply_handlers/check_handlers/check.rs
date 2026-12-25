@@ -401,7 +401,7 @@ const GROUP_IDS_FOUNDATION: &[RuleDecl] = &[
     ("cb-301", "Reproducibility Level"),
     ("cb-302", "Golden Trace Drift"),
     ("cb-303", "EDD Compliance"),
-    ("cb-304", "Dead Code Percentage"),
+    ("cb-304", "Code Marked as Unused"),
     ("cb-081", "Dependency Health"),
     ("cb-081-f", "Workspace Member From Registry"),
     ("cb-400", "Shell & Makefile Quality"),

@@ -186,7 +186,8 @@ pub(crate) fn check_edd_compliance(project_path: &Path) -> ComplianceCheck {
     }
 }
 
-/// CB-304: Dead Code Percentage
+/// CB-304: how much Rust code is marked as unused or commented out. Code that nobody calls does not
+/// count: `pmat analyze dead-code` looks for that.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_dead_code_percentage(project_path: &Path) -> ComplianceCheck {
     let config = crate::models::deep_context_config::DeepContextConfig::default();
@@ -198,7 +199,7 @@ pub(crate) fn check_dead_code_percentage(project_path: &Path) -> ComplianceCheck
         .collect();
     if source_dirs.is_empty() {
         return ComplianceCheck {
-            name: "CB-304: Dead Code Percentage".into(),
+            name: "CB-304: Code Marked as Unused".into(),
             status: CheckStatus::Skip,
             message: "No source directory found (checked src/, crates/, lean/, lib/)".into(),
             severity: Severity::Info,
@@ -214,7 +215,7 @@ pub(crate) fn check_dead_code_percentage(project_path: &Path) -> ComplianceCheck
     }
     if total_items == 0 {
         return ComplianceCheck {
-            name: "CB-304: Dead Code Percentage".into(),
+            name: "CB-304: Code Marked as Unused".into(),
             status: CheckStatus::Skip,
             message: "No Rust items found: only Rust code is checked".into(),
             severity: Severity::Info,
@@ -226,26 +227,27 @@ pub(crate) fn check_dead_code_percentage(project_path: &Path) -> ComplianceCheck
         (dead_items as f64 / total_items as f64) * 100.0
     };
     let message = format!(
-        "Dead code: {:.1}% ({} dead items/{} total, ~{} dead lines/{} total) [threshold: {:.0}%]",
+        "{:.1}% marked as unused or commented out ({}/{} items with `allow(dead_code)` or \
+         `allow(unused…)`, ~{}/{} lines) [threshold: {:.0}%]",
         dead_pct, dead_items, total_items, dead_lines, total_lines, threshold_pct
     );
     if dead_pct <= threshold_pct {
         ComplianceCheck {
-            name: "CB-304: Dead Code Percentage".into(),
+            name: "CB-304: Code Marked as Unused".into(),
             status: CheckStatus::Pass,
             message,
             severity: Severity::Info,
         }
     } else if dead_pct <= threshold_pct * 2.0 {
         ComplianceCheck {
-            name: "CB-304: Dead Code Percentage".into(),
+            name: "CB-304: Code Marked as Unused".into(),
             status: CheckStatus::Warn,
             message: format!("{message} - exceeds threshold"),
             severity: Severity::Warning,
         }
     } else {
         ComplianceCheck {
-            name: "CB-304: Dead Code Percentage".into(),
+            name: "CB-304: Code Marked as Unused".into(),
             status: CheckStatus::Fail,
             message: format!("{message} - significantly exceeds threshold"),
             severity: Severity::Error,
