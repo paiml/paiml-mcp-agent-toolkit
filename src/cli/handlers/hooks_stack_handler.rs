@@ -6,7 +6,7 @@
 
 use crate::cli::colors as c;
 use crate::cli::OutputFormat;
-use crate::services::hook_files::{self, HookWrite};
+use crate::services::hook_files::{self, active_hook, HookWrite};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -105,7 +105,7 @@ fi
 
 /// Detect the state of a pre-commit hook in a given repository.
 fn detect_hook_state(repo_path: &PathBuf) -> HookState {
-    let hook_path = repo_path.join(".git/hooks/pre-commit");
+    let hook_path = active_hook(repo_path, "pre-commit");
     if !hook_path.exists() {
         return HookState::Missing;
     }
@@ -153,7 +153,7 @@ pub async fn handle_hooks_install_stack(update: bool) -> Result<()> {
             continue;
         }
 
-        let hook_path = repo.path.join(".git/hooks/pre-commit");
+        let hook_path = active_hook(&repo.path, "pre-commit");
         let state = detect_hook_state(&repo.path);
 
         match state {
@@ -293,7 +293,7 @@ fn print_status_table(repos: &[StackRepo]) {
             HookState::Outdated => c::warn("outdated"),
         };
 
-        let hook_path = repo.path.join(".git/hooks/pre-commit");
+        let hook_path = active_hook(&repo.path, "pre-commit");
         let path_str = if hook_path.exists() {
             c::path(hook_path.to_string_lossy().as_ref())
         } else {
@@ -320,7 +320,7 @@ fn print_status_json(repos: &[StackRepo]) {
             ("not_found".to_string(), String::new())
         } else {
             let state = detect_hook_state(&repo.path);
-            let hook_path = repo.path.join(".git/hooks/pre-commit");
+            let hook_path = active_hook(&repo.path, "pre-commit");
             (
                 state.to_string(),
                 if hook_path.exists() {
@@ -356,6 +356,17 @@ fn write_hook(hook_path: &Path, content: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GH-2729: "missing" in a linked worktree and with `core.hooksPath`.
+    #[test]
+    fn the_overview_finds_the_hook_that_git_runs() {
+        let (_tmp, projects, shared) = hook_files::repo_with_shared_hooks();
+        let hook = shared.join("pre-commit");
+        std::fs::write(hook, generate_hook_content()).expect("a hook");
+        for project in projects {
+            assert!(matches!(detect_hook_state(&project), HookState::Installed));
+        }
+    }
 
     #[test]
     fn test_discover_stack_repos() {

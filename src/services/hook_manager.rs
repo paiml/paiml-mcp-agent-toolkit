@@ -3,7 +3,9 @@
 //
 // Manages git hooks for commit message validation and quality gates.
 
-use crate::services::hook_files::{notes, repository_hooks_dir, write_hook, HookWrite};
+use crate::services::hook_files::{
+    notes, remove_generated, repository_hooks_dir, unused_by_git, write_hook, HookWrite,
+};
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::PathBuf;
@@ -81,7 +83,10 @@ pub fn install_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
     if outcome == HookWrite::Kept {
         anyhow::bail!("your own commit-msg hook is in place and was kept");
     }
-    for note in notes(&[("commit-msg", outcome)]) {
+    for note in notes(&[("commit-msg", outcome)])
+        .into_iter()
+        .chain(unused_by_git(project_path))
+    {
         println!("   {note}");
     }
     Ok(())
@@ -101,7 +106,9 @@ pub fn uninstall_commit_msg_hook(project_path: &PathBuf) -> Result<()> {
         anyhow::bail!("commit-msg hook is not a PMAT hook, refusing to uninstall");
     }
 
-    fs::remove_file(&hook_path).context("Failed to remove commit-msg hook")?;
+    if let Some(copy) = remove_generated(&hook_path, vec![commit_msg_hook()])? {
+        println!("   The previous hook was saved as {}", copy.display());
+    }
 
     // Restore the backup that pmat 3.75.0 and older made
     let backup_path = project_path.join(".git/hooks/commit-msg.backup");

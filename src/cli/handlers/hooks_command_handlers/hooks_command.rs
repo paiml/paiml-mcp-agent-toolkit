@@ -20,33 +20,8 @@ use std::process::Command;
 /// 20)" (#1285), and it would also ignore `core.hooksPath`. Falls back to
 /// `<dir>/.git/hooks` only when git itself cannot answer (not a repo, no git binary).
 pub(crate) fn resolve_hooks_dir(dir: &Path) -> PathBuf {
-    git_hooks_dir(dir, &[]).unwrap_or_else(|| dir.join(".git").join("hooks"))
-}
-
-/// `git rev-parse --git-path hooks` run in `dir`, with extra `envs` for the git process
-/// (tests use them to isolate from the user's global config). A relative answer is
-/// relative to `dir`; older gits print one, so it is joined rather than trusted as-is.
-pub(super) fn git_hooks_dir(dir: &Path, envs: &[(&str, &str)]) -> Option<PathBuf> {
-    let out = Command::new("git")
-        .args(["rev-parse", "--git-path", "hooks"])
-        .current_dir(dir)
-        .envs(envs.iter().copied())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8(out.stdout).ok()?;
-    let answer = text.trim_end_matches(['\n', '\r']);
-    if answer.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(answer);
-    Some(if path.is_absolute() {
-        path
-    } else {
-        dir.join(path)
-    })
+    crate::services::hook_files::git_hooks_dir(dir, &[])
+        .unwrap_or_else(|| dir.join(".git").join("hooks"))
 }
 
 /// The root of the working tree that `dir` is in: git starts the hooks there.
@@ -166,11 +141,16 @@ impl HooksCommand {
         // were told "Pre-commit hook uninstalled successfully" while the PMAT pre-push gate kept
         // firing on every push, with no command that reported or removed it.
         let hooks = ["pre-commit", "pre-push", "commit-msg", "post-commit"];
-        let mut removed = Vec::new();
+        let (mut removed, mut edited) = (Vec::new(), Vec::new());
         for hook in hooks {
-            if self.remove_hook(hook)? {
-                removed.push(hook);
+            let path = self.hooks_dir.join(hook);
+            if !hook_files::is_from_install(&path) {
+                continue;
             }
+            if let Some(copy) = hook_files::remove_generated(&path, self.texts().await)? {
+                edited.push((hook, HookWrite::Updated { copy }));
+            }
+            removed.push(hook);
         }
         // A pre-commit hook that is still there is the user's, or that of another command, such
         // as `comply enforce`.
@@ -200,6 +180,7 @@ impl HooksCommand {
         } else if success {
             lines.push("No hook to uninstall".to_string());
         }
+        lines.extend(hook_files::notes(&edited));
         Ok(HookUninstallResult {
             success,
             hook_removed: !removed.is_empty(),
@@ -208,16 +189,18 @@ impl HooksCommand {
         })
     }
 
-    /// Remove the hook `name`, if `hooks install` wrote the one that is there.
-    ///
-    /// Returns whether a hook was removed. Any other hook is left alone.
-    fn remove_hook(&self, name: &str) -> Result<bool> {
-        let hook_path = self.hooks_dir.join(name);
-        let ours = hook_files::is_from_install(&hook_path);
-        if ours {
-            fs::remove_file(&hook_path)?;
+    /// Every hook that `hooks install` can write with the settings of today. Settings that cannot
+    /// be read leave a text out, and then a copy of the hook stays.
+    async fn texts(&self) -> Vec<String> {
+        let mut texts = vec![Self::pre_push_hook().to_string()];
+        for strict in [false, true] {
+            texts.push(Self::commit_msg_hook(strict));
+            texts.extend(self.generate_hook_content(strict).await);
         }
-        Ok(ours)
+        if let Ok(config) = crate::tdg::TdgHooksConfig::load(Path::new(".")) {
+            texts.extend(super::tdg_hooks::hook_texts(&config));
+        }
+        texts
     }
 
     /// Show hook installation status
@@ -464,20 +447,20 @@ impl HooksCommand {
         installed.contains("export PMAT_HOOKS_STRICT=1") || Self::configured_strict()
     }
 
-    /// Never replaces a `commit-msg` hook pmat did not write.
-    pub(crate) fn install_commit_msg_hook(&self, strict: bool) -> Result<HookWrite> {
-        self.write_commit_msg_hook(strict, false)
+    /// Only `replace` replaces a `commit-msg` hook pmat did not write.
+    pub(crate) fn write_commit_msg_hook(&self, strict: bool, replace: bool) -> Result<HookWrite> {
+        let hook_path = self.hooks_dir.join("commit-msg");
+        fs::create_dir_all(&self.hooks_dir)?;
+        hook_files::write_hook(&hook_path, &Self::commit_msg_hook(strict), replace)
     }
 
-    fn write_commit_msg_hook(&self, strict: bool, replace: bool) -> Result<HookWrite> {
+    /// The `commit-msg` hook with the ticket pattern of the configuration.
+    pub(crate) fn commit_msg_hook(strict: bool) -> String {
         let pattern = crate::services::configuration_service::configuration()
             .get_config()
             .map(|c| c.hooks.ticket_pattern)
             .unwrap_or_else(|_| "PMAT-[0-9]+|#[0-9]+".to_string());
-        let hook_path = self.hooks_dir.join("commit-msg");
-        let content = Self::generate_commit_msg_hook(strict, &pattern);
-        fs::create_dir_all(&self.hooks_dir)?;
-        hook_files::write_hook(&hook_path, &content, replace)
+        Self::generate_commit_msg_hook(strict, &pattern)
     }
 
     /// The `commit-msg` hook text. `$1` is the message file.
@@ -502,9 +485,15 @@ impl HooksCommand {
     }
 
     fn install_pre_push_hook(&self, replace: bool) -> Result<HookWrite> {
-        let hook_path = self.hooks_dir.join("pre-push");
+        hook_files::write_hook(
+            &self.hooks_dir.join("pre-push"),
+            Self::pre_push_hook(),
+            replace,
+        )
+    }
 
-        let hook_content = r#"#!/usr/bin/env bash
+    fn pre_push_hook() -> &'static str {
+        r#"#!/usr/bin/env bash
 # PMAT Pre-Push Quality Gate (O(1))
 # auto-managed by PMAT — DO NOT EDIT
 #
@@ -547,9 +536,7 @@ fi
 
 echo ""
 echo "✅ Pre-push gate passed"
-"#;
-
-        hook_files::write_hook(&hook_path, hook_content, replace)
+"#
     }
 }
 

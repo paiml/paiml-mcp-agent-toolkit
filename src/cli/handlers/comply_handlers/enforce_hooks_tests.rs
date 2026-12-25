@@ -493,3 +493,18 @@ async fn a_forged_no_ff_state_naming_no_other_commit_is_refused() {
         assert!(!commit_msg_accepts(d, "no trailer\n"));
     }
 }
+
+/// GH-2729: `comply enforce --disable` deleted a hook that had been edited, without a copy.
+#[tokio::test]
+async fn disable_saves_an_edited_hook() {
+    let tmp = roadmap_repo();
+    enforce(tmp.path(), false).await;
+    let hooks = tmp.path().join(".git/hooks");
+    let edited = std::fs::read_to_string(hooks.join("pre-push")).expect("read") + "# mine\n";
+    std::fs::write(hooks.join("pre-push"), &edited).expect("edit");
+    enforce(tmp.path(), true).await;
+    let copy = hooks.join("pre-push.pmat-backup");
+    assert_eq!(std::fs::read_to_string(copy).expect("copy"), edited);
+    let left = std::fs::read_dir(&hooks).expect("list").count();
+    assert_eq!(left, 1, "the hooks nobody edited leave nothing behind");
+}

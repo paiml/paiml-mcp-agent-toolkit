@@ -80,6 +80,80 @@ pub(crate) fn repository_hooks_dir(project: &Path) -> Option<PathBuf> {
     git.status.success().then_some(dir)
 }
 
+/// `git rev-parse --git-path hooks` run in `dir`, with extra `envs` for the git process
+/// (tests use them to isolate from the user's global config). A relative answer is
+/// relative to `dir`; older gits print one, so it is joined rather than trusted as-is.
+pub(crate) fn git_hooks_dir(dir: &Path, envs: &[(&str, &str)]) -> Option<PathBuf> {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(dir)
+        .envs(envs.iter().copied())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    let answer = text.trim_end_matches(['\n', '\r']);
+    if answer.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(answer);
+    Some(if path.is_absolute() {
+        path
+    } else {
+        dir.join(path)
+    })
+}
+
+/// The folder git runs the hooks of the repository at `project` from. That is another one than
+/// [`repository_hooks_dir`] when `core.hooksPath` is set. Commands that only look use this one;
+/// commands that write stay in the repository's own folder, because `core.hooksPath` may name a
+/// folder that all repositories share. `None` when no repository is at `project`.
+pub(crate) fn active_hooks_dir(project: &Path) -> Option<PathBuf> {
+    // With `GIT_DIR` git does not answer for a repository further up.
+    git_hooks_dir(project, &[("GIT_DIR", ".git")]).or_else(|| repository_hooks_dir(project))
+}
+
+/// Where git looks for the hook `name` of the repository at `project`.
+pub(crate) fn active_hook(project: &Path, name: &str) -> PathBuf {
+    let dir = active_hooks_dir(project).unwrap_or_else(|| project.join(".git").join("hooks"));
+    dir.join(name)
+}
+
+/// What to tell the user when git will not run the hooks that pmat wrote to the repository's folder.
+pub(crate) fn unused_by_git(project: &Path) -> Option<String> {
+    let real = |dir: PathBuf| fs::canonicalize(&dir).unwrap_or(dir);
+    let active = active_hooks_dir(project)?;
+    let unused = real(repository_hooks_dir(project)?) != real(active.clone());
+    let active = active.display();
+    unused.then(|| {
+        format!("git does not run these hooks: `core.hooksPath` makes it use {active}. Call them from there, or unset it")
+    })
+}
+
+/// A repository, a linked worktree of it, and the folder outside of both that git runs hooks from.
+#[cfg(test)]
+pub(crate) fn repo_with_shared_hooks() -> (tempfile::TempDir, [PathBuf; 2], PathBuf) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let [main, linked, shared] = ["main", "linked", "shared"].map(|name| tmp.path().join(name));
+    fs::create_dir_all(&main).expect("mkdir main");
+    fs::create_dir_all(&shared).expect("mkdir shared");
+    let shared_name = shared.display().to_string();
+    for args in [
+        &["init", "-q", "--template="][..],
+        &["config", "core.hooksPath", &shared_name],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "x"],
+        &["worktree", "add", "-q", "../linked"],
+    ] {
+        let git = super::git_snapshot::git_command(&main).args(args).status();
+        assert!(git.expect("git runs").success(), "{args:?}");
+    }
+    (tmp, [main, linked], shared)
+}
+
 /// The hook `name` of the repository at `project`, when it has one.
 pub(crate) fn repository_hook(project: &Path, name: &str) -> Option<PathBuf> {
     let hook = repository_hooks_dir(project)?.join(name);
@@ -116,7 +190,7 @@ pub(crate) fn write_hook(path: &Path, content: &str, replace: bool) -> Result<Ho
         fs::rename(path, &backup)
             .with_context(|| format!("cannot move the existing hook to {}", backup.display()))?;
         HookWrite::Replaced { backup }
-    } else if let Some(copy) = save_generated(path, content)? {
+    } else if let Some(copy) = save_generated(path, vec![content.to_string()])? {
         HookWrite::Updated { copy }
     } else {
         HookWrite::Written
@@ -192,9 +266,9 @@ fn taken_backups(path: &Path) -> u32 {
     n
 }
 
-/// Copy a generated hook before `new` replaces it: it may have been edited by hand. Not
-/// when `new` or a backup has the same text. Returns where the copy went.
-fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
+/// Copy a generated hook before it goes: it may have been edited by hand. Not when one of
+/// `texts` or a backup has the same text. Returns where the copy went.
+fn save_generated(path: &Path, texts: Vec<String>) -> Result<Option<PathBuf>> {
     if !path.exists() {
         return Ok(None);
     }
@@ -202,7 +276,7 @@ fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
     let taken = taken_backups(path);
     let saved = (0..taken).filter_map(|n| read(&backup_name(path, n)).ok());
     if saved
-        .chain([new.to_string()])
+        .chain(texts)
         .any(|hook| undated(&hook) == undated(&old))
     {
         return Ok(None);
@@ -210,6 +284,14 @@ fn save_generated(path: &Path, new: &str) -> Result<Option<PathBuf>> {
     let backup = backup_name(path, taken);
     fs::copy(path, &backup).with_context(|| format!("cannot write {}", backup.display()))?;
     Ok(Some(backup))
+}
+
+/// Remove a hook pmat generated. A copy stays unless it is one of `texts`, which pmat writes
+/// today. Returns where the copy went.
+pub(crate) fn remove_generated(path: &Path, texts: Vec<String>) -> Result<Option<PathBuf>> {
+    let copy = save_generated(path, texts)?;
+    fs::remove_file(path).with_context(|| format!("cannot remove {}", path.display()))?;
+    Ok(copy)
 }
 
 /// Put the user's own hook back, the newest one that has a backup, unless a hook is in its
@@ -274,6 +356,62 @@ mod tests {
 
     fn write(path: &Path, replace: bool) -> HookWrite {
         write_hook(path, NEW, replace).expect("write")
+    }
+
+    /// GH-2729: the scores joined `.git/hooks`, found nothing and took points off.
+    #[tokio::test]
+    async fn the_scores_find_the_hooks_that_git_runs() {
+        use crate::services::popper_score::scorers::HistoricalIntegrityScorer;
+        use crate::services::popper_score::PopperScorer;
+        use crate::services::repo_score::scorers::{PrecommitScorer, Scorer, ScorerConfig};
+
+        let (_tmp, projects, shared) = repo_with_shared_hooks();
+        let mut before = Vec::new();
+        for hooked in [false, true] {
+            if hooked {
+                for name in ["pre-commit", "commit-msg"] {
+                    write_hook(&shared.join(name), OWN, false).expect("a hook");
+                }
+            }
+            for project in &projects {
+                let config = ScorerConfig::default();
+                let repo = PrecommitScorer::new().score(project, &config).await;
+                let popper = HistoricalIntegrityScorer::new().score(project);
+                before.push((
+                    repo.expect("a score").score,
+                    popper.expect("a score").earned,
+                ));
+            }
+        }
+        for (without, with) in [(before[0], before[2]), (before[1], before[3])] {
+            assert_eq!(with.0, without.0 + 10.0, "repo-score: the hook is there");
+            assert_eq!(with.1, without.1 + 1.0, "popper-score: commits are linted");
+        }
+    }
+
+    #[test]
+    fn pmat_says_when_git_does_not_run_its_hooks() {
+        let (_tmp, [main, linked], shared) = repo_with_shared_hooks();
+        for project in [&main, &linked] {
+            let note = unused_by_git(project).expect("git uses another folder");
+            assert!(note.contains(&shared.display().to_string()), "{note}");
+        }
+        let own = main.join(".git").join("hooks").display().to_string();
+        let git = super::super::git_snapshot::git_command(&main)
+            .args(["config", "core.hooksPath", &own])
+            .status();
+        assert!(git.expect("git runs").success());
+        assert_eq!(unused_by_git(&main), None);
+        assert_eq!(unused_by_git(&linked), None);
+    }
+
+    #[test]
+    fn a_folder_inside_a_repository_has_no_hooks_of_its_own() {
+        let (_tmp, [main, _], _) = repo_with_shared_hooks();
+        let inner = main.join("inner");
+        fs::create_dir(&inner).expect("mkdir");
+        assert_eq!(active_hooks_dir(&inner), None);
+        assert_eq!(unused_by_git(&inner), None);
     }
 
     #[test]

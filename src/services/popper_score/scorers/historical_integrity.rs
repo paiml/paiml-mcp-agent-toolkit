@@ -54,7 +54,7 @@ impl HistoricalIntegrityScorer {
             description.push("git repository");
 
             // Check for meaningful commit messages by checking hooks or conventional commits
-            if project_path.join(".git/hooks/commit-msg").exists()
+            if crate::services::hook_files::active_hook(project_path, "commit-msg").exists()
                 || project_path.join("commitlint.config.js").exists()
                 || project_path.join(".commitlintrc").exists()
                 || project_path.join(".commitlintrc.json").exists()
