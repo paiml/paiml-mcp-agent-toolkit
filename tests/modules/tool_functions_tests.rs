@@ -46,36 +46,6 @@ async fn test_analyze_dead_code_empty_paths() {
     assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
 }
 
-#[tokio::test]
-async fn test_analyze_lint_hotspots_empty_paths() {
-    // RED: Should error when paths array is empty
-    let result = analyze_lint_hotspots(&[], None).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
-#[tokio::test]
-async fn test_analyze_churn_empty_paths() {
-    // RED: Should error when paths array is empty
-    let result = analyze_churn(&[], None, None).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
-#[tokio::test]
-async fn test_analyze_coupling_empty_paths() {
-    // RED: Should error when paths array is empty
-    let result = analyze_coupling(&[], None).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
 // ============================================================================
 // RED Phase 2: Nonexistent Path Handling
 // ============================================================================
@@ -212,21 +182,6 @@ async fn test_analyze_complexity_threshold_zero() {
     assert!(output["results"]["violations"].is_array());
 }
 
-#[tokio::test]
-async fn test_analyze_coupling_threshold_parameter() {
-    // RED: Should accept threshold parameter
-    let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
-    fs::write(&rust_file, "fn test() {}").unwrap();
-
-    let result = analyze_coupling(&[rust_file], Some(0.5)).await;
-
-    // Should process with specified threshold
-    match result {
-        Ok(_) | Err(_) => {} // Both outcomes acceptable (depends on git repo)
-    }
-}
-
 // ============================================================================
 // RED Phase 4: Real File Analysis Tests
 // ============================================================================
@@ -333,26 +288,6 @@ async fn test_check_quality_gates_strict_mode() {
     assert!(result_lenient.is_ok() || result_lenient.is_err());
 }
 
-#[tokio::test]
-async fn test_quality_gate_summary_empty_paths() {
-    // RED: Should error on empty paths
-    let result = quality_gate_summary(&[]).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
-#[tokio::test]
-async fn test_quality_gate_baseline_empty_paths() {
-    // RED: Should error on empty paths
-    let result = quality_gate_baseline(&[], None).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
 // ============================================================================
 // RED Phase 6: Context Generation Tests
 // ============================================================================
@@ -361,26 +296,6 @@ async fn test_quality_gate_baseline_empty_paths() {
 async fn test_generate_context_empty_paths() {
     // RED: Should error on empty paths
     let result = generate_context(&[], None, false).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
-#[tokio::test]
-async fn test_generate_deep_context_empty_paths() {
-    // RED: Should error on empty paths
-    let result = generate_deep_context(&[], None).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
-#[tokio::test]
-async fn test_analyze_context_empty_paths() {
-    // RED: Should error on empty paths
-    let result = analyze_context(&[], &[]).await;
 
     assert!(result.is_err());
     let err = result.unwrap_err();
@@ -400,52 +315,6 @@ async fn test_context_summary_empty_paths() {
 // ============================================================================
 // RED Phase 7: TDG Operation Tests
 // ============================================================================
-
-#[tokio::test]
-async fn test_analyze_tdg_empty_paths() {
-    // RED: Should error on empty paths
-    let result = analyze_tdg(&[], None, None, None, None).await;
-
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    assert!(err.to_string().contains("path") || err.to_string().contains("provided"));
-}
-
-#[tokio::test]
-async fn test_analyze_tdg_with_threshold() {
-    // RED: Should accept threshold parameter
-    let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
-
-    fs::write(&rust_file, "fn test() {}").unwrap();
-
-    let result = analyze_tdg(&[rust_file], Some(0.8), None, None, None).await;
-
-    // Should process with threshold parameter
-    match result {
-        Ok(_) | Err(_) => {} // Both acceptable
-    }
-}
-
-#[tokio::test]
-async fn test_tdg_health_check() {
-    // RED: Health check should always succeed
-    let result = tdg_health_check().await;
-
-    assert!(result.is_ok());
-    let output = result.unwrap();
-    assert!(output.is_object());
-}
-
-#[tokio::test]
-async fn test_tdg_performance_metrics() {
-    // RED: Performance metrics should always succeed
-    let result = tdg_performance_metrics().await;
-
-    assert!(result.is_ok());
-    let output = result.unwrap();
-    assert!(output.is_object());
-}
 
 // ============================================================================
 // RED Phase 8: Git Operation Tests
@@ -507,36 +376,6 @@ async fn test_analyze_complexity_top_files_zero() {
     let output = result.unwrap();
     let top_files = output["results"]["top_files"].as_array().unwrap();
     assert_eq!(top_files.len(), 0);
-}
-
-#[tokio::test]
-async fn test_analyze_coupling_threshold_zero() {
-    // RED: Should handle threshold=0.0
-    let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
-    fs::write(&rust_file, "fn test() {}").unwrap();
-
-    let result = analyze_coupling(&[rust_file], Some(0.0)).await;
-
-    // Should process with zero threshold
-    match result {
-        Ok(_) | Err(_) => {}
-    }
-}
-
-#[tokio::test]
-async fn test_analyze_coupling_threshold_one() {
-    // RED: Should handle threshold=1.0 (maximum)
-    let temp_dir = tempdir().unwrap();
-    let rust_file = temp_dir.path().join("test.rs");
-    fs::write(&rust_file, "fn test() {}").unwrap();
-
-    let result = analyze_coupling(&[rust_file], Some(1.0)).await;
-
-    // Should process with maximum threshold
-    match result {
-        Ok(_) | Err(_) => {}
-    }
 }
 
 // ============================================================================

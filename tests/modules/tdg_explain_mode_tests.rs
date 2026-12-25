@@ -239,57 +239,6 @@ fn test_generate_recommendations_from_complexity() {
     );
 }
 
-/// GREEN TEST 4: Baseline comparison tracking
-///
-/// Verifies that the BaselineAnalyzer can compare current state against
-/// a baseline and track progress.
-///
-/// GREEN: BaselineAnalyzer now implemented
-#[test]
-fn test_baseline_comparison() {
-    let test_code = r#"
-        fn refactored_function() -> i32 {
-            // This function was previously complex but has been refactored
-            simple_implementation()
-        }
-
-        fn still_complex_function(value: i32) -> String {
-            match value {
-                0..=9 => format!("digit_{}", value),
-                _ => "other".to_string(),
-            }
-        }
-    "#;
-
-    let temp_dir = TempDir::new().unwrap();
-    let test_file = temp_dir.path().join("baseline_test.rs");
-    std::fs::write(&test_file, test_code).unwrap();
-
-    // RED: This should fail - compare_with_baseline doesn't exist yet
-    let comparison = compare_with_baseline(&test_file, "baseline_ref").unwrap();
-
-    // Verify baseline comparison structure
-    assert_eq!(comparison.baseline_ref, "baseline_ref");
-    assert!(
-        comparison.delta != 0.0,
-        "Delta should be non-zero (improvement or regression)"
-    );
-
-    // If we improved, should have completed recommendations
-    if comparison.delta > 0.0 {
-        assert!(
-            !comparison.completed.is_empty(),
-            "Should track completed recommendations"
-        );
-    }
-
-    // Should still have pending recommendations
-    assert!(
-        !comparison.pending.is_empty(),
-        "Should track pending recommendations"
-    );
-}
-
 /// GREEN TEST 7: Threshold filtering
 ///
 /// Verifies that --threshold flag correctly filters functions

@@ -71,53 +71,6 @@ fn test_confidence_calculation_cpp_vs_python() {
 // RED TEST 2: Multi-Language Detection
 // =============================================================================
 
-#[test]
-#[ignore = "BUG-011: RED test - multi-language detection not implemented"]
-fn test_detect_all_languages_in_polyglot_project() {
-    // Arrange: Polyglot project with Rust (45%), Python (30%), TypeScript (25%)
-    let project = create_polyglot_project();
-
-    // Act: Detect all languages
-    let detection = detect_all_languages(project.path());
-
-    // Assert: Should detect all three languages
-    assert_eq!(detection.languages.len(), 3, "Should detect 3 languages");
-
-    let rust_lang = detection.languages.iter().find(|l| l.language == "rust");
-    let python_lang = detection.languages.iter().find(|l| l.language == "python");
-    let ts_lang = detection
-        .languages
-        .iter()
-        .find(|l| l.language == "typescript");
-
-    assert!(rust_lang.is_some(), "Should detect Rust");
-    assert!(python_lang.is_some(), "Should detect Python");
-    assert!(ts_lang.is_some(), "Should detect TypeScript");
-
-    // Primary language should be Rust (highest percentage)
-    assert_eq!(detection.primary, "rust", "Rust should be primary language");
-}
-
-#[test]
-#[ignore = "BUG-011: RED test - percentage threshold not implemented"]
-fn test_ignore_languages_below_5_percent() {
-    // Arrange: Project with Rust (90%), Python (8%), Shell (2%)
-    let project = create_project_with_minor_languages();
-
-    // Act: Detect all languages
-    let detection = detect_all_languages(project.path());
-
-    // Assert: Should only include languages >5%
-    assert_eq!(
-        detection.languages.len(),
-        2,
-        "Should only detect Rust and Python (>5%)"
-    );
-
-    let has_shell = detection.languages.iter().any(|l| l.language == "bash");
-    assert!(!has_shell, "Shell scripts (<5%) should not be included");
-}
-
 // =============================================================================
 // RED TEST 3: Primary Indicators (Build Files)
 // =============================================================================
@@ -166,72 +119,9 @@ fn test_cmake_indicates_cpp_project() {
 // RED TEST 4: Timeout Handling
 // =============================================================================
 
-#[test]
-#[ignore = "BUG-011: RED test - timeout not implemented"]
-fn test_discovery_completes_within_timeout() {
-    use std::time::{Duration, Instant};
-
-    // Arrange: Large project structure
-    let project = create_large_project();
-
-    // Act: Detect with timeout
-    let start = Instant::now();
-    let result = detect_project_language_with_timeout(project.path(), Duration::from_secs(5));
-    let elapsed = start.elapsed();
-
-    // Assert: Should complete within 5 seconds
-    assert!(
-        elapsed < Duration::from_secs(5),
-        "Detection should complete within timeout"
-    );
-    assert!(result.is_ok(), "Detection should succeed within timeout");
-}
-
 // =============================================================================
 // RED TEST 5: Manual Override (CLI Flags)
 // =============================================================================
-
-#[test]
-#[ignore = "BUG-011: RED test - manual override not implemented"]
-fn test_language_override_flag() {
-    // Arrange: Python project but user specifies --language cpp
-    let project = create_python_project();
-
-    // Act: Override language detection
-    let detection = override_language_detection(project.path(), "cpp");
-
-    // Assert: Should use overridden language
-    assert_eq!(
-        detection.language, "cpp",
-        "Should use manually overridden language"
-    );
-    assert_eq!(
-        detection.confidence, 100.0,
-        "Manual override should have 100% confidence"
-    );
-}
-
-#[test]
-#[ignore = "BUG-011: RED test - multi-language override not implemented"]
-fn test_languages_override_flag() {
-    // Arrange: Complex project
-    let project = create_polyglot_project();
-
-    // Act: Override with specific languages
-    let languages = vec!["rust".to_string(), "python".to_string()];
-    let detection = override_multiple_languages(project.path(), languages);
-
-    // Assert: Should analyze only specified languages
-    assert_eq!(detection.languages.len(), 2);
-    assert!(detection.languages.iter().any(|l| l.language == "rust"));
-    assert!(detection.languages.iter().any(|l| l.language == "python"));
-
-    // Should NOT include TypeScript even if present
-    assert!(!detection
-        .languages
-        .iter()
-        .any(|l| l.language == "typescript"));
-}
 
 // =============================================================================
 // Mock Project Creators

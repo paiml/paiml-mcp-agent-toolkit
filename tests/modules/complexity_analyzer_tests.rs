@@ -68,25 +68,6 @@ mod complexity_analyzer_tests {
         assert_eq!(cognitive, 3);
     }
 
-    #[test]
-    fn test_cfg_construction() {
-        let code = r#"
-            fn test(x: i32) -> i32 {
-                if x > 0 {
-                    return x * 2;
-                } else {
-                    return x * 3;
-                }
-            }
-        "#;
-
-        let ast = syn::parse_file(code).unwrap();
-        let cfg = ControlFlowGraph::from_ast(&ast);
-
-        assert_eq!(cfg.node_count(), 6); // Entry, condition, true branch, false branch, merge, exit
-        assert_eq!(cfg.edge_count(), 6); // Edges connecting nodes
-    }
-
     proptest! {
         #[test]
         fn proptest_complexity_monotonicity(

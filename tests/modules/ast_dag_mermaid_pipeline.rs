@@ -300,7 +300,13 @@ async fn test_individual_file_analysis() {
 
     // Test individual file AST analysis with complexity
     let file_complexity = analyze_rust_file_with_complexity(&main_file).await.unwrap();
-    let file_ast = analyze_rust_file(&main_file).await.unwrap();
+    let file_ast = analyze_project(temp_dir.path(), "rust")
+        .await
+        .unwrap()
+        .files
+        .into_iter()
+        .find(|file| file.path.ends_with("main.rs"))
+        .expect("main.rs is part of the project");
 
     // Verify file-level metrics
     assert!(!file_ast.path.is_empty());

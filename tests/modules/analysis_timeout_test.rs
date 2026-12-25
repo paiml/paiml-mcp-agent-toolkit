@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 /// - Default timeout should be reasonable (60 seconds)
 mod analysis_timeout_tests {
     use super::*;
+    use pmat::cli::handlers::satd_handler::{handle_analyze_satd, SatdAnalysisConfig};
     use pmat::cli::handlers::{complexity_handlers::*, handle_analyze_dead_code};
 
     const TEST_TIMEOUT_SECS: u64 = 2; // Short timeout for fast tests
@@ -114,21 +115,24 @@ mod analysis_timeout_tests {
         let test_project = create_test_project_path();
 
         let start_time = Instant::now();
-        let result = handle_analyze_satd(
-            test_project,
-            pmat::cli::enums::SatdOutputFormat::Summary,
-            None,              // severity
-            false,             // critical_only
-            false,             // include_tests
-            true,              // strict
-            false,             // evolution
-            30,                // days
-            false,             // metrics
-            None,              // output
-            5,                 // top_files
-            false,             // fail_on_violation
-            TEST_TIMEOUT_SECS, // timeout - THIS PARAMETER MUST BE ACCEPTED
-        )
+        let result = handle_analyze_satd(SatdAnalysisConfig {
+            path: test_project,
+            format: pmat::cli::enums::SatdOutputFormat::Summary,
+            severity: None,
+            critical_only: false,
+            include_tests: false,
+            strict: true,
+            evolution: false,
+            days: 30,
+            metrics: false,
+            output: None,
+            top_files: 5,
+            fail_on_violation: false,
+            timeout: TEST_TIMEOUT_SECS,
+            include: vec![],
+            exclude: vec![],
+            extended: false,
+        })
         .await;
         let elapsed = start_time.elapsed();
 

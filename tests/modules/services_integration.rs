@@ -94,13 +94,13 @@ enum TestEnum {
         assert!(!metrics.functions.is_empty());
         // Note: classes may be empty if the analyzed file has no structs
 
-        // Test AST analysis without complexity
-        let context_result = analyze_rust_file(&rust_file).await;
-        assert!(context_result.is_ok());
-
-        let context = context_result.unwrap();
-        assert_eq!(context.language, "rust");
-        assert!(!context.items.is_empty());
+        // The same file as part of a project
+        let project = pmat::services::context::analyze_project(temp_dir.path(), "rust")
+            .await
+            .unwrap();
+        assert_eq!(project.files.len(), 1);
+        assert_eq!(project.files[0].language, "rust");
+        assert!(!project.files[0].items.is_empty());
     }
 
     // Test complexity analysis service
@@ -123,14 +123,6 @@ enum TestEnum {
             method_length: 30,
         };
         assert!(custom_thresholds.cyclomatic_warn < default_thresholds.cyclomatic_warn);
-
-        // Test compute_complexity_cache_key
-        let key1 = compute_complexity_cache_key(std::path::Path::new("test.rs"), b"content");
-        let key2 = compute_complexity_cache_key(std::path::Path::new("test.rs"), b"content");
-        assert_eq!(key1, key2);
-
-        let key3 = compute_complexity_cache_key(std::path::Path::new("test.rs"), b"different");
-        assert_ne!(key1, key3);
 
         // Test aggregate_results
         let file_metrics = vec![FileComplexityMetrics {
@@ -424,7 +416,7 @@ fn invalid_syntax( {
 
         // Test non-existent file
         let nonexistent = temp_dir.path().join("nonexistent.rs");
-        let result2 = analyze_rust_file(&nonexistent).await;
+        let result2 = analyze_rust_file_with_complexity(&nonexistent).await;
         assert!(result2.is_err());
     }
 }

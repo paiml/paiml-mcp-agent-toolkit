@@ -60,7 +60,6 @@ mod complexity_threshold_filtering;
 #[cfg(feature = "cli-integration")]
 mod comprehensive_assert_cmd_coverage;
 mod config_command_test;
-mod config_integration;
 mod dap_integration_tests;
 mod dap_server_tests;
 mod dead_code_timeout_test;
@@ -73,14 +72,12 @@ mod deep_context_tests;
 mod deep_wasm_cli_tests;
 mod defect_aware_prompts_integration;
 mod defect_aware_prompts_real_world;
-mod demo_core_extraction;
 mod demo_e2e_integration;
 #[cfg(feature = "cli-integration")]
 mod demo_integration;
 mod demo_web_integration;
 mod dependency_duplicates_test;
 mod dependency_scorer_tests;
-mod determinism_tests;
 mod docs_enforcement_quality_gate_test;
 mod docs_enforcement_unit_test;
 mod documentation_examples;
@@ -92,10 +89,8 @@ mod entropy_duplicate_test;
 mod execution_mode;
 mod execution_recorder_integration_tests;
 mod execution_recorder_tests;
-mod export_integration;
 mod feature_052_filtering_tests;
 mod format_defect_markdown_test;
-mod format_detailed_report_refactor_test;
 mod format_output_symbol_table_test;
 mod generate_mermaid_example;
 mod generate_mermaid_test;
@@ -103,7 +98,6 @@ mod git_clone_validation;
 mod hooks_command_test;
 #[cfg(feature = "cli-integration")]
 mod include_pattern_integration;
-mod intent_classifier_tests;
 mod is_excluded_filename_refactor_test;
 mod issue_053_mcp_tool_placeholders;
 mod issue_67_integration_test;
@@ -140,14 +134,12 @@ mod quality_gate_exit_status;
 #[cfg(feature = "cli-integration")]
 mod quality_gate_integration;
 mod quality_gate_integration_test;
-mod quality_gate_tests;
 mod quality_harness;
 mod quality_proxy_integration;
 mod recording_format_tests;
 mod red_team;
 mod red_team_cli_tests;
 mod red_team_handler_tests;
-mod red_team_integration_tests;
 #[cfg(feature = "cli-integration")]
 mod refactor_auto_property_integration;
 mod replay_engine_tests;

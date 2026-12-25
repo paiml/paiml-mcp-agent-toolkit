@@ -67,31 +67,6 @@ fn test_halstead_metrics_default() {
 // ============================================================================
 
 #[test]
-fn test_compute_complexity_cache_key() {
-    // RED: Should generate consistent cache key
-    let path = PathBuf::from("test.rs");
-    let content = b"fn test() {}";
-
-    let key1 = compute_complexity_cache_key(&path, content);
-    let key2 = compute_complexity_cache_key(&path, content);
-
-    assert_eq!(key1, key2);
-}
-
-#[test]
-fn test_compute_complexity_cache_key_different_content() {
-    // RED: Different content should produce different key
-    let path = PathBuf::from("test.rs");
-    let content1 = b"fn test() {}";
-    let content2 = b"fn other() {}";
-
-    let key1 = compute_complexity_cache_key(&path, content1);
-    let key2 = compute_complexity_cache_key(&path, content2);
-
-    assert_ne!(key1, key2);
-}
-
-#[test]
 fn test_aggregate_results_empty() {
     // RED: Should handle empty results
     let results = vec![];

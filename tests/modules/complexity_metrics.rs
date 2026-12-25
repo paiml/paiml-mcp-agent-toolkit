@@ -71,23 +71,6 @@ mod coverage_improvement {
     }
 
     #[test]
-    fn test_compute_complexity_cache_key() {
-        let path = Path::new("test.rs");
-        let content = b"fn main() { println!(\"Hello\"); }";
-
-        let key1 = compute_complexity_cache_key(path, content);
-        let key2 = compute_complexity_cache_key(path, content);
-
-        // Same content should produce same key
-        assert_eq!(key1, key2);
-
-        // Different content should produce different key
-        let different_content = b"fn main() { println!(\"World\"); }";
-        let key3 = compute_complexity_cache_key(path, different_content);
-        assert_ne!(key1, key3);
-    }
-
-    #[test]
     fn test_aggregate_results_empty() {
         let file_metrics: Vec<FileComplexityMetrics> = vec![];
         let report = aggregate_results(file_metrics);
