@@ -1,0 +1,18 @@
+- id: GH-2759
+  github_issue: 2759
+  item_type: task
+  title: "analyze dead-code --timeout has no effect when cargo is a wrapper script"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T17:12:09+00:00"
+  updated: "2026-12-24T17:12:09+00:00"
+  spec: null
+  acceptance_criteria:
+  - The command returns at its limit when cargo on the PATH is a script that starts the real one
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
