@@ -206,7 +206,7 @@ pub async fn handle_query(
         &coverage_file,
         &coverage_diff,
     )
-    .await;
+    .await?;
     profile.phase("enrich");
     apply_post_enrichment_sort(&mut results, &rank_by);
 

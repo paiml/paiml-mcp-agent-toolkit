@@ -39,6 +39,14 @@ fn test_query_empty_query_browses_all() {
     let results = result.unwrap();
     // Browse mode returns functions sorted by PageRank
     assert!(!results.is_empty());
+
+    // GH-2721: without a text `--min-pagerank` was ignored.
+    let min_pagerank = Some(results[0].pagerank + 1.0);
+    let options = QueryOptions {
+        min_pagerank,
+        ..Default::default()
+    };
+    assert!(index.query("", options).expect("test").is_empty());
 }
 
 #[test]
@@ -138,7 +146,10 @@ fn test_query_grade_filter() {
         .unwrap();
     // `--min-grade A` means "A or better", so A+ qualifies too. Asserting
     // `== "A"` pinned the old five-letter scale, where A+ did not exist.
-    assert!(!results.is_empty(), "fixture must yield at least one A-or-better");
+    assert!(
+        !results.is_empty(),
+        "fixture must yield at least one A-or-better"
+    );
     for r in &results {
         assert!(
             crate::services::agent_context::query::grades::grade_meets_threshold(&r.tdg_grade, "A"),
@@ -510,5 +521,8 @@ fn test_query_accepts_known_language_case_insensitively() {
             ..Default::default()
         },
     );
-    assert!(result.is_ok(), "known language must be accepted: {result:?}");
+    assert!(
+        result.is_ok(),
+        "known language must be accepted: {result:?}"
+    );
 }

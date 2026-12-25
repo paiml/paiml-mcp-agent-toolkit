@@ -58,6 +58,7 @@ pub(super) async fn handle_coverage_gaps_mode(
     let coverage_loaded =
         match enrich_results_with_coverage(&mut results, project_path, cov_path).await {
             Ok(()) => true,
+            Err(e) if cov_path.is_some() => anyhow::bail!("no coverage data: {e}"),
             Err(e) => {
                 eprintln!("{YELLOW}Warning:{RESET} {}", e);
                 eprintln!("{DIM}Showing functions without coverage enrichment.{RESET}");

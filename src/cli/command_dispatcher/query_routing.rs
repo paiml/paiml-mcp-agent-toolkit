@@ -261,6 +261,11 @@ pub(crate) fn extend_changed_since(
 ) -> anyhow::Result<()> {
     if let Some(rev) = changed_since {
         files.extend(resolve_changed_since_files(project_path, rev)?);
+        if files.is_empty() {
+            eprintln!("No file changed since {rev}.");
+            // An empty list means "no filter", an empty path matches no file (GH-2721).
+            files.push(String::new());
+        }
     }
     Ok(())
 }
@@ -740,5 +745,10 @@ mod query_deadline_tests {
         let changed = super::resolve_changed_since_files(dir.path(), "HEAD~1").expect("changed");
         assert_eq!(changed, vec!["b.rs".to_string()]);
         assert!(super::resolve_changed_since_files(dir.path(), "nonexistent_rev_xyz").is_err());
+
+        // GH-2721: no changed file gave an empty list, which is "no filter" for everything after it.
+        let mut files = Vec::new();
+        super::extend_changed_since(&mut files, dir.path(), Some("HEAD")).expect("no change");
+        assert_eq!(files, [""]);
     }
 }

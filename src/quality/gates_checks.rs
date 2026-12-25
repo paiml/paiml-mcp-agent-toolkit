@@ -168,18 +168,18 @@ pub fn execute_coverage(config: &GateConfig, project_dir: &Path) -> Result<GateR
     // Try to parse coverage even on test failure (flaky tests shouldn't block coverage)
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let coverage = parse_coverage_from_output(&stdout);
-
-    // If no coverage data found AND exit was non-zero, report failure
-    if coverage == 0.0 && !output.status.success() {
+    let Some(coverage) = line_coverage(&stdout) else {
         let err_snippet = stderr.lines().rev().take(3).collect::<Vec<_>>();
         return Ok(GateResult {
             name: "coverage".to_string(),
             passed: false,
             duration,
-            message: format!("✗ Coverage check failed to run: {}", err_snippet.join(" | ")),
+            message: format!(
+                "✗ Coverage check found no line coverage in the report: {}",
+                err_snippet.join(" | ")
+            ),
         });
-    }
+    };
 
     let (passed, message) = build_coverage_decision(coverage, config.min_coverage);
 
@@ -208,26 +208,16 @@ fn cleanup_coverage_artifacts(project_dir: &Path) {
     }
 }
 
-/// Parse coverage percentage from llvm-cov output
+/// The line coverage in the summary of `cargo llvm-cov`; `None` when there is none.
 ///
-/// # Complexity
-/// - Time: O(n) where n is output length
-/// - Cyclomatic: 4
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-fn parse_coverage_from_output(output: &str) -> f64 {
-    // Look for "TOTAL.*X.XX%"
-    for line in output.lines() {
-        if line.contains("TOTAL") {
-            if let Some(pct) = line
-                .split_whitespace()
-                .find(|s| s.ends_with('%'))
-                .and_then(|s| s.trim_end_matches('%').parse::<f64>().ok())
-            {
-                return pct;
-            }
-        }
-    }
-    0.0
+/// The row is `TOTAL`, then three columns (count, missed, percentage) for each of regions,
+/// functions, lines and branches. A percentage of nothing is `-`; the last column often is,
+/// and that was read as a coverage of 0 %.
+pub(crate) fn line_coverage(output: &str) -> Option<f64> {
+    let total = output.lines().find(|line| line.trim_start().starts_with("TOTAL"))?;
+    let cells: Vec<_> = total.split_whitespace().skip(1).collect();
+    let lines = cells.chunks(3).nth(2).or_else(|| cells.chunks(3).last())?;
+    lines.last()?.strip_suffix('%')?.parse().ok()
 }
 
 /// What the complexity gate actually measured over a project tree.

@@ -912,11 +912,11 @@ pub fn expand_env_vars(template: &str) -> String {
 ## Exit Codes
 
 - **0**: Success
-- **1**: General error
-- **2**: Invalid arguments
-- **3**: Template not found
-- **4**: Validation error
-- **5**: I/O error
+- **1**: Error, or a check found something that fails
+- **2**: Invalid arguments, something that pmat does not implement, or `comply check --strict` with warnings but no failures
+- **4**: The configuration is missing or cannot be used
+- **5**: An analysis could not measure anything
+- **124**, **137**: `pmat query` ran into its limit for time or for memory
 
 ## Performance Considerations
 

@@ -23,27 +23,6 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_coverage_from_output() {
-        let output = "TOTAL    lines: 1000    85.50%";
-        let coverage = parse_coverage_from_output(output);
-        assert_eq!(coverage, 85.5);
-    }
-
-    #[test]
-    fn test_parse_coverage_multiline() {
-        let output = "file.rs    100    90.0%\nTOTAL    1000    85.5%\nother data";
-        let coverage = parse_coverage_from_output(output);
-        assert_eq!(coverage, 85.5);
-    }
-
-    #[test]
-    fn test_parse_coverage_no_match() {
-        let output = "No coverage data";
-        let coverage = parse_coverage_from_output(output);
-        assert_eq!(coverage, 0.0);
-    }
-
-    #[test]
     fn test_format_report_pass() {
         use std::time::Duration;
 
@@ -352,35 +331,12 @@ mod tests {
         assert!(m.contains("0.0%"));
     }
 
-    // ── parse_coverage_from_output (was untested) ───────────────────────────
-
+    /// The gate compared the first percentage, that of the regions, with the limit (GH-2728).
     #[test]
-    fn test_parse_coverage_from_output_finds_total_pct() {
-        let output = "Filename ...\nfoo.rs   80.0%\nTOTAL    85.50%   12   3";
-        assert!((parse_coverage_from_output(output) - 85.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn test_parse_coverage_from_output_no_total_line() {
-        let output = "Filename ...\nfoo.rs   80.0%\nbar.rs   90.0%";
-        assert_eq!(parse_coverage_from_output(output), 0.0);
-    }
-
-    #[test]
-    fn test_parse_coverage_from_output_total_no_pct_returns_zero() {
-        let output = "TOTAL  no-percentages here";
-        assert_eq!(parse_coverage_from_output(output), 0.0);
-    }
-
-    #[test]
-    fn test_parse_coverage_from_output_empty_string() {
-        assert_eq!(parse_coverage_from_output(""), 0.0);
-    }
-
-    #[test]
-    fn test_parse_coverage_from_output_picks_first_pct_on_total_line() {
-        // First %-suffixed token on the TOTAL line is what's picked
-        let output = "TOTAL  77.7%   88.8%   99.9%";
-        assert!((parse_coverage_from_output(output) - 77.7).abs() < 1e-6);
+    fn the_coverage_is_that_of_the_lines() {
+        let row = "TOTAL  8  2  75.00%  3  1  66.67%  10  1  90.00%  0  0  -\n";
+        assert_eq!(line_coverage(&format!("a.rs  1  1  0.00%\n{row}")), Some(90.0));
+        assert_eq!(line_coverage("TOTAL  0  0  -  0  0  -  0  0  -"), None);
+        assert_eq!(line_coverage("TOTAL  no percentages here"), None);
     }
 }
