@@ -109,7 +109,7 @@ mod coverage_tests {
         let result = handle_dead_code(cmd).await;
         // The result may be an error (path doesn't exist) or Ok (empty analysis)
         // What matters is the delegation worked without panicking
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent/path/for/test"));
     }
 
     /// Test handle_dead_code with different output formats
@@ -134,7 +134,7 @@ mod coverage_tests {
 
         let result = handle_dead_code(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent/test/path"));
     }
 
     /// Test handle_satd delegates to route_analyze_command
@@ -163,7 +163,7 @@ mod coverage_tests {
 
         let result = handle_satd(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent/path/for/satd/test"));
     }
 
     /// Test handle_satd with critical_only and strict mode
@@ -191,7 +191,7 @@ mod coverage_tests {
         };
 
         let result = handle_satd(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-satd"));
     }
 
     /// Test handle_makefile delegates to route_analyze_command
@@ -210,7 +210,7 @@ mod coverage_tests {
 
         let result = handle_makefile(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Makefile not found: /nonexistent/Makefile"));
     }
 
     /// Test handle_makefile with fix mode and specific rules
@@ -228,7 +228,7 @@ mod coverage_tests {
         };
 
         let result = handle_makefile(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Makefile not found: /tmp/Makefile"));
     }
 
     /// Test that all handlers are async and return proper Result types

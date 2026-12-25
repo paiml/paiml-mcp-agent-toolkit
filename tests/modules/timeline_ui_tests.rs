@@ -222,10 +222,7 @@ fn test_handle_empty_recording() {
 
     // Should either panic with helpful message or return error
     // For now, we'll test that it doesn't crash silently
-    assert!(
-        result.is_ok() || result.is_err(),
-        "Should handle empty recording gracefully"
-    );
+    assert!(result.is_ok(), "{:?}", result.err());
 }
 
 // RED Test 7: Timeline width adjustment

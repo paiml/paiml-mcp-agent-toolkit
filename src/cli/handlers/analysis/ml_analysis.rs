@@ -76,7 +76,9 @@ mod coverage_tests {
 
         let result = handle_defect_prediction(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(
+            crate::error_of(result).contains("Path not found: /nonexistent/path/for/defect/test")
+        );
     }
 
     /// Test handle_defect_prediction with high_risk_only and recommendations
@@ -100,7 +102,7 @@ mod coverage_tests {
         };
 
         let result = handle_defect_prediction(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-defect"));
     }
 
     /// Test handle_defect_prediction with low confidence included
@@ -124,7 +126,7 @@ mod coverage_tests {
         };
 
         let result = handle_defect_prediction(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent"));
     }
 
     /// Test handle_defect_prediction with markdown output format
@@ -148,7 +150,7 @@ mod coverage_tests {
         };
 
         let result = handle_defect_prediction(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-defect-md"));
     }
 
     /// Test that handler is async and returns proper Result type

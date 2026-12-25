@@ -108,7 +108,7 @@ mod coverage_tests {
 
         let result = handle_dag(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent/path/for/dag/test"));
     }
 
     /// Test handle_dag with ImportGraph type and all options
@@ -129,7 +129,7 @@ mod coverage_tests {
         };
 
         let result = handle_dag(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-dag"));
     }
 
     /// Test handle_dag with FullDependency type
@@ -150,7 +150,7 @@ mod coverage_tests {
         };
 
         let result = handle_dag(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent"));
     }
 
     /// Test handle_graph_metrics delegates to route_analyze_command
@@ -177,7 +177,8 @@ mod coverage_tests {
         };
 
         let result = handle_graph_metrics(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result)
+            .contains("no source files were found under /nonexistent/path/for/graph/test"));
     }
 
     /// Test handle_graph_metrics with specific metrics and PageRank seeds
@@ -204,7 +205,7 @@ mod coverage_tests {
         };
 
         let result = handle_graph_metrics(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("no source files were found under"));
     }
 
     /// Test handle_symbol_table delegates to route_analyze_command
@@ -228,7 +229,9 @@ mod coverage_tests {
         };
 
         let result = handle_symbol_table(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(
+            crate::error_of(result).contains("Path not found: /nonexistent/path/for/symbol/test")
+        );
     }
 
     /// Test handle_symbol_table with query and filters
@@ -252,7 +255,7 @@ mod coverage_tests {
         };
 
         let result = handle_symbol_table(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-symbols"));
     }
 
     /// Test that all handlers are async and return proper Result types

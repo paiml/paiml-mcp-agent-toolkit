@@ -2,11 +2,11 @@
   github_issue: 2734
   item_type: task
   title: CB-1209 and CB-1210 pass without what they describe, and some tests cannot fail
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T23:21:51+00:00"
-  updated: "2026-12-23T23:21:51+00:00"
+  updated: "2026-12-24T19:09:03+00:00"
   spec: null
   acceptance_criteria:
   - CB-1209 needs an `impl` of each trait, not its name

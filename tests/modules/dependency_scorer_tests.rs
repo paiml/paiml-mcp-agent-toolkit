@@ -312,7 +312,7 @@ name = "test-project"
     let result = scorer.score(temp.path());
 
     // Should handle malformed Cargo.toml gracefully
-    assert!(result.is_ok() || result.is_err());
+    assert!(result.is_ok(), "{:?}", result.err());
 }
 
 // ============================================================================
@@ -637,7 +637,7 @@ serde = "1.0"
     let result = scorer.score(temp.path());
 
     // Should handle workspace Cargo.toml
-    assert!(result.is_ok() || result.is_err());
+    assert!(result.is_ok(), "{:?}", result.err());
 }
 
 // ============================================================================

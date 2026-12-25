@@ -99,6 +99,7 @@ pub(super) async fn route_tdg_analysis(cmd: AnalyzeCommands) -> Result<()> {
         // while --help promised "trained ML models instead of heuristic
         // weighted sums". Refuse rather than relabel.
         super::reject_unimplemented_ml(ml, "analyze tdg", "TDG scores")?;
+        crate::cli::ensure_analysis_path_exists(&path)?;
 
         use crate::cli::handlers::new_tdg_handler::TdgAnalysisConfig;
 

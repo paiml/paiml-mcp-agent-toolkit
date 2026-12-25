@@ -70,6 +70,7 @@ async fn handle_create_tickets(
     output: Option<&Path>,
     repo: Option<&str>,
     labels: Option<Vec<String>>,
+    tools: crate::cli::handlers::kaizen_handler::Tools<'_>,
 ) -> Result<()> {
     if create && repo.is_none() {
         return Err(crate::cli_exit::with_code(
@@ -117,7 +118,7 @@ async fn handle_create_tickets(
             println!("\n🚀 Creating GitHub issues in {}...", repo_name);
             let mut failed = 0;
             for ticket in &tickets {
-                match create_github_issue(repo_name, ticket).await {
+                match create_github_issue(repo_name, ticket, tools) {
                     Ok(url) => println!("   ✅ Created: {}", url),
                     Err(e) => {
                         failed += 1;
@@ -139,13 +140,17 @@ fn all_created(failed: usize, issues: usize) -> Result<()> {
 }
 
 /// Create a single GitHub issue using gh CLI
-async fn create_github_issue(repo: &str, ticket: &TestIssueTemplate) -> Result<String> {
+fn create_github_issue(
+    repo: &str,
+    ticket: &TestIssueTemplate,
+    tools: crate::cli::handlers::kaizen_handler::Tools,
+) -> Result<String> {
     let labels_arg = ticket.labels.join(",");
     // PMAT-900001: test names are free text; never let an issue carry a close.
     let title = crate::services::closing_keywords::neutralise(&ticket.title);
     let body = crate::services::closing_keywords::neutralise(&ticket.body);
 
-    let output = Command::new("gh")
+    let output = tools("gh")
         .arg("issue")
         .arg("create")
         .arg("--repo")

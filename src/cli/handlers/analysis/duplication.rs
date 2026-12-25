@@ -91,7 +91,7 @@ mod coverage_tests {
 
         let result = handle_duplicates(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent/path/for/dup/test"));
     }
 
     /// Test handle_duplicates with exact detection type and filters
@@ -113,7 +113,7 @@ mod coverage_tests {
         };
 
         let result = handle_duplicates(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-dup"));
     }
 
     /// Test handle_duplicates with semantic detection type
@@ -135,7 +135,7 @@ mod coverage_tests {
         };
 
         let result = handle_duplicates(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent"));
     }
 
     /// Test handle_name_similarity delegates to route_analyze_command
@@ -161,7 +161,7 @@ mod coverage_tests {
         };
 
         let result = handle_name_similarity(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("No such file or directory"));
     }
 
     /// Test handle_name_similarity with phonetic and fuzzy options
@@ -187,7 +187,7 @@ mod coverage_tests {
         };
 
         let result = handle_name_similarity(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("No such file or directory"));
     }
 
     /// Test handle_name_similarity with types scope
@@ -213,7 +213,7 @@ mod coverage_tests {
         };
 
         let result = handle_name_similarity(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("No such file or directory"));
     }
 
     /// Test that all handlers are async and return proper Result types

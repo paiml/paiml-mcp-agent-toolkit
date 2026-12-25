@@ -636,6 +636,15 @@ mod lib_unit_tests {
     }
 }
 
+/// What a refused call says, or nothing when it was not refused.
+#[cfg(test)]
+pub(crate) fn error_of<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
+    result
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default()
+}
+
 // #976: `cargo test` never compiles `build.rs`, so the build script's logic is
 // unreachable from every test target. Its testable core lives in
 // `build_support.rs` at the crate root, which `build.rs` pulls in with

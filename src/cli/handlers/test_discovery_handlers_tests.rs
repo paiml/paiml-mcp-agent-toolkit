@@ -211,13 +211,32 @@ mod tests {
     // Phase 5: CreateTickets tests (V2 feature)
 
     /// Without a repository, and when GitHub refused every issue, this passed.
+    #[cfg(unix)]
     #[tokio::test]
     async fn issues_that_were_not_created_are_a_failure() {
-        let input = Path::new("no-report.json");
-        let result = handle_create_tickets(input, true, None, None, None).await;
+        let folder = tempfile::tempdir().expect("folder");
+        let input = folder.path().join("categories.json");
+        let group = |cause: &str| {
+            format!("{{\"root_cause\":\"{cause}\",\"ignore_reason\":\"\",\"priority\":1,\"tests\":[]}}")
+        };
+        let groups = format!("{},{}", group("Timeout"), group("Panic"));
+        let report = format!("{{\"total_failures\":2,\"groups\":[{groups}],\"timestamp\":\"\"}}");
+        std::fs::write(&input, report).expect("write");
+
+        let refuse = |_: &str| Command::new("false");
+        let result = handle_create_tickets(&input, true, None, None, None, &refuse).await;
         let error = result.expect_err("no repository");
         assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
-        assert!(all_created(1, 3).is_err() && all_created(0, 3).is_ok());
+
+        // GH-2734: `gh` refuses, and the command has to fail.
+        let result = handle_create_tickets(&input, true, None, Some("o/r"), None, &refuse).await;
+        let error = result.expect_err("refused").to_string();
+        assert_eq!(error, "2 of 2 issues were not created");
+        let accept = |_: &str| Command::new("true");
+        let result = handle_create_tickets(&input, true, None, Some("o/r"), None, &accept).await;
+        assert!(result.is_ok(), "{result:?}");
+        let result = handle_create_tickets(&input, false, None, Some("o/r"), None, &refuse).await;
+        assert!(result.is_ok(), "a dry run asks nobody: {result:?}");
     }
 
     #[test]

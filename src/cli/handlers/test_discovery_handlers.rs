@@ -136,7 +136,9 @@ pub async fn handle_test_discovery_command(command: TestDiscoveryCommands) -> Re
             repo,
             labels,
         } => {
-            handle_create_tickets(&input, create, output.as_deref(), repo.as_deref(), labels).await
+            let gh = &crate::cli::handlers::kaizen_handler::system_tool;
+            let (output, repo) = (output.as_deref(), repo.as_deref());
+            handle_create_tickets(&input, create, output, repo, labels, gh).await
         }
 
         TestDiscoveryCommands::ResolvePaths {

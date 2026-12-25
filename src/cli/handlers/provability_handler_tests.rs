@@ -373,7 +373,7 @@ async fn test_resolve_function_targets_with_empty_functions() {
     let result = resolve_function_targets(&config).await;
     // May succeed or fail depending on directory state, but exercises the code path
     // If it succeeds, we get function IDs; if it fails, we handle error
-    assert!(result.is_ok() || result.is_err());
+    assert!(crate::error_of(result).contains("no source files were found under"));
 }
 
 fn provability_config_for(path: &std::path::Path, functions: Vec<String>) -> ProvabilityConfig {

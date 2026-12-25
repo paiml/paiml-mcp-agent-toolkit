@@ -329,8 +329,8 @@ async fn test_check_quality_gates_strict_mode() {
     let result_lenient = check_quality_gates(&[rust_file], false).await;
 
     // Both should succeed (different behavior internally)
-    assert!(result_strict.is_ok() || result_strict.is_err());
-    assert!(result_lenient.is_ok() || result_lenient.is_err());
+    assert!(result_strict.is_ok(), "{:?}", result_strict.err());
+    assert!(result_lenient.is_ok(), "{:?}", result_lenient.err());
 }
 
 #[tokio::test]

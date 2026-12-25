@@ -458,7 +458,7 @@ mod tests {
 
         // Test passes if method executes without panic
         // May return error with empty database/workspace - that's OK
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
