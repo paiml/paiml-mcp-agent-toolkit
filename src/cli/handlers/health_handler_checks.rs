@@ -35,7 +35,8 @@ fn classify_complexity_status(violations: usize) -> CheckStatus {
 /// - 0 total: Pass
 /// - 0 high-severity (any total): Warn
 /// - else: Fail
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+#[provable_contracts_macros::contract("health-debt-v1.yaml", equation = "debt_status_fail")]
+#[provable_contracts_macros::contract("health-debt-v1.yaml", equation = "debt_status_pass")]
 fn classify_satd_status(total: usize, high_severity: usize) -> CheckStatus {
     if total == 0 {
         CheckStatus::Pass
@@ -268,9 +269,7 @@ async fn run_complexity_check(project_dir: &PathBuf) -> Result<HealthCheck> {
                 name: "Complexity".to_string(),
                 status: CheckStatus::Fail,
                 message: format!("Could not analyze project complexity: {error:#}"),
-                details: Some(
-                    "Use 'pmat analyze complexity' for detailed analysis".to_string(),
-                ),
+                details: Some("Use 'pmat analyze complexity' for detailed analysis".to_string()),
             })
         }
     }
@@ -299,18 +298,70 @@ fn count_complexity_violations(
     (total_functions, violations, max_complexity)
 }
 
+/// The source files below `dir`, without hidden folders.
+fn source_files(dir: &Path) -> Result<Vec<PathBuf>> {
+    const EXTENSIONS: [&str; 11] = [
+        "rs", "ts", "js", "py", "c", "cpp", "h", "hpp", "java", "kt", "go",
+    ];
+    let mut files = Vec::new();
+    if !dir.is_dir() {
+        return Ok(files);
+    }
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        let hidden = path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+        let extension = path.extension().and_then(|text| text.to_str());
+        if path.is_file() && extension.is_some_and(|text| EXTENSIONS.contains(&text)) {
+            files.push(path);
+        } else if path.is_dir() && !hidden {
+            files.extend(source_files(&path)?);
+        }
+    }
+    Ok(files)
+}
+
+/// How many files were read below `dir`, and the technical debt in them.
+fn debt_below(dir: &Path) -> Result<(usize, Vec<crate::services::satd_detector::TechnicalDebt>)> {
+    let detector = crate::services::satd_detector::SATDDetector::new();
+    let (mut read, mut debt) = (0, Vec::new());
+    for file in source_files(dir)? {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        if let Ok(items) = detector.extract_from_content(&text, &file) {
+            read += 1;
+            debt.extend(items);
+        }
+    }
+    Ok((read, debt))
+}
+
+/// The number of items in `debt`, of those with high or critical severity, and of their files.
+#[provable_contracts_macros::contract("health-debt-v1.yaml", equation = "debt_files_at_most_total")]
+#[provable_contracts_macros::contract(
+    "health-debt-v1.yaml",
+    equation = "debt_severe_at_most_total"
+)]
+fn count_debt(debt: &[crate::services::satd_detector::TechnicalDebt]) -> (usize, usize, usize) {
+    use crate::services::satd_detector::Severity;
+    let severe = debt
+        .iter()
+        .filter(|item| matches!(item.severity, Severity::High | Severity::Critical))
+        .count();
+    let files: std::collections::HashSet<_> = debt.iter().map(|item| &item.file).collect();
+    (debt.len(), severe, files.len())
+}
+
 /// Run SATD health check
 async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     use crate::cli::progress::ProgressIndicator;
-    use crate::services::detection::satd::Severity;
-    use crate::services::detection::UnifiedDetectionProcessor;
 
     let progress = ProgressIndicator::new("Running SATD check...");
     let start = std::time::Instant::now();
 
-    // Use unified detection processor for SATD analysis
-    let processor = UnifiedDetectionProcessor::new();
-    let result = processor.detect_satd(project_dir).await;
+    let result = debt_below(project_dir);
 
     let duration = start.elapsed();
     let check = |status, message, details| {
@@ -323,20 +374,13 @@ async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     };
 
     match result {
-        Ok(satd_result) if satd_result.total_files_analyzed == 0 => {
+        Ok((0, _)) => {
             progress.finish_with_message("SATD: no source file found");
             let message = "No source file found to analyze".to_string();
             check(CheckStatus::Skip, message, None)
         }
-        Ok(satd_result) => {
-            // Count SATD items by severity
-            let total_items = satd_result.items.len();
-            let high_severity = satd_result
-                .items
-                .iter()
-                .filter(|m| matches!(m.severity, Severity::High | Severity::Critical))
-                .count();
-
+        Ok((_, debt)) => {
+            let (total_items, high_severity, files) = count_debt(&debt);
             let status = classify_satd_status(total_items, high_severity);
 
             progress.finish_with_message(&format!(
@@ -348,12 +392,8 @@ async fn run_satd_check(project_dir: &PathBuf) -> Result<HealthCheck> {
 
             let message =
                 format!("{total_items} technical debt items ({high_severity} high severity)");
-            let details = (total_items > 0).then(|| {
-                format!(
-                    "Files with debt: {}. Run 'pmat analyze satd' for details",
-                    satd_result.files_with_debt
-                )
-            });
+            let details = (total_items > 0)
+                .then(|| format!("Files with debt: {files}. Run 'pmat analyze satd' for details"));
             check(status, message, details)
         }
         Err(error) => {

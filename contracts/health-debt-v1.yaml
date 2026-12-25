@@ -1,0 +1,63 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-25'
+  author: PAIML Engineering
+  description: >
+    The numbers of the technical debt check of `pmat maintain health`: how many
+    items, how many of them severe, in how many files, and what follows from it.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2730'
+
+equations:
+  debt_severe_at_most_total:
+    formula: "severe(items) = |{i in items : severity(i) >= High}| <= |items|"
+    domain: "The technical debt items below a folder"
+    codomain: "usize"
+    invariants:
+      - "The severe items are some of the items"
+    lean_theorem: Theorems.Comply.HealthDebt.Severe_At_Most_Total
+
+  debt_files_at_most_total:
+    formula: "files(items) = |{file(i) : i in items}| <= |items|"
+    domain: "The technical debt items below a folder"
+    codomain: "usize"
+    invariants:
+      - "A file counts once, and only when it has an item"
+    lean_theorem: Theorems.Comply.HealthDebt.Files_At_Most_Total
+
+  debt_status_pass:
+    formula: "status(total, severe) = pass <==> total = 0"
+    domain: "Two counts with severe <= total"
+    codomain: "pass, warn or fail"
+    invariants:
+      - "Debt never passes"
+    lean_theorem: Theorems.Comply.HealthDebt.Pass_Iff_No_Debt
+
+  debt_status_fail:
+    formula: "status(total, severe) = fail <==> severe > 0"
+    domain: "Two counts with severe <= total"
+    codomain: "pass, warn or fail"
+    invariants:
+      - "One severe item is enough"
+    lean_theorem: Theorems.Comply.HealthDebt.Fail_Iff_Severe
+
+proof_obligations:
+  - type: invariant
+    property: "The severe items and the files are at most as many as the items"
+    formal: "severe <= total && files <= total"
+  - type: invariant
+    property: "No debt passes, severe debt fails, anything else warns"
+    formal: "status(0, 0) == Pass && status(t, 0) == Warn && status(t, s) == Fail for t >= s > 0"
+
+falsification_tests:
+  - id: FALSIFY-HDEBT-001
+    rule: "Items, severe items and files are counted from the files that were read"
+    prediction: "two items in one file and one in another give 3 items in 2 files"
+    test: "src/cli/handlers/health_handler_tests.rs::the_debt_check_counts_items_and_the_files_they_are_in"
+    if_fails: "The health check names a wrong amount of debt"
+  - id: FALSIFY-HDEBT-002
+    rule: "The status follows from the two counts"
+    prediction: "pass only for 0 items, fail only for a severe item, for all counts up to 20"
+    test: "src/cli/handlers/health_handler_tests.rs::the_debt_status_is_the_proven_one"
+    if_fails: "Debt passes, or the check fails without a severe item"

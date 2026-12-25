@@ -724,3 +724,27 @@ bindings:
   function: is_max_one_guard
   module_path: pmat::cli::handlers::comply_cb_detect::float_div_zero::is_max_one_guard
   status: implemented
+- contract: health-debt-v1.yaml
+  equation: debt_severe_at_most_total
+  source_file: src/cli/handlers/health_handler_checks.rs
+  function: count_debt
+  module_path: pmat::cli::handlers::health_handler::count_debt
+  status: implemented
+- contract: health-debt-v1.yaml
+  equation: debt_files_at_most_total
+  source_file: src/cli/handlers/health_handler_checks.rs
+  function: count_debt
+  module_path: pmat::cli::handlers::health_handler::count_debt
+  status: implemented
+- contract: health-debt-v1.yaml
+  equation: debt_status_pass
+  source_file: src/cli/handlers/health_handler_checks.rs
+  function: classify_satd_status
+  module_path: pmat::cli::handlers::health_handler::classify_satd_status
+  status: implemented
+- contract: health-debt-v1.yaml
+  equation: debt_status_fail
+  source_file: src/cli/handlers/health_handler_checks.rs
+  function: classify_satd_status
+  module_path: pmat::cli::handlers::health_handler::classify_satd_status
+  status: implemented
