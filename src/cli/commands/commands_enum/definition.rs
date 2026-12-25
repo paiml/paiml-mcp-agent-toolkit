@@ -243,7 +243,7 @@ pub enum Commands {
         #[arg(long, value_name = "FILE")]
         coverage_diff: Option<PathBuf>,
 
-        /// Path to pre-existing LLVM coverage JSON file (avoids re-running test suite)
+        /// Path to an existing coverage file, LLVM JSON or LCOV (avoids re-running test suite)
         #[arg(long, value_name = "FILE", env = "PMAT_COVERAGE_FILE")]
         coverage_file: Option<PathBuf>,
 

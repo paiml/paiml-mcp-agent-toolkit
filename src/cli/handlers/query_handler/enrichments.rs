@@ -82,17 +82,27 @@ async fn apply_coverage_enrichment(
     quiet: bool,
     coverage_file: &Option<PathBuf>,
     uncovered_only: bool,
-) {
-    let cov_path = coverage_file.as_deref();
-    try_enrich!(
-        results,
-        quiet,
-        "Loading coverage data...",
-        enrich_results_with_coverage(results, project_path, cov_path).await
-    );
+) -> anyhow::Result<()> {
+    if !quiet {
+        eprintln!("Loading coverage data...");
+    }
+    // Without a measurement every function looked like 0 %, or, with --uncovered-only, like fully
+    // covered. The file is opened here because without a result nothing below reads it (GH-2721).
+    if let Some(path) = coverage_file.as_deref() {
+        std::fs::File::open(path)
+            .map_err(|e| anyhow::anyhow!("--coverage-file {}: {e}", path.display()))?;
+    }
+    let named = coverage_file.as_deref();
+    if let Err(e) = enrich_results_with_coverage(results, project_path, named).await {
+        if named.is_some() || uncovered_only {
+            anyhow::bail!("no coverage data: {e}");
+        }
+        eprintln!("Warning: {e}");
+    }
     if uncovered_only {
         results.retain(|r| r.lines_total > 0 && r.line_coverage_pct < 100.0);
     }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -108,7 +118,7 @@ pub(super) async fn apply_all_enrichments(
     uncovered_only: bool,
     coverage_file: &Option<PathBuf>,
     coverage_diff: &Option<PathBuf>,
-) {
+) -> anyhow::Result<()> {
     if churn {
         apply_churn(results, project_path, quiet).await;
     }
@@ -123,13 +133,14 @@ pub(super) async fn apply_all_enrichments(
     }
     if coverage {
         apply_coverage_enrichment(results, project_path, quiet, coverage_file, uncovered_only)
-            .await;
+            .await?;
     }
     if let Some(ref diff_path) = coverage_diff {
         if coverage && !results.is_empty() {
             super::modes::apply_coverage_diff(results, project_path, diff_path, quiet);
         }
     }
+    Ok(())
 }
 
 // ── Git history search ──────────────────────────────────────────────────────
@@ -309,4 +320,24 @@ pub(super) fn merge_raw_results(
         results,
         ctx.exclude_tests,
     )
+}
+
+#[cfg(test)]
+mod coverage_file_tests {
+    use super::*;
+
+    /// GH-2721: with a file that is not there, every function had 0 % and the exit code was 0, and
+    /// `--uncovered-only` looked like a project that is covered completely.
+    #[tokio::test]
+    async fn a_named_coverage_file_that_cannot_be_read_is_an_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let missing = Some(dir.path().join("coverage.json"));
+        let mut rows = Vec::new();
+        for uncovered_only in [false, true] {
+            let done =
+                apply_coverage_enrichment(&mut rows, dir.path(), true, &missing, uncovered_only);
+            let error = done.await.expect_err("no such file").to_string();
+            assert!(error.contains("coverage.json"), "{error}");
+        }
+    }
 }

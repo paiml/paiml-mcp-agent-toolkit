@@ -1,15 +1,3 @@
-/// The line coverage in the summary of `cargo llvm-cov`; `None` when there is none.
-///
-/// The row is `TOTAL`, then three columns (count, missed, percentage) for each of regions,
-/// functions, lines and branches. A percentage of nothing is `-`; the last column often is,
-/// and that was read as a coverage of 0 %.
-fn parse_coverage_percentage(output: &str) -> Option<f64> {
-    let total = output.lines().find(|line| line.trim_start().starts_with("TOTAL"))?;
-    let cells: Vec<_> = total.split_whitespace().skip(1).collect();
-    let lines = cells.chunks(3).nth(2).or_else(|| cells.chunks(3).last())?;
-    lines.last()?.strip_suffix('%')?.parse().ok()
-}
-
 /// Calculate summary from checks
 fn calculate_summary(checks: &[HealthCheck]) -> HealthSummary {
     let mut summary = HealthSummary {

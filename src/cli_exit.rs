@@ -36,13 +36,13 @@ pub enum ExitCode {
     GeneralError = 1,
     /// Command-line misuse. Clap owns this one.
     MisuseError = 2,
-    /// A quality gate found blocking violations.
+    /// A quality gate found blocking violations. No command returns it: they all return 1 (GH-2728).
     QualityGateFailure = 3,
     /// Configuration is missing or unusable.
     ConfigurationError = 4,
     /// An analysis could not produce a measurement.
     AnalysisError = 5,
-    /// Permission denied.
+    /// Permission denied. No command returns it.
     PermissionDenied = 126,
 }
 

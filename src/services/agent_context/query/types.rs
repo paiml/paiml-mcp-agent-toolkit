@@ -207,23 +207,24 @@ pub struct QueryResult {
     /// Fault pattern annotations from batuta bug-hunter (mutation targets, boundary conditions)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fault_annotations: Vec<String>,
-    /// Line coverage percentage (0.0-100.0)
-    #[serde(default)]
+    /// Line coverage percentage (0.0-100.0). `format_json` writes this and the four numbers below,
+    /// and only for a measured function.
+    #[serde(default, skip_serializing)]
     pub line_coverage_pct: f32,
     /// Number of covered (instrumented + executed) lines
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub lines_covered: u32,
     /// Total instrumented lines in function
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub lines_total: u32,
     /// Number of uncovered (instrumented but not executed) lines
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub missed_lines: u32,
     /// ROI impact score: missed_lines * pagerank * (1/complexity)
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub impact_score: f32,
     /// Coverage status: "no_data", "uncovered", "partial", "full"
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub coverage_status: String,
     /// Coverage change vs baseline (positive = improved, negative = regressed)
     #[serde(default, skip_serializing_if = "is_zero_f32")]

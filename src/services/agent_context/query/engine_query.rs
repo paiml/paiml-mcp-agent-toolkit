@@ -267,11 +267,12 @@ impl AgentContextIndex {
 
     /// Browse all functions sorted by PageRank (for enrichment-only queries).
     fn browse_all(&self, limit: usize, options: &QueryOptions) -> (Vec<QueryResult>, usize) {
+        let min_pagerank = options.min_pagerank.unwrap_or(0.0);
         let mut indexed: Vec<(usize, f32)> = self
             .graph_metrics
             .iter()
             .enumerate()
-            .filter(|(i, _)| self.passes_filters(*i, options))
+            .filter(|(i, m)| self.passes_filters(*i, options) && m.pagerank >= min_pagerank)
             .map(|(i, m)| (i, m.pagerank))
             .collect();
         if options.exclude_tests {

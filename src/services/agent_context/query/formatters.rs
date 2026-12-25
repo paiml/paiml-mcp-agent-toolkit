@@ -40,7 +40,7 @@ const BRIGHT_RED_BOLD: Sgr = Sgr::new("\x1b[1;91m");
 /// Format results as JSON
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub fn format_json(results: &[QueryResult]) -> Result<String, String> {
-    serde_json::to_string_pretty(results).map_err(|e| format!("JSON serialization failed: {e}"))
+    format_json_capped(results, 0)
 }
 
 // Shared helper functions: coverage metrics, truncation, rich metrics builders,
