@@ -106,21 +106,8 @@ jobs:
       # pmat-dashboard declares no rust-version and must not gate this check.
       #
       # FEATURE SET: the two configurations that SHIP, enumerated — not
-      # `--all-features`. `--all-features` was here and could never pass. It
-      # turns on every optional feature at once, including experimental ones no
-      # release advertises, and one of them drags in a dependency that outranks
-      # our own MSRV:
-      #
-      #   $ cargo +1.91.0 check -p pmat --all-features
-      #   error: rustc 1.91.0 is not supported by the following package:
-      #     sysinfo@0.39.6 requires rustc 1.95
-      #
-      # `sysinfo` is optional and reachable from exactly one feature —
-      # `mcp-integration`, an experiment that is in neither `default` nor `full`
-      # (feature-matrix.yml's orphan-ledger records it as unshipped debt). So the
-      # job failed at dependency resolution, before compiling a line, on account
-      # of code no user installs. It also enables `gpu`/`analytics-gpu`, which no
-      # hosted runner can build for.
+      # `--all-features`, which also enables `gpu`/`analytics-gpu`: no release
+      # advertises them and no runner can build for them.
       #
       # What users can actually install is `cargo install pmat` (default) and
       # `cargo install pmat --features full`. Those two are the MSRV contract,

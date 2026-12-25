@@ -30,41 +30,25 @@ metadata:
   status: enforced
   verification:
     kani_status: not_discharged
-    measured_at: "pmat 3.32.0, kani 0.67.0, 2026-08-18"
+    measured_at: "pmat 3.76.0, kani 0.67.0, 2026-12-25"
     detail: >
-      The three `kani_harness` names below are REAL harnesses — `#[kani::proof]`
-      functions at the bottom of src/services/gate_effect/kernel.rs, held to
-      their names by
-      tests_cb2100.rs::every_kani_harness_the_contract_names_exists. They are
-      NOT discharged: nothing in this repository has ever run them, and with
-      kani installed they cannot be run at all. Measured, not assumed:
+      The `kani_harness` names below are `#[kani::proof]` functions at the bottom of
+      src/services/gate_effect/kernel.rs,
+      held to their names by tests_cb2100.rs::every_kani_harness_the_contract_names_exists.
+      Kani runs them since the target `pmat-agent` and its dependency sysinfo
+      are gone; before, it could not build the package. Run by hand with
+      `cargo kani --lib --harness NAME`:
 
-      (1) `cargo kani --harness verify_gates_only_on_exit_code` fails with
-      "error: target `pmat-agent` in package `pmat` requires the features:
-      `mcp-integration`" — kani enumerates every target in the package, and one
-      of them does not build under default features.
-
-      (2) `cargo kani --harness verify_gates_only_on_exit_code --features
-      mcp-integration` fails with "error: rustc 1.93.0-nightly is not supported
-      by the following package: sysinfo@0.39.6 requires rustc 1.95" — kani
-      0.67.0 pins a nightly older than a transitive dependency's MSRV.
-
-      (3) No .github/workflows job, Makefile target or script invokes kani, so
-      not one of the repository's `#[kani::proof]` harnesses is compiled by any
-      gate (count them with `grep -rn '#\[kani::proof\]' src/ | wc -l`; the
-      number moves, the fact that nothing runs them does not). `#[cfg(kani)]` code is not built by `cargo test` either.
-
-      These harnesses are therefore ASPIRATIONAL: they state the intended
-      theorems and are the specification a future proof will discharge, but
-      `kind: kernel` here must not be read as "proved". Naming that is the
-      honest alternative to deleting the harnesses or letting the reader infer
-      a proof that never ran — a contract that names a proof which does not
-      discharge is exactly the defect class this backlog exists to rule on.
-
-      To make them real: kernel.rs has no dependencies beyond the contract
-      attribute macro, so lifting it into its own workspace crate would give
-      kani a dependency graph it can build. That is a separate work item and
-      has not been done.
+      - verify_gates_only_on_exit_code: successful
+      - verify_select_ignores_display_names: successful
+      - verify_reachable_matches_transitive_closure: no result, it needs more
+        than 24 GB of memory
+      - verify_no_roots_reaches_nothing and
+        verify_neutering_every_edge_kills_reachability: successful
+      They still count as not discharged: no workflow, Makefile target or script
+      runs Kani, so a change that breaks a proof stays unnoticed. `cargo test`
+      does not build `#[cfg(kani)]` code either, which is why a test pins the
+      names. Do not read `kind: kernel` here as "proved in CI".
   references:
     - src/services/gate_effect/kernel.rs
     - src/services/gate_effect/mod.rs

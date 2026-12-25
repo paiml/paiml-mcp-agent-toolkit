@@ -19,8 +19,8 @@ mod tests {
     use super::*;
     // Types from sibling command modules and CLI enums
     use crate::cli::commands::{
-        AgentCommands, AnalyzeCommands, Cli, Commands, DiagnosticOutputFormat, Mode,
-        RoadmapCommands, ServeTransport, StorageCommand, TdgCommand, TestSuite,
+        AnalyzeCommands, Cli, Commands, DiagnosticOutputFormat, Mode, RoadmapCommands,
+        ServeTransport, StorageCommand, TdgCommand, TestSuite,
     };
     use crate::cli::{ComplexityOutputFormat, ContextFormat, OutputFormat};
     use crate::models::churn::ChurnOutputFormat;

@@ -267,7 +267,6 @@ impl CommandDispatcher {
             | Commands::ShowMetrics { .. }
             | Commands::PredictQuality { .. }
             | Commands::RecordMetric { .. }
-            | Commands::Agent { .. }
             | Commands::Tdg { .. }
             | Commands::QualityGates { .. }
             | Commands::Maintain { .. }

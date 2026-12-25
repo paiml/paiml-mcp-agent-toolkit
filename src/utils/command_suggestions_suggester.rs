@@ -32,7 +32,6 @@ impl CommandSuggester {
             "context".to_string(),
             "quality-gate".to_string(),
             "demo".to_string(),
-            "agent".to_string(),
             "refactor".to_string(),
             "enforce".to_string(),
         ];
@@ -133,11 +132,8 @@ impl CommandSuggester {
             "# Run quality gates",
             "pmat quality-gate",
             "",
-            // Not `pmat agent start`: the agent daemon is compiled out unless
-            // `--features agent-daemon` is set, so in the shipped build that
-            // example exits 1 with "Agent daemon feature not enabled" (#675).
             // These are advertised as *working* examples, so every line here
-            // must run in the default build.
+            // must run in the default build (#675).
             "# Pre-flight the CI gate set before committing",
             "pmat verify --format json",
         ];

@@ -10,9 +10,6 @@
 #[path = "../support/pmat_cmd.rs"]
 pub(crate) mod pmat_cmd;
 
-mod agent_integration_tests;
-#[cfg(feature = "mcp-integration")]
-mod agent_mcp_server_tests;
 mod analysis_timeout_test;
 mod analysis_utilities_tests;
 #[cfg(feature = "cli-integration")]
@@ -34,7 +31,6 @@ mod bug_011_language_detection_tests;
 mod bug_012_multi_language_cli_tests;
 mod bug_064_file_safety_tests;
 mod cargo_mutants_wrapper_tests;
-mod claude_code_agent_mcp_server_test;
 mod claude_skills_validation_tests;
 #[cfg(feature = "cli-integration")]
 mod cli_comprehensive_integration;
@@ -119,11 +115,7 @@ mod kotlin_support_test;
 mod mcp_agent_context_tools_test;
 mod mcp_docs_enforcement;
 mod mcp_documentation_sync;
-#[cfg(feature = "mcp-integration")]
-mod mcp_semantic_integration;
 mod mcp_server_integration;
-#[cfg(feature = "mcp-integration")]
-mod mcp_server_tests;
 mod mcp_stdio_no_truncation;
 #[cfg(feature = "cli-integration")]
 mod mcp_tool_composition;
@@ -142,8 +134,6 @@ mod parse_sprint_section_refactor_test;
 mod pdmt_integration_test;
 mod performance_scorer_tests;
 mod polyglot_integration;
-#[cfg(feature = "mcp-integration")]
-mod polyglot_tools_tests;
 mod predict_quality_integration_test;
 mod progress_reporting_tests;
 #[cfg(feature = "cli-integration")]
@@ -178,8 +168,6 @@ mod rust_project_score_orchestrator_tests;
 mod rust_project_score_tests;
 mod rust_tooling_scorer_tests;
 mod satd_detector_tests;
-#[cfg(feature = "mcp-integration")]
-mod scala_tools_tests;
 mod serve_fail_loud;
 mod services_integration;
 mod slow_integration;

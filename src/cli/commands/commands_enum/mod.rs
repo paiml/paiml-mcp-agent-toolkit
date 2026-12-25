@@ -57,7 +57,7 @@ use super::misc_commands::{
 use super::org_prompt::{OrgCommands, PromptCommands};
 use super::quality_commands::{EnforceCommands, QddCommands};
 use super::refactor_scaffold::{RefactorCommands, ScaffoldCommands};
-use super::roadmap_agent::{AgentCommands, RoadmapCommands, ServeTransport, TestSuite};
+use super::roadmap_agent::{RoadmapCommands, ServeTransport, TestSuite};
 #[cfg(feature = "mutation-testing")]
 use super::semantic_search::MutateArgs;
 use super::semantic_search::{EmbedCommands, SemanticCommands};

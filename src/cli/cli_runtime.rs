@@ -413,10 +413,10 @@ mod fatal_error_tests {
     #[test]
     fn writes_the_error_message() {
         let out = rendered(&anyhow::anyhow!(
-            "Agent daemon feature not enabled. Build with --features agent-daemon"
+            "Dashboard requires the 'http-server' feature"
         ));
         assert!(
-            out.contains("Agent daemon feature not enabled"),
+            out.contains("Dashboard requires"),
             "fatal diagnostic must carry the message, got: {out:?}"
         );
         assert!(out.starts_with("Error: "), "got: {out:?}");

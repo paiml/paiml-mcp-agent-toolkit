@@ -13,11 +13,6 @@ pub mod args;
 pub mod cache_clearing;
 pub mod colors;
 pub mod command_dispatcher;
-pub mod command_wire_names;
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-#[path = "command_wire_names_tests.rs"]
-mod command_wire_names_tests;
 pub mod commands;
 pub mod coverage_helpers;
 pub mod dead_code_formatter;
@@ -60,9 +55,7 @@ pub mod verify_lint_receipt;
 mod hook_clippy_gate_tests;
 
 // Re-export commonly used types from submodules
-pub use commands::{
-    AgentCommands, AnalyzeCommands, Cli, Commands, EnforceCommands, Mode, RefactorCommands,
-};
+pub use commands::{AnalyzeCommands, Cli, Commands, EnforceCommands, Mode, RefactorCommands};
 pub use enums::*;
 pub use handlers::get_timeline_help_text; // Sprint 78: TUI-006
 pub use help_generator::HelpGenerator; // Issue #118
@@ -131,7 +124,6 @@ pub struct EarlyCliArgs {
     /// `--quiet` was therefore accepted on ~43 commands and observable on none.
     pub quiet: bool,
     pub trace_filter: Option<String>,
-    pub is_mcp_server: bool,
 }
 
 /// Parse CLI early to extract tracing configuration
@@ -158,9 +150,6 @@ pub fn parse_early_for_tracing() -> EarlyCliArgs {
     let trace = args.iter().any(|arg| arg == "--trace");
     let quiet = quiet_from_args(&args);
 
-    // Check if this is an MCP server command
-    let is_mcp_server = args.len() >= 3 && args[1] == "agent" && args[2] == "mcp-server";
-
     let explicit_trace_filter = args
         .iter()
         .position(|arg| arg == "--trace-filter")
@@ -176,7 +165,6 @@ pub fn parse_early_for_tracing() -> EarlyCliArgs {
         trace,
         quiet,
         trace_filter,
-        is_mcp_server,
     }
 }
 
@@ -360,12 +348,8 @@ pub fn tracing_ansi_from(
 ///
 /// # Why this is not `tracing::error!`
 ///
-/// It used to be. But [`EarlyCliArgs::is_mcp_server`] causes the binary to
-/// install `EnvFilter::new("off")`, which discards every event including the
-/// fatal one. `pmat agent mcp-server` therefore exited 1 with both stdout and
-/// stderr completely empty, even though the command had already produced an
-/// accurate message ("Agent daemon feature not enabled. Build with --features
-/// agent-daemon"). The diagnostic existed; the log filter ate it.
+/// It used to be, and one mode installed the filter `off`, so the command exited 1
+/// with stdout and stderr both empty although the message existed.
 ///
 /// A process's last words must not depend on log configuration. Writing to
 /// stderr is safe even under MCP, where only stdout carries JSON-RPC frames.

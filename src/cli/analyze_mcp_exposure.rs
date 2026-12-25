@@ -16,8 +16,7 @@
 //! variant to `AnalyzeCommands` is therefore a COMPILE ERROR here until somebody
 //! writes down what happens to it on MCP. That is the whole mechanism: not a
 //! list to remember to update, but a build that will not proceed. Do not add a
-//! `_` arm to make the error go away — name the variant, the way
-//! [`crate::cli::command_wire_names`] next door already requires for wire names.
+//! `_` arm to make the error go away — name the variant.
 //!
 //! The match and the enumerable table are generated from ONE source by
 //! `analyze_mcp_registry!`. Two lists were the root cause the issue named; a

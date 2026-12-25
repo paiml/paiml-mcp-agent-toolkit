@@ -1321,21 +1321,6 @@ pub enum Commands {
         timestamp: Option<i64>,
     },
 
-    /// [NOT AVAILABLE in the default build] Claude Code background agent — needs --features agent-daemon
-    ///
-    /// Continuous quality monitoring by a background daemon. `agent-daemon`
-    /// is not in the default feature set, so on a `cargo install pmat`
-    /// binary every one of the subcommands below — `start`, `stop`,
-    /// `status`, `monitor`, `unmonitor`, `health`, `reload`,
-    /// `quality-gate`, `mcp-server` — exits rc=1 with "Agent daemon feature
-    /// not enabled".
-    #[command(visible_aliases = &["ag"])]
-    Agent {
-        /// Agent mode subcommand
-        #[command(subcommand)]
-        command: AgentCommands,
-    },
-
     // ── Dev tools commands ─────────────────────────────────────────
     /// Grade technical debt and code quality (TDG - Technical Debt Grading)
     #[command(visible_aliases = &["grade", "debt-grade"])]

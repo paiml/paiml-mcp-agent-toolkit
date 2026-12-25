@@ -128,8 +128,8 @@ fn this_repos_real_feature_table_parses() {
         "full must reach advanced-analysis"
     );
     assert!(
-        !full.contains("mcp-integration"),
-        "mcp-integration is an orphan feature"
+        !full.contains("red-phase-tests"),
+        "red-phase-tests is an orphan feature"
     );
 }
 
@@ -200,7 +200,7 @@ fn a_commented_out_invocation_is_not_a_leg() {
 }
 
 #[test]
-fn this_repos_workflows_yield_the_three_in_repo_test_legs() {
+fn this_repos_workflows_yield_the_two_in_repo_test_legs() {
     let legs: Vec<String> = legs::from_workflows(&repo().join(".github/workflows"))
         .into_iter()
         .filter(|l| l.runs_lib)
@@ -209,9 +209,8 @@ fn this_repos_workflows_yield_the_three_in_repo_test_legs() {
     assert_eq!(
         legs,
         vec![
+            "feature-matrix.yml:feature-tests[default]",
             "feature-matrix.yml:feature-tests[full]",
-            "feature-matrix.yml:feature-tests[mcp-integration]",
-            "feature-matrix.yml:feature-tests[unified-protocol]",
         ],
         "the in-repo legs are exactly the feature-tests matrix; \
          `ci / test` lives in paiml/.github and is supplied with --executed"
@@ -491,7 +490,7 @@ fn zero_legs_is_an_error_not_a_catastrophic_report() {
 #[test]
 fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
     let r = this_repo();
-    // Three, and every one of them resolved from a workflow file.
+    // Two, and both of them resolved from a workflow file.
     //
     // This was `>= 4`, and the fourth was not a CI leg: `this_repo()` calls
     // `analyze` with `&[String::new()]`, and an empty `--executed` spec used to
@@ -502,7 +501,7 @@ fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
     // The origin assertion is the part that matters: it pins that every leg
     // came from `.github/workflows`, so restoring the old behaviour cannot
     // quietly satisfy the count again.
-    assert!(r.legs.len() >= 3, "legs: {:?}", r.legs);
+    assert!(r.legs.len() >= 2, "legs: {:?}", r.legs);
     assert!(
         r.legs.iter().all(|l| l.contains(".yml:")),
         "every leg must resolve from a workflow file, not from a CLI argument: {:?}",
@@ -522,7 +521,7 @@ fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
 fn the_tests_that_do_run_are_not_flagged() {
     let r = this_repo();
     assert!(
-        r.executed > 25_000,
+        r.executed > 24_000,
         "{} executed — the analysis has stopped seeing the tests that run",
         r.executed
     );

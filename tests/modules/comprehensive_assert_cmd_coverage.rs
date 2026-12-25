@@ -1000,21 +1000,6 @@ fn test_cache_help() {
 }
 
 // ============================================================================
-// AGENT COMMAND
-// ============================================================================
-
-#[test]
-#[ignore] // Integration test requires pmat binary
-fn test_agent_help() {
-    Command::cargo_bin("pmat")
-        .unwrap()
-        .args(["agent", "--help"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("Commands:"));
-}
-
-// ============================================================================
 // CONFIG COMMAND
 // ============================================================================
 

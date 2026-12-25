@@ -164,17 +164,9 @@ jobs:
   #                      3.32.0    f47d75170 (this branch)
   #   default            20,283    20,291   <- what ci.yml runs
   #   full               22,203    22,204
-  #   mcp-integration    21,200    21,201
-  #   unified-protocol   20,570    20,575
-  #   agents-md          20,530    (unmeasured this pass)
   #
-  # `unified-protocol` is why this job exists. It is in neither `default` nor
-  # `full`, so its 287 lib tests had never once executed, and no invocation had
-  # ever pointed clippy at it: it sat with two `-D warnings` errors in
-  # `error_tests.rs` (`io::Error::new(ErrorKind::Other, _)`) that were
-  # unreportable because `cargo check` does not run lints and nothing else
-  # named the feature. A feature can be green under `cargo check` and still be
-  # red under the two things that decide whether it works.
+  # A feature can be green under `cargo check` and still be red under the two
+  # things that decide whether it works: its lints and its tests.
   #
   # Scope, deliberately: only features VERIFIED green go in the matrix. Each
   # entry below records the run that earned it a slot.
@@ -184,33 +176,13 @@ jobs:
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
     name: run the tests / ${{ matrix.features }}
     runs-on: ubuntu-24.04
-    # 90, not 60: `full` and `mcp-integration` each spend ~5 min in the test
-    # binary alone (303.18s and 302.10s measured locally), on top of a cold
-    # dependency compile. 60 was sized for `unified-protocol`, whose delta over
-    # a default build is 284 tests.
+    # `full` spends ~5 min in the test binary alone, on top of a cold
+    # dependency compile.
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Verified at the commit that added this job: `clippy --all-targets
-          # --features unified-protocol -- -D warnings` exits 0, and the suite
-          # ran 20,425 of 20,575 tests with ZERO failures. The remainder was not
-          # reached because two DEFAULT-features tests,
-          # `mcp_pmcp::simple_unified_server::eof_drain_tests::{
-          # eof_does_not_signal_while_a_request_is_in_flight,
-          # waits_for_every_outstanding_request}`, hang under load. That is
-          # pre-existing and unrelated: the file is unmodified at HEAD
-          # (642b8df04), and `cargo test --lib -- eof_drain_tests` hangs the
-          # same way with this feature OFF, so `ci.yml`'s own `cargo test --lib`
-          # already carries the identical risk. Fixing it is its own ticket.
-          #
-          # Only add a feature here once you have run both locally — a gate that
-          # lands red blocks every PR and gets reverted, which is how the last
-          # one stopped covering anything.
-          - features: unified-protocol
-            only: "unified_protocol::"
-
           # `full` is the bundle `cargo install pmat --features full` builds,
           # and until this commit NOTHING had ever executed a line of its
           # +1,913 extra lib tests or pointed clippy at them. Both are now
@@ -239,33 +211,18 @@ jobs:
           # of its own tests are nondeterministic.
           #
           # Per-PR rather than nightly, deliberately: 303s of test time is the
-          # same order as the `unified-protocol` leg already running here, and
+          # same order as one of the shards above, and
           # the shards above already pay for `full`'s dependency
           # compile. A nightly-only gate reports a break to nobody who can
           # still fix it cheaply.
           - features: full
             only: "demo::"
 
-          # `mcp-integration` gates 910 lib tests that no invocation had ever
-          # run, INCLUDING three regression tests added in this very release
-          # cycle — `mcp_integration::tdg_tools::tests::
-          # test_analyze_technical_debt_refuses_ungradable_file` and the two
-          # `mcp_integration::tools::context_adapters::tests::*`. A regression
-          # test behind a feature nothing executes is a comment.
-          #
-          # The previous revision of this file excluded it as "clippy-red (14
-          # errs)". Measured at f47d75170 that was 11 errors, all in test
-          # bodies no gate had compiled with lints on (default_constructed_
-          # unit_structs, for_kv_map, len_zero, manual_range_contains,
-          # field_reassign_with_default, unused_mut in a macro expansion).
-          # Fixed in this commit; now:
-          #
-          #   cargo clippy --all-targets --features mcp-integration -- -D warnings
-          #     -> exits 0
-          #   cargo test --lib --features mcp-integration
-          #     -> 21,056 passed; 0 failed; 145 ignored; finished in 302.10s
-          - features: mcp-integration
-            only: "mcp_integration::"
+          # Three tests exist only without `full`: they check what a build says about a
+          # feature it does not have. `ci / test` runs the default build too, but only
+          # after a merge, and the check for unrun tests below cannot see that job.
+          - features: default
+            only: "cli::commands::feature_gate_disclosure_tests::tdg_dashboard_really_refuses"
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -349,21 +306,12 @@ jobs:
           # `full` is NOT listed here and must not be: it is a closure root, so
           # it is not an orphan, and the `stale` check below would reject it.
           # Its leg lives in the `feature-tests` matrix all the same.
-          TESTED = {'unified-protocol', 'mcp-integration'}
+          TESTED = set()
 
           # Each entry is a reason this feature's tests are not executed here.
           # Every reason below was checked against the tree, not assumed.
           # `files_with_cfg` is `grep -rl 'feature = "F"' src/ --include='*.rs'`.
           EXCLUDED = {
-              # MEASURED DEBT, not a clean bill of health. The previous
-              # revision excluded all three of these as one "clippy-red" group
-              # of 14 errors. `mcp-integration` has since been fixed and
-              # promoted to TESTED (11 of those errors were reachable from it
-              # alone). These two have NOT been re-measured since that fix, so
-              # the honest state is unknown, not red:
-              'agents-md':         'clippy state unremeasured since the mcp-integration fix; +247 lib tests never run',
-              'agent-daemon':      'clippy state unremeasured since the mcp-integration fix; lib-test delta unmeasured',
-
               # Deliberate quarantine.
               'red-phase-tests':   'deliberate expected-failure quarantine',
 

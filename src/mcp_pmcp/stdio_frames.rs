@@ -46,10 +46,8 @@
 //! produces identical output.
 
 use async_trait::async_trait;
-// pmcp's own JSON-RPC code table rather than a second copy of the numbers:
-// `crate::mcp_integration::types::error_codes` says the same thing but is gated
-// behind the optional `mcp-integration` feature, and two renderers of the same
-// number must not be able to drift apart.
+// pmcp's own JSON-RPC code table rather than a second copy of the numbers, which
+// could drift apart.
 use pmcp::error::{ErrorCode, TransportError};
 use pmcp::shared::{Transport, TransportMessage};
 use serde_json::{Map, Value};

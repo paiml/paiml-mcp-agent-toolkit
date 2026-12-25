@@ -94,8 +94,7 @@ pub(crate) const SCRUBBED: &[(&str, &str)] = &[
     // ── Moves what gets analysed ─────────────────────────────────────────────
     (
         "PMAT_WORKSPACE",
-        "src/services/configuration_impl.rs:230 and \
-         src/mcp_integration/server_types.rs:33 — silently relocates the \
+        "src/services/configuration_impl.rs:230 — silently relocates the \
          analysis root, so a test that writes a fixture into a tempdir measures \
          a different tree.",
     ),
@@ -117,14 +116,8 @@ pub(crate) const SCRUBBED: &[(&str, &str)] = &[
     ),
     (
         "PMAT_VECTOR_DB_PATH",
-        "src/services/configuration_impl.rs:248 and \
-         src/mcp_integration/server_types.rs:41 — swaps the vector DB, so \
+        "src/services/configuration_impl.rs:248 — swaps the vector DB, so \
          semantic results come from someone else's index.",
-    ),
-    (
-        "PMAT_SEMANTIC_ENABLED",
-        "src/mcp_integration/server_types.rs:30 — turns the semantic path on or \
-         off underneath the assertion.",
     ),
     // ── Suppresses or reshapes the measurement itself ────────────────────────
     (

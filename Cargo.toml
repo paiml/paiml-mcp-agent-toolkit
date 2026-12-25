@@ -51,11 +51,6 @@ autobenches = false
 name = "coverage_gaps_bench"
 harness = false
 
-[[bin]]
-name = "pmat-agent"
-path = "src/bin/pmat-agent.rs"
-required-features = ["mcp-integration"]
-
 [dependencies]
 # Sovereign stack: shared utilities (batuta-common: old name, lib.name still batuta_common)
 aprender-common = { version = "0.80", default-features = false }
@@ -66,18 +61,6 @@ aprender-update = "0.80"
 # Note: Code refactored to use std::io, platform-specific signal handling, and std::process::Command
 tokio = { version = "1.48", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "sync", "time"] }
 async-trait = { version = "0.1", optional = true }
-
-# Actor framework (only used by mcp-integration feature)
-actix = { version = "0.13", optional = true }
-actix-rt = { version = "2.10", optional = true }
-
-# Message passing (only used by mcp-integration feature: agents/messaging)
-# bytes = "1.10" # Already defined below
-crossbeam = { version = "0.8", optional = true }
-
-# Resource management (only used by mcp-integration feature: resources/)
-# libc moved to [target.'cfg(unix)'.dependencies] below: it is a POSIX binding,
-# and `run_with_timeout` needs it in EVERY unix build, not only under a feature.
 
 # Text similarity - Now using aprender::text::similarity (edit_distance_similarity)
 # levenshtein = "1.0"  # REMOVED: Replaced by aprender sovereign stack
@@ -377,7 +360,7 @@ aprender-contracts-macros = "0.80"
 # feature set (num_cpus, fs2, dirs-sys, mio), and `"libc"` was already listed
 # among pmat's own dependencies in Cargo.lock, so the lock file is unchanged and
 # `--locked` still holds. Only the declaration changed: from a crate pmat could
-# not name unless `mcp-integration` was on, to one it can always name on unix.
+# not name without a feature, to one it can always name on unix.
 #
 # Left off Windows deliberately: nothing there uses it, `windows-check` builds
 # the default features, and the timeout path is `#[cfg(not(unix))]`-gated to
@@ -535,22 +518,6 @@ red-phase-tests = []
 # Feature flag for slow CLI integration tests (assert_cmd spawns binaries)
 # Disabled by default for fast coverage - enable with --features cli-integration
 cli-integration = []
-# Experimental modules (not production-ready, 0% test coverage)
-# These are feature-gated to exclude from default coverage measurement
-# `dep:notify`: the AGENTS.md watcher imports `notify`, which is declared
-# `optional = true` and was enabled by NO feature, so `--features agents-md` had
-# never compiled (E0432: unresolved import `notify`).
-agents-md = ["dep:notify"]  # AGENTS.md integration for AI agent guidance
-mcp-integration = ["actix", "actix-rt", "crossbeam", "dep:bytes"]  # MCP protocol integration experiments
-# `libc` left this list when it stopped being optional. Nothing changed for
-# `resources/`: every one of its 15 `libc::` uses is already inside a
-# `#[cfg(unix)]` or `#[cfg(target_os = "linux")]` block, so a Windows build of
-# this feature never referred to the crate in the first place.
-# `dep:bytes`/`dep:http`: same defect as `agents-md` — both are declared
-# `optional = true` and enabled by no feature, while the protocol adapters import
-# them unconditionally under this gate.
-unified-protocol = ["http-server", "dep:bytes", "dep:http"]  # Unified protocol layer experiments
-agent-daemon = ["dep:notify"]  # Claude Code Agent Mode (daemon, MCP server, quality monitor)
 rust-ast = ["quote", "proc-macro2", "tree-sitter", "tree-sitter-rust"]
 typescript-ast = ["rust-ast", "tree-sitter", "tree-sitter-typescript", "tree-sitter-javascript", "polyglot-typescript"]
 typescript-ast-swc = ["typescript-ast", "swc_ecma_parser", "swc_common", "swc_ecma_ast", "swc_ecma_visit"]

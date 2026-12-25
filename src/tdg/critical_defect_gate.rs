@@ -2,9 +2,8 @@
 //!
 //! pmat has two analyzers that both answer "grade this source": the AST one
 //! (`TdgAnalyzerAst`, behind `pmat tdg`) and the heuristic one
-//! (`analyzer_simple::TdgAnalyzer`, behind the MCP `quality_gate` tool and
-//! `mcp_integration::tdg_tools`). Only the AST one ran the Known-Defects gate,
-//! so one build gave two verdicts on the same bytes: a committed `.rs` file with
+//! (`analyzer_simple::TdgAnalyzer`, behind the MCP `quality_gate` tool). Only
+//! the AST one ran the Known-Defects gate, so one build gave two verdicts on the same bytes: a committed `.rs` file with
 //! three `Option::unwrap()` calls came back
 //!
 //! ```text

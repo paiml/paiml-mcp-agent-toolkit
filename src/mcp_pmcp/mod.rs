@@ -15,12 +15,7 @@
 //! variable, which MCP hosts such as Claude Desktop set; `--mode` wins over it.
 //! `detect_execution_mode` in `src/bin/pmat.rs` decides.
 //!
-//! Two other spellings have been documented here over time and neither works.
-//! `PMAT_PMCP_MCP` is read by no code at all. `pmat agent mcp-server` runs a
-//! *different* server — `ClaudeCodeAgentMcpServer`, which exposes four
-//! agent-monitoring tools rather than these analysis tools — and it is
-//! compiled out entirely unless `--features agent-daemon` is set, which is not
-//! in `default`.
+//! `PMAT_PMCP_MCP`, which older documents name, is read by no code at all.
 //!
 //! ## Running the pmcp server
 //!

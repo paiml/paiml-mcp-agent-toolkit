@@ -15,7 +15,7 @@
 ///
 /// The bucket key names what a fix would have to change, in three shapes:
 /// * a comma-joined feature set — the delta from a DEFAULT build that no
-///   single CI leg supplies (`mcp-integration,mutation-testing` is a
+///   single CI leg supplies (`demo,tui` is a
 ///   COMBINATION, not two independently-covered flags);
 /// * `not(f)` — the test needs `f` OFF and every leg has it ON;
 /// * `<unsatisfiable>` — no feature assignment compiles it at all.
@@ -29,17 +29,6 @@ pub const REASONS: &[(&str, &str)] = &[
          are `#[cfg(any())]`, which is `false` by definition. No `--features` \
          invocation can compile any of these; only moving the bodies out of the \
          gated module can.",
-    ),
-    (
-        "agent-daemon",
-        "reachable from neither `default` nor `full`; orphan-ledger excludes it \
-         as 'clippy state unremeasured since the mcp-integration fix'.",
-    ),
-    (
-        "agents-md",
-        "reachable from neither `default` nor `full`; orphan-ledger excludes it \
-         as 'clippy state unremeasured since the mcp-integration fix' and already \
-         records '+247 lib tests never run'.",
     ),
     (
         "csharp-ast",
@@ -56,11 +45,6 @@ pub const REASONS: &[(&str, &str)] = &[
         "the DAP timeline terminal UI; both flags are compile-checked only.",
     ),
     (
-        "deep-wasm,mcp-integration",
-        "a COMBINATION no leg supplies: `full` reaches `deep-wasm` and the \
-         `mcp-integration` leg reaches the other, and no invocation enables both.",
-    ),
-    (
         "demo,tui",
         "a COMBINATION no leg supplies: `full` reaches `demo`, nothing reaches \
          `tui` with it.",
@@ -70,14 +54,6 @@ pub const REASONS: &[(&str, &str)] = &[
         "java-ast",
         "Sprint 46 removed the dependency and kept the flag; in neither \
          `default` nor `full`.",
-    ),
-    (
-        "java-ast,mcp-integration",
-        "a COMBINATION no leg supplies; `java-ast` is a dep-less back-compat flag.",
-    ),
-    (
-        "java-ast,mcp-integration,scala-ast",
-        "the JVM cross-language MCP tests; a three-way combination no leg supplies.",
     ),
     (
         "kotlin-ast",
@@ -102,17 +78,6 @@ pub const REASONS: &[(&str, &str)] = &[
          and the one test for that refusal runs in none of them. Recorded rather \
          than deleted: the branch is still compiled when `wasm-ast` is off, as in \
          a `--no-default-features` build that does not enable it.",
-    ),
-    (
-        "mcp-integration,mutation-testing",
-        "a COMBINATION no leg supplies, and the reason a per-feature ledger \
-         would have missed these: `full` enables `mutation-testing`, the \
-         `mcp-integration` leg enables the other, and each feature therefore \
-         looks covered while these 21 tests compile in neither.",
-    ),
-    (
-        "mcp-integration,scala-ast",
-        "a COMBINATION no leg supplies; `scala-ast` is a dep-less back-compat flag.",
     ),
     (
         "not(c-ast)",

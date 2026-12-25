@@ -51,39 +51,20 @@ metadata:
   status: enforced
   verification:
     kani_status: not_discharged
-    measured_at: "pmat 3.32.0, kani 0.67.0, 2026-08-19"
+    measured_at: "pmat 3.76.0, kani 0.67.0, 2026-12-25"
     detail: >
-      The two `kani_harness` names below are REAL harnesses — `#[kani::proof]`
-      functions in `mod kani_proofs` at the bottom of
-      src/services/metrics_ratchet/kernel.rs, held to their names by
-      drive_tests.rs::every_kani_harness_the_contract_names_exists. They are NOT
-      discharged: nothing in this repository has ever run them, and with kani
-      installed they cannot be run at all. Measured, not assumed, and identical
-      to the blockers recorded for CB-2100:
+      The `kani_harness` names below are `#[kani::proof]` functions in
+      src/services/metrics_ratchet/kernel.rs,
+      held to their names by drive_tests.rs::every_kani_harness_the_contract_names_exists.
+      Kani runs them since the target `pmat-agent` and its dependency sysinfo
+      are gone; before, it could not build the package. Run by hand with
+      `cargo kani --lib --harness NAME`:
 
-      (1) `cargo kani --harness verify_next_baseline_monotone_idempotent` fails
-      with "error: target `pmat-agent` in package `pmat` requires the features:
-      `mcp-integration`" — kani enumerates every target in the package and one
-      of them does not build under default features.
-
-      (2) Adding `--features mcp-integration` fails with "error: rustc
-      1.93.0-nightly is not supported by the following package: sysinfo@0.39.6
-      requires rustc 1.95" — kani 0.67.0 pins a nightly older than a transitive
-      dependency's MSRV.
-
-      (3) No .github/workflows job, Makefile target or script invokes kani, so
-      none of this repository's `#[kani::proof]` harnesses is compiled by any
-      gate. `#[cfg(kani)]` code is not built by `cargo test` either, which is
-      why a test pins the names rather than the compiler.
-
-      These harnesses are therefore ASPIRATIONAL: they state the intended
-      theorems and are the specification a future proof will discharge, but
-      `kind: kernel` here must NOT be read as "proved". What actually runs is
-      kernel_tests.rs, which checks the same theorems over a bounded box and at
-      the i64 extremes. That is a test, not a proof, and this contract says so
-      rather than letting a reader infer a proof that never ran — a contract
-      naming a harness that silently does not run is precisely the defect class
-      this backlog exists to rule on.
+      - verify_next_baseline_monotone_idempotent: successful
+      They still count as not discharged: no workflow, Makefile target or script
+      runs Kani, so a change that breaks a proof stays unnoticed. `cargo test`
+      does not build `#[cfg(kani)]` code either, which is why a test pins the
+      names. Do not read `kind: kernel` here as "proved in CI".
   references:
     - src/services/metrics_ratchet/kernel.rs
     - src/services/metrics_ratchet/config.rs

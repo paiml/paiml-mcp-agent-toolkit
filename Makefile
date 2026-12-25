@@ -106,13 +106,11 @@ lint-main:
 
 # The feature set CI actually runs tests under.
 #
-# NOT `--all-features`: it
-# turns on experimental features no release advertises (`mcp-integration` drags
-# in sysinfo, which outranks our MSRV; `gpu` needs hardware no runner has), so
-# testing under it would measure a configuration nobody installs. These three
-# names match the legs in feature-matrix.yml that the unrun-tests ledger
-# consults.
-TEST_FEATURES := full,mcp-integration,unified-protocol
+# NOT `--all-features`: it turns on features no release advertises (`gpu` needs
+# hardware no runner has), so testing under it would measure a configuration
+# nobody installs. The name matches the leg in feature-matrix.yml that the
+# unrun-tests ledger consults.
+TEST_FEATURES := full
 
 # Type check all projects: (1) the lib under every feature, (2) every target
 # under the default set.

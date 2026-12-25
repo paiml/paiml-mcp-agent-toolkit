@@ -150,7 +150,7 @@ mod tests {
         ),
         (
             "tests/modules/comprehensive_assert_cmd_coverage.rs",
-            134,
+            133,
             "MIGRATION: the single biggest holder, all `Command::cargo_bin(\"pmat\")`. \
              Mechanical to route once the release is out.",
         ),

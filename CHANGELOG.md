@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Source files that no build compiles (`#2730`)**: 120,000 lines that no command, no feature and no test run ever reached. No command changes.
 - **Tests behind a setting that no build uses (`#1023`)**: 88 files whose tests never ran and no longer compiled.
 - **The `quarantined_*` fields of `pmat analyze reachability` (`#2778`)**: they counted files behind a setting that only pmat's own code used, and that is gone.
+- **The experiments that no release contained (`#2730`)**, 60,000 lines: the features `agent-daemon`, `agents-md`, `mcp-integration` and `unified-protocol`, the program `pmat-agent` and the `pmat agent` commands. An installed pmat refused every one of those commands. The MCP server of pmat stays as it is. pmat no longer needs `actix`, `actix-rt` and `crossbeam`.
 
 ### Fixed
 

@@ -324,7 +324,7 @@ pub fn analyze(project_root: &Path, extra_legs: &[String]) -> Result<Report, Str
 /// The bucket names the REASON, in the vocabulary a fix would use.
 ///
 /// Three distinct answers, which a single label would blur:
-/// a feature nothing enables (`agents-md`), a feature everything enables where
+/// a feature nothing enables (`tui`), a feature everything enables where
 /// the test needs it OFF (`not(viz)`), and a predicate no feature can change
 /// (`<environment>` — a runner, not a flag).
 fn finding(
@@ -345,7 +345,7 @@ fn finding(
     t.cfg.negated_features(false, &mut neg);
     // The delta from a DEFAULT build: the flags a fix would have to add. Naming
     // it relative to `default` rather than to "some leg somewhere" is what
-    // makes `mcp-integration,mutation-testing` legible as a COMBINATION no
+    // makes `demo,tui` legible as a COMBINATION no
     // single leg provides, rather than two features that each look covered.
     let mut parts: Vec<String> = pos
         .into_iter()

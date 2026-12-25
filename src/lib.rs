@@ -45,7 +45,6 @@
 //! - `demo` - Demo server, only with the `demo` feature
 //!
 //! ### Infrastructure
-//! - `agent` - Claude Code agent mode, only with the `agent-daemon` feature
 //! - [`ast`] - Unified AST module for multi-language parsing
 //! - [`contracts`] - Uniform contracts across ALL interfaces (CLI, MCP, HTTP)
 //! - [`protocol`] - Unified protocol design per SPECIFICATION.md Section 3
@@ -116,15 +115,6 @@
 //! // Server is ready to handle template requests
 //! ```
 
-// Feature-gated: Experimental module (0% coverage, CLI-only usage via agent_handlers)
-#[cfg(all(feature = "standard-deps", feature = "agent-daemon"))]
-pub mod agent; // Claude Code Agent Mode implementation
-               // Feature-gated: Actor system only used by mcp_integration (0% coverage, ~6,905 lines)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod agents; // Agent system with Actix actors
-                // Feature-gated: Experimental module (0% coverage, not production-ready)
-#[cfg(all(feature = "standard-deps", feature = "agents-md"))]
-pub mod agents_md; // AGENTS.md integration for AI agent guidance
 #[cfg(feature = "standard-deps")]
 pub mod ast; // Unified AST module for all language parsing
 #[cfg(feature = "standard-deps")]
@@ -158,18 +148,12 @@ pub mod handlers;
 pub mod maintenance; // Roadmap and ticket maintenance system (Sprint 17)
 #[cfg(feature = "standard-deps")]
 pub mod mcp; // MCP tools and handlers (Sprint 30: Semantic search tools)
-             // Feature-gated: Experimental module (0% coverage, not production-ready)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod mcp_integration; // MCP protocol integration
 #[cfg(feature = "standard-deps")]
 pub mod mcp_pmcp; // Now always available with pmcp 1.0
 #[cfg(feature = "standard-deps")]
 pub mod mcp_server;
 #[cfg(feature = "standard-deps")]
 pub mod models;
-// Feature-gated: Only used by agents and mcp_integration modules (~921 lines)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod modules; // Modular monolith architecture
 #[cfg(feature = "standard-deps")]
 pub mod prompts; // AI prompt generation from organizational intelligence (Phase 4)
 #[cfg(feature = "standard-deps")]
@@ -180,9 +164,6 @@ pub mod qdd; // Quality-Driven Development tool
 pub mod quality; // Quality gates and enforcement (Sprint 18: Gate executor)
 #[cfg(feature = "standard-deps")]
 pub mod red_team; // Automated hallucination detection (EXTREME TDD - Sprint 47)
-                  // Feature-gated: Only used by mcp_integration module (~2,572 lines, 0% coverage)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod resources; // Resource control and limits
 #[cfg(feature = "standard-deps")]
 pub mod roadmap; // Roadmap-driven development with quality gates
 #[cfg(feature = "standard-deps")]
@@ -197,14 +178,6 @@ pub mod stateless_server;
 pub mod tdg; // Technical Debt Grading system
 #[cfg(feature = "standard-deps")]
 pub mod test_performance;
-// Feature-gated: Workflow orchestration only used by mcp_integration (0% coverage, ~5,608 lines)
-#[cfg(all(feature = "standard-deps", feature = "mcp-integration"))]
-pub mod workflow; // Workflow orchestration engine
-                  // #[cfg(test)]
-                  // pub mod testing;
-                  // Feature-gated: Experimental module (0% coverage, not production-ready)
-#[cfg(all(feature = "standard-deps", feature = "unified-protocol"))]
-pub mod unified_protocol;
 #[cfg(feature = "standard-deps")]
 pub mod unified_quality; // Unified Quality Enforcement System
 #[cfg(feature = "standard-deps")]

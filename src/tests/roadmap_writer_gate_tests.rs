@@ -266,10 +266,7 @@ fn roadmap_writer_gate_source_predicate() {
 /// script's real output and read like any other file. Any other computed path fails
 /// the walk: a file the gate cannot locate is not a file it has checked.
 fn production_sources(root: &Path) -> Vec<(String, String)> {
-    let walk = walk_crate(
-        root,
-        &["src/lib.rs", "src/bin/pmat.rs", "src/bin/pmat-agent.rs"],
-    );
+    let walk = walk_crate(root, &["src/lib.rs", "src/bin/pmat.rs"]);
     assert!(
         walk.unreadable.is_empty(),
         "the gate could not read {} compiled file(s):\n  {}",

@@ -143,35 +143,6 @@
     }
 
     #[test]
-    fn test_agent_commands_variants() {
-        let status = AgentCommands::Status {
-            pid_file: None,
-            format: OutputFormat::Json,
-        };
-
-        let stop = AgentCommands::Stop {
-            pid_file: None,
-            force: false,
-            timeout: 10,
-        };
-
-        match status {
-            AgentCommands::Status { format, .. } => {
-                assert_eq!(format, OutputFormat::Json);
-            }
-            _ => panic!("Expected Status variant"),
-        }
-
-        match stop {
-            AgentCommands::Stop { force, timeout, .. } => {
-                assert!(!force);
-                assert_eq!(timeout, 10);
-            }
-            _ => panic!("Expected Stop variant"),
-        }
-    }
-
-    #[test]
     fn test_commands_generate_variant() {
         let generate = Commands::Generate {
             category: "makefile".to_string(),

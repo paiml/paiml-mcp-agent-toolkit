@@ -74,8 +74,8 @@ impl TdgAnalyzer {
 
         // The SAME Known-Defects gate the AST analyzer runs. This used to be a
         // Lean-only `sorry` count, so this analyzer — the one behind the MCP
-        // `quality_gate` tool and `mcp_integration::tdg_tools` — never saw a
-        // Rust or Lua critical defect at all: a committed `.rs` file with three
+        // `quality_gate` tool — never saw a Rust or Lua critical defect at all: a
+        // committed `.rs` file with three
         // `Option::unwrap()` calls came back A/90.0 here while `pmat tdg` graded
         // the same bytes F/25.2. One rule, one implementation, both callers.
         crate::tdg::critical_defect_gate::apply(&mut score, source, language);

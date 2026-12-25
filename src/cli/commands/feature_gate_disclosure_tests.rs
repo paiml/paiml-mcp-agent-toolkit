@@ -8,14 +8,13 @@
 //!
 //! Audit of every hard precondition reachable from the default
 //! (`cargo install pmat`) build — `default = core-languages, viz, http-client,
-//! standard-deps` — found four more surfaces that were still silent, measured
+//! standard-deps` — found three more surfaces that were still silent, measured
 //! against the 3.32.0 release binary:
 //!
 //! | surface                          | feature        | runtime error |
 //! |----------------------------------|----------------|---------------|
 //! | `pmat analyze wasm`              | `wasm-ast`     | "WASM analysis requires the 'wasm-ast' feature" |
 //! | `pmat tdg dashboard`             | `http-server`  | "Dashboard requires the 'http-server' feature" |
-//! | `pmat agent <any subcommand>`    | `agent-daemon` | "Agent daemon feature not enabled" |
 //! | `pmat analyze complexity --watch`| `watch`        | "Watch mode requires the 'watch' feature" |
 //!
 //! Deliberately excluded, and why: `analyze deep-wasm` and `mutate` are
@@ -174,15 +173,6 @@ async fn tdg_dashboard_really_refuses_without_the_feature() {
         err.contains("http-server"),
         "the refusal names the feature, got: {err}"
     );
-}
-
-/// Every one of `agent`'s nine subcommands exits with "Agent daemon feature
-/// not enabled" in the shipped build, while the command list advertised
-/// "Start Claude Code background agent for continuous quality monitoring".
-/// Same defect `demo` and `org` were fixed for.
-#[test]
-fn agent_help_names_the_agent_daemon_feature() {
-    assert_discloses("`pmat agent`", &["agent"], "agent-daemon");
 }
 
 /// `--watch` is documented on `analyze complexity` as "Watch mode for

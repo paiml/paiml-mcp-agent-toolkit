@@ -113,24 +113,6 @@ mod full {
 
     /// Create environment filter based on CLI flags
     fn create_env_filter(cli: &cli::EarlyCliArgs) -> Result<EnvFilter> {
-        if cli.is_mcp_server {
-            Ok(create_mcp_filter(cli.debug))
-        } else {
-            create_cli_filter(cli)
-        }
-    }
-
-    /// Create filter for MCP server mode
-    fn create_mcp_filter(debug: bool) -> EnvFilter {
-        if debug {
-            EnvFilter::new("warn,pmat=debug")
-        } else {
-            EnvFilter::new("off")
-        }
-    }
-
-    /// Create filter for CLI mode
-    fn create_cli_filter(cli: &cli::EarlyCliArgs) -> Result<EnvFilter> {
         if let Some(ref custom) = cli.trace_filter {
             return Ok(EnvFilter::try_new(custom)?);
         }
@@ -176,9 +158,7 @@ mod full {
         let exit_code = match rt.block_on(run_main()) {
             Ok(()) => ExitCode::Success,
             Err(e) => {
-                // NOT `tracing::error!` — MCP-server mode installs
-                // `EnvFilter::new("off")`, which silently discarded this, so
-                // `pmat agent mcp-server` exited 1 printing nothing at all.
+                // NOT `tracing::error!`: a log filter must not be able to discard this.
                 // See `cli::write_fatal_error` for the full history.
                 cli::write_fatal_error(std::io::stderr(), &e);
                 categorize_error(&e)
@@ -205,28 +185,21 @@ mod full {
         // Initialize enhanced tracing system
         init_tracing(&cli)?;
 
-        // Only log to stdout if not running MCP server mode
-        if !cli.is_mcp_server {
-            info!(
-                "Starting PAIML MCP Agent Toolkit v{}",
-                env!("CARGO_PKG_VERSION")
-            );
-            debug!("Debug logging enabled");
-            trace!("Trace logging enabled");
-        }
+        info!(
+            "Starting PAIML MCP Agent Toolkit v{}",
+            env!("CARGO_PKG_VERSION")
+        );
+        debug!("Debug logging enabled");
+        trace!("Trace logging enabled");
 
         // Create shared template server
         let server = Arc::new(StatelessTemplateServer::new()?);
 
-        if !cli.is_mcp_server {
-            debug!("Template server initialized");
-        }
+        debug!("Template server initialized");
 
         match detect_execution_mode() {
             ExecutionMode::Mcp => {
-                if !cli.is_mcp_server {
-                    info!("Running unified MCP server (pmcp SDK)");
-                }
+                info!("Running unified MCP server (pmcp SDK)");
                 // #697: this used to construct the server here, and `cli::run`
                 // constructed a second one for its `--mode mcp` branch. Two
                 // call sites, free to drift into two inventories. There is now
@@ -237,17 +210,15 @@ mod full {
             ExecutionMode::Cli => {
                 // SIGPIPE reset is deferred to `cli::run` AFTER parsing the
                 // subcommand so MCP / long-running server commands (`serve`,
-                // `mcp`, `agent`) keep `SIG_IGN` and never die on client EPIPE.
-                if !cli.is_mcp_server {
-                    info!("Running in CLI mode");
-                }
+                // `mcp`) keep `SIG_IGN` and never die on client EPIPE.
+                info!("Running in CLI mode");
                 cli::run(server).await
             }
             ExecutionMode::HelpAndExit => {
                 // GH-285: No subcommand + piped stdin + no MCP_VERSION. Help on
-                // stdout, reason on stderr, exit 2 (misuse); SIGPIPE is reset
-                // outside MCP mode. Tested in `cli::sigpipe_policy_tests`.
-                cli::print_help_and_exit_for_piped_stdin(cli.is_mcp_server)
+                // stdout, reason on stderr, exit 2 (misuse); SIGPIPE is reset.
+                // Tested in `cli::sigpipe_policy_tests`.
+                cli::print_help_and_exit_for_piped_stdin()
             }
         }
     }

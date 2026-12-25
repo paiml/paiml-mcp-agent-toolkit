@@ -40,7 +40,7 @@ pub async fn run(server: Arc<StatelessTemplateServer>) -> anyhow::Result<()> {
     // Restore default POSIX SIGPIPE only for short-lived CLI subcommands,
     // never for MCP server mode or long-running server commands (`serve`, `mcp`, `agent`).
     #[cfg(unix)]
-    if should_reset_sigpipe(false, &cli) {
+    if should_reset_sigpipe(&cli) {
         reset_sigpipe_default();
     }
 
@@ -225,25 +225,17 @@ pub fn reset_sigpipe_default() {
 ///
 /// Prints the help on stdout, a one-line reason on stderr, and exits 2
 /// (misuse), matching the convention for "no command supplied" on a terminal.
-/// Outside MCP mode SIGPIPE is reset first, so `pmat < /dev/null | head` ends
+/// SIGPIPE is reset first, so `pmat < /dev/null | head` ends
 /// on SIGPIPE like any other short-lived Unix filter.
 ///
 /// Lives in the library (not `src/bin/pmat.rs`) so the reset is testable.
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub fn print_help_and_exit_for_piped_stdin(is_mcp_server: bool) -> ! {
+pub fn print_help_and_exit_for_piped_stdin() -> ! {
     #[cfg(unix)]
-    if !is_mcp_server {
-        reset_sigpipe_default();
-    }
-    #[cfg(not(unix))]
-    let _ = is_mcp_server;
+    reset_sigpipe_default();
     let mut cmd = <commands::Cli as clap::CommandFactory>::command();
     let _ = cmd.print_help();
-    // Names only the route that has been run end-to-end. This used
-    // to also offer `pmat agent mcp-server`, which is compiled out
-    // unless `--features agent-daemon` is set (it is not in
-    // `default`), so on every published binary it exits 1 — and,
-    // until `write_fatal_error` existed, did so in total silence.
+    // Names only the route that has been run end-to-end.
     eprintln!(
         "\nerror: no subcommand given and stdin is not a terminal. \
          Set MCP_VERSION=1 to start the MCP server (`MCP_VERSION=1 pmat`)."
@@ -256,11 +248,11 @@ pub fn print_help_and_exit_for_piped_stdin(is_mcp_server: bool) -> ! {
 ///
 /// Uses an explicit allowlist of short-lived read/output CLI subcommands
 /// (`query`) so MCP server mode and all server/network commands (`serve`,
-/// `mcp`, `agent`, `demo`, etc.) keep Rust's `SIG_IGN` and receive `EPIPE`
+/// `mcp`, `demo`, etc.) keep Rust's `SIG_IGN` and receive `EPIPE`
 /// on client disconnects rather than terminating.
 #[must_use]
-pub fn should_reset_sigpipe(is_mcp_server: bool, cli: &commands::Cli) -> bool {
-    if is_mcp_server || matches!(cli.mode, Some(commands::Mode::Mcp)) {
+pub fn should_reset_sigpipe(cli: &commands::Cli) -> bool {
+    if matches!(cli.mode, Some(commands::Mode::Mcp)) {
         return false;
     }
     matches!(cli.command, commands::Commands::Query { .. })
@@ -275,34 +267,29 @@ mod sigpipe_policy_tests {
     #[test]
     fn test_sigpipe_reset_only_for_cli_not_mcp_server() {
         commands::on_big_stack(|| {
-            let query_cli = commands::Cli::try_parse_from(["pmat", "query", "hello"])
-                .expect("parse query");
+            let query_cli =
+                commands::Cli::try_parse_from(["pmat", "query", "hello"]).expect("parse query");
             assert!(
-                should_reset_sigpipe(false, &query_cli),
+                should_reset_sigpipe(&query_cli),
                 "short-lived CLI query should reset SIGPIPE to SIG_DFL"
-            );
-            assert!(
-                !should_reset_sigpipe(true, &query_cli),
-                "is_mcp_server=true must never reset SIGPIPE"
             );
 
             let mode_mcp_cli =
                 commands::Cli::try_parse_from(["pmat", "--mode", "mcp", "query", "hello"])
                     .expect("parse --mode mcp");
             assert!(
-                !should_reset_sigpipe(false, &mode_mcp_cli),
+                !should_reset_sigpipe(&mode_mcp_cli),
                 "--mode mcp must never reset SIGPIPE"
             );
 
             for argv in [
                 vec!["pmat", "serve"],
-                vec!["pmat", "agent", "mcp-server"],
                 vec!["pmat", "mcp", "connect"],
                 vec!["pmat", "demo"],
             ] {
                 let parsed = commands::Cli::try_parse_from(&argv).expect("parse server cmd");
                 assert!(
-                    !should_reset_sigpipe(false, &parsed),
+                    !should_reset_sigpipe(&parsed),
                     "{argv:?} must never reset SIGPIPE"
                 );
             }
@@ -359,12 +346,7 @@ mod sigpipe_policy_tests {
 
     #[cfg(unix)]
     fn sigpipe_mode_help_and_exit() {
-        super::print_help_and_exit_for_piped_stdin(false);
-    }
-
-    #[cfg(unix)]
-    fn sigpipe_mode_help_and_exit_mcp() {
-        super::print_help_and_exit_for_piped_stdin(true);
+        super::print_help_and_exit_for_piped_stdin();
     }
 
     #[cfg(unix)]
@@ -374,7 +356,6 @@ mod sigpipe_policy_tests {
         ("display_help", sigpipe_mode_display_help),
         ("display_version", sigpipe_mode_display_version),
         ("help_and_exit", sigpipe_mode_help_and_exit),
-        ("help_and_exit_mcp", sigpipe_mode_help_and_exit_mcp),
     ];
 
     #[cfg(unix)]
@@ -394,8 +375,7 @@ mod sigpipe_policy_tests {
     /// - `display_help` / `display_version`: `parse_with_suggestions_from`
     ///   with `--help` / `--version`, the clap `DisplayHelp` / `DisplayVersion`
     ///   branches
-    /// - `help_and_exit` / `help_and_exit_mcp`: the GH-285 `HelpAndExit` path
-    ///   with `is_mcp_server` false / true
+    /// - `help_and_exit`: the GH-285 `HelpAndExit` path
     #[cfg(unix)]
     #[test]
     fn sigpipe_child_entry_helper() -> Result<(), String> {
@@ -502,7 +482,10 @@ mod sigpipe_policy_tests {
             assert_eq!(shortcut(&["pmat", flag]), clap.err(), "{flag}");
         }
         let long = shortcut(&["pmat", "--version"]).unwrap_or_default();
-        assert!(long.contains("\ncommit: ") && long.contains("\nsource: "), "{long}");
+        assert!(
+            long.contains("\ncommit: ") && long.contains("\nsource: "),
+            "{long}"
+        );
         assert_eq!(shortcut(&["pmat", "query", "--version"]), None);
         assert_child_killed_by_sigpipe("display_version");
     }
@@ -512,22 +495,6 @@ mod sigpipe_policy_tests {
     #[test]
     fn test_help_and_exit_resets_sigpipe() {
         assert_child_killed_by_sigpipe("help_and_exit");
-    }
-
-    /// In MCP mode the `HelpAndExit` path keeps `SIG_IGN`: the failed help
-    /// write is ignored and the process exits 2 (misuse), not by signal.
-    #[cfg(unix)]
-    #[test]
-    fn test_help_and_exit_in_mcp_mode_keeps_sigpipe_ignored() {
-        use std::os::unix::process::ExitStatusExt;
-        let output = run_sigpipe_child("help_and_exit_mcp");
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.signal(), None, "stderr: {stderr}");
-        assert_eq!(output.status.code(), Some(2), "stderr: {stderr}");
-        assert!(
-            stderr.contains("no subcommand given"),
-            "the misuse reason must still reach stderr: {stderr}"
-        );
     }
 
     /// An unrecognized `CHILD_ENV` value must fail loudly before redirecting
