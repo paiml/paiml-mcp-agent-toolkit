@@ -2,7 +2,7 @@
 
 use crate::cli::ComprehensiveOutputFormat;
 use crate::services::facades::analysis_orchestrator::{
-    ComprehensiveAnalysisResult, QUALITY_SCORE_UNMEASURED,
+    why_no_quality_score, ComprehensiveAnalysisResult,
 };
 use anyhow::Result;
 use std::path::PathBuf;
@@ -112,7 +112,7 @@ pub(super) fn format_executive_summary(
         output,
         "- **Quality Score**: {}",
         summary.quality_score.map_or_else(
-            || QUALITY_SCORE_UNMEASURED.to_string(),
+            || why_no_quality_score(summary).to_string(),
             |s| format!("{s:.1}%")
         )
     )?;
@@ -266,7 +266,7 @@ pub(super) fn format_as_text(
             &mut output,
             "  Quality Score: {}",
             result.summary.quality_score.map_or_else(
-                || c::dim(QUALITY_SCORE_UNMEASURED),
+                || c::dim(why_no_quality_score(&result.summary)),
                 |score| c::pct(score, 80.0, 50.0)
             )
         )?;
@@ -532,7 +532,7 @@ mod unmeasured_score_tests {
     //! these tests still stand between an empty tree and a 100%.
     use super::*;
     use crate::services::facades::analysis_orchestrator::{
-        quality_score, AnalysisSummary, ComprehensiveAnalysisResult,
+        quality_score, AnalysisSummary, ComprehensiveAnalysisResult, QUALITY_SCORE_UNMEASURED,
     };
 
     fn unmeasured_result() -> ComprehensiveAnalysisResult {

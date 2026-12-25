@@ -17,6 +17,8 @@ impl LanguageAnalyzer for JavaScriptAnalyzer {
         let mut current_class: Option<String> = None;
         let mut class_brace_depth = 0;
         let mut global_brace_depth = 0;
+        // The last line of the method found last. A line with `(` before it is a call or an `if`.
+        let mut method_end = None;
 
         for (line_num, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
@@ -43,9 +45,11 @@ impl LanguageAnalyzer for JavaScriptAnalyzer {
             }
 
             // Detect class methods
-            if let Some(class_name) = &current_class {
+            let in_method = method_end.is_some_and(|end| line_num <= end);
+            if let (Some(class_name), false) = (&current_class, in_method) {
                 if let Some(method_name) = self.extract_method_name(trimmed) {
                     let line_end = self.find_function_end(&lines, line_num);
+                    method_end = Some(line_end);
                     let qualified_name = format!("{}::{}", class_name, method_name);
                     functions.push(FunctionInfo {
                         name: qualified_name,
@@ -121,8 +125,18 @@ impl JavaScriptAnalyzer {
         }
 
         // Skip property declarations (e.g., `private name: string;`)
-        if !trimmed.contains('(') {
+        let (before_paren, _) = trimmed.split_once('(')?;
+
+        // Skip `log(a: string): void;`: the method with a body comes later, or in another file
+        if trimmed.ends_with(';') && !trimmed.contains('{') {
             return None;
+        }
+
+        // Handle: propertyName = (params) => {
+        if let Some((property, _)) = before_paren.split_once(" = ") {
+            let is_function = trimmed.contains("=>") || trimmed.contains("function");
+            let name = property.split(':').next()?.split_whitespace().last()?;
+            return is_function.then(|| name.to_string());
         }
 
         // Handle: static methodName(
@@ -237,6 +251,49 @@ impl JavaScriptAnalyzer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(content: &str) -> Vec<String> {
+        let functions = JavaScriptAnalyzer.extract_functions(content);
+        functions.into_iter().map(|f| f.name).collect()
+    }
+
+    /// GH-2733: inside of a class, each line with a parenthesis was a method.
+    #[test]
+    fn a_call_or_an_if_in_a_class_is_no_method() {
+        let shop = r#"
+export class Shop {
+  private total = compute(1);
+  handle = (e: Event) => {
+    if (e) { this.run(e); }
+  };
+  log(a: string): void;
+  log(a: any): void {
+    if (a) {
+      console.log(a);
+      return format(a);
+    }
+    throw new Error("x {");
+  }
+  static make(): Shop {
+    return new Shop();
+  }
+  get size() { return 1; }
+}
+"#;
+        assert_eq!(
+            names(shop),
+            [
+                "Shop::handle",
+                "Shop::log",
+                "Shop::static make",
+                "Shop::size"
+            ]
+        );
+        // C++ uses this analyzer, too.
+        let cpp = "class Shop {\npublic:\n  int size() const;\n  int add(int a) {\n    \
+                   if (a > 1) {\n      print(a);\n    }\n    return a;\n  }\n};\n";
+        assert_eq!(names(cpp), ["Shop::add"]);
+    }
 
     /// RED TEST (PMAT-BUG-001): TypeScript/JavaScript class methods must be extracted
     ///

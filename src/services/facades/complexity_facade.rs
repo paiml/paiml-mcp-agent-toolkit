@@ -4,6 +4,7 @@
 //!
 //! Provides a simplified interface for complexity analysis operations.
 
+use crate::services::complexity::FileComplexityMetrics;
 use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::Serialize;
@@ -129,7 +130,7 @@ impl ComplexityFacade {
             })
             .collect();
 
-        let max_complexity = violations.iter().map(|v| v.complexity).max().unwrap_or(0);
+        let max_complexity = max_cyclomatic(&report.files);
         let average_complexity = mean_cyclomatic(&report.files);
 
         Ok(ComplexityAnalysisResult {
@@ -231,28 +232,27 @@ impl ComplexityFacade {
 /// crate of nine trivial functions plus one function of cyclomatic 81 published
 /// an "average" of 1.0 where the mean is 9.0. A median published under the name
 /// `average` is a mislabelled number, not an approximation of one.
-fn mean_cyclomatic(files: &[crate::services::complexity::FileComplexityMetrics]) -> f64 {
-    let mut sum: u64 = 0;
-    let mut count: u64 = 0;
-
-    for file in files {
-        for func in &file.functions {
-            sum += u64::from(func.metrics.cyclomatic);
-            count += 1;
-        }
-        for class in &file.classes {
-            for method in &class.methods {
-                sum += u64::from(method.metrics.cyclomatic);
-                count += 1;
-            }
-        }
-    }
-
+fn mean_cyclomatic(files: &[FileComplexityMetrics]) -> f64 {
+    let count = cyclomatics(files).count();
     if count == 0 {
-        0.0
-    } else {
-        sum as f64 / count as f64
+        return 0.0;
     }
+    cyclomatics(files).map(f64::from).sum::<f64>() / count as f64
+}
+
+/// The highest cyclomatic complexity over the same functions. It used to look only at the functions
+/// above the limit, so a project without one had an average of 1.2 and a maximum of 0 (GH-2722).
+fn max_cyclomatic(files: &[FileComplexityMetrics]) -> u32 {
+    cyclomatics(files).max().unwrap_or(0)
+}
+
+/// The cyclomatic complexity of every function and method.
+fn cyclomatics(files: &[FileComplexityMetrics]) -> impl Iterator<Item = u32> + '_ {
+    files.iter().flat_map(|file| {
+        let methods = file.classes.iter().flat_map(|class| &class.methods);
+        let functions = file.functions.iter().chain(methods);
+        functions.map(|function| u32::from(function.metrics.cyclomatic))
+    })
 }
 
 /// Complexity thresholds for different severity levels
@@ -355,6 +355,12 @@ mod tests {
             classes: vec![],
         };
 
+        assert_eq!(max_cyclomatic(std::slice::from_ref(&file)), 81);
+        let simple = FileComplexityMetrics {
+            functions: file.functions[..9].to_vec(),
+            ..file.clone()
+        };
+        assert_eq!(max_cyclomatic(&[simple]), 1, "below every limit, but not 0");
         let mean = mean_cyclomatic(std::slice::from_ref(&file));
         assert!(
             (mean - 9.0).abs() < f64::EPSILON,
