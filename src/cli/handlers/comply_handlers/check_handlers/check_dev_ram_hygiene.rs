@@ -346,7 +346,7 @@ fn expand_member_segments(base: &Path, segments: &[&str], out: &mut Vec<PathBuf>
     }
 }
 
-fn resolve_workspace_members(project_path: &Path, table: &toml::Table) -> Vec<PathBuf> {
+pub(super) fn resolve_workspace_members(project_path: &Path, table: &toml::Table) -> Vec<PathBuf> {
     let Some(ws) = table.get("workspace").and_then(toml::Value::as_table) else {
         return Vec::new();
     };

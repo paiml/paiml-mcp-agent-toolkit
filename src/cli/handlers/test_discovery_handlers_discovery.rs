@@ -39,11 +39,7 @@ async fn handle_discovery_run(
 
     // Run the command and capture output
     crate::status_println!("📊 Running tests (this may take a while)...");
-    let output = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .context("Failed to run test command")?;
+    let output = run_tests(&mut cmd, timeout)?;
 
     // Parse the output
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -84,6 +80,16 @@ async fn handle_discovery_run(
     print_category_summary(&failures);
 
     Ok(())
+}
+
+/// Runs the tests, and stops them with everything they started when the time is up.
+fn run_tests(cmd: &mut Command, timeout: u64) -> Result<std::process::Output> {
+    use crate::cli::handlers::work_falsification::deny_refresh::run_with_timeout;
+    run_with_timeout(cmd, std::time::Duration::from_secs(timeout))
+        .context("Failed to run test command")?
+        .with_context(|| {
+            format!("the tests did not end within {timeout} seconds (--timeout): the run was stopped, and no report was written")
+        })
 }
 
 /// True when the captured output contains a runner summary line, i.e. proof

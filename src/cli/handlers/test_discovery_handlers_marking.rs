@@ -138,65 +138,46 @@ fn marking_summary(apply: bool, modified: usize, errors: usize, not_found: usize
 /// Mark tests in a single file. Every other line stays as it is. Returns how many tests are
 /// marked now, and how many the file does not have.
 fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<(usize, usize)> {
-    let content = std::fs::read_to_string(file)?;
-    let mut lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
-    let (mut modified, mut missing) = (0, 0);
+    let mut content = std::fs::read_to_string(file)?;
+    let tests = test_functions(&content);
+    let mut missing = 0;
+    let mut reasons = std::collections::BTreeMap::new();
 
     for edit in edits {
         let name = edit.test_name.split("::").last().unwrap_or(&edit.test_name);
-        let Some(at) = find_test(&lines, name)? else {
-            missing += 1;
-            continue;
-        };
-        if attributes(&lines, at).any(|attribute| attribute.starts_with("ignore")) {
-            continue; // Already marked
+        match find_test(&tests, name)? {
+            Some(test) if !test.is_ignored => {
+                reasons.insert(test.start, &edit.reason);
+            }
+            Some(_) => {} // Already marked
+            None => missing += 1,
         }
-        let line = &lines[at];
-        let indent = &line[..line.len() - line.trim_start().len()];
-        let end = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
-        lines.insert(at, format!("{indent}#[ignore = \"{}\"]{end}", edit.reason));
-        modified += 1;
     }
 
-    if apply && modified > 0 {
-        std::fs::write(file, lines.concat())?;
+    // From the last to the first, so that the places of the others stay right.
+    for (&start, reason) in reasons.iter().rev() {
+        let line = content[..start].rfind('\n').map_or(0, |end| end + 1);
+        let before = &content[line..start];
+        let rest = content[start..].split('\n').next().unwrap_or_default();
+        let end = if rest.ends_with('\r') { "\r\n" } else { "\n" };
+        let gap = if before.trim().is_empty() { format!("{end}{before}") } else { " ".to_string() };
+        content.insert_str(start, &format!("#[ignore = {reason:?}]{gap}"));
+    }
+    if apply && !reasons.is_empty() {
+        std::fs::write(file, content)?;
     }
 
-    Ok((modified, missing))
+    Ok((reasons.len(), missing))
 }
 
-/// The attributes of the function in a line, without their `#[`. Comments, blank lines and the
-/// other lines of a long attribute can be between them and the function.
-fn attributes(lines: &[String], at: usize) -> impl Iterator<Item = &str> {
-    let is_other_code = |line: &&String| {
-        let code = line.split("//").next().unwrap_or_default().trim_end();
-        code.ends_with(['{', '}', ';'])
-    };
-    let above = lines[..at].iter().rev().take_while(move |line| !is_other_code(line));
-    std::iter::once(&lines[at])
-        .chain(above)
-        .filter(|line| line.trim_start().starts_with("#["))
-        .flat_map(|line| line.split("#[").skip(1))
-}
-
-/// `#[test]`, `#[tokio::test(…)]`, `#[rstest]`, but not `#[cfg(test)]`.
-fn is_test_attribute(attribute: &str) -> bool {
-    let is_path = |c: char| c.is_alphanumeric() || c == '_' || c == ':';
-    let path = attribute.split(|c| !is_path(c)).next();
-    path.unwrap_or_default().contains("test")
-}
-
-/// The line of `fn name(` when that is a test. Other functions of that name do not count.
-fn find_test(lines: &[String], name: &str) -> Result<Option<usize>> {
-    let pattern = format!("fn {name}(");
-    let is_test = |at: &usize| attributes(lines, *at).any(is_test_attribute);
-    let functions = (0..lines.len()).filter(|at| lines[*at].contains(&pattern));
-    let tests: Vec<_> = functions.filter(is_test).collect();
-    match tests[..] {
-        [at] => Ok(Some(at)),
-        [] => Ok(None),
-        _ => anyhow::bail!("several tests are called {name}: mark the test by hand"),
-    }
+/// The test of that name. Other functions of that name do not count.
+fn find_test<'a>(tests: &'a [TestFunction], name: &str) -> Result<Option<&'a TestFunction>> {
+    let found: Vec<_> = tests.iter().filter(|test| test.name() == name).collect();
+    anyhow::ensure!(
+        found.len() < 2,
+        "several tests are called {name}: mark the test by hand"
+    );
+    Ok(found.first().copied())
 }
 
 /// Phase 4: Verify - Ensure all tests pass
@@ -379,8 +360,8 @@ mod tests {
         ] {
             let (marked, now) = mark(test, &["load"]).expect("mark");
             assert_eq!(marked, (1, 0), "{test}");
-            let (before, function) = now.split_once("#[ignore = \"slow\"]\n").expect("mark");
-            assert_eq!(format!("{before}{function}"), test);
+            let (before, function) = now.split_once("#[ignore = \"slow\"]").expect("mark");
+            assert_eq!(format!("{before}{}", &function[1..]), test);
             assert!(function.contains("fn load("), "{now}");
         }
         for other in [

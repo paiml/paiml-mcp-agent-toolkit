@@ -21,9 +21,23 @@ async fn handle_resolve_paths(input: &Path, output: &Path, project_path: &Path) 
     // Resolve paths
     let mut resolved = 0;
     for failure in &mut report.test_failures {
-        if let Some(path) = resolve_test_path(&failure.name, &test_file_map) {
-            failure.file = path;
-            resolved += 1;
+        match resolve_test_path(&failure.name, &test_file_map)[..] {
+            [path] => {
+                failure.file = path.clone();
+                resolved += 1;
+            }
+            [] => {}
+            ref several => {
+                let files: Vec<_> = several
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect();
+                println!(
+                    "   {} is in several files: {}",
+                    failure.name,
+                    files.join(", ")
+                );
+            }
         }
     }
 
@@ -42,58 +56,65 @@ async fn handle_resolve_paths(input: &Path, output: &Path, project_path: &Path) 
     Ok(())
 }
 
+/// The tests of a project by name: the file, and the name behind its modules.
+type TestFileMap = std::collections::BTreeMap<String, Vec<(PathBuf, String)>>;
+
 /// Build mapping of test function names to file paths
-fn build_test_file_map(project_path: &Path) -> Result<std::collections::HashMap<String, PathBuf>> {
-    use std::collections::HashMap;
-
-    let mut map = HashMap::new();
-
-    // Find all Rust test files
-    for entry in walkdir::WalkDir::new(project_path)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().is_some_and(|ext| ext == "rs"))
-    {
+fn build_test_file_map(project_path: &Path) -> Result<TestFileMap> {
+    let mut map = TestFileMap::new();
+    // Build output and hidden folders can hold a copy of every test.
+    let is_source = |entry: &walkdir::DirEntry| {
+        let name = entry.file_name().to_string_lossy();
+        entry.depth() == 0 || !(name == "target" || name.starts_with('.'))
+    };
+    let entries = walkdir::WalkDir::new(project_path)
+        .sort_by_file_name()
+        .into_iter();
+    for entry in entries.filter_entry(is_source).flatten() {
         let path = entry.path();
-
-        // Read file and find test functions
-        if let Ok(content) = std::fs::read_to_string(path) {
-            for line in content.lines() {
-                // Look for #[test] followed by fn name
-                if line.trim().starts_with("fn ") && line.contains("(") {
-                    // Extract function name
-                    let trimmed = line.trim().strip_prefix("fn ").unwrap_or(line);
-                    if let Some(name_end) = trimmed.find('(') {
-                        let fn_name = trimmed.get(..name_end).unwrap_or_default();
-                        map.insert(fn_name.to_string(), path.to_path_buf());
-                    }
-                }
+        if path.extension().is_some_and(|ext| ext == "rs") {
+            let content = std::fs::read_to_string(path).unwrap_or_default();
+            for test in test_functions(&content) {
+                let places = map.entry(test.name().to_string()).or_default();
+                places.push((path.to_path_buf(), test.path));
             }
         }
     }
-
     Ok(map)
 }
 
-/// Resolve a test name to its file path
-fn resolve_test_path(
-    test_name: &str,
-    map: &std::collections::HashMap<String, PathBuf>,
-) -> Option<PathBuf> {
-    // Test name format: module::submodule::test_function
-    // Try full name first, then just the function name
-    if let Some(path) = map.get(test_name) {
-        return Some(path.clone());
+/// The files a test can be in: one, unless several have a test of that name and its modules do
+/// not tell them apart.
+fn resolve_test_path<'a>(test_name: &str, map: &'a TestFileMap) -> Vec<&'a PathBuf> {
+    let name = test_name.rsplit("::").next().unwrap_or(test_name);
+    let places = map.get(name).map_or(&[][..], Vec::as_slice);
+    let files = |only_fitting: bool| {
+        let fits = |place: &&(PathBuf, String)| !only_fitting || is_place_of(test_name, place);
+        let mut files: Vec<_> = places.iter().filter(fits).map(|(file, _)| file).collect();
+        files.dedup();
+        files
+    };
+    let fitting = files(true);
+    if fitting.len() == 1 {
+        return fitting;
     }
+    files(false)
+}
 
-    // Try just the function name (last part after ::)
-    if let Some(fn_name) = test_name.split("::").last() {
-        if let Some(path) = map.get(fn_name) {
-            return Some(path.clone());
-        }
+/// Whether `a::tests::works` can be the test `tests::works` of the file `src/a.rs`.
+fn is_place_of(test_name: &str, (file, path): &(PathBuf, String)) -> bool {
+    let file = file.with_extension("");
+    let mut place: Vec<_> = file.iter().map(|part| part.to_string_lossy()).collect();
+    if place
+        .last()
+        .is_some_and(|last| ["mod", "lib", "main"].contains(&last.as_ref()))
+    {
+        place.pop();
     }
-
-    None
+    let has = place.iter().map(AsRef::as_ref).chain(path.split("::"));
+    let has: Vec<&str> = has.collect();
+    let wanted: Vec<&str> = test_name.split("::").collect();
+    has.ends_with(&wanted)
 }
 
 /// Passed, failed and ignored tests: the sum of all `test result:` lines, because `cargo test`
