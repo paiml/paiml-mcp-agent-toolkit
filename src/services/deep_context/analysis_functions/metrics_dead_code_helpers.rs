@@ -62,7 +62,7 @@ fn analyze_python_dead_classes(
 
 /// Extract Python function name if unused
 fn extract_python_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let function_name = extract_python_function_name(trimmed);
+    let function_name = name_between(trimmed, "def ", '(');
     if !function_name.is_empty() && !is_function_called_in_file(lines, &function_name) {
         Some(function_name)
     } else {
@@ -72,7 +72,7 @@ fn extract_python_function_name_if_unused(lines: &[&str], trimmed: &str) -> Opti
 
 /// Extract Python class name if unused
 fn extract_python_class_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let class_name = extract_python_class_name(trimmed);
+    let class_name = python_class_name(trimmed);
     if !class_name.is_empty() && !is_type_used_in_file(lines, &class_name) {
         Some(class_name)
     } else {
@@ -80,106 +80,29 @@ fn extract_python_class_name_if_unused(lines: &[&str], trimmed: &str) -> Option<
     }
 }
 
-fn extract_function_name(line: &str) -> String {
-    if let Some(start) = line.find("fn ") {
-        let after_fn = line.get(start + 3..).unwrap_or_default();
-        if let Some(paren_pos) = after_fn.find('(') {
-            after_fn
-                .get(..paren_pos)
-                .unwrap_or_default()
-                .trim()
-                .to_string()
-        } else {
-            String::with_capacity(1024)
-        }
-    } else {
-        String::with_capacity(1024)
-    }
+/// The text between the first `keyword` and the first `end` after it, or nothing.
+fn name_between(line: &str, keyword: &str, end: char) -> String {
+    line.split_once(keyword)
+        .and_then(|(_, rest)| rest.split_once(end))
+        .map(|(name, _)| name.trim().to_string())
+        .unwrap_or_default()
 }
 
-fn extract_struct_name(line: &str) -> String {
-    if let Some(start) = line.find("struct ") {
-        let after_struct = line.get(start + 7..).unwrap_or_default();
-        after_struct
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_string()
-    } else {
-        String::with_capacity(1024)
-    }
+/// The first word after the first `keyword`, or nothing.
+fn word_after(line: &str, keyword: &str) -> String {
+    line.split_once(keyword)
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .unwrap_or_default()
+        .to_string()
 }
 
-fn extract_js_function_name(line: &str) -> String {
-    if let Some(start) = line.find("function ") {
-        let after_fn = line.get(start + 9..).unwrap_or_default();
-        if let Some(paren_pos) = after_fn.find('(') {
-            after_fn
-                .get(..paren_pos)
-                .unwrap_or_default()
-                .trim()
-                .to_string()
-        } else {
-            String::with_capacity(1024)
-        }
-    } else {
-        String::with_capacity(1024)
+/// The name in `class Name(Base):`.
+fn python_class_name(line: &str) -> String {
+    let head = name_between(line, "class ", ':');
+    if head.is_empty() && !line.contains(':') {
+        return word_after(line, "class ");
     }
-}
-
-fn extract_class_name(line: &str) -> String {
-    if let Some(start) = line.find("class ") {
-        let after_class = line.get(start + 6..).unwrap_or_default();
-        after_class
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_string()
-    } else {
-        String::with_capacity(1024)
-    }
-}
-
-fn extract_python_function_name(line: &str) -> String {
-    if let Some(start) = line.find("def ") {
-        let after_def = line.get(start + 4..).unwrap_or_default();
-        if let Some(paren_pos) = after_def.find('(') {
-            after_def
-                .get(..paren_pos)
-                .unwrap_or_default()
-                .trim()
-                .to_string()
-        } else {
-            String::with_capacity(1024)
-        }
-    } else {
-        String::with_capacity(1024)
-    }
-}
-
-fn extract_python_class_name(line: &str) -> String {
-    if let Some(start) = line.find("class ") {
-        let after_class = line.get(start + 6..).unwrap_or_default();
-        if let Some(colon_pos) = after_class.find(':') {
-            after_class
-                .get(..colon_pos)
-                .unwrap_or_default()
-                .trim()
-                .split('(')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string()
-        } else {
-            after_class
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .to_string()
-        }
-    } else {
-        String::with_capacity(1024)
-    }
+    head.split('(').next().unwrap_or("").trim().to_string()
 }
 
 fn is_function_called_in_file(lines: &[&str], function_name: &str) -> bool {

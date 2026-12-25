@@ -221,7 +221,7 @@ fn analyze_rust_dead_structs(
 
 /// Extract function name if unused
 fn extract_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let function_name = extract_function_name(trimmed);
+    let function_name = name_between(trimmed, "fn ", '(');
     if !function_name.is_empty() && !is_function_called_in_file(lines, &function_name) {
         Some(function_name)
     } else {
@@ -231,7 +231,7 @@ fn extract_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<Stri
 
 /// Extract struct name if unused
 fn extract_struct_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let struct_name = extract_struct_name(trimmed);
+    let struct_name = word_after(trimmed, "struct ");
     if !struct_name.is_empty() && !is_type_used_in_file(lines, &struct_name) {
         Some(struct_name)
     } else {
@@ -303,7 +303,7 @@ fn analyze_typescript_dead_classes(
 
 /// Extract JS function name if unused
 fn extract_js_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let function_name = extract_js_function_name(trimmed);
+    let function_name = name_between(trimmed, "function ", '(');
     if !function_name.is_empty() && !is_function_called_in_file(lines, &function_name) {
         Some(function_name)
     } else {
@@ -313,7 +313,7 @@ fn extract_js_function_name_if_unused(lines: &[&str], trimmed: &str) -> Option<S
 
 /// Extract class name if unused
 fn extract_class_name_if_unused(lines: &[&str], trimmed: &str) -> Option<String> {
-    let class_name = extract_class_name(trimmed);
+    let class_name = word_after(trimmed, "class ");
     if !class_name.is_empty() && !is_type_used_in_file(lines, &class_name) {
         Some(class_name)
     } else {

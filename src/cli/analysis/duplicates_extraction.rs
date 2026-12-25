@@ -786,34 +786,16 @@ fn should_process_file(path: &Path, include: &Option<String>, exclude: &Option<S
     let path_str = path.to_string_lossy();
 
     if let Some(excl) = exclude {
-        if matches_file_pattern(&path_str, excl) {
+        if path_matches_filter(&path_str, excl) {
             return false;
         }
     }
 
     if let Some(incl) = include {
-        return matches_file_pattern(&path_str, incl);
+        return path_matches_filter(&path_str, incl);
     }
 
     true
-}
-
-/// Match one `--include`/`--exclude` pattern against a path.
-fn matches_file_pattern(path_str: &str, pattern: &str) -> bool {
-    if !pattern.contains(['*', '?', '[', '{']) {
-        return path_str.contains(pattern);
-    }
-
-    // Matched against the whole path, which is usually absolute, so `*` has to
-    // be able to cross a separator — globset's default (`literal_separator`
-    // off) is what makes both `*.rs` and the documented `**/*.rs` match
-    // `/home/u/proj/src/utils/path_validator.rs`.
-    match globset::Glob::new(pattern) {
-        Ok(glob) => glob.compile_matcher().is_match(path_str),
-        // An unparseable pattern falls back to the historical substring test
-        // rather than quietly selecting nothing.
-        Err(_) => path_str.contains(pattern),
-    }
 }
 
 /// Check if file is source code

@@ -44,6 +44,22 @@ pub fn path_has_glob_meta(p: &Path) -> bool {
         .is_some_and(|s| s.contains('*') || s.contains('?') || s.contains('['))
 }
 
+/// Whether `path` fits one `--include` or `--exclude` pattern.
+///
+/// Without `*`, `?`, `[` or `{` a pattern is a part of the path, and so is one that is no
+/// valid glob: a filter must not select nothing without a word. A glob sees the whole path,
+/// which is usually absolute, so its `*` also crosses folders.
+#[must_use]
+pub fn path_matches_filter(path: &str, pattern: &str) -> bool {
+    if !pattern.contains(['*', '?', '[', '{']) {
+        return path.contains(pattern);
+    }
+    globset::Glob::new(pattern).map_or_else(
+        |_| path.contains(pattern),
+        |glob| glob.compile_matcher().is_match(path),
+    )
+}
+
 /// Expand shell-style glob patterns into concrete filesystem entries.
 ///
 /// Non-glob paths pass through unchanged. Glob entries are matched with
@@ -589,6 +605,18 @@ mod tests {
             !rs.is_empty(),
             "src/** should yield at least one .rs file, got {files:?}"
         );
+    }
+
+    #[test]
+    fn a_filter_is_a_glob_or_a_part_of_the_path() {
+        let path = "/home/u/proj/src/lib.rs";
+        for pattern in ["src/lib.rs", "proj", "**/*.rs", "*.rs", "*.{rs,py}", ""] {
+            assert!(path_matches_filter(path, pattern), "{pattern}");
+        }
+        for pattern in ["tests", "*.py", "lib.?", "[", "src/*.toml"] {
+            assert!(!path_matches_filter(path, pattern), "{pattern}");
+        }
+        assert!(path_matches_filter("/p/a[b/lib.rs", "a[b"), "no valid glob");
     }
 
     #[test]

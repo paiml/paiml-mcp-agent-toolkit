@@ -48,116 +48,56 @@ impl ContextError {
             ContextError::FileNotFound {
                 file_path,
                 suggestions,
-            } => format_file_not_found(file_path, suggestions),
+            } => describe("Failed to read", file_path, None, "File not found", suggestions),
 
             ContextError::FileWriteError {
                 file_path,
                 reason,
                 suggestions,
-            } => format_file_write_error(file_path, reason, suggestions),
+            } => describe("Failed to write", file_path, None, reason, suggestions),
 
             ContextError::ParseError {
                 file_path,
                 reason,
                 suggestions,
-            } => format_parse_error(file_path, reason, suggestions),
+            } => describe("Failed to parse", file_path, None, reason, suggestions),
 
             ContextError::ConfigError {
                 file_path,
                 field,
                 reason,
                 suggestions,
-            } => format_config_error(file_path, field, reason, suggestions),
+            } => describe(
+                "Invalid configuration in",
+                file_path,
+                Some(field),
+                reason,
+                suggestions,
+            ),
         }
     }
 }
 
-/// Format file not found error
-///
-/// CC=2: Conditional suggestions
-fn format_file_not_found(file_path: &Path, suggestions: &[String]) -> String {
-    let mut msg = format!(
-        "ERROR: Failed to read {}\n  Location: {}\n  Reason: File not found",
-        file_path.file_name().unwrap_or_default().to_string_lossy(),
-        file_path.display()
-    );
-
-    if !suggestions.is_empty() {
-        msg.push_str("\n\n  Suggestions:");
-        for suggestion in suggestions {
-            msg.push_str(&format!("\n  - {}", suggestion));
-        }
-    }
-
-    msg
-}
-
-/// Format file write error
-///
-/// CC=2: Conditional suggestions
-fn format_file_write_error(file_path: &Path, reason: &str, suggestions: &[String]) -> String {
-    let mut msg = format!(
-        "ERROR: Failed to write {}\n  Location: {}\n  Reason: {}",
-        file_path.file_name().unwrap_or_default().to_string_lossy(),
-        file_path.display(),
-        reason
-    );
-
-    if !suggestions.is_empty() {
-        msg.push_str("\n\n  Suggestions:");
-        for suggestion in suggestions {
-            msg.push_str(&format!("\n  - {}", suggestion));
-        }
-    }
-
-    msg
-}
-
-/// Format parse error
-///
-/// CC=2: Conditional suggestions
-fn format_parse_error(file_path: &Path, reason: &str, suggestions: &[String]) -> String {
-    let mut msg = format!(
-        "ERROR: Failed to parse {}\n  Location: {}\n  Reason: {}",
-        file_path.file_name().unwrap_or_default().to_string_lossy(),
-        file_path.display(),
-        reason
-    );
-
-    if !suggestions.is_empty() {
-        msg.push_str("\n\n  Suggestions:");
-        for suggestion in suggestions {
-            msg.push_str(&format!("\n  - {}", suggestion));
-        }
-    }
-
-    msg
-}
-
-/// Format configuration error
-///
-/// CC=2: Conditional suggestions
-fn format_config_error(
+/// What failed, where, why, and what the user can do about it.
+fn describe(
+    what: &str,
     file_path: &Path,
-    field: &str,
+    field: Option<&str>,
     reason: &str,
     suggestions: &[String],
 ) -> String {
-    let mut msg = format!(
-        "ERROR: Invalid configuration in {}\n  Location: {}\n  Field: {}\n  Reason: {}",
-        file_path.file_name().unwrap_or_default().to_string_lossy(),
-        file_path.display(),
-        field,
-        reason
-    );
-
+    let name = file_path.file_name().unwrap_or_default().to_string_lossy();
+    let mut msg = format!("ERROR: {what} {name}\n  Location: {}", file_path.display());
+    if let Some(field) = field {
+        msg.push_str(&format!("\n  Field: {field}"));
+    }
+    msg.push_str(&format!("\n  Reason: {reason}"));
     if !suggestions.is_empty() {
         msg.push_str("\n\n  Suggestions:");
         for suggestion in suggestions {
-            msg.push_str(&format!("\n  - {}", suggestion));
+            msg.push_str(&format!("\n  - {suggestion}"));
         }
     }
-
     msg
 }
 

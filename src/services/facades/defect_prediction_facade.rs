@@ -22,6 +22,7 @@
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::services::git_analysis::GitAnalysisService;
+use crate::services::path_glob::path_matches_filter;
 use crate::services::service_registry::ServiceRegistry;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -623,7 +624,7 @@ impl DefectPredictionFacade {
         if let Some(ref excludes) = request.exclude {
             if excludes
                 .iter()
-                .any(|pattern| Self::matches_pattern(&path_str, pattern))
+                .any(|pattern| path_matches_filter(&path_str, pattern))
             {
                 return false;
             }
@@ -632,7 +633,7 @@ impl DefectPredictionFacade {
         if let Some(ref includes) = request.include {
             if !includes
                 .iter()
-                .any(|pattern| Self::matches_pattern(&path_str, pattern))
+                .any(|pattern| path_matches_filter(&path_str, pattern))
             {
                 return false;
             }
@@ -641,31 +642,6 @@ impl DefectPredictionFacade {
         path.extension()
             .and_then(|e| e.to_str())
             .is_some_and(|ext| matches!(ext, "rs" | "py" | "js" | "ts" | "cpp" | "c" | "java"))
-    }
-
-    /// Match one `--include`/`--exclude` pattern against a path.
-    ///
-    /// Both lists used to be `path_str.contains(pattern)`, so `--include
-    /// '**/*.rs'` — the example in the flag's own help text — matched nothing
-    /// and the command exited 0 with an empty analysis, while `--include
-    /// 'src/lib.rs'` matched because it happens to be a substring. Patterns
-    /// containing glob metacharacters are compiled as globs; plain strings keep
-    /// the substring behaviour people already rely on.
-    fn matches_pattern(path_str: &str, pattern: &str) -> bool {
-        if !pattern.contains(['*', '?', '[', '{']) {
-            return path_str.contains(pattern);
-        }
-
-        // Matched against the whole (usually absolute) path, so `*` has to be
-        // able to cross a separator — globset's default `literal_separator`
-        // off is what makes both `*.rs` and the documented `**/*.rs` match
-        // `/home/u/proj/src/lib.rs`.
-        match globset::Glob::new(pattern) {
-            Ok(glob) => glob.compile_matcher().is_match(path_str),
-            // An unparseable pattern falls back to the historical substring
-            // test rather than quietly selecting nothing.
-            Err(_) => path_str.contains(pattern),
-        }
     }
 
     /// Analyze a single file for defect probability

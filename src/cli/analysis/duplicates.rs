@@ -1,5 +1,6 @@
 //! Duplicate detection analysis - finds duplicate code blocks
 
+use crate::services::path_glob::path_matches_filter;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
