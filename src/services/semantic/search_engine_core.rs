@@ -242,6 +242,42 @@ impl SemanticSearchEngine {
         Ok(all_results)
     }
 
+    /// The indexed chunks of a file. The index has the path as `embed sync` walked it, `./src/a.rs` or
+    /// absolute; the user may write it in another way (GH-2724).
+    async fn chunks_of_file(
+        &self,
+        path: &str,
+    ) -> Result<Vec<super::turso_vector_db::SearchResult>, String> {
+        let plain = path.trim_start_matches("./");
+        let mut spellings = vec![path.to_string(), plain.to_string(), format!("./{plain}")];
+        if let (Ok(full), Ok(here)) = (std::fs::canonicalize(path), std::env::current_dir()) {
+            spellings.push(full.to_string_lossy().into_owned());
+            if let Ok(inside) = full.strip_prefix(&here) {
+                spellings.push(format!("./{}", inside.display()));
+                spellings.push(inside.to_string_lossy().into_owned());
+            }
+        }
+        for spelling in &spellings {
+            let chunks = self.vector_db.query_by_file(spelling).await?;
+            if !chunks.is_empty() {
+                return Ok(chunks);
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// The smallest indexed chunk around a line, as (path in the index, name, first and last line).
+    pub(crate) async fn chunk_at(
+        &self,
+        path: &str,
+        line: usize,
+    ) -> Result<Option<(String, String, usize, usize)>, String> {
+        let chunks = self.chunks_of_file(path).await?.into_iter();
+        let around = chunks.filter(|c| (c.start_line..=c.end_line).contains(&line));
+        let smallest = around.min_by_key(|c| c.end_line - c.start_line);
+        Ok(smallest.map(|c| (c.file_path, c.chunk_name, c.start_line, c.end_line)))
+    }
+
     /// Find code similar to a reference file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn find_similar(
@@ -249,7 +285,7 @@ impl SemanticSearchEngine {
         file_path: &str,
         limit: usize,
     ) -> Result<Vec<SearchResult>, String> {
-        let file_embeddings = self.vector_db.query_by_file(file_path).await?;
+        let file_embeddings = self.chunks_of_file(file_path).await?;
 
         if file_embeddings.is_empty() {
             return Err(format!("File not indexed: {file_path}"));
@@ -358,6 +394,9 @@ impl SemanticSearchEngine {
 
         // Second pass: generate embeddings and store
         for (file_path, chunks) in files {
+            // The index may know the file by another spelling: `./a.rs`, `a.rs` or the full path.
+            let known = self.chunks_of_file(&file_path).await?;
+            let file_path = known.first().map_or(file_path, |chunk| chunk.file_path.clone());
             let mut current: Vec<_> =
                 chunks.iter().map(|c| (c.start_line, c.content_checksum.clone())).collect();
             current.sort();

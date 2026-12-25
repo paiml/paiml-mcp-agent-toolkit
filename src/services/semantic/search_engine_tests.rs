@@ -119,6 +119,26 @@ mod tests {
         assert_eq!(old.entry_count().await.expect("test"), 0);
     }
 
+    /// GH-2724: `embed sync` and then `embed sync -p "$PWD"` had every function twice.
+    #[tokio::test]
+    async fn one_file_with_two_spellings_is_indexed_once() {
+        let dir = tempfile::tempdir().expect("test");
+        let folder = dir.path().canonicalize().expect("test");
+        std::fs::create_dir(folder.join("sub")).expect("test");
+        std::fs::write(folder.join("a.rs"), "fn one() {}\nfn two() {}\n").expect("test");
+        let db = folder.join("e.db");
+        let engine = SemanticSearchEngine::new(db.to_str().expect("test"))
+            .await
+            .expect("test");
+
+        let first = engine.index_directory(&folder).await.expect("test");
+        assert_eq!(first.created, 2);
+        let other = folder.join("sub").join("..");
+        let again = engine.index_directory(&other).await.expect("test");
+        assert_eq!((again.created, again.skipped), (0, 2));
+        assert_eq!(engine.entry_count().await.expect("test"), 2);
+    }
+
     #[test]
     fn test_local_embedder_empty() {
         let embedder = LocalEmbedder::new();
