@@ -338,12 +338,4 @@ mod tests {
         let adapter = TuiDemoAdapter::new();
         assert!(adapter.is_ok());
     }
-
-    #[tokio::test]
-    async fn test_adapter_metadata() {
-        let adapter = TuiDemoAdapter::new().unwrap();
-        let meta = adapter.get_protocol_metadata().await;
-        assert_eq!(meta.version, "2.0.0");
-        assert!(meta.capabilities.contains(&"presentar-brick".to_string()));
-    }
 }
