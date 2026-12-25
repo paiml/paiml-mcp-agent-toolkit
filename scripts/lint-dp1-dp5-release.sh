@@ -16,6 +16,10 @@
 #   2 — invalid CLI usage
 set -euo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEFAULT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
@@ -102,15 +106,15 @@ check_repo() {
     active="$(strip_comments "$wf_file")"
 
     # Reject any workflow declaring a nightly* or build-* release tag_name or gh release command.
-    if printf '%s\n' "$active" | grep -qE 'tag_name:[[:space:]]*["'\'']?(nightly|build-)'; then
+    if printf '%s\n' "$active" | has -E 'tag_name:[[:space:]]*["'\'']?(nightly|build-)'; then
       err "R297/R298a" "${base} publishes a nightly*/build-* release via tag_name"
     fi
-    if printf '%s\n' "$active" | join_continuations | grep -qE 'gh[[:space:]]+release[[:space:]]+(create|upload|edit|delete)[[:space:]]+["'\'']?(nightly|build-)'; then
+    if printf '%s\n' "$active" | join_continuations | has -E 'gh[[:space:]]+release[[:space:]]+(create|upload|edit|delete)[[:space:]]+["'\'']?(nightly|build-)'; then
       err "R297/R298a" "${base} manages a nightly*/build-* GitHub release via gh release"
     fi
     # Reject any scheduled (cron) workflow that publishes a GitHub Release.
-    if printf '%s\n' "$active" | grep -qE '^[[:space:]]*schedule:[[:space:]]*$' \
-      && printf '%s\n' "$active" | grep -qE '(softprops/action-gh-release|gh[[:space:]]+release[[:space:]]+create)'; then
+    if printf '%s\n' "$active" | has -E '^[[:space:]]*schedule:[[:space:]]*$' \
+      && printf '%s\n' "$active" | has -E '(softprops/action-gh-release|gh[[:space:]]+release[[:space:]]+create)'; then
       err "R297/R298a" "${base} combines schedule: with GitHub Release publishing"
     fi
   done < <(find "$wf_dir" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) | sort)
@@ -122,50 +126,50 @@ check_repo() {
   rel_joined="$(printf '%s\n' "$rel_active" | join_continuations)"
 
   # ── DP-1 / R311a: ZERO tag-time verification/test/lint/package ceremony ──
-  if printf '%s\n' "$rel_active" | grep -qE 'cargo[[:space:]]+(\+[^[:space:]]+[[:space:]]+)?(test|nextest|clippy|fmt|package|check|llvm-cov|mutants|publish)([^[:alnum:]_-]|$)'; then
+  if printf '%s\n' "$rel_active" | has -E 'cargo[[:space:]]+(\+[^[:space:]]+[[:space:]]+)?(test|nextest|clippy|fmt|package|check|llvm-cov|mutants|publish)([^[:alnum:]_-]|$)'; then
     err "DP-1/R311a" "release.yml runs forbidden cargo ceremony at tag time (test/nextest/clippy/fmt/package/check/publish)"
   fi
-  if printf '%s\n' "$rel_active" | grep -qE '(unified-gate\.yml|sovereign-ci\.yml)'; then
+  if printf '%s\n' "$rel_active" | has -E '(unified-gate\.yml|sovereign-ci\.yml)'; then
     err "DP-1/R311a" "release.yml re-invokes reusable CI/gate workflow at tag time (use R283 provenance instead)"
   fi
-  if printf '%s\n' "$rel_active" | grep -qE '(CARGO_REGISTRY_TOKEN|crates-io-auth-action|id-token|--allow-dirty)'; then
+  if printf '%s\n' "$rel_active" | has -E '(CARGO_REGISTRY_TOKEN|crates-io-auth-action|id-token|--allow-dirty)'; then
     err "POLICY" "release.yml carries forbidden crates.io credential/publish directive"
   fi
 
   # ── R283: Provenance check (tagged SHA on origin/master + clean-room CI gate passed on master) ──
-  if ! printf '%s\n' "$rel_active" | grep -qE 'git[[:space:]]+merge-base[[:space:]]+--is-ancestor.*master'; then
+  if ! printf '%s\n' "$rel_active" | has -E 'git[[:space:]]+merge-base[[:space:]]+--is-ancestor.*master'; then
     err "R283" "release.yml missing origin/master ancestry check (git merge-base --is-ancestor ... master)"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE 'fetch-depth:[[:space:]]*0'; then
+  if ! printf '%s\n' "$rel_active" | has -E 'fetch-depth:[[:space:]]*0'; then
     err "R283" "release.yml must checkout with fetch-depth: 0 so master ancestry check is not defeated by shallow history"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE 'gh[[:space:]]+api.*actions/workflows/ci\.yml/runs' \
-    && ! printf '%s\n' "$rel_active" | grep -qE 'gh[[:space:]]+api.*check-runs'; then
+  if ! printf '%s\n' "$rel_active" | has -E 'gh[[:space:]]+api.*actions/workflows/ci\.yml/runs' \
+    && ! printf '%s\n' "$rel_active" | has -E 'gh[[:space:]]+api.*check-runs'; then
     err "R283" "release.yml missing GitHub API clean-room CI/gate provenance query"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE 'gh[[:space:]]+api.*/(jobs|check-runs)'; then
+  if ! printf '%s\n' "$rel_active" | has -E 'gh[[:space:]]+api.*/(jobs|check-runs)'; then
     err "R283" "release.yml must verify the 'gate' job/check-run concluded success"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE '["'\'']gate["'\'']'; then
+  if ! printf '%s\n' "$rel_active" | has -E '["'\'']gate["'\'']'; then
     err "R283" "release.yml provenance check does not assert the 'gate' check/job name"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE 'conclusion.*success|!= "success"'; then
+  if ! printf '%s\n' "$rel_active" | has -E 'conclusion.*success|!= "success"'; then
     err "R283" "release.yml provenance check does not assert conclusion == success"
   fi
 
   # Ensure the release-creating job depends on provenance (has `needs:`) and has NO `if: always()`.
-  if printf '%s\n' "$rel_active" | grep -qE '^[[:space:]]*if:.*always\(\)'; then
+  if printf '%s\n' "$rel_active" | has -E '^[[:space:]]*if:.*always\(\)'; then
     err "R283" "release.yml uses always() condition (may create release on failed provenance)"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE '^[[:space:]]*needs:[[:space:]]*\[?[[:space:]]*provenance'; then
+  if ! printf '%s\n' "$rel_active" | has -E '^[[:space:]]*needs:[[:space:]]*\[?[[:space:]]*provenance'; then
     err "R283" "release.yml release job must declare needs: [provenance]"
   fi
 
   # ── DP-5: Full GitHub Release marked --latest for stable vX.Y.Z, reject nightly*/build-* ──
-  if printf '%s\n' "$rel_active" | grep -qE '^[[:space:]]*prerelease:[[:space:]]*(true)?[[:space:]]*$'; then
+  if printf '%s\n' "$rel_active" | has -E '^[[:space:]]*prerelease:[[:space:]]*(true)?[[:space:]]*$'; then
     err "DP-5" "release.yml declares a prerelease job or prerelease: true directive"
   fi
-  if ! (printf '%s\n' "$rel_active" | grep -qE 'nightly' && printf '%s\n' "$rel_active" | grep -qE 'build-'); then
+  if ! (printf '%s\n' "$rel_active" | has -E 'nightly' && printf '%s\n' "$rel_active" | has -E 'build-'); then
     err "DP-5" "release.yml must explicitly reject nightly* and build-* tags"
   fi
 
@@ -181,21 +185,21 @@ check_repo() {
     local cmd=""
     while IFS= read -r cmd; do
       [ -n "$cmd" ] || continue
-      if ! printf '%s\n' "$cmd" | grep -qE -- '--verify-tag([^[:alnum:]_-]|$)'; then
+      if ! printf '%s\n' "$cmd" | has -E -- '--verify-tag([^[:alnum:]_-]|$)'; then
         missing_verify_tag=1
       fi
-      if printf '%s\n' "$cmd" | grep -qE -- '(^|[[:space:]])(--prerelease|-p)([^[:alnum:]_-]|$)'; then
+      if printf '%s\n' "$cmd" | has -E -- '(^|[[:space:]])(--prerelease|-p)([^[:alnum:]_-]|$)'; then
         # Any prerelease invocation MUST explicitly pass --latest=false and NEVER --latest.
-        if ! printf '%s\n' "$cmd" | grep -qE -- '--latest=false([^[:alnum:]_-]|$)'; then
+        if ! printf '%s\n' "$cmd" | has -E -- '--latest=false([^[:alnum:]_-]|$)'; then
           bad_prerelease=1
         fi
-        if printf '%s\n' "$cmd" | grep -qE -- '--latest([[:space:]]|$)'; then
+        if printf '%s\n' "$cmd" | has -E -- '--latest([[:space:]]|$)'; then
           bad_prerelease=1
         fi
       else
         # Stable release invocation MUST explicitly pass --latest (and not --latest=false).
-        if printf '%s\n' "$cmd" | grep -qE -- '--latest([[:space:]]|$)' \
-          && ! printf '%s\n' "$cmd" | grep -qE -- '--latest=false'; then
+        if printf '%s\n' "$cmd" | has -E -- '--latest([[:space:]]|$)' \
+          && ! printf '%s\n' "$cmd" | has -E -- '--latest=false'; then
           stable_latest_count=$((stable_latest_count + 1))
         fi
       fi
@@ -211,8 +215,8 @@ check_repo() {
       err "DP-5" "prerelease 'gh release create' in release.yml must pass --latest=false (never --latest)"
     fi
     # If --prerelease appears at all, release.yml must gate it strictly on -rc./-alpha/-beta tags.
-    if printf '%s\n' "$create_cmds" | grep -qE -- '(^|[[:space:]])(--prerelease|-p)([^[:alnum:]_-]|$)'; then
-      if ! printf '%s\n' "$rel_active" | grep -qE 'rc\\\.|alpha|beta'; then
+    if printf '%s\n' "$create_cmds" | has -E -- '(^|[[:space:]])(--prerelease|-p)([^[:alnum:]_-]|$)'; then
+      if ! printf '%s\n' "$rel_active" | has -E 'rc\\\.|alpha|beta'; then
         err "DP-5" "release.yml uses --prerelease without gating it on -rc./-alpha/-beta tag pattern"
       fi
     fi
@@ -227,26 +231,26 @@ check_repo() {
     local line=""
     while IFS= read -r line; do
       [ -n "$line" ] || continue
-      if printf '%s\n' "$line" | grep -qE '(ubuntu-|macos-|windows-)'; then
+      if printf '%s\n' "$line" | has -E '(ubuntu-|macos-|windows-)'; then
         err "RUNNER" "release.yml uses GitHub-hosted runner: ${line}"
       fi
-      if ! (printf '%s\n' "$line" | grep -q 'self-hosted' && printf '%s\n' "$line" | grep -q 'clean-room'); then
+      if ! (printf '%s\n' "$line" | has 'self-hosted' && printf '%s\n' "$line" | has 'clean-room'); then
         err "RUNNER" "release.yml job must run on [self-hosted, clean-room, ...]: ${line}"
       fi
     done <<< "$runs_on_lines"
   fi
-  if printf '%s\n' "$rel_active" | grep -qE '(ubuntu-|macos-|windows-)'; then
+  if printf '%s\n' "$rel_active" | has -E '(ubuntu-|macos-|windows-)'; then
     err "RUNNER" "release.yml references GitHub-hosted runner label (ubuntu-/macos-/windows-)"
   fi
 
   # ── Fail-closed: zero continue-on-error or || true / || : / || echo swallowing errors ──
-  if printf '%s\n' "$rel_active" | grep -qE 'continue-on-error'; then
+  if printf '%s\n' "$rel_active" | has -E 'continue-on-error'; then
     err "FAIL-CLOSED" "release.yml contains forbidden continue-on-error"
   fi
-  if printf '%s\n' "$rel_active" | grep -qE '\|\|[[:space:]]*(true|:|echo([^[:alnum:]_-]|$))'; then
+  if printf '%s\n' "$rel_active" | has -E '\|\|[[:space:]]*(true|:|echo([^[:alnum:]_-]|$))'; then
     err "FAIL-CLOSED" "release.yml swallows command errors with || true / || : / || echo"
   fi
-  if ! printf '%s\n' "$rel_active" | grep -qE 'set -euo pipefail'; then
+  if ! printf '%s\n' "$rel_active" | has -E 'set -euo pipefail'; then
     err "FAIL-CLOSED" "release.yml scripts must enforce 'set -euo pipefail'"
   fi
 
@@ -261,29 +265,29 @@ check_repo() {
     else
       local lint_job_active=""
       lint_job_active="$(printf '%s\n' "$lint_job" | sed -E '/^[[:space:]]*#/d')"
-      if printf '%s\n' "$lint_job_active" | grep -qE '(ubuntu-|macos-|windows-)'; then
+      if printf '%s\n' "$lint_job_active" | has -E '(ubuntu-|macos-|windows-)'; then
         err "CI-WIRE" "ci.yml dp1-dp5-release-lint job must NOT use GitHub-hosted runners"
       fi
-      if ! (printf '%s\n' "$lint_job_active" | grep -q 'self-hosted' && printf '%s\n' "$lint_job_active" | grep -q 'clean-room'); then
+      if ! (printf '%s\n' "$lint_job_active" | has 'self-hosted' && printf '%s\n' "$lint_job_active" | has 'clean-room'); then
         err "CI-WIRE" "ci.yml dp1-dp5-release-lint job must run on [self-hosted, clean-room]"
       fi
-      if ! printf '%s\n' "$lint_job_active" | grep -qF 'scripts/lint-dp1-dp5-release.sh --self-test'; then
+      if ! printf '%s\n' "$lint_job_active" | has -F 'scripts/lint-dp1-dp5-release.sh --self-test'; then
         err "CI-WIRE" "ci.yml dp1-dp5-release-lint must run scripts/lint-dp1-dp5-release.sh --self-test"
       fi
-      if ! printf '%s\n' "$lint_job_active" | grep -qE 'scripts/lint-dp1-dp5-release\.sh([[:space:]]*$|[[:space:]]*&&)'; then
+      if ! printf '%s\n' "$lint_job_active" | has -E 'scripts/lint-dp1-dp5-release\.sh([[:space:]]*$|[[:space:]]*&&)'; then
         err "CI-WIRE" "ci.yml dp1-dp5-release-lint must run scripts/lint-dp1-dp5-release.sh against the repo"
       fi
-      if printf '%s\n' "$lint_job_active" | grep -qE 'continue-on-error'; then
+      if printf '%s\n' "$lint_job_active" | has -E 'continue-on-error'; then
         err "CI-WIRE" "ci.yml dp1-dp5-release-lint must not use continue-on-error"
       fi
     fi
 
     local gate_job=""
     gate_job="$(extract_ci_job_block "$ci" "gate")"
-    if ! printf '%s\n' "$gate_job" | grep -qE '^[[:space:]]*needs:.*dp1-dp5-release-lint'; then
+    if ! printf '%s\n' "$gate_job" | has -E '^[[:space:]]*needs:.*dp1-dp5-release-lint'; then
       err "CI-WIRE" "ci.yml gate job needs: must include dp1-dp5-release-lint"
     fi
-    if ! printf '%s\n' "$ci_active" | grep -qF 'dp1-dp5-release-lint:${{ needs.dp1-dp5-release-lint.result }}'; then
+    if ! printf '%s\n' "$ci_active" | has -F 'dp1-dp5-release-lint:${{ needs.dp1-dp5-release-lint.result }}'; then
       err "CI-WIRE" "ci.yml gate job result loop must check dp1-dp5-release-lint result"
     fi
   else
@@ -515,11 +519,29 @@ run_self_test() {
   sed -i 's/runs-on: \[self-hosted, clean-room\]/runs-on: ubuntu-24.04/' "${tmp}/ci-hosted/.github/workflows/ci.yml"
   expect_red "CI wiring: ubuntu-24.04 on dp1-dp5-release-lint refused" "${tmp}/ci-hosted"
 
+  # 15. Long workflows (#2797): the first hit is early and much text follows it. The answer stays the same.
+  local filler="${tmp}/filler"
+  seq 20000 | sed 's/.*/          FILL_&: "a line that says nothing about the policy"/' > "$filler"
+  write_clean_fixture "${tmp}/long-ci"
+  cat "$filler" >> "${tmp}/long-ci/.github/workflows/ci.yml"
+  expect_green "a long ci.yml that follows the policy passes" "${tmp}/long-ci"
+
+  write_clean_fixture "${tmp}/long-coe"
+  { printf 'continue-on-error: true\n'; cat "${tmp}/clean/.github/workflows/release.yml" "$filler"; } > "${tmp}/long-coe/.github/workflows/release.yml"
+  local said=""
+  said="$(check_repo "${tmp}/long-coe" 2>&1 || true)"
+  if has -F 'continue-on-error' <<<"$said"; then
+    printf 'self-test RED:   fail-closed: continue-on-error in line 1 of a long release.yml refused\n'
+  else
+    printf 'self-test ERROR: continue-on-error in line 1 of a long release.yml was missed\n' >&2
+    fail=1
+  fi
+
   if [ "$fail" -ne 0 ]; then
     printf 'lint-dp1-dp5-release.sh: --self-test FAILED\n' >&2
     return 1
   fi
-  printf 'lint-dp1-dp5-release.sh: all 16 self-test arms PASSED\n'
+  printf 'lint-dp1-dp5-release.sh: all 18 self-test arms PASSED\n'
   return 0
 }
 

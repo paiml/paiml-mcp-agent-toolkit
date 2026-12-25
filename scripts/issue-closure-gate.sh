@@ -26,6 +26,10 @@
 # Exit:  0 no call site · 1 a call site, a blind leg, or (self-test) an arm disagreed · 2 usage
 set -uo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 # The client API that can close an issue if called: <file>:<function>. Uncalled today (E1, D5).
 DEFINITIONS=(
   "src/services/github_issues_client.rs:update_issue"   # orphan file: not compiled (docs/status/orphan-files-ledger.md)
@@ -111,7 +115,7 @@ gate() {
   local defs_seen="" calls=0 tests=0 f fn ln
   while IFS=$'\t' read -r f fn ln; do
     [ -n "$f" ] || continue
-    if printf '%s\n' "${DEFINITIONS[@]}" | grep -qxF "$f:$fn"; then
+    if printf '%s\n' "${DEFINITIONS[@]}" | has -xF "$f:$fn"; then
       case " $defs_seen " in *" $f:$fn "*) ;; *) defs_seen+=" $f:$fn" ;; esac
     elif [ -f "$f" ] && is_test_fn "$f" "$ln"; then
       tests=$((tests + 1))
