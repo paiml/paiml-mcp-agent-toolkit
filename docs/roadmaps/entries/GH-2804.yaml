@@ -1,0 +1,19 @@
+- id: GH-2804
+  github_issue: 2804
+  item_type: task
+  title: "Release 3.75.2"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-25T15:51:00+00:00"
+  updated: "2026-12-25T15:51:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - Every known defect that ships is in a ticket and in the release notes
+  - CI and Feature Matrix are green on the tagged commit
+  - The version is on crates.io and installs in a clean container
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
