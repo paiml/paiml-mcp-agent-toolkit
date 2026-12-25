@@ -18,5 +18,4 @@ pmat demo
 
 ## Related Documentation
 
-- [TUI Interface](./tui-interface.md)
 - [CLI Reference](../cli-reference.md)

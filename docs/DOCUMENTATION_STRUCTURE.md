@@ -81,7 +81,6 @@
 - `docs/quality/standards.md` - Quality standards (Sections 31-33)
 - `docs/operations/error-handling.md` - Error handling guide (Section 34)
 - `docs/operations/telemetry.md` - Logging & telemetry (Section 35)
-- `docs/operations/configuration.md` - Configuration guide (Section 36)
 
 ## Documentation Rules
 

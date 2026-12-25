@@ -36,7 +36,6 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
   - [SEMANTIC-SEARCH-GUIDE.md](./SEMANTIC-SEARCH-GUIDE.md) - Semantic code search
   - [claude-agent-sdk-guide.md](./claude-agent-sdk-guide.md) - Claude Agent SDK Integration Guide
   - [deep-wasm-usage.md](./deep-wasm-usage.md) - Deep WASM Pipeline Inspection (Phases 1-2.7 Complete)
-  - [mutation-testing.md](./mutation-testing.md) - Mutation Testing with ML Prediction
   - Individual feature guides for each major capability
 
 #### User Guides
@@ -54,7 +53,6 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 
 #### Operations
 - **[operations/](./operations/)** - Operational documentation
-  - [configuration.md](./operations/configuration.md) - Configuration guide
   - [error-handling.md](./operations/error-handling.md) - Error handling patterns
   - [telemetry.md](./operations/telemetry.md) - Monitoring and telemetry
 
@@ -170,65 +168,6 @@ pmat embed sync
 pmat semantic search "authentication logic"
 pmat analyze cluster --method kmeans --k 5
 ```
-
-### Mutation Testing Engine
-Empirical mutation testing with actual test execution and optional ML prediction. **[Full Guide →](./mutation-testing.md)**
-
-- Smart test filtering: only the tests of the changed module run (v2.135.0)
-- ✨ **Properly formatted output** using prettyplease (v2.136.0)
-- 🔧 **CRITICAL BUG FIXED**: File corruption issue resolved (Issue #64, v2.136.0)
-- 🧪 Real test execution with `cargo test --lib` on each mutant
-- 🔀 6 mutation operators (AOR, ROR, COR, UOR, CRR, SDL)
-- 🌐 Multi-language support (Rust, WASM/WAT)
-- 🧠 Optional ML prediction with decision tree classifier (75-95% accuracy)
-- 🚀 Distributed execution with work-stealing queue
-- 📈 CI/CD learning and auto-training (50 sample threshold)
-
-### TypeScript/JavaScript Mutation Testing ✨ NEW (v2.144.0)
-**Production-ready AST-based mutation testing for TypeScript and JavaScript.** **[Full Guide →](./features/TYPESCRIPT-MUTATION-TESTING.md)**
-
-- 🎯 **80%+ mutation scores achievable** - Quantify test suite quality
-- ⚡ **Fast generation** - 67 mutants in 14ms using tree-sitter AST
-- 🔍 **Real test execution** - Works with jest, vitest, mocha
-- 🧬 **5 mutation operators** - Arithmetic, equality, optional chaining, nullish coalescing, async/await
-- 📊 **Identifies test gaps** - Surviving mutants show actual weaknesses
-- 🔄 **Full automation** - Source → mutants → tests → score
-- 🏗️ **Language-agnostic architecture** - Reusable for Python, Go, C++
-
-### Python Mutation Testing ✨ NEW (v2.152.0)
-**Production-ready AST-based mutation testing for Python 3.6+.** **[Full Guide →](./features/PYTHON-MUTATION-TESTING.md)**
-
-- 🎯 **80%+ mutation scores achievable** - Validate test suite quality
-- ⚡ **Ultra-fast generation** - 56 mutants in 5ms using tree-sitter AST
-- 🔍 **Real test execution** - Works with pytest and unittest
-- 🧬 **5 mutation operators** - Binary (AOR), relational (ROR), logical (LOR), identity (is/is not), membership (in/not in)
-- 📊 **Identifies test gaps** - Surviving mutants reveal actual weaknesses
-- 🔄 **Full automation** - Source → mutants → tests → score
-- 🏗️ **Language-agnostic architecture** - Shared with TypeScript implementation
-
-### Go Mutation Testing ✨ NEW (v2.153.0)
-**Production-ready AST-based mutation testing for Go 1.21+.** **[Full Guide →](./features/GO-MUTATION-TESTING.md)**
-
-- 🎯 **80%+ mutation scores achievable** - Validate test suite quality
-- ⚡ **FASTEST generation** - <3ms for ~60 mutants using tree-sitter AST
-- 🔍 **Real test execution** - Works with standard `go test`
-- 🧬 **6 mutation operators** - Binary (AOR), relational (ROR), logical (LOR), **bitwise (BOR)**, **unary (UOR)**, **assignment**
-- 🔷 **Go-specific features** - Bitwise ops, compound assignment, unary operators
-- 📊 **Identifies test gaps** - Surviving mutants reveal actual weaknesses
-- 🔄 **Full automation** - Source → mutants → tests → score
-- 🏗️ **Language-agnostic architecture** - Shared with TypeScript/Python
-
-### C++ Mutation Testing ✨ NEW (v2.154.0)
-**Production-ready AST-based mutation testing for C++17+.** **[Full Guide →](./features/CPP-MUTATION-TESTING.md)**
-
-- 🎯 **80%+ mutation scores achievable** - Quantify test suite quality
-- ⚡ **Fast generation** - ~5ms for ~75 mutants using tree-sitter AST
-- 🔍 **Real test execution** - Works with CMake/CTest and Google Test
-- 🧬 **7 mutation operators** - Binary (AOR), relational (ROR), logical (LOR), **bitwise (BOR)**, **unary (UOR)**, **pointer (POR)**, **member access (MAR)**
-- 🔷 **C++-specific features** - Pointer operators, member access, pre/post increment
-- 📊 **Identifies test gaps** - Surviving mutants reveal actual weaknesses
-- 🔄 **Full automation** - Source → mutants → tests → score
-- 🏗️ **Language-agnostic architecture** - Shared with TypeScript/Python/Go
 
 ---
 

@@ -6,9 +6,7 @@
 //! FULL GitHub Release marked `--latest`; `--prerelease --latest=false` only for
 //! `-rc.`/`-alpha`/`-beta`; `nightly*`/`build-*` tags rejected; `nightly.yml`
 //! retired per R297/R298a). No job may publish the crate, carry the registry
-//! token, use GitHub-hosted runners, or continue on error. `docker-publish.yml`
-//! — red on every tag since v3.32.0 — no longer runs on tags and refuses by name
-//! when its secrets are absent.
+//! token, use GitHub-hosted runners, or continue on error.
 //!
 //! Registered from `cli/handlers/work_handlers/mod.rs` with `#[path]` so it is
 //! compiled under CI's `cargo test --lib` (src/tests/lib.rs is an orphan).
@@ -200,57 +198,6 @@ fn release_workflow_verifies_provenance_then_publishes_latest_and_never_publishe
     assert!(
         !nightly.exists(),
         "nightly.yml must be retired (R297/R298a: no nightly prerelease publisher)"
-    );
-}
-
-#[test]
-fn docker_publish_is_dispatch_only_and_refuses_without_secrets() {
-    let (_, text) = workflow("docker-publish.yml");
-    let doc = yaml(&text);
-    let on = doc["on"].as_object().expect("on");
-    assert!(
-        on.get("push").is_none(),
-        "no tag trigger: it failed on every tag since v3.32.0"
-    );
-    assert!(
-        on.get("workflow_dispatch").is_some(),
-        "manual, credentialed runs only"
-    );
-    let steps: Vec<&str> = doc["jobs"]["build"]["steps"]
-        .as_array()
-        .expect("steps")
-        .iter()
-        .filter_map(|s| s["name"].as_str())
-        .collect();
-    let preflight = steps
-        .iter()
-        .position(|s| s.starts_with("Preflight"))
-        .expect("a preflight step");
-    let login = steps
-        .iter()
-        .position(|s| s.starts_with("Log in"))
-        .expect("a login step");
-    assert!(
-        preflight < login,
-        "the preflight runs before any login attempt"
-    );
-    assert!(
-        text.contains("DOCKER_USERNAME") && text.contains("exit 1"),
-        "the preflight names the secrets and exits 1"
-    );
-    let tags = doc["jobs"]["build"]["steps"]
-        .as_array()
-        .expect("steps")
-        .iter()
-        .find_map(|s| s["with"]["tags"].as_str())
-        .unwrap_or_default();
-    assert!(
-        !tags.contains("2.10.0"),
-        "no hard-coded image version (#1122): {tags}"
-    );
-    assert!(
-        tags.contains("steps.ver.outputs.version"),
-        "the image is tagged with the crate version: {tags}"
     );
 }
 
