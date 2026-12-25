@@ -93,6 +93,11 @@ impl LocalDemoServer {
     ) -> Result<(Self, u16)> {
         anyhow::bail!("Demo mode not available. Build with --features demo")
     }
+
+    /// Shutdown.
+    pub fn shutdown(self) {
+        let _ = self.shutdown_tx.send(());
+    }
 }
 
 #[cfg(feature = "demo")]
