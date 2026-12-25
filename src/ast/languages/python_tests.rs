@@ -402,7 +402,7 @@ def main():
             let strategy = PythonStrategy::new();
             let code = "def hello():\n    pass";
             let tree = strategy.parse_with_tree_sitter(code).unwrap();
-            assert!(!PythonStrategy::has_syntax_errors(&tree));
+            assert!(!crate::ast::languages::has_syntax_errors(&tree));
         }
 
         #[test]

@@ -12,10 +12,10 @@ pub mod signals;
 pub mod worklist;
 
 use super::review_claims::{claim_vs_diff, ClaimKind};
+use crate::utils::bounded_command::run_with_timeout;
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// Added non-test source lines a diff may carry before the size cap blocks it.

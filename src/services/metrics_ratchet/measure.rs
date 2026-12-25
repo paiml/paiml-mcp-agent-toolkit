@@ -15,12 +15,11 @@
 //! number nobody can recompute has already rotted.
 
 use super::config::{Measurement, Measurements, MetricBaseline};
+use crate::utils::bounded_command::{self, Outcome, DRAIN_GRACE};
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
-use std::time::{Duration, Instant};
+use std::process::{Command, Output};
+use std::time::Duration;
 
 /// `grep` and `git grep` exit 1 to mean "no matches", which is a legitimate
 /// count of zero, not an error. Anything else — 2 from a bad pathspec, 127
@@ -70,23 +69,6 @@ const RATCHET_MAX_DEPTH: u32 = 1;
 /// still `Unavailable`, because "we could not measure it" must never read as
 /// "it did not regress" (`INV-2102-4`).
 const MEASUREMENT_TIMEOUT: Duration = Duration::from_secs(300);
-
-/// How often [`measure_now`]'s wait loop polls the child for completion.
-const POLL_INTERVAL: Duration = Duration::from_millis(20);
-
-/// How long the timeout/error paths wait for the two pipe readers once the
-/// tree has been signalled.
-///
-/// Killing the whole process group (see [`kill_process_tree`]) closes every
-/// write end of both pipes, so the readers normally reach EOF at once and
-/// this budget is not spent. It exists for the case a descendant dodged the
-/// group kill by calling `setsid` for itself and is still holding a pipe
-/// open: `Receiver::recv` has no timeout of its own, and waiting on such a
-/// reader unconditionally would trade a leaked thread for a caller that
-/// itself never returns — the exact bug (GH #1324 PR review) this constant
-/// closes. Modelled on `DRAIN_GRACE` in
-/// `cli/handlers/work_falsification/deny_refresh.rs`.
-const DRAIN_GRACE: Duration = Duration::from_secs(2);
 
 /// Measure every declared metric by running its own `command`.
 pub fn measure_all(
@@ -371,126 +353,13 @@ pub(crate) fn resolve_timeout(declared_secs: Option<u64>) -> Duration {
     }
 }
 
-/// Drain one of the child's pipes on its own thread, delivering the bytes
-/// back over a channel rather than a `JoinHandle`, because only a channel can
-/// be waited on with a deadline (`Receiver::recv_timeout`); see
-/// [`DRAIN_GRACE`]. Modelled on `drain_on_thread` in
-/// `cli/handlers/work_falsification/deny_refresh.rs`.
-fn drain_on_thread<R: Read + Send + 'static>(pipe: Option<R>) -> Receiver<Vec<u8>> {
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut p) = pipe {
-            let _ = p.read_to_end(&mut buf);
-        }
-        let _ = tx.send(buf);
-    });
-    rx
-}
-
-/// Give the child a process group of its own, so its whole subtree can be
-/// signalled with a single call instead of only its immediate pid.
-///
-/// `process_group(0)` is `setpgid(0, 0)` performed between fork and exec, so
-/// the child becomes the leader of a fresh group whose id is its own pid, and
-/// everything it spawns (including anything it merely backgrounds with `&`)
-/// inherits that group. See `lead_new_process_group` in
-/// `cli/handlers/work_falsification/deny_refresh.rs` for the fuller
-/// discussion, including the interactive-Ctrl-C trade this makes.
-#[cfg(unix)]
-fn lead_new_process_group(cmd: &mut Command) {
-    use std::os::unix::process::CommandExt;
-    cmd.process_group(0);
-}
-
-/// Windows has no POSIX process group to lead.
-#[cfg(not(unix))]
-fn lead_new_process_group(_cmd: &mut Command) {}
-
-/// Kill the child *and everything it spawned*.
-///
-/// `Child::kill` signals only the direct `bash` process. A measurement's
-/// command can background work with `&`, and a fork bomb is nothing but such
-/// descendants — killing only `bash` and returning left the runaway subtree
-/// running and unowned, and left this function's own readers blocked in
-/// `read_to_end` on a pipe a grandchild still held open, i.e. hung forever on
-/// exactly the case this guard exists for. `lead_new_process_group` has
-/// already put the child at the head of its own group, so its pgid equals its
-/// pid and one signal reaches the whole subtree — except a descendant that
-/// deliberately left the group itself (e.g. by calling `setsid`), which
-/// [`DRAIN_GRACE`] bounds rather than promises to reach.
-#[cfg(unix)]
-fn kill_process_tree(child: &mut Child) {
-    // Annotated `try_into` rather than `libc::pid_t::try_from`: `pid_t` is a
-    // type alias, and an annotated conversion resolves the same way on every
-    // target whatever the alias points at.
-    let pid: Result<libc::pid_t, _> = child.id().try_into();
-    match pid {
-        Ok(pid) => {
-            // SAFETY: `kill` takes two integers by value and returns one; it
-            // dereferences no pointer, so there is no allocation, aliasing or
-            // initialisation obligation for a caller to uphold. A negative
-            // first argument is POSIX's spelling of "every process in the
-            // group whose id is its absolute value", and that group is the
-            // one `lead_new_process_group` created for this child, so the
-            // blast radius is exactly this child and its descendants. The
-            // result is discarded for the same reason `child.kill()`'s was:
-            // by the time the deadline fires the child may already have
-            // exited.
-            let _ = unsafe { libc::kill(-pid, libc::SIGKILL) };
-        }
-        // Unreachable in practice — pids are bounded far below `pid_t::MAX`
-        // — but an `as` cast here would wrap a pid that did not fit into a
-        // *different* group id and signal strangers. Narrowing the kill to
-        // the direct child is the safe way to be wrong.
-        Err(_) => {
-            let _ = child.kill();
-        }
-    }
-}
-
-/// Windows keeps the direct-child-only behaviour: bounding a whole tree there
-/// needs a Job Object, which needs a crate this build does not carry (`libc`
-/// is declared for `cfg(unix)` only).
-#[cfg(not(unix))]
-fn kill_process_tree(child: &mut Child) {
-    let _ = child.kill();
-}
-
 /// Run one command and classify its result. Every fail-closed decision lives
 /// here; [`measure`] adds only the test-time memo.
 ///
-/// Two guards sit in front of the actual spawn (GH #1324): a recursion depth
-/// check, because a metric's command that itself invokes a measurement would
-/// otherwise fan out without bound, and a wall-clock timeout on the child
-/// once spawned, because `Command::output()` alone blocks forever on a
-/// command that never exits (recursive or not). The timeout leads the child
-/// into its own process group ([`lead_new_process_group`]) and, on firing,
-/// kills the whole group ([`kill_process_tree`]) rather than only the direct
-/// `bash` pid: a fork bomb IS its descendants, and killing only the
-/// immediate child left a grandchild holding the stdout/stderr pipe open,
-/// which hung the drain forever — the exact case this function exists to
-/// bound. The wait loop's `Err` arm does the same cleanup: dropping a
-/// `Child` on Unix does not kill it, so returning without signalling the
-/// group there would have leaked the same way.
-///
-/// The SUCCESS path gets the identical bounded drain (PR #1327 round 2): a
-/// command that backgrounds work and then exits — `bash -c '(sleep 300) &'`
-/// — makes `try_wait` return `Ok(Some(status))` immediately, long before the
-/// backgrounded grandchild does. `bash` exiting closes only ITS end of the
-/// pipe; the grandchild inherited the write end and keeps it open, so a plain
-/// `read_to_end` to EOF never returns. The timeout guard above never even
-/// fires here, because nothing timed out — `bash` exited cleanly. Bounding
-/// the drain on this arm too is what lets this function always return.
-///
-/// That arm does NOT kill the group, unlike the two above (PR #1327 round
-/// 3): `try_wait` returning `Ok(Some(status))` means the leader has already
-/// been reaped, so its pid is free and the OS may have already handed it to
-/// an unrelated process by the time a drain expires. Signalling `-pid` there
-/// would not be "kill our stray descendant", it would be "kill whatever
-/// process group now holds this recycled id" — worse than the hang it
-/// replaces. The bound (not a signal) is what protects this arm; see the
-/// comment at the success-arm drain below for the full argument.
+/// Two guards stand around the command (GH #1324): a limit on the recursion depth,
+/// because a command that starts a measurement itself would fan out without bound,
+/// and the time limit of [`bounded_command::run`], which also ends everything the
+/// command started. Output that is incomplete is never counted.
 fn measure_now(project_path: &Path, command: &str, timeout: Duration) -> Measurement {
     if command.trim().is_empty() {
         return Measurement::Unavailable(
@@ -529,132 +398,28 @@ fn measure_now(project_path: &Path, command: &str, timeout: Duration) -> Measure
         .env_remove("CARGO_ENCODED_RUSTFLAGS")
         .env_remove("CARGO_BUILD_RUSTFLAGS")
         .env_remove("CARGO_BUILD_TARGET")
-        .env_remove("CARGO_BUILD_JOBS")
-        // A command in a background process group that reads the terminal
-        // takes SIGTTIN and stops, and a stopped child is invisible to
-        // `try_wait` — it would sit there until the deadline. No metric
-        // command needs input.
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    lead_new_process_group(&mut cmd);
-    let child = cmd.spawn();
-
-    let mut child = match child {
-        Ok(c) => c,
+        .env_remove("CARGO_BUILD_JOBS");
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = match bounded_command::run(&mut cmd, timeout) {
+        Ok(Outcome::Done(output)) => output,
+        Ok(Outcome::TimedOut) => {
+            return Measurement::Unavailable(format!(
+                "command exceeded the {}s measurement timeout and was killed: {}",
+                timeout.as_secs(),
+                truncate_command(command)
+            ))
+        }
+        Ok(Outcome::PipeHeld(pipe)) => {
+            return Measurement::Unavailable(format!(
+                "bash exited but a descendant it backgrounded kept {pipe} open past the {}s drain grace period; its pid is no longer ours to signal, so it was left running: {}",
+                DRAIN_GRACE.as_secs(),
+                truncate_command(command)
+            ))
+        }
         Err(e) => return Measurement::Unavailable(format!("could not run bash: {e}")),
-    };
-
-    // Drain stdout/stderr on background threads concurrently with the wait
-    // loop below, the same way `Command::output()` does internally — a child
-    // that writes more than one pipe buffer's worth would otherwise block on
-    // write() while we are only polling `try_wait`, deadlocking the wait.
-    // The bytes come back over a channel (not a plain `JoinHandle`) so the
-    // timeout/error paths below can bound how long they wait for them; see
-    // `DRAIN_GRACE`.
-    let out_rx = drain_on_thread(child.stdout.take());
-    let err_rx = drain_on_thread(child.stderr.take());
-
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    break None;
-                }
-                std::thread::sleep(POLL_INTERVAL);
-            }
-            Err(e) => {
-                // Same cleanup as the timeout arm below: signal the group,
-                // reap, bound the drain, then report. Dropping `child` here
-                // without doing that would leave it (and anything it
-                // spawned) running, unowned, forever.
-                kill_process_tree(&mut child);
-                let _ = child.wait();
-                let _ = out_rx.recv_timeout(DRAIN_GRACE);
-                let _ = err_rx.recv_timeout(DRAIN_GRACE);
-                return Measurement::Unavailable(format!("could not wait on bash: {e}"));
-            }
-        }
-    };
-
-    let Some(status) = status else {
-        // Timed out: signal the whole process group, not just `bash`, so a
-        // backgrounded descendant that inherited the pipe is killed too.
-        // Reap before draining — a killed-but-unreaped leader is still a
-        // valid group for the signal to have reached, and reaping first
-        // could let its pid be reused. Bound the drain with `DRAIN_GRACE`
-        // rather than joining unconditionally: a descendant that left the
-        // group itself (`setsid`) may still hold a pipe open, and this
-        // function must always return rather than hang on that one
-        // survivor — the reader thread is left detached in that case, not
-        // joined, which trades a leaked thread for a caller that returns.
-        kill_process_tree(&mut child);
-        let _ = child.wait();
-        let _ = out_rx.recv_timeout(DRAIN_GRACE);
-        let _ = err_rx.recv_timeout(DRAIN_GRACE);
-        return Measurement::Unavailable(format!(
-            "command exceeded the {}s measurement timeout and was killed: {}",
-            timeout.as_secs(),
-            truncate_command(command)
-        ));
-    };
-
-    // Normal exit: `bash` itself is done, but anything it backgrounded with
-    // `&` does not have to be — `bash` exiting closes only ITS end of the
-    // pipe, and a grandchild that inherited the write end keeps it open
-    // until IT exits. Blocking here unconditionally (as `Command::output()`
-    // does) hangs on exactly that shape, with no timeout ever in play,
-    // because nothing timed out: `bash` exited cleanly. So the drain is
-    // bounded on this arm too, identically to the timeout/error arms above.
-    //
-    // Unlike those arms, THIS one must never call `kill_process_tree`.
-    // `try_wait` returning `Ok(Some(status))` above means the leader has
-    // already been reaped — its pid is free, and the OS is free to hand it
-    // to an unrelated process the moment that happens. Signalling `-pid`
-    // after that point is not "kill our stray descendant", it is "kill
-    // whatever process group now holds this recycled id", which on a busy
-    // machine can be someone else's work entirely. The timeout and `Err`
-    // arms above are safe to signal because they break out of the loop
-    // (`None`) or hit `try_wait`'s `Err` arm BEFORE any reap has happened —
-    // the pid is still provably ours there. Here it is not, so the bound
-    // alone (not a signal) is what protects this function: a drain that
-    // does not complete within `DRAIN_GRACE` is reported `Unavailable` and
-    // the descendant is simply left running, unsignalled. The depth guard
-    // above is what keeps a recursive measurement from spawning in the
-    // first place; this bound is what keeps a non-recursive but
-    // long-lived descendant from hanging the caller. Neither is "kill the
-    // leftover" — there is no pid left that this function may safely
-    // touch.
-    //
-    // A drain that does not complete within `DRAIN_GRACE` is reported
-    // `Unavailable` even though `bash`'s own exit was clean: the reader
-    // thread sends its buffer exactly once, at EOF, so an expired
-    // `recv_timeout` means zero bytes are available to this function — there
-    // is no partial buffer to fall back to — and inventing a count from an
-    // incomplete read would be exactly the silent-zero failure mode
-    // `guard_zero` elsewhere in this module exists to refuse. Fail closed
-    // instead, the same way every other unreadable-output case here does.
-    let stdout = match out_rx.recv_timeout(DRAIN_GRACE) {
-        Ok(buf) => buf,
-        Err(_) => {
-            return Measurement::Unavailable(format!(
-                "bash exited but a descendant it backgrounded kept stdout open past the {}s drain grace period; its pid is no longer ours to signal, so it was left running: {}",
-                DRAIN_GRACE.as_secs(),
-                truncate_command(command)
-            ));
-        }
-    };
-    let stderr = match err_rx.recv_timeout(DRAIN_GRACE) {
-        Ok(buf) => buf,
-        Err(_) => {
-            return Measurement::Unavailable(format!(
-                "bash exited but a descendant it backgrounded kept stderr open past the {}s drain grace period; its pid is no longer ours to signal, so it was left running: {}",
-                DRAIN_GRACE.as_secs(),
-                truncate_command(command)
-            ));
-        }
     };
 
     match status.code() {

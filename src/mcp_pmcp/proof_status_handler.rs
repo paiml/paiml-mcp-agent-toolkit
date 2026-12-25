@@ -6,15 +6,15 @@
 //! payload (never fabricating a ladder level).
 
 use crate::mcp_pmcp::tool_schemas::build_tool_info;
+use crate::utils::bounded_command::run_with_timeout;
 use async_trait::async_trait;
 use pmcp::types::ToolInfo;
 use pmcp::{Error, RequestHandlerExtra, Result, ToolHandler};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::io::Read;
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 const PROOF_STATUS_DESC: &str = "Report contract verification ladder level (L1-L5) and proof status via `pv proof-status --format json`. Returns explicit `not_measured` when `pv` is unavailable; never fabricates a level.";
 const PV_TIMEOUT: Duration = Duration::from_secs(30);
@@ -106,34 +106,6 @@ fn parse_pv_proof_status(raw_json: &str, contract: Option<&str>) -> Value {
     })
 }
 
-fn kill_and_reap(child: &mut Child) {
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
-fn wait_child_with_timeout(
-    child: &mut Child,
-    timeout: Duration,
-) -> std::result::Result<ExitStatus, ()> {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if let Some(status) = child.try_wait().map_err(|_| ())? {
-            return Ok(status);
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    kill_and_reap(child);
-    Err(())
-}
-
-fn read_pipe<R: Read>(pipe: Option<R>) -> String {
-    let mut buf = String::new();
-    if let Some(mut reader) = pipe {
-        let _ = reader.read_to_string(&mut buf);
-    }
-    buf
-}
-
 fn invoke_pv_proof_status_with_timeout(
     pv_bin: &str,
     root: &Path,
@@ -150,31 +122,22 @@ fn invoke_pv_proof_status_with_timeout(
     if binding.is_file() {
         cmd.arg("--binding").arg(&binding);
     }
-    cmd.arg(&contracts_dir)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(e) => return not_measured_payload(&format!("`{pv_bin}` unavailable: {e}"), contract),
+    cmd.arg(&contracts_dir);
+    let reason = match run_with_timeout(&mut cmd, timeout) {
+        Err(e) => format!("`{pv_bin}` unavailable: {e}"),
+        Ok(None) => format!(
+            "`{pv_bin} proof-status` timed out after {}ms",
+            timeout.as_millis()
+        ),
+        Ok(Some(output)) if !output.status.success() => format!(
+            "`{pv_bin} proof-status` exited non-zero: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+        Ok(Some(output)) => {
+            return parse_pv_proof_status(&String::from_utf8_lossy(&output.stdout), contract)
+        }
     };
-    let Ok(status) = wait_child_with_timeout(&mut child, timeout) else {
-        return not_measured_payload(
-            &format!(
-                "`{pv_bin} proof-status` timed out after {}ms",
-                timeout.as_millis()
-            ),
-            contract,
-        );
-    };
-    if !status.success() {
-        let stderr = read_pipe(child.stderr.take());
-        return not_measured_payload(
-            &format!("`{pv_bin} proof-status` exited non-zero: {}", stderr.trim()),
-            contract,
-        );
-    }
-    let stdout = read_pipe(child.stdout.take());
-    parse_pv_proof_status(&stdout, contract)
+    not_measured_payload(&reason, contract)
 }
 
 #[async_trait]
@@ -268,22 +231,36 @@ mod tests {
         assert_eq!(summary["contract_count"], 2);
     }
 
+    /// What the tool answers when `pv` is this shell script.
     #[cfg(unix)]
-    #[test]
-    fn hung_pv_process_times_out_and_returns_not_measured() {
+    fn with_fake_pv(script: &str, timeout: Duration) -> Value {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().expect("tempdir");
         std::fs::create_dir(tmp.path().join("contracts")).expect("contracts dir");
         let fake_pv = tmp.path().join("fake-pv.sh");
-        std::fs::write(&fake_pv, "#!/bin/sh\nsleep 5\n").expect("write fake pv");
+        std::fs::write(&fake_pv, format!("#!/bin/sh\n{script}\n")).expect("write fake pv");
         std::fs::set_permissions(&fake_pv, std::fs::Permissions::from_mode(0o755))
             .expect("chmod fake pv");
-        let payload = invoke_pv_proof_status_with_timeout(
-            fake_pv.to_str().expect("utf8 path"),
-            tmp.path(),
-            Some("pmat-core"),
-            Duration::from_millis(50),
-        );
+        let pv = fake_pv.to_str().expect("utf8 path");
+        invoke_pv_proof_status_with_timeout(pv, tmp.path(), Some("pmat-core"), timeout)
+    }
+
+    /// 200 KB: far more than a pipe holds, as in a project with many contracts.
+    #[cfg(unix)]
+    #[test]
+    fn a_long_answer_of_pv_is_read_whole() {
+        let script = r#"printf '{"contracts":[{"stem":"pmat-core","proof_level":"L4","pad":"'
+head -c 200000 /dev/zero | tr '\0' x
+printf '"}]}'"#;
+        let payload = with_fake_pv(script, Duration::from_secs(10));
+        assert_eq!(payload["status"], "measured", "{}", payload["reason"]);
+        assert_eq!(payload["level"], "L4");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hung_pv_process_times_out_and_returns_not_measured() {
+        let payload = with_fake_pv("sleep 5", Duration::from_millis(50));
         assert_eq!(payload["status"], "not_measured");
         assert!(payload["level"].is_null());
         assert!(

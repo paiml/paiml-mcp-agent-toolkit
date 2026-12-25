@@ -21,6 +21,7 @@
 //! println!("Processing: {}", path.display());
 //! ```
 
+pub(crate) mod bounded_command;
 pub mod canonical_json;
 pub(crate) mod csv;
 pub mod file_filter;
