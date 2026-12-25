@@ -259,7 +259,7 @@ after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 469
+baseline = 468
 unit = "count"
 band = 20
 includes_test_files = true

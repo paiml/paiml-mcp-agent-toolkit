@@ -10,8 +10,6 @@ use crate::models::defect_report::{DefectCategory, Severity};
 #[allow(unused_imports)]
 use crate::models::tdg::{TDGComponents, TDGScore, TDGSeverity};
 #[allow(unused_imports)]
-use crate::services::dead_code_analyzer::{DeadCodeItem, DeadCodeType, UnreachableBlock};
-#[allow(unused_imports)]
 use crate::services::duplicate_detector::{CloneGroup, CloneInstance, CloneType};
 #[allow(unused_imports)]
 use crate::services::satd_detector::DebtCategory;
@@ -71,7 +69,6 @@ mod tests {
     use crate::models::complexity_bound::{BigOClass, ComplexityBound, InputVariable};
     use crate::models::defect_report::{DefectCategory, Severity};
     use crate::models::tdg::{TDGComponents, TDGScore, TDGSeverity};
-    use crate::services::dead_code_analyzer::{DeadCodeItem, DeadCodeType, UnreachableBlock};
     use crate::services::duplicate_detector::{CloneGroup, CloneInstance, CloneType};
     use crate::services::satd_detector::DebtCategory;
     use std::path::PathBuf;
@@ -470,108 +467,6 @@ mod tests {
     fn test_dead_code_analyzer_supports_incremental() {
         let analyzer = DeadCodeDefectAnalyzer::new();
         assert!(!analyzer.supports_incremental());
-    }
-
-    #[test]
-    fn test_dead_code_item_to_defect_high_confidence() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        let item = DeadCodeItem {
-            node_key: 1,
-            name: "unused_function".to_string(),
-            file_path: "src/lib.rs".to_string(),
-            line_number: 42,
-            dead_type: DeadCodeType::UnusedFunction,
-            confidence: 0.95,
-            reason: "Never called".to_string(),
-        };
-
-        let defect = analyzer.dead_code_item_to_defect(&item, "DEAD-FN", 1);
-
-        assert_eq!(defect.id, "DEAD-FN-0001");
-        assert_eq!(defect.severity, Severity::High);
-        assert_eq!(defect.category, DefectCategory::DeadCode);
-        assert_eq!(defect.file_path, PathBuf::from("src/lib.rs"));
-        assert_eq!(defect.line_start, 42);
-        assert!(defect.message.contains("unused_function"));
-        assert!(defect.message.contains("95%"));
-        assert!(defect.fix_suggestion.is_some());
-    }
-
-    #[test]
-    fn test_dead_code_item_to_defect_medium_confidence() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        let item = DeadCodeItem {
-            node_key: 2,
-            name: "maybe_unused".to_string(),
-            file_path: "src/utils.rs".to_string(),
-            line_number: 100,
-            dead_type: DeadCodeType::UnusedClass,
-            confidence: 0.8,
-            reason: "No instantiation found".to_string(),
-        };
-
-        let defect = analyzer.dead_code_item_to_defect(&item, "DEAD-CLS", 2);
-
-        assert_eq!(defect.id, "DEAD-CLS-0002");
-        assert_eq!(defect.severity, Severity::Medium);
-    }
-
-    #[test]
-    fn test_dead_code_item_to_defect_low_confidence() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        let item = DeadCodeItem {
-            node_key: 3,
-            name: "possibly_used".to_string(),
-            file_path: "src/mod.rs".to_string(),
-            line_number: 50,
-            dead_type: DeadCodeType::UnusedVariable,
-            confidence: 0.6,
-            reason: "No references found".to_string(),
-        };
-
-        let defect = analyzer.dead_code_item_to_defect(&item, "DEAD-VAR", 3);
-
-        assert_eq!(defect.severity, Severity::Low);
-    }
-
-    #[test]
-    fn test_unreachable_block_to_defect() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        let block = UnreachableBlock {
-            start_line: 10,
-            end_line: 20,
-            file_path: "src/main.rs".to_string(),
-            reason: "After return statement".to_string(),
-        };
-
-        let defect = analyzer.unreachable_block_to_defect(&block, 1);
-
-        assert_eq!(defect.id, "UNREACH-0001");
-        assert_eq!(defect.severity, Severity::High);
-        assert_eq!(defect.category, DefectCategory::DeadCode);
-        assert_eq!(defect.file_path, PathBuf::from("src/main.rs"));
-        assert_eq!(defect.line_start, 10);
-        assert_eq!(defect.line_end, Some(20));
-        assert!(defect.message.contains("11 lines"));
-        assert!(defect.message.contains("After return statement"));
-        assert_eq!(defect.rule_id, "unreachable-code");
-        assert!(defect.fix_suggestion.is_some());
-        assert!(defect.metrics.contains_key("lines"));
-    }
-
-    #[test]
-    fn test_unreachable_block_to_defect_single_line() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        let block = UnreachableBlock {
-            start_line: 50,
-            end_line: 50,
-            file_path: "src/test.rs".to_string(),
-            reason: "Dead branch".to_string(),
-        };
-
-        let defect = analyzer.unreachable_block_to_defect(&block, 2);
-
-        assert!(defect.message.contains("1 lines"));
     }
 
     // ==================== DuplicationConfig Tests ====================
@@ -1161,6 +1056,25 @@ mod tests {
         assert_eq!(analyzer.category(), DefectCategory::Architecture);
     }
 
+    /// GH-2720: it got an empty graph, so no project had dead code.
+    #[tokio::test]
+    async fn dead_code_is_found() {
+        let dir = tempfile::tempdir().expect("test");
+        let code = "def used():\n    return 1\n\n\ndef never_called():\n    return 2\n\n\nused()\n";
+        std::fs::write(dir.path().join("main.py"), code).expect("test");
+        let analyzer = DeadCodeDefectAnalyzer::new();
+        let found = analyzer
+            .analyze(dir.path(), DeadCodeConfig::default())
+            .await
+            .expect("test");
+        let found: Vec<_> = found
+            .iter()
+            .map(|d| (d.line_start, d.message.as_str()))
+            .collect();
+        let message = "Dead function 'never_called': Function is defined but never called";
+        assert_eq!(found, [(5, message)]);
+    }
+
     #[test]
     fn test_architecture_analyzer_supports_incremental() {
         let analyzer = ArchitectureDefectAnalyzer::new();
@@ -1168,46 +1082,6 @@ mod tests {
     }
 
     // ==================== Edge Cases and Error Handling ====================
-
-    #[test]
-    fn test_dead_code_item_with_boundary_confidence() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-
-        // Exactly at boundary for high (0.9)
-        let item = DeadCodeItem {
-            node_key: 10,
-            name: "boundary_func".to_string(),
-            file_path: "src/test.rs".to_string(),
-            line_number: 1,
-            dead_type: DeadCodeType::UnusedFunction,
-            confidence: 0.9,
-            reason: "Boundary test".to_string(),
-        };
-
-        let defect = analyzer.dead_code_item_to_defect(&item, "DEAD", 1);
-        // 0.9 is NOT > 0.9, so it should be Medium
-        assert_eq!(defect.severity, Severity::Medium);
-    }
-
-    #[test]
-    fn test_dead_code_item_with_boundary_medium() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-
-        // Exactly at boundary for medium (0.7)
-        let item = DeadCodeItem {
-            node_key: 11,
-            name: "boundary_func2".to_string(),
-            file_path: "src/test.rs".to_string(),
-            line_number: 1,
-            dead_type: DeadCodeType::UnusedFunction,
-            confidence: 0.7,
-            reason: "Boundary test".to_string(),
-        };
-
-        let defect = analyzer.dead_code_item_to_defect(&item, "DEAD", 2);
-        // 0.7 is NOT > 0.7, so it should be Low
-        assert_eq!(defect.severity, Severity::Low);
-    }
 
     #[test]
     fn test_complexity_config_edge_case_zero() {
@@ -1249,22 +1123,6 @@ mod tests {
             min_similarity: 1.0,
         };
         assert_eq!(config.min_similarity, 1.0);
-    }
-
-    #[test]
-    fn test_unreachable_block_large_range() {
-        let analyzer = DeadCodeDefectAnalyzer::new();
-        let block = UnreachableBlock {
-            start_line: 1,
-            end_line: 1000,
-            file_path: "src/huge.rs".to_string(),
-            reason: "Large unreachable block".to_string(),
-        };
-
-        let defect = analyzer.unreachable_block_to_defect(&block, 1);
-
-        assert!(defect.message.contains("1000 lines"));
-        assert_eq!(defect.metrics["lines"], 1000.0);
     }
 
     #[test]

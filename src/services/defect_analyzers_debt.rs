@@ -56,12 +56,6 @@ impl SATDDefectAnalyzer {
             crate::services::satd_detector::Severity::Low => Severity::Low,
         };
 
-        let mut metrics = HashMap::new();
-        metrics.insert(
-            "debt_category".to_string(),
-            debt.category.to_string().parse::<f64>().unwrap_or(0.0),
-        );
-
         Defect {
             id: format!("SATD-{index:04}"),
             severity,
@@ -74,7 +68,7 @@ impl SATDDefectAnalyzer {
             message: format!("{}: {}", debt.category, debt.text),
             rule_id: format!("satd-{}", debt.category.to_string().to_lowercase()),
             fix_suggestion: Some(self.get_debt_fix_suggestion(&debt.category)),
-            metrics,
+            metrics: HashMap::new(),
         }
     }
 

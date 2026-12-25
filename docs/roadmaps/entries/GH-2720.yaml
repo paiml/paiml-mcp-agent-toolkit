@@ -2,11 +2,11 @@
   github_issue: 2720
   item_type: task
   title: report and context --format sarif leave findings out without saying so
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:41+00:00"
-  updated: "2026-12-23T11:51:41+00:00"
+  updated: "2026-12-25T14:29:27+00:00"
   spec: null
   acceptance_criteria:
   - The report finds dead code and circular dependencies, or says that it does not look for them

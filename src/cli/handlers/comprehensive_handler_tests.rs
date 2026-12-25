@@ -165,6 +165,7 @@ mod tests {
                 project_root: PathBuf::from("."),
                 total_files_analyzed: 0,
                 analysis_duration_ms: 0,
+                not_checked: Default::default(),
             },
             defects: vec![],
             summary: DefectSummary {

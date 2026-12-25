@@ -736,7 +736,7 @@ pub enum Commands {
         #[arg(long, value_delimiter = ',', default_value = "all")]
         analyses: Vec<AnalysisType>,
 
-        /// Confidence threshold for findings (0-100)
+        /// Leave out performance findings with less confidence (0-100); no other finding has a confidence
         #[arg(long, default_value_t = 50)]
         confidence_threshold: u8,
 
