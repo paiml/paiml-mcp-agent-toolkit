@@ -66,8 +66,21 @@ fn rust_node_to_chunk(kind: &str) -> Option<(ChunkType, &'static str, bool)> {
 
 /// Find function name in C declarator
 fn find_function_declarator_name<'a>(node: Node<'a>, _source: &str) -> Option<Node<'a>> {
-    if node.kind() == "identifier" {
+    // All but the first are names of C++ methods, inside and outside of the class.
+    if matches!(
+        node.kind(),
+        "identifier"
+            | "field_identifier"
+            | "qualified_identifier"
+            | "destructor_name"
+            | "operator_name"
+            | "operator_cast"
+            | "template_function"
+    ) {
         return Some(node);
+    }
+    if node.kind() == "reference_declarator" {
+        return find_function_declarator_name(node.named_child(0)?, _source);
     }
     if node.kind() == "function_declarator" {
         return find_function_declarator_name(node.child_by_field_name("declarator")?, _source);

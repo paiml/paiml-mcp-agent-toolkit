@@ -5,6 +5,7 @@ fn chunk_python_file(source: &str) -> Result<Vec<CodeChunk>, String> {
     let mut chunks = Vec::new();
 
     extract_python_items(root, source, &mut chunks);
+    extract_class_members(root, "", false, "", source, &mut chunks);
 
     Ok(chunks)
 }

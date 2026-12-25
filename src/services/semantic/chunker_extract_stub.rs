@@ -9,6 +9,9 @@ pub struct FileExtract {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cfg_test_line: Option<usize>,
     pub items: Vec<ExtractedItem>,
+    /// First and last line of each part the parser could not read; its items are missing
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unreadable_lines: Vec<[usize; 2]>,
 }
 
 /// A single extracted item with visibility metadata.
@@ -38,5 +41,6 @@ pub fn extract_file_details(
         imports: Vec::new(),
         cfg_test_line: None,
         items: Vec::new(),
+        unreadable_lines: Vec::new(),
     })
 }

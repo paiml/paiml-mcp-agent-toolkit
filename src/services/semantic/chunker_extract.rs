@@ -9,6 +9,9 @@ pub struct FileExtract {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cfg_test_line: Option<usize>,
     pub items: Vec<ExtractedItem>,
+    /// First and last line of each part the parser could not read; its items are missing
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unreadable_lines: Vec<[usize; 2]>,
 }
 
 /// A single extracted item with visibility metadata.
@@ -42,6 +45,7 @@ pub fn extract_file_details(
             imports: Vec::new(),
             cfg_test_line: None,
             items: Vec::new(),
+            unreadable_lines: Vec::new(),
         });
     }
 
@@ -73,6 +77,12 @@ pub fn extract_file_details(
         #[allow(unreachable_patterns)]
         _ => {}
     }
+    let has_classes = matches!(language, Language::Python | Language::TypeScript);
+    if has_classes {
+        extract_class_members(root, "", false, "", source, &mut chunks);
+    }
+    let mut unreadable_lines = Vec::new();
+    collect_unreadable_lines(root, &mut unreadable_lines);
 
     let visibility_map = collect_visibility(root, source, language);
 
@@ -98,8 +108,13 @@ pub fn extract_file_details(
             } else {
                 c.chunk_type.as_str().to_string()
             };
+            // The class is the parent of the item here, and not a part of the name.
+            let name = match c.chunk_name.rsplit_once("::") {
+                Some((_, name)) if has_classes => name.to_string(),
+                _ => c.chunk_name,
+            };
             ExtractedItem {
-                name: c.chunk_name,
+                name,
                 item_type,
                 start_line: c.start_line,
                 end_line: c.end_line,
@@ -110,10 +125,8 @@ pub fn extract_file_details(
         })
         .collect();
 
-    flat_items.sort_by_key(|i| i.start_line);
-
-    // Post-process: nest items inside their parent modules/test_modules
-    let items = nest_children_into_modules(flat_items);
+    flat_items.sort_by_key(|i| (i.start_line, std::cmp::Reverse(i.end_line)));
+    let items = nest_children(flat_items, has_classes);
 
     Ok(FileExtract {
         file: path.to_string(),
@@ -121,61 +134,94 @@ pub fn extract_file_details(
         imports,
         cfg_test_line,
         items,
+        unreadable_lines,
     })
 }
 
-/// Nest items that fall within a module's line range into that module's `children`.
-/// Items not inside any module remain at the top level.
-fn nest_children_into_modules(flat_items: Vec<ExtractedItem>) -> Vec<ExtractedItem> {
-    // Identify module indices and their line ranges
-    let module_ranges: Vec<(usize, usize, usize)> = flat_items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| item.item_type == "module" || item.item_type == "test_module")
-        .map(|(idx, item)| (idx, item.start_line, item.end_line))
-        .collect();
-
-    if module_ranges.is_empty() {
-        return flat_items;
+/// The methods and inner classes of classes, as `Class::method`. The functions above keep a class in one
+/// piece, so `extract --list` and `query` had none of them (GH-2739, GH-2754).
+fn extract_class_members(
+    node: Node,
+    parent: &str,
+    in_class: bool,
+    class: &str,
+    source: &str,
+    chunks: &mut Vec<CodeChunk>,
+) {
+    let holds_function = |field: Node| {
+        let value = field.child_by_field_name("value");
+        value.is_some_and(|v| matches!(v.kind(), "arrow_function" | "function_expression"))
+    };
+    let found = match node.kind() {
+        _ if !in_class => None,
+        "function_definition" => Some((ChunkType::Function, "python")),
+        "class_definition" => Some((ChunkType::Class, "python")),
+        "method_definition" => Some((ChunkType::Function, "typescript")),
+        "public_field_definition" if holds_function(node) => {
+            Some((ChunkType::Function, "typescript"))
+        }
+        _ => None,
+    };
+    if let Some(((chunk_type, language), name)) = found.zip(node.child_by_field_name("name")) {
+        let name = format!("{class}{}", &source[name.byte_range()]);
+        let content = source[node.byte_range()].to_string();
+        push_chunk(chunks, chunk_type, name, language, node, content);
     }
+    let class = match (node.kind(), node.child_by_field_name("name")) {
+        ("class_definition" | "class_declaration" | "abstract_class_declaration", Some(name)) => {
+            &format!("{class}{}::", &source[name.byte_range()])
+        }
+        _ => class,
+    };
+    let members = match node.kind() {
+        "class_body" => true,
+        "block" => parent == "class_definition",
+        "decorated_definition" => in_class,
+        _ => false,
+    };
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        extract_class_members(child, node.kind(), members, class, source, chunks);
+    }
+}
 
-    // Determine which items belong to which module
-    let mut parent_of: Vec<Option<usize>> = vec![None; flat_items.len()];
-    for (i, item) in flat_items.iter().enumerate() {
-        for &(mod_idx, mod_start, mod_end) in &module_ranges {
-            if i != mod_idx
-                && item.start_line > mod_start
-                && item.end_line <= mod_end
-            {
-                parent_of[i] = Some(mod_idx);
-                break; // innermost module wins since ranges are sorted
-            }
+/// The lines of the outermost nodes that are syntax errors for the parser.
+fn collect_unreadable_lines(node: Node, lines: &mut Vec<[usize; 2]>) {
+    if node.is_error() || node.is_missing() {
+        let part = [node.start_position().row + 1, node.end_position().row + 1];
+        if lines.last() != Some(&part) {
+            lines.push(part);
+        }
+    } else if node.has_error() {
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            collect_unreadable_lines(child, lines);
         }
     }
+}
 
-    // Build result: modules with children, skip items that became children
-    let mut result = Vec::new();
-    let mut children_by_parent: Vec<Vec<ExtractedItem>> = vec![Vec::new(); flat_items.len()];
-
-    for (i, item) in flat_items.into_iter().enumerate() {
-        if let Some(parent_idx) = parent_of[i] {
-            children_by_parent[parent_idx].push(item);
-        } else {
-            result.push((i, item));
+/// Put each item into the innermost module around it, or class if `has_classes`.
+///
+/// `flat_items` are sorted by their first line, the longest first.
+fn nest_children(flat_items: Vec<ExtractedItem>, has_classes: bool) -> Vec<ExtractedItem> {
+    fn add(item: ExtractedItem, open: &mut [ExtractedItem], top: &mut Vec<ExtractedItem>) {
+        open.last_mut().map_or(top, |parent| &mut parent.children).push(item);
+    }
+    let (mut top, mut open) = (Vec::new(), Vec::<ExtractedItem>::new());
+    for item in flat_items {
+        while let Some(done) = open.pop_if(|parent| item.end_line > parent.end_line) {
+            add(done, &mut open, &mut top);
+        }
+        match item.item_type.as_str() {
+            "module" | "test_module" => open.push(item),
+            "class" if has_classes => open.push(item),
+            _ => add(item, &mut open, &mut top),
         }
     }
-
-    // Attach children to their parent modules
-    result
-        .into_iter()
-        .map(|(orig_idx, mut item)| {
-            let children = std::mem::take(&mut children_by_parent[orig_idx]);
-            if !children.is_empty() {
-                item.children = children;
-            }
-            item
-        })
-        .collect()
+    while let Some(done) = open.pop() {
+        add(done, &mut open, &mut top);
+    }
+    top
 }
 
 /// Route to the correct language parser.
@@ -334,7 +380,11 @@ fn collect_ts_visibility(
     let currently_exported = exported || is_export;
 
     match node.kind() {
-        "function_declaration" | "class_declaration" | "interface_declaration"
+        "function_declaration"
+        | "generator_function_declaration"
+        | "class_declaration"
+        | "abstract_class_declaration"
+        | "interface_declaration"
             if currently_exported => {
                 let line = node.start_position().row + 1;
                 map.insert(line, "export".to_string());
