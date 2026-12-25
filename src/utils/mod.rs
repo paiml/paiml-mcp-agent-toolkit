@@ -27,6 +27,7 @@ pub(crate) mod csv;
 pub mod file_filter;
 pub mod glance;
 pub mod helpers;
+pub mod markdown;
 pub mod output_budget;
 pub mod parallelism;
 pub mod path_validator;

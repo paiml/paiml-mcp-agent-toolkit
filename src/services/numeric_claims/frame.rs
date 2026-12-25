@@ -39,6 +39,7 @@
 //!
 //! Everything here is pure. No file is opened, no clock is read.
 
+use crate::utils::markdown::CodeBlocks;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -353,7 +354,10 @@ pub fn scan_lines<'a>(path: &str, text: &'a str) -> Vec<(usize, &'a str)> {
     let ext = path.rsplit('.').next().unwrap_or("");
     let numbered = text.lines().enumerate().map(|(i, l)| (i + 1, l));
     match ext {
-        "md" | "markdown" => unfenced_lines(numbered),
+        "md" | "markdown" => {
+            let mut blocks = CodeBlocks::default();
+            numbered.filter(|(_, l)| !blocks.contains(l)).collect()
+        }
         "rs" | "sh" => numbered
             .filter(|(_, l)| {
                 let t = l.trim_start();
@@ -364,22 +368,6 @@ pub fn scan_lines<'a>(path: &str, text: &'a str) -> Vec<(usize, &'a str)> {
             .filter(|(_, l)| l.contains('#') || l.contains('=') || l.contains(':'))
             .collect(),
     }
-}
-
-/// The numbered Markdown lines outside ``` fences; fence delimiters are dropped.
-fn unfenced_lines<'a>(numbered: impl Iterator<Item = (usize, &'a str)>) -> Vec<(usize, &'a str)> {
-    let mut fenced = false;
-    let mut out = Vec::new();
-    for (i, l) in numbered {
-        if l.trim_start().starts_with("```") {
-            fenced = !fenced;
-            continue;
-        }
-        if !fenced {
-            out.push((i, l));
-        }
-    }
-    out
 }
 
 /// Is this line one of the shapes where two files legitimately disagree?

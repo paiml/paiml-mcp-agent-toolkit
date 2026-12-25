@@ -125,6 +125,8 @@ mod tests {
         for (text, before) in [
             (html, ""),
             (crlf, "Intro\r\n# Title\r\n\r\n"),
+            ("Try:\n\n    # install\n\n# Title\nText\n", "Try:\n\n    # install\n\n# Title\n\n"),
+            ("````\n```\n# a\n```\n# b\n````\n# Title\n", "````\n```\n# a\n```\n# b\n````\n# Title\n\n"),
             ("# Title\nText\n", "# Title\n\n"),
             ("# Title", "# Title\n\n"),
         ] {

@@ -1,4 +1,4 @@
-/// Extracts all markdown links from a file
+/// Extracts all markdown links from a file, except the examples in its code
 ///
 /// # Examples
 ///
@@ -14,14 +14,19 @@
 pub fn extract_links(content: &str, source_file: &Path) -> Vec<Link> {
     let mut links = Vec::new();
     let regex = Regex::new(r"\[([^\]]+)\]\(([^)]+)\)").expect("Invalid regex");
+    let mut blocks = CodeBlocks::default();
 
     for (line_num, line) in content.lines().enumerate() {
-        // Skip code blocks (lines starting with backticks)
-        if line.trim_start().starts_with("```") {
+        if blocks.contains(line) {
             continue;
         }
+        let code = inline_code(line);
 
         for cap in regex.captures_iter(line) {
+            let end_of_text = cap.get(1).map_or(0, |text| text.end());
+            if code.iter().any(|span| span.contains(&end_of_text)) {
+                continue;
+            }
             let text = cap[1].to_string();
             let target = cap[2].to_string();
             let link_type = classify_link(&target);

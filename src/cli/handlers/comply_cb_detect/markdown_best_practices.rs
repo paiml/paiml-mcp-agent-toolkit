@@ -6,6 +6,7 @@
 //! and readability.
 
 use super::types::*;
+use crate::utils::markdown::{inline_code, CodeBlocks};
 use ignore::WalkBuilder;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -194,11 +195,12 @@ pub fn detect_cb900_broken_internal_link(project_path: &Path) -> Vec<CbPatternVi
             .to_string();
         let file_dir = file_path.parent().unwrap_or(project_path);
 
+        let mut blocks = CodeBlocks::default();
         for (i, line) in content.lines().enumerate() {
-            // Skip code blocks
-            if line.trim().starts_with("```") {
+            if blocks.contains(line) {
                 continue;
             }
+            let code = inline_code(line);
 
             // Find markdown links: [text](path)
             let mut search_pos = 0;
@@ -212,6 +214,7 @@ pub fn detect_cb900_broken_internal_link(project_path: &Path) -> Vec<CbPatternVi
                         && !link_target.starts_with("mailto:")
                         && !link_target.starts_with('#')
                         && !link_target.is_empty()
+                        && !code.iter().any(|span| span.contains(&(search_pos + start)))
                     {
                         // Strip anchor from link
                         let file_part = link_target.split('#').next().unwrap_or(link_target);
@@ -265,17 +268,11 @@ pub fn detect_cb901_heading_hierarchy_skip(project_path: &Path) -> Vec<CbPattern
             .to_string();
 
         let mut last_level: usize = 0;
-        let mut in_code_block = false;
+        let mut blocks = CodeBlocks::default();
 
         for (i, line) in content.lines().enumerate() {
             let trimmed = line.trim();
-
-            // Track code blocks
-            if trimmed.starts_with("```") {
-                in_code_block = !in_code_block;
-                continue;
-            }
-            if in_code_block {
+            if blocks.contains(line) {
                 continue;
             }
 
@@ -328,15 +325,10 @@ pub fn detect_cb902_missing_alt_text(project_path: &Path) -> Vec<CbPatternViolat
             .display()
             .to_string();
 
-        let mut in_code_block = false;
+        let mut blocks = CodeBlocks::default();
 
         for (i, line) in content.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("```") {
-                in_code_block = !in_code_block;
-                continue;
-            }
-            if in_code_block {
+            if blocks.contains(line) {
                 continue;
             }
 
@@ -379,15 +371,11 @@ pub fn detect_cb903_bare_url(project_path: &Path) -> Vec<CbPatternViolation> {
             .display()
             .to_string();
 
-        let mut in_code_block = false;
+        let mut blocks = CodeBlocks::default();
 
         for (i, line) in content.lines().enumerate() {
             let trimmed = line.trim();
-            if trimmed.starts_with("```") {
-                in_code_block = !in_code_block;
-                continue;
-            }
-            if in_code_block {
+            if blocks.contains(line) {
                 continue;
             }
 
@@ -446,16 +434,12 @@ pub fn detect_cb904_long_line(project_path: &Path) -> Vec<CbPatternViolation> {
             .display()
             .to_string();
 
-        let mut in_code_block = false;
+        let mut blocks = CodeBlocks::default();
 
         for (i, line) in content.lines().enumerate() {
             let trimmed = line.trim();
-            if trimmed.starts_with("```") {
-                in_code_block = !in_code_block;
-                continue;
-            }
             // Skip code blocks (long lines are expected in code examples)
-            if in_code_block {
+            if blocks.contains(line) {
                 continue;
             }
             // Skip tables (lines with pipes)
