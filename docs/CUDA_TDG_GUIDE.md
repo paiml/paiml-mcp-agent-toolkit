@@ -204,17 +204,7 @@ jobs:
 
       - name: Run CUDA-TDG Gate
         run: |
-          pmat cuda-tdg gate \
-            --min-score 85 \
-            --fail-on-p0 \
-            --format sarif \
-            --output cuda-tdg.sarif \
-            ./src
-
-      - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v2
-        with:
-          sarif_file: cuda-tdg.sarif
+          pmat cuda-tdg gate --min-score 85 --fail-on-p0 ./src
 ```
 
 ### Pre-commit Hook
@@ -228,11 +218,12 @@ cuda_files=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(cu|cu
 
 if [ -n "$cuda_files" ]; then
     echo "Running CUDA-TDG on staged GPU files..."
-    pmat cuda-tdg gate --min-score 70 --fail-on-p0 $cuda_files
-    if [ $? -ne 0 ]; then
-        echo "CUDA-TDG quality gate failed. Fix defects before committing."
-        exit 1
-    fi
+    for file in $cuda_files; do
+        pmat cuda-tdg gate --min-score 70 --fail-on-p0 "$file" || {
+            echo "CUDA-TDG quality gate failed. Fix defects before committing."
+            exit 1
+        }
+    done
 fi
 ```
 
@@ -255,7 +246,7 @@ Analyze actual PTX/SIMD artifacts, not just source code:
 
 ```bash
 # Inspect generated PTX
-pmat cuda-tdg analyze --include-ptx kernel.cu
+pmat cuda-tdg analyze kernel.ptx
 ```
 
 ### Kaizen (Continuous Improvement)

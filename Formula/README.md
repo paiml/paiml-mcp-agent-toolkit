@@ -25,11 +25,11 @@ pmat --version
 ## Usage After Installation
 
 ```bash
-# Start Claude Code Agent Mode
-pmat agent mcp-server
+# Start the MCP server
+pmat --mode mcp
 
 # Analyze code quality
-pmat quality-gate --strict
+pmat quality-gate
 
 # Generate AI context
 pmat context

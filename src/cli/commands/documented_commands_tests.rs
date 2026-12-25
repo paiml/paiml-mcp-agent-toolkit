@@ -6,20 +6,45 @@ use clap::{error::ErrorKind, CommandFactory, Parser};
 use std::path::{Path, PathBuf};
 
 /// The files whose commands a reader or an agent runs. Reports of the past are not among them.
-const DOCUMENTS: [&str; 14] = [
+const DOCUMENTS: [&str; 39] = [
     ".agents",
     ".claude/skills",
     "CLAUDE.md",
     "QUALITY.md",
     "README.md",
+    "docs/CLAUDE_CODE_AGENT.md",
+    "docs/CUDA_TDG_GUIDE.md",
     "docs/README.md",
     "docs/SEMANTIC-SEARCH-GUIDE.md",
     "docs/TDG_GUIDE.md",
     "docs/agent-instructions",
+    "docs/api-universal-demo.md",
     "docs/cli-reference.md",
+    "docs/clippy-automation-summary.md",
+    "docs/examples/churn-analysis.md",
+    "docs/examples/complexity-analysis.md",
+    "docs/examples/quality-gate.md",
+    "docs/examples/tdg-analysis.md",
+    "docs/features/COMPLEXITY_ANALYSIS.md",
+    "docs/features/JAVA-LANGUAGE-SUPPORT.md",
+    "docs/features/MCP_INTEGRATION.md",
+    "docs/features/QUALITY_GATES.md",
+    "docs/features/SUBAGENT_SCAFFOLDING.md",
+    "docs/features/big-o-analysis.md",
+    "docs/features/deep-context-analysis.md",
+    "docs/features/provability-analysis.md",
+    "docs/features/satd-detection.md",
+    "docs/features/technical-debt-gradient.md",
+    "docs/features/webassembly-support.md",
+    "docs/guides/ci-cd-tdg-integration.md",
+    "docs/guides/github-actions-quality-gate.md",
     "docs/guides/interfaces-overview.md",
     "docs/mcp/README.md",
+    "docs/operations/telemetry.md",
+    "docs/quick-start.md",
     "docs/semantic-search",
+    "docs/transactional-hashed-tdg.md",
+    "docs/wasm-features.md",
     "rust-docs",
 ];
 
@@ -140,6 +165,35 @@ fn pmat_accepts_every_documented_command() {
         (read, refused)
     });
     assert!(read > 300, "only {read} commands found");
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// Targets failed at once, or `|| true` hid that pmat had refused the command.
+#[test]
+fn pmat_accepts_the_commands_of_the_makefile() {
+    let (read, refused) = on_big_stack(|| {
+        let makefile = Path::new(env!("CARGO_MANIFEST_DIR")).join("Makefile");
+        let text = std::fs::read_to_string(makefile).expect("Makefile");
+        let text = text.replace("\\\n", " ");
+        let call = r"(?:\./)?(?:target/\w+/pmat|\bcargo run(?: --(?:release|quiet|bin pmat|manifest-path \S+))* --) ";
+        let call = regex::Regex::new(call).expect("pattern");
+        // `echo "make the binary"; ./target/release/pmat context`: a command ends with the
+        // quotes that it is in.
+        let calls = text.lines().flat_map(|line| {
+            call.find_iter(line).filter_map(move |found| {
+                let quoted = line[..found.start()].matches('"').count() % 2 == 1;
+                let end = if quoted { '"' } else { '\n' };
+                line[found.end()..].split(end).next()
+            })
+        });
+        let calls: Vec<_> = calls.filter(|call| !call.starts_with(']')).collect();
+        let refused = calls.iter().filter_map(|call| {
+            let why = refusal(call)?;
+            Some(format!("pmat {call}: {why}"))
+        });
+        (calls.len(), refused.collect::<Vec<_>>())
+    });
+    assert!(read > 50, "only {read} commands found");
     assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 

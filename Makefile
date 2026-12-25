@@ -27,7 +27,7 @@
 # Delete partially-built files on error for safety (bashrs lint compliance)
 .DELETE_ON_ERROR:
 
-.PHONY: all validate validate-book-selftest format lint lint-main check test test-doc test-fast coverage coverage-ci coverage-summary coverage-open coverage-clean clean-coverage clean-profraw build release clean clean-tmp install install-latest reinstall status check-rebuild uninstall help format-scripts lint-scripts check-scripts test-scripts lint-makefile fix validate-docs ci-status validate-naming validate-book context setup audit docs run-mcp run-mcp-test test-actions install-act check-act deps-validate dogfood dogfood-ci update-rust-docs size-report size-track size-check size-compare test-all-interfaces test-feature-all-interfaces test-interface-consistency benchmark-all-interfaces load-test-interfaces context-json context-sarif context-llm context-legacy context-benchmark analyze-top-files analyze-composite analyze-health-dashboard profile-binary-performance profile-deep-context analyze-memory-usage analyze-scaling kaizen test-slow-integration test-safe test-dogfood test-critical-scripts coverage-scripts test-workflow-dag test-workflow-dag-verbose context-root context-simple context-json-root context-benchmark-legacy local-install server-build-binary server-build-docker server-run-mcp server-run-mcp-test server-benchmark server-test server-test-all server-outdated server-tokei build-target cargo-doc cargo-geiger update-deps update-deps-aggressive update-deps-security upgrade-deps audit-fix benchmark coverage-report outdated test-all-features clippy-strict server-build-release create-release test-curl-install cargo-rustdoc install-dev-tools tokei quickstart context-fast clear-swap config-swap test-unit test-services test-protocols test-e2e test-performance test-property test-property-slow test-all test-stratified coverage-stratified crate-release crate-docs dev commit sprint-close setup-quality quality-gate-full help-toyota-way test-examples examples example clean-quick clean-deep validate-doc-links validate-contracts release-dry release-verify publish-from-tag coverage-fast coverage-invalidate coverage-full coverage-broad check-install
+.PHONY: all validate validate-book-selftest format lint lint-main check test test-doc test-fast coverage coverage-ci coverage-summary coverage-open coverage-clean clean-coverage clean-profraw build release clean clean-tmp install install-latest reinstall status check-rebuild uninstall help format-scripts lint-scripts check-scripts test-scripts lint-makefile fix validate-docs ci-status validate-naming validate-book context setup audit docs run-mcp test-actions install-act check-act deps-validate dogfood dogfood-ci update-rust-docs size-report size-track size-check size-compare context-json context-sarif context-llm context-legacy context-benchmark analyze-top-files analyze-composite analyze-health-dashboard profile-binary-performance profile-deep-context analyze-memory-usage analyze-scaling kaizen test-slow-integration test-safe test-dogfood test-critical-scripts coverage-scripts test-workflow-dag test-workflow-dag-verbose context-root context-simple context-json-root context-benchmark-legacy local-install server-build-binary server-build-docker server-run-mcp server-benchmark server-test server-test-all server-outdated server-tokei build-target cargo-doc cargo-geiger update-deps update-deps-aggressive update-deps-security upgrade-deps audit-fix benchmark coverage-report outdated test-all-features clippy-strict server-build-release create-release test-curl-install cargo-rustdoc install-dev-tools tokei quickstart context-fast clear-swap config-swap test-unit test-services test-protocols test-e2e test-performance test-property test-property-slow test-all test-stratified coverage-stratified crate-release crate-docs dev commit sprint-close setup-quality quality-gate-full help-toyota-way test-examples examples example clean-quick clean-deep validate-doc-links validate-contracts release-dry release-verify publish-from-tag coverage-fast coverage-invalidate coverage-full coverage-broad check-install
 
 # Define sub-projects
 # NOTE: client project will be added when implemented
@@ -341,58 +341,8 @@ test-property-slow:
 	@echo "✅ All property tests completed (including slow tests)!"
 
 # ==============================================================================
-# Mutation Testing (Dual Strategy: PMAT + cargo-mutants)
+# Mutation Testing with cargo-mutants
 # ==============================================================================
-# Sprint 60: Enhanced Coverage via Mutation Testing
-# Documentation: docs/sprints/SPRINT-60-DUAL-MUTATION-STRATEGY.md
-#
-# PMAT Mutation Testing: Fast AST-based, multi-language, ML-powered
-# cargo-mutants: Industry standard Rust validation
-# ==============================================================================
-
-# Quick PMAT mutation test (high-value targets, daily use)
-test-mutation-pmat-quick:
-	@echo "🧬 Running PMAT mutation testing (quick mode)..."
-	@echo "  Target: High-value security-critical modules"
-	@if ! command -v pmat >/dev/null 2>&1; then \
-		echo "❌ PMAT binary not found. Build with 'make release' first."; \
-		exit 1; \
-	fi
-	@echo "  Testing path_validator.rs (security-critical)..."
-	@./target/release/pmat analyze mutation \
-		--file src/utils/path_validator.rs \
-		--timeout 60 \
-		--format json \
-		--output mutation_results/pmat_path_validator.json || true
-	@echo "  Testing calculator.rs (TDG business logic)..."
-	@./target/release/pmat analyze mutation \
-		--file src/quality/calculator.rs \
-		--timeout 60 \
-		--format json \
-		--output mutation_results/pmat_calculator.json || true
-	@echo "✅ PMAT quick mutation tests completed!"
-	@echo "📊 Results: mutation_results/pmat_*.json"
-
-# Full PMAT mutation test (all modules, weekly/pre-release)
-test-mutation-pmat-full:
-	@echo "🧬 Running PMAT mutation testing (full mode)..."
-	@echo "  Target: All server modules with ML prioritization"
-	@if ! command -v pmat >/dev/null 2>&1; then \
-		echo "❌ PMAT binary not found. Build with 'make release' first."; \
-		exit 1; \
-	fi
-	@mkdir -p mutation_results
-	@WORKERS=$$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4) && \
-	echo "  Using $${WORKERS} workers for distributed execution..." && \
-	./target/release/pmat analyze mutation \
-		--path src/ \
-		--workers "$${WORKERS}" \
-		--ml-prioritize \
-		--timeout 300 \
-		--format json \
-		--output mutation_results/pmat_full_report.json
-	@echo "✅ PMAT full mutation testing completed!"
-	@echo "📊 Results: mutation_results/pmat_full_report.json"
 
 # Quick cargo-mutants test (validation, daily use)
 test-mutation-cargo-quick:
@@ -438,61 +388,11 @@ test-mutation-cargo-full:
 	@echo "✅ cargo-mutants full testing completed!"
 	@echo "📊 Results: mutation_results/cargo_full_report.txt"
 
-# Dual mutation testing (run both PMAT and cargo-mutants, compare results)
-test-mutation-dual:
-	@echo "🧬🦀 Running dual mutation testing strategy..."
-	@echo "  Running PMAT mutation testing..."
-	@$(MAKE) test-mutation-pmat-quick
-	@echo ""
-	@echo "  Running cargo-mutants validation..."
-	@$(MAKE) test-mutation-cargo-quick
-	@echo ""
-	@echo "📊 Comparing results..."
-	@if [ -f scripts/compare_mutation_results.sh ]; then \
-		bash scripts/compare_mutation_results.sh; \
-	else \
-		echo "⚠️  Comparison script not found. Install with:"; \
-		echo "    See docs/sprints/SPRINT-60-DUAL-MUTATION-STRATEGY.md"; \
-	fi
-	@echo "✅ Dual mutation testing completed!"
-
-# CI mutation testing (5-minute budget, critical modules only)
-test-mutation-ci:
-	@echo "🚀 Running CI mutation testing (5-minute budget)..."
-	@echo "  Target: Critical security and business logic modules"
-	@mkdir -p mutation_results
-	@if ! command -v pmat >/dev/null 2>&1; then \
-		echo "❌ PMAT binary not found. Build with 'make release' first."; \
-		exit 1; \
-	fi
-	@echo "  Testing path_validator.rs (30s timeout)..."
-	@timeout 30 ./target/release/pmat analyze mutation \
-		--file src/utils/path_validator.rs \
-		--timeout 30 \
-		--format json \
-		--output mutation_results/ci_path_validator.json || echo "⚠️  Timed out"
-	@echo "  Testing calculator.rs (30s timeout)..."
-	@timeout 30 ./target/release/pmat analyze mutation \
-		--file src/quality/calculator.rs \
-		--timeout 30 \
-		--format json \
-		--output mutation_results/ci_calculator.json || echo "⚠️  Timed out"
-	@echo "✅ CI mutation testing completed!"
-	@echo "📊 Results: mutation_results/ci_*.json"
-
 # Mutation score summary (parse JSON reports)
 test-mutation-summary:
 	@echo "📊 Mutation Testing Summary"
 	@echo "======================================"
 	@if [ -d mutation_results ]; then \
-		echo "PMAT Results:"; \
-		for file in mutation_results/pmat_*.json; do \
-			if [ -f "$$file" ]; then \
-				echo "  $$file:"; \
-				jq -r '.summary // {total_mutants: 0, caught: 0, missed: 0, timeout: 0, score: 0} | "    Total: \(.total_mutants) | Caught: \(.caught) | Missed: \(.missed) | Score: \(.score)%"' "$$file" 2>/dev/null || echo "    (parsing failed)"; \
-			fi; \
-		done; \
-		echo ""; \
 		echo "cargo-mutants Results:"; \
 		for file in mutation_results/cargo_*.txt; do \
 			if [ -f "$$file" ]; then \
@@ -501,7 +401,7 @@ test-mutation-summary:
 			fi; \
 		done; \
 	else \
-		echo "❌ No mutation results found. Run 'make test-mutation-dual' first."; \
+		echo "❌ No mutation results found. Run 'make test-mutation-cargo-quick' first."; \
 	fi
 	@echo "======================================"
 
@@ -512,9 +412,7 @@ test-mutation-clean:
 	@rm -rf mutants.out/ mutants.out.old/
 	@echo "✅ Mutation artifacts cleaned!"
 
-.PHONY: test-mutation-pmat-quick test-mutation-pmat-full \
-test-mutation-cargo-quick test-mutation-cargo-full \
-test-mutation-dual test-mutation-ci \
+.PHONY: test-mutation-cargo-quick test-mutation-cargo-full \
 test-mutation-summary test-mutation-clean
 
 # Run all stratified tests in parallel
@@ -834,14 +732,7 @@ update-rust-docs: release
 # Run MCP server
 run-mcp:
 	@echo "🚀 Starting MCP server..."
-	@cargo run --release --manifest-path Cargo.toml
-
-# Run MCP server in test mode
-run-mcp-test:
-	@echo "🧪 Starting MCP server in test mode..."
-	@cargo run --release --manifest-path Cargo.toml -- --test
-
-
+	@cargo run --release --manifest-path Cargo.toml -- --mode mcp
 
 # Build all projects (binaries only - no Docker)
 build: validate-docs validate-naming validate-book
@@ -1304,11 +1195,7 @@ server-build-docker: ## Build Docker image
 
 server-run-mcp: ## Run MCP server in STDIO mode
 	@echo "🚀 Starting MCP server..."
-	@cargo run --release --manifest-path Cargo.toml
-
-server-run-mcp-test: ## Run MCP server in test mode
-	@echo "🧪 Starting MCP server in test mode..."
-	@cargo run --release --manifest-path Cargo.toml -- --test
+	@cargo run --release --manifest-path Cargo.toml -- --mode mcp
 
 server-benchmark: ## Run benchmarks
 	@echo "⚡ Running benchmarks..."
@@ -1791,7 +1678,7 @@ quickstart: setup
 	@echo "==================="
 	@echo ""
 	@echo "1. Test the MCP server:"
-	@echo "   make server-run-mcp-test"
+	@echo "   make server-run-mcp"
 	@echo ""
 	@echo "2. In another terminal, test with Claude Code:"
 	@echo "   claude mcp add /path/to/paiml-mcp-agent-toolkit/server"
@@ -1858,14 +1745,6 @@ help:
 	@echo ""
 	@echo "Running:"
 	@echo "  run-mcp      - Run MCP server in STDIO mode"
-	@echo "  run-mcp-test - Run MCP server in test mode"
-	@echo ""
-	@echo "Interface Testing (CLI, MCP, HTTP):"
-	@echo "  test-all-interfaces        - MANDATORY triple-interface testing"
-	@echo "  test-feature-all-interfaces FEATURE=<name> - Test specific feature across interfaces"
-	@echo "  test-interface-consistency - Validate consistent results across interfaces"
-	@echo "  benchmark-all-interfaces   - Performance benchmark across interfaces"
-	@echo "  load-test-interfaces       - Load test all interfaces"
 	@echo ""
 	@echo "Installation:"
 	@echo "  local-install  - Install for development (NO VERSION BUMP) - RECOMMENDED"
@@ -1881,7 +1760,7 @@ help:
 	@echo "  client-*    - Run any client Makefile target"
 	@echo ""
 	@echo "Examples:"
-	@echo "  make server-run-mcp-test  - Run MCP server in test mode"
+	@echo "  make server-run-mcp       - Run MCP server in STDIO mode"
 	@echo "  make server-build-binary  - Build server binary only (no Docker)"
 	@echo "  make server-build-docker  - Build Docker image only"
 	@echo "  make client-build         - Build client only"
@@ -1908,154 +1787,6 @@ help:
 	@for project in $(PROJECTS); do \
 		echo "  - $$project"; \
 	done
-
-# =============================================================================
-# Triple Interface Testing (CLI, MCP, HTTP) - MANDATORY for all development
-# =============================================================================
-
-# Session Start Ritual - Test all interfaces with core functionality
-test-all-interfaces: release
-	@echo "🔄 MANDATORY TRIPLE-INTERFACE TESTING: CLI, MCP, HTTP"
-	@echo "📖 As per CLAUDE.md: This project MUST test ALL THREE interfaces continuously"
-	@echo ""
-	@echo "🚀 Starting HTTP server in background..."
-	@./target/release/pmat serve --port 8080 &
-	@HTTP_PID=$$!; \
-	sleep 3; \
-	echo ""; \
-	echo "=== Testing Complexity Analysis Across All Interfaces ==="; \
-	echo ""; \
-	echo "🖥️  CLI Interface:"; \
-	time ./target/release/pmat analyze complexity --top-files 5 --format json > cli-complexity.json; \
-	echo "CLI Response size: $$(wc -c < cli-complexity.json) bytes"; \
-	echo ""; \
-	echo "🔗 MCP Interface:"; \
-	echo '{"jsonrpc":"2.0","method":"analyze_complexity","params":{"project_path":"./","top_files":5,"format":"json"},"id":1}' | \
-		./target/release/pmat --mode mcp > mcp-complexity.json; \
-	echo "MCP Response size: $$(wc -c < mcp-complexity.json) bytes"; \
-	echo ""; \
-	echo "🌐 HTTP Interface:"; \
-	time curl -sf -X GET "http://localhost:8080/api/v1/analyze/complexity?top_files=5&format=json" > http-complexity.json || exit 1; \
-	echo "HTTP Response size: $$(wc -c < http-complexity.json) bytes"; \
-	echo ""; \
-	echo "✅ All interfaces tested successfully!"; \
-	echo "🧹 Cleaning up..."; \
-	kill $$HTTP_PID 2>/dev/null || true; \
-	rm -f cli-complexity.json mcp-complexity.json http-complexity.json || true
-
-# Test specific feature across all interfaces
-# Usage: make test-feature-all-interfaces FEATURE=complexity
-# The FEATURE variable must be provided by the user
-FEATURE ?= 
-test-feature-all-interfaces: release
-	@if [ -z "$(FEATURE)" ]; then \
-		echo "Error: FEATURE not specified"; \
-		echo "Usage: make test-feature-all-interfaces FEATURE=complexity"; \
-		echo "Available features: complexity, churn, dag, context"; \
-		exit 1; \
-	fi
-	@echo "🧪 Testing $(FEATURE) feature across all interfaces..."
-	@./target/release/pmat serve --port 8080 &
-	@HTTP_PID=$$!; \
-	sleep 2; \
-	case "$(FEATURE)" in \
-		complexity) \
-			echo "CLI: ./target/release/pmat analyze complexity --top-files 5"; \
-			./target/release/pmat analyze complexity --top-files 5 --format full; \
-			echo "MCP: analyze_complexity method"; \
-			echo '{"jsonrpc":"2.0","method":"analyze_complexity","params":{"top_files":5},"id":1}' | ./target/release/pmat --mode mcp; \
-			echo "HTTP: GET /api/v1/analyze/complexity"; \
-			curl -sf "http://localhost:8080/api/v1/analyze/complexity?top_files=5" || exit 1; \
-			;; \
-		churn) \
-			echo "CLI: ./target/release/pmat analyze churn --days 7"; \
-			./target/release/pmat analyze churn --days 7 --top-files 5 --format summary; \
-			echo "MCP: analyze_churn method"; \
-			echo '{"jsonrpc":"2.0","method":"analyze_churn","params":{"days":7,"top_files":5},"id":1}' | ./target/release/pmat --mode mcp; \
-			echo "HTTP: GET /api/v1/analyze/churn"; \
-			curl -sf "http://localhost:8080/api/v1/analyze/churn?days=7&top_files=5" || exit 1; \
-			;; \
-		context) \
-			echo "CLI: ./target/release/pmat context"; \
-			./target/release/pmat context --format json > /tmp/cli_context.json; \
-			echo "MCP: analyze_context method"; \
-			echo '{"jsonrpc":"2.0","method":"analyze_context","params":{},"id":1}' | ./target/release/pmat --mode mcp > /tmp/mcp_context.json; \
-			echo "HTTP: GET /api/v1/context"; \
-			curl -sf "http://localhost:8080/api/v1/context" > /tmp/http_context.json || exit 1; \
-			;; \
-		*) \
-			echo "Unknown feature: $(FEATURE)"; \
-			;; \
-	esac; \
-	kill $$HTTP_PID 2>/dev/null || true
-
-# Interface consistency validation
-test-interface-consistency: release
-	@echo "🔍 Testing interface consistency (same results across CLI/MCP/HTTP)..."
-	@./target/release/pmat serve --port 8080 &
-	@HTTP_PID=$$!; \
-	sleep 3; \
-	echo "Generating complexity analysis via all interfaces..."; \
-	./target/release/pmat analyze complexity --top-files 3 --format json > consistency-cli.json; \
-	echo '{"jsonrpc":"2.0","method":"analyze_complexity","params":{"top_files":3,"format":"json"},"id":1}' | \
-		./target/release/pmat --mode mcp | jq '.result' > consistency-mcp.json; \
-	curl -sf "http://localhost:8080/api/v1/analyze/complexity?top_files=3&format=json" > consistency-http.json || exit 1; \
-	echo "Comparing outputs..."; \
-	if diff -q consistency-cli.json consistency-mcp.json >/dev/null && \
-	   diff -q consistency-cli.json consistency-http.json >/dev/null; then \
-		echo "✅ All interfaces return consistent results!"; \
-	else \
-		echo "⚠️  Interfaces return different results:"; \
-		echo "CLI vs MCP:"; \
-		diff consistency-cli.json consistency-mcp.json || true; \
-		echo "CLI vs HTTP:"; \
-		diff consistency-cli.json consistency-http.json || true; \
-	fi; \
-	kill $$HTTP_PID 2>/dev/null || true; \
-	rm -f consistency-cli.json consistency-mcp.json consistency-http.json || true
-
-# Performance benchmark across interfaces
-benchmark-all-interfaces: release
-	@echo "⚡ Performance benchmarking across all interfaces..."
-	@./target/release/pmat serve --port 8080 &
-	@HTTP_PID=$$!; \
-	sleep 3; \
-	echo "Benchmarking complexity analysis (5 iterations each):"; \
-	echo ""; \
-	echo "CLI Interface:"; \
-	hyperfine --warmup 2 --min-runs 5 \
-		"./target/release/pmat analyze complexity --top-files 5 --format json"; \
-	echo ""; \
-	echo "MCP Interface:"; \
-	hyperfine --warmup 2 --min-runs 5 \
-		"echo '{\"jsonrpc\":\"2.0\",\"method\":\"analyze_complexity\",\"params\":{\"top_files\":5},\"id\":1}' | ./target/release/pmat --mode mcp"; \
-	echo ""; \
-	echo "HTTP Interface:"; \
-	hyperfine --warmup 2 --min-runs 5 \
-		"curl -s http://localhost:8080/api/v1/analyze/complexity?top_files=5"; \
-	kill $$HTTP_PID 2>/dev/null || true
-
-# Interface load testing
-load-test-interfaces: release
-	@echo "🏋️  Load testing all interfaces..."
-	@./target/release/pmat serve --port 8080 &
-	@HTTP_PID=$$!; \
-	sleep 3; \
-	echo "HTTP Load Test (100 requests, 10 concurrent):"; \
-	if command -v ab >/dev/null 2>&1; then \
-		ab -n 100 -c 10 -k "http://localhost:8080/api/v1/analyze/complexity?top_files=5"; \
-	else \
-		echo "⚠️  Apache Bench (ab) not installed. Install with: sudo apt-get install apache2-utils"; \
-	fi; \
-	echo ""; \
-	echo "CLI Parallel Test (10 concurrent processes):"; \
-	for i in $$(seq 1 10); do \
-		./target/release/pmat analyze complexity --top-files 5 --format json > /tmp/cli_test_$$i.json & \
-	done; \
-	wait; \
-	echo "✅ CLI parallel test completed"; \
-	rm -f /tmp/cli_test_*.json || true; \
-	kill $$HTTP_PID 2>/dev/null || true
 
 # =============================================================================
 # Enhanced Analysis Targets Using Built Binary
@@ -2276,20 +2007,10 @@ mermaid-compliance-report:
 	cargo test --test all modules::mermaid_artifact_tests -- --nocapture > mermaid-compliance.txt 2>&1 || true
 	@echo "Report saved to mermaid-compliance.txt"
 
-# Deterministic Artifact Generation Targets
-generate-artifacts:
-	@echo "🎯 Generating deterministic artifacts..."
-	cargo run --release -- generate-artifacts --output ../artifacts/ --deterministic
-
 # Test deterministic generation (multiple runs should be identical)
 test-determinism:
 	@echo "🔬 Testing artifact generation determinism..."
 	PROPTEST_CASES=2 cargo test determinism_tests -- --nocapture
-
-# Verify artifact integrity using stored hashes
-verify-artifacts:
-	@echo "🔐 Verifying artifact integrity..."
-	cargo run --release -- verify-artifacts --path ../artifacts/
 
 # SATD (Self-Admitted Technical Debt) Analysis Targets using built binary
 analyze-satd: release
@@ -2388,7 +2109,7 @@ dogfood-all: release
 	@echo "✅ Custom complexity thresholds working correctly"
 	@echo ""
 	@echo "=== Issue #33: Deep Context Complexity Analysis ==="
-	@./target/release/pmat analyze deep-context --format summary --top-files 5
+	@./target/release/pmat analyze deep-context --top-files 5
 	@echo "✅ Deep context now shows accurate complexity values (not fixed at 1.0)"
 	@echo ""
 	@echo "=== Issue #34: Lint Hotspot with Enforcement ==="
@@ -2411,7 +2132,7 @@ dogfood-enforce: release
 	@./target/release/pmat analyze lint-hotspot --enforce --max-density 0.1 || (echo "❌ Lint enforcement failed" && exit 1)  
 	@echo "✅ All enforcement checks passed - zero violations detected"
 
-.PHONY: test-mermaid-spec mermaid-compliance-report generate-artifacts test-determinism verify-artifacts analyze-satd analyze-satd-evolution export-critical-satd satd-metrics clean-mermaid-validator validate-all-specs benchmark-specs kaizen dogfood-all dogfood-ci dogfood-enforce
+.PHONY: test-mermaid-spec mermaid-compliance-report test-determinism analyze-satd analyze-satd-evolution export-critical-satd satd-metrics clean-mermaid-validator validate-all-specs benchmark-specs kaizen dogfood-all dogfood-ci dogfood-enforce
 # Context generation optimized for server source
 context-fast: release
 	@echo '📊 Generating context for server source code (fast)...'
@@ -2530,10 +2251,10 @@ sprint-close:
 	@echo ""
 	@echo "🔧 Running quality gate analysis..."
 	@if [ -f "./target/debug/pmat" ]; then \
-		./target/debug/pmat quality-gate --strict || (echo "❌ Quality gates failed" && exit 1); \
+		./target/debug/pmat quality-gate --fail-on-violation || (echo "❌ Quality gates failed" && exit 1); \
 	else \
 		echo "⚠️  PMAT binary not found, building..."; \
-		make build && ./target/debug/pmat quality-gate --strict; \
+		make build && ./target/debug/pmat quality-gate --fail-on-violation; \
 	fi
 	@echo ""
 	@echo "📈 Updating velocity tracking..."
@@ -2568,10 +2289,10 @@ quality-gate-full:
 	@echo ""
 	@echo "1️⃣  Running PMAT quality analysis..."
 	@if [ -f "./target/debug/pmat" ]; then \
-		./target/debug/pmat quality-gate --strict; \
+		./target/debug/pmat quality-gate --fail-on-violation; \
 	else \
 		echo "Building PMAT first..."; \
-		make build && ./target/debug/pmat quality-gate --strict; \
+		make build && ./target/debug/pmat quality-gate --fail-on-violation; \
 	fi
 	@echo ""
 	@echo "2️⃣  Checking documentation synchronization..."
@@ -2716,7 +2437,7 @@ pmat-validate-docs: ## Validate documentation accuracy (hallucination detection 
 pmat-quality-gate: ## Run PMAT quality gates (O(1) validation)
 	@echo "🔍 Running PMAT quality gates (dogfooding)..."
 	@which pmat > /dev/null 2>&1 || { echo "❌ PMAT not found! Install with: cargo install --path server"; exit 1; }
-	@cargo run --release --bin pmat -- quality-gate --check-metrics --check-tdg
+	@cargo run --release --bin pmat -- quality-gate --fail-on-violation
 	@echo "✅ PMAT quality gates passed!"
 
 .PHONY: pmat-rust-score

@@ -13,7 +13,7 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 
 ### Core Documentation
 - **[SPECIFICATION.md](./SPECIFICATION.md)** - Complete system specification (source of truth)
-- **[CLAUDE_CODE_AGENT.md](./CLAUDE_CODE_AGENT.md)** - Claude Code Agent Mode user guide (v2.12.0)
+- **[CLAUDE_CODE_AGENT.md](./CLAUDE_CODE_AGENT.md)** - pmat with Claude Code
 - **[DOCUMENTATION_STRUCTURE.md](./DOCUMENTATION_STRUCTURE.md)** - Documentation organization guide
 
 ### Active Documentation
@@ -43,7 +43,8 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 - **[guides/](./guides/)** - User and integration guides
   - [interfaces-overview.md](./guides/interfaces-overview.md) - Command line, MCP and library
   - [refactor-auto-guide.md](./guides/refactor-auto-guide.md) - Automated refactoring guide
-  - [github-actions-quality-gate.md](./guides/github-actions-quality-gate.md) - CI/CD integration
+  - [github-actions-quality-gate.md](./guides/github-actions-quality-gate.md) - pmat in GitHub Actions
+  - [ci-cd-tdg-integration.md](./guides/ci-cd-tdg-integration.md) - Git hooks and CI that check the grade of every commit
 
 #### Dogfooding
 - **[dogfooding/](./dogfooding/)** - Real-world validation of PMAT features

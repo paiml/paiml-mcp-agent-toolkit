@@ -39,13 +39,13 @@ PMAT is a zero-configuration AI context generation system with extreme quality e
 
 ```
 # Analyze code quality
-pmat quality-gate --strict
+pmat quality-gate
 
 # Generate AI context
 pmat context
 
-# Start Claude Code Agent Mode
-pmat agent mcp-server
+# Start the MCP server
+pmat --mode mcp
 ```
 
 ## Claude Code Integration
@@ -57,7 +57,7 @@ Configure PMAT as an MCP server in Claude Code settings:
   "mcpServers": {
     "pmat": {
       "command": "pmat",
-      "args": ["agent", "mcp-server"],
+      "args": ["--mode", "mcp"],
       "env": {}
     }
   }

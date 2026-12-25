@@ -1,126 +1,54 @@
-# WebAssembly and AssemblyScript Support
+# WebAssembly and AssemblyScript
 
-## Overview
+pmat has two commands for them. Both print a summary; `--format json` prints the same as JSON.
 
-PAIML MCP Agent Toolkit v0.26.2 introduces comprehensive WebAssembly analysis capabilities, supporting both WebAssembly binary/text formats and AssemblyScript source code.
-
-## Features
-
-### WebAssembly Analysis (`pmat analyze webassembly`)
-
-Analyzes WebAssembly modules in both binary (`.wasm`) and text (`.wat`) formats.
+## WebAssembly
 
 ```bash
-# Analyze all WebAssembly files in current directory
-pmat analyze webassembly
-
-# Include only binary files
-pmat analyze webassembly --include-binary --no-include-text
-
-# Enable comprehensive analysis
-pmat analyze webassembly --memory-analysis --security --complexity
-
-# Output to JSON format
-pmat analyze webassembly --format json -o wasm-analysis.json
+pmat analyze web-assembly
 ```
 
-#### Supported Metrics
-- **Function count**: Total functions in the module
-- **Import/Export analysis**: External dependencies and exposed APIs
-- **Memory metrics**: Linear memory pages and usage patterns
-- **Complexity analysis**: Cyclomatic and cognitive complexity
-- **Security validation**: Basic security checks
+For a folder with `add.wasm` and `math.wat`:
 
-### AssemblyScript Analysis (`pmat analyze assemblyscript`)
+```text
+📁 Found 2 WebAssembly files
+✅ Analyzed binary: ./add.wasm
+✅ Parsed WAT: ./math.wat
+⚠️  Not reported: ./math.wat — .wat text format is parsed for security/complexity checks only; metrics come from binary .wasm files
 
-Specialized analysis for AssemblyScript - a TypeScript-like language that compiles to WebAssembly.
+1. ./add.wasm — functions 1 / memory pages 0
+```
+
+Three options add a section each:
 
 ```bash
-# Basic AssemblyScript analysis
-pmat analyze assemblyscript
-
-# Enable WASM complexity metrics
-pmat analyze assemblyscript --wasm-complexity
-
-# Full analysis with all features
-pmat analyze assemblyscript --wasm-complexity --memory-analysis --security
-
-# Custom timeout for large projects
-pmat analyze assemblyscript --timeout 60
+pmat analyze web-assembly --security --memory-analysis --complexity
 ```
 
-#### Features
-- **TypeScript-like syntax support**: Familiar syntax for web developers
-- **WASM-specific metrics**: Gas estimation, memory pressure
-- **Memory safety**: Iterative parsing prevents stack overflow
-- **Performance tracking**: Analysis time metrics
+```text
+## Security (--security)
+- [info/security] ./add.wasm no issue found by the binary format/size rules
+- [Medium/ResourceExhaustion] ./math.wat line 2: linear memory declared with initial 1 page(s) and no maximum — the module can grow memory without bound
 
-## Implementation Details
+## Memory (--memory-analysis)
+- [info/linear-memory] ./add.wasm declares no linear memory
 
-### Memory Safety
-All WebAssembly parsers include comprehensive safety protections:
-- **File size limits**: 10MB default maximum
-- **Timeout protection**: 30-second parsing timeout
-- **Iterative parsing**: Prevents stack overflow on deeply nested structures
-- **Node limits**: Maximum 100,000 AST nodes per file
-
-### Architecture
-```
-services/wasm/
-├── assemblyscript.rs    # AssemblyScript parser
-├── binary.rs           # WASM binary analyzer
-├── wat.rs              # WebAssembly Text parser
-├── complexity.rs       # Complexity metrics
-├── security.rs         # Security validation
-├── parallel.rs         # Parallel processing
-├── types.rs            # Core type definitions
-└── error.rs            # Error handling
+## Complexity (--complexity)
+- [info/text-module-complexity] ./math.wat 1 branches (if, br_if, br_table), 0 loops
 ```
 
-### Output Formats
-- **Summary**: Human-readable summary (default)
-- **JSON**: Machine-readable format for tooling
-- **SARIF**: IDE integration format
-- **Markdown**: Documentation-friendly format
+The security rules look at the format, the size and the memory of a module. They are not an audit.
 
-## Use Cases
+## AssemblyScript
 
-### 1. WebAssembly Module Analysis
-Analyze compiled WASM modules to understand their structure and complexity:
 ```bash
-pmat analyze webassembly -p ./wasm-modules --format json
+pmat analyze assembly-script
 ```
 
-### 2. AssemblyScript Development
-Monitor code quality during AssemblyScript development:
-```bash
-pmat analyze assemblyscript --wasm-complexity --watch
+It measures the complexity of each file:
+
+```text
+1. ./index.ts — cyclomatic 2 / cognitive 2
 ```
 
-### 3. Security Auditing
-Basic security validation for WebAssembly modules:
-```bash
-pmat analyze webassembly --security -o security-report.md
-```
-
-### 4. CI/CD Integration
-Integrate into build pipelines:
-```bash
-pmat analyze assemblyscript --format sarif -o results.sarif
-pmat quality-gate --fail-on-violation
-```
-
-## Limitations
-
-- Basic implementation focused on core metrics
-- Security validation is rudimentary
-- No support for WASI (WebAssembly System Interface) yet
-- AssemblyScript parsing uses heuristics rather than full AST
-
-## Future Enhancements
-
-- Full tree-sitter integration for AssemblyScript
-- Advanced security analysis
-- WASI support
-- WebAssembly component model support
-- Integration with wasmtime/wasmer for runtime analysis
+`pmat analyze complexity` reads the same files and lists each function.

@@ -57,11 +57,11 @@ case "$1" in
         echo "  pmat --version                    # Verify installation"
         echo "  pmat context                      # Generate AI context"
         echo "  pmat quality-gate                 # Run quality checks"
-        echo "  pmat agent mcp-server             # Claude Code integration"
+        echo "  pmat --mode mcp                   # Claude Code integration"
         echo ""
         echo "🤖 Claude Code Integration:"
         echo "  Add to Claude Code settings.json:"
-        echo '  "mcpServers": { "pmat": { "command": "pmat", "args": ["agent", "mcp-server"] } }'
+        echo '  "mcpServers": { "pmat": { "command": "pmat", "args": ["--mode", "mcp"] } }'
         echo ""
         echo "🔧 Service Management (Optional):"
         echo "  sudo systemctl enable pmat-agent   # Enable service"

@@ -67,13 +67,10 @@ pmat tdg . --format json --include-components
 }
 ```
 
-### Critical Files Only
+### A Table for Documentation
 
 ```bash
-# Show only files with TDG > 2.5 (critical threshold)
-pmat tdg . --critical-only --format markdown
-
-# Output in markdown format for documentation
+pmat tdg . --format markdown
 ```
 
 ### CI/CD Integration with SARIF

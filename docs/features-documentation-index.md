@@ -13,7 +13,7 @@ This index provides quick access to all PMAT feature documentation, including bo
 
 ### ✅ Automated Code Improvement
 - [**🔧 Clippy Automation Guide**](./clippy-automatic-fixes-guide.md) - Comprehensive guide to automatic clippy fixes
-- [**📊 Clippy Automation Summary**](./clippy-automation-summary.md) - Executive summary with metrics and ROI
+- [**📊 Clippy Automation Summary**](./clippy-automation-summary.md) - pmat lists clippy warnings and does not fix them
 - [**Refactoring Engine**](./specifications/components/infrastructure.md) - AI-powered code refactoring
 
 ### ✅ Build System Support

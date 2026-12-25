@@ -41,7 +41,7 @@ brew install --build-from-source Formula/pmat.rb
 
 # Test functionality
 pmat --version
-pmat agent --help
+pmat --help
 
 # Test uninstall
 brew uninstall pmat

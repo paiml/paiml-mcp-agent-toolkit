@@ -114,7 +114,7 @@ After binary installation:
   "mcpServers": {
     "pmat": {
       "command": "pmat",
-      "args": ["agent", "mcp-server"],
+      "args": ["--mode", "mcp"],
       "env": {}
     }
   }

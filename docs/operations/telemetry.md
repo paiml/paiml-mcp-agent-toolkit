@@ -222,8 +222,8 @@ async fn handle_mcp_request(
 Enable with CLI flag:
 ```bash
 pmat analyze complexity -v        # INFO level
-pmat analyze complexity -vv       # DEBUG level
-pmat analyze complexity -vvv      # TRACE level
+pmat analyze complexity --debug   # DEBUG level
+pmat analyze complexity --trace   # TRACE level
 ```
 
 ### Debug Assertions

@@ -7,7 +7,7 @@ Examples of using PMAT for complexity analysis.
 ## Basic Example
 
 ```bash
-pmat context --complexity-threshold 10
+pmat analyze complexity --max-cyclomatic 10
 ```
 
 ## Related Documentation

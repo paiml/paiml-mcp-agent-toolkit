@@ -37,7 +37,7 @@ After installing the binary, configure Claude Code Agent Mode:
      "mcpServers": {
        "pmat": {
          "command": "pmat",
-         "args": ["agent", "mcp-server"],
+         "args": ["--mode", "mcp"],
          "env": {}
        }
      }
@@ -85,8 +85,8 @@ pmat --version
 pmat context
 pmat quality-gate
 
-# Start Claude Code Agent Mode
-pmat agent mcp-server
+# Start the MCP server
+pmat --mode mcp
 ```
 
 Support

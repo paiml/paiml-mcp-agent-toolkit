@@ -237,7 +237,7 @@ sudo apt install pmat
 
 # Verify functionality
 pmat --version
-pmat agent mcp-server --help
+pmat --help
 ```
 
 ## 📞 Support and Resources

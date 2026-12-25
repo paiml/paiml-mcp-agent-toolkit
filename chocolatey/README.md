@@ -49,7 +49,7 @@ After binary installation, configure Claude Code:
   "mcpServers": {
     "pmat": {
       "command": "pmat",
-      "args": ["agent", "mcp-server"],
+      "args": ["--mode", "mcp"],
       "env": {}
     }
   }
