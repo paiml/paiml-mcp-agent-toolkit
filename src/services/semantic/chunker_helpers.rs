@@ -83,7 +83,12 @@ fn find_function_declarator_name<'a>(node: Node<'a>, _source: &str) -> Option<No
         return find_function_declarator_name(node.named_child(0)?, _source);
     }
     if node.kind() == "function_declarator" {
-        return find_function_declarator_name(node.child_by_field_name("declarator")?, _source);
+        let name = node.child_by_field_name("declarator")?;
+        // A macro makes the name: `int PREFIX(inflate)(int a)`
+        if name.kind() == "function_declarator" {
+            return Some(name);
+        }
+        return find_function_declarator_name(name, _source);
     }
     if node.kind() == "pointer_declarator" {
         return find_function_declarator_name(node.child_by_field_name("declarator")?, _source);

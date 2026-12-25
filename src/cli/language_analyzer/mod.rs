@@ -20,7 +20,7 @@ mod types;
 // `find_brace_balanced_end` is the codebase's real, string-aware end-of-block
 // finder; services use it instead of guessing function extents (#652, #656).
 pub use braces::BraceAnalyzer;
-pub use c::CAnalyzer;
+pub use c::{CAnalyzer, CppAnalyzer};
 pub(crate) use complexity::find_brace_balanced_end;
 pub use dynamic::{LuaAnalyzer, ScalaAnalyzer, SqlAnalyzer};
 pub use javascript::JavaScriptAnalyzer;
@@ -186,13 +186,11 @@ pub fn create_analyzer(language: Language) -> Box<dyn LanguageAnalyzer> {
         Language::JavaScript | Language::TypeScript => Box::new(JavaScriptAnalyzer),
         Language::Python => Box::new(PythonAnalyzer::new()),
         Language::C => Box::new(CAnalyzer),
-        // C++ function syntax is similar enough to JavaScript for basic extraction
-        Language::CPP => Box::new(JavaScriptAnalyzer),
-        Language::Go => Box::new(BraceAnalyzer),
+        Language::CPP => Box::new(CppAnalyzer),
+        Language::Go => Box::new(BraceAnalyzer::new(true)),
         // Bash function syntax: function name() { } or name() { } - similar to JavaScript
         Language::Bash => Box::new(JavaScriptAnalyzer),
-        // Java method syntax: public Type name(params) { } - similar to C
-        Language::Java => Box::new(CAnalyzer),
+        Language::Java | Language::CSharp => Box::new(BraceAnalyzer::new(false)),
         // Kotlin fun syntax: dedicated unconditional analyzer (#2367)
         Language::Kotlin => Box::new(KotlinAnalyzer),
         // Ruby def syntax: def name(params) - similar to Python. No module
@@ -203,8 +201,6 @@ pub fn create_analyzer(language: Language) -> Box<dyn LanguageAnalyzer> {
         Language::PHP => Box::new(JavaScriptAnalyzer),
         // Swift func/init/deinit syntax: dedicated unconditional analyzer (#2367)
         Language::Swift => Box::new(SwiftAnalyzer),
-        // C# method syntax: public Type Name(params) { } - similar to C
-        Language::CSharp => Box::new(CAnalyzer),
         // Lua function syntax: function name(params) ... end
         Language::Lua => Box::new(LuaAnalyzer),
         Language::Sql => Box::new(SqlAnalyzer),
