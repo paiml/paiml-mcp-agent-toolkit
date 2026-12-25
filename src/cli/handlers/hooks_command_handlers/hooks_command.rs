@@ -20,33 +20,8 @@ use std::process::Command;
 /// 20)" (#1285), and it would also ignore `core.hooksPath`. Falls back to
 /// `<dir>/.git/hooks` only when git itself cannot answer (not a repo, no git binary).
 pub(crate) fn resolve_hooks_dir(dir: &Path) -> PathBuf {
-    git_hooks_dir(dir, &[]).unwrap_or_else(|| dir.join(".git").join("hooks"))
-}
-
-/// `git rev-parse --git-path hooks` run in `dir`, with extra `envs` for the git process
-/// (tests use them to isolate from the user's global config). A relative answer is
-/// relative to `dir`; older gits print one, so it is joined rather than trusted as-is.
-pub(super) fn git_hooks_dir(dir: &Path, envs: &[(&str, &str)]) -> Option<PathBuf> {
-    let out = Command::new("git")
-        .args(["rev-parse", "--git-path", "hooks"])
-        .current_dir(dir)
-        .envs(envs.iter().copied())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8(out.stdout).ok()?;
-    let answer = text.trim_end_matches(['\n', '\r']);
-    if answer.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(answer);
-    Some(if path.is_absolute() {
-        path
-    } else {
-        dir.join(path)
-    })
+    crate::services::hook_files::git_hooks_dir(dir, &[])
+        .unwrap_or_else(|| dir.join(".git").join("hooks"))
 }
 
 /// The root of the working tree that `dir` is in: git starts the hooks there.

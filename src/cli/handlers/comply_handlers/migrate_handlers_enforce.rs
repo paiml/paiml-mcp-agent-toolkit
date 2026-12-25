@@ -69,6 +69,7 @@ fn print_enforce_result(
     format: &ComplyOutputFormat,
     hooks_dir: &Path,
     hooks: &[(&str, crate::services::hook_files::HookWrite)],
+    unused: Option<String>,
 ) -> Result<()> {
     use crate::cli::colors as c;
     use crate::services::hook_files::HookWrite;
@@ -93,6 +94,9 @@ fn print_enforce_result(
     for note in crate::services::hook_files::notes(&updated) {
         eprintln!("{}", c::warn(&note));
     }
+    if let Some(note) = &unused {
+        eprintln!("{}", c::warn(note));
+    }
     match format {
         ComplyOutputFormat::Text => print_enforce_text(hooks_dir, &installed),
         ComplyOutputFormat::Json | ComplyOutputFormat::Sarif => {
@@ -100,6 +104,7 @@ fn print_enforce_result(
                 "status": if kept.is_empty() { "success" } else { "partial" },
                 "hooks_installed": installed,
                 "hooks_kept": kept,
+                "used_by_git": unused.is_none(),
                 "path": hooks_dir.display().to_string(),
             });
             println!("{}", serde_json::to_string_pretty(&result)?);
@@ -169,7 +174,8 @@ async fn handle_enforce(
         ),
         ("commit-msg", commit_msg.install_commit_msg_hook(true)?),
     ];
-    print_enforce_result(&format, &hooks_dir, &hooks)
+    let unused = crate::services::hook_files::unused_by_git(project_path);
+    print_enforce_result(&format, &hooks_dir, &hooks, unused)
 }
 
 /// Debt tickets under `.pmat-tickets/`, newest filename last.

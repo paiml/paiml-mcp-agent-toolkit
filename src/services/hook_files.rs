@@ -80,6 +80,80 @@ pub(crate) fn repository_hooks_dir(project: &Path) -> Option<PathBuf> {
     git.status.success().then_some(dir)
 }
 
+/// `git rev-parse --git-path hooks` run in `dir`, with extra `envs` for the git process
+/// (tests use them to isolate from the user's global config). A relative answer is
+/// relative to `dir`; older gits print one, so it is joined rather than trusted as-is.
+pub(crate) fn git_hooks_dir(dir: &Path, envs: &[(&str, &str)]) -> Option<PathBuf> {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(dir)
+        .envs(envs.iter().copied())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    let answer = text.trim_end_matches(['\n', '\r']);
+    if answer.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(answer);
+    Some(if path.is_absolute() {
+        path
+    } else {
+        dir.join(path)
+    })
+}
+
+/// The folder git runs the hooks of the repository at `project` from. That is another one than
+/// [`repository_hooks_dir`] when `core.hooksPath` is set. Commands that only look use this one;
+/// commands that write stay in the repository's own folder, because `core.hooksPath` may name a
+/// folder that all repositories share. `None` when no repository is at `project`.
+pub(crate) fn active_hooks_dir(project: &Path) -> Option<PathBuf> {
+    // With `GIT_DIR` git does not answer for a repository further up.
+    git_hooks_dir(project, &[("GIT_DIR", ".git")]).or_else(|| repository_hooks_dir(project))
+}
+
+/// Where git looks for the hook `name` of the repository at `project`.
+pub(crate) fn active_hook(project: &Path, name: &str) -> PathBuf {
+    let dir = active_hooks_dir(project).unwrap_or_else(|| project.join(".git").join("hooks"));
+    dir.join(name)
+}
+
+/// What to tell the user when git will not run the hooks that pmat wrote to the repository's folder.
+pub(crate) fn unused_by_git(project: &Path) -> Option<String> {
+    let real = |dir: PathBuf| fs::canonicalize(&dir).unwrap_or(dir);
+    let active = active_hooks_dir(project)?;
+    let unused = real(repository_hooks_dir(project)?) != real(active.clone());
+    let active = active.display();
+    unused.then(|| {
+        format!("git does not run these hooks: `core.hooksPath` makes it use {active}. Call them from there, or unset it")
+    })
+}
+
+/// A repository, a linked worktree of it, and the folder outside of both that git runs hooks from.
+#[cfg(test)]
+pub(crate) fn repo_with_shared_hooks() -> (tempfile::TempDir, [PathBuf; 2], PathBuf) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let [main, linked, shared] = ["main", "linked", "shared"].map(|name| tmp.path().join(name));
+    fs::create_dir_all(&main).expect("mkdir main");
+    fs::create_dir_all(&shared).expect("mkdir shared");
+    let shared_name = shared.display().to_string();
+    for args in [
+        &["init", "-q", "--template="][..],
+        &["config", "core.hooksPath", &shared_name],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "x"],
+        &["worktree", "add", "-q", "../linked"],
+    ] {
+        let git = super::git_snapshot::git_command(&main).args(args).status();
+        assert!(git.expect("git runs").success(), "{args:?}");
+    }
+    (tmp, [main, linked], shared)
+}
+
 /// The hook `name` of the repository at `project`, when it has one.
 pub(crate) fn repository_hook(project: &Path, name: &str) -> Option<PathBuf> {
     let hook = repository_hooks_dir(project)?.join(name);
@@ -253,6 +327,10 @@ pub(crate) fn notes(hooks: &[(&str, HookWrite)]) -> Vec<String> {
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "hook_files_shared_tests.rs"]
+mod shared_tests;
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

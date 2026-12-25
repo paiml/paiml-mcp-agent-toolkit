@@ -2,11 +2,11 @@
   github_issue: 2729
   item_type: task
   title: Scores do not find git hooks in linked worktrees or in a folder of your own
-  status: planned
+  status: inprogress
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:52:09+00:00"
-  updated: "2026-12-23T11:52:09+00:00"
+  updated: "2026-12-24T10:31:16+00:00"
   spec: null
   acceptance_criteria:
   - All commands find the hooks in the folder that git uses, with a test in a linked worktree
