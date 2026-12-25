@@ -2,10 +2,9 @@
 
 use pmat::tdg::{
     Grade, InMemoryBackend, Language, StorageBackend, StorageBackendFactory, StorageBackendType,
-    StorageConfig, TdgScore, TieredStore,
+    StorageConfig, TdgScore,
 };
 use std::path::PathBuf;
-use tempfile::TempDir;
 
 #[test]
 fn test_backend_factory_creation() {

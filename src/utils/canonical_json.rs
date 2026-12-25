@@ -121,5 +121,9 @@ mod tests {
                 "built_at": "t2"
             }))
         );
+        assert_ne!(
+            payload(json!({"passed": true, "violations": []})),
+            payload(json!({"passed": false, "violations": [{"message": "too complex"}]}))
+        );
     }
 }

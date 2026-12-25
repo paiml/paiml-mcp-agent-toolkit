@@ -4,7 +4,6 @@
 // These tests will fail until progress infrastructure is implemented
 
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 // ============================================================================
 // RED TEAM PROGRESS TESTS (5 tests)

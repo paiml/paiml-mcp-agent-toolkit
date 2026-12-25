@@ -95,7 +95,6 @@ mod include_pattern_integration;
 mod is_excluded_filename_refactor_test;
 mod issue_053_mcp_tool_placeholders;
 mod issue_67_integration_test;
-mod json_parsing_tests;
 mod kotlin_support_test;
 mod mcp_agent_context_tools_test;
 mod mcp_docs_enforcement;

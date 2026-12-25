@@ -225,38 +225,3 @@ impl fmt::Display for ComplexityBound {
         write!(f, "{} ({}% confidence)", self.notation(), self.confidence)
     }
 }
-
-/// Only tests need these.
-#[cfg(test)]
-impl ComplexityBound {
-    /// Estimate operations for given input size
-    pub fn estimate_operations(&self, n: f64) -> f64 {
-        f64::from(self.coefficient) * self.class.growth_factor(n)
-    }
-}
-
-/// Only tests need these.
-#[cfg(test)]
-impl BigOClass {
-    /// The number of steps for an input of size `n`.
-    pub fn growth_factor(&self, n: f64) -> f64 {
-        match self {
-            Self::Constant => 1.0,
-            Self::Logarithmic => n.log2(),
-            Self::Linear => n,
-            Self::Linearithmic => n * n.log2(),
-            Self::Quadratic => n * n,
-            Self::Cubic => n * n * n,
-            Self::Exponential => 2.0_f64.powf(n),
-            Self::Factorial => {
-                // Stirling's approximation for large n
-                if n <= 20.0 {
-                    (1..=n as u32).map(f64::from).product()
-                } else {
-                    (2.0 * std::f64::consts::PI * n).sqrt() * (n / std::f64::consts::E).powf(n)
-                }
-            }
-            Self::Unknown => f64::NAN,
-        }
-    }
-}

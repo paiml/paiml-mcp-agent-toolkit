@@ -316,7 +316,7 @@ impl std::error::Error for RoadmapTextError {}
 ///
 /// PMAT-676. Called by `work validate` (which reports it), by
 /// `RoadmapService::add_item_with_next_id` and by
-/// `RoadmapService::upsert_item_checked` (which refuse before writing, under
+/// `RoadmapService::upsert_item_in_place` (which refuse before writing, under
 /// the exclusive lock, on the same text they just read). A check any one of
 /// them skipped is a way to launder a roadmap the other two reject.
 ///

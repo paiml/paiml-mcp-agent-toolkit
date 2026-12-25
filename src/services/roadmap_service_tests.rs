@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::roadmap::ItemStatus;
     use tempfile::TempDir;
 
     fn setup_temp_service() -> (TempDir, RoadmapService) {
@@ -36,6 +37,59 @@ mod tests {
         assert_eq!(loaded.roadmap.len(), 1);
         assert_eq!(loaded.roadmap[0].id, "GH-42");
         assert_eq!(loaded.github_repo, Some("paiml/pmat".to_string()));
+    }
+
+    #[test]
+    fn test_upsert_item() {
+        let (_temp, service) = setup_temp_service();
+
+        let item1 = RoadmapItem::new("TEST-001".to_string(), "Task 1".to_string());
+        service.upsert_item_in_place(&item1).unwrap();
+
+        let roadmap = service.load().unwrap();
+        assert_eq!(roadmap.roadmap.len(), 1);
+        assert_eq!(roadmap.roadmap[0].title, "Task 1");
+
+        // Update
+        let mut item1_updated = item1.clone();
+        item1_updated.title = "Task 1 Updated".to_string();
+        item1_updated.status = ItemStatus::Completed;
+        service.upsert_item_in_place(&item1_updated).unwrap();
+
+        let roadmap = service.load().unwrap();
+        assert_eq!(roadmap.roadmap.len(), 1);
+        assert_eq!(roadmap.roadmap[0].title, "Task 1 Updated");
+        assert_eq!(roadmap.roadmap[0].status, ItemStatus::Completed);
+    }
+
+    #[test]
+    fn test_remove_item() {
+        let (_temp, service) = setup_temp_service();
+
+        let item = RoadmapItem::new("TEST-001".to_string(), "Task 1".to_string());
+        service.upsert_item_in_place(&item).unwrap();
+
+        let removed = service.remove_item("TEST-001").unwrap();
+        assert!(removed.is_some());
+        assert_eq!(removed.unwrap().id, "TEST-001");
+
+        let roadmap = service.load().unwrap();
+        assert_eq!(roadmap.roadmap.len(), 0);
+    }
+
+    #[test]
+    fn test_find_item() {
+        let (_temp, service) = setup_temp_service();
+
+        let item = RoadmapItem::from_github_issue(42, "Test".to_string());
+        service.upsert_item_in_place(&item).unwrap();
+
+        let found = service.find_item("GH-42").unwrap();
+        assert!(found.is_some());
+        assert_eq!(found.unwrap().title, "Test");
+
+        let not_found = service.find_item("NONEXISTENT").unwrap();
+        assert!(not_found.is_none());
     }
 
     #[test]
@@ -115,11 +169,205 @@ mod tests {
                     item
                 })
         }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(32))]
+            #[test]
+            fn prop_roundtrip_serialization(item in arb_roadmap_item()) {
+                let (_temp, service) = setup_temp_service();
+
+                // Save item
+                service.upsert_item_in_place(&item).unwrap();
+
+                // Load and verify
+                let loaded = service.find_item(&item.id).unwrap().unwrap();
+                assert_eq!(loaded.id, item.id);
+                assert_eq!(loaded.title, item.title);
+                assert_eq!(loaded.status, item.status);
+                assert_eq!(loaded.priority, item.priority);
+                assert_eq!(loaded.github_issue, item.github_issue);
+            }
+
+            #[test]
+            fn prop_multiple_items_preserved(items in prop::collection::vec(arb_roadmap_item(), 1..20)) {
+                let (_temp, service) = setup_temp_service();
+
+                // Ensure unique IDs
+                let mut unique_items = Vec::new();
+                let mut seen_ids = std::collections::HashSet::new();
+                for item in items {
+                    if seen_ids.insert(item.id.clone()) {
+                        unique_items.push(item);
+                    }
+                }
+
+                // Save all items
+                for item in &unique_items {
+                    service.upsert_item_in_place(&item).unwrap();
+                }
+
+                // Load and verify count
+                let roadmap = service.load().unwrap();
+                assert_eq!(roadmap.roadmap.len(), unique_items.len());
+
+                // Verify each item can be found
+                for item in &unique_items {
+                    let found = service.find_item(&item.id).unwrap();
+                    assert!(found.is_some());
+                }
+            }
+
+            #[test]
+            fn prop_upsert_is_idempotent(item in arb_roadmap_item()) {
+                let (_temp, service) = setup_temp_service();
+
+                // Insert multiple times
+                for _ in 0..5 {
+                    service.upsert_item_in_place(&item).unwrap();
+                }
+
+                // Should only have one item
+                let roadmap = service.load().unwrap();
+                assert_eq!(roadmap.roadmap.len(), 1);
+            }
+
+            #[test]
+            fn prop_remove_actually_removes(item in arb_roadmap_item()) {
+                let (_temp, service) = setup_temp_service();
+
+                // Add item
+                service.upsert_item_in_place(&item).unwrap();
+                assert!(service.find_item(&item.id).unwrap().is_some());
+
+                // Remove item
+                let removed = service.remove_item(&item.id).unwrap();
+                assert!(removed.is_some());
+
+                // Verify it's gone
+                assert!(service.find_item(&item.id).unwrap().is_none());
+            }
+
+            #[test]
+            fn prop_yaml_always_valid(items in prop::collection::vec(arb_roadmap_item(), 0..10)) {
+                let (_temp, service) = setup_temp_service();
+
+                let mut roadmap = Roadmap::new(Some("test/test".to_string()));
+                for item in items {
+                    roadmap.upsert_item(item);
+                }
+
+                // Save should never fail for valid items
+                service.save(&roadmap).unwrap();
+
+                // Load should always succeed
+                let loaded = service.load().unwrap();
+                assert_eq!(loaded.roadmap.len(), roadmap.roadmap.len());
+
+                // YAML should be parseable by external parser
+                let yaml_content = fs::read_to_string(service.path()).unwrap();
+                let _: crate::yaml::Value = crate::yaml::from_str(&yaml_content).unwrap();
+            }
+        }
     }
 
     // Edge case tests
     mod edge_cases {
         use super::*;
+
+        #[test]
+        fn test_empty_title_allowed() {
+            let (_temp, service) = setup_temp_service();
+            let item = RoadmapItem::new("TEST-001".to_string(), "".to_string());
+            service.upsert_item_in_place(&item).unwrap();
+
+            let loaded = service.find_item("TEST-001").unwrap().unwrap();
+            assert_eq!(loaded.title, "");
+        }
+
+        #[test]
+        fn test_special_characters_in_title() {
+            let (_temp, service) = setup_temp_service();
+            let special_title = "Test: \"quotes\", 'apostrophes', <html>, & ampersands, 日本語";
+            let item = RoadmapItem::new("TEST-001".to_string(), special_title.to_string());
+            service.upsert_item_in_place(&item).unwrap();
+
+            let loaded = service.find_item("TEST-001").unwrap().unwrap();
+            assert_eq!(loaded.title, special_title);
+        }
+
+        #[test]
+        fn test_multiline_title() {
+            let (_temp, service) = setup_temp_service();
+            let multiline = "Line 1\nLine 2\nLine 3";
+            let item = RoadmapItem::new("TEST-001".to_string(), multiline.to_string());
+            service.upsert_item_in_place(&item).unwrap();
+
+            let loaded = service.find_item("TEST-001").unwrap().unwrap();
+            assert_eq!(loaded.title, multiline);
+        }
+
+        #[test]
+        fn test_very_long_title() {
+            let (_temp, service) = setup_temp_service();
+            let long_title = "A".repeat(10000);
+            let item = RoadmapItem::new("TEST-001".to_string(), long_title.clone());
+            service.upsert_item_in_place(&item).unwrap();
+
+            let loaded = service.find_item("TEST-001").unwrap().unwrap();
+            assert_eq!(loaded.title, long_title);
+        }
+
+        #[test]
+        fn test_concurrent_operations() {
+            use std::sync::Arc;
+            use std::thread;
+
+            let temp_dir = TempDir::new().unwrap();
+            let roadmap_path = temp_dir.path().join("roadmap.yaml");
+            let service = Arc::new(RoadmapService::new(&roadmap_path));
+
+            // Initialize empty roadmap
+            service.initialize(None).unwrap();
+
+            // Test concurrent WRITES (should be safe with file locking)
+            let mut handles = vec![];
+            for i in 0..10 {
+                let svc = Arc::clone(&service);
+                let handle = thread::spawn(move || {
+                    let item = RoadmapItem::new(
+                        format!("THREAD-{:03}", i),
+                        format!("Item from thread {}", i),
+                    );
+                    // This will acquire an exclusive lock, preventing race conditions
+                    svc.upsert_item_in_place(&item).unwrap();
+                });
+                handles.push(handle);
+            }
+
+            // Wait for all threads to complete
+            for handle in handles {
+                handle.join().unwrap();
+            }
+
+            // Verify ALL 10 items were added (proves no race conditions)
+            let roadmap = service.load().unwrap();
+            assert_eq!(
+                roadmap.roadmap.len(),
+                10,
+                "All 10 concurrent writes should succeed with file locking"
+            );
+
+            // Verify each item exists
+            for i in 0..10 {
+                let item_id = format!("THREAD-{:03}", i);
+                let found = service.find_item(&item_id).unwrap();
+                assert!(
+                    found.is_some(),
+                    "Item {} should exist after concurrent write",
+                    item_id
+                );
+            }
+        }
 
         #[test]
         fn test_malformed_yaml_recovery() {

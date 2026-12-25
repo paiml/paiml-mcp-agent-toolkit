@@ -15,10 +15,7 @@
 //! - Specification: docs/specifications/tdg-explain-mode.md
 //! - Issue: #78
 
-use pmat::tdg::{
-    ActionableRecommendation, ComplexitySeverity, ExplainedTDGScore, FunctionComplexity,
-    RecommendationType,
-};
+use pmat::tdg::{ComplexitySeverity, ExplainedTDGScore, FunctionComplexity, RecommendationType};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 

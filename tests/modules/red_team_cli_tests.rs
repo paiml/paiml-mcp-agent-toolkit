@@ -3,7 +3,7 @@
 // Test-Driven Development for `pmat red-team` command
 // Specification: Section 2.4 - Human-Centric Design
 
-use pmat::red_team::{ClaimExtractor, EvidenceGatherer, IntentClassifier, RepositoryContext};
+use pmat::red_team::ClaimExtractor;
 
 // RED Test 2: Analyze commit message with qualified claim (no hallucination)
 /// FAILED: Red team CLI test - needs fixing

@@ -1,7 +1,6 @@
 //! Integration tests for PDMT deterministic todo generation with quality enforcement
 
-use pmat::models::pdmt::{EnforcementMode, PdmtQualityConfig, PdmtTodo, TodoPriority};
-use pmat::services::pdmt_quality_integration::PdmtQualityEnforcer;
+use pmat::models::pdmt::{EnforcementMode, PdmtQualityConfig, TodoPriority};
 use pmat::services::pdmt_service::PdmtService;
 
 #[test]

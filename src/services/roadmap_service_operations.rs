@@ -2,15 +2,13 @@
 // Included by roadmap_service.rs - shares parent module scope.
 
 impl RoadmapService {
-
-
     /// Mint the next ticket id and add the item under ONE exclusive lock.
     ///
     /// PMAT-673 (#1193, #1169). `pmat work add` used to load the roadmap under
     /// a SHARED lock, compute `max(id) + 1` from the parsed items, and only
     /// then take the exclusive lock to write. Two processes both read `max =
     /// N`, both minted `N + 1`, and the second REPLACED the first ticket —
-    /// `upsert_item` matches on id, so the loss was silent. Reading, minting
+    /// the write matched on id, so the loss was silent. Reading, minting
     /// and writing here under a single `acquire_write_lock` closes that
     /// window.
     ///
@@ -171,7 +169,8 @@ impl RoadmapService {
         // allocator cannot later hand out an id this call already spent.
         if let Some(number) = id.rsplit('-').next().and_then(|n| n.parse::<u32>().ok()) {
             let ahead = number.saturating_add(1);
-            if roadmap_id_authority::high_water_mark(lock.file_mut()).is_none_or(|mark| mark < ahead)
+            if roadmap_id_authority::high_water_mark(lock.file_mut())
+                .is_none_or(|mark| mark < ahead)
             {
                 roadmap_id_authority::write_high_water_mark(lock.file_mut(), ahead)?;
             }
@@ -186,7 +185,12 @@ impl RoadmapService {
     /// roadmap — an append still has both branches writing one file's tail. Both
     /// `work add` paths (allocated id and caller-supplied id) come through here,
     /// so the behaviour cannot depend on which flag the caller used.
-    fn persist_new_row(&self, lock: &RoadmapWriteLock, raw: &str, item: &RoadmapItem) -> Result<()> {
+    fn persist_new_row(
+        &self,
+        lock: &RoadmapWriteLock,
+        raw: &str,
+        item: &RoadmapItem,
+    ) -> Result<()> {
         let block = crate::services::roadmap_text::render_item_block(
             item,
             crate::services::roadmap_text::row_indent(raw),
@@ -204,7 +208,7 @@ impl RoadmapService {
     /// Replace ONE row's raw text — the row declaring `id` — with `item`.
     ///
     /// PMAT-679 (#1193, #1169). `pmat work edit` saved through the whole model
-    /// ([`Self::upsert_item_checked`]), so editing one title rewrote every
+    /// at once, so editing one title rewrote every
     /// line of the file: comments, unknown keys, flow-style rows and block
     /// scalars belonging to rows nobody edited were reformatted or dropped,
     /// and every concurrent branch conflicted on the roadmap. Only the edited
@@ -322,8 +326,8 @@ impl RoadmapService {
 
     /// Serialise and write the roadmap, under the lock `lock` proves is held.
     ///
-    /// PMAT-1363: the ONE model-level writer — `save`, `upsert_item`,
-    /// `upsert_item_checked`, `remove_item` and the empty-roadmap arm of
+    /// PMAT-1363: the ONE model-level writer — `save`,
+    /// `upsert_item_in_place`, `remove_item` and the empty-roadmap arm of
     /// `add_item_with_next_id` all come through here. In a repository that has
     /// opted in to `entries/` it writes fragments and never opens `roadmap.yaml`
     /// ([`Self::write_roadmap_as_fragments`]); otherwise it writes the whole file,
@@ -374,8 +378,6 @@ impl RoadmapService {
         let roadmap = self.load()?;
         Ok(roadmap.find_item(id).cloned())
     }
-
-
 
     /// Check if roadmap file exists
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
