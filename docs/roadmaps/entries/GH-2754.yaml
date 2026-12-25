@@ -1,0 +1,19 @@
+- id: GH-2754
+  github_issue: 2754
+  item_type: task
+  title: query does not find the methods of Python, TypeScript, JavaScript and C++ classes
+  status: inprogress
+  priority: medium
+  assigned_to: null
+  created: "2026-12-24T15:16:25+00:00"
+  updated: "2026-12-24T15:16:25+00:00"
+  spec: null
+  acceptance_criteria:
+  - "`pmat query` finds the methods of Python, TypeScript, JavaScript and C++ classes as `Class::method`, with their lines"
+  - A test compares the README table of languages with what `query` finds, with a method for each language that has classes
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers

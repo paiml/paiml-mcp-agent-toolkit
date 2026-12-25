@@ -1,0 +1,18 @@
+- id: GH-2761
+  github_issue: 2761
+  item_type: task
+  title: "analyze big-o: wrong class for nested loops, and C and Java functions without a loop are left out"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-24T17:40:43+00:00"
+  updated: "2026-12-24T17:40:43+00:00"
+  spec: null
+  acceptance_criteria:
+  - A loop ends where its own block ends, and only a call inside of the body is recursion
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.75.2 — Honest Numbers
