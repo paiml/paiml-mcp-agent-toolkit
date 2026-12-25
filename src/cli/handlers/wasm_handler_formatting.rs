@@ -156,6 +156,7 @@ fn append_baseline_summary(output: &mut String, baseline: Option<&QualityAssessm
             }
         ));
         output.push_str(&format!("  {}\n", base.recommendation));
+        output.push_str("  Start time: not measured\n");
     }
 }
 

@@ -40,9 +40,10 @@ lint
   Mean: 23390.50
   Std Dev: 2156.30
   Slope: 235.46/day
+  Observations: 12
+  WARNING: 25500 now, over the limit of 30000 in ~19 days
   Recommendations:
-    • ⚠️ WARNING: Approaching threshold in ~15 days
-    • Remove unused dependencies (saves ~2-3s)
+    - Remove unused dependencies (saves ~2-3s)
 ```
 
 ### 3. Regression Detection (PRs only)
@@ -98,7 +99,9 @@ pmat show-metrics --trend --failures-only
 
 ## Thresholds
 
-Default thresholds from `.pmat-metrics.toml`:
+`pmat show-metrics --trend` warns about the limits in `[thresholds]` of `.pmat-metrics.toml`, for example `lint_max_ms` for `lint`. A metric without a limit there gets no warning.
+
+`pmat predict-quality` uses `--threshold`, or these values:
 - **lint**: ≤30s (30,000ms)
 - **test-fast**: ≤5min (300,000ms)
 - **coverage**: ≤10min (600,000ms)

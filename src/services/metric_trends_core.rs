@@ -1,3 +1,14 @@
+/// The limit for a metric in `[thresholds]` of `.pmat-metrics.toml`: `test_fast_max_ms` for `test-fast`.
+pub fn metric_limit(project: &Path, metric: &str) -> Option<f64> {
+    let text = std::fs::read_to_string(project.join(".pmat-metrics.toml")).ok()?;
+    let config: toml::Table = text.parse().ok()?;
+    let (limits, key) = (config.get("thresholds")?, metric.replace('-', "_"));
+    ["max_ms", "max_bytes", "max"].iter().find_map(|unit| {
+        let limit = limits.get(format!("{key}_{unit}"))?;
+        limit.as_float().or_else(|| limit.as_integer().map(|ms| ms as f64))
+    })
+}
+
 impl MetricTrendStore {
     /// Create new trend store
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -199,6 +210,7 @@ impl MetricTrendStore {
             direction,
             slope,
             p_value,
+            last: filtered.iter().max_by_key(|obs| obs.timestamp).map_or(mean, |obs| obs.value),
         })
     }
 

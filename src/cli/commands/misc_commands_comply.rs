@@ -578,9 +578,10 @@ pub enum ComplyCommands {
         #[arg(long, default_value = "tarantula-gaps.json")]
         gaps_out: PathBuf,
 
-        /// Minimum inter-rater Cohen's kappa required on overlap pairs
-        #[arg(long, default_value_t = 0.70)]
-        min_kappa: f64,
+        /// Minimum Cohen's kappa of the commits that were classified twice (default 0.70). Given
+        /// explicitly, it is an error when no commit was.
+        #[arg(long)]
+        min_kappa: Option<f64>,
     },
 }
 

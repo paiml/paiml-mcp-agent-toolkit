@@ -11,7 +11,8 @@ use std::path::Path;
 pub struct DefectPattern {
     pub category: String,
     pub frequency: usize,
-    pub confidence: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
     pub quality_signals: QualitySignals,
     #[serde(default)]
     pub examples: Vec<serde_json::Value>, // Ignored in prompts
@@ -24,9 +25,12 @@ pub struct QualitySignals {
     pub max_tdg_score: Option<f32>,
     pub avg_complexity: Option<f32>,
     pub avg_test_coverage: Option<f32>,
-    pub satd_instances: usize,
-    pub avg_lines_changed: f32,
-    pub avg_files_per_commit: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub satd_instances: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_lines_changed: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_files_per_commit: Option<f32>,
 }
 
 /// Quality thresholds for code assessment
@@ -136,10 +140,13 @@ impl DefectAwarePromptGenerator {
             prompt.push_str("## Common Defect Patterns to Avoid\n\n");
 
             for pattern in high_frequency_patterns {
-                let avg_tdg = pattern.quality_signals.avg_tdg_score.unwrap_or(0.0);
+                let tdg = pattern.quality_signals.avg_tdg_score;
+                let tdg = tdg.map(|tdg| format!(", TDG: {tdg:.1}"));
                 prompt.push_str(&format!(
-                    "### {} ({} occurrences, TDG: {:.1})\n\n",
-                    pattern.category, pattern.frequency, avg_tdg
+                    "### {} ({} occurrences{})\n\n",
+                    pattern.category,
+                    pattern.frequency,
+                    tdg.unwrap_or_default()
                 ));
             }
         }
@@ -192,11 +199,11 @@ impl DefectAwarePromptGenerator {
                     pattern.frequency
                 ));
 
-                let avg_tdg = pattern.quality_signals.avg_tdg_score.unwrap_or(0.0);
-                prompt.push_str(&format!(
-                    "**Average Code Quality**: TDG {:.1}/100\n\n",
-                    avg_tdg
-                ));
+                let tdg = pattern.quality_signals.avg_tdg_score;
+                prompt.push_str(&match tdg {
+                    Some(tdg) => format!("**Average Code Quality**: TDG {tdg:.1}/100\n\n"),
+                    None => "**Average Code Quality**: not measured\n\n".to_string(),
+                });
 
                 prompt
             })
