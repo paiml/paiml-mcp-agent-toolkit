@@ -263,11 +263,7 @@ fn calculate_total_complexity(
             .map(|f| f.metrics.cyclomatic)
             .sum::<u16>()
             .max(1),
-        cognitive: functions
-            .iter()
-            .map(|f| f.metrics.cognitive)
-            .sum::<u16>()
-            .max(1),
+        cognitive: functions.iter().map(|f| f.metrics.cognitive).sum::<u16>(),
         nesting_max: functions
             .iter()
             .map(|f| f.metrics.nesting_max)

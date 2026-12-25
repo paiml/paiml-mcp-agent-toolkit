@@ -12,6 +12,23 @@ pub struct TursoVectorDB {
     /// #568: the SIMD `VectorStore` is in-memory only, so entries are serialized
     /// here on `save()` and rebuilt on `new_local()`.
     db_path: Option<std::path::PathBuf>,
+    words: RwLock<WordStatistics>,
+}
+
+/// How many chunks there are, and in how many of them each word is. The vector of a query needs these
+/// numbers of the index it searches, so they are saved with it. They were not, and in a new process
+/// the vector of every query was zero (GH-2724).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct WordStatistics {
+    pub chunks: usize,
+    pub chunks_with: std::collections::BTreeMap<String, usize>,
+}
+
+/// The file on disk.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedIndex {
+    words: WordStatistics,
+    entries: Vec<EmbeddingEntry>,
 }
 
 /// Internal metadata for each embedding

@@ -110,8 +110,8 @@ mod tests {
             }
 
             let json = std::fs::read_to_string(&db_path).unwrap();
-            let persisted: Vec<EmbeddingEntry> = serde_json::from_str(&json).unwrap();
-            for e in &persisted {
+            let persisted: super::super::SavedIndex = serde_json::from_str(&json).expect("test");
+            for e in &persisted.entries {
                 assert!(
                     !e.embedding.is_empty(),
                     "save() persisted a fabricated empty embedding for {}::{}",

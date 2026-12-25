@@ -24,10 +24,12 @@ impl SemanticSearchEngine {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn new(db_path: &str) -> Result<Self, String> {
         let vector_db = TursoVectorDB::new_local(db_path).await?;
+        let mut embedder = LocalEmbedder::new();
+        embedder.words = RwLock::new(vector_db.words()?);
 
         Ok(Self {
             vector_db: Arc::new(vector_db),
-            embedder: Arc::new(RwLock::new(LocalEmbedder::new())),
+            embedder: Arc::new(RwLock::new(embedder)),
         })
     }
 
@@ -307,7 +309,7 @@ impl SemanticSearchEngine {
         };
 
         // First pass: collect all code chunks to build TF-IDF vocabulary
-        let mut all_chunks: Vec<(std::path::PathBuf, super::chunker::CodeChunk)> = Vec::new();
+        let mut files: Vec<(String, Vec<super::chunker::CodeChunk>)> = Vec::new();
         let mut all_contents: Vec<String> = Vec::new();
 
         for entry in WalkDir::new(path)
@@ -318,8 +320,8 @@ impl SemanticSearchEngine {
             let file_path = entry.path();
 
             let language = match Self::detect_language(file_path) {
-                Some(lang) if only.is_none_or(|only| only == lang.as_str()) => lang,
-                _ => continue,
+                Some(lang) => lang,
+                None => continue,
             };
 
             let content = match std::fs::read_to_string(file_path) {
@@ -332,19 +334,16 @@ impl SemanticSearchEngine {
                 Err(_) => continue,
             };
 
-            if chunks.is_empty() {
+            // The statistics are those of all languages, also when only one of them is indexed now.
+            all_contents.extend(chunks.iter().map(|chunk| chunk.content.clone()));
+            if chunks.is_empty() || only.is_some_and(|only| only != language.as_str()) {
                 continue;
             }
 
             stats.total_files += 1;
-
-            for chunk in chunks {
-                all_contents.push(chunk.content.clone());
-                all_chunks.push((file_path.to_path_buf(), chunk));
-            }
+            stats.total_chunks += chunks.len();
+            files.push((file_path.to_string_lossy().into_owned(), chunks));
         }
-
-        stats.total_chunks = all_chunks.len();
 
         // Fit the TF-IDF vectorizer on all collected content
         if !all_contents.is_empty() {
@@ -353,50 +352,48 @@ impl SemanticSearchEngine {
                 .read()
                 .map_err(|e| format!("Lock error: {e}"))?;
             embedder.fit(&all_contents)?;
+            let words = embedder.words.read().map_err(|e| format!("Lock error: {e}"))?;
+            self.vector_db.set_words(words.clone())?;
         }
 
         // Second pass: generate embeddings and store
-        for (file_path, chunk) in all_chunks {
-            // Check if chunk already exists
-            let existing = self
-                .vector_db
-                .query_by_file(file_path.to_str().expect("internal error"))
-                .await?;
-
-            let should_skip = existing.iter().any(|e| {
-                e.chunk_name == chunk.chunk_name
-                    && e.file_path == file_path.to_str().expect("internal error")
-            });
-
-            if should_skip {
-                stats.skipped += 1;
+        for (file_path, chunks) in files {
+            let mut current: Vec<_> =
+                chunks.iter().map(|c| (c.start_line, c.content_checksum.clone())).collect();
+            current.sort();
+            let indexed = self.vector_db.chunks_of(&file_path)?;
+            if indexed == current {
+                stats.skipped += chunks.len();
                 continue;
             }
+            // A changed function kept its old vector and lines, because its name was known already.
+            self.vector_db.delete_by_file(&file_path).await?;
+            let count = if indexed.is_empty() { &mut stats.created } else { &mut stats.updated };
+            *count += chunks.len();
+            for chunk in chunks {
+                // Generate embedding using local TF-IDF
+                let embedding = {
+                    let embedder = self
+                        .embedder
+                        .read()
+                        .map_err(|e| format!("Lock error: {e}"))?;
+                    embedder.embed(&chunk.content)?
+                };
 
-            // Generate embedding using local TF-IDF
-            let embedding = {
-                let embedder = self
-                    .embedder
-                    .read()
-                    .map_err(|e| format!("Lock error: {e}"))?;
-                embedder.embed(&chunk.content)?
-            };
+                let entry = EmbeddingEntry {
+                    file_path: file_path.clone(),
+                    chunk_name: chunk.chunk_name,
+                    chunk_type: format!("{:?}", chunk.chunk_type).to_lowercase(),
+                    language: chunk.language,
+                    start_line: chunk.start_line,
+                    end_line: chunk.end_line,
+                    content_checksum: chunk.content_checksum,
+                    embedding,
+                    model: "aprender-tfidf-local".to_string(),
+                };
 
-            // Store in database
-            let entry = EmbeddingEntry {
-                file_path: file_path.to_str().expect("internal error").to_string(),
-                chunk_name: chunk.chunk_name,
-                chunk_type: format!("{:?}", chunk.chunk_type).to_lowercase(),
-                language: chunk.language,
-                start_line: chunk.start_line,
-                end_line: chunk.end_line,
-                content_checksum: chunk.content_checksum,
-                embedding,
-                model: "aprender-tfidf-local".to_string(),
-            };
-
-            self.vector_db.insert(&entry).await?;
-            stats.created += 1;
+                self.vector_db.insert(&entry).await?;
+            }
         }
 
         stats.duration_ms = start.elapsed().as_millis() as u64;

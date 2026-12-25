@@ -6,7 +6,7 @@
 // Uses aprender TF-IDF for vectorization - no external dependencies
 
 use super::chunker::{chunk_code, ChunkType, Language};
-use super::turso_vector_db::{EmbeddingEntry, TursoVectorDB};
+use super::turso_vector_db::{EmbeddingEntry, TursoVectorDB, WordStatistics};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
@@ -64,10 +64,7 @@ pub struct IndexStats {
 pub struct LocalEmbedder {
     /// Fixed embedding dimension
     dimension: usize,
-    /// Term frequencies for IDF calculation
-    document_frequencies: RwLock<HashMap<String, usize>>,
-    /// Total document count
-    doc_count: RwLock<usize>,
+    words: RwLock<WordStatistics>,
 }
 
 /// Semantic search engine using LOCAL embeddings (no API keys required)

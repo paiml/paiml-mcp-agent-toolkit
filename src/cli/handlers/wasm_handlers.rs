@@ -12,12 +12,12 @@
 //! - `wasm_handlers_formatting.rs` - Output formatting (JSON and Markdown)
 //! - `wasm_handlers_tests.rs` - Unit and property tests
 
+use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::cli::ComplexityOutputFormat;
-use crate::models::unified_ast::AstDag;
+use crate::services::complexity::ComplexityMetrics;
 use crate::services::file_discovery::project_files;
 use crate::services::wasm::{
-    AssemblyScriptParser, WasmBinaryAnalyzer, WasmComplexity, WasmComplexityAnalyzer,
-    WasmLanguageDetector, WasmMetrics, WasmSecurityValidator, WatParser,
+    WasmBinaryAnalyzer, WasmLanguageDetector, WasmMetrics, WasmSecurityValidator, WatParser,
 };
 use anyhow::Result;
 use std::path::{Path, PathBuf};

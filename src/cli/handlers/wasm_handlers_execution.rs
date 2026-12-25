@@ -211,6 +211,22 @@ async fn analyze_wat_text(file_path: &Path, sections: &mut WasmSections) {
     }
 }
 
+/// The branches and loops of a text module. "Cyclomatic", "loop depth" and "gas" stood here before,
+/// made of the number of lines and of the word `func` (GH-2717).
+fn wat_branches(content: &str) -> String {
+    let code = content.lines().filter_map(|line| line.split(";;").next());
+    let words = code.flat_map(|line| line.split(|c: char| c.is_whitespace() || "()".contains(c)));
+    let (mut branches, mut loops) = (0, 0);
+    for word in words {
+        match word {
+            "if" | "br_if" | "br_table" => branches += 1,
+            "loop" => loops += 1,
+            _ => {}
+        }
+    }
+    format!("{branches} branches (if, br_if, br_table), {loops} loops")
+}
+
 /// Collect the `--security` and `--complexity` rows for one text-format file.
 ///
 /// The security half used to run `WasmSecurityValidator::validate_ast(ast)`, a
@@ -218,25 +234,14 @@ async fn analyze_wat_text(file_path: &Path, sections: &mut WasmSections) {
 /// two independent reasons `--security` could never report anything. It runs
 /// over the WAT source text, which is what was actually read from disk.
 ///
-/// The complexity half used to be `let _ = analyzer.analyze_ast(ast);` — the
-/// value was bound to `_` and dropped, so `--complexity` was byte-identical to
-/// no flag. It now uses [`WasmComplexityAnalyzer::analyze_text`], which derives
-/// its numbers from that same source; `analyze_ast` is NOT used, because it
-/// returns the same constant (`cyclomatic: 5, cognitive: 5`) for every input
-/// and reporting it would report a measurement nothing took.
+/// The complexity half counts the instructions in that same source, see [`wat_branches`].
 fn collect_wat_findings(content: &str, file_path: &Path, sections: &mut WasmSections) {
     if let Some(rows) = sections.complexity.as_mut() {
-        let analyzer = WasmComplexityAnalyzer::new();
-        if let Ok(cx) = analyzer.analyze_text(content) {
-            rows.push(WasmFinding::info(
-                file_path,
-                "text-module-complexity",
-                format!(
-                    "cyclomatic {}, cognitive {}, max loop depth {}, estimated gas {:.0}",
-                    cx.cyclomatic, cx.cognitive, cx.max_loop_depth, cx.estimated_gas
-                ),
-            ));
-        }
+        rows.push(WasmFinding::info(
+            file_path,
+            "text-module-complexity",
+            wat_branches(content),
+        ));
     }
 
     if let Some(rows) = sections.security.as_mut() {
@@ -391,9 +396,7 @@ mod wasm_flag_wiring_tests {
 
     /// `--complexity` was `let _ = complexity_analyzer.analyze_ast(ast);` — the
     /// value was bound to `_` and dropped, so the flag could not change any
-    /// output for any input. It now yields a row, measured from the WAT source
-    /// (`analyze_ast` returns the same constant for every input and is not
-    /// used).
+    /// output for any input. It now yields a row, measured from the WAT source.
     #[tokio::test]
     async fn complexity_flag_yields_a_row_for_a_text_module() {
         let dir = fixture();
@@ -416,8 +419,17 @@ mod wasm_flag_wiring_tests {
             "one text module, one complexity row: {rows:?}"
         );
         assert!(
-            rows[0].message.contains("cyclomatic"),
+            rows[0].message.contains("branches"),
             "the row must carry the measurement: {rows:?}"
+        );
+    }
+
+    #[test]
+    fn wat_branches_counts_instructions_and_no_comments() {
+        let text = "(func (loop $l (br_if $l (i32.const 0)) ;; if loop\n (if (i32.const 1) (then nop))))";
+        assert_eq!(
+            wat_branches(text),
+            "2 branches (if, br_if, br_table), 1 loops"
         );
     }
 

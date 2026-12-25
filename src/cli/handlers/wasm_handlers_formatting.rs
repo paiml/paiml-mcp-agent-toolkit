@@ -155,8 +155,17 @@ fn findings_json(rows: Option<&Vec<WasmFinding>>) -> serde_json::Value {
     }
 }
 
+/// What was measured in one file. Gas, memory pressure and hot path were constants (GH-2717).
+fn assemblyscript_complexity_json(complexity: &ComplexityMetrics) -> serde_json::Value {
+    serde_json::json!({
+        "cyclomatic": complexity.cyclomatic,
+        "cognitive": complexity.cognitive,
+        "nesting_max": complexity.nesting_max,
+    })
+}
+
 /// Rank `AssemblyScript` results worst-first so `--top-files` selects the top.
-fn rank_assemblyscript(results: &[(PathBuf, WasmComplexity)]) -> Vec<(PathBuf, WasmComplexity)> {
+fn rank_assemblyscript(results: &[(PathBuf, ComplexityMetrics)]) -> Vec<(PathBuf, ComplexityMetrics)> {
     let mut ranked = results.to_vec();
     // Path last, so the order is total: the walk order is filesystem order and
     // was reproducing rows as mod4, mod8, mod6 … between runs.
@@ -332,7 +341,7 @@ fn wasm_sarif_document(
 
 /// Format `AssemblyScript` analysis results
 fn format_assemblyscript_results(
-    results: &[(PathBuf, WasmComplexity)],
+    results: &[(PathBuf, ComplexityMetrics)],
     format: &ComplexityOutputFormat,
     perf: bool,
     elapsed: std::time::Duration,
@@ -354,7 +363,7 @@ fn format_assemblyscript_results(
                 "results": shown.iter().map(|(path, complexity)| {
                     serde_json::json!({
                         "file": path.display().to_string(),
-                        "complexity": complexity
+                        "complexity": assemblyscript_complexity_json(complexity)
                     })
                 }).collect::<Vec<_>>(),
                 "security": findings_json(sections.security.as_ref()),
@@ -370,10 +379,10 @@ fn format_assemblyscript_results(
                     (
                         path.display().to_string(),
                         format!(
-                            "cyclomatic {}, cognitive {}, memory pressure {:.2}",
-                            cx.cyclomatic, cx.cognitive, cx.memory_pressure
+                            "cyclomatic {}, cognitive {}, nesting depth {}",
+                            cx.cyclomatic, cx.cognitive, cx.nesting_max
                         ),
-                        serde_json::json!({ "complexity": cx }),
+                        serde_json::json!({ "complexity": assemblyscript_complexity_json(cx) }),
                     )
                 })
                 .collect();
@@ -423,14 +432,7 @@ fn format_assemblyscript_results(
                     for (label, value) in [
                         ("**Cyclomatic complexity**:", cx.cyclomatic.to_string()),
                         ("**Cognitive complexity**:", cx.cognitive.to_string()),
-                        ("**Max loop depth**:", cx.max_loop_depth.to_string()),
-                        ("**Memory pressure**:", format!("{:.2}", cx.memory_pressure)),
-                        ("**Hot path score**:", format!("{:.2}", cx.hot_path_score)),
-                        (
-                            "**Indirect call overhead**:",
-                            format!("{:.2}", cx.indirect_call_overhead),
-                        ),
-                        ("**Estimated gas**:", format!("{:.0}", cx.estimated_gas)),
+                        ("**Nesting depth**:", cx.nesting_max.to_string()),
                     ] {
                         output.push_str(&format!("- {} {}\n", c::label(label), c::number(&value)));
                     }
@@ -574,19 +576,15 @@ mod wasm_format_and_limit_tests {
     //! `--format` must select a format and `--top-files` must be a row limit.
     use super::*;
 
-    fn as_results(n: usize) -> Vec<(PathBuf, WasmComplexity)> {
+    fn as_results(n: usize) -> Vec<(PathBuf, ComplexityMetrics)> {
         (0..n)
             .map(|i| {
                 (
                     PathBuf::from(format!("assembly/mod{i:02}.ts")),
-                    WasmComplexity {
-                        cyclomatic: u32::try_from(i).unwrap_or(0),
-                        cognitive: u32::try_from(i).unwrap_or(0),
-                        memory_pressure: 1.0,
-                        hot_path_score: 10.0,
-                        estimated_gas: 5000.0,
-                        indirect_call_overhead: 1.0,
-                        max_loop_depth: 1,
+                    ComplexityMetrics {
+                        cyclomatic: u16::try_from(i).unwrap_or(0),
+                        cognitive: u16::try_from(i).unwrap_or(0),
+                        ..Default::default()
                     },
                 )
             })
@@ -714,7 +712,7 @@ mod wasm_format_and_limit_tests {
             serde_json::from_str::<serde_json::Value>(&json).expect("--format json must emit JSON");
             assert!(summary.contains("Analysis Report"));
             // `full` names fields `summary` does not.
-            assert!(full.contains("Estimated gas") || full.contains("Data segments"));
+            assert!(full.contains("Nesting depth") || full.contains("Data segments"));
         }
     }
 }
@@ -741,17 +739,13 @@ mod wasm_color_census_tests {
         complexity: None,
     };
 
-    fn as_one() -> Vec<(PathBuf, WasmComplexity)> {
+    fn as_one() -> Vec<(PathBuf, ComplexityMetrics)> {
         vec![(
             PathBuf::from("assembly/index.ts"),
-            WasmComplexity {
+            ComplexityMetrics {
                 cyclomatic: 5,
                 cognitive: 5,
-                memory_pressure: 1.0,
-                hot_path_score: 10.0,
-                estimated_gas: 5000.0,
-                indirect_call_overhead: 1.0,
-                max_loop_depth: 1,
+                ..Default::default()
             },
         )]
     }
@@ -987,14 +981,10 @@ mod wasm_findings_reach_the_report_tests {
     fn assemblyscript_findings_change_every_format() {
         let results = vec![(
             PathBuf::from("assembly/mem.ts"),
-            WasmComplexity {
+            ComplexityMetrics {
                 cyclomatic: 5,
                 cognitive: 5,
-                memory_pressure: 1.0,
-                hot_path_score: 10.0,
-                estimated_gas: 5000.0,
-                indirect_call_overhead: 1.0,
-                max_loop_depth: 1,
+                ..Default::default()
             },
         )];
         let none = WasmSections::default();
