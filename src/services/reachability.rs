@@ -170,6 +170,18 @@ fn quoted(text: &str) -> Option<String> {
     text.split('"').nth(1).map(str::to_string)
 }
 
+/// The Rust files `src` includes as TEXT, with `include_str!` or `include_bytes!`.
+///
+/// The build needs such a file, so it is no orphan. Its own `mod` lines are only
+/// text there and lead nowhere.
+fn text_includes(src: &str) -> impl Iterator<Item = String> + '_ {
+    src.lines()
+        .map(|raw| raw.split("//").next().unwrap_or(raw))
+        .flat_map(|line| ["include_str!(", "include_bytes!("].map(|name| line.split_once(name)))
+        .filter_map(|hit| quoted(hit?.1))
+        .filter(|file| file.ends_with(".rs"))
+}
+
 /// Module declarations in one file: `mod x;`, `#[path = "y.rs"] mod x;`,
 /// `include!("z.rs")`.
 ///
@@ -292,6 +304,8 @@ fn walk(
 ) -> (BTreeSet<PathBuf>, Vec<String>) {
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     let mut unresolved = Vec::new();
+    // Kept apart from `seen`: a file that is also a module must still be walked.
+    let mut texts: BTreeSet<PathBuf> = BTreeSet::new();
     let root_set: BTreeSet<PathBuf> = roots.iter().filter_map(|p| p.canonicalize().ok()).collect();
     let mut queue: VecDeque<PathBuf> = roots.iter().filter(|p| p.is_file()).cloned().collect();
 
@@ -329,7 +343,9 @@ fn walk(
             .filter(|(_, quarantined)| followed(*quarantined))
             .map(|(rel, _)| folder.join(rel));
         queue.extend(included.filter(|p| p.is_file()));
+        texts.extend(text_includes(&src).filter_map(|rel| folder.join(rel).canonicalize().ok()));
     }
+    seen.extend(texts);
     (seen, unresolved)
 }
 
@@ -541,6 +557,49 @@ mod tests {
             report.orphans.is_empty(),
             "#[path] and include! targets are reachable: {:?}",
             report.orphans
+        );
+    }
+
+    /// The demo page is three `.rs` files that `concat!(include_str!(…))` puts
+    /// together. They were listed as orphans, and deleting them broke the build
+    /// with `--features demo`.
+    #[test]
+    fn a_file_included_as_text_is_no_orphan_but_its_modules_are() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        write(
+            root,
+            "src/lib.rs",
+            "pub const PAGE: &str = concat!(\n    include_str!(\"page.rs\"),\n);\n\
+             pub const RAW: &[u8] = include_bytes!(\"raw.rs\");\nmod both;\n\
+             pub const BOTH: &str = include_str!(\"both.rs\"); // include_str!(\"gone.rs\")\n",
+        );
+        write(root, "src/page.rs", "mod only_text;\n");
+        write(root, "src/raw.rs", "");
+        write(root, "src/both.rs", "mod child;\n");
+        write(root, "src/both/child.rs", "");
+        write(root, "src/only_text.rs", "");
+        write(root, "src/gone.rs", "");
+
+        let tracked = [
+            "lib",
+            "page",
+            "raw",
+            "both",
+            "both/child",
+            "only_text",
+            "gone",
+        ];
+        let report = analyze(
+            root,
+            &[root.join("src/lib.rs")],
+            &tracked.map(|name| PathBuf::from(format!("src/{name}.rs"))),
+        );
+        let orphans: Vec<_> = report.orphans.iter().map(|o| o.path.clone()).collect();
+        assert_eq!(
+            orphans,
+            ["src/gone.rs", "src/only_text.rs"],
+            "a text include reaches the file itself and nothing below it"
         );
     }
 

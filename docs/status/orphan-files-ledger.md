@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-401 orphaned (124879 lines, 6186 `#[test]` fns), 75 quarantined (34144 lines, 1920 `#[test]` fns).
+398 orphaned (123648 lines, 6186 `#[test]` fns), 75 quarantined (34144 lines, 1920 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
@@ -119,9 +119,6 @@ same change; do not edit counts by hand.
 | `src/contracts/mcp_tests_basic.rs` | pending-#1017 | 93 | 1083 |
 | `src/contracts/mcp_tests_coverage.rs` | pending-#1017 | 73 | 820 |
 | `src/contracts/mcp_tests_property.rs` | pending-#1017 | 0 | 6 |
-| `src/demo/templates/html_body.rs` | pending-#1017 | 0 | 276 |
-| `src/demo/templates/html_scripts.rs` | pending-#1017 | 0 | 478 |
-| `src/demo/templates/html_styles.rs` | pending-#1017 | 0 | 477 |
 | `src/demo/tests.rs` | pending-#1017 | 9 | 134 |
 | `src/graph/tests/builder_tests.rs` | pending-#1017 | 2 | 18 |
 | `src/graph/tests/community_tests.rs` | pending-#1017 | 6 | 154 |
