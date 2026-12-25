@@ -2,11 +2,11 @@
   github_issue: 2722
   item_type: task
   title: analyze complexity and analyze comprehensive print 0 for what they left out
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:51:47+00:00"
-  updated: "2026-12-23T11:51:47+00:00"
+  updated: "2026-12-25T14:27:05+00:00"
   spec: null
   acceptance_criteria:
   - The totals count everything that was measured, whatever the limit is

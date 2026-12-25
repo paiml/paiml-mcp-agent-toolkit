@@ -2,11 +2,11 @@
   github_issue: 2733
   item_type: task
   title: "context and query leave out functions in Go, Java, C# and other languages, mostly without a message"
-  status: planned
+  status: inprogress
   priority: medium
   assigned_to: null
   created: "2026-12-23T23:21:50+00:00"
-  updated: "2026-12-23T23:21:50+00:00"
+  updated: "2026-12-24T10:40:47+00:00"
   spec: null
   acceptance_criteria:
   - "`context`, `query`, `analyze complexity` and `analyze satd` name the languages they found and did not read, with the number of files"
