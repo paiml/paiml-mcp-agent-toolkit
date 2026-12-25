@@ -335,11 +335,10 @@ What a normal `cargo install pmat` finds in each language:
 
 | Language | `context` and `query` | `analyze complexity` | `analyze satd` |
 |---|---|---|---|
-| Rust, Python, TypeScript, JavaScript, C | yes | yes | yes |
-| C++ | yes | methods only | yes |
+| Rust, Python, TypeScript, JavaScript, C, C++ | yes | yes | yes |
 | Lua, Lean | yes | yes | no |
 | Go, Java, C#, Kotlin, Swift, Ruby, PHP | no | yes | yes |
-| Scala | no | no | yes |
+| Scala, Haskell, OCaml | no | no | yes |
 
 `cargo install pmat --features go-ast,java-ast,csharp-ast,shell-ast` adds Go to `context` and `query`, and
 Java, C# and Bash to `context`.
