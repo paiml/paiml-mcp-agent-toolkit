@@ -6,6 +6,7 @@
 //! Toyota Way principle of quality and single responsibility.
 
 pub mod ast_fallback;
+mod braces;
 mod c;
 mod complexity;
 mod dynamic;
@@ -18,6 +19,7 @@ mod types;
 // Re-export all public items that were previously public from the single file
 // `find_brace_balanced_end` is the codebase's real, string-aware end-of-block
 // finder; services use it instead of guessing function extents (#652, #656).
+pub use braces::BraceAnalyzer;
 pub use c::CAnalyzer;
 pub(crate) use complexity::find_brace_balanced_end;
 pub use dynamic::{LuaAnalyzer, ScalaAnalyzer, SqlAnalyzer};
@@ -186,8 +188,7 @@ pub fn create_analyzer(language: Language) -> Box<dyn LanguageAnalyzer> {
         Language::C => Box::new(CAnalyzer),
         // C++ function syntax is similar enough to JavaScript for basic extraction
         Language::CPP => Box::new(JavaScriptAnalyzer),
-        // Go func syntax: func name(params) type { } - similar to C
-        Language::Go => Box::new(CAnalyzer),
+        Language::Go => Box::new(BraceAnalyzer),
         // Bash function syntax: function name() { } or name() { } - similar to JavaScript
         Language::Bash => Box::new(JavaScriptAnalyzer),
         // Java method syntax: public Type name(params) { } - similar to C
