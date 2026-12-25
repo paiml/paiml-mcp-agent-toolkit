@@ -674,7 +674,6 @@ done
 ### Example Projects
 - [Rust Mutation Testing Example](../../examples/rust-mutation-testing/)
 - [Python Mutation Testing Example](../../examples/python-mutation-testing/)
-- [TypeScript Mutation Testing Example](../../examples/typescript-mutation-testing/)
 
 ### Guides
 - [Mutation Testing Best Practices](./mutation-testing-best-practices.md)
@@ -686,7 +685,6 @@ done
 - [Jenkins Integration](../ci-cd/jenkins-integration.md)
 
 ### Further Reading
-- [Mutation Testing: An Empirical Evaluation (ACM)](https://dl.acm.org/doi/10.1145/3183440)
 - [PMAT Main Documentation](../../README.md)
 
 ---

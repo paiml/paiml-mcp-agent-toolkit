@@ -204,4 +204,3 @@ When rendered, this provides a clear visualization of the cross-language relatio
 
 - [PMAT Polyglot AST Documentation](../architecture/polyglot-ast-architecture.md)
 - [JVM Interoperability Guide](https://kotlinlang.org/docs/java-interop.html)
-- [Cross-Language Boundary Patterns](https://martinfowler.com/articles/language-boundaries.html)

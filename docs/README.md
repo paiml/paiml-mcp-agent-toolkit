@@ -14,7 +14,6 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 ### Core Documentation
 - **[SPECIFICATION.md](./SPECIFICATION.md)** - Complete system specification (source of truth)
 - **[CLAUDE_CODE_AGENT.md](./CLAUDE_CODE_AGENT.md)** - Claude Code Agent Mode user guide (v2.12.0)
-- **[DISTRIBUTION_STATUS.md](./DISTRIBUTION_STATUS.md)** - Multi-ecosystem distribution status and automation
 - **[DOCUMENTATION_STRUCTURE.md](./DOCUMENTATION_STRUCTURE.md)** - Documentation organization guide
 
 ### Active Documentation
@@ -34,7 +33,7 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 - **[features/](./features/)** - Feature documentation
   - [README.md](./features/README.md) - Feature overview
   - **[SCAFFOLDING-AND-MAINTENANCE.md](./features/SCAFFOLDING-AND-MAINTENANCE.md)** - Project scaffolding and maintenance
-  - **[SEMANTIC-SEARCH-GUIDE.md](./SEMANTIC-SEARCH-GUIDE.md)** - **🆕 v2.159.0** Semantic Code Search - Complete User Guide
+  - [SEMANTIC-SEARCH-GUIDE.md](./SEMANTIC-SEARCH-GUIDE.md) - Semantic code search
   - [claude-agent-sdk-guide.md](./claude-agent-sdk-guide.md) - Claude Agent SDK Integration Guide
   - [deep-wasm-usage.md](./deep-wasm-usage.md) - Deep WASM Pipeline Inspection (Phases 1-2.7 Complete)
   - [mutation-testing.md](./mutation-testing.md) - Mutation Testing with ML Prediction
@@ -42,7 +41,7 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 
 #### User Guides
 - **[guides/](./guides/)** - User and integration guides
-  - [interfaces-overview.md](./guides/interfaces-overview.md) - CLI, MCP, HTTP interfaces
+  - [interfaces-overview.md](./guides/interfaces-overview.md) - Command line, MCP and library
   - [refactor-auto-guide.md](./guides/refactor-auto-guide.md) - Automated refactoring guide
   - [github-actions-quality-gate.md](./guides/github-actions-quality-gate.md) - CI/CD integration
 
@@ -85,14 +84,6 @@ Welcome to the PMAT (Pragmatic AI MCP Agent Toolkit) documentation.
 - **[cli-reference.md](./cli-reference.md)** - CLI command reference
 - **[bugs/](./bugs/)** - Known issues and bug reports
   - [archived/](./bugs/archived/) - Resolved issues
-
-## 🗄️ Archived Documentation
-
-Historical and deprecated documentation has been moved to the archive:
-- **[archive/](./archive/)** - Archived documentation
-  - [ARCHIVE_INDEX.md](./archive/ARCHIVE_INDEX.md) - Archive navigation guide
-  - [pre-v2.0/](./archive/pre-v2.0/) - Pre-2.0 version documentation
-  - Historical release notes, implementation docs, and deprecated features
 
 ## 🚀 Quick Start
 
@@ -170,26 +161,10 @@ Complete Rust/Ruchy → WebAssembly analysis pipeline with bidirectional tracing
 - 🎭 Ruchy language support for actor systems
 - 📋 Phase 3 scoped: Runtime analysis, profiling, security scanning
 
-### Semantic Code Search ✨ NEW (v2.159.0)
-**AI-powered code search using natural language and vector embeddings.** **[Full Guide →](./SEMANTIC-SEARCH-GUIDE.md)**
+### Semantic Code Search
+Find functions by the words in them, compare files, and group a project by topic. pmat calculates everything itself, without an API key. **[Guide](./SEMANTIC-SEARCH-GUIDE.md)**
 
-- 🔍 **Natural language search** - Find code by meaning: "authentication middleware"
-- 🧠 **Hybrid search** - Combines keyword + semantic understanding (Reciprocal Rank Fusion)
-- 🔎 **Find similar code** - Discover duplicates and refactoring opportunities
-- 🗂️ **Auto-clustering** - Group code by semantic similarity (K-means, hierarchical, DBSCAN)
-- 📊 **Topic extraction** - Identify architectural patterns and themes
-- 🤖 **MCP integration** - 4 tools for AI assistants (Claude Code, Cursor)
-- 🌐 **Multi-language** - Rust, TypeScript, Python, C/C++, Go
-- ⚡ **Fast** - <150ms hybrid search on 10K chunks
-- 💰 **Low cost** - $0.01-$0.05 for most codebases (one-time)
-- 📦 **Published** - Available on crates.io v2.159.0
-
-**Quick Start:**
 ```console
-# Semantic search uses LOCAL embeddings. There is no API key: pmat reads
-# no OPENAI_API_KEY and sends nothing to a third party. Enable it with
-# PMAT_SEMANTIC_ENABLED=1.
-export PMAT_SEMANTIC_ENABLED=1
 pmat embed sync
 pmat semantic search "authentication logic"
 pmat analyze cluster --method kmeans --k 5

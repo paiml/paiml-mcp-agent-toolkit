@@ -6,15 +6,20 @@ use clap::{error::ErrorKind, CommandFactory, Parser};
 use std::path::{Path, PathBuf};
 
 /// The files whose commands a reader or an agent runs. Reports of the past are not among them.
-const DOCUMENTS: [&str; 9] = [
+const DOCUMENTS: [&str; 14] = [
     ".agents",
     ".claude/skills",
     "CLAUDE.md",
     "QUALITY.md",
     "README.md",
     "docs/README.md",
+    "docs/SEMANTIC-SEARCH-GUIDE.md",
+    "docs/TDG_GUIDE.md",
     "docs/agent-instructions",
     "docs/cli-reference.md",
+    "docs/guides/interfaces-overview.md",
+    "docs/mcp/README.md",
+    "docs/semantic-search",
     "rust-docs",
 ];
 

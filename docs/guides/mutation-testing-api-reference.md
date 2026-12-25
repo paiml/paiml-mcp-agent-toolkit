@@ -1041,7 +1041,6 @@ fn is_positive(x: i32) -> bool {
 - **Example Projects**:
   - [Rust Mutation Testing Example](../../examples/rust-mutation-testing/)
   - [Python Mutation Testing Example](../../examples/python-mutation-testing/)
-  - [TypeScript Mutation Testing Example](../../examples/typescript-mutation-testing/)
 
 ---
 
