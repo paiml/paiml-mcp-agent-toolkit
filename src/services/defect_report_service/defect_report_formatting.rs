@@ -16,10 +16,7 @@ impl DefectReportService {
     /// advertised csv. CSV is now always compiled in.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn format_csv(&self, report: &DefectReport) -> Result<String> {
-        let mut wtr = Writer::from_writer(vec![]);
-
-        // Write headers
-        wtr.write_record([
+        let mut out = csv_row([
             "id",
             "severity",
             "category",
@@ -30,11 +27,11 @@ impl DefectReportService {
             "rule_id",
             "cyclomatic",
             "cognitive",
-        ])?;
+        ]);
 
         // Write defects
         for defect in &report.defects {
-            wtr.write_record([
+            out.push_str(&csv_row([
                 &defect.id,
                 &format!("{:?}", defect.severity).to_lowercase(),
                 &format!("{:?}", defect.category),
@@ -53,11 +50,10 @@ impl DefectReportService {
                     .get("cognitive")
                     .map(std::string::ToString::to_string)
                     .unwrap_or_default(),
-            ])?;
+            ]));
         }
 
-        let data = wtr.into_inner()?;
-        Ok(String::from_utf8(data)?)
+        Ok(out)
     }
 
     /// Format report as Markdown

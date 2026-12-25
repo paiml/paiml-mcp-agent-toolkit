@@ -2,7 +2,7 @@ impl QualityMonitor {
     /// Create a new quality monitor
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn new(config: MonitorConfig) -> Result<Self> {
-        let (tx, _rx) = crossbeam_channel::bounded(1000);
+        let (tx, _rx) = sync_channel(1000);
 
         Ok(Self {
             watcher: Arc::new(ParkingLotRwLock::new(None)),
@@ -89,8 +89,8 @@ impl QualityMonitor {
     /// Subscribe to quality events
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn subscribe(&self) -> crossbeam_channel::Receiver<QualityEvent> {
-        let (_tx, rx) = crossbeam_channel::bounded(100);
+    pub fn subscribe(&self) -> Receiver<QualityEvent> {
+        let (_tx, rx) = sync_channel(100);
         rx
     }
 
@@ -98,7 +98,7 @@ impl QualityMonitor {
     #[cfg(feature = "watch")]
     fn handle_fs_event(
         event: Event,
-        events: &crossbeam_channel::Sender<QualityEvent>,
+        events: &SyncSender<QualityEvent>,
         metrics: &Arc<dashmap::DashMap<PathBuf, Metrics>>,
         parser: &Arc<std::sync::Mutex<EnhancedParser>>,
         config: &MonitorConfig,
@@ -122,7 +122,7 @@ impl QualityMonitor {
     #[cfg(feature = "watch")]
     fn handle_file_changed(
         path: PathBuf,
-        events: &crossbeam_channel::Sender<QualityEvent>,
+        events: &SyncSender<QualityEvent>,
         metrics: &Arc<dashmap::DashMap<PathBuf, Metrics>>,
         parser: &Arc<std::sync::Mutex<EnhancedParser>>,
         watch_patterns: &[String],
@@ -158,7 +158,7 @@ impl QualityMonitor {
     #[cfg(feature = "watch")]
     fn handle_file_removed(
         path: PathBuf,
-        events: &crossbeam_channel::Sender<QualityEvent>,
+        events: &SyncSender<QualityEvent>,
         metrics: &Arc<dashmap::DashMap<PathBuf, Metrics>>,
     ) {
         if let Some((_, last_metrics)) = metrics.remove(&path) {

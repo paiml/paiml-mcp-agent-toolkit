@@ -15,7 +15,6 @@ use std::fs::{File, OpenOptions};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use fs2::FileExt;
 
 /// The repository's exclusive roadmap lock, held for exactly as long as this value
 /// lives. It cannot be cloned and has no public constructor other than taking the
@@ -33,7 +32,7 @@ impl RoadmapWriteLock {
     /// When the lock file cannot be opened or locked.
     pub(crate) fn acquire(lock_path: &Path) -> Result<Self> {
         let file = open_lock_file(lock_path)?;
-        file.lock_exclusive()
+        file.lock()
             .with_context(|| format!("Failed to acquire exclusive lock: {:?}", lock_path))?;
         Ok(Self { file })
     }

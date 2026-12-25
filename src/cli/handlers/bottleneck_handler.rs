@@ -3,6 +3,7 @@
 //! Analyzes git history to find files with disproportionate churn
 //! that indicate registry/dispatch architectural bottlenecks.
 
+use crate::utils::csv::csv_field;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::Path;
@@ -410,15 +411,6 @@ fn strip_ansi(text: &str) -> String {
         out.push(ch);
     }
     out
-}
-
-/// One CSV field, quoted per RFC 4180 when it has to be.
-fn csv_field(value: &str) -> String {
-    if value.contains([',', '"', '\n']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
 }
 
 /// CSV: the bottleneck rows, then the coupling rows as a second block with its

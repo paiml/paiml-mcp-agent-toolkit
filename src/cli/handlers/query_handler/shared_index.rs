@@ -289,7 +289,6 @@ fn git_output(dir: &Path, args: &[&str]) -> Option<String> {
 mod tests {
     use super::super::indexing::load_query_index;
     use super::*;
-    use fs2::FileExt;
     use std::collections::BTreeMap;
     use std::time::SystemTime;
 
@@ -584,9 +583,7 @@ mod tests {
             .write(true)
             .open(base.join(PUBLISH_LOCK))
             .expect("open the test publish lock");
-        holder
-            .try_lock_exclusive()
-            .expect("hold the test publish lock");
+        holder.try_lock().expect("hold the test publish lock");
 
         let (tx, rx) = std::sync::mpsc::channel();
         let (origin_for_thread, base_for_thread) = (origin.clone(), base.clone());

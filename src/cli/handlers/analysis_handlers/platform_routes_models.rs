@@ -199,15 +199,6 @@ fn render_model_inventory_csv(entries: &[ModelInventoryEntry]) -> String {
     out
 }
 
-/// Quote a CSV field when it contains a comma, quote or newline (RFC 4180).
-fn csv_field(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
-}
-
 fn render_model_inventory_markdown(entries: &[ModelInventoryEntry], total_size: u64) -> String {
     use std::fmt::Write;
     let mut out = String::new();

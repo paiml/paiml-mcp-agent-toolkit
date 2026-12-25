@@ -6,13 +6,13 @@
 //! Practical monitoring using proven technologies
 
 use anyhow::Result;
-use crossbeam_channel;
 #[cfg(feature = "watch")]
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::RwLock as ParkingLotRwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tracing::info;
@@ -38,8 +38,8 @@ pub struct QualityMonitor {
     /// Lock-free metrics storage
     metrics: Arc<dashmap::DashMap<PathBuf, Metrics>>,
 
-    /// Crossbeam channel for bounded memory usage
-    events: crossbeam_channel::Sender<QualityEvent>,
+    /// Bounded channel, so that waiting events cannot fill the memory
+    events: SyncSender<QualityEvent>,
 
     /// Configuration
     config: MonitorConfig,

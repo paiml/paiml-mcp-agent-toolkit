@@ -217,8 +217,6 @@ fn equal_count_drop_and_add_finds_the_right_functions() {
 /// skipped. Search must not read the stale rows by position.
 #[test]
 fn drop_while_the_index_lock_is_held_finds_the_right_functions() {
-    use fs2::FileExt;
-
     let dir = tempfile::tempdir().expect("tempdir");
     let src = hundred_files(dir.path());
     build_index(dir.path());
@@ -231,7 +229,7 @@ fn drop_while_the_index_lock_is_held_finds_the_right_functions() {
         .write(true)
         .open(dir.path().join(".pmat").join("index.lock"))
         .expect("open index.lock");
-    lock.try_lock_exclusive().expect("hold the writer lock");
+    lock.try_lock().expect("hold the writer lock");
 
     for _run in 0..2 {
         assert_top_hit(dir.path(), "qx050zz", "src/f050.rs");
