@@ -19,14 +19,15 @@ pub struct TdgHooksConfig {
     #[serde(default)]
     pub baseline: BaselineConfig,
 
-    #[serde(default)]
+    /// Has no effect: a file with this section is refused
+    #[serde(default, skip_serializing)]
     pub ci_cd: CiCdConfig,
 }
 
 /// Quality gates configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QualityGatesConfig {
-    /// Minimum grades by language
+    /// Minimum grades of new files by language. The others need `get_default_min_grade`
     #[serde(default)]
     pub min_grades: HashMap<String, String>,
 
@@ -65,16 +66,11 @@ pub struct QualityGatesConfig {
 
 impl Default for QualityGatesConfig {
     fn default() -> Self {
-        let mut min_grades = HashMap::new();
-        min_grades.insert("rust".to_string(), "B+".to_string());
-        min_grades.insert("typescript".to_string(), "B+".to_string());
-        min_grades.insert("python".to_string(), "B".to_string());
-
         Self {
-            min_grades,
-            rust_min_grade: Some("B+".to_string()),
-            typescript_min_grade: Some("B+".to_string()),
-            python_min_grade: Some("B".to_string()),
+            min_grades: HashMap::new(),
+            rust_min_grade: None,
+            typescript_min_grade: None,
+            python_min_grade: None,
             max_score_drop: 5.0,
             allow_grade_drop: false,
             mode: EnforcementMode::Strict,
@@ -91,8 +87,8 @@ pub struct BaselineConfig {
     #[serde(default = "default_true")]
     pub auto_update_on_commit: bool,
 
-    /// Auto-update baseline on merge commits
-    #[serde(default = "default_true")]
+    /// Has no effect: a file with this setting is refused
+    #[serde(default = "default_true", skip_serializing)]
     pub auto_update_on_merge: bool,
 
     /// Path to baseline file (relative to project root)

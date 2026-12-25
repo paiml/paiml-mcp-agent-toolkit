@@ -35,8 +35,19 @@ fi
 
 echo -e "${BLUE}📊 PMAT TDG: Updating baseline...${NC}"
 
-# Update baseline with current project state
-if pmat tdg baseline update --baseline "${BASELINE_PATH}" --path . 2>/dev/null; then
+# The baseline is that of the commit. The working tree can have files that are not in it, and
+# they would not be new files later.
+BASELINE="${BASELINE_PATH}"
+[[ "${BASELINE}" == /* ]] || BASELINE="${PWD}/${BASELINE}"
+copy_of_commit() {
+    export GIT_INDEX_FILE="$1/index"
+    git read-tree HEAD && git checkout-index --all --prefix="$1/files/" && mkdir -p "$1/files"
+}
+COMMIT=$(mktemp -d)
+trap 'rm -rf "${COMMIT}"' EXIT
+
+if (copy_of_commit "${COMMIT}" && cd "${COMMIT}/files" \
+    && pmat tdg baseline update --baseline "${BASELINE}" --path .) 2>/dev/null; then
     echo -e "${GREEN}✅ Baseline updated: ${BASELINE_PATH}${NC}"
 
     # Add baseline to git if configured

@@ -97,6 +97,8 @@ pub(crate) async fn install_tdg_hooks_in(
 
     // No file means the defaults. A file that cannot be read stops the installation.
     let config = TdgHooksConfig::load(project_root)?;
+    crate::cli::handlers::tdg_handlers::parse_min_grades(&config.quality_gates.min_grade_option())
+        .context("a minimum grade in .pmat/tdg-rules.toml")?;
 
     Ok([
         (
@@ -129,9 +131,13 @@ pub(super) fn hook_texts(config: &TdgHooksConfig) -> [String; 2] {
     [pre_commit_text(config), post_commit_text(config)]
 }
 
+/// Sets `PMAT_TREE`: the folder where the hooks read the files as they are staged.
+pub(super) const STAGED_TREE: &str = include_str!("../../../../templates/hooks/staged-tree.sh");
+
 fn pre_commit_text(config: &TdgHooksConfig) -> String {
     // Read template
-    let template = include_str!("../../../../templates/hooks/pre-commit-tdg.sh");
+    let template = include_str!("../../../../templates/hooks/pre-commit-tdg.sh")
+        .replace("# {{STAGED_TREE}}\n", STAGED_TREE);
 
     // Substitute configuration values (shell-escaped to prevent injection per CB-1336)
     template
@@ -141,7 +147,7 @@ fn pre_commit_text(config: &TdgHooksConfig) -> String {
         )
         .replace(
             "{{MIN_GRADE}}",
-            &shell_escape(config.quality_gates.get_default_min_grade()),
+            &shell_escape(&config.quality_gates.min_grade_option()),
         )
         .replace(
             "{{MAX_SCORE_DROP}}",

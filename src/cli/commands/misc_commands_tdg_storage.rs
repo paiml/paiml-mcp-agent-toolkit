@@ -188,7 +188,8 @@ pub enum TdgCommand {
         #[arg(short, long, default_value = ".")]
         path: PathBuf,
 
-        /// Minimum grade required for all files
+        /// Minimum grade required for all files: `B+`, or with other grades for single
+        /// languages `B+,rust=A,python=B`
         #[arg(long)]
         min_grade: Option<String>,
 

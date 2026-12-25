@@ -250,12 +250,12 @@ echo "📊 Running quality gate checks..."
 PMAT_OPEN_FINDINGS=0
 
 # The files to check: the staged ones, or with `pmat hooks run --all-files` all tracked ones.
-# quotePath=false: git writes "gr\303\266n.py" for grön.py, and no file has that name.
+# -z: otherwise git writes "gr\303\266n.py" for grön.py, and no file has that name.
 _pmat_files() {
     if [ "${PMAT_HOOKS_ALL_FILES:-0}" = "1" ]; then
-        git -c core.quotePath=false ls-files -- "$@" 2>/dev/null | _pmat_filter_excluded
+        git ls-files -z -- "$@" 2>/dev/null | tr '\0' '\n' | _pmat_filter_excluded
     else
-        git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR -- "$@" 2>/dev/null
+        git diff --cached --name-only -z --diff-filter=ACMR -- "$@" 2>/dev/null | tr '\0' '\n'
     fi
 }
 
@@ -314,6 +314,8 @@ fi
 
 "#,
         );
+        hook.push_str(super::tdg_hooks::STAGED_TREE);
+        hook.push_str("[ \"${PMAT_HOOKS_ALL_FILES:-0}\" = \"1\" ] || _pmat_read_staged_files\n\n");
         hook.push_str(Self::generate_format_check());
         hook.push_str(r#"
 # 1. Complexity analysis (only staged source files, not entire project)
@@ -365,7 +367,7 @@ if [ -n "$STAGED_SRC" ]; then
     # and COMPLEXITY_FAILED set inside it would be lost on exit -- the gate
     # would find violations and then pass anyway.
     while IFS= read -r SRC_FILE; do
-        if [ -n "$SRC_FILE" ] && [ -f "$SRC_FILE" ]; then
+        if [ -n "$SRC_FILE" ] && [ -f "$PMAT_TREE/$SRC_FILE" ]; then
             # ANSI codes MUST be stripped before matching. `pmat analyze
             # complexity` colourises its summary, so the violation line is
             # literally  ESC[1;31mErrors:ESC[0m 2  -- there is no ": " sequence
@@ -391,7 +393,10 @@ if [ -n "$STAGED_SRC" ]; then
             # pipefail: the status is pmat's, not sed's. Without it a file that does not
             # parse, or a pmat that crashed, was a pass.
             FILE_STATUS=0
-            FILE_OUTPUT=$(set -o pipefail; NO_COLOR=1 pmat analyze complexity --file "$SRC_FILE" $SCOPE_FLAG --max-cyclomatic $PMAT_MAX_CYCLOMATIC_COMPLEXITY --max-cognitive $PMAT_MAX_COGNITIVE_COMPLEXITY 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g") || FILE_STATUS=$?
+            # --diff-scope reads the staged version itself, and needs the repository for it.
+            WHERE="$PMAT_TREE"
+            if [ -n "$SCOPE_FLAG" ]; then WHERE="."; fi
+            FILE_OUTPUT=$(set -o pipefail; cd "$WHERE"; NO_COLOR=1 pmat analyze complexity --file "$SRC_FILE" $SCOPE_FLAG --max-cyclomatic $PMAT_MAX_CYCLOMATIC_COMPLEXITY --max-cognitive $PMAT_MAX_COGNITIVE_COMPLEXITY 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g") || FILE_STATUS=$?
             if echo "$FILE_OUTPUT" | grep -qE 'Errors: *[1-9]'; then
                 COMPLEXITY_FAILED=1
                 # #1033: name the OFFENDER, not just the file.
@@ -461,7 +466,7 @@ echo -n "  SATD check... "
 # sed rather than a PCRE grep: PCRE support is GNU-only, and this hook also
 # runs on macOS (BSD grep) where it fails and would silently restore the zero.
 SATD_STATUS=0
-SATD_OUTPUT=$(set -o pipefail; pmat analyze satd 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g") || SATD_STATUS=$?
+SATD_OUTPUT=$(set -o pipefail; cd "$PMAT_TREE"; pmat analyze satd 2>&1 | sed "s/$(printf '\033')\[[0-9;]*m//g") || SATD_STATUS=$?
 SATD_COUNT=$(printf '%s' "$SATD_OUTPUT" | sed -n 's/.*Total violations:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)
 if [ "$SATD_STATUS" -ne 0 ] || [ -z "$SATD_COUNT" ]; then
     _pmat_not_measured "$(printf '%s' "$SATD_OUTPUT" | tail -n 3)"

@@ -1,5 +1,6 @@
 //! New file quality gate checks for TDG quality enforcement.
 
+use super::grade::{grade_for, LanguageGrades};
 use super::types::{GateConfig, GateResult, QualityGate, Severity, Violation, ViolationType};
 use crate::tdg::TdgBaseline;
 use anyhow::Result;
@@ -7,13 +8,19 @@ use anyhow::Result;
 /// New file quality gate
 pub struct NewFileGate {
     config: GateConfig,
+    languages: LanguageGrades,
 }
 
 impl NewFileGate {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new(config: GateConfig) -> Self {
-        Self { config }
+        Self::with_languages(config, LanguageGrades::new())
+    }
+
+    /// `languages` instead of `new_file_min_grade` for files in those languages
+    pub(crate) fn with_languages(config: GateConfig, languages: LanguageGrades) -> Self {
+        Self { config, languages }
     }
 
     /// With defaults.
@@ -43,14 +50,16 @@ impl QualityGate for NewFileGate {
         // Check newly added files
         for added_path in &comparison.added {
             if let Some(entry) = current.files.get(added_path) {
-                if entry.score.grade > self.config.new_file_min_grade {
+                let required = grade_for(&self.languages, added_path)
+                    .unwrap_or(self.config.new_file_min_grade);
+                if entry.score.grade > required {
                     violations.push(Violation {
                         path: added_path.clone(),
                         violation_type: ViolationType::NewFileBelowThreshold,
                         severity: Severity::Error,
                         message: format!(
                             "New file below minimum grade: {} ({:.1}) < required {}",
-                            entry.score.grade, entry.score.total, self.config.new_file_min_grade
+                            entry.score.grade, entry.score.total, required
                         ),
                         old_score: None,
                         new_score: entry.score.total,

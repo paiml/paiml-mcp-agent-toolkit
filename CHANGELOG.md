@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Minimum grades for single languages have an effect (`#2729`)**: the hook of `hooks install --tdg-enforcement` asked for B+ whatever `.pmat/tdg-rules.toml` said. `tdg check-quality --min-grade` accepts them too: `B+,rust=A,python=B`. A file with a setting that has no effect, such as `auto_update_on_merge` or the section `[ci_cd]`, is now refused, and the message names it.
+- **The `pre-commit` hooks check what you commit (`#2729`)**: the staged version of a file, not the one in the working tree. Files that are not part of the commit no longer stop it, and names with a quote or a backslash are checked too. The baseline of `hooks install --tdg-enforcement` no longer contains files that are in no commit. To get the new hooks, run your `pmat hooks install …` again.
+
 ## [3.75.2] - 2026-12-25
 
 ### Changed

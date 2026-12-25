@@ -5,8 +5,8 @@
 
 use super::baseline::{create_baseline, decor, ephemeral_temp_json, json_exclusive_stdout};
 use super::display::display_gate_result_table;
-use super::parse_grade;
 use super::TdgCommandConfig;
+use super::{parse_grade, parse_min_grades};
 use crate::tdg::TdgAnalyzer;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -325,10 +325,11 @@ fn run_primary_gate(
 
     if let Some(known) = known {
         let mut config = GateConfig::default();
-        if let Some(grade_str) = min_grade_str {
-            config.new_file_min_grade = parse_grade(grade_str)?;
+        let mut languages = Default::default();
+        if let Some(grades) = min_grade_str {
+            (config.new_file_min_grade, languages) = parse_min_grades(grades)?;
         }
-        NewFileGate::new(config).check(known, current)
+        NewFileGate::with_languages(config, languages).check(known, current)
     } else {
         let baseline = TdgBaseline::new(None);
         let mut config = GateConfig::default();
@@ -341,8 +342,7 @@ fn run_primary_gate(
             // `--min-grade F` — the loosest threshold that exists — still
             // reported B/B-/C+/C files as "Below minimum grade" and exited 3.
             // An explicitly requested threshold replaces that table outright.
-            config.default_min_grade = parse_grade(grade_str)?;
-            config.min_grades.clear();
+            (config.default_min_grade, config.min_grades) = parse_min_grades(grade_str)?;
         }
         MinimumGradeGate::new(config).check(&baseline, current)
     }
@@ -505,6 +505,26 @@ mod min_grade_flag_tests {
              got violations: {:?}",
             result.violations
         );
+    }
+
+    #[test]
+    fn a_language_can_have_its_own_minimum_grade() {
+        let none = TdgBaseline::new(None);
+        for (path, passes) in [("src/ok.rs", true), ("src/ok.py", false), ("ok.lua", false)] {
+            let current = baseline_with(path, 73.0, Grade::C);
+            for known in [None, Some(&none)] {
+                let result = run_primary_gate(known, Some("B,rust=C,python=B+"), &current)
+                    .expect("the grades are valid");
+                assert_eq!(result.passed, passes, "{path}: {}", result.message);
+            }
+        }
+        let current = baseline_with("a.rs", 73.0, Grade::C);
+        for wrong in ["B,rust", "B,cobol=A", "B,rust=E", "rust=A", ""] {
+            assert!(
+                run_primary_gate(None, Some(wrong), &current).is_err(),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

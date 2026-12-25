@@ -244,6 +244,26 @@ fn parse_grade(s: &str) -> Result<crate::tdg::Grade> {
     }
 }
 
+/// The value of `check-quality --min-grade`: `B+`, or with other grades for single languages
+/// `B+,rust=A,python=B`.
+pub(crate) fn parse_min_grades(
+    text: &str,
+) -> Result<(Grade, crate::tdg::quality_gate::LanguageGrades)> {
+    let known = crate::tdg::quality_gate::graded_languages();
+    let mut parts = text.split(',');
+    let all = parse_grade(parts.next().unwrap_or_default())?;
+    let languages = parts.map(|part| match part.split_once('=') {
+        Some((language, grade)) if known.contains(&language) => {
+            Ok((language.to_string(), parse_grade(grade)?))
+        }
+        _ => anyhow::bail!(
+            "`{part}` is not a minimum grade for a language, like `rust=A`. Known languages: {}",
+            known.join(", ")
+        ),
+    });
+    Ok((all, languages.collect::<Result<_>>()?))
+}
+
 fn format_grade(grade: Grade) -> String {
     match grade {
         Grade::APlus => "A+",
