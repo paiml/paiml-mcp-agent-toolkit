@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`release.yml` refuses a tag whose commit has no green Feature Matrix run (`#2742`)**. Before, it read only the `gate` job of `ci.yml` and did not look at the matrix. The refusal says whether the run is red, still running or missing, and what to do next.
 - **The ledger of unrun tests lists only the tests that nothing runs (`#2742`)**. It also held the number of all tests, so two changes with new tests were in conflict, or merged into a wrong number. `pmat analyze unrun-tests` still prints it, and at least 25,000 tests must run instead of 20,000.
 
+### Removed
+
+- **Source files that no build compiles (`#2730`)**: 120,000 lines that no command, no feature and no test run ever reached. No command changes.
+
 ### Fixed
 
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.

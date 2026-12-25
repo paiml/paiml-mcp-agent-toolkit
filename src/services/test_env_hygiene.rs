@@ -122,14 +122,6 @@ mod tests {
              observables across deliberately varied environments, so a fixed scrub \
              list applied underneath them would be part of what they measure.",
         ),
-        (
-            "tests/bin/pmat_tests.rs",
-            13,
-            "ORPHAN: no `[[test]]` target names it and `autotests = false`, so \
-             nothing compiles this file. Recorded so the count cannot drift while \
-             it is invisible; the right fix is to wire it up or delete it, and \
-             either way this row goes with it.",
-        ),
         // ── MIGRATION: route these through tests/support/pmat_cmd.rs ─────────
         ("tests/e2e_http_serve_t.rs", 2, "MIGRATION"),
         ("tests/e2e_mcp_stdio_t.rs", 1, "MIGRATION"),
