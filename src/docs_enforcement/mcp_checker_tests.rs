@@ -99,14 +99,33 @@ mod tests {
                 "Tool '{}' missing 'properties'",
                 tool.name
             );
+            // An agent sees these texts and nothing else (#2769).
+            let report = validate_mcp_documentation(tool).expect("a report");
+            assert_eq!(report.all_issues(), [""; 0], "{}", tool.name);
         }
+    }
+
+    #[test]
+    fn test_a_parameter_without_a_default_is_named() {
+        let tool = McpToolDefinition {
+            name: "count_lines".to_string(),
+            description: "Counts the lines of every file in a folder".to_string(),
+            input_schema: json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "Folder whose files are counted"}
+            }}),
+        };
+        let issues = validate_mcp_documentation(&tool)
+            .expect("a report")
+            .all_issues();
+        let expected = "Optional parameter 'path' should document default value";
+        assert_eq!(issues, [expected]);
     }
 
     #[test]
     fn test_loaded_tools_pass_validation() {
         let tools = load_mcp_tool_definitions().unwrap();
         for tool in &tools {
-            let report = validate_mcp_documentation(tool).unwrap();
+            let report = validate_mcp_documentation(tool).expect("a report");
             assert!(
                 report.has_description,
                 "Tool '{}' failed: missing description",

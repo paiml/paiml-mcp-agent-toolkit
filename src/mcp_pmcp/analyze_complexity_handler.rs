@@ -83,8 +83,8 @@ impl ToolHandler for ComplexityTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "top_files": { "type": "integer", "description": "Return only the top N most-complex files" },
-            "threshold": { "type": "integer", "description": "Minimum cyclomatic complexity to report" }
+            "top_files": { "type": "integer", "description": "Return only the N most complex functions (default: all of them)" },
+            "threshold": { "type": "integer", "description": "Cyclomatic complexity from which a function is a violation (default: 10)" }
         });
         Some(build_tool_info(
             "analyze_complexity",

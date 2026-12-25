@@ -1,6 +1,6 @@
 {
   "name": "pmat",
-  "version": "3.75.1",
+  "version": "3.75.2",
   "description": "Project Analysis and Intelligence Modeling Toolkit",
   "main": "pmat",
   "bin": {
@@ -47,11 +47,11 @@
                 "D",
                 "F"
               ],
-              "description": "Minimum TDG grade filter (A+ is best). Case-insensitive."
+              "description": "Only functions with this TDG grade or a better one, A+ is best; case does not matter (default: every grade)"
             },
             "max_complexity": {
               "type": "integer",
-              "description": "Maximum cyclomatic complexity filter."
+              "description": "Only functions up to this cyclomatic complexity (default: no limit)"
             },
             "language": {
               "type": "string",
@@ -66,15 +66,15 @@
                 "rattle",
                 "antt"
               ],
-              "description": "Language filter."
+              "description": "Only functions in this language (default: every language)"
             },
             "path_pattern": {
               "type": "string",
-              "description": "Path glob pattern filter."
+              "description": "Only files whose path matches this glob pattern (default: every file)"
             },
             "project_path": {
               "type": "string",
-              "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+              "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
             },
             "format": {
               "type": "string",
@@ -84,7 +84,7 @@
                 "files_only"
               ],
               "default": "detailed",
-              "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
+              "description": "Format of the output: 'detailed' (default, full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source; no size limit), or 'files_only' (deduplicated matching file paths)."
             },
             "exclude_tests": {
               "type": "boolean",
@@ -129,7 +129,7 @@
             },
             "project_path": {
               "type": "string",
-              "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+              "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
             }
           },
           "required": [
@@ -163,7 +163,7 @@
             },
             "project_path": {
               "type": "string",
-              "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+              "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
             }
           },
           "required": [
@@ -197,7 +197,7 @@
             },
             "contract": {
               "type": "string",
-              "description": "Optional contract stem (e.g. 'pmat-core') to inspect"
+              "description": "Name of one contract to inspect, such as pmat-core (default: all contracts)"
             }
           }
         }
@@ -217,11 +217,11 @@
             },
             "top_files": {
               "type": "integer",
-              "description": "Return only the top N most-complex files"
+              "description": "Return only the N most complex functions (default: all of them)"
             },
             "threshold": {
               "type": "integer",
-              "description": "Minimum cyclomatic complexity to report"
+              "description": "Cyclomatic complexity from which a function is a violation (default: 10)"
             }
           },
           "required": [
@@ -244,7 +244,7 @@
             },
             "include_resolved": {
               "type": "boolean",
-              "description": "Include items already marked resolved"
+              "description": "Include comments that say DONE, FIXED or RESOLVED (default: false)"
             },
             "include_tests": {
               "type": "boolean",
@@ -271,7 +271,7 @@
             },
             "include_tests": {
               "type": "boolean",
-              "description": "Include test files when searching for dead code"
+              "description": "Search test code as well (default: false)"
             }
           },
           "required": [
@@ -348,7 +348,7 @@
             },
             "top_files": {
               "type": "integer",
-              "description": "Return only the top N files by algorithmic complexity"
+              "description": "Return at most N functions, those with the highest complexity class (default: 25)"
             }
           },
           "required": [
@@ -419,11 +419,11 @@
             },
             "strict": {
               "type": "boolean",
-              "description": "Fail the gate on any violation (no tolerance)"
+              "description": "Ask for a TDG score of 70 and grade B instead of 50 and D (default: false)"
             },
             "file": {
               "type": "string",
-              "description": "Check only this single file instead of the paths list"
+              "description": "Check only this file; `paths` is not read then (default: check `paths`)"
             }
           },
           "required": [
@@ -453,22 +453,27 @@
                 "auto_fix",
                 "auto-fix"
               ],
-              "description": "Proxy enforcement mode"
+              "description": "What happens to content that fails: strict returns none, advisory returns it as it is, auto_fix tries to repair Rust code (default: strict)"
             },
             "quality_config": {
               "type": "object",
+              "description": "Limits for this call; they can only be stricter than those in the project's pmat.toml (default: the values below)",
               "properties": {
                 "max_complexity": {
-                  "type": "integer"
+                  "type": "integer",
+                  "description": "Highest cyclomatic complexity of a function (default: 20)"
                 },
                 "allow_satd": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Report TODO, FIXME and HACK without failing for them (default: false)"
                 },
                 "require_docs": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Ask for doc comments on public items of Rust code (default: true)"
                 },
                 "auto_format": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Run rustfmt when the mode is auto_fix (default: true)"
                 }
               }
             }
@@ -501,22 +506,27 @@
                 "auto_fix",
                 "auto-fix"
               ],
-              "description": "Proxy enforcement mode"
+              "description": "What happens to content that fails: strict returns none, advisory returns it as it is, auto_fix tries to repair Rust code (default: strict)"
             },
             "quality_config": {
               "type": "object",
+              "description": "Limits for this call; they can only be stricter than those in the project's pmat.toml (default: the values below)",
               "properties": {
                 "max_complexity": {
-                  "type": "integer"
+                  "type": "integer",
+                  "description": "Highest cyclomatic complexity of a function (default: 20)"
                 },
                 "allow_satd": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Report TODO, FIXME and HACK without failing for them (default: false)"
                 },
                 "require_docs": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Ask for doc comments on public items of Rust code (default: true)"
                 },
                 "auto_format": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Run rustfmt when the mode is auto_fix (default: true)"
                 }
               }
             }
@@ -542,7 +552,7 @@
             },
             "project_name": {
               "type": "string",
-              "description": "Project or component name"
+              "description": "Name of the project or component in the result (default: project)"
             },
             "granularity": {
               "type": "string",
@@ -551,14 +561,15 @@
                 "medium",
                 "high"
               ],
-              "description": "Task detail level (default: high)"
+              "description": "Tasks for each requirement: low 1, medium 2, high 3, one less from medium on if the requirement contains 'test' (default: high)"
             },
             "quality_config": {
               "type": "object",
-              "description": "Quality enforcement config",
+              "description": "What the todos ask for (default: the values below)",
               "properties": {
                 "enforcement_mode": {
                   "type": "string",
+                  "description": "Has no effect: the quality check of the todos is always the strict one (default: strict)",
                   "enum": [
                     "strict",
                     "advisory",
@@ -566,22 +577,28 @@
                   ]
                 },
                 "coverage_threshold": {
-                  "type": "number"
+                  "type": "number",
+                  "description": "Test coverage in percent that each todo asks for; below 80 the quality check fails (default: 80)"
                 },
                 "max_complexity": {
-                  "type": "integer"
+                  "type": "integer",
+                  "description": "Highest cyclomatic complexity that each todo allows; above 20 the quality check fails (default: 8)"
                 },
                 "require_doctests": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Ask for doctests in each todo; with false the quality check fails (default: true)"
                 },
                 "require_property_tests": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Ask for property tests in each todo (default: true)"
                 },
                 "require_examples": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Ask for a runnable example in each todo (default: true)"
                 },
                 "zero_satd_tolerance": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Has no effect: every todo asks for zero TODO, FIXME and HACK comments (default: true)"
                 }
               }
             }
@@ -625,15 +642,15 @@
               "enum": [
                 "json"
               ],
-              "description": "Output format"
+              "description": "Format of the output; JSON is the only one and the default"
             },
             "max_depth": {
               "type": "integer",
-              "description": "Max directory-tree depth to include"
+              "description": "Leave out files more than N levels below the given paths (default: no limit)"
             },
             "include_dependencies": {
               "type": "boolean",
-              "description": "Include dependency graph"
+              "description": "List the modules that the files import in `dependencies` (default: false)"
             }
           },
           "required": [
@@ -661,7 +678,7 @@
                 "normal",
                 "detailed"
               ],
-              "description": "Summary detail level"
+              "description": "normal adds the number of files of each language to brief, detailed their lines as well (default: normal)"
             }
           },
           "required": [

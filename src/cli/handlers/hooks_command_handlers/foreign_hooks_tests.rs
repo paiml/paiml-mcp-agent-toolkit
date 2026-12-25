@@ -312,3 +312,34 @@ async fn the_commands_install_check_run_and_remove_the_hooks() {
         assert!(!dir.join(hook).exists(), "{hook} is still there");
     }
 }
+
+/// GH-2729: `hooks uninstall` deleted a hook that had been edited, without a copy.
+#[tokio::test]
+async fn uninstall_saves_an_edited_hook_and_says_where() {
+    for tdg in [false, true] {
+        let (tmp, dir, cmd) = hooks_dir_with(&["pre-commit"]);
+        let edited_hook = if tdg {
+            install_tdg_hooks_in(tmp.path(), &dir, true)
+                .await
+                .expect("--force");
+            "post-commit"
+        } else {
+            run_hooks_command(&cmd, &install(true, false))
+                .await
+                .expect("--force");
+            "pre-push"
+        };
+        let edited = format!("{}# mine\n", read(&dir.join(edited_hook)));
+        std::fs::write(dir.join(edited_hook), &edited).expect("edit");
+
+        let removed = cmd.uninstall(true).await.expect("uninstall");
+        assert!(removed.success && removed.backup_restored, "{removed:?}");
+        let copy = dir.join(format!("{edited_hook}.pmat-backup"));
+        assert_eq!(read(&copy), edited);
+        let copy = copy.display().to_string();
+        assert!(removed.message.contains(&copy), "{removed:?}");
+        assert_eq!(read(&dir.join("pre-commit")), own("pre-commit"));
+        // The hooks nobody edited leave nothing behind.
+        assert_eq!(std::fs::read_dir(&dir).expect("list").count(), 2);
+    }
+}

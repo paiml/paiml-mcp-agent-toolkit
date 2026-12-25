@@ -87,7 +87,7 @@ impl ToolHandler for SatdTool {
         // advertises the identical flag, and un-honouring it would restore the
         // CLI-vs-MCP contradiction instead of removing one.
         let extra = json!({
-            "include_resolved": { "type": "boolean", "description": "Include items already marked resolved" },
+            "include_resolved": { "type": "boolean", "description": "Include comments that say DONE, FIXED or RESOLVED (default: false)" },
             "include_tests":    { "type": "boolean", "description": "Include test files and #[cfg(test)] blocks (default: false, matching `pmat analyze satd`)" }
         });
         Some(build_tool_info(
@@ -145,7 +145,7 @@ impl ToolHandler for DeadCodeTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "include_tests": { "type": "boolean", "description": "Include test files when searching for dead code" }
+            "include_tests": { "type": "boolean", "description": "Search test code as well (default: false)" }
         });
         Some(build_tool_info(
             "analyze_dead_code",

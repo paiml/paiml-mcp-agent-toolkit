@@ -840,6 +840,7 @@ mod active_tests {
                 Some("object"),
                 "{name}: inputSchema must declare type: object"
             );
+            assert_eq!(undescribed(name, &info.input_schema), Vec::<String>::new());
             let properties = schema
                 .get("properties")
                 .and_then(|p| p.as_object())
@@ -852,6 +853,27 @@ mod active_tests {
                 );
             }
         }
+    }
+
+    /// The parameters of a schema, nested ones too, without a useful description, and the optional
+    /// ones that do not say what happens without them. 25 were like that (GH-2728).
+    fn undescribed(name: &str, schema: &serde_json::Value) -> Vec<String> {
+        let required = schema["required"].as_array().cloned().unwrap_or_default();
+        let mut found = Vec::new();
+        for (key, parameter) in schema["properties"].as_object().into_iter().flatten() {
+            let name = format!("{name}.{key}");
+            let text = parameter["description"].as_str().unwrap_or_default();
+            let says_default = parameter.get("default").is_some()
+                || ["default", "Optional"]
+                    .iter()
+                    .any(|word| text.contains(word));
+            let is_required = required.iter().any(|r| r == key.as_str());
+            found.extend(undescribed(&name, parameter));
+            if text.split_whitespace().count() < 4 || !(is_required || says_default) {
+                found.push(name);
+            }
+        }
+        found
     }
 
     /// EV-0 acceptance (b): the simulated `refactor.*` tools must NOT be
