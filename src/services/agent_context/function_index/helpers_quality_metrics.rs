@@ -90,7 +90,7 @@ pub(super) fn detect_language(path: &Path) -> Option<Language> {
 }
 
 /// Classify a .h header as C or C++ based on content heuristics
-pub(super) fn classify_header_language(content: &str) -> Language {
+pub(crate) fn classify_header_language(content: &str) -> Language {
     // C++ indicators in non-comment context
     const CPP_INDICATORS: &[&str] = &[
         "extern \"C\"",
