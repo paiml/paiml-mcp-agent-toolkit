@@ -383,7 +383,7 @@ impl QualityGateService {
                             Ok(report) if !report.is_valid() => {
                                 passed = false;
                                 let tool_name = format!("MCP tool: {}", tool.name);
-                                for issue in report.issues {
+                                for issue in report.all_issues() {
                                     violations.push(Violation {
                                         file: tool_name.clone(),
                                         line: None,

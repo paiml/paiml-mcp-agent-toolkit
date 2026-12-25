@@ -6,14 +6,15 @@ impl ToolHandler for QualityProxyTool {
             "properties": {
                 "file_path":  { "type": "string", "description": "Path the content is destined for (decides the language and the project's pmat.toml)" },
                 "content":     { "type": "string", "description": "The proposed file content to grade" },
-                "mode":        { "type": "string", "enum": ["strict", "advisory", "auto_fix", "auto-fix"], "description": "Proxy enforcement mode" },
+                "mode":        { "type": "string", "enum": ["strict", "advisory", "auto_fix", "auto-fix"], "description": "What happens to content that fails: strict returns none, advisory returns it as it is, auto_fix tries to repair Rust code (default: strict)" },
                 "quality_config": {
                     "type": "object",
+                    "description": "Limits for this call; they can only be stricter than those in the project's pmat.toml (default: the values below)",
                     "properties": {
-                        "max_complexity": { "type": "integer" },
-                        "allow_satd":     { "type": "boolean" },
-                        "require_docs":   { "type": "boolean" },
-                        "auto_format":    { "type": "boolean" }
+                        "max_complexity": { "type": "integer", "description": "Highest cyclomatic complexity of a function (default: 20)" },
+                        "allow_satd":     { "type": "boolean", "description": "Report TODO, FIXME and HACK without failing for them (default: false)" },
+                        "require_docs":   { "type": "boolean", "description": "Ask for doc comments on public items of Rust code (default: true)" },
+                        "auto_format":    { "type": "boolean", "description": "Run rustfmt when the mode is auto_fix (default: true)" }
                     }
                 }
             },

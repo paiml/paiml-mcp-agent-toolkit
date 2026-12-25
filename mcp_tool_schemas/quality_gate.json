@@ -14,11 +14,11 @@
       "strict": {
         "type": "boolean",
         "default": false,
-        "description": "Fail on warnings as well as errors."
+        "description": "Ask for a TDG score of 70 and grade B instead of 50 and D (default: false)"
       },
       "file": {
         "type": "string",
-        "description": "Single file to check (overrides paths)."
+        "description": "Check only this file; `paths` is not read then (default: check `paths`)"
       }
     },
     "required": ["paths"]

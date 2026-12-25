@@ -206,7 +206,7 @@ impl ToolHandler for ProofStatusTool {
                     },
                     "contract": {
                         "type": "string",
-                        "description": "Optional contract stem (e.g. 'pmat-core') to inspect"
+                        "description": "Name of one contract to inspect, such as pmat-core (default: all contracts)"
                     }
                 }
             }),
