@@ -66,8 +66,8 @@ impl ToolHandler for QualityGateTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "strict": { "type": "boolean", "description": "Fail the gate on any violation (no tolerance)" },
-            "file":   { "type": "string",  "description": "Check only this single file instead of the paths list" }
+            "strict": { "type": "boolean", "description": "Ask for a TDG score of 70 and grade B instead of 50 and D (default: false)" },
+            "file":   { "type": "string",  "description": "Check only this file; `paths` is not read then (default: check `paths`)" }
         });
         // What it RUNS, checked against what it runs: this advertised
         // "complexity, SATD, dead code, lint, docs, etc." while running TDG and

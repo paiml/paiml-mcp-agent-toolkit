@@ -70,9 +70,9 @@ impl ToolHandler for ContextGenerateTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "format":               { "type": "string", "enum": ["json"], "description": "Output format" },
-            "max_depth":            { "type": "integer", "description": "Max directory-tree depth to include" },
-            "include_dependencies": { "type": "boolean", "description": "Include dependency graph" }
+            "format":               { "type": "string", "enum": ["json"], "description": "Format of the output; JSON is the only one and the default" },
+            "max_depth":            { "type": "integer", "description": "Leave out files more than N levels below the given paths (default: no limit)" },
+            "include_dependencies": { "type": "boolean", "description": "List the modules that the files import in `dependencies` (default: false)" }
         });
         // Registered as `generate_context` in server.rs.
         Some(build_tool_info(
@@ -179,7 +179,7 @@ impl ToolHandler for ContextSummaryTool {
 
     fn metadata(&self) -> Option<ToolInfo> {
         let extra = json!({
-            "level": { "type": "string", "enum": ["brief", "normal", "detailed"], "description": "Summary detail level" }
+            "level": { "type": "string", "enum": ["brief", "normal", "detailed"], "description": "normal adds the number of files of each language to brief, detailed their lines as well (default: normal)" }
         });
         // Registered as `scaffold_project` in server.rs (historical alias).
         Some(build_tool_info(

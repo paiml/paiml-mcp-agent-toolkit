@@ -213,13 +213,13 @@ impl QueryCodeTool {
                     },
                     "project_path": {
                         "type": "string",
-                        "description": "Optional workspace root directory to query instead of the server's configured root. Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
+                        "description": "Workspace root directory to query (default: the server's configured root). Must be an existing directory inside the configured workspace root; paths outside it are rejected unless the server was started with PMAT_ALLOWED_WORKSPACES listing that root (platform path-list)."
                     },
                     "format": {
                         "type": "string",
                         "enum": ["compact", "detailed", "files_only"],
                         "default": "detailed",
-                        "description": "Output format: 'detailed' (full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source, capped by max_lines_per_result), or 'files_only' (deduplicated matching file paths)."
+                        "description": "Format of the output: 'detailed' (default, full metadata), 'compact' (fewer fields per result: id, file_path, lines, signature, grade, complexity; source only with include_source, capped by max_lines_per_result), or 'files_only' (deduplicated matching file paths)."
                     },
                     "exclude_tests": {
                         "type": "boolean",

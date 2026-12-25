@@ -56,6 +56,12 @@ impl McpDocumentationReport {
             && self.parameters.iter().all(|p| p.is_valid())
             && self.issues.is_empty()
     }
+
+    /// The issues of the tool and of all its parameters.
+    pub fn all_issues(&self) -> Vec<String> {
+        let of_parameters = self.parameters.iter().flat_map(|p| &p.issues);
+        self.issues.iter().chain(of_parameters).cloned().collect()
+    }
 }
 
 impl ParameterReport {
