@@ -22,6 +22,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use syn::buffer::{Cursor, TokenBuffer};
 
 /// A tracked `.rs` file no compilation unit reaches.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -174,12 +175,33 @@ fn quoted(text: &str) -> Option<String> {
 ///
 /// The build needs such a file, so it is no orphan. Its own `mod` lines are only
 /// text there and lead nowhere.
-fn text_includes(src: &str) -> impl Iterator<Item = String> + '_ {
-    src.lines()
-        .map(|raw| raw.split("//").next().unwrap_or(raw))
-        .flat_map(|line| ["include_str!(", "include_bytes!("].map(|name| line.split_once(name)))
-        .filter_map(|hit| quoted(hit?.1))
-        .filter(|file| file.ends_with(".rs"))
+///
+/// Read as tokens: a call in a comment or in a string is none, and a call may
+/// span several lines or stand next to another one.
+fn text_includes(src: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    if src.contains("include_str!") || src.contains("include_bytes!") {
+        if let Ok(tokens) = src.parse() {
+            collect_text_includes(TokenBuffer::new2(tokens).begin(), &mut files);
+        }
+    }
+    files.retain(|file| file.ends_with(".rs"));
+    files
+}
+
+fn collect_text_includes(mut at: Cursor<'_>, files: &mut Vec<String>) {
+    while let Some((_, next)) = at.token_tree() {
+        if let Some((inside, ..)) = at.any_group() {
+            collect_text_includes(inside, files);
+        }
+        let call = at
+            .ident()
+            .filter(|(name, _)| name == "include_str" || name == "include_bytes");
+        let bang = call.and_then(|(_, rest)| rest.punct());
+        let path = bang.and_then(|(_, rest)| rest.any_group()?.0.literal());
+        files.extend(path.and_then(|(file, _)| quoted(&file.to_string())));
+        at = next;
+    }
 }
 
 /// Module declarations in one file: `mod x;`, `#[path = "y.rs"] mod x;`,
@@ -343,7 +365,8 @@ fn walk(
             .filter(|(_, quarantined)| followed(*quarantined))
             .map(|(rel, _)| folder.join(rel));
         queue.extend(included.filter(|p| p.is_file()));
-        texts.extend(text_includes(&src).filter_map(|rel| folder.join(rel).canonicalize().ok()));
+        let included = text_includes(&src).into_iter();
+        texts.extend(included.filter_map(|rel| folder.join(rel).canonicalize().ok()));
     }
     seen.extend(texts);
     (seen, unresolved)
@@ -565,7 +588,7 @@ mod tests {
     /// with `--features demo`.
     #[test]
     fn a_file_included_as_text_is_no_orphan_but_its_modules_are() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir().expect("a folder");
         let root = tmp.path();
         write(
             root,
@@ -601,6 +624,30 @@ mod tests {
             ["src/gone.rs", "src/only_text.rs"],
             "a text include reaches the file itself and nothing below it"
         );
+    }
+
+    #[test]
+    fn text_includes_are_read_as_code() {
+        for (src, files) in [
+            (
+                r#"[include_str!("a.rs"), include_str!("b.rs")]"#,
+                &["a.rs", "b.rs"][..],
+            ),
+            ("include_str!(\n    \"a.rs\",\n)", &["a.rs"]),
+            (
+                r##"include_bytes!(r"a.rs"); include_str!("page.html")"##,
+                &["a.rs"],
+            ),
+            (r#"/* include_str!("a.rs") */ // include_str!("b.rs")"#, &[]),
+            (r##"r#"include_str!("a.rs")"#"##, &[]),
+            (
+                r#"my_include_str!("a.rs"); include_str("b.rs"); include_str!(env!("X"))"#,
+                &[],
+            ),
+            (r#"include_str!("a.rs"#, &[]),
+        ] {
+            assert_eq!(text_includes(src), files, "{src}");
+        }
     }
 
     /// A `mod` inside a comment must not create reachability. Over-reporting

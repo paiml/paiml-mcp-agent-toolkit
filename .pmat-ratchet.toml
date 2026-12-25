@@ -209,7 +209,7 @@ comments after code are not counted.
 """
 
 [metric.orphan_files]
-baseline = 401
+baseline = 398
 unit = "count"
 band = 0
 includes_test_files = true
