@@ -27,7 +27,8 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn has_marker(tokens: TokenStream) -> bool {
     tokens.into_iter().any(|token| match token {
         TokenTree::Group(group) => has_marker(group.stream()),
-        TokenTree::Ident(ident) => ident == MARKER,
+        // `r#name` is the same name to the compiler.
+        TokenTree::Ident(ident) => ident.to_string().trim_start_matches("r#") == MARKER,
         TokenTree::Punct(_) | TokenTree::Literal(_) => false,
     })
 }
@@ -42,7 +43,7 @@ fn hides_code(source: &str) -> bool {
 fn no_code_hides_behind_the_cfg() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for dir in ["src", "tests", "examples", "benches"] {
+    for dir in ["src", "tests", "examples", "benches", "crates", "fuzz"] {
         rust_files(&root.join(dir), &mut files);
     }
     assert!(files.len() > 1_000, "only {} files read", files.len());
@@ -70,6 +71,8 @@ fn the_cfg_is_found_in_every_form() {
         "fn a() -> bool { cfg!(M) }",
         "macro_rules! m { () => { #[cfg(M)] fn a() {} } }",
         "#[cfg(M)] fn a() {",
+        "#[cfg(r#M)]\nmod a;",
+        "#[cfg(all(test, r#M))] fn a() {}",
     ] {
         assert!(hides_code(&code.replace('M', MARKER)), "missed: {code}");
     }
