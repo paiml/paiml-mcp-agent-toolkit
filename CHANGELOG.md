@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`context` lists the methods of Rust types (`#2747`)** as `Type::method`, with their lines. An `impl` block has the name of its type; it was printed with its complete source text. Expect a higher number of functions.
 - **`embed sync` indexes a file once, however its path is written (`#2724`)**. After `embed sync` and `embed sync -p "$PWD"` the index held every function twice.
 - **`embed sync` updates functions that have changed or moved (`#2724`)**. It skipped each one whose name it knew.
+- **`pmat analyze dag` shows Rust methods and the calls between them (`#2747`)**: `Type::method`. A program written with `impl` blocks had an empty call graph. `Vec::new()` no longer counts as a call of any function that is named `new`.
 - **`pmat quality-gates` compares the coverage of lines (`#2728`)**. It compared `min_coverage` with the coverage of regions, the first percentage in the report of `cargo llvm-cov`. The number of a project can differ from the one of 3.75.1. A report without a percentage for lines fails with that reason instead of 0 %. The reference lists the exit codes that pmat returns; 3 ("Template not found") and 5 ("I/O error") were never used like that.
 - **`pmat report --analyses` and `--confidence-threshold` have an effect (`#2720`)**, and `total_files_analyzed` counts the source files. It counted the files with a defect.
 - **`pmat report` finds dead code (`#2720`)**, with the analysis of `pmat analyze dead-code`. It found none in any project.
