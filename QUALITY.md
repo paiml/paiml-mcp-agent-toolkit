@@ -162,7 +162,7 @@ pmat tdg check-regression --baseline .pmat/baseline.json --path server
 
 # Create/update baseline
 pmat tdg baseline create --output .pmat/baseline.json --path server
-pmat tdg baseline update --output .pmat/baseline.json
+pmat tdg baseline update --baseline .pmat/baseline.json
 ```
 
 ### Rust Project Score
@@ -293,7 +293,7 @@ cargo test --lib --release
 cargo audit
 
 # 4. Update baseline if quality improved
-pmat tdg baseline update --output .pmat/baseline.json
+pmat tdg baseline update --baseline .pmat/baseline.json
 ```
 
 ## Troubleshooting
@@ -333,7 +333,7 @@ git commit -m "test"  # Will show error details
 # Improve code quality to meet standards
 
 # Option 2: Update baseline (if intentional changes)
-pmat tdg baseline update --output .pmat/baseline.json
+pmat tdg baseline update --baseline .pmat/baseline.json
 
 # Option 3: Bypass (NOT RECOMMENDED)
 git commit --no-verify -m "Emergency fix"

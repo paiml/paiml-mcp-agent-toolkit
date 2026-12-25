@@ -1,5 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! `pmat harness comply` / `pmat comply harness` — validate an agent harness
+//! `pmat comply harness` — validate an agent harness
 //! against a `harness.toml` contract (GH #2066).
 
 use crate::services::loop_comply::CommandRunner;

@@ -5,7 +5,7 @@
 //! Today `WorkContract::verification_level` is a free-form `String`.
 //! Component 28's migration plan keeps the string field in place while
 //! introducing the typed [`VerificationLevel`] enum used by the
-//! CB-1610..1619 checks and `pmat work verify` gating. A follow-up
+//! CB-1610..1619 checks and the planned `work verify` gating. A follow-up
 //! commit will swap the `String` for this type once callers are audited.
 
 use std::fmt;

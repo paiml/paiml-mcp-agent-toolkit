@@ -24,6 +24,8 @@ pmat context [OPTIONS]
 pmat mutate [OPTIONS]
 ```
 
+Only in builds with `--features mutation-testing`.
+
 ### Quality Gates
 
 ```bash

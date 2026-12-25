@@ -47,16 +47,12 @@ Force specific execution mode. Auto-detected by default based on environment.
 - **-p, --path**: Path to analyze (default: current directory)
 - **-u, --url**: GitHub URL to analyze (alternative to path)
 - **--format**: Output format (`table`, `json`, `yaml`)
-- **--web**: Launch web-based demo interface
 - **--no-browser**: Don't open browser automatically (for web mode)
 - **--port**: Port for web server (default: 3030)
 - **--cli**: Force CLI-only mode
 - **--protocol**: Protocol to use for demo (`cli`, `http`, `mcp`, `all`)
 - **--show-api**: Show API introspection information
-- **--export**: Export format (`markdown`, `json`, `sarif`) - save analysis results
 - **--target-nodes**: Target number of nodes for graph reduction (default: 50)
-- **--max-edges**: Maximum edges before triggering PageRank pruning (default: 400)
-- **--pagerank-iterations**: Number of PageRank iterations for importance scoring (default: 10)
 
 #### Protocol Modes
 
@@ -96,23 +92,11 @@ panels:
     include_ast: true   # Include AST analysis
     include_metrics: true # Include quality metrics
     max_file_size: 500000 # Maximum file size to analyze
-export:
-  formats: ["markdown", "json", "sarif"] # Available export formats
-  include_metadata: true  # Include analysis metadata
-  include_raw_data: false # Include raw analysis data
 performance:
   cache_enabled: true   # Enable analysis caching
   cache_ttl: 3600      # Cache time-to-live in seconds
   parallel_workers: 4   # Number of parallel workers
 ```
-
-#### Export Formats
-
-The demo supports multiple export formats for analysis results:
-
-1. **Markdown** (`--export markdown`): Human-readable report with Mermaid diagrams
-2. **JSON** (`--export json`): Structured data for programmatic consumption
-3. **SARIF** (`--export sarif`): Static Analysis Results Interchange Format for CI/CD
 
 #### Examples
 
@@ -215,7 +199,6 @@ pub fn scaffold_parallel(templates: Vec<TemplateRequest>) -> Result<Vec<Generate
 - **toolchain** (required): Target toolchain (`rust`, `deno`, `python-uv`)
 - **-t, --templates** (required): Comma-separated list of templates to generate
 - **-p, --param** (repeated): Parameters as key=value pairs
-- **--parallel**: Parallelism level (default: CPU count)
 
 #### Examples
 
@@ -318,7 +301,7 @@ Analyze code metrics and patterns with subcommands.
 Analyze code change frequency using git history.
 
 **Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
+- **-p, --path**: Project path (default: current directory)
 - **-d, --days**: Number of days to analyze (default: 30)
 - **--format**: Output format (`summary`, `json`, `markdown`, `csv`)
 - **-o, --output**: Output file path
@@ -340,7 +323,7 @@ pmat analyze churn \
 Analyze code complexity metrics with configurable thresholds and file ranking.
 
 **Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
+- **-p, --path**: Project path (default: current directory)
 - **--toolchain**: Override detected toolchain
 - **--format**: Output format (`summary`, `full`, `json`, `sarif`)
 - **-o, --output**: Output file path
@@ -399,7 +382,7 @@ Generate dependency graphs using Mermaid syntax.
 
 **Arguments:**
 - **--dag-type**: Type of graph (`call-graph`, `import-graph`, `inheritance`, `full-dependency`)
-- **-p, --project-path**: Project path (default: current directory)
+- **-p, --path**: Project path (default: current directory)
 - **-o, --output**: Output file path
 - **--max-depth**: Maximum graph traversal depth
 - **--filter-external**: Filter out external dependencies
@@ -425,7 +408,7 @@ pmat analyze dag \
 **NEW**: Generate comprehensive deep context analysis combining multiple analysis types into unified quality assessment.
 
 **Arguments:**
-- **-p, --project-path**: Project path to analyze (default: current directory)
+- **-p, --path**: Project path to analyze (default: current directory)
 - **--format**: Output format (`markdown`, `json`, `sarif`)
 - **-o, --output**: Output file path
 - **--period-days**: Period for churn analysis (default: 30 days)
@@ -507,23 +490,19 @@ pmat analyze deep-context \
 Analyze unused code detection with confidence scoring.
 
 **Arguments:**
-- **-p, --project-path**: Project path to analyze (default: current directory)
-- **--format**: Output format (`summary`, `detailed`, `json`, `sarif`)
+- **-p, --path**: Project path to analyze (default: current directory)
+- **--format**: Output format (`summary`, `json`, `sarif`)
 - **-o, --output**: Output file path
-- **--confidence-threshold**: Minimum confidence for dead code detection (0.0-1.0, default: 0.7)
-- **--include-patterns**: File patterns to include in analysis
-- **--exclude-patterns**: File patterns to exclude from analysis
-- **--entry-points**: Specify entry points for analysis (e.g., `main.rs`, `lib.rs`)
-- **--cross-reference**: Enable cross-language reference analysis
+- **--include**: File patterns to include in analysis
+- **--exclude**: File patterns to exclude from analysis
 
 **Examples:**
 ```bash
 # Basic dead code analysis
 pmat analyze dead-code
 
-# High-confidence detection only
+# For a code scanner
 pmat analyze dead-code \
-  --confidence-threshold 0.9 \
   --format sarif \
   -o dead-code.sarif
 ```
@@ -535,7 +514,6 @@ pmat analyze dead-code \
 **Arguments:**
 - **--detection-type**: Type of detection (`exact`, `renamed`, `gapped`, `semantic`, `all`)
 - **--threshold**: Similarity threshold for semantic clones (0.0-1.0, default: 0.85)
-- **--gpu**: Use GPU acceleration if available
 - **--perf**: Output performance metrics
 - **--format**: Output format (`summary`, `detailed`, `json`, `sarif`)
 - **-o, --output**: Output file path
@@ -556,9 +534,7 @@ pmat analyze duplicates --detection-type all --threshold 0.8
 **NEW**: ML-based defect prediction using feature vectors and confidence scoring.
 
 **Arguments:**
-- **--min-confidence**: Minimum confidence threshold (0.0-1.0, default: 0.7)
-- **--explain**: Include feature importance breakdown
-- **--sarif**: Output SARIF format for IDE integration
+- **--confidence-threshold**: Minimum confidence threshold (0.0-1.0)
 - **--format**: Output format (`summary`, `detailed`, `json`, `sarif`)
 - **-o, --output**: Output file path
 
@@ -618,9 +594,9 @@ pmat analyze comprehensive --executive-summary --format markdown
 **NEW**: Vectorized graph analytics with PageRank and centrality computation.
 
 **Arguments:**
-- **--metrics**: Metrics to compute (`centrality`, `pagerank`, `clustering`, `components`, `all`)
+- **--metrics**: Metrics to compute (`centrality`, `page-rank`, `clustering`, `components`, `all`)
 - **--pagerank-seeds**: Personalized PageRank seed nodes
-- **--graphml**: Export as GraphML format
+- **--export-graphml**: Export as GraphML format
 - **--format**: Output format (`summary`, `detailed`, `json`)
 - **-o, --output**: Output file path
 
@@ -631,7 +607,7 @@ pmat analyze graph-metrics --metrics all
 
 # Personalized PageRank analysis
 pmat analyze graph-metrics \
-  --metrics pagerank \
+  --metrics page-rank \
   --pagerank-seeds main.rs,lib.rs \
   --format json
 ```
@@ -661,12 +637,10 @@ pmat analyze name-similarity "proces" --phonetic --top-k 5
 **NEW**: Detect algorithmic complexity with confidence scores.
 
 **Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
-- **--min-complexity**: Minimum complexity to report (e.g., "O(n^2)")
-- **--min-confidence**: Minimum confidence threshold (0.0-1.0)
-- **--include-evidence**: Show detailed evidence
+- **-p, --path**: Project path (default: current directory)
+- **--confidence-threshold**: Minimum confidence threshold
 - **--format**: Output format (`summary`, `detailed`, `json`)
-- **--top-k**: Limit results to top K functions
+- **--top-files**: Limit the number of files shown
 
 **Examples:**
 ```bash
@@ -680,12 +654,9 @@ pmat analyze big-o
 **NEW**: Lint Makefiles with 50+ quality rules.
 
 **Arguments:**
-- **--makefile**: Path to Makefile (default: ./Makefile)
-- **--min-severity**: Minimum severity level (`info`, `warning`, `error`)
-- **--format**: Output format (`human`, `json`, `sarif`, `checkmake`)
-- **--pedantic**: Enable all rules including pedantic
+- **<PATH>**: Path to the Makefile
+- **--format**: Output format (`human`, `json`, `sarif`, `gcc`)
 - **--fix**: Apply auto-fixes
-- **--config**: Configuration file path
 
 **Examples:**
 ```bash
@@ -702,19 +673,19 @@ pmat analyze makefile --fix
 **NEW**: Lightweight formal verification for code properties.
 
 **Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
-- **--property-type**: Filter by property type (`nullability`, `bounds`, `aliasing`)
+- **-p, --path**: Project path (default: current directory)
+- **--property-type**: Filter by property type (`memory-safety`, `thread-safety`, `data-race-freeze`, `termination`, `functional-correctness`, `resource-bounds`, `all`)
 - **--high-confidence-only**: Only show high confidence properties
 - **--include-evidence**: Include detailed evidence
-- **--format**: Output format (`summary`, `detailed`, `json`)
+- **--format**: Output format (`summary`, `full`, `json`)
 
 **Examples:**
 ```bash
 # Basic provability analysis
 pmat analyze proof-annotations
 
-# Focus on null safety
-pmat analyze proof-annotations --property-type nullability --high-confidence-only
+# Focus on memory safety
+pmat analyze proof-annotations --property-type memory-safety --high-confidence-only
 ```
 
 ##### `analyze incremental-coverage`
@@ -722,10 +693,9 @@ pmat analyze proof-annotations --property-type nullability --high-confidence-onl
 **NEW**: Analyze coverage changes since base branch.
 
 **Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
+- **-p, --path**: Project path (default: current directory)
 - **-b, --base-branch**: Base branch for comparison (default: main)
-- **--coverage-format**: Input format (`lcov`, `cobertura`, `jacoco`)
-- **--min-coverage**: Minimum coverage for new code
+- **--coverage-threshold**: Minimum coverage for new code
 - **--format**: Output format (`summary`, `detailed`, `json`)
 
 **Examples:**
@@ -740,10 +710,9 @@ pmat analyze incremental-coverage --base-branch main
 **NEW**: Generate comprehensive symbol tables.
 
 **Arguments:**
-- **-p, --project-path**: Project path (default: current directory)
-- **--include-private**: Include private symbols
-- **--cross-reference**: Generate cross-references
-- **--format**: Output format (`summary`, `json`, `ctags`)
+- **-p, --path**: Project path (default: current directory)
+- **--show-references**: Show where each symbol is used
+- **--format**: Output format (`summary`, `detailed`, `json`, `csv`)
 - **-o, --output**: Output file path
 
 **Examples:**
@@ -820,11 +789,9 @@ pmat refactor docs --dry-run \
 **NEW**: Comprehensive quality checks with configurable thresholds.
 
 **Arguments:**
-- **--complexity-threshold**: Maximum allowed complexity (default: 10)
-- **--duplication-threshold**: Maximum duplication percentage (default: 5.0)
-- **--coverage-threshold**: Minimum test coverage (default: 80.0)
-- **--defect-threshold**: Maximum defect probability (default: 0.3)
-- **--format**: Output format (`summary`, `detailed`, `json`, `sarif`, `junit`)
+- **--checks**: The checks to run (`dead-code`, `complexity`, `coverage`, `sections`, `provability`, `satd`, `entropy`, `security`, `duplicates`, `all`)
+- **--max-complexity-p99**: Maximum complexity of the 99th percentile
+- **--format**: Output format (`summary`, `detailed`, `json`, `markdown`, `junit`)
 - **-o, --output**: Output file path
 - **--fail-on-violation**: Exit with error code on quality gate failures
 
@@ -835,9 +802,7 @@ pmat quality-gate
 
 # Strict quality gate for CI/CD
 pmat quality-gate \
-  --complexity-threshold 8 \
-  --duplication-threshold 3.0 \
-  --coverage-threshold 90.0 \
+  --checks complexity,satd,dead-code \
   --fail-on-violation \
   --format junit \
   -o quality-results.xml
@@ -848,7 +813,7 @@ pmat quality-gate \
 **NEW in v0.26.2**: Analyze AssemblyScript source code with WebAssembly-specific metrics.
 
 **Arguments:**
-- **-p, --project-path**: Project path to analyze (default: current directory)
+- **-p, --path**: Project path to analyze (default: current directory)
 - **-f, --format**: Output format (`summary`, `full`, `json`, `sarif`)
 - **--wasm-complexity**: Include WASM complexity analysis
 - **--memory-analysis**: Memory analysis with pool optimization
@@ -874,7 +839,7 @@ pmat analyze assembly-script --format json -o analysis.json
 **NEW in v0.26.2**: Analyze WebAssembly binary and text formats.
 
 **Arguments:**
-- **-p, --project-path**: Project path to analyze (default: current directory)
+- **-p, --path**: Project path to analyze (default: current directory)
 - **-f, --format**: Output format (`summary`, `full`, `json`, `sarif`)
 - **--include-binary**: Include binary WASM (.wasm) files (default: true)
 - **--include-text**: Include text WASM (.wat) files (default: true)

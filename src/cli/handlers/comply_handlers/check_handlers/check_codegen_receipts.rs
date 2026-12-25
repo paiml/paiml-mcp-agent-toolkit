@@ -1,4 +1,4 @@
-// CB-1630: `pmat work codegen` run-status receipt check.
+// CB-1630: planned `work codegen`, run-status receipt check.
 // Included from check_codegen.rs — do NOT add `use` imports or `#!` attributes here.
 
 /// Interpret a codegen run receipt JSON into an outcome. Returns `None` if
@@ -29,7 +29,7 @@ fn codegen_receipt_outcome(v: &serde_json::Value) -> Option<ReceiptOutcome> {
 
 // ─── CB-163x check implementations (all active, skip-if-absent) ────────────
 
-/// CB-1630 (L2): the most recent `pmat work codegen` run must have
+/// CB-1630 (L2): the most recent run of the planned `work codegen` must have
 /// succeeded. Component 30 is expected to drop a run-status receipt at
 /// `.pmat-work/codegen/last-run.json` containing any of the following
 /// shapes (the writer hasn't shipped yet — we accept whichever settles):
@@ -49,13 +49,13 @@ fn codegen_receipt_outcome(v: &serde_json::Value) -> Option<ReceiptOutcome> {
 /// * receipt indicates success                       → Pass
 /// * receipt indicates failure                       → Fail
 pub(crate) fn check_codegen_cli_succeeds(project_path: &Path) -> ComplianceCheck {
-    let name = "CB-1630: pmat work codegen Succeeds";
+    let name = "CB-1630: Contract Codegen Succeeds";
     let dir = project_path.join(".pmat-work").join("codegen");
     if !dir.exists() {
         return ComplianceCheck {
             name: name.into(),
             status: CheckStatus::Skip,
-            message: "No `.pmat-work/codegen/` directory — codegen has not been run".into(),
+            message: "No `.pmat-work/codegen/` directory. pmat has no command that writes it yet".into(),
             severity: Severity::Info,
         };
     }
@@ -65,7 +65,7 @@ pub(crate) fn check_codegen_cli_succeeds(project_path: &Path) -> ComplianceCheck
             name: name.into(),
             status: CheckStatus::Skip,
             message:
-                "No `.pmat-work/codegen/last-run.json` — codegen has not emitted a run receipt yet"
+                "No `.pmat-work/codegen/last-run.json`. pmat has no command that writes it yet"
                     .into(),
             severity: Severity::Info,
         };

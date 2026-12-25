@@ -130,7 +130,7 @@ pub(crate) fn check_expr_clauses_have_binds_to(project_path: &Path) -> Complianc
 // ─── CB-1638: Generated modules tracked in git ──────────────────────────────
 
 /// CB-1638 (L3): Every `.rs` file under `contracts/work/` must be tracked
-/// in git. An untracked file here means a developer ran `pmat work codegen`
+/// in git. An untracked file here means a developer ran the code generator
 /// without committing the output — next contributor's build will silently
 /// regenerate.
 pub(crate) fn check_generated_modules_tracked(project_path: &Path) -> ComplianceCheck {

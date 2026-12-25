@@ -309,7 +309,7 @@ async fn show_service_telemetry(service_name: &str) -> Result<()> {
 /// 1 with "No telemetry data found". Nothing was wrong with the request; there was
 /// simply nothing recorded yet, which is the normal state.
 ///
-/// The cost of calling that an error was not cosmetic: `pmat bug-report` files a
+/// The cost of calling that an error was not cosmetic: pmat's bug reporter filed a
 /// GitHub issue on a non-zero exit, and it filed #922 for a query that behaved
 /// exactly as designed.
 ///
@@ -524,7 +524,7 @@ mod tests {
         );
     }
 
-    /// Issue #922: `pmat telemetry --service tdg` exited 1, and `pmat bug-report`
+    /// Issue #922: `pmat telemetry --service tdg` exited 1, and pmat's bug reporter
     /// filed a GitHub issue for it.
     ///
     /// Telemetry is in-memory and process-local, and the one event a query

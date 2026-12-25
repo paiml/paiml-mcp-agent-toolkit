@@ -1,5 +1,5 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! `pmat loop comply` / `pmat comply loop` — validate recurring agent loops
+//! `pmat comply loop` — validate recurring agent loops
 //! against a `loop.toml` contract (GH #2065).
 
 use anyhow::{bail, Result};

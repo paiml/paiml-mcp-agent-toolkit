@@ -290,7 +290,7 @@ mod tests {
         }
     }
 
-    /// `pmat prompt github-ticket` (prompts/github-ticket.yaml, `include_str!`
+    /// The prompt github-ticket (prompts/github-ticket.yaml, `include_str!`
     /// in prompt_handlers.rs) taught `(fixes #N)` subjects, a `Fixes #N` PR body
     /// and a hand `gh issue close`. Rendered with an issue number and with the
     /// YAML block indentation removed, it may carry only sanctioned lines.

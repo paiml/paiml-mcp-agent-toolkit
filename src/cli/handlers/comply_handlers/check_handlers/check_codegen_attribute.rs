@@ -23,7 +23,7 @@ fn clause_ids_from_json(contract: &serde_json::Value) -> Vec<String> {
 /// CB-1631 (L2): Every `#[pmat_work_contract(id = "PMAT-530")]` in the
 /// codebase requires a `contracts/work/PMAT-530.rs` file to exist. A missing
 /// file means the attribute references a closed/purged ticket or the user
-/// forgot to run `pmat work codegen`.
+/// forgot to generate the module.
 pub(crate) fn check_attribute_has_generated_module(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1631: Attribute Has Generated Module";
     let usages = collect_attribute_usages(project_path);

@@ -509,7 +509,7 @@ mod tests {
 
     /// `.pmat/` was fixed and `.pmat-metrics/` was not, so `pmat score` still
     /// left `?? .pmat-metrics/` in a clean checkout. Same reproducer, one
-    /// directory over, with the filenames `persist_score` and `pmat test-record`
+    /// directory over, with the filenames `persist_score` and the test recorder
     /// actually write.
     #[test]
     fn a_metric_recorded_into_a_repo_leaves_its_status_clean() {

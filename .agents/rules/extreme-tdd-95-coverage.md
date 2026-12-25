@@ -48,8 +48,8 @@ For each ignored test, determine category:
 ### Step 1.3: Create Triage Report
 
 ```bash
-# Output triage decisions
-pmat analyze tests --ignored --triage-report > /tmp/triage_report.md
+# List the ignored tests, then add a decision to each line
+git grep -n '#\[ignore' > /tmp/triage_report.md
 ```
 
 **Template**:
@@ -474,12 +474,7 @@ Apply EXTREME TDD methodology from docs/agent-instructions/extreme-tdd-95-covera
 to achieve 95% test coverage. Start with Phase 1 triage.
 ```
 
-**As pmat Command** (future):
-```bash
-pmat extreme-tdd --target-coverage 95 --triage-first
-```
-
 **As Quality Gate**:
 ```bash
-pmat quality-gate --coverage-threshold 95 --mutation-threshold 80
+pmat quality-gate
 ```

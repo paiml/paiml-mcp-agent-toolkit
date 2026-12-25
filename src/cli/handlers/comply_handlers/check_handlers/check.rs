@@ -556,7 +556,7 @@ const GROUP_IDS_FALSIFICATION: &[RuleDecl] = &[
     ("cb-1629", "L4 Timeout Gate"),
 ];
 const GROUP_IDS_CODEGEN: &[RuleDecl] = &[
-    ("cb-1630", "pmat work codegen Succeeds"),
+    ("cb-1630", "Contract Codegen Succeeds"),
     ("cb-1631", "Attribute Has Generated Module"),
     ("cb-1632", "Attribute Clause IDs Exist"),
     ("cb-1633", "Manifest SHA Drift"),

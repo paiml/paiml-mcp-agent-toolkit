@@ -1057,7 +1057,7 @@ mod tests {
     ///
     /// with the sentence saying unmeasured and the numbers beside it saying
     /// clean. Caught by `make gate-differential` on its first CI run, where
-    /// `pmat score :: comply_errors` and `comply_warnings` were 0 for an empty
+    /// `comply_errors` of `pmat score` and `comply_warnings` were 0 for an empty
     /// project and a defect-rich one alike — constant because they were never
     /// measured, not because the projects agreed.
     #[test]

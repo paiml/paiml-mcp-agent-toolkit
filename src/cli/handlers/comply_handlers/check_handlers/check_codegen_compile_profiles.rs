@@ -73,7 +73,7 @@ pub(crate) fn check_macros_compile_debug_and_release(project_path: &Path) -> Com
         return ComplianceCheck {
             name: name.into(),
             status: CheckStatus::Skip,
-            message: "No `.pmat-work/codegen/` directory — codegen has not been run".into(),
+            message: "No `.pmat-work/codegen/` directory. pmat has no command that writes it yet".into(),
             severity: Severity::Info,
         };
     }
@@ -83,7 +83,7 @@ pub(crate) fn check_macros_compile_debug_and_release(project_path: &Path) -> Com
             name: name.into(),
             status: CheckStatus::Skip,
             message:
-                "No `.pmat-work/codegen/compile-status.json` — codegen has not emitted a compile receipt yet"
+                "No `.pmat-work/codegen/compile-status.json`. pmat has no command that writes it yet"
                     .into(),
             severity: Severity::Info,
         };

@@ -18,7 +18,7 @@
 //                  sorry_count=0 (skip-if-absent until Component 24 Lean)
 //   CB-1612 (L3) — L1 test evidence: verification-report.json must carry
 //                  `l1_test_evidence` with success/exit-code/status shape;
-//                  skip-if-absent until `pmat work verify` records it
+//                  skip-if-absent until the planned `work verify` records it
 //   CB-1617 (L3) — downgrade without `--reason` forbidden (ledger audit)
 //   CB-1618 (L1) — level monotonicity across ticket checkpoints — a ticket
 //                  cannot drop without an audited downgrade ledger entry

@@ -1,6 +1,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-//! Document Index — non-code document search for `pmat query --docs`.
+//! Document Index — non-code document search for `pmat query --docs-only`.
 //!
 //! Indexes PDF text, SVG labels, image metadata, and markdown/plaintext documents
 //! for FTS5-powered search alongside the code function index.
