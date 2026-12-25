@@ -7,19 +7,12 @@
 use anyhow::Result;
 use std::path::Path;
 
+use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::models::error::TemplateError;
-use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
-use crate::services::context::{AstItem, FileContext};
+use crate::services::complexity::FileComplexityMetrics;
+use crate::services::context::FileContext;
 use crate::services::file_classifier::FileClassifier;
-
-// Import the new AST module
-use crate::ast::languages::python::PythonStrategy;
-use crate::ast::languages::LanguageStrategy;
-
-// DEPRECATED: Enhanced Python visitor migration in progress
-// Will be migrated to tree-sitter in next phase
-// #[cfg(feature = "python-ast")]
-// use crate::services::enhanced_python_visitor::EnhancedPythonVisitor;
+use crate::services::unified_python_analyzer::{AnalysisError, UnifiedPythonAnalyzer};
 
 /// Analyze a Python file and return complexity metrics (compatibility function)
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -41,48 +34,9 @@ async fn analyze_python_file_with_complexity_and_classifier(
         .await
         .map_err(TemplateError::Io)?;
 
-    // Use the new AST module to parse
-    let strategy = PythonStrategy::new();
-    let ast = strategy
-        .parse_file(path, &content)
-        .await
-        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))?;
-
-    // Extract functions using the new API
-    let functions = strategy.extract_functions(&ast);
-
-    // Convert to old format
-    let mut function_metrics = Vec::new();
-    for (i, _node) in functions.iter().enumerate() {
-        function_metrics.push(FunctionComplexity {
-            name: format!("function_{i}"),
-            line_start: (i * 10) as u32,
-            line_end: ((i + 1) * 10) as u32,
-            metrics: ComplexityMetrics {
-                cyclomatic: 1, // Placeholder
-                cognitive: 1,  // Placeholder
-                nesting_max: 0,
-                lines: 10,
-                halstead: None,
-            },
-        });
-    }
-
-    // Calculate total complexity
-    let (cyclomatic, cognitive) = strategy.calculate_complexity(&ast);
-
-    Ok(FileComplexityMetrics {
-        path: path.display().to_string(),
-        total_complexity: ComplexityMetrics {
-            cyclomatic: cyclomatic as u16,
-            cognitive: cognitive as u16,
-            nesting_max: 2,
-            lines: 100,
-            halstead: None,
-        },
-        functions: function_metrics,
-        classes: Vec::new(), // Will be populated from types
-    })
+    // The counter behind `pmat analyze complexity`
+    analyze_with_heuristics(path, &content, Language::Python)
+        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))
 }
 
 /// Analyze a Python file and return context (compatibility function)
@@ -97,57 +51,11 @@ pub async fn analyze_python_file_with_classifier(
     path: &Path,
     _classifier: Option<&FileClassifier>,
 ) -> Result<FileContext, TemplateError> {
-    // Read the file content
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .map_err(TemplateError::Io)?;
-
-    // Use new tree-sitter-based Python strategy
-    // (Enhanced visitor migration in progress - will use tree-sitter in next phase)
-    let strategy = PythonStrategy::new();
-    let ast = strategy
-        .parse_file(path, &content)
-        .await
-        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))?;
-
-    // Extract information using the new API
-    let functions = strategy.extract_functions(&ast);
-    let types = strategy.extract_types(&ast);
-    let imports = strategy.extract_imports(&ast);
-
-    // Convert to old format (as fallback)
-    let mut items = Vec::new();
-
-    // Add imports as items
-    for (i, _node) in imports.iter().enumerate() {
-        items.push(AstItem::Import {
-            module: format!("module_{i}"),
-            items: vec![],
-            alias: None,
-            line: i * 2, // Imports typically near top of file
-        });
-    }
-
-    // Add functions as items
-    for (i, _node) in functions.iter().enumerate() {
-        items.push(AstItem::Function {
-            name: format!("function_{i}"),
-            visibility: String::new(), // Python doesn't have visibility modifiers
-            is_async: false,           // Could check node flags for async
-            line: i * 10 + 20,         // Offset after imports
-        });
-    }
-
-    // Add classes as items (using Struct variant for Python classes)
-    for (i, _node) in types.iter().enumerate() {
-        items.push(AstItem::Struct {
-            name: format!("class_{i}"),
-            visibility: String::new(),
-            fields_count: 0,
-            derives: vec![],
-            line: (functions.len() + i) * 10 + 50, // Offset after functions
-        });
-    }
+    let analyzer = UnifiedPythonAnalyzer::new(path.to_path_buf());
+    let items = analyzer.items_and_imports().await.map_err(|e| match e {
+        AnalysisError::Io(e) => TemplateError::Io(e),
+        e => TemplateError::InvalidUtf8(e.to_string()),
+    })?;
 
     Ok(FileContext {
         path: path.display().to_string(),
@@ -194,6 +102,71 @@ def another():
         let metrics = analyze_python_file_with_complexity(&p, None).await.unwrap();
         // Path roundtrip + non-panic execution.
         assert_eq!(metrics.path, p.to_string_lossy());
+    }
+
+    /// GH-2717: the graph showed `class_0` and `function_0`, and no edge.
+    #[tokio::test]
+    async fn the_graph_has_the_names_and_the_imports_of_the_files() {
+        let tmp = tempfile::tempdir().expect("test");
+        let shop = "import os.path as p\nfrom .helper import total, tax\nimport shop\n\n\nclass Shop:\n    \
+                    async def add(self, a):\n        return total(a)\n\n\ndef _main():\n    pass\n";
+        let mut files = Vec::new();
+        for (name, text) in [
+            ("shop.py", shop),
+            ("helper.py", "def total(a):\n    return a\n"),
+        ] {
+            write_py(&tmp, name, text);
+            let mut file = analyze_python_file(&tmp.path().join(name))
+                .await
+                .expect("test");
+            file.path = name.to_string();
+            files.push(file);
+        }
+        let names: Vec<_> = files[0]
+            .items
+            .iter()
+            .map(|item| item.display_name())
+            .collect();
+        assert_eq!(
+            names,
+            ["os.path", ".helper", "shop", "Shop", "Shop::add", "_main"]
+        );
+
+        let project = crate::services::context::ProjectContext {
+            project_type: "python".to_string(),
+            files,
+            summary: crate::services::context::ProjectSummary {
+                total_files: 2,
+                total_functions: 3,
+                total_structs: 1,
+                total_enums: 0,
+                total_traits: 0,
+                total_impls: 0,
+                dependencies: vec![],
+            },
+            graph: None,
+        };
+        let graph = crate::services::dag_builder::DagBuilder::build_from_project(&project);
+        let line = |id: &str| graph.nodes.get(id).map(|node| node.line_number);
+        assert_eq!(line("shop::Shop"), Some(6));
+        assert_eq!(line("shop::Shop::add"), Some(7));
+        assert_eq!(line("helper::total"), Some(1));
+        let edges: Vec<_> = (graph.edges.iter()).map(|e| (&*e.from, &*e.to)).collect();
+        assert_eq!(edges, [("shop", "helper")], "one edge, and none to itself");
+    }
+
+    /// GH-2717: each function had complexity 1 and 10 lines.
+    #[tokio::test]
+    async fn the_complexity_is_that_of_the_function() {
+        let tmp = tempfile::tempdir().expect("test");
+        let path = write_py(&tmp, "a.py", SAMPLE);
+        let file = analyze_python_file_with_complexity(&path, None)
+            .await
+            .expect("test");
+        let measured: Vec<_> = (file.functions.iter())
+            .map(|f| (&*f.name, f.line_start, f.metrics.cyclomatic))
+            .collect();
+        assert_eq!(measured, [("hello", 8, 1), ("another", 11, 2)]);
     }
 
     #[tokio::test]

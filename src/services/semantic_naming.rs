@@ -100,6 +100,9 @@ impl SemanticNamer {
     fn path_to_module(&self, path: &str, language: &str) -> String {
         let separator = self.patterns.get(language).copied().unwrap_or("::");
 
+        // `./helper.py` was shown as `..helper` (GH-2717).
+        let path = path.strip_prefix("./").unwrap_or(path);
+
         // Strip common prefixes using string manipulation for simplicity
         let clean_path = if let Some(stripped) = path.strip_prefix("src/") {
             stripped
@@ -209,6 +212,7 @@ mod tests {
             namer.path_to_module("app/models/__init__.py", "python"),
             "models.__init__"
         );
+        assert_eq!(namer.path_to_module("./helper.py", "python"), "helper");
     }
 
     #[test]

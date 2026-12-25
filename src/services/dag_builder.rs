@@ -49,6 +49,7 @@ use crate::models::dag::{DependencyGraph, Edge, EdgeType, NodeInfo, NodeType};
 use crate::services::context::{AstItem, FileContext, ProjectContext};
 use crate::services::semantic_naming::SemanticNamer;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::BTreeSet;
 
 /// Builder for constructing dag instances.
 pub struct DagBuilder {
