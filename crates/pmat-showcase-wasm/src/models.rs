@@ -13,10 +13,10 @@ pub const COMM_COLORS: [&str; 6] = [
 
 /// Six guided tour chapters (10s each at 60fps = 60s total).
 pub const CHAPTER_NAMES: [&str; 6] = [
-    "1/6 Overview & TDG Risk Map",
+    "1/6 Overview & Risk Map",
     "2/6 Top Risk Hotspot Fly-To",
     "3/6 Blast Radius & Callers",
-    "4/6 TDG Quality Floor Sweep",
+    "4/6 File Grade Sweep",
     "5/6 Architectural Spine",
     "6/6 Action Queue & Receipt",
 ];

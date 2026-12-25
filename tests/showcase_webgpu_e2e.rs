@@ -118,18 +118,10 @@ fn test_issue_2639_pv_comply_skips_non_contract_ontology_yaml() {
             reason: None,
         },
     );
+    // Neither file is a contract, so nothing failed, and nothing was measured (#2738).
     let res = run_pv_comply_stage(tmp.path(), &tools);
-    assert_eq!(
-        res.status,
-        StageStatus::Measured,
-        "ontology.yaml must not fail pv_comply: {res:?}"
-    );
-    assert_eq!(
-        res.metrics
-            .get("skipped_non_contracts")
-            .and_then(|v| v.as_u64()),
-        Some(2)
-    );
+    assert_eq!(res.status, StageStatus::NotMeasured, "{res:?}");
+    assert_eq!(res.reason.as_deref(), Some("no_contracts"), "{res:?}");
 }
 
 #[test]
@@ -209,6 +201,28 @@ fn test_showcase_serve_security_helpers_e2e() {
     assert!(safe_resolve_static_path(tmp.path(), "/../etc/passwd").is_none());
     assert!(safe_resolve_static_path(tmp.path(), "/%2e%2e/secret").is_none());
     assert!(safe_resolve_static_path(tmp.path(), "/a\\b").is_none());
+}
+
+/// GH-2739: the grade is not the one of `pmat tdg`, and no Lean proof is checked.
+#[test]
+fn the_page_names_what_was_measured() {
+    let folder = tempfile::tempdir().expect("folder");
+    write_webgpu_explorer_files(folder.path(), "demo", "<svg/>").expect("page");
+    for file in ["index.html", "pmat_showcase_wasm_bg.wasm"] {
+        let bytes = std::fs::read(folder.path().join(file)).expect(file);
+        let text = String::from_utf8_lossy(&bytes).to_lowercase();
+        for claim in [
+            "lean proven",
+            "proven:",
+            "tdg:",
+            "tdg risk",
+            "tdg quality",
+            ">tdg <",
+        ] {
+            assert!(!text.contains(claim), "{file} says {claim:?}");
+        }
+        assert!(text.contains("grade"), "{file} has no grade");
+    }
 }
 
 #[test]

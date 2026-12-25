@@ -11,7 +11,7 @@ use super::render::{
     canonical_stage_projection, escape_html, render_html, render_markdown, render_terminal_summary,
 };
 use super::stages::{run_graph_viz_stage, run_rag_query_stage};
-use super::stages_verify::{run_falsify_stage, run_wasm_budgets_stage};
+use super::stages_verify::{run_falsify_stage, run_wasm_budgets_stage, FIXTURE_WASM_BYTES};
 use super::write_showcase_artifacts;
 use std::collections::BTreeMap;
 
@@ -258,4 +258,20 @@ async fn webgpu_without_a_folder_is_refused() {
     };
     let error = super::handle_showcase(args).await.expect_err("no --out");
     assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
+}
+
+/// GH-2739: only the first file was checked.
+#[test]
+fn every_wasm_file_is_checked() {
+    let several = tempfile::tempdir().expect("folder");
+    let write = |name: &str, bytes: &[u8]| std::fs::write(several.path().join(name), bytes);
+    write("a.wasm", FIXTURE_WASM_BYTES).expect("write");
+    write("b.wasm", FIXTURE_WASM_BYTES).expect("write");
+    let both = run_wasm_budgets_stage(several.path(), false);
+    assert_eq!(both.status, StageStatus::Measured, "{}", both.summary);
+    assert_eq!(both.metrics["artifacts"], 2);
+    write("c.wasm", b"\0asm\x01\0\0\0\xff").expect("write");
+    let broken = run_wasm_budgets_stage(several.path(), false);
+    assert_eq!(broken.status, StageStatus::Failed);
+    assert!(broken.summary.starts_with("c.wasm: "), "{}", broken.summary);
 }

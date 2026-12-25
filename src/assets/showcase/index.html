@@ -59,7 +59,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   <span id="tier-badge" class="pill">tier: svg</span>
   <span id="stats-badge" class="pill">files: -</span>
   <span id="debt-badge" class="pill pill-debt">debt hotspots: -</span>
-  <span id="proof-badge" class="pill" style="border-color:#34d399;color:#34d399">proven: -</span>
+  <span id="proof-badge" class="pill" style="border-color:#34d399;color:#34d399">contracts: -</span>
   <span id="fps-badge" class="pill">cpu: - ms</span>
   <output id="sr-status" aria-live="polite" style="font-size:0.72rem;color:#94a3b8"></output>
   <a href="showcase.html" style="margin-left:auto;color:#38bdf8;font-size:0.78rem">Static Report</a>
@@ -67,25 +67,25 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 <div class="controls">
   <label>Color
     <select id="color-mode">
-      <option value="tdg" selected>TDG Risk (Red=Debt)</option>
+      <option value="tdg" selected>File Grade (Red=Debt)</option>
       <option value="community">Louvain Community</option>
       <option value="churn">Code Churn (Commits)</option>
       <option value="satd">SATD Debt (TODO/FIXME)</option>
       <option value="dup">Duplicate Code (%)</option>
       <option value="loc">Large Files (LOC)</option>
       <option value="complexity">Cyclomatic Complexity</option>
-      <option value="proof">Proof / Contract (Lean=Gold)</option>
+      <option value="proof">Contract (Names Lean=Gold)</option>
     </select>
   </label>
-  <label>Proof
+  <label>Contract
     <select id="proof-filter">
       <option value="all" selected>All Files</option>
-      <option value="contract">Contract Bound</option>
-      <option value="lean">Lean Proven</option>
-      <option value="unproven">Unproven Only</option>
+      <option value="contract">With Contract</option>
+      <option value="lean">Contract Names Lean</option>
+      <option value="unproven">Without Contract</option>
     </select>
   </label>
-  <label>TDG <input id="tdg-slider" type="range" min="0" max="4" value="0" aria-valuetext="All (A-F)"><span id="tdg-val">All (A-F)</span></label>
+  <label title="From lines, complexity and TODO comments. Not the grade of pmat tdg.">File Grade <input id="tdg-slider" type="range" min="0" max="4" value="0" aria-valuetext="All (A-F)"><span id="tdg-val">All (A-F)</span></label>
   <label>Min Churn <input id="churn-slider" type="range" min="0" max="50" value="0" aria-valuetext="0 commits"><span id="churn-val">0</span></label>
   <label>Min SATD <input id="satd-slider" type="range" min="0" max="20" value="0" aria-valuetext="0"><span id="satd-val">0</span></label>
   <label>Min Dup % <input id="dup-slider" type="range" min="0" max="100" value="0" aria-valuetext="0%"><span id="dup-val">0%</span></label>

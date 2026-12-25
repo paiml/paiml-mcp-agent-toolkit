@@ -175,7 +175,7 @@ impl ShowcaseExplorer3d {
             || "No node selected".to_string(),
             |n| {
                 format!(
-                    "{} | TDG: {} | PageRank: {:.4} | Community: {} | Pos3D: ({:.2}, {:.2}, {:.2})",
+                    "{} | Grade: {} | PageRank: {:.4} | Community: {} | Pos3D: ({:.2}, {:.2}, {:.2})",
                     n.label,
                     n.tdg_grade as char,
                     n.pagerank,

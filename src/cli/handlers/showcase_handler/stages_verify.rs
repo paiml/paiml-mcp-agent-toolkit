@@ -6,7 +6,7 @@ use crate::services::git_snapshot::uncommitted_changes;
 #[cfg(feature = "wasm-ast")]
 use crate::services::wasm::budgets::{analyze_wasm_budgets, HostImportPolicy};
 #[cfg(feature = "wasm-ast")]
-use crate::services::wasm::determinism::analyze_determinism;
+use crate::services::wasm::determinism::{analyze_determinism, WasmDeterminismVerdict};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -17,112 +17,113 @@ use std::process::{Command, Stdio};
 /// when a repository has no `.wasm` artifacts, always labeled `artifact_kind = "fixture"`.
 pub const FIXTURE_WASM_BYTES: &[u8] = &[0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
-/// Stage 3 (`wasm_budgets`): analyze tracked `.wasm` artifacts (excluding `target/`)
-/// via `budgets.rs` & `determinism.rs`. Fails if budget check fails.
+/// Stage 3 (`wasm_budgets`): analyze every `.wasm` artifact (excluding `target/`)
+/// via `budgets.rs` & `determinism.rs`. Fails if one of them fails its budget.
 #[must_use]
 pub fn run_wasm_budgets_stage(repo_path: &Path, self_test: bool) -> StageResult {
-    let mut wasm_files = Vec::new();
-    collect_wasm_files(repo_path, &mut wasm_files, 16);
-    wasm_files.sort();
-
-    if let Some(first_wasm) = wasm_files.first() {
-        let Ok(bytes) = std::fs::read(first_wasm) else {
-            return StageResult::failed("failed to read .wasm artifact", "io_error");
+    let mut paths = Vec::new();
+    collect_wasm_files(repo_path, &mut paths);
+    paths.sort();
+    let mut files = Vec::new();
+    for path in paths {
+        let label = path.strip_prefix(repo_path).unwrap_or(&path);
+        let label = label.to_string_lossy().replace('\\', "/");
+        let Ok(bytes) = std::fs::read(&path) else {
+            return StageResult::failed(format!("failed to read {label}"), "io_error");
         };
-        let rel = first_wasm
-            .strip_prefix(repo_path)
-            .unwrap_or(first_wasm)
-            .to_string_lossy()
-            .replace('\\', "/");
-        return evaluate_wasm_bytes(&bytes, &rel, None);
+        files.push((label, bytes));
     }
-
+    if !files.is_empty() {
+        return evaluate_wasm_files(&files, None);
+    }
     if self_test {
-        return evaluate_wasm_bytes(
-            FIXTURE_WASM_BYTES,
-            "embedded-self-test-fixture.wasm",
-            Some("fixture".to_string()),
-        );
+        let fixture = "embedded-self-test-fixture.wasm".to_string();
+        let files = [(fixture, FIXTURE_WASM_BYTES.to_vec())];
+        return evaluate_wasm_files(&files, Some("fixture".to_string()));
     }
 
     StageResult::not_measured("no .wasm artifacts found in target", "no_wasm_artifacts")
 }
 
+/// The number of top functions of one file and its determinism, or what is wrong and the reason.
 #[cfg(feature = "wasm-ast")]
-fn evaluate_wasm_bytes(bytes: &[u8], label: &str, artifact_kind: Option<String>) -> StageResult {
-    let policy = HostImportPolicy::default();
-    let budget = match analyze_wasm_budgets(bytes, &policy, 5) {
-        Ok(b) => b,
-        Err(e) => {
-            return StageResult::failed(
-                format!("wasm budget analysis failed: {e}"),
-                "wasm_parse_error",
-            )
-        }
-    };
-    let det = match analyze_determinism(bytes) {
-        Ok(d) => d,
-        Err(e) => {
-            return StageResult::failed(
-                format!("wasm determinism analysis failed: {e}"),
-                "wasm_determinism_error",
-            )
-        }
-    };
-
+fn check_wasm(bytes: &[u8]) -> Result<(usize, WasmDeterminismVerdict), (String, &'static str)> {
+    let budget = analyze_wasm_budgets(bytes, &HostImportPolicy::default(), 5).map_err(|e| {
+        (
+            format!("wasm budget analysis failed: {e}"),
+            "wasm_parse_error",
+        )
+    })?;
+    let determinism = analyze_determinism(bytes).map_err(|e| {
+        let what = format!("wasm determinism analysis failed: {e}");
+        (what, "wasm_determinism_error")
+    })?;
     if !budget.passed {
-        return StageResult::failed(
-            format!(
-                "{label}: wasm budget gate failed ({} findings)",
-                budget.findings.len()
-            ),
-            "wasm_budget_failed",
+        let what = format!(
+            "wasm budget gate failed ({} findings)",
+            budget.findings.len()
         );
+        return Err((what, "wasm_budget_failed"));
+    }
+    Ok((budget.top_functions.len(), determinism.verdict))
+}
+
+/// One result for all files. Only the first one was checked (GH-2739).
+#[cfg(feature = "wasm-ast")]
+fn evaluate_wasm_files(files: &[(String, Vec<u8>)], artifact_kind: Option<String>) -> StageResult {
+    let (mut failures, mut first_reason) = (Vec::new(), None);
+    let (mut size, mut top_functions) = (0, 0);
+    let mut verdict = WasmDeterminismVerdict::Deterministic;
+    for (label, bytes) in files {
+        size += bytes.len();
+        match check_wasm(bytes) {
+            Ok((functions, found)) => {
+                top_functions += functions;
+                if found == WasmDeterminismVerdict::Nondeterministic {
+                    verdict = found;
+                }
+            }
+            Err((what, reason)) => {
+                failures.push(format!("{label}: {what}"));
+                first_reason.get_or_insert(reason);
+            }
+        }
+    }
+    if let Some(reason) = first_reason {
+        return StageResult::failed(failures.join("; "), reason);
     }
 
-    let mut metrics = BTreeMap::new();
-    metrics.insert("artifact".to_string(), json!(label));
-    metrics.insert("bytes".to_string(), json!(bytes.len()));
-    metrics.insert("budget_passed".to_string(), json!(budget.passed));
-    metrics.insert(
-        "top_functions".to_string(),
-        json!(budget.top_functions.len()),
-    );
-    metrics.insert(
-        "determinism_verdict".to_string(),
-        json!(format!("{:?}", det.verdict)),
-    );
-
-    let mut res = StageResult::measured(
-        format!(
-            "{label}: {} bytes, budget_passed={}, determinism={:?}",
-            bytes.len(),
-            budget.passed,
-            det.verdict
-        ),
-        metrics,
-    );
+    let names: Vec<&str> = files.iter().map(|(label, _)| label.as_str()).collect();
+    let names = names.join(", ");
+    let verdict = format!("{verdict:?}");
+    let summary = match files.len() {
+        1 => format!("{names}: {size} bytes, budget_passed=true, determinism={verdict}"),
+        n => format!("{n} files, {size} bytes, budget_passed=true, determinism={verdict}: {names}"),
+    };
+    let metrics = BTreeMap::from([
+        ("artifact".to_string(), json!(names)),
+        ("artifacts".to_string(), json!(files.len())),
+        ("bytes".to_string(), json!(size)),
+        ("budget_passed".to_string(), json!(true)),
+        ("top_functions".to_string(), json!(top_functions)),
+        ("determinism_verdict".to_string(), json!(verdict)),
+    ]);
+    let mut res = StageResult::measured(summary, metrics);
     res.artifact_kind = artifact_kind;
     res
 }
 
 #[cfg(not(feature = "wasm-ast"))]
-fn evaluate_wasm_bytes(_bytes: &[u8], _label: &str, _artifact_kind: Option<String>) -> StageResult {
+fn evaluate_wasm_files(_: &[(String, Vec<u8>)], _: Option<String>) -> StageResult {
     StageResult::not_measured("wasm-ast feature not enabled", "feature_disabled")
 }
 
-fn collect_wasm_files(dir: &Path, out: &mut Vec<PathBuf>, cap: usize) {
-    if out.len() >= cap {
-        return;
-    }
+fn collect_wasm_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Some(paths) = read_sorted_wasm_entries(dir) else {
         return;
     };
     for path in paths {
-        if out.len() >= cap {
-            return;
-        }
-        visit_wasm_entry(&path, out, cap);
+        visit_wasm_entry(&path, out);
     }
 }
 
@@ -146,12 +147,12 @@ fn is_ignored_wasm_dir(path: &Path) -> bool {
         )
 }
 
-fn visit_wasm_entry(path: &Path, out: &mut Vec<PathBuf>, cap: usize) {
+fn visit_wasm_entry(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_dir() {
         if path.join(".git").exists() {
             return;
         }
-        collect_wasm_files(path, out, cap);
+        collect_wasm_files(path, out);
     } else if path.extension().and_then(|e| e.to_str()) == Some("wasm")
         && has_wasm_magic_header(path)
     {
