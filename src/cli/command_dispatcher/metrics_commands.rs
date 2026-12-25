@@ -8,6 +8,7 @@
 use super::CommandDispatcher;
 use crate::cli::colors as c;
 use crate::cli::OutputFormat;
+use crate::services::metric_trends::{metric_limit, TrendAnalysis, TrendDirection};
 
 impl CommandDispatcher {
     /// Execute show-metrics command (Phase 3.1 O(1) Quality Gates)
@@ -19,7 +20,7 @@ impl CommandDispatcher {
         format: OutputFormat,
         failures_only: bool,
     ) -> anyhow::Result<()> {
-        use crate::services::metric_trends::{MetricTrendStore, TrendDirection};
+        use crate::services::metric_trends::MetricTrendStore;
 
         // `--trend` is the documented opt-in for the trend view (direction,
         // std dev, slope, recommendations). It used to be dropped here with
@@ -127,7 +128,12 @@ impl CommandDispatcher {
 
                         print!(
                             "{}",
-                            Self::render_metric_block(&metric_name, &trend_analysis, trend)
+                            Self::render_metric_block(
+                                &metric_name,
+                                &trend_analysis,
+                                metric_limit(std::path::Path::new("."), &metric_name),
+                                trend,
+                            )
                         );
                     }
                 }
@@ -135,6 +141,20 @@ impl CommandDispatcher {
         }
 
         Ok(())
+    }
+
+    /// Whether the last measurement is over the limit, or gets there within 30 days.
+    fn limit_warning(analysis: &TrendAnalysis, limit: f64) -> Option<String> {
+        let last = analysis.last;
+        if last > limit {
+            return Some(format!(
+                "WARNING: {last:.0} is over the limit of {limit:.0}"
+            ));
+        }
+        let days = (limit - last) / analysis.slope;
+        (analysis.direction == TrendDirection::Regressing && days < 30.0).then(|| {
+            format!("WARNING: {last:.0} now, over the limit of {limit:.0} in ~{days:.0} days")
+        })
     }
 
     /// Render one metric's block for the table view.
@@ -146,10 +166,10 @@ impl CommandDispatcher {
     /// flag inert.
     pub(crate) fn render_metric_block(
         metric_name: &str,
-        analysis: &crate::services::metric_trends::TrendAnalysis,
+        analysis: &TrendAnalysis,
+        limit: Option<f64>,
         trend: bool,
     ) -> String {
-        use crate::services::metric_trends::TrendDirection;
         use std::fmt::Write as _;
 
         let mut out = String::new();
@@ -173,12 +193,17 @@ impl CommandDispatcher {
             let _ = writeln!(out, "  Slope: {:.2}/day", analysis.slope);
         }
         let _ = writeln!(out, "  Observations: {}", analysis.count);
+        let warning = limit
+            .filter(|_| trend)
+            .and_then(|limit| Self::limit_warning(analysis, limit));
+        if let Some(warning) = warning {
+            let _ = writeln!(out, "  {}{warning}{}", c::BOLD_YELLOW, c::RESET);
+        }
 
         // Recommendations answer "this is regressing, now what" — part of the
         // trend report, not of a plain observation listing.
         if trend && analysis.direction == TrendDirection::Regressing {
-            let recommendations =
-                Self::generate_metric_recommendations(metric_name, analysis.slope);
+            let recommendations = Self::generate_metric_recommendations(metric_name);
             if !recommendations.is_empty() {
                 let _ = writeln!(out, "  {}Recommendations:{}", c::BOLD_YELLOW, c::RESET);
                 for rec in recommendations {
@@ -223,39 +248,8 @@ impl CommandDispatcher {
 
     /// Generate metric-specific recommendations
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub(crate) fn generate_metric_recommendations(metric: &str, slope_per_day: f64) -> Vec<String> {
+    pub(crate) fn generate_metric_recommendations(metric: &str) -> Vec<String> {
         let mut recommendations = Vec::new();
-
-        let days_to_critical = match metric {
-            "lint" => {
-                let threshold = 30_000.0;
-                let current_estimate = 26_500.0; // Approximate
-                ((threshold - current_estimate) / slope_per_day).max(0.0)
-            }
-            "test-fast" => {
-                let threshold = 300_000.0;
-                let current_estimate = 107_000.0;
-                ((threshold - current_estimate) / slope_per_day).max(0.0)
-            }
-            "coverage" => {
-                let threshold = 600_000.0;
-                let current_estimate = 480_000.0;
-                ((threshold - current_estimate) / slope_per_day).max(0.0)
-            }
-            "build-release" => {
-                let threshold = 900_000.0;
-                let current_estimate = 717_000.0;
-                ((threshold - current_estimate) / slope_per_day).max(0.0)
-            }
-            _ => f64::MAX,
-        };
-
-        if days_to_critical < 30.0 {
-            recommendations.push(format!(
-                "WARNING: Approaching threshold in ~{:.0} days",
-                days_to_critical
-            ));
-        }
 
         match metric {
             "lint" => {
@@ -297,7 +291,6 @@ impl CommandDispatcher {
 #[cfg(test)]
 mod trend_flag_tests {
     use super::*;
-    use crate::services::metric_trends::{TrendAnalysis, TrendDirection};
 
     fn regressing_lint() -> TrendAnalysis {
         TrendAnalysis {
@@ -310,6 +303,7 @@ mod trend_flag_tests {
             direction: TrendDirection::Regressing,
             slope: 235.46,
             p_value: 0.01,
+            last: 25_500.0,
         }
     }
 
@@ -318,8 +312,8 @@ mod trend_flag_tests {
     #[test]
     fn trend_flag_selects_the_trend_view() {
         let analysis = regressing_lint();
-        let plain = CommandDispatcher::render_metric_block("lint", &analysis, false);
-        let with_trend = CommandDispatcher::render_metric_block("lint", &analysis, true);
+        let plain = CommandDispatcher::render_metric_block("lint", &analysis, None, false);
+        let with_trend = CommandDispatcher::render_metric_block("lint", &analysis, None, true);
 
         assert_ne!(plain, with_trend, "--trend must change the report");
 
@@ -340,10 +334,41 @@ mod trend_flag_tests {
     fn observations_are_reported_either_way() {
         let analysis = regressing_lint();
         for trend in [false, true] {
-            let block = CommandDispatcher::render_metric_block("lint", &analysis, trend);
+            let block = CommandDispatcher::render_metric_block("lint", &analysis, None, trend);
             assert!(block.contains("Observations: 12"));
             assert!(block.contains("Mean: 23390.50"));
             assert!(block.contains("Min/Max: 20000.00 / 25500.00"));
         }
+    }
+
+    /// GH-2723: the warning was calculated from a "current value" and a limit in the source code.
+    #[test]
+    fn the_warning_uses_the_last_measurement_and_the_limit_of_the_project() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let limits = "[thresholds]\ntest_fast_max_ms = 26_000\nbinary_max_bytes = 5\n";
+        std::fs::write(dir.path().join(".pmat-metrics.toml"), limits).expect("write");
+        assert_eq!(metric_limit(dir.path(), "test-fast"), Some(26_000.0));
+        assert_eq!(metric_limit(dir.path(), "binary"), Some(5.0));
+        assert_eq!(metric_limit(dir.path(), "lint"), None);
+
+        let mut analysis = regressing_lint();
+        let block = |analysis: &TrendAnalysis, limit: Option<f64>, trend: bool| {
+            CommandDispatcher::render_metric_block("lint", analysis, limit, trend)
+        };
+        let soon = block(&analysis, Some(26_000.0), true);
+        assert!(
+            soon.contains("25500 now, over the limit of 26000 in ~2 days"),
+            "{soon}"
+        );
+        for quiet in [
+            block(&analysis, None, true),
+            block(&analysis, Some(90_000.0), true),
+            block(&analysis, Some(26_000.0), false),
+        ] {
+            assert!(!quiet.contains("WARNING"), "{quiet}");
+        }
+        analysis.direction = TrendDirection::Stable;
+        let over = block(&analysis, Some(25_000.0), true);
+        assert!(over.contains("25500 is over the limit of 25000"), "{over}");
     }
 }

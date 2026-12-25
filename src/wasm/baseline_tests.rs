@@ -16,8 +16,9 @@ mod coverage_tests {
             complexity_p90,
             complexity_p95,
             complexity_p99,
+            complexity_max: complexity_p99,
             binary_size: 1_000_000,
-            init_time_ms: 10,
+            init_time_ms: Some(10),
             memory_usage_mb: 50,
             function_count: 100,
             instruction_count: 10_000,
@@ -48,6 +49,18 @@ mod coverage_tests {
         assert!(assessment.is_passing());
         assert!(assessment.violations.is_empty());
         assert_eq!(assessment.overall_health, 100.0);
+    }
+
+    /// GH-2723: one worse function among many moves no percentile, and nobody measured a start time.
+    #[test]
+    fn the_worst_function_counts_and_an_unmeasured_time_does_not() {
+        let stored = Metrics { init_time_ms: None, ..custom_metrics(0, 1, 1) };
+        let baseline = QualityBaseline::new(stored.clone(), stored.clone());
+        let mut current = Metrics { init_time_ms: Some(900), complexity_max: 3, ..stored };
+        let same = baseline.evaluate(&current);
+        assert!(same.is_passing() && same.overall_health == 100.0, "{same:?}");
+        current.complexity_max = 4;
+        assert!(!baseline.evaluate(&current).is_passing());
     }
 
     #[test]
@@ -113,18 +126,18 @@ mod coverage_tests {
     #[test]
     fn test_evaluate_performance_regression() {
         let release = Metrics {
-            init_time_ms: 10,
+            init_time_ms: Some(10),
             ..default_metrics()
         };
         let stable = Metrics {
-            init_time_ms: 10,
+            init_time_ms: Some(10),
             ..default_metrics()
         };
         let baseline = QualityBaseline::new(release, stable);
 
         // Init time 20ms is > 15ms (1.5x baseline)
         let current = Metrics {
-            init_time_ms: 20,
+            init_time_ms: Some(20),
             ..default_metrics()
         };
         let assessment = baseline.evaluate(&current);
@@ -184,17 +197,17 @@ mod coverage_tests {
     #[test]
     fn test_recommendation_with_critical_violations() {
         let release = Metrics {
-            init_time_ms: 10,
+            init_time_ms: Some(10),
             ..default_metrics()
         };
         let stable = Metrics {
-            init_time_ms: 10,
+            init_time_ms: Some(10),
             ..default_metrics()
         };
         let baseline = QualityBaseline::new(release, stable);
 
         let current = Metrics {
-            init_time_ms: 100, // 10x baseline - critical performance regression
+            init_time_ms: Some(100), // 10x baseline - critical performance regression
             ..default_metrics()
         };
         let assessment = baseline.evaluate(&current);
@@ -212,7 +225,7 @@ mod coverage_tests {
         assert_eq!(metrics.complexity_p95, 15);
         assert_eq!(metrics.complexity_p99, 20);
         assert_eq!(metrics.binary_size, 1_000_000);
-        assert_eq!(metrics.init_time_ms, 10);
+        assert_eq!(metrics.init_time_ms, Some(10));
         assert_eq!(metrics.memory_usage_mb, 50);
         assert_eq!(metrics.function_count, 100);
         assert_eq!(metrics.instruction_count, 10_000);

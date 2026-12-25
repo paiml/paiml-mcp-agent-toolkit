@@ -219,33 +219,3 @@
         assert!(result.is_ok() || result.is_err());
     }
 
-    // Test: generate_metric_recommendations edge cases
-
-    #[test]
-    fn test_metric_recommendations_negative_slope_lint() {
-        // Negative slope = improving, but the function still generates recommendations
-        // (the days_to_critical clamps to 0 with max(0.0) which is < 30)
-        let recs = CommandDispatcher::generate_metric_recommendations("lint", -50.0);
-        // Should still have recommendations for lint (actionable items)
-        assert!(!recs.is_empty());
-    }
-
-    #[test]
-    fn test_metric_recommendations_zero_slope_test_fast() {
-        let recs = CommandDispatcher::generate_metric_recommendations("test-fast", 0.0);
-        // Still provides general recommendations
-        assert!(!recs.is_empty());
-    }
-
-    #[test]
-    fn test_metric_recommendations_coverage_critical() {
-        let recs = CommandDispatcher::generate_metric_recommendations("coverage", 10000.0);
-        // High slope = approaching threshold fast
-        assert!(recs.iter().any(|r| r.contains("WARNING")));
-    }
-
-    #[test]
-    fn test_metric_recommendations_build_release_critical() {
-        let recs = CommandDispatcher::generate_metric_recommendations("build-release", 10000.0);
-        assert!(recs.iter().any(|r| r.contains("WARNING")));
-    }

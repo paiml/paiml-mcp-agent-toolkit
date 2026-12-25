@@ -153,32 +153,16 @@ fn test_create_metrics_from_analysis() {
     assert_eq!(metrics.function_count, 10);
     assert_eq!(metrics.instruction_count, 500);
     assert_eq!(metrics.binary_size, 2048);
-    // complexity_p90 = max_complexity - 2 = 15 - 2 = 13
-    assert_eq!(metrics.complexity_p90, 13);
-    // complexity_p95 = max_complexity = 15
-    assert_eq!(metrics.complexity_p95, 15);
-    // complexity_p99 = max_complexity + 2 = 17
-    assert_eq!(metrics.complexity_p99, 17);
+    let percentiles = [
+        metrics.complexity_p90,
+        metrics.complexity_p95,
+        metrics.complexity_p99,
+    ];
+    assert_eq!(percentiles, analysis.complexity_percentiles);
+    assert_eq!(metrics.complexity_max, 15);
     // memory_usage_mb = (memory_pages * 64) / 1024 = (2 * 64) / 1024 = 0
     assert_eq!(metrics.memory_usage_mb, 0);
-    assert_eq!(metrics.init_time_ms, 10); // Default estimate
-}
-
-#[test]
-fn test_create_metrics_from_analysis_edge_cases() {
-    let analysis = AnalysisResult {
-        function_count: 0,
-        instruction_count: 0,
-        binary_size: 0,
-        memory_pages: 0,
-        max_complexity: 0,
-    };
-    let metrics = create_metrics_from_analysis(&analysis);
-
-    // Test saturating subtraction: 0 - 2 should be 0 not underflow
-    assert_eq!(metrics.complexity_p90, 0);
-    assert_eq!(metrics.complexity_p95, 0);
-    assert_eq!(metrics.complexity_p99, 2);
+    assert_eq!(metrics.init_time_ms, None, "pmat does not run the module");
 }
 
 #[test]
@@ -189,6 +173,7 @@ fn test_create_metrics_from_analysis_large_memory() {
         binary_size: 1_000_000,
         memory_pages: 256, // 256 pages = 16 MB
         max_complexity: 50,
+        complexity_percentiles: [20, 30, 40],
     };
     let metrics = create_metrics_from_analysis(&analysis);
 

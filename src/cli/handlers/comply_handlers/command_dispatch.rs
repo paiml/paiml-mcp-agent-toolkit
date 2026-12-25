@@ -224,7 +224,7 @@ struct ComplyMineArgs {
     max_commits: usize,
     oip_out: std::path::PathBuf,
     gaps_out: std::path::PathBuf,
-    min_kappa: f64,
+    min_kappa: Option<f64>,
 }
 
 fn handle_comply_mine(args: ComplyMineArgs) -> anyhow::Result<()> {

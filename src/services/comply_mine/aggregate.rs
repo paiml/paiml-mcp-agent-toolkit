@@ -56,10 +56,15 @@ pub fn tarantula_suspiciousness(
     }
 }
 
+/// The limit for Cohen's kappa without `--min-kappa`.
+pub const DEFAULT_MIN_KAPPA: f64 = 0.70;
+
 /// Aggregate worker classifications into both `OipSummary` YAML and `TarantulaGapsReport`.
+///
+/// GH-2723: with a `min_kappa` of the caller, classifications that nobody checked are an error.
 pub fn aggregate_classifications(
     rows: &[WorkerClassification],
-    min_kappa: f64,
+    min_kappa: Option<f64>,
 ) -> Result<(OipSummary, TarantulaGapsReport)> {
     if rows.is_empty() {
         return Err(anyhow!(
@@ -69,19 +74,26 @@ pub fn aggregate_classifications(
 
     let pairs = collect_overlap_pairs(rows);
     let kappa = compute_cohens_kappa(&pairs);
-    if let Some(k) = kappa {
-        if k < min_kappa {
+    match (kappa, min_kappa) {
+        (Some(k), min) if k < min.unwrap_or(DEFAULT_MIN_KAPPA) => {
+            let min = min.unwrap_or(DEFAULT_MIN_KAPPA);
             return Err(anyhow!(
-                "inter-rater Cohen's kappa {k:.3} below threshold {min_kappa:.3}"
+                "inter-rater Cohen's kappa {k:.3} below threshold {min:.3}"
             ));
         }
+        (None, Some(_)) => {
+            return Err(anyhow!(
+                "--min-kappa needs commits that were classified twice, and there are none"
+            ));
+        }
+        _ => {}
     }
 
     let total_fix = rows.iter().filter(|r| r.is_fix).count();
     let total_clean = rows.len().saturating_sub(total_fix);
     let repos = collect_unique_repos(rows);
     let gaps = build_tarantula_gaps(rows, total_fix, total_clean);
-    let summary = build_oip_summary(&repos, rows.len(), &gaps);
+    let summary = build_oip_summary(&repos, rows.len(), &gaps, &pairs);
     let report = TarantulaGapsReport {
         repos,
         total_fix_commits: total_fix,
@@ -172,7 +184,21 @@ fn build_tarantula_gaps(
     gaps
 }
 
-fn build_oip_summary(repos: &[String], total_commits: usize, gaps: &[TarantulaGap]) -> OipSummary {
+/// How often two workers agreed on this category, of the commits where one of them chose it.
+fn agreement(pairs: &[(String, String)], category: &str) -> Option<f32> {
+    let chosen = pairs.iter().filter(|(a, b)| a == category || b == category);
+    let (agreed, all) = chosen.fold((0u32, 0u32), |(n, all), (a, b)| {
+        (n + u32::from(a == b), all + 1)
+    });
+    (all > 0).then(|| agreed as f32 / all as f32)
+}
+
+fn build_oip_summary(
+    repos: &[String],
+    total_commits: usize,
+    gaps: &[TarantulaGap],
+    pairs: &[(String, String)],
+) -> OipSummary {
     let mut by_oip: BTreeMap<String, usize> = BTreeMap::new();
     for g in gaps {
         *by_oip.entry(g.oip_category.clone()).or_insert(0) += g.failed_commits;
@@ -180,17 +206,17 @@ fn build_oip_summary(repos: &[String], total_commits: usize, gaps: &[TarantulaGa
     let top_defect_categories = by_oip
         .into_iter()
         .map(|(category, frequency)| DefectPattern {
+            confidence: agreement(pairs, &category),
             category,
             frequency,
-            confidence: 0.85,
             quality_signals: QualitySignals {
                 avg_tdg_score: None,
                 max_tdg_score: None,
                 avg_complexity: None,
                 avg_test_coverage: None,
-                satd_instances: 0,
-                avg_lines_changed: 0.0,
-                avg_files_per_commit: 0.0,
+                satd_instances: None,
+                avg_lines_changed: None,
+                avg_files_per_commit: None,
             },
             examples: Vec::new(),
         })
@@ -207,7 +233,7 @@ fn build_oip_summary(repos: &[String], total_commits: usize, gaps: &[TarantulaGa
             max_cyclomatic_complexity: 10,
         },
         metadata: AnalysisMetadata {
-            analysis_date: "2026-12-18".to_string(),
+            analysis_date: chrono::Utc::now().format("%Y-%m-%d").to_string(),
             repositories_analyzed: repos.len(),
             commits_analyzed: total_commits,
         },
@@ -242,7 +268,7 @@ pub fn run_comply_mine_aggregate(
     input_dir: &Path,
     oip_yaml_out: &Path,
     gaps_json_out: &Path,
-    min_kappa: f64,
+    min_kappa: Option<f64>,
 ) -> Result<()> {
     let mut rows = Vec::new();
     for entry in std::fs::read_dir(input_dir)
@@ -269,6 +295,13 @@ pub fn run_comply_mine_aggregate(
         oip_yaml_out.display(),
         gaps_json_out.display()
     );
+    match gaps.cohens_kappa {
+        Some(k) => println!(
+            "Cohen's kappa {k:.3} from {} commits that were classified twice",
+            gaps.overlap_pairs
+        ),
+        None => println!("Cohen's kappa: not measured, no commit was classified twice"),
+    }
     Ok(())
 }
 
@@ -369,17 +402,43 @@ mod tests {
 
         let oip_path = dir.path().join("oip-summary.yaml");
         let gaps_path = dir.path().join("tarantula-gaps.json");
-        run_comply_mine_aggregate(dir.path(), &oip_path, &gaps_path, 0.70).expect("aggregate");
+        run_comply_mine_aggregate(dir.path(), &oip_path, &gaps_path, Some(0.70))
+            .expect("aggregate");
 
-        let gen = DefectAwarePromptGenerator::from_file(&oip_path).expect("OipSummary roundtrip");
+        let mut gen =
+            DefectAwarePromptGenerator::from_file(&oip_path).expect("OipSummary roundtrip");
         assert!(!gen.defect_patterns.is_empty());
         assert_eq!(gen.metadata.repositories_analyzed, 2);
         assert_eq!(gen.metadata.commits_analyzed, 4);
+
+        // GH-2723: confidence 0.85, the zeros and the date were constants.
+        let confidence = |name: &str| {
+            let found = gen.defect_patterns.iter().find(|p| p.category == name);
+            found.expect("category").confidence
+        };
+        assert_eq!(
+            confidence("ConfigurationErrors"),
+            Some(1.0),
+            "two workers agreed"
+        );
+        assert_eq!(confidence("ApiMisuse"), None, "only one worker saw it");
+        assert_ne!(gen.metadata.analysis_date, "2026-12-18");
+        let yaml = std::fs::read_to_string(&oip_path).expect("yaml");
+        assert!(!yaml.contains("satd_instances"), "{yaml}");
+        gen.defect_patterns[0].frequency = 10;
+        assert!(gen
+            .generate_prompt("task", "context")
+            .contains("(10 occurrences)"));
+
+        let alone = &rows[2..];
+        assert!(aggregate_classifications(alone, None).is_ok());
+        let error = aggregate_classifications(alone, Some(0.70)).expect_err("nothing to compare");
+        assert!(error.to_string().contains("classified twice"), "{error}");
     }
 
     #[test]
     fn aggregate_refuses_empty_input_anti_vacuity() {
-        let err = aggregate_classifications(&[], 0.70).expect_err("must refuse empty");
+        let err = aggregate_classifications(&[], None).expect_err("must refuse empty");
         assert!(err.to_string().contains("anti-vacuity"));
     }
 
