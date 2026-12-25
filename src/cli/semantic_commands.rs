@@ -245,15 +245,45 @@ impl SemanticCli {
         Ok(output.render_text())
     }
 
-    /// Find similar code
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn semantic_similar(&self, file: &PathBuf, limit: usize) -> Result<String, String> {
+    async fn similar_chunks(
+        &self,
+        file: &std::path::Path,
+        limit: usize,
+    ) -> Result<Vec<crate::services::semantic::SearchResult>, String> {
         if !file.exists() {
             return Err(format!("File not found: {}", file.display()));
         }
+        self.search_engine
+            .find_similar(&file.to_string_lossy(), limit)
+            .await
+    }
 
-        let file_path = file.to_string_lossy();
-        let results = self.search_engine.find_similar(&file_path, limit).await?;
+    /// Find similar code, for `--format json`
+    pub async fn semantic_similar_json(
+        &self,
+        file: &std::path::Path,
+        limit: usize,
+    ) -> Result<serde_json::Value, String> {
+        let results = self.similar_chunks(file, limit).await?;
+        Ok(serde_json::json!({
+            "file_path": file.to_string_lossy(),
+            "count": results.len(),
+            "results": results.iter().map(|r| serde_json::json!({
+                "file_path": r.file_path,
+                "chunk_name": r.chunk_name,
+                "chunk_type": r.chunk_type,
+                "language": r.language,
+                "start_line": r.start_line,
+                "end_line": r.end_line,
+                "similarity_score": r.similarity_score,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Find similar code
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+    pub async fn semantic_similar(&self, file: &PathBuf, limit: usize) -> Result<String, String> {
+        let results = self.similar_chunks(file, limit).await?;
 
         if results.is_empty() {
             return Ok(format!("No similar code found for: {}", file.display()));
@@ -603,6 +633,23 @@ mod tests {
 
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("not found"));
+    }
+
+    #[tokio::test]
+    async fn similar_prints_json() {
+        let (cli, temp) = setup_cli().await;
+        let file = temp.path().join("only.rs");
+        std::fs::write(&file, "fn only() -> i32 { 1 }\n").expect("test");
+        cli.embed_sync(&temp.path().to_path_buf(), None)
+            .await
+            .expect("test");
+
+        let json = cli.semantic_similar_json(&file, 5).await.expect("test");
+        assert_eq!(
+            json["count"],
+            json["results"].as_array().expect("test").len()
+        );
+        assert_eq!(json["results"][0]["chunk_name"], "only");
     }
 
     // Analyze command tests
