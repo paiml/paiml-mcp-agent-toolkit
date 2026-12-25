@@ -22,21 +22,13 @@
 pub const REASONS: &[(&str, &str)] = &[
     (
         "<unsatisfiable>",
-        "NOT a clean bill of health — the strongest finding in this ledger, and \
-         it grew from 18 to 2199 without a single test changing. #1023 moved the \
-         `broken-tests` quarantine from a Cargo FEATURE to the cfg flag \
-         `pmat_broken_tests`, and that reclassified 2181 tests out of five \
-         `broken-tests,*` buckets into this one. The old buckets read as \
-         'enable this feature and they run', which was never true — the bodies do \
-         not compile. `<unsatisfiable>` says what is actually the case. \
-         \
-         Of the original 18: 14 are `#[cfg(all(feature = \"F\", not(feature = \
-         \"F\")))]` — a `test_..._without_feature` body written to cover the \
-         feature-OFF branch, placed inside a module already gated ON that feature \
-         — and 4 are `#[cfg(any())]`, which is `false` by definition. No \
-         `--features` invocation can compile any of these; only moving the bodies \
-         out of the gated module can. The 2181 quarantined ones need their tests \
-         repaired or deleted, which is #1023's remaining work.",
+        "NOT a clean bill of health — the strongest finding in this ledger. Most \
+         are `#[cfg(all(feature = \"F\", not(feature = \"F\")))]` — a \
+         `test_..._without_feature` body written to cover the feature-OFF \
+         branch, placed inside a module already gated ON that feature — and some \
+         are `#[cfg(any())]`, which is `false` by definition. No `--features` \
+         invocation can compile any of these; only moving the bodies out of the \
+         gated module can.",
     ),
     (
         "agent-daemon",

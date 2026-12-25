@@ -20,9 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Source files that no build compiles (`#2730`)**: 120,000 lines that no command, no feature and no test run ever reached. No command changes.
 - **Tests behind a setting that no build uses (`#1023`)**: 88 files whose tests never ran and no longer compiled.
+- **The `quarantined_*` fields of `pmat analyze reachability` (`#2778`)**: they counted files behind a setting that only pmat's own code used, and that is gone.
 
 ### Fixed
 
+- **`pmat analyze reachability` no longer lists files that the build includes as text (`#2778`)**, with `include_str!` or `include_bytes!`. Deleting such a file breaks the build.
 - **The first `pmat query` in a project is much faster (`#2749`)**. The index compiled the same patterns again for every function. For pmat itself it took 522 seconds, now 48.
 - **`pmat --version` names the commit again (`#2745`)**. From 3.73.0 to 3.75.1 it printed only the version number, without the lines `commit`, `worktree` and `source`. `pmat -V` stays one line.
 - **Coverage builds test the MCP tool table that ships (`#2744`)**: `build.rs` gave coverage and fast builds a hand-written copy without seven of the tools, so the coverage job stayed green when a tool disappeared from the real table. The copy is deleted, and every build generates the real one.

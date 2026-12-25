@@ -364,9 +364,7 @@ jobs:
               'agents-md':         'clippy state unremeasured since the mcp-integration fix; +247 lib tests never run',
               'agent-daemon':      'clippy state unremeasured since the mcp-integration fix; lib-test delta unmeasured',
 
-              # Deliberate quarantines. `broken-tests` was here too, until #1023
-              # made it the cfg flag `pmat_broken_tests`; it is not a feature any
-              # more, so an entry for it would be stale and this job would say so.
+              # Deliberate quarantine.
               'red-phase-tests':   'deliberate expected-failure quarantine',
 
               # Cannot run on this runner.
@@ -657,14 +655,13 @@ jobs:
 
   # ── CRUX-12 (#1152): the ledger of files no build compiles.
   #
-  # `pmat analyze reachability` has reported ~407 orphaned .rs files and 82
-  # quarantined ones — 8,313 #[test] fns no compilation unit reaches — since
+  # `pmat analyze reachability` had reported ~407 orphaned .rs files since
   # 3.34.0, and nothing in CI, the Makefile or either hook ran it. A count
   # nobody is required to look at is not a gate. This leg checks the committed
   # docs/status/orphan-files-ledger.md against the tree: a file newly
   # unreachable, a stale row, or a reason the tree refutes is red. The
-  # .pmat-ratchet.toml metrics `orphan_files` / `quarantined_files` ratchet the
-  # same two numbers downward from `cargo test --lib`.
+  # .pmat-ratchet.toml metric `orphan_files` ratchets the same number downward
+  # from `cargo test --lib`.
   #
   # In `feature-gate`'s `needs` AND its require-every-leg loop, because that
   # gate is `if: always()` — a job named only in `needs` cannot fail it.
