@@ -12,9 +12,8 @@ mod property_tests {
             namespace_name in "[A-Z][a-zA-Z0-9_]*\\.[A-Z][a-zA-Z0-9_]*"
         ) {
             let source = format!("namespace {} {{ public class TestClass {{}} }}", namespace_name);
-            let visitor = CSharpAstVisitor::new(Path::new("test.cs"));
 
-            if let Ok(items) = visitor.analyze_csharp_source(&source) {
+            if let Ok(items) = csharp_items(&source) {
                 // Should extract namespace and class
                 prop_assert!(!items.is_empty());
 
@@ -37,8 +36,7 @@ mod property_tests {
             }
             source.push_str("} }\n");
 
-            let visitor = CSharpAstVisitor::new(Path::new("test.cs"));
-            if let Ok(items) = visitor.analyze_csharp_source(&source) {
+            if let Ok(items) = csharp_items(&source) {
                 let method_items: Vec<_> = items.iter()
                     .filter(|item| matches!(item, AstItem::Function { .. }))
                     .collect();
@@ -70,14 +68,12 @@ mod property_tests {
             }
             source.push_str("} } }\n");
 
-            let mut analyzer = CSharpComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                // Complexity should grow but stay reasonable
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
-                prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
-            }
+            let (cyclomatic, cognitive) = csharp_complexity(&source);
+            // Complexity should grow but stay reasonable
+            prop_assert!(cyclomatic >= depth);
+            prop_assert!(cognitive >= depth);
+            prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
+            prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
         }
     }
 }

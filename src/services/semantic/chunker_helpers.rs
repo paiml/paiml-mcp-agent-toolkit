@@ -87,7 +87,7 @@ fn push_chunk(
     node: Node,
     content: String,
 ) {
-    let checksum = compute_checksum(&content);
+    let checksum = sha256_hex(&content);
     chunks.push(CodeChunk {
         file_path: String::new(),
         chunk_type,
@@ -100,9 +100,3 @@ fn push_chunk(
     });
 }
 
-/// Compute SHA256 checksum of content
-fn compute_checksum(content: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(content.as_bytes());
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()
-}

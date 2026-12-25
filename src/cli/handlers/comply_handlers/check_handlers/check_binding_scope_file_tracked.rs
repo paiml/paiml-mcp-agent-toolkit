@@ -8,7 +8,7 @@
 /// a bound ticket. Uses `git ls-files --error-unmatch`.
 pub(crate) fn check_binding_file_tracked(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1609: Binding YAML Git-Tracked";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if iter_bindings(&contracts).next().is_none() {
         return skip_no_bindings(name);
     }

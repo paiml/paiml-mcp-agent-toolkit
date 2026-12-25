@@ -14,7 +14,7 @@
 
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::path::Path;
 use wasmparser::{Operator, Parser, Payload};
 
@@ -228,15 +228,6 @@ fn is_atomic_op(op: &Operator<'_>) -> bool {
             | Operator::I32AtomicRmwCmpxchg { .. }
             | Operator::I64AtomicRmwCmpxchg { .. }
     )
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut out = String::with_capacity(digest.len() * 2);
-    for b in digest {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
 }
 
 struct DeterminismScanState {

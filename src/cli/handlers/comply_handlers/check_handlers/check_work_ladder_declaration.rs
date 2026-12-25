@@ -12,7 +12,7 @@
 /// (`pmat work migrate --levels` rewrites it).
 pub(crate) fn check_ladder_parses(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1610: Verification Level Parses";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }
@@ -69,7 +69,7 @@ pub(crate) fn check_ladder_parses(project_path: &Path) -> ComplianceCheck {
 /// `L4` without any `kani_harnesses:` in the bound YAML.
 pub(crate) fn check_ladder_bound_by_yaml(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1611: Target ≤ Max Attainable";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }

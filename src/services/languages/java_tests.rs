@@ -67,9 +67,7 @@ public class Circle implements Shape {
 
     #[test]
     fn test_simple_java_class_analysis() {
-        let visitor = JavaAstVisitor::new(Path::new("HelloWorld.java"));
-        let items = visitor
-            .analyze_java_source(SIMPLE_JAVA_CLASS)
+        let items = java_items(SIMPLE_JAVA_CLASS)
             .expect("Should parse Java class");
 
         assert!(!items.is_empty(), "Should extract at least one AST item");
@@ -97,9 +95,7 @@ public class Circle implements Shape {
 
     #[test]
     fn test_java_class_with_methods_analysis() {
-        let visitor = JavaAstVisitor::new(Path::new("Calculator.java"));
-        let items = visitor
-            .analyze_java_source(JAVA_CLASS_WITH_METHODS)
+        let items = java_items(JAVA_CLASS_WITH_METHODS)
             .expect("Should parse Java class");
 
         assert!(items.len() >= 4, "Should extract class and methods");
@@ -135,9 +131,7 @@ public class Circle implements Shape {
 
     #[test]
     fn test_java_interface_analysis() {
-        let visitor = JavaAstVisitor::new(Path::new("Shape.java"));
-        let items = visitor
-            .analyze_java_source(JAVA_INTERFACE_DEFINITION)
+        let items = java_items(JAVA_INTERFACE_DEFINITION)
             .expect("Should parse Java interface");
 
         let interface_items: Vec<_> = items
@@ -160,32 +154,8 @@ public class Circle implements Shape {
     }
 
     #[test]
-    fn test_java_complexity_analysis() {
-        let mut analyzer = JavaComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SIMPLE_JAVA_CLASS)
-            .expect("Should analyze Java complexity");
-
-        assert!(
-            cyclomatic >= 1,
-            "Should have at least cyclomatic complexity of 1"
-        );
-        assert!(
-            cognitive >= 1,
-            "Should have at least cognitive complexity of 1"
-        );
-        assert!(
-            cyclomatic <= 10,
-            "Should maintain complexity ≤10 for simple class"
-        );
-        assert!(cognitive <= 10, "Should maintain cognitive complexity ≤10");
-    }
-
-    #[test]
     fn test_java_package_name_extraction() {
-        let visitor = JavaAstVisitor::new(Path::new("test.java"));
-        let items = visitor
-            .analyze_java_source(SIMPLE_JAVA_CLASS)
+        let items = java_items(SIMPLE_JAVA_CLASS)
             .expect("Should parse Java source");
 
         // Check that package name is included in qualified names
@@ -202,9 +172,7 @@ public class Circle implements Shape {
 
     #[test]
     fn test_empty_java_source() {
-        let visitor = JavaAstVisitor::new(Path::new("empty.java"));
-        let items = visitor
-            .analyze_java_source("")
+        let items = java_items("")
             .expect("Should handle empty source");
 
         assert!(items.is_empty(), "Empty source should produce no AST items");
@@ -212,8 +180,7 @@ public class Circle implements Shape {
 
     #[test]
     fn test_invalid_java_syntax() {
-        let visitor = JavaAstVisitor::new(Path::new("invalid.java"));
-        let result = visitor.analyze_java_source("invalid java syntax {{{ !!!");
+        let result = java_items("invalid java syntax {{{ !!!");
 
         assert!(
             result.is_err(),
@@ -234,9 +201,8 @@ mod property_tests {
             package_name in "[a-zA-Z_][a-zA-Z0-9_]*\\.[a-zA-Z_][a-zA-Z0-9_]*"
         ) {
             let source = format!("package {};\n\npublic class TestClass {{}}", package_name);
-            let visitor = JavaAstVisitor::new(Path::new("test.java"));
 
-            if let Ok(items) = visitor.analyze_java_source(&source) {
+            if let Ok(items) = java_items(&source) {
                 // Should extract package and class
                 prop_assert!(!items.is_empty());
 
@@ -259,8 +225,7 @@ mod property_tests {
             }
             source.push_str("}\n");
 
-            let visitor = JavaAstVisitor::new(Path::new("test.java"));
-            if let Ok(items) = visitor.analyze_java_source(&source) {
+            if let Ok(items) = java_items(&source) {
                 let method_items: Vec<_> = items.iter()
                     .filter(|item| matches!(item, AstItem::Function { .. }))
                     .collect();
@@ -278,28 +243,5 @@ mod property_tests {
             }
         }
 
-        #[test]
-        fn test_java_complexity_stays_bounded(
-            depth in 1u32..5
-        ) {
-            let mut source = String::from("package test;\n\npublic class Test {\npublic void complexMethod() {\n");
-            for _ in 0..depth {
-                source.push_str("if (true) {\n");
-            }
-            source.push_str("return;\n");
-            for _ in 0..depth {
-                source.push_str("}\n");
-            }
-            source.push_str("}\n}\n");
-
-            let mut analyzer = JavaComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                // Complexity should grow but stay reasonable
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
-                prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
-            }
-        }
     }
 }

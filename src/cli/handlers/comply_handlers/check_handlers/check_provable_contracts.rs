@@ -6,7 +6,7 @@
 // into pmat comply quality gates.
 
 /// Quick check if a directory contains any contract YAML files (not just binding.yaml).
-fn has_contract_yamls(dir: &Path) -> bool {
+pub(super) fn has_contract_yamls(dir: &Path) -> bool {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -26,7 +26,7 @@ fn has_contract_yamls(dir: &Path) -> bool {
 /// Prefers ../provable-contracts/contracts/<name> because it contains only provable-contracts
 /// YAMLs. Local contracts/ may contain pmat work contracts (different schema) that pv lint
 /// cannot parse.
-fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
+pub(super) fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
     let abs = std::fs::canonicalize(project_path).ok()?;
     let parent = abs.parent()?;
     let pv_contracts = parent.join("provable-contracts").join("contracts");

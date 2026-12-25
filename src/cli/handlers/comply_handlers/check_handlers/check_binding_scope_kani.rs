@@ -141,7 +141,7 @@ fn parse_kani_harness_results(contents: &str) -> Option<Vec<(String, bool)>> {
 ///   - else                                             → Pass/Fail
 pub(crate) fn check_binding_kani_harnesses(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1605: Kani Harness Execution";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if iter_bindings(&contracts).next().is_none() {
         return skip_no_bindings(name);
     }

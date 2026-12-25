@@ -27,7 +27,7 @@ fn is_l4_or_higher(contract: &WorkContract) -> bool {
 /// source-gated: an L4 ticket cannot admit timeouts of any kind).
 pub(crate) fn check_l4_timeout_gate(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1629: L4 Timeout Gate";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
 
     let mut timeouts: Vec<String> = Vec::new();
     let mut checked = 0usize;

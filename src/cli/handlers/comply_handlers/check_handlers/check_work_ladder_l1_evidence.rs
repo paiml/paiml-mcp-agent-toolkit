@@ -23,7 +23,7 @@
 ///     indicates failure                             → Fail
 pub(crate) fn check_ladder_l1_test_evidence(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1612: L1 Test Evidence";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }

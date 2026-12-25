@@ -6,7 +6,7 @@
 //! Sub-spec: `docs/specifications/components/pmat-work-contract-binding.md`.
 
 use anyhow::{anyhow, Context, Result};
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::path::{Path, PathBuf};
 
 use crate::cli::handlers::work_contract::ContractBinding;
@@ -34,7 +34,7 @@ pub fn resolve_binding(project_path: &Path, token: &str) -> Result<ContractBindi
 
     let bytes =
         std::fs::read(&file).with_context(|| format!("failed to read {}", file.display()))?;
-    let sha = hex_digest(&bytes);
+    let sha = sha256_hex(&bytes);
     require_equation(&file, &bytes, &equation)?;
 
     Ok(ContractBinding {
@@ -110,18 +110,6 @@ fn candidate_paths(project_path: &Path, contract: &str) -> Vec<PathBuf> {
     }
 
     out
-}
-
-fn hex_digest(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let digest = hasher.finalize();
-    let mut s = String::with_capacity(digest.len() * 2);
-    for b in digest {
-        use std::fmt::Write;
-        let _ = write!(&mut s, "{:02x}", b);
-    }
-    s
 }
 
 /// Resolve many tokens at once. Accumulates errors across tokens rather than

@@ -17,7 +17,7 @@
 ///     malformed                                 → Fail
 pub(crate) fn check_ladder_l3_falsification(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1613: L3 Falsification Evidence";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }

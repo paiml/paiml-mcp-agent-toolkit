@@ -19,7 +19,7 @@
 ///     reports `success: false`, or is malformed  → Fail
 pub(crate) fn check_ladder_l4_kani(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1614: L4 Kani Evidence";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }

@@ -636,3 +636,39 @@ bindings:
   function: classify_satd_status
   module_path: pmat::cli::handlers::health_handler::classify_satd_status
   status: implemented
+- contract: counting-v1.yaml
+  equation: matching_at_most_all
+  source_file: src/utils/lean_text.rs
+  function: count_lean_sorry
+  module_path: pmat::utils::lean_text::count_lean_sorry
+  status: implemented
+- contract: counting-v1.yaml
+  equation: matching_at_most_all
+  source_file: src/services/languages/line_scan.rs
+  function: count_members
+  module_path: pmat::services::languages::line_scan::count_members
+  status: implemented
+- contract: counting-v1.yaml
+  equation: counts_add_up
+  source_file: src/services/rust_project_score/formal_verification_counting.rs
+  function: count_matches
+  module_path: pmat::services::rust_project_score::formal_verification::count_matches
+  status: implemented
+- contract: counting-v1.yaml
+  equation: cognitive_at_most_cyclomatic
+  source_file: src/services/languages/line_scan.rs
+  function: complexity
+  module_path: pmat::services::languages::line_scan::complexity
+  status: implemented
+- contract: counting-v1.yaml
+  equation: cognitive_at_most_cyclomatic
+  source_file: src/services/languages/csharp.rs
+  function: csharp_complexity
+  module_path: pmat::services::languages::csharp::csharp_complexity
+  status: implemented
+- contract: counting-v1.yaml
+  equation: cognitive_at_most_cyclomatic
+  source_file: src/services/languages/kotlin.rs
+  function: kotlin_complexity
+  module_path: pmat::services::languages::kotlin::kotlin_complexity
+  status: implemented

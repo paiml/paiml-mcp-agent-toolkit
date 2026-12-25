@@ -12,6 +12,7 @@
 //! wrote down instead of an omission nobody can see. It is not evidence that the
 //! review happened, or that its lanes were independent minds.
 
+use crate::utils::hex::sha256_hex;
 use serde::Deserialize;
 
 pub mod record;
@@ -184,15 +185,6 @@ pub fn slug(spec_path: &str) -> String {
 /// Where the review of `spec_path` lives.
 pub fn artifact_path(spec_path: &str) -> String {
     format!("{REVIEW_DIR}/spec-{}-review.json", slug(spec_path))
-}
-
-/// The hex sha256 of `text`: what `spec_sha256` records.
-pub fn sha256_hex(text: &str) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// The five base roles, then `vendor:<name>` for each front-matter vendor.

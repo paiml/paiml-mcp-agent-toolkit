@@ -212,7 +212,7 @@ fn index_one_file(state: &mut BuildState, path: &Path, project_root: &Path) {
 
     // Compute SHA256 checksum, and record the stat evidence the
     // incremental fast path needs before it may skip a read.
-    let checksum = compute_file_sha256(content);
+    let checksum = sha256_hex(content);
     state
         .file_checksums
         .insert(relative_path.clone(), file_record(path, checksum));

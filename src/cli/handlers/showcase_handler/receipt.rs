@@ -5,7 +5,7 @@
 
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::collections::BTreeMap;
 
 /// Schema version for `showcase-receipt.json`.
@@ -178,13 +178,7 @@ pub fn canonical_receipt_bytes(receipt: &ShowcaseReceipt) -> Result<Vec<u8>> {
 /// Compute the hex-encoded SHA-256 digest of the canonical receipt bytes.
 pub fn canonical_receipt_sha256(receipt: &ShowcaseReceipt) -> Result<String> {
     let bytes = canonical_receipt_bytes(receipt)?;
-    let digest = Sha256::digest(&bytes);
-    let mut hex = String::with_capacity(digest.len() * 2);
-    for b in digest {
-        use std::fmt::Write;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    Ok(hex)
+    Ok(sha256_hex(bytes))
 }
 
 /// Summary counts over the 5 core stages.

@@ -105,7 +105,7 @@ fn yaml_equation_preconditions(content: &str, equation: &str) -> Option<Vec<Stri
 /// without requiring the intermediate artifact.
 pub(crate) fn check_binding_inherited_clauses(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1603: Inherited Clause Integrity";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if iter_bindings(&contracts).next().is_none() {
         return skip_no_bindings(name);
     }
@@ -207,7 +207,7 @@ pub(crate) fn check_binding_inherited_clauses(project_path: &Path) -> Compliance
 ///   parent and the child's `ensure:` vector
 pub(crate) fn check_binding_postcondition_weakening(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1604: Postcondition Weakening";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return ComplianceCheck {
             name: name.into(),

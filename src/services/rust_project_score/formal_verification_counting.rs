@@ -32,59 +32,37 @@ impl FormalVerificationScorer {
     }
 
 
+    /// How often `pattern` occurs in the Rust files under `src/`, read from the cache when there is one.
+    #[provable_contracts_macros::contract("counting-v1.yaml", equation = "counts_add_up")]
+    fn count_matches(pattern: &Regex, project_path: &Path, cache: Option<&FileCache>) -> usize {
+        let src_path = project_path.join("src");
+        if let Some(file_cache) = cache {
+            return file_cache
+                .get_rust_files_in_dir(&src_path)
+                .iter()
+                .map(|(_, content)| pattern.find_iter(content).count())
+                .sum();
+        }
+        walkdir::WalkDir::new(&src_path)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+            .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+            .map(|content| pattern.find_iter(&content).count())
+            .sum()
+    }
+
     /// Count unsafe blocks in the project
     fn count_unsafe_blocks(&self, project_path: &Path, cache: Option<&FileCache>) -> usize {
         let unsafe_pattern = Regex::new(r"\bunsafe\s*\{").expect("internal error");
-        let mut count = 0;
-        let src_path = project_path.join("src");
-
-        if let Some(file_cache) = cache {
-            // Use cache for efficiency (Kaizen Round 4)
-            for (_path, content) in file_cache.get_rust_files_in_dir(&src_path) {
-                count += unsafe_pattern.find_iter(content).count();
-            }
-        } else {
-            // Fallback: walk directory
-            for entry in walkdir::WalkDir::new(&src_path)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                if entry.path().extension().is_some_and(|ext| ext == "rs") {
-                    if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                        count += unsafe_pattern.find_iter(&content).count();
-                    }
-                }
-            }
-        }
-
-        count
+        Self::count_matches(&unsafe_pattern, project_path, cache)
     }
 
     /// Check for Kani proofs in the project
     fn count_kani_proofs(&self, project_path: &Path, cache: Option<&FileCache>) -> usize {
         // Look for #[kani::proof] attributes
         let proof_pattern = Regex::new(r"#\[kani::proof\]").expect("internal error");
-        let mut count = 0;
-        let src_path = project_path.join("src");
-
-        if let Some(file_cache) = cache {
-            for (_path, content) in file_cache.get_rust_files_in_dir(&src_path) {
-                count += proof_pattern.find_iter(content).count();
-            }
-        } else {
-            for entry in walkdir::WalkDir::new(&src_path)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                if entry.path().extension().is_some_and(|ext| ext == "rs") {
-                    if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                        count += proof_pattern.find_iter(&content).count();
-                    }
-                }
-            }
-        }
-
-        count
+        Self::count_matches(&proof_pattern, project_path, cache)
     }
 
     /// Count Verus specification attributes in the project.
@@ -96,27 +74,7 @@ impl FormalVerificationScorer {
         // Only count Verus-specific constructs, NOT provable-contracts macros
         let spec_pattern = Regex::new(r"#\[(decreases|recommends)\s*\(|(?:proof|spec)\s+fn\s")
             .expect("internal error");
-        let mut count = 0;
-        let src_path = project_path.join("src");
-
-        if let Some(file_cache) = cache {
-            for (_path, content) in file_cache.get_rust_files_in_dir(&src_path) {
-                count += spec_pattern.find_iter(content).count();
-            }
-        } else {
-            for entry in walkdir::WalkDir::new(&src_path)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                if entry.path().extension().is_some_and(|ext| ext == "rs") {
-                    if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                        count += spec_pattern.find_iter(&content).count();
-                    }
-                }
-            }
-        }
-
-        count
+        Self::count_matches(&spec_pattern, project_path, cache)
     }
 
     /// Count `#[contract("yaml", equation = "eq")]` annotations.
@@ -125,27 +83,7 @@ impl FormalVerificationScorer {
     fn count_contract_macros(&self, project_path: &Path, cache: Option<&FileCache>) -> usize {
         let pattern = Regex::new(r#"#\[(?:provable_contracts_macros::)?contract\("#)
             .expect("internal error");
-        let mut count = 0;
-        let src_path = project_path.join("src");
-
-        if let Some(file_cache) = cache {
-            for (_path, content) in file_cache.get_rust_files_in_dir(&src_path) {
-                count += pattern.find_iter(content).count();
-            }
-        } else {
-            for entry in walkdir::WalkDir::new(&src_path)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                if entry.path().extension().is_some_and(|ext| ext == "rs") {
-                    if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                        count += pattern.find_iter(&content).count();
-                    }
-                }
-            }
-        }
-
-        count
+        Self::count_matches(&pattern, project_path, cache)
     }
 
 }

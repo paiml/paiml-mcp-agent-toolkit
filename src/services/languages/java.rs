@@ -1,43 +1,61 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! Java Language Support for PMAT
-//!
-//! This module provides Java-specific analysis capabilities using tree-sitter-java parser
-//! for AST extraction and complexity analysis aligned with Java best practices.
-//!
-//! # Module Structure
-//!
-//! The implementation is split across include files for maintainability:
-//! - `java_visitor.rs` - JavaAstVisitor impl (extraction logic)
-//! - `java_complexity.rs` - JavaComplexityAnalyzer impl
-//! - `java_tests.rs` - Unit tests and property tests
+//! Java declarations, found line by line.
 
-#[cfg(feature = "java-ast")]
+use super::line_scan::{
+    count_members, items_of_lines, method_name, public_or, qualified, scannable, visibility,
+    word_after,
+};
 use crate::services::context::AstItem;
-#[cfg(feature = "java-ast")]
-use std::path::{Path, PathBuf};
 
-/// Java AST visitor that extracts Java-specific AST information
-#[cfg(feature = "java-ast")]
-pub struct JavaAstVisitor {
-    items: Vec<AstItem>,
-    _file_path: PathBuf,
-    package_name: String,
-    class_count: usize,
+/// Classes, then methods, then interfaces.
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+pub fn java_items(source: &str) -> Result<Vec<AstItem>, String> {
+    if scannable(source, "Java")?.is_none() {
+        return Ok(Vec::new());
+    }
+    let package = source
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("package ")?.strip_suffix(';'))
+        .map_or("", str::trim);
+    let is_member = |line: &str| {
+        line.contains('(')
+            && line.contains(')')
+            && !visibility(line, "").is_empty()
+            && !line.contains("class")
+    };
+    let classes = items_of_lines(source, |line| {
+        let name = type_name(line, "class")?;
+        Some(AstItem::Struct {
+            name: qualified(package, name),
+            visibility: public_or(line, "package"),
+            fields_count: count_members(source, name, is_member),
+            derives: vec![],
+            line: 1,
+        })
+    });
+    let methods = items_of_lines(source, |line| {
+        let call = line.contains(')') && !line.contains("class");
+        let name = method_name(line).filter(|_| call)?;
+        Some(AstItem::Function {
+            name: qualified(package, name),
+            visibility: visibility(line, "package"),
+            is_async: false,
+            line: 1,
+        })
+    });
+    let interfaces = items_of_lines(source, |line| {
+        Some(AstItem::Trait {
+            name: qualified(package, type_name(line, "interface")?),
+            visibility: public_or(line, "package"),
+            line: 1,
+        })
+    });
+    Ok(classes.chain(methods).chain(interfaces).collect())
 }
 
-/// Java complexity analyzer for extracting Java-specific metrics (complexity ≤10)
-#[cfg(feature = "java-ast")]
-pub struct JavaComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
+fn type_name<'a>(line: &'a str, keyword: &str) -> Option<&'a str> {
+    let name = word_after(line, keyword).filter(|_| line.contains('{'))?;
+    Some(name.trim_end_matches('{'))
 }
-
-// --- Implementation split across include files ---
-
-#[cfg(feature = "java-ast")]
-include!("java_visitor.rs");
-
-#[cfg(feature = "java-ast")]
-include!("java_complexity.rs");
 
 include!("java_tests.rs");

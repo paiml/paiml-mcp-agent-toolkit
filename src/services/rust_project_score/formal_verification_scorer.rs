@@ -11,6 +11,7 @@
 
 use super::models::{CategoryScore, FileCache, ScoringMode};
 use super::scorer::{Scorer, ScorerError, ScorerResult};
+use crate::utils::lean_text::count_lean_sorry;
 use regex::Regex;
 use std::path::Path;
 use std::process::Command;

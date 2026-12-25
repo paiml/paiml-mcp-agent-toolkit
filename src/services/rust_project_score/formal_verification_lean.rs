@@ -94,7 +94,7 @@ impl FormalVerificationScorer {
         {
             if entry.path().extension().is_some_and(|ext| ext == "lean") {
                 if let Ok(content) = std::fs::read_to_string(entry.path()) {
-                    total += Self::count_sorrys_in_content(&content);
+                    total += count_lean_sorry(&content);
                 }
             }
         }
@@ -102,81 +102,4 @@ impl FormalVerificationScorer {
         total
     }
 
-    /// Count sorry occurrences in a single file's content, respecting comments
-    fn count_sorrys_in_content(content: &str) -> usize {
-        let mut count = 0;
-        let mut in_block_comment = 0i32;
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-
-            if trimmed.starts_with("--") {
-                continue;
-            }
-
-            // Strip block comments inline for same-line handling
-            let cleaned =
-                Self::strip_lean_block_comments_inline(trimmed, &mut in_block_comment);
-
-            if in_block_comment > 0 {
-                continue;
-            }
-
-            if Self::contains_sorry_word(&cleaned) {
-                count += 1;
-            }
-        }
-
-        count
-    }
-
-    /// Strips block comment content from a line, updating nesting depth.
-    fn strip_lean_block_comments_inline(line: &str, depth: &mut i32) -> String {
-        let bytes = line.as_bytes();
-        let mut result = String::with_capacity(line.len());
-        let mut i = 0;
-
-        while i < bytes.len() {
-            if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-                *depth += 1;
-                i += 2;
-                continue;
-            }
-            if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' && *depth > 0 {
-                *depth -= 1;
-                i += 2;
-                continue;
-            }
-            if *depth == 0 {
-                result.push(bytes[i] as char);
-            }
-            i += 1;
-        }
-
-        result
-    }
-
-    /// Checks if line contains "sorry" as a standalone word.
-    fn contains_sorry_word(line: &str) -> bool {
-        let bytes = line.as_bytes();
-        let sorry = b"sorry";
-        let mut pos = 0;
-        while pos + sorry.len() <= bytes.len() {
-            if let Some(idx) = line[pos..].find("sorry") {
-                let abs_idx = pos + idx;
-                let before_ok = abs_idx == 0
-                    || !(bytes[abs_idx - 1].is_ascii_alphanumeric() || bytes[abs_idx - 1] == b'_');
-                let after_ok = abs_idx + sorry.len() >= bytes.len()
-                    || !(bytes[abs_idx + sorry.len()].is_ascii_alphanumeric()
-                        || bytes[abs_idx + sorry.len()] == b'_');
-                if before_ok && after_ok {
-                    return true;
-                }
-                pos = abs_idx + 1;
-            } else {
-                break;
-            }
-        }
-        false
-    }
 }

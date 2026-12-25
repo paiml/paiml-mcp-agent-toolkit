@@ -19,6 +19,7 @@
 use super::work_falsification::{ClaimResult, FalsificationReport};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use crate::utils::hex::{hex, sha256_hex};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;

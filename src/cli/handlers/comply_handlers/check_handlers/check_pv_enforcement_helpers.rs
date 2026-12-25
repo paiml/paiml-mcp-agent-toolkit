@@ -69,59 +69,6 @@ fn collect_contract_equation_names(contracts_dir: &Path) -> Vec<String> {
     eq_names
 }
 
-/// Quick check if a directory contains any contract YAML files (not just binding.yaml).
-fn has_contract_yamls(dir: &Path) -> bool {
-    std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
-        let p = e.path();
-        p.is_file()
-            && p.extension().is_some_and(|ext| ext == "yaml" || ext == "yml")
-            && !p.file_name().is_some_and(|n| n.to_string_lossy().contains("binding"))
-    })
-}
-
-/// Resolve the contracts directory for a project.
-/// Checks local `contracts/` first (if it has YAMLs), then sibling `../provable-contracts/contracts/<name>/`.
-/// Tries both the directory name and the Cargo.toml package name (e.g., paiml-mcp-agent-toolkit → pmat).
-fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
-    // Prefer sibling provable-contracts repo — contains only provable-contracts YAMLs.
-    // Local contracts/ may contain pmat work contracts (different schema) that pv lint
-    // cannot parse.
-    let abs = std::fs::canonicalize(project_path).ok()?;
-    let parent = abs.parent()?;
-    let pv_contracts = parent.join("provable-contracts").join("contracts");
-    if pv_contracts.exists() {
-        // Try 1: directory name
-        let dir_name = abs.file_name()?.to_str()?;
-        let sibling = pv_contracts.join(dir_name);
-        if sibling.exists() {
-            return Some(sibling);
-        }
-        // Try 2: Cargo.toml package name (handles paiml-mcp-agent-toolkit → pmat)
-        let cargo_toml = project_path.join("Cargo.toml");
-        if let Ok(content) = std::fs::read_to_string(&cargo_toml) {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("name") && trimmed.contains('=') {
-                    if let Some(name) = trimmed.split('=').nth(1) {
-                        let pkg = name.trim().trim_matches('"');
-                        let by_pkg = pv_contracts.join(pkg);
-                        if by_pkg.exists() {
-                            return Some(by_pkg);
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-    }
-    // Fallback: local contracts/ if it has provable-contracts YAMLs
-    let local = project_path.join("contracts");
-    if local.exists() && has_contract_yamls(&local) {
-        return Some(local);
-    }
-    None
-}
-
 /// Collect contract YAML stems from the project's contracts directory (recursive).
 /// Returns a set of stems (e.g., "softmax-kernel-v1") for filtering proof-status.json.
 /// Checks local `contracts/` then sibling `../provable-contracts/contracts/<project>/`.

@@ -37,9 +37,9 @@ const complexFunc = (
     #[test]
     fn test_checksum_deterministic() {
         let content = "fn test() { let x = 42; }";
-        let checksum1 = compute_checksum(content);
-        let checksum2 = compute_checksum(content);
-        let checksum3 = compute_checksum(content);
+        let checksum1 = sha256_hex(content);
+        let checksum2 = sha256_hex(content);
+        let checksum3 = sha256_hex(content);
 
         assert_eq!(checksum1, checksum2);
         assert_eq!(checksum2, checksum3);
@@ -50,8 +50,8 @@ const complexFunc = (
         let content1 = "fn test() {}";
         let content2 = "fn test()  {}";
 
-        let checksum1 = compute_checksum(content1);
-        let checksum2 = compute_checksum(content2);
+        let checksum1 = sha256_hex(content1);
+        let checksum2 = sha256_hex(content2);
 
         assert_ne!(checksum1, checksum2);
     }
@@ -61,15 +61,15 @@ const complexFunc = (
         let content1 = "fn Test() {}";
         let content2 = "fn test() {}";
 
-        let checksum1 = compute_checksum(content1);
-        let checksum2 = compute_checksum(content2);
+        let checksum1 = sha256_hex(content1);
+        let checksum2 = sha256_hex(content2);
 
         assert_ne!(checksum1, checksum2);
     }
 
     #[test]
     fn test_checksum_empty_content() {
-        let checksum = compute_checksum("");
+        let checksum = sha256_hex("");
         assert_eq!(checksum.len(), 64);
     }
 

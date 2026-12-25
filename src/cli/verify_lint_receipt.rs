@@ -63,6 +63,7 @@
 //! and it costs 90 seconds; under-approximate and the gate lies.
 
 use anyhow::{Context, Result};
+use crate::utils::hex::hex;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -180,14 +181,6 @@ fn toolchain_id() -> String {
         .unwrap_or_else(|| "<clippy-unavailable>".to_string());
     let rustc = probe("rustc", &["--version"]).unwrap_or_else(|| "<rustc-unavailable>".to_string());
     format!("{clippy}|{rustc}")
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
 }
 
 /// Path of the receipt for `project`.

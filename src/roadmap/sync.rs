@@ -14,6 +14,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use crate::utils::hex::hex;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -65,11 +66,7 @@ impl RoadmapSources {
             hasher.update(b"gh:");
             hasher.update(snap.as_bytes());
         }
-        hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
+        hex(hasher.finalize())
     }
 
     /// Count statuses for the summary block (BTreeMap ordered).

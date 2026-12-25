@@ -49,7 +49,7 @@ fn parse_falsification_log(contents: &str) -> Vec<(PathBuf, String)> {
 /// check lights up for that ticket while others still skip.
 pub(crate) fn check_roster_execution_coverage(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1622: Roster Execution Coverage";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
 
     let mut uncovered: Vec<String> = Vec::new();
     let mut checked = 0usize;
@@ -140,7 +140,7 @@ pub(crate) fn check_roster_execution_coverage(project_path: &Path) -> Compliance
 /// Skip-if-absent: no `.pmat-work/*/falsification.log` files → overall skip.
 pub(crate) fn check_inherited_failure_fatal(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1625: Inherited Failure Fatal";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
 
     let mut checked_logs = 0usize;
     let mut checked_lines = 0usize;

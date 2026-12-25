@@ -3,7 +3,7 @@
 use super::language::LanguageAdapter;
 use super::types::*;
 use anyhow::{Context, Result};
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::path::Path;
 use std::sync::Arc;
 use syn::visit::Visit;
@@ -274,14 +274,8 @@ impl<'a> Visit<'_> for MutationVisitor<'a> {
             for operator in &self.operators {
                 if operator.name() == "SDL" {
                     let mutated_source = self.delete_statement_in_file(stmt);
-                    let mut hasher = Sha256::new();
                     let stmt_str = quote::quote!(# stmt).to_string();
-                    hasher.update(&stmt_str);
-                    let hash = hasher
-                        .finalize()
-                        .iter()
-                        .map(|b| format!("{b:02x}"))
-                        .collect::<String>();
+                    let hash = sha256_hex(&stmt_str);
                     let location = SourceLocation {
                         line: 0,
                         column: 0,
@@ -319,14 +313,8 @@ impl<'a> Visit<'_> for MutationVisitor<'a> {
                 if let Ok(mutated_exprs) = operator.mutate(expr, location.clone()) {
                     for mutated_expr in mutated_exprs {
                         let mutated_source = self.replace_expression_in_file(expr, &mutated_expr);
-                        let mut hasher = Sha256::new();
                         let expr_str = quote::quote!(# mutated_expr).to_string();
-                        hasher.update(&expr_str);
-                        let hash = hasher
-                            .finalize()
-                            .iter()
-                            .map(|b| format!("{b:02x}"))
-                            .collect::<String>();
+                        let hash = sha256_hex(&expr_str);
                         let mutant = Mutant {
                             id: format!("{}_{}", operator.name(), hash.get(..8).unwrap_or(&hash)),
                             original_file: self.file_path.clone(),

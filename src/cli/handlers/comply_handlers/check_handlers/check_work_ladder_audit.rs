@@ -94,7 +94,7 @@ pub(crate) fn check_ladder_downgrade_audit(project_path: &Path) -> ComplianceChe
 /// The report file is optional — its absence is Skip.
 pub(crate) fn check_ladder_completion_matches(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1619: Achieved Level == Target";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return skip_no_contracts(name);
     }

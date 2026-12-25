@@ -51,53 +51,13 @@
 
 use std::path::Path;
 
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 
 use super::types::*;
 use crate::cli::handlers::work_contract::{ContractBinding, WorkContract};
 use crate::services::contract_index::ContractIndex;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/// Walk `.pmat-work/<ID>/contract.json` and load each work contract.
-/// Bindings from each contract feed the per-ticket checks below.
-fn load_active_contracts(project_path: &Path) -> Vec<WorkContract> {
-    let dir = project_path.join(".pmat-work");
-    if !dir.exists() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return out;
-    };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" {
-            continue;
-        }
-        if let Ok(c) = WorkContract::load(project_path, &ticket_id) {
-            out.push(c);
-        }
-    }
-    out
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let mut h = Sha256::new();
-    h.update(bytes);
-    let d = h.finalize();
-    let mut s = String::with_capacity(d.len() * 2);
-    for b in d {
-        use std::fmt::Write;
-        let _ = write!(&mut s, "{:02x}", b);
-    }
-    s
-}
 
 fn skip_no_bindings(name: &str) -> ComplianceCheck {
     ComplianceCheck {

@@ -13,6 +13,7 @@
 //! - `CB-2155`: No Machine-Local Paths in Cargo Configs, Manifests, or Shipped WASM
 //! - `CB-2157`: Every Tarantula Check Has an Executed Red/Green + Empty-Input Falsifier
 
+use crate::utils::hex::sha256_hex;
 use super::types::{skip_check, CheckStatus, ComplianceCheck, Severity};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -54,14 +55,6 @@ fn fail_check(name: &str, msg: String) -> ComplianceCheck {
         message: msg,
         severity: Severity::Error,
     }
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// `CB-2150`: Verify offline generated-file manifest (`.pmat/generated-files.toml`).

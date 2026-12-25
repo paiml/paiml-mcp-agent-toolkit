@@ -26,6 +26,9 @@ pub(crate) mod csv;
 pub mod file_filter;
 pub mod glance;
 pub mod helpers;
+#[cfg(feature = "standard-deps")]
+pub(crate) mod hex;
+pub(crate) mod lean_text;
 pub mod output_budget;
 pub mod parallelism;
 pub mod pattern_helpers;

@@ -50,7 +50,7 @@
 use std::path::Path;
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 
 use super::types::*;
 

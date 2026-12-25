@@ -50,7 +50,7 @@ fn extract_c_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                     start_line: node.start_position().row + 1,
                     end_line: node.end_position().row + 1,
                     content: content.clone(),
-                    content_checksum: compute_checksum(&content),
+                    content_checksum: sha256_hex(&content),
                 });
             }
         }
@@ -75,7 +75,7 @@ fn extract_c_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                     start_line: node.start_position().row + 1,
                     end_line: node.end_position().row + 1,
                     content: content.clone(),
-                    content_checksum: compute_checksum(&content),
+                    content_checksum: sha256_hex(&content),
                 });
             }
         }
@@ -177,7 +177,7 @@ fn extract_cpp_items_qualified(
                         start_line: node.start_position().row + 1,
                         end_line: node.end_position().row + 1,
                         content: content.clone(),
-                        content_checksum: compute_checksum(&content),
+                        content_checksum: sha256_hex(&content),
                     });
                 }
             }

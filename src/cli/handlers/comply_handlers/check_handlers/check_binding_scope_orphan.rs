@@ -69,7 +69,7 @@ pub(crate) fn check_binding_scope_orphan(project_path: &Path) -> ComplianceCheck
     // Build set of `implements[].file` (project-relative, forward-slash) across
     // all active work contracts — any active ticket declaring `implements:` for
     // a bound file is sufficient coverage per the spec's pre-commit semantics.
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     let declared: std::collections::HashSet<String> = contracts
         .iter()
         .flat_map(|c| &c.implements)

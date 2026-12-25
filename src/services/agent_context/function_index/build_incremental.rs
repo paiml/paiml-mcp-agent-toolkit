@@ -213,7 +213,7 @@ fn process_rehashed_file(
         language = classify_header_language(&content);
     }
 
-    let checksum = compute_file_sha256(&content);
+    let checksum = sha256_hex(&content);
     let record = file_record(path, checksum.clone());
     let old_record = existing.manifest.file_checksums.get(&relative_path);
     let stats_drifted =

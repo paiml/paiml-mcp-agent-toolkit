@@ -285,7 +285,7 @@ pub(crate) fn run_all_wasm_baked_checks(project_path: &Path) -> Vec<ComplianceCh
 #[cfg(all(test, feature = "wasm-ast"))]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
+    use crate::utils::hex::sha256_hex;
 
     fn minimal_valid_wasm() -> Vec<u8> {
         vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]
@@ -306,10 +306,7 @@ mod tests {
         let wasm_path = dir.path().join("sim.wasm");
         std::fs::write(&wasm_path, &wasm).expect("write wasm");
 
-        let digest: String = Sha256::digest(&wasm)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let digest = sha256_hex(&wasm);
         let manifest = format!(r#"{{"wasm_sha256":"{digest}","seed":7}}"#);
         std::fs::write(dir.path().join("sim.manifest.json"), manifest).expect("write manifest");
 

@@ -74,7 +74,7 @@ impl TdgAnalyzer {
 
 // The Lean `sorry` counter that lived here was a byte-for-byte copy of the one
 // in `analyzer_ast/analyzer_impl2_heuristics_lean.rs`. Both are gone: the rule
-// is `crate::tdg::critical_defect_gate::count_lean_sorry`, applied to BOTH
+// is `crate::tdg::critical_defect_gate`, which uses `utils::lean_text::count_lean_sorry`, applied to BOTH
 // analyzers by the shared gate.
 
 /// Count control flow keywords in a single trimmed line.

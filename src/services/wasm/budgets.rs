@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::collections::HashMap;
 use std::io::Write;
 use wasmparser::{BinaryReader, Name, NameSectionReader, Operator, Parser, Payload};
@@ -143,16 +143,6 @@ pub struct WasmBudgetDelta {
     pub code_bytes_delta: i64,
     pub data_bytes_delta: i64,
     pub unreachable_delta: i64,
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut hex = String::with_capacity(64);
-    for b in digest {
-        use std::fmt::Write as _;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    hex
 }
 
 fn gzip_size(bytes: &[u8]) -> usize {

@@ -125,10 +125,10 @@ fn test_is_ignored_dir() {
 }
 
 #[test]
-fn test_compute_file_sha256() {
-    let hash1 = compute_file_sha256("hello world");
-    let hash2 = compute_file_sha256("hello world");
-    let hash3 = compute_file_sha256("different content");
+fn test_sha256_hex() {
+    let hash1 = sha256_hex("hello world");
+    let hash2 = sha256_hex("hello world");
+    let hash3 = sha256_hex("different content");
     assert_eq!(hash1, hash2);
     assert_ne!(hash1, hash3);
     assert_eq!(hash1.len(), 64); // SHA256 hex is 64 chars

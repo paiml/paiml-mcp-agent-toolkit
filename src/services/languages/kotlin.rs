@@ -1,57 +1,66 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! Enhanced Kotlin Language Support for PMAT
-//!
-//! This module provides enhanced Kotlin-specific analysis capabilities using tree-sitter-kotlin parser
-//! for AST extraction and complexity analysis with focus on coroutines and Kotlin-specific features.
+//! Kotlin declarations and complexity, found line by line.
 
-#[cfg(feature = "kotlin-ast")]
+use super::line_scan::{
+    complexity, count_members, items_of_lines, qualified, scannable, visibility, word_after,
+};
 use crate::services::context::AstItem;
-#[cfg(feature = "kotlin-ast")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// Enhanced Kotlin AST visitor that extracts Kotlin-specific AST information
-#[cfg(feature = "kotlin-ast")]
-pub struct KotlinAstVisitor {
-    items: Vec<AstItem>,
-    _file_path: PathBuf,
-    package_name: String,
-    class_count: usize,
-    coroutine_count: usize,
+/// Classes, then functions, then interfaces.
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+pub fn kotlin_items(source: &str) -> Result<Vec<AstItem>, String> {
+    if scannable(source, "Kotlin")?.is_none() {
+        return Ok(Vec::new());
+    }
+    let package = source
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("package "))
+        .map_or("", str::trim);
+    let is_member = |line: &str| line.contains("fun ") && !line.contains("class");
+    let classes = items_of_lines(source, |line| {
+        // A primary constructor stands directly after the name: `class Person(val name: String)`.
+        let name = word_after(line, "class")?.split('(').next()?;
+        let name = name.trim_end_matches('{').trim_end_matches(':');
+        (!name.is_empty()).then(|| AstItem::Struct {
+            name: qualified(package, name),
+            visibility: "public".to_string(),
+            fields_count: count_members(source, name, is_member),
+            derives: vec![],
+            line: 1,
+        })
+    });
+    let functions = items_of_lines(source, |line| {
+        let head = line.contains('(') && !line.contains("class");
+        let name = word_after(line, "fun").filter(|_| head)?.split('(').next()?;
+        Some(AstItem::Function {
+            name: qualified(package, name),
+            visibility: visibility(line, "public"),
+            is_async: line.contains("suspend"),
+            line: 1,
+        })
+    });
+    let interfaces = items_of_lines(source, |line| {
+        let name = word_after(line, "interface")?.trim_end_matches('{');
+        Some(AstItem::Trait {
+            name: qualified(package, name),
+            visibility: "public".to_string(),
+            line: 1,
+        })
+    });
+    Ok(classes.chain(functions).chain(interfaces).collect())
 }
 
-/// Kotlin complexity analyzer with enhanced coroutine analysis (complexity ≤10)
-#[cfg(feature = "kotlin-ast")]
-pub struct KotlinComplexityAnalyzer {
-    cyclomatic_complexity: u32,
-    cognitive_complexity: u32,
-    coroutine_complexity: u32,
+/// Cyclomatic and cognitive complexity of a Kotlin file.
+#[provable_contracts_macros::contract("counting-v1.yaml", equation = "cognitive_at_most_cyclomatic")]
+pub fn kotlin_complexity(source: &str) -> (u32, u32) {
+    complexity(source, &["if ", "while ", "for "], &["when ", "catch "])
 }
 
-// KotlinAstVisitor implementation (extraction, parsing, declarations)
-include!("kotlin_visitor.rs");
-
-// KotlinComplexityAnalyzer implementation (Default, complexity analysis)
-include!("kotlin_complexity.rs");
-
-/// Analyze a Kotlin file and return AST items
-#[cfg(feature = "kotlin-ast")]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn analyze_kotlin_file(file_path: &Path) -> anyhow::Result<Vec<AstItem>> {
     let source = std::fs::read_to_string(file_path)?;
-    let visitor = KotlinAstVisitor::new(file_path);
-    visitor
-        .analyze_kotlin_source(&source)
-        .map_err(|e| anyhow::anyhow!("{e}"))
+    kotlin_items(&source).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
-/// Stub when kotlin-ast feature is disabled
-#[cfg(not(feature = "kotlin-ast"))]
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn analyze_kotlin_file(
-    _file_path: &std::path::Path,
-) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
-    Ok(Vec::new())
-}
-
-// Tests (unit tests and property-based tests)
 include!("kotlin_tests.rs");

@@ -130,7 +130,7 @@ fn extract_lua_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                 start_line: node.start_position().row + 1,
                 end_line: node.end_position().row + 1,
                 content: content.clone(),
-                content_checksum: compute_checksum(&content),
+                content_checksum: sha256_hex(&content),
             });
         }
         // Don't recurse into function body - nested items are implementation details
@@ -154,7 +154,7 @@ fn extract_lua_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                 start_line: node.start_position().row + 1,
                 end_line: node.end_position().row + 1,
                 content: content.clone(),
-                content_checksum: compute_checksum(&content),
+                content_checksum: sha256_hex(&content),
             });
         }
         // Don't recurse into function body

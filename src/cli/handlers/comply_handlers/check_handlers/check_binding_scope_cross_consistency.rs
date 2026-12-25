@@ -24,7 +24,7 @@
 ///   across its bindings or has no evidence mixed with failures
 pub(crate) fn check_binding_cross_consistency(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1608: Cross-Binding Consistency";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return ComplianceCheck {
             name: name.into(),

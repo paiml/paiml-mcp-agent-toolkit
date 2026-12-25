@@ -58,7 +58,7 @@ impl FileManifest {
                 hasher.update(entry.content_hash.as_bytes());
             }
         }
-        let manifest_hash = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let manifest_hash = hex(hasher.finalize());
 
         Ok(Self {
             files,
@@ -136,9 +136,7 @@ impl FileEntry {
         let lines = content.lines().count();
 
         // Compute content hash
-        let mut hasher = Sha256::new();
-        hasher.update(content.as_bytes());
-        let content_hash = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let content_hash = sha256_hex(&content);
 
         // Approximate function count (simple heuristic)
         let functions = Self::count_functions(&content, &category);

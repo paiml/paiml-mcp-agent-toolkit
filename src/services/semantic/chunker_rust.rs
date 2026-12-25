@@ -37,7 +37,7 @@ fn extract_rust_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
                 .get(start_byte..node.end_byte())
                 .unwrap_or_default()
                 .to_string();
-            let checksum = compute_checksum(&content);
+            let checksum = sha256_hex(&content);
 
             chunks.push(CodeChunk {
                 file_path: String::new(),

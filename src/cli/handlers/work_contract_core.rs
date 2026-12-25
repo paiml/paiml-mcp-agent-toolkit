@@ -620,6 +620,20 @@ impl WorkContract {
         serde_json::from_str(&content).context("Failed to parse contract JSON")
     }
 
+    /// Every contract under `.pmat-work/<ID>/contract.json` that can be read. Hidden folders and `ledger` hold none.
+    pub(crate) fn load_all(project_path: &Path) -> Vec<Self> {
+        let Ok(entries) = std::fs::read_dir(project_path.join(".pmat-work")) else {
+            return Vec::new();
+        };
+        entries
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|id| !id.starts_with('.') && id != "ledger")
+            .filter_map(|id| Self::load(project_path, &id).ok())
+            .collect()
+    }
+
     /// Save contract to file
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn save(&self, project_path: &Path) -> Result<PathBuf> {

@@ -247,14 +247,13 @@ pub async fn analyze_java_file(
 ) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
     #[cfg(feature = "java-ast")]
     {
-        use crate::services::languages::java::JavaAstVisitor;
+        use crate::services::languages::java::java_items;
         use tokio::fs;
 
         let source = fs::read_to_string(_file_path).await.map_err(|e| {
             anyhow::anyhow!("Java analysis: cannot read {}: {}", _file_path.display(), e)
         })?;
-        let visitor = JavaAstVisitor::new(_file_path);
-        visitor.analyze_java_source(&source).map_err(|e| {
+        java_items(&source).map_err(|e| {
             anyhow::anyhow!(
                 "Java analysis: cannot parse {}: {}",
                 _file_path.display(),
@@ -277,13 +276,12 @@ pub async fn analyze_csharp_file(
 ) -> anyhow::Result<Vec<crate::services::context::AstItem>> {
     #[cfg(feature = "csharp-ast")]
     {
-        use crate::services::languages::csharp::CSharpAstVisitor;
+        use crate::services::languages::csharp::csharp_items;
         use tokio::fs;
 
         match fs::read_to_string(_file_path).await {
             Ok(source) => {
-                let visitor = CSharpAstVisitor::new(_file_path);
-                match visitor.analyze_csharp_source(&source) {
+                match csharp_items(&source) {
                     Ok(items) => Ok(items),
                     Err(_) => Ok(Vec::new()),
                 }

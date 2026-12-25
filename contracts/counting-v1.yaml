@@ -1,0 +1,64 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-25'
+  author: PAIML Engineering
+  description: >
+    Counts pmat takes from the lines of a file or the files of a project: matching
+    lines, matches of a pattern, and the complexity of code that is read line by line.
+  references:
+    - 'https://github.com/paiml/paiml-mcp-agent-toolkit/issues/2779'
+
+equations:
+  matching_at_most_all:
+    formula: "|{ line in lines : accepts(line) }| <= |lines|"
+    domain: "The lines of one file and a test for a line"
+    codomain: "usize in [0, |lines|]"
+    invariants:
+      - "A line counts once at most"
+    lean_theorem: Theorems.Quality.Counting.Matching_At_Most_All
+
+  counts_add_up:
+    formula: "total(a ++ b) == total(a) + total(b)"
+    domain: "The matches in each file of a project"
+    codomain: "usize"
+    invariants:
+      - "The order and grouping of the files do not change the total"
+    lean_theorem: Theorems.Quality.Counting.Counts_Add_Up
+
+  cognitive_at_most_cyclomatic:
+    formula: "1 + sum(shared) <= 1 + sum(shared + logic)"
+    domain: "The branches, cases and logical operators of each line"
+    codomain: "bool"
+    invariants:
+      - "Both measures start at 1"
+      - "Each branch or case adds the same to both"
+    lean_theorem: Theorems.Quality.Counting.Cognitive_At_Most_Cyclomatic
+
+proof_obligations:
+  - type: invariant
+    property: "Matching lines are at most all lines"
+    formal: "count(accepts, lines) <= |lines|"
+  - type: invariant
+    property: "A total does not depend on how the files are grouped"
+    formal: "total(a ++ b) == total(a) + total(b)"
+  - type: invariant
+    property: "Cognitive complexity read line by line is at most the cyclomatic one"
+    formal: "cognitive <= cyclomatic"
+
+falsification_tests:
+  - id: FALSIFY-COUNT-001
+    rule: "Only the lines in the body of a class that hold a member are counted"
+    prediction: "2 for a class with two members, a field and a member after its end"
+    test: "src/services/languages/line_scan.rs::only_members_in_the_body_count"
+    if_fails: "A class reports members it does not have"
+  - id: FALSIFY-COUNT-002
+    rule: "A file counts the same alone and with others"
+    prediction: "the count of two files is the sum of the counts of each"
+    test: "src/services/rust_project_score/formal_verification_scorer_tests.rs::matches_add_up_with_and_without_the_cache"
+    if_fails: "The score of a project depends on how its files are read"
+  - id: FALSIFY-COUNT-003
+    rule: "A line with a branch or a case adds to both measures, one with && or || to the cyclomatic one only"
+    prediction: "(4, 3) for an if with &&, a case and a plain line"
+    test: "src/services/languages/line_scan.rs::branches_count_twice_and_logic_once"
+    if_fails: "Cognitive complexity exceeds the cyclomatic one"

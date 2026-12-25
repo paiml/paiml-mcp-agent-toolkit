@@ -242,5 +242,5 @@ impl TdgAnalyzerAst {
 // `count_lean_sorry_ast` and its two helpers were a byte-for-byte copy of the
 // counter in `analyzer_simple_helpers.rs`: one rule, two implementations, and
 // only one of them reachable from the MCP surface. Both copies are gone; the
-// counter is `crate::tdg::critical_defect_gate::count_lean_sorry`, called by the
+// counter is `crate::tdg::critical_defect_gate`, which uses `utils::lean_text::count_lean_sorry`, called by the
 // shared gate that both `analyze_source` implementations run.

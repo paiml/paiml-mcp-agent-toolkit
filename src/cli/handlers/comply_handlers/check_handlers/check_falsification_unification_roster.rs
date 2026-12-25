@@ -47,7 +47,7 @@ fn check_inherited_roster_coverage_at(
     today: NaiveDate,
 ) -> ComplianceCheck {
     let name = "CB-1620: Inherited Roster Coverage";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     let any_binding = contracts.iter().any(|c| !c.implements.is_empty());
     if !any_binding {
         return ComplianceCheck {
@@ -130,7 +130,7 @@ fn check_inherited_roster_coverage_at(
 /// fails on the first duplicate found.
 pub(crate) fn check_no_duplicate_provable_entries(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1623: No Duplicate ProvableContract Entries";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if !has_any_provable_contract_entries(&contracts) {
         return ComplianceCheck {
             name: name.into(),
@@ -181,7 +181,7 @@ pub(crate) fn check_no_duplicate_provable_entries(project_path: &Path) -> Compli
 /// YAML removed the test post-bind and the ticket's claim is unanchored.
 pub(crate) fn check_test_id_exists_in_yaml(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1626: Referenced test_id Exists in YAML";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if !has_any_provable_contract_entries(&contracts) {
         return ComplianceCheck {
             name: name.into(),

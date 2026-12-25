@@ -63,33 +63,6 @@ fn skip_no_contracts(name: &str) -> ComplianceCheck {
     }
 }
 
-/// Load every `.pmat-work/<ID>/contract.json` into a vector.
-fn load_active_contracts(project_path: &Path) -> Vec<WorkContract> {
-    let dir = project_path.join(".pmat-work");
-    if !dir.exists() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return out;
-    };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(id) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        if id.starts_with('.') || id == "ledger" {
-            continue;
-        }
-        if let Ok(c) = WorkContract::load(project_path, &id) {
-            out.push(c);
-        }
-    }
-    out
-}
-
 /// Max attainable level across all YAML bindings on a ticket. Following
 /// Liskov-Wing: the weakest binding dominates (weakest-link semantics).
 /// Returns `L1` for tickets with no bindings — bare runtime asserts are

@@ -6,7 +6,7 @@
 // GREEN Phase: Full implementation using tree-sitter AST parsers
 
 #[cfg(feature = "tree-sitter")]
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 #[cfg(feature = "tree-sitter")]
 use std::collections::HashMap;
 #[cfg(feature = "tree-sitter")]

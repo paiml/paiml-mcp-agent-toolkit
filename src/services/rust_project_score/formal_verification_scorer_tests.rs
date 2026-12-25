@@ -216,6 +216,26 @@ serde = "1.0"
     }
 
     #[test]
+    fn matches_add_up_with_and_without_the_cache() {
+        let project = TempDir::new().expect("internal error");
+        let src = project.path().join("src");
+        std::fs::create_dir_all(&src).expect("internal error");
+        for (file, text) in [
+            ("a.rs", "#[kani::proof]\nfn a() { unsafe {} }\n#[kani::proof]\nfn b() {}"),
+            ("b.rs", "#[kani::proof]\nfn c() {}"),
+            ("c.txt", "#[kani::proof]"),
+        ] {
+            std::fs::write(src.join(file), text).expect("internal error");
+        }
+        let cache = FileCache::populate(project.path()).expect("internal error");
+        let scorer = FormalVerificationScorer::new();
+        for cache in [None, Some(&cache)] {
+            assert_eq!(scorer.count_kani_proofs(project.path(), cache), 3);
+            assert_eq!(scorer.count_unsafe_blocks(project.path(), cache), 1);
+        }
+    }
+
+    #[test]
     fn test_contract_macros_give_points() {
         let temp_dir = TempDir::new().expect("internal error");
         let src_dir = temp_dir.path().join("src");

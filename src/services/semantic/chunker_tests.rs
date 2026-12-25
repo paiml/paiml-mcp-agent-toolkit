@@ -10,8 +10,8 @@ mod tests {
     #[test]
     fn test_checksum_computation() {
         let content = "fn test() {}";
-        let checksum1 = compute_checksum(content);
-        let checksum2 = compute_checksum(content);
+        let checksum1 = sha256_hex(content);
+        let checksum2 = sha256_hex(content);
 
         assert_eq!(checksum1, checksum2);
         assert_eq!(checksum1.len(), 64); // SHA256 hex length

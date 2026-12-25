@@ -38,7 +38,7 @@ pub(crate) fn check_post_bind_yaml_drift(project_path: &Path) -> ComplianceCheck
         };
     }
 
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return ComplianceCheck {
             name: name.into(),

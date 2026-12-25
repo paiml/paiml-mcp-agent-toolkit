@@ -13,7 +13,7 @@ use super::sqlite_docs::{
 };
 use ignore::WalkBuilder;
 use rusqlite::Connection;
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
@@ -297,13 +297,7 @@ fn is_ignored_dir(path: &Path) -> bool {
 fn compute_document_checksum(path: &Path) -> Result<String, String> {
     let bytes =
         std::fs::read(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
-    let mut hasher = Sha256::new();
-    hasher.update(&bytes);
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>())
+    Ok(sha256_hex(&bytes))
 }
 
 #[cfg(test)]

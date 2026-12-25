@@ -74,7 +74,7 @@ fn contract_has_block_on_proof_link(project_path: &Path, ticket_id: &str) -> boo
 ///   - else                                      → Pass/Fail per BLOCK-ON-PROOF
 pub(crate) fn check_binding_lean_theorem(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1606: Lean Theorem Linkage";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if iter_bindings(&contracts).next().is_none() {
         return skip_no_bindings(name);
     }

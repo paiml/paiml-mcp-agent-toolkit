@@ -50,7 +50,7 @@ fn yaml_equation_names(content: &str) -> Option<Vec<String>> {
 /// point at nothing.
 pub(crate) fn check_binding_equation_exists(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1607: Binding Equation Identifier";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if iter_bindings(&contracts).next().is_none() {
         return skip_no_bindings(name);
     }

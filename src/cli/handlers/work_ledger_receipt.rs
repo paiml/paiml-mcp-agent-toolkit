@@ -192,11 +192,7 @@ impl FalsificationReceipt {
             hasher.update(o.ticket.as_bytes());
         }
         hasher.update(format!("{}", self.summary.allows_completion).as_bytes());
-        hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
+        hex(hasher.finalize())
     }
 
     /// MACS (schema_version >= 2) hash: SHA-256 over canonical JSON of the

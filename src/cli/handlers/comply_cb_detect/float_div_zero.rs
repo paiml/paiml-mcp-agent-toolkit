@@ -11,12 +11,13 @@
 //!   guards, and `for _ in &items` loop-invariant non-empty collections.
 //! - Does NOT alter `CB-528` (no double-reporting or `CB-1226` rate shift).
 
+use super::prod_rust_files::{has_test_attr, scan_prod_rust_files};
 use super::types::{CbPatternViolation, Severity};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use syn::{
-    Attribute, BinOp, Block, Expr, ExprBinary, ExprCast, ExprIf, ExprMacro, ExprMethodCall,
+    BinOp, Block, Expr, ExprBinary, ExprCast, ExprIf, ExprMacro, ExprMethodCall,
     ImplItem, Item, Pat, Stmt, UnOp,
 };
 
@@ -66,30 +67,7 @@ fn is_clamping_method_call(mc: &ExprMethodCall) -> bool {
 /// Scan production Rust files under `project_path` for `CB-1228` unguarded `.len()`/`.count()` divisions.
 #[must_use]
 pub fn detect_cb1228_float_div_zero(project_path: &Path) -> Vec<CbPatternViolation> {
-    use rayon::prelude::*;
-    let src_dir = project_path.join("src");
-    let root = if src_dir.is_dir() {
-        src_dir
-    } else {
-        project_path.to_path_buf()
-    };
-    let mut files = Vec::new();
-    collect_prod_rs(&root, &mut files);
-    files.sort();
-    files
-        .par_iter()
-        .flat_map(|path| {
-            let Ok(content) = fs::read_to_string(path) else {
-                return Vec::new();
-            };
-            let rel = path
-                .strip_prefix(project_path)
-                .unwrap_or(path)
-                .to_string_lossy()
-                .to_string();
-            detect_cb1228_in_source(&rel, &content)
-        })
-        .collect()
+    scan_prod_rust_files(project_path, detect_cb1228_in_source)
 }
 
 /// Detect `CB-1228` unguarded `.len()`/`.count()` divisions in a single Rust source string.
@@ -780,58 +758,6 @@ fn find_div_line(source: &str, label: &str, is_len_call: bool) -> usize {
                 .position(|l| l.contains('/') && l.contains(label))
         })
         .map_or(1, |i| i + 1)
-}
-
-fn has_test_attr(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if attr.path().is_ident("test") {
-            return true;
-        }
-        if attr.path().is_ident("cfg") {
-            let mut found = false;
-            let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("test") {
-                    found = true;
-                }
-                Ok(())
-            });
-            return found;
-        }
-        false
-    })
-}
-
-fn is_ignored_dir(path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    matches!(
-        name,
-        ".git" | "target" | "tests" | "benches" | "examples" | "fixtures" | ".pmat"
-    )
-}
-
-fn is_prod_rs_file(path: &Path) -> bool {
-    if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-        return false;
-    }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    !name.ends_with("_tests.rs")
-        && !name.ends_with("_test.rs")
-        && !name.starts_with("tests_")
-        && name != "tests.rs"
-}
-
-fn collect_prod_rs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !is_ignored_dir(&path) {
-            collect_prod_rs(&path, out);
-        } else if is_prod_rs_file(&path) {
-            out.push(path);
-        }
-    }
 }
 
 #[cfg(test)]

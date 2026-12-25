@@ -29,6 +29,7 @@
 //! shorter. A token the user supplied and that is too weak is still refused —
 //! see `a_short_token_is_still_refused`.
 
+use crate::utils::hex::hex;
 use anyhow::Result;
 use std::net::SocketAddr;
 
@@ -80,17 +81,6 @@ fn os_entropy(n: usize) -> std::io::Result<Vec<u8>> {
     // instead of flattening it to a string.
     getrandom::fill(&mut buf).map_err(std::io::Error::other)?;
     Ok(buf)
-}
-
-/// Lowercase hex encoding.
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut acc, b| {
-        // `write!` to a String cannot fail; swallowing the Result keeps this
-        // total without introducing a panicking call.
-        let _ = write!(acc, "{b:02x}");
-        acc
-    })
 }
 
 /// Mint a token that satisfies the bearer-token floor.

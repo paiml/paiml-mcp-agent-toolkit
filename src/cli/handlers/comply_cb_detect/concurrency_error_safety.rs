@@ -9,12 +9,13 @@
 //! - `CB-1224`: Yuan'14 OSDI error-handler swallowing in production code (`Err(_) => {}`,
 //!   log-only `Err` arms, deferred-work markers in `Err` arms; respects `// IGNORE_ERR:`).
 
+use super::prod_rust_files::{has_test_attr, scan_prod_rust_files};
 use super::types::{CbPatternViolation, Severity};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use syn::visit::{self, Visit};
 use syn::{
-    Arm, Attribute, Block, Expr, ExprCall, ExprIf, ExprMatch, ExprMethodCall, ImplItemFn, ItemFn,
+    Arm, Block, Expr, ExprCall, ExprIf, ExprMatch, ExprMethodCall, ImplItemFn, ItemFn,
     ItemImpl, ItemMod, Pat, Stmt,
 };
 
@@ -117,108 +118,19 @@ fn scan_single_file_combined(
 /// Scan production Rust files under `project_path` for `CB-1222` lock-guard hazards.
 #[must_use]
 pub fn detect_cb1222_lock_guard_hazards(project_path: &Path) -> Vec<CbPatternViolation> {
-    scan_rust_files(project_path, detect_cb1222_in_source)
+    scan_prod_rust_files(project_path, detect_cb1222_in_source)
 }
 
 /// Scan production Rust files under `project_path` for `CB-1223` blocking-in-async calls.
 #[must_use]
 pub fn detect_cb1223_blocking_in_async(project_path: &Path) -> Vec<CbPatternViolation> {
-    scan_rust_files(project_path, detect_cb1223_in_source)
+    scan_prod_rust_files(project_path, detect_cb1223_in_source)
 }
 
 /// Scan production Rust files under `project_path` for `CB-1224` error-handler swallowing.
 #[must_use]
 pub fn detect_cb1224_error_swallowing(project_path: &Path) -> Vec<CbPatternViolation> {
-    scan_rust_files(project_path, detect_cb1224_in_source)
-}
-
-fn scan_rust_files<F>(project_path: &Path, detector: F) -> Vec<CbPatternViolation>
-where
-    F: Fn(&str, &str) -> Vec<CbPatternViolation>,
-{
-    let src_dir = project_path.join("src");
-    let root = if src_dir.is_dir() {
-        src_dir
-    } else {
-        project_path.to_path_buf()
-    };
-    let mut files = Vec::new();
-    collect_prod_rs_files(&root, &mut files);
-    files.sort();
-    let mut out = Vec::new();
-    for path in files {
-        let Ok(content) = fs::read_to_string(&path) else {
-            continue;
-        };
-        let rel = path
-            .strip_prefix(project_path)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .to_string();
-        out.extend(detector(&rel, &content));
-    }
-    out
-}
-
-fn collect_prod_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !is_skipped_dir(name) {
-                collect_prod_rs_files(&path, out);
-            }
-        } else if is_prod_rs_file(&path) {
-            out.push(path);
-        }
-    }
-}
-
-fn is_skipped_dir(name: &str) -> bool {
-    matches!(
-        name,
-        ".git"
-            | "target"
-            | "tests"
-            | "benches"
-            | "examples"
-            | "fixtures"
-            | "node_modules"
-            | ".pmat"
-    )
-}
-
-fn is_prod_rs_file(path: &Path) -> bool {
-    if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-        return false;
-    }
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    !name.ends_with("_tests.rs")
-        && !name.ends_with("_test.rs")
-        && !name.starts_with("tests_")
-        && name != "tests.rs"
-}
-
-fn has_test_attr(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if attr.path().is_ident("test") {
-            return true;
-        }
-        if attr.path().is_ident("cfg") {
-            let mut found = false;
-            let _ = attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("test") {
-                    found = true;
-                }
-                Ok(())
-            });
-            return found;
-        }
-        false
-    })
+    scan_prod_rust_files(project_path, detect_cb1224_in_source)
 }
 
 /// Detect `CB-1222` lock-guard hazards in a single Rust source string.

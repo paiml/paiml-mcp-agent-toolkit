@@ -109,12 +109,8 @@ impl SimpleDeepContext {
     pub(super) async fn function_names_for_csharp(&self, file_path: &Path) -> Vec<String> {
         #[cfg(feature = "csharp-ast")]
         {
-            use crate::services::languages::csharp::CSharpAstVisitor;
-            let fp = file_path.to_path_buf();
-            self.function_names_via_ast(file_path, move |content| {
-                let visitor = CSharpAstVisitor::new(&fp);
-                visitor.analyze_csharp_source(content)
-            })
+            use crate::services::languages::csharp::csharp_items;
+            self.function_names_via_ast(file_path, csharp_items)
             .await
         }
         #[cfg(not(feature = "csharp-ast"))]
@@ -129,12 +125,8 @@ impl SimpleDeepContext {
     pub(super) async fn function_names_for_kotlin(&self, file_path: &Path) -> Vec<String> {
         #[cfg(feature = "kotlin-ast")]
         {
-            use crate::services::languages::kotlin::KotlinAstVisitor;
-            let fp = file_path.to_path_buf();
-            self.function_names_via_ast(file_path, move |content| {
-                let visitor = KotlinAstVisitor::new(&fp);
-                visitor.analyze_kotlin_source(content)
-            })
+            use crate::services::languages::kotlin::kotlin_items;
+            self.function_names_via_ast(file_path, kotlin_items)
             .await
         }
         #[cfg(not(feature = "kotlin-ast"))]

@@ -42,7 +42,7 @@ use crate::services::context::{analyze_project, format_context_as_markdown};
 use crate::services::renderer;
 use crate::TemplateServerTrait;
 use serde_json::Map;
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 use std::path::Path;
 use std::sync::Arc;
 

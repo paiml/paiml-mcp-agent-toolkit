@@ -8,7 +8,8 @@
 mod tests_spec_reviews {
     use super::*;
     use crate::models::comply_config::ComplyConfig;
-    use crate::services::spec_review::{artifact_path, sha256_hex, BASE_ROLES};
+    use crate::services::spec_review::{artifact_path, BASE_ROLES};
+    use crate::utils::hex::sha256_hex;
     use std::path::Path;
 
     const REVIEWS: &str = "CB-2111: Spec Reviews";

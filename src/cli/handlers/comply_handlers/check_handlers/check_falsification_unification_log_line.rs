@@ -16,7 +16,7 @@
 /// Skip-if-absent: no falsification.log files → skip overall.
 pub(crate) fn check_per_run_log_line(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1628: Per-run Log Line Emitted";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
 
     let mut malformed: Vec<String> = Vec::new();
     let mut missing_fields: Vec<String> = Vec::new();

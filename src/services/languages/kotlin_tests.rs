@@ -74,9 +74,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_simple_kotlin_class_analysis() {
-        let visitor = KotlinAstVisitor::new(Path::new("HelloWorld.kt"));
-        let items = visitor
-            .analyze_kotlin_source(SIMPLE_KOTLIN_CLASS)
+        let items = kotlin_items(SIMPLE_KOTLIN_CLASS)
             .expect("Should parse Kotlin class");
 
         assert!(!items.is_empty(), "Should extract at least one AST item");
@@ -107,9 +105,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_kotlin_class_with_methods_analysis() {
-        let visitor = KotlinAstVisitor::new(Path::new("Calculator.kt"));
-        let items = visitor
-            .analyze_kotlin_source(KOTLIN_CLASS_WITH_METHODS)
+        let items = kotlin_items(KOTLIN_CLASS_WITH_METHODS)
             .expect("Should parse Kotlin class");
 
         assert!(items.len() >= 3, "Should extract class and methods");
@@ -145,9 +141,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_kotlin_interface_analysis() {
-        let visitor = KotlinAstVisitor::new(Path::new("Shape.kt"));
-        let items = visitor
-            .analyze_kotlin_source(KOTLIN_INTERFACE_DEFINITION)
+        let items = kotlin_items(KOTLIN_INTERFACE_DEFINITION)
             .expect("Should parse Kotlin interface");
 
         let interface_items: Vec<_> = items
@@ -171,9 +165,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_kotlin_coroutine_analysis() {
-        let visitor = KotlinAstVisitor::new(Path::new("AsyncProcessor.kt"));
-        let items = visitor
-            .analyze_kotlin_source(KOTLIN_COROUTINE_EXAMPLE)
+        let items = kotlin_items(KOTLIN_COROUTINE_EXAMPLE)
             .expect("Should parse Kotlin coroutines");
 
         let suspend_functions: Vec<_> = items
@@ -194,10 +186,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_kotlin_complexity_analysis() {
-        let mut analyzer = KotlinComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SIMPLE_KOTLIN_CLASS)
-            .expect("Should analyze Kotlin complexity");
+        let (cyclomatic, cognitive) = kotlin_complexity(SIMPLE_KOTLIN_CLASS);
 
         assert!(
             cyclomatic >= 1,
@@ -215,27 +204,8 @@ class AsyncProcessor {
     }
 
     #[test]
-    fn test_kotlin_coroutine_complexity_analysis() {
-        let mut analyzer = KotlinComplexityAnalyzer::new();
-        let coroutine_complexity = analyzer
-            .analyze_coroutine_complexity(KOTLIN_COROUTINE_EXAMPLE)
-            .expect("Should analyze Kotlin coroutine complexity");
-
-        assert!(
-            coroutine_complexity >= 1,
-            "Should have coroutine complexity for suspend functions"
-        );
-        assert!(
-            coroutine_complexity <= 10,
-            "Should maintain coroutine complexity ≤10"
-        );
-    }
-
-    #[test]
     fn test_kotlin_package_name_extraction() {
-        let visitor = KotlinAstVisitor::new(Path::new("test.kt"));
-        let items = visitor
-            .analyze_kotlin_source(SIMPLE_KOTLIN_CLASS)
+        let items = kotlin_items(SIMPLE_KOTLIN_CLASS)
             .expect("Should parse Kotlin source");
 
         // Check that package name is included in qualified names
@@ -252,9 +222,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_empty_kotlin_source() {
-        let visitor = KotlinAstVisitor::new(Path::new("empty.kt"));
-        let items = visitor
-            .analyze_kotlin_source("")
+        let items = kotlin_items("")
             .expect("Should handle empty source");
 
         assert!(items.is_empty(), "Empty source should produce no AST items");
@@ -262,8 +230,7 @@ class AsyncProcessor {
 
     #[test]
     fn test_invalid_kotlin_syntax() {
-        let visitor = KotlinAstVisitor::new(Path::new("invalid.kt"));
-        let result = visitor.analyze_kotlin_source("invalid kotlin syntax {{{ !!!");
+        let result = kotlin_items("invalid kotlin syntax {{{ !!!");
 
         assert!(
             result.is_err(),
@@ -284,9 +251,8 @@ mod property_tests {
             package_name in "[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*"
         ) {
             let source = format!("package {}\n\nclass TestClass", package_name);
-            let visitor = KotlinAstVisitor::new(Path::new("test.kt"));
 
-            if let Ok(items) = visitor.analyze_kotlin_source(&source) {
+            if let Ok(items) = kotlin_items(&source) {
                 // Should extract package and class
                 prop_assert!(!items.is_empty());
 
@@ -309,8 +275,7 @@ mod property_tests {
             }
             source.push_str("}\n");
 
-            let visitor = KotlinAstVisitor::new(Path::new("test.kt"));
-            if let Ok(items) = visitor.analyze_kotlin_source(&source) {
+            if let Ok(items) = kotlin_items(&source) {
                 let function_items: Vec<_> = items.iter()
                     .filter(|item| matches!(item, AstItem::Function { .. }))
                     .collect();
@@ -342,14 +307,12 @@ mod property_tests {
             }
             source.push_str("}\n}\n");
 
-            let mut analyzer = KotlinComplexityAnalyzer::new();
-            if let Ok((cyclomatic, cognitive)) = analyzer.analyze_complexity(&source) {
-                // Complexity should grow but stay reasonable
-                prop_assert!(cyclomatic >= depth);
-                prop_assert!(cognitive >= depth);
-                prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
-                prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
-            }
+            let (cyclomatic, cognitive) = kotlin_complexity(&source);
+            // Complexity should grow but stay reasonable
+            prop_assert!(cyclomatic >= depth);
+            prop_assert!(cognitive >= depth);
+            prop_assert!(cyclomatic <= depth * 2 + 5); // Reasonable upper bound
+            prop_assert!(cognitive <= depth * 3 + 5); // Reasonable upper bound
         }
     }
 }

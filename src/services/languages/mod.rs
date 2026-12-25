@@ -17,6 +17,8 @@ pub mod java;
 pub mod kotlin;
 #[cfg(feature = "lean-ast")]
 pub mod lean;
+#[cfg(any(feature = "csharp-ast", feature = "java-ast", feature = "kotlin-ast"))]
+mod line_scan;
 #[cfg(feature = "php-ast")]
 pub mod php;
 pub mod rattle_lexer;

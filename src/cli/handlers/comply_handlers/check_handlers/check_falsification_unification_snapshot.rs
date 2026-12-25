@@ -41,7 +41,7 @@
 /// * snapshot and current scalar decode to different JSON values
 pub(crate) fn check_expected_snapshot_drift(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1621: Expected Snapshot Drift";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if contracts.is_empty() {
         return ComplianceCheck {
             name: name.into(),

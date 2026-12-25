@@ -75,9 +75,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_simple_csharp_class_analysis() {
-        let visitor = CSharpAstVisitor::new(Path::new("HelloWorld.cs"));
-        let items = visitor
-            .analyze_csharp_source(SIMPLE_CSHARP_CLASS)
+        let items = csharp_items(SIMPLE_CSHARP_CLASS)
             .expect("Should parse C# class");
 
         assert!(!items.is_empty(), "Should extract at least one AST item");
@@ -105,9 +103,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_csharp_class_with_methods_analysis() {
-        let visitor = CSharpAstVisitor::new(Path::new("Calculator.cs"));
-        let items = visitor
-            .analyze_csharp_source(CSHARP_CLASS_WITH_METHODS)
+        let items = csharp_items(CSHARP_CLASS_WITH_METHODS)
             .expect("Should parse C# class");
 
         assert!(items.len() >= 4, "Should extract class and methods");
@@ -147,9 +143,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_csharp_interface_analysis() {
-        let visitor = CSharpAstVisitor::new(Path::new("IShape.cs"));
-        let items = visitor
-            .analyze_csharp_source(CSHARP_INTERFACE_DEFINITION)
+        let items = csharp_items(CSHARP_INTERFACE_DEFINITION)
             .expect("Should parse C# interface");
 
         let interface_items: Vec<_> = items
@@ -173,10 +167,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_csharp_complexity_analysis() {
-        let mut analyzer = CSharpComplexityAnalyzer::new();
-        let (cyclomatic, cognitive) = analyzer
-            .analyze_complexity(SIMPLE_CSHARP_CLASS)
-            .expect("Should analyze C# complexity");
+        let (cyclomatic, cognitive) = csharp_complexity(SIMPLE_CSHARP_CLASS);
 
         assert!(
             cyclomatic >= 1,
@@ -195,9 +186,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_csharp_namespace_name_extraction() {
-        let visitor = CSharpAstVisitor::new(Path::new("test.cs"));
-        let items = visitor
-            .analyze_csharp_source(SIMPLE_CSHARP_CLASS)
+        let items = csharp_items(SIMPLE_CSHARP_CLASS)
             .expect("Should parse C# source");
 
         // Check that namespace name is included in qualified names
@@ -214,9 +203,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_empty_csharp_source() {
-        let visitor = CSharpAstVisitor::new(Path::new("empty.cs"));
-        let items = visitor
-            .analyze_csharp_source("")
+        let items = csharp_items("")
             .expect("Should handle empty source");
 
         assert!(items.is_empty(), "Empty source should produce no AST items");
@@ -224,8 +211,7 @@ namespace Example.Shapes
 
     #[test]
     fn test_invalid_csharp_syntax() {
-        let visitor = CSharpAstVisitor::new(Path::new("invalid.cs"));
-        let result = visitor.analyze_csharp_source("invalid csharp syntax {{{ !!!");
+        let result = csharp_items("invalid csharp syntax {{{ !!!");
 
         assert!(result.is_err(), "Should return error for invalid C# syntax");
     }

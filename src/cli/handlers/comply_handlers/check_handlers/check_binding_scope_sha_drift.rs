@@ -9,7 +9,7 @@
 /// should re-bind), or the ticket is stale.
 pub(crate) fn check_binding_sha_drift(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1601: Binding SHA Drift";
-    let contracts = load_active_contracts(project_path);
+    let contracts = WorkContract::load_all(project_path);
     if iter_bindings(&contracts).next().is_none() {
         return skip_no_bindings(name);
     }

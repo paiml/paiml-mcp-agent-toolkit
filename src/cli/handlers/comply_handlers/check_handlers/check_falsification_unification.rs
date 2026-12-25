@@ -57,32 +57,6 @@ use crate::cli::handlers::work_verification_level::VerificationLevel;
 
 // ─── Shared production helpers ───────────────────────────────────────────────
 
-fn load_active_contracts(project_path: &Path) -> Vec<WorkContract> {
-    let dir = project_path.join(".pmat-work");
-    if !dir.exists() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return out;
-    };
-    for entry in entries.flatten() {
-        if !entry.path().is_dir() {
-            continue;
-        }
-        let Some(ticket_id) = entry.file_name().to_str().map(|s| s.to_string()) else {
-            continue;
-        };
-        if ticket_id.starts_with('.') || ticket_id == "ledger" {
-            continue;
-        }
-        if let Ok(c) = WorkContract::load(project_path, &ticket_id) {
-            out.push(c);
-        }
-    }
-    out
-}
-
 /// Collect every `FalsificationMethod::ProvableContract` entry in a contract's
 /// claims. Returns `(yaml_path, equation, test_id)` triples.
 fn provable_contract_entries(c: &WorkContract) -> Vec<(PathBuf, String, String)> {

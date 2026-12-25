@@ -61,6 +61,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use walkdir::WalkDir;
 
+use crate::utils::hex::sha256_hex;
 use super::types::*;
 
 // ─── Shared helpers: attribute scanning ──────────────────────────────────────
@@ -196,19 +197,6 @@ fn contract_level_at_least(contract: &serde_json::Value, target: u8) -> bool {
 enum ReceiptOutcome {
     Pass,
     Fail(String),
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    h.update(bytes);
-    let d = h.finalize();
-    let mut s = String::with_capacity(d.len() * 2);
-    for b in d {
-        use std::fmt::Write;
-        let _ = write!(&mut s, "{:02x}", b);
-    }
-    s
 }
 
 // ─── Shared helpers: binds_to path resolution ────────────────────────────────

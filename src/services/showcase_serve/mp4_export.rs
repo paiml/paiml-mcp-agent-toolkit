@@ -10,12 +10,9 @@ use std::time::Duration;
 static MP4_RENDER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub(crate) fn insights_sha256_and_name(canon_root: &Path) -> (String, String) {
-    use sha2::{Digest, Sha256};
+    use crate::utils::hex::sha256_hex;
     let bytes = std::fs::read(canon_root.join("showcase-insights.json")).unwrap_or_default();
-    let hash: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let hash = sha256_hex(&bytes);
     let raw_name = serde_json::from_slice::<serde_json::Value>(&bytes)
         .ok()
         .and_then(|v| v["target_name"].as_str().map(str::to_string))

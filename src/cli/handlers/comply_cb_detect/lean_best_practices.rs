@@ -9,6 +9,7 @@
 //! CB-1053: Missing doc comments on public theorems
 
 use super::types::*;
+use crate::utils::lean_text::{contains_sorry_word, strip_lean_block_comments};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -248,56 +249,6 @@ pub fn detect_cb1053_undocumented_theorems(project_path: &Path) -> Vec<CbPattern
     violations
 }
 
-/// Strip block comment content from a line, updating nesting depth.
-fn strip_lean_block_comments(line: &str, depth: &mut i32) -> String {
-    let bytes = line.as_bytes();
-    let mut result = String::with_capacity(line.len());
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-            *depth += 1;
-            i += 2;
-            continue;
-        }
-        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' && *depth > 0 {
-            *depth -= 1;
-            i += 2;
-            continue;
-        }
-        if *depth == 0 {
-            result.push(bytes[i] as char);
-        }
-        i += 1;
-    }
-
-    result
-}
-
-/// Check if line contains "sorry" as a standalone word.
-fn contains_sorry_word(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    let sorry = b"sorry";
-    let mut pos = 0;
-    while pos + sorry.len() <= bytes.len() {
-        if let Some(idx) = line[pos..].find("sorry") {
-            let abs_idx = pos + idx;
-            let before_ok = abs_idx == 0
-                || !(bytes[abs_idx - 1].is_ascii_alphanumeric() || bytes[abs_idx - 1] == b'_');
-            let after_ok = abs_idx + sorry.len() >= bytes.len()
-                || !(bytes[abs_idx + sorry.len()].is_ascii_alphanumeric()
-                    || bytes[abs_idx + sorry.len()] == b'_');
-            if before_ok && after_ok {
-                return true;
-            }
-            pos = abs_idx + 1;
-        } else {
-            break;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,12 +351,4 @@ mod tests {
         assert_eq!(violations[0].pattern_id, "CB-1053");
     }
 
-    #[test]
-    fn test_sorry_word_boundary() {
-        assert!(!contains_sorry_word("def sorry_helper := 42"));
-        assert!(contains_sorry_word("theorem t := by sorry"));
-        assert!(contains_sorry_word("  sorry"));
-        // Note: comment stripping is done by the caller, not contains_sorry_word
-        assert!(contains_sorry_word("-- sorry")); // word boundary only, no comment logic
-    }
 }

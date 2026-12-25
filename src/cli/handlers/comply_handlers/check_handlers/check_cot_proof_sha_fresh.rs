@@ -3,18 +3,6 @@
 // ticket's `chain_of_thought` array and comparing to the recorded digest.
 // Included from `check_cot_proof.rs` — do NOT add `use` imports or `#!` attributes here.
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let mut h = Sha256::new();
-    h.update(bytes);
-    let d = h.finalize();
-    let mut s = String::with_capacity(d.len() * 2);
-    for b in d {
-        use std::fmt::Write;
-        let _ = write!(&mut s, "{:02x}", b);
-    }
-    s
-}
-
 /// Emit `v` into `out` as canonical JSON: object keys sorted lexicographically,
 /// no whitespace, arrays preserve order. Downstream deps enable
 /// `serde_json/preserve_order` (IndexMap), so raw `to_vec` would hash

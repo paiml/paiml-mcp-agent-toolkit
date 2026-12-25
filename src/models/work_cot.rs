@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use crate::utils::hex::sha256_hex;
 
 /// What discharges a step's assumption (MACS-007).
 ///
@@ -626,13 +626,7 @@ pub fn canonical_cot_sha(contract: &Value) -> String {
         buf.push_str("|resolved_top_level_claims:");
         canonicalize_value(&Value::Array(borrowed), &mut buf);
     }
-    let mut hasher = Sha256::new();
-    hasher.update(buf.as_bytes());
-    hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha256_hex(&buf)
 }
 
 /// Emit `v` as canonical JSON: object keys sorted lexicographically, no

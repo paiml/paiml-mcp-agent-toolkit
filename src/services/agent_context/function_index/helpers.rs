@@ -2,7 +2,7 @@
 
 use super::types::*;
 use crate::services::semantic::{CodeChunk, Language};
-use sha2::{Digest, Sha256};
+pub(super) use crate::utils::hex::sha256_hex;
 use std::collections::HashMap;
 use std::path::Path;
 

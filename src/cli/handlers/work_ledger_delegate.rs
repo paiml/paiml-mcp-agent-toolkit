@@ -30,18 +30,6 @@
 /// from whatever a later MACS-019 revision emits.
 pub const DELEGATION_SCHEMA_VERSION: &str = "macs-019/1";
 
-/// Lowercase hex sha256 of a byte slice — the ledger's one spelling, shared by
-/// the receipt content hash and the delegation handoff digest.
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// Who the work is being handed to. The token is what lands on the journal,
 /// so it must stay stable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

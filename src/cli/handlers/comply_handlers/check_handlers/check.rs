@@ -30,6 +30,7 @@ use super::check_best_practices::{
     check_sql_best_practices_with_config, check_tdg_grade_gate,
     check_yaml_best_practices_with_config,
 };
+use super::check_provable_contracts::{has_contract_yamls, resolve_contracts_dir};
 use super::check_extended::{
     check_dead_code_percentage, check_dependency_count, check_edd_compliance, check_file_health,
     check_golden_trace_drift, check_muda_waste_score, check_paiml_deps_workspace,

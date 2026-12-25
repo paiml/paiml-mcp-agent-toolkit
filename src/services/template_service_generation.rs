@@ -38,13 +38,7 @@ pub async fn generate_template<T: TemplateServerTrait>(
         renderer::render_template(server.get_renderer(), &template_content, parameters.clone())?;
 
     // Calculate checksum
-    let mut hasher = Sha256::new();
-    hasher.update(rendered.as_bytes());
-    let checksum = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    let checksum = sha256_hex(&rendered);
 
     // Extract project_name to use as subdirectory
     let project_name = parameters
@@ -77,13 +71,7 @@ async fn generate_context(
     let content = format_context_as_markdown(&context);
 
     // Calculate checksum
-    let mut hasher = Sha256::new();
-    hasher.update(content.as_bytes());
-    let checksum = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    let checksum = sha256_hex(&content);
 
     // Create toolchain enum
     let toolchain_enum = match toolchain {
