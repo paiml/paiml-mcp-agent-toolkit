@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The make targets that released from the working folder are deleted (`#2742`)**: `release-patch`, `-minor`, `-major`, `-auto`, `crate-release` and five helpers. A version is published only from its tag, with `make publish-from-tag`.
 
+### Fixed
+
+- **Output above 64 KB no longer ends in a timeout (`#2801`)**: the MCP tool `proof_status` and the checks CB-1700 to CB-1702 of `comply check` read the output of `pv`, `git log` and `gh` only after the end, and a full pipe never let it end. They now read it meanwhile. Refreshing the results of `cargo deny` and clippy no longer hangs when the command leaves something running.
+
 ## [3.75.2] - 2026-12-25
 
 ### Changed
