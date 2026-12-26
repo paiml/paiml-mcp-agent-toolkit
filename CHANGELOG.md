@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **CI runs every integration test program (`#2769`, `#2698`)**, also the tests of the harness that looks for options without effect. A failure blocks a release, and a pull request with the label `full-ci`. No job ran them before. The ledger of unrun tests knows `#[tokio::test(…)]` with arguments now.
 - **Commands no longer take cargo's result of another checkout (`#2812`)**. When two checkouts share a target folder, `maintain health`, `quality-gates`, `analyze lint-hotspot`, `rust-project-score`, `ci-local`, `qa-work validate`, `kaizen`, `oracle`, `refactor auto`, the checks of `pmat work` and the MCP tool `auto_clippy_fix` could call code right that does not compile. They now have it built again, as `pmat verify` does since 3.75.3. The first run after a plain `cargo build` builds the package once more.
 - The steps of `pmat work` that run cargo print its output at the end, not while it runs.
 - `pmat verify` no longer leaves `.pmat/` as a new folder in `git status` of a project that has no rule for it (`#2812`).

@@ -275,3 +275,12 @@ fn every_wasm_file_is_checked() {
     assert_eq!(broken.status, StageStatus::Failed);
     assert!(broken.summary.starts_with("c.wasm: "), "{}", broken.summary);
 }
+
+/// Files that are no contracts are counted apart, and do not make the stage fail (#2639).
+#[test]
+fn the_contract_stage_counts_the_files_it_skipped() {
+    let stage = super::stages_verify::build_pv_comply_result(3, 2, Vec::new());
+    assert_eq!(stage.status, StageStatus::Measured, "{stage:?}");
+    assert_eq!(stage.metrics["contracts_validated"], 3);
+    assert_eq!(stage.metrics["skipped_non_contracts"], 2);
+}

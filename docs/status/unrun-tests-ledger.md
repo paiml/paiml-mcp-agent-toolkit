@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-1018 lib tests are compiled by no leg.
+1016 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 17 test(s)
 
@@ -897,15 +897,13 @@ crate::demo::adapters::tui::tests::test_adapter_creation
 crate::demo::adapters::tui::tests::test_adapter_metadata
 crate::demo::adapters::tui::tests::test_panel_cycling
 
-## `git-lib` — 21 test(s)
+## `git-lib` — 19 test(s)
 
 orphan-ledger has it 'compile-checked only'.
 
 crate::services::git_clone::tests::test_cache_key_generation
 crate::services::git_clone::tests::test_parse_github_urls
 crate::services::git_clone::tests::test_validate_github_name
-crate::services::git_clone_property_tests::integration_tests::test_error_handling
-crate::services::git_clone_property_tests::integration_tests::test_real_repo_sizes
 crate::services::git_history::commit_parser::tests::falsify_update_frequency_difference
 crate::services::git_history::commit_parser::tests::test_change_type_as_str
 crate::services::git_history::commit_parser::tests::test_commit_info_fields_populated
