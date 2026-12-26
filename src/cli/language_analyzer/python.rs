@@ -78,7 +78,7 @@ impl LanguageAnalyzer for PythonAnalyzer {
         for (line_num, line) in lines.iter().enumerate() {
             let trimmed = line.trim();
 
-            if trimmed.starts_with("def ") || trimmed.starts_with("async def ") {
+            if self.starts_a_function(trimmed) {
                 if let Some(name) = self.extract_function_name(trimmed) {
                     let line_end = blocks.get(&line_num).copied();
                     let line_end =
@@ -127,15 +127,39 @@ impl LanguageAnalyzer for PythonAnalyzer {
     }
 }
 
+/// Words that Ruby and Lean allow before `def`. A list, because `def` is also a word in the prose
+/// that this analyzer reads for other languages.
+const BEFORE_DEF: [&str; 10] = [
+    "private",
+    "protected",
+    "public",
+    "private_class_method",
+    "public_class_method",
+    "module_function",
+    "ruby2_keywords",
+    "noncomputable",
+    "partial",
+    "unsafe",
+];
+
 impl PythonAnalyzer {
+    /// `def one`, in Python also `async def one`, elsewhere also `private def one`.
+    fn starts_a_function(&self, trimmed: &str) -> bool {
+        if self.module_unit {
+            return trimmed.starts_with("def ") || trimmed.starts_with("async def ");
+        }
+        let mut words = trimmed.split(' ');
+        words.find(|word| !BEFORE_DEF.contains(word)) == Some("def")
+    }
+
     fn extract_function_name(&self, line: &str) -> Option<String> {
         let line = line.trim();
         if let Some(pos) = line.find("def ") {
             let after = line.get(pos + 4..).unwrap_or_default().trim_start();
-            // `one(a)`, in Python also `one[T](a)`, in Ruby also `one`
+            // `one(a)`, in Python also `one[T](a)`, in Ruby also `one` and `self.[]`
             let mut parts = after.split(|c: char| c == '(' || c == ';' || c.is_whitespace());
             let name = parts.next()?;
-            let generic = name.find('[').filter(|at| *at > 0);
+            let generic = name.find('[').filter(|at| *at > 0 && self.module_unit);
             let name = &name[..generic.unwrap_or(name.len())];
             return (!name.is_empty()).then(|| name.to_string());
         }
@@ -651,6 +675,18 @@ mod layout_tests {
                     if a:\n            return text\n        return 1\n";
         let expected = [("one".to_string(), 1, 6, 2), ("two".to_string(), 12, 18, 2)];
         assert_eq!(functions(&PythonAnalyzer::new(), code), expected);
+    }
+
+    /// GH-2756: `private def one` was not found, and `self.[]` was cut to `self.`.
+    #[test]
+    fn a_ruby_method_can_have_words_before_def() {
+        let code =
+            "class A\n  private def one(a)\n    1\n  end\n  ruby2_keywords def two(*a)\n    1\n  \
+                    end\n  def self.[](a)\n    1\n  end\nend\n# the def three is text\n";
+        let found = functions(&PythonAnalyzer::without_module_unit(), code);
+        let names: Vec<_> = found.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(names, ["one", "two", "self.[]"]);
+        assert!(functions(&PythonAnalyzer::new(), "private def one():\n    pass\n").is_empty());
     }
 
     /// GH-2756: only a `def` with parentheses was found.
