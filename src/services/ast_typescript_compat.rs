@@ -7,12 +7,9 @@
 use anyhow::Result;
 use std::path::Path;
 
+use crate::cli::language_analyzer::{analyze_with_heuristics, Language};
 use crate::models::error::TemplateError;
-#[cfg(feature = "typescript-ast-swc")]
-use crate::services::complexity::ClassComplexity;
-use crate::services::complexity::{ComplexityMetrics, FileComplexityMetrics, FunctionComplexity};
-#[cfg(feature = "typescript-ast-swc")]
-use crate::services::context::AstItem;
+use crate::services::complexity::FileComplexityMetrics;
 use crate::services::context::FileContext;
 use crate::services::file_classifier::FileClassifier;
 
@@ -46,95 +43,16 @@ pub async fn analyze_typescript_file_with_complexity_and_classifier(
     path: &Path,
     _classifier: Option<&FileClassifier>,
 ) -> Result<FileComplexityMetrics, TemplateError> {
-    // Read the file content
-    let _content = tokio::fs::read_to_string(path)
+    measure(path, Language::TypeScript).await
+}
+
+/// The counter behind `pmat analyze complexity`.
+async fn measure(path: &Path, language: Language) -> Result<FileComplexityMetrics, TemplateError> {
+    let content = tokio::fs::read_to_string(path)
         .await
         .map_err(TemplateError::Io)?;
-    #[cfg(feature = "typescript-ast-swc")]
-    let content = _content;
-
-    // Use enhanced visitor for accurate function extraction
-    #[cfg(feature = "typescript-ast-swc")]
-    let mut function_metrics = Vec::new();
-    #[cfg(feature = "typescript-ast-swc")]
-    {
-        // Parse TypeScript/JavaScript with SWC to get real AST
-        if let Ok(module) = parse_typescript_content(&content, path) {
-            let visitor = EnhancedTypeScriptVisitor::new(path);
-            let items = visitor.extract_items(&module);
-
-            // Count functions from the items
-            for item in &items {
-                if let AstItem::Function { name, .. } = item {
-                    function_metrics.push(FunctionComplexity {
-                        name: name.clone(),
-                        line_start: 1, // Placeholder
-                        line_end: 10,  // Placeholder
-                        metrics: ComplexityMetrics {
-                            cyclomatic: 1, // Placeholder
-                            cognitive: 1,  // Placeholder
-                            nesting_max: 0,
-                            lines: 10,
-                            halstead: None,
-                        },
-                    });
-                }
-            }
-        }
-    }
-
-    #[cfg(not(feature = "typescript-ast-swc"))]
-    let function_metrics = Vec::new();
-
-    // Extract classes using enhanced visitor as well
-    #[cfg(feature = "typescript-ast-swc")]
-    let mut class_metrics = Vec::new();
-    #[cfg(feature = "typescript-ast-swc")]
-    {
-        if let Ok(module) = parse_typescript_content(&content, path) {
-            let visitor = EnhancedTypeScriptVisitor::new(path);
-            let items = visitor.extract_items(&module);
-
-            // Count classes from the items
-            for item in &items {
-                if let AstItem::Struct { name, .. } = item {
-                    class_metrics.push(ClassComplexity {
-                        name: name.clone(),
-                        line_start: 1, // Placeholder
-                        line_end: 10,  // Placeholder
-                        methods: Vec::new(),
-                        metrics: ComplexityMetrics {
-                            cyclomatic: 1,
-                            cognitive: 1,
-                            nesting_max: 0,
-                            lines: 10,
-                            halstead: None,
-                        },
-                    });
-                }
-            }
-        }
-    }
-
-    #[cfg(not(feature = "typescript-ast-swc"))]
-    let class_metrics = Vec::new();
-
-    // Calculate total complexity (simplified)
-    let cyclomatic = std::cmp::max(1, function_metrics.len()) as u16;
-    let cognitive = function_metrics.len() as u16;
-
-    Ok(FileComplexityMetrics {
-        path: path.display().to_string(),
-        total_complexity: ComplexityMetrics {
-            cyclomatic,
-            cognitive,
-            nesting_max: 2,
-            lines: 100,
-            halstead: None,
-        },
-        functions: function_metrics,
-        classes: class_metrics,
-    })
+    analyze_with_heuristics(path, &content, language)
+        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))
 }
 
 /// Analyze a TypeScript file and return context (compatibility function)
@@ -167,9 +85,6 @@ pub async fn analyze_typescript_file_with_classifier(
     let _imports = strategy.extract_imports(&ast);
 
     // Convert to old format
-    #[cfg(feature = "typescript-ast-swc")]
-    let mut items = Vec::new();
-    #[cfg(not(feature = "typescript-ast-swc"))]
     let items;
 
     // Use enhanced visitor to get real names instead of placeholders
@@ -180,25 +95,11 @@ pub async fn analyze_typescript_file_with_classifier(
             let visitor = EnhancedTypeScriptVisitor::new(path);
             items = visitor.extract_items(&module);
         } else {
-            // Fallback to old placeholder method if parsing fails
-            for (i, _node) in functions.iter().enumerate() {
-                items.push(AstItem::Function {
-                    name: format!("function_{i}"),
-                    visibility: "public".to_string(),
-                    is_async: false,
-                    line: i * 10,
-                });
-            }
-            for (i, _node) in types.iter().enumerate() {
-                items.push(AstItem::Struct {
-                    name: format!("class_{i}"),
-                    visibility: "public".to_string(),
-                    fields_count: 0,
-                    derives: vec![],
-                    line: (functions.len() + i) * 10,
-                });
-            }
+            // Names like `function_0` are no answer (GH-2717)
+            let message = format!("{} cannot be parsed", path.display());
+            return Err(TemplateError::InvalidUtf8(message));
         }
+        let _ = (&functions, &types);
     }
     #[cfg(not(feature = "typescript-ast-swc"))]
     {
@@ -233,53 +134,7 @@ pub async fn analyze_javascript_file_with_complexity_and_classifier(
     path: &Path,
     _classifier: Option<&FileClassifier>,
 ) -> Result<FileComplexityMetrics, TemplateError> {
-    // Read the file content
-    let content = tokio::fs::read_to_string(path)
-        .await
-        .map_err(TemplateError::Io)?;
-
-    // Use the new AST module to parse
-    let strategy = JavaScriptStrategy::new();
-    let ast = strategy
-        .parse_file(path, &content)
-        .await
-        .map_err(|e| TemplateError::InvalidUtf8(e.to_string()))?;
-
-    // Extract functions using the new API
-    let functions = strategy.extract_functions(&ast);
-
-    // Convert to old format
-    let mut function_metrics = Vec::new();
-    for (i, _node) in functions.iter().enumerate() {
-        function_metrics.push(FunctionComplexity {
-            name: format!("function_{i}"),
-            line_start: (i * 10) as u32,
-            line_end: ((i + 1) * 10) as u32,
-            metrics: ComplexityMetrics {
-                cyclomatic: 1, // Placeholder
-                cognitive: 1,  // Placeholder
-                nesting_max: 0,
-                lines: 10,
-                halstead: None,
-            },
-        });
-    }
-
-    // Calculate total complexity
-    let (cyclomatic, cognitive) = strategy.calculate_complexity(&ast);
-
-    Ok(FileComplexityMetrics {
-        path: path.display().to_string(),
-        total_complexity: ComplexityMetrics {
-            cyclomatic: cyclomatic as u16,
-            cognitive: cognitive as u16,
-            nesting_max: 2,
-            lines: 100,
-            halstead: None,
-        },
-        functions: function_metrics,
-        classes: Vec::new(), // JavaScript classes handled as functions
-    })
+    measure(path, Language::JavaScript).await
 }
 
 /// Analyze a JavaScript file and return context (compatibility function)
@@ -312,9 +167,6 @@ pub async fn analyze_javascript_file_with_classifier(
     let _imports = strategy.extract_imports(&ast);
 
     // Convert to old format
-    #[cfg(feature = "typescript-ast-swc")]
-    let mut items = Vec::new();
-    #[cfg(not(feature = "typescript-ast-swc"))]
     let items;
 
     // Use enhanced visitor to get real names for JavaScript too
@@ -325,25 +177,11 @@ pub async fn analyze_javascript_file_with_classifier(
             let visitor = EnhancedTypeScriptVisitor::new(path);
             items = visitor.extract_items(&module);
         } else {
-            // Fallback to old placeholder method if parsing fails
-            for (i, _node) in functions.iter().enumerate() {
-                items.push(AstItem::Function {
-                    name: format!("function_{i}"),
-                    visibility: String::new(),
-                    is_async: false,
-                    line: i * 10,
-                });
-            }
-            for (i, _node) in types.iter().enumerate() {
-                items.push(AstItem::Struct {
-                    name: format!("class_{i}"),
-                    visibility: String::new(),
-                    fields_count: 0,
-                    derives: vec![],
-                    line: (functions.len() + i) * 10,
-                });
-            }
+            // Names like `function_0` are no answer (GH-2717)
+            let message = format!("{} cannot be parsed", path.display());
+            return Err(TemplateError::InvalidUtf8(message));
         }
+        let _ = (&functions, &types);
     }
     #[cfg(not(feature = "typescript-ast-swc"))]
     {

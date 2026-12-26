@@ -114,9 +114,8 @@ fn ensure_assemblyscript_was_measured(
 async fn process_assemblyscript_files(
     project_path: &Path,
     sections: &mut WasmSections,
-) -> Result<(Vec<(PathBuf, WasmComplexity)>, usize)> {
+) -> Result<(Vec<(PathBuf, ComplexityMetrics)>, usize)> {
     let detector = WasmLanguageDetector::new();
-    let mut parser = AssemblyScriptParser::new()?;
     let mut results = Vec::new();
 
     let as_files = collect_assemblyscript_files(project_path)?;
@@ -128,7 +127,7 @@ async fn process_assemblyscript_files(
 
     for file_path in as_files {
         if let Some(analysis_result) =
-            analyze_single_file(&file_path, &detector, &mut parser, sections).await?
+            analyze_single_file(&file_path, &detector, sections).await?
         {
             results.push(analysis_result);
         }
@@ -140,9 +139,8 @@ async fn process_assemblyscript_files(
 async fn analyze_single_file(
     file_path: &Path,
     detector: &WasmLanguageDetector,
-    parser: &mut AssemblyScriptParser,
     sections: &mut WasmSections,
-) -> Result<Option<(PathBuf, WasmComplexity)>> {
+) -> Result<Option<(PathBuf, ComplexityMetrics)>> {
     let content = match tokio::fs::read_to_string(file_path).await {
         Ok(content) => content,
         Err(_) => return Ok(None),
@@ -152,45 +150,24 @@ async fn analyze_single_file(
         return Ok(None);
     }
 
-    let ast = match parser.parse_file(file_path, &content).await {
-        Ok(ast) => ast,
-        Err(e) => {
-            eprintln!(
-                "{}",
-                crate::cli::colors::colored(
-                    crate::cli::colors::RED,
-                    &format!("❌ Failed to parse {}: {}", file_path.display(), e)
-                )
-            );
-            return Ok(None);
-        }
-    };
-
     crate::status_eprintln!(
-        "✅ Parsed: {}",
+        "✅ Read: {}",
         crate::cli::colors::path(&file_path.display().to_string())
     );
 
-    let result = process_parsed_ast(&ast, &content, file_path, sections)?;
-    Ok(result)
+    Ok(Some(measure_source(&content, file_path, sections)?))
 }
 
-/// Build the report row for one parsed file.
+/// The report row of one file. `AssemblyScript` has the syntax of TypeScript, so its functions are
+/// counted like those of a `.ts` file in `pmat analyze complexity`.
 ///
-/// This used to return `None` unless `--wasm-complexity` was passed, and
-/// `files_analyzed` is `results.len()`, so the DEFAULT run printed
-/// "📁 Found 2 AssemblyScript files" and two "✅ Parsed:" lines and then
-/// reported `files_analyzed: 0, results: []` — a report contradicting its own
-/// progress output. Every file we successfully parsed gets a row; the
-/// complexity is measured from that same AST rather than left out or defaulted.
-fn process_parsed_ast(
-    ast: &AstDag,
+/// Before, each file had the same constants, whatever was in it (GH-2717).
+fn measure_source(
     content: &str,
     file_path: &Path,
     sections: &mut WasmSections,
-) -> Result<Option<(PathBuf, WasmComplexity)>> {
-    let complexity_analyzer = WasmComplexityAnalyzer::new();
-    let complexity = complexity_analyzer.analyze_ast(ast)?;
+) -> Result<(PathBuf, ComplexityMetrics)> {
+    let measured = analyze_with_heuristics(file_path, content, Language::TypeScript)?;
 
     if let Some(rows) = sections.security.as_mut() {
         rows.extend(source_security_findings(content, file_path));
@@ -200,7 +177,7 @@ fn process_parsed_ast(
         rows.push(source_memory_finding(content, file_path));
     }
 
-    Ok(Some((file_path.to_path_buf(), complexity)))
+    Ok((file_path.to_path_buf(), measured.total_complexity))
 }
 
 /// Security findings for one `AssemblyScript` source file.
@@ -229,9 +206,7 @@ fn source_security_findings(content: &str, file_path: &Path) -> Vec<WasmFinding>
 ///
 /// `--memory-analysis` was `_memory_analysis: bool` in the handler signature —
 /// parsed, forwarded, never read. The counts below are occurrences in the file
-/// that was read, nothing else: in particular the report's "Memory pressure"
-/// line is NOT used here, because `WasmComplexityAnalyzer::analyze_ast` returns
-/// the same constant (`memory_pressure: 1.0`) for every input.
+/// that was read, nothing else:
 fn source_memory_finding(content: &str, file_path: &Path) -> WasmFinding {
     const SITES: &[(&str, &str)] = &[
         ("memory.grow", "memory.grow"),
@@ -289,6 +264,26 @@ mod assemblyscript_default_run_tests {
             results.len(),
             found.len()
         );
+    }
+
+    /// GH-2717: each file had cyclomatic 5, cognitive 5, 5000 gas and a loop depth of 1.
+    #[tokio::test]
+    async fn two_different_files_have_two_different_results() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let nested = "export function f(a: i32): i32 {\n  if (a) {\n    while (a) {\n      a--;\n    \
+                      }\n  }\n  return a;\n}\n";
+        std::fs::write(dir.path().join("a.ts"), FIXTURE).expect("write a.ts");
+        std::fs::write(dir.path().join("b.ts"), nested).expect("write b.ts");
+
+        let mut sections = WasmSections::default();
+        let (mut results, _) = process_assemblyscript_files(dir.path(), &mut sections)
+            .await
+            .expect("analysis");
+        results.sort_by(|a, b| a.0.cmp(&b.0));
+        let measured: Vec<_> = (results.iter())
+            .map(|(_, m)| (m.cyclomatic, m.cognitive, m.nesting_max))
+            .collect();
+        assert_eq!(measured, [(1, 0, 1), (3, 5, 3)]);
     }
 }
 

@@ -86,6 +86,13 @@ impl LanguageAnalyzer for JavaScriptAnalyzer {
     }
 }
 
+/// The name of a property that holds a function: `handle` in `handle = (e: Event) => {`.
+fn function_property(property: &str, line: &str) -> Option<String> {
+    let name = property.split(':').next()?.split_whitespace().last()?;
+    let is_function = line.contains("=>") || line.contains("function");
+    is_function.then(|| name.to_string())
+}
+
 impl JavaScriptAnalyzer {
     /// Extract class name from class declaration
     ///
@@ -134,9 +141,7 @@ impl JavaScriptAnalyzer {
 
         // Handle: propertyName = (params) => {
         if let Some((property, _)) = before_paren.split_once(" = ") {
-            let is_function = trimmed.contains("=>") || trimmed.contains("function");
-            let name = property.split(':').next()?.split_whitespace().last()?;
-            return is_function.then(|| name.to_string());
+            return function_property(property, trimmed);
         }
 
         // Handle: static methodName(
@@ -147,17 +152,12 @@ impl JavaScriptAnalyzer {
                 .map(|n| format!("static {}", n));
         }
 
-        // Handle: async methodName(
-        if let Some(after) = trimmed.strip_prefix("async ") {
-            // Skip "async "
-            return self.extract_simple_method_name(after);
-        }
-
-        // Handle: get propertyName() or set propertyName(value)
-        if let Some(after) = trimmed.strip_prefix("get ") {
-            return self.extract_simple_method_name(after);
-        }
-        if let Some(after) = trimmed.strip_prefix("set ") {
+        // Handle: async methodName(, get propertyName() or set propertyName(value)
+        let prefixes = ["async ", "get ", "set "];
+        if let Some(after) = prefixes
+            .iter()
+            .find_map(|prefix| trimmed.strip_prefix(prefix))
+        {
             return self.extract_simple_method_name(after);
         }
 

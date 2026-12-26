@@ -163,16 +163,14 @@ impl CommandDispatcher {
                 limit,
                 format,
             } => {
-                let result = semantic_cli
-                    .semantic_similar(&file_path, limit)
-                    .await
-                    .map_err(|e| anyhow::anyhow!(e))?;
-                match format {
+                let result = match format {
                     OutputFormat::Json => {
-                        println!("{}", result); // Result is already JSON
+                        let found = semantic_cli.semantic_similar_json(&file_path, limit).await;
+                        found.map(|json| format!("{json:#}"))
                     }
-                    _ => println!("{}", result),
-                }
+                    _ => semantic_cli.semantic_similar(&file_path, limit).await,
+                };
+                println!("{}", result.map_err(|e| anyhow::anyhow!(e))?);
                 Ok(())
             }
         }

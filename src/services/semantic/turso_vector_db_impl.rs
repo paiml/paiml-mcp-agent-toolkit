@@ -31,6 +31,7 @@ impl TursoVectorDB {
             metadata: RwLock::new(HashMap::new()),
             next_id: RwLock::new(1),
             db_path,
+            words: RwLock::default(),
         };
 
         // Rebuild the in-memory store from the persisted entries, if any.
@@ -44,6 +45,26 @@ impl TursoVectorDB {
         }
 
         Ok(db)
+    }
+
+    pub(crate) fn words(&self) -> Result<WordStatistics, String> {
+        let words = self.words.read().map_err(|e| format!("Lock error: {e}"))?;
+        Ok(words.clone())
+    }
+
+    pub(crate) fn set_words(&self, words: WordStatistics) -> Result<(), String> {
+        *self.words.write().map_err(|e| format!("Lock error: {e}"))? = words;
+        Ok(())
+    }
+
+    /// Line and checksum of each indexed chunk of a file, sorted.
+    pub(crate) fn chunks_of(&self, file_path: &str) -> Result<Vec<(usize, String)>, String> {
+        let metadata = self.metadata.read().map_err(|e| format!("Lock error: {e}"))?;
+        let of_file = metadata.values().filter(|m| m.file_path == file_path);
+        let mut chunks: Vec<_> =
+            of_file.map(|m| (m.start_line, m.content_checksum.clone())).collect();
+        chunks.sort();
+        Ok(chunks)
     }
 
     /// Reconstruct every stored entry (metadata + its embedding) for persistence.
@@ -86,11 +107,11 @@ impl TursoVectorDB {
         let Some(path) = self.db_path.as_ref() else {
             return Ok(());
         };
-        let entries = self.collect_entries()?;
+        let index = SavedIndex { words: self.words()?, entries: self.collect_entries()? };
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create db dir: {e}"))?;
         }
-        let json = serde_json::to_string(&entries).map_err(|e| format!("serialize db: {e}"))?;
+        let json = serde_json::to_string(&index).map_err(|e| format!("serialize db: {e}"))?;
         std::fs::write(path, json).map_err(|e| format!("write db: {e}"))?;
         Ok(())
     }
@@ -101,9 +122,11 @@ impl TursoVectorDB {
         if content.trim().is_empty() {
             return Ok(());
         }
-        let entries: Vec<EmbeddingEntry> =
-            serde_json::from_str(&content).map_err(|e| format!("parse db: {e}"))?;
-        for entry in &entries {
+        // Up to 3.75.1 the file was a list without the statistics, so nothing could be found with it.
+        let index: SavedIndex = serde_json::from_str(&content)
+            .map_err(|e| format!("not an index of this version ({e}); run `pmat embed sync`"))?;
+        self.set_words(index.words)?;
+        for entry in &index.entries {
             self.insert(entry).await?;
         }
         Ok(())

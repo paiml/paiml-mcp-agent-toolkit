@@ -2,6 +2,9 @@
 // Contains: constructor, search dispatch, keyword/vector/hybrid search,
 // result merging with RRF, filtering, and utility functions.
 
+/// File, name, first and last line of the function around a match
+type EnclosingFunction = (String, String, usize, usize);
+
 impl HybridSearchEngine {
     /// Create new hybrid search engine with local embeddings
     ///
@@ -135,8 +138,13 @@ impl HybridSearchEngine {
         let semantic_results = self.semantic_engine.search(&semantic_query).await?;
 
         // Merge results using RRF
+        let mut keyword_rows = Vec::with_capacity(keyword_matches.len());
+        for found in keyword_matches {
+            let chunk = self.semantic_engine.chunk_at(&found.file_path, found.line_number).await?;
+            keyword_rows.push((found, chunk));
+        }
         let merged = self.merge_results(
-            keyword_matches,
+            keyword_rows,
             semantic_results,
             (query.keyword_weight, query.vector_weight),
         );
@@ -248,44 +256,52 @@ impl HybridSearchEngine {
     }
 
     /// Merge keyword and vector results using RRF
+    /// Merges both lists. A line with the words belongs to the function around it, so a function is in
+    /// the result once. The keys of the two lists were a line and a name, which never matched, and a
+    /// function was in it twice (GH-2724).
     fn merge_results(
         &self,
-        keyword_matches: Vec<KeywordMatch>,
+        keyword_matches: Vec<(KeywordMatch, Option<EnclosingFunction>)>,
         semantic_results: Vec<SearchResult>,
         weights: (f64, f64),
     ) -> Vec<HybridSearchResult> {
-        let mut result_map: HashMap<String, HybridSearchResult> = HashMap::new();
+        let mut result_map: HashMap<(String, usize), HybridSearchResult> = HashMap::new();
 
         // Add keyword results with RRF scores
-        for (rank, km) in keyword_matches.iter().enumerate() {
+        for (rank, (km, chunk)) in keyword_matches.into_iter().enumerate() {
             let keyword_score = Self::compute_rrf_score(rank + 1, 60);
-            let key = format!("{}:{}", km.file_path, km.line_number);
+            let chunk_type = if chunk.is_some() { "function" } else { "file" };
+            let (file_path, chunk_name, start_line, end_line) = chunk.unwrap_or_else(|| {
+                let name = Self::extract_chunk_name(&km.content);
+                (km.file_path.clone(), name, km.line_number, km.line_number)
+            });
 
-            result_map.insert(
-                key,
+            // The first match of a function has the best rank.
+            result_map.entry((file_path.clone(), start_line)).or_insert_with(|| {
                 HybridSearchResult {
-                    file_path: km.file_path.clone(),
-                    chunk_name: Self::extract_chunk_name(&km.content),
-                    chunk_type: "file".to_string(),
-                    language: Self::detect_language(&km.file_path),
-                    start_line: km.line_number,
-                    end_line: km.line_number,
+                    language: Self::detect_language(&file_path),
+                    file_path,
+                    chunk_name,
+                    chunk_type: chunk_type.to_string(),
+                    start_line,
+                    end_line,
                     keyword_score,
                     vector_score: 0.0,
                     hybrid_score: weights.0 * keyword_score,
                     snippet: Self::truncate(&km.content, 200),
-                },
-            );
+                }
+            });
         }
 
         // Add/merge vector results with RRF scores
         for (rank, sr) in semantic_results.iter().enumerate() {
             let vector_score = Self::compute_rrf_score(rank + 1, 60);
-            let key = format!("{}:{}", sr.file_path, sr.chunk_name);
+            let key = (sr.file_path.clone(), sr.start_line);
 
             if let Some(existing) = result_map.get_mut(&key) {
                 // Merge: update vector score and recalculate hybrid
                 existing.vector_score = vector_score;
+                existing.chunk_type = sr.chunk_type.clone();
                 existing.hybrid_score =
                     weights.0 * existing.keyword_score + weights.1 * vector_score;
             } else {
@@ -311,9 +327,8 @@ impl HybridSearchEngine {
         // Convert to vec and sort by hybrid score
         let mut results: Vec<HybridSearchResult> = result_map.into_values().collect();
         results.sort_by(|a, b| {
-            b.hybrid_score
-                .partial_cmp(&a.hybrid_score)
-                .expect("internal error")
+            let place = |r: &HybridSearchResult| (r.file_path.clone(), r.start_line);
+            b.hybrid_score.total_cmp(&a.hybrid_score).then_with(|| place(a).cmp(&place(b)))
         });
 
         results
@@ -609,18 +624,30 @@ mod hybrid_search_engine_wave2_tests {
             file_pattern: None,
             limit: 5,
         };
-        let _hyb_res = engine.search(&hyb_q).await.expect("hybrid search");
+        // GH-2724: both searches find both functions, and each one is one result.
+        let hyb_res = engine.search(&hyb_q).await.expect("hybrid search");
+        let mut files: Vec<&str> = hyb_res.iter().map(|r| r.file_path.as_str()).collect();
+        files.sort_unstable();
+        assert!(files.len() == 2 && files[0].ends_with("alpha.rs"), "{files:?}");
+        assert!(hyb_res.iter().all(|r| r.keyword_score > 0.0 && r.vector_score > 0.0));
+
+        // The index has the absolute path here; `similar` finds the file by another spelling, too.
+        let other = src_dir.join("../src/alpha.rs");
+        let similar = engine.semantic_engine.find_similar(&other.to_string_lossy(), 5).await;
+        assert_eq!(similar.expect("indexed").len(), 2);
 
         // Direct merge_results exercising both overlap and disjoint paths
-        let km = vec![KeywordMatch {
-            file_path: "src/alpha.rs".to_string(),
-            line_number: 1,
-            content: "fn alpha() {}".to_string(),
-        }];
+        let line = |line_number| KeywordMatch {
+            file_path: "./src/alpha.rs".to_string(),
+            line_number,
+            content: "alpha();".to_string(),
+        };
+        let around = Some(("src/alpha.rs".to_string(), "alpha".to_string(), 1, 3));
+        let km = vec![(line(2), around.clone()), (line(3), around), (line(9), None)];
         let sr = vec![
             SearchResult {
                 file_path: "src/alpha.rs".to_string(),
-                chunk_name: "1".to_string(),
+                chunk_name: "alpha".to_string(),
                 chunk_type: "function".to_string(),
                 language: "rust".to_string(),
                 start_line: 1,
@@ -640,7 +667,8 @@ mod hybrid_search_engine_wave2_tests {
             },
         ];
         let merged = engine.merge_results(km, sr, (0.5, 0.5));
-        assert_eq!(merged.len(), 2);
-        assert!(merged[0].hybrid_score >= merged[1].hybrid_score);
+        let found: Vec<_> = merged.iter().map(|r| (r.file_path.as_str(), r.start_line)).collect();
+        assert_eq!(found, [("src/alpha.rs", 1), ("src/other.rs", 1), ("./src/alpha.rs", 9)]);
+        assert!((merged[0].hybrid_score - 1.0 / 61.0).abs() < 1e-9);
     }
 }

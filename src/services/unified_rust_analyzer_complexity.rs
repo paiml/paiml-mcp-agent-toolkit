@@ -56,6 +56,13 @@ impl<'ast> syn::visit::Visit<'ast> for UnifiedComplexityVisitor<'_> {
         self.record(node.sig.ident.to_string(), &node.block);
         syn::visit::visit_impl_item_fn(self, node);
     }
+
+    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+        if let Some(block) = &node.default {
+            self.record(node.sig.ident.to_string(), block);
+        }
+        syn::visit::visit_trait_item_fn(self, node);
+    }
 }
 
 fn narrow_u16(value: u32) -> u16 {
