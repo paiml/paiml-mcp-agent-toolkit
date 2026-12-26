@@ -4,7 +4,7 @@
 use crate::services::defect_detector::DefectPattern;
 use serde::{Deserialize, Serialize};
 
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 #[derive(Debug, Serialize, Deserialize)]
 /// Summary of defect analysis.

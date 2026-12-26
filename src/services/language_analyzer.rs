@@ -49,7 +49,7 @@ pub struct AnalysisOptions {
     pub output_format: OutputFormat,
 }
 
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 impl Default for AnalysisOptions {
     fn default() -> Self {

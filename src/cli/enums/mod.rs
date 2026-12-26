@@ -47,9 +47,6 @@ mod tests {
     #[test]
     fn test_all_enum_displays() {
         // Test a sample from each enum to ensure Display is implemented
-        assert_eq!(ExplainLevel::Brief.to_string(), "brief");
-        assert_eq!(RefactorOutputFormat::Json.to_string(), "json");
-        assert_eq!(RefactorMode::Batch.to_string(), "batch");
         assert_eq!(ContextFormat::Markdown.to_string(), "markdown");
         assert_eq!(TdgOutputFormat::Table.to_string(), "table");
         assert_eq!(MakefileOutputFormat::Human.to_string(), "human");

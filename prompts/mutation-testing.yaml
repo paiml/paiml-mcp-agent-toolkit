@@ -14,7 +14,7 @@ prompt: |
   1. Run pmat analyze to find high-complexity functions
   2. Run pmat tdg to identify low TDG scores
   3. Prioritize files with complexity >10 or TDG <50
-  4. Run pmat mutate --files <high-priority-files>
+  4. Run cargo mutants --file <high-priority-file> (Python: mutmut run)
   5. For each surviving mutant:
      a. Write RED test that kills the mutant
      b. Verify GREEN test kills mutant

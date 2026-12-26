@@ -34,33 +34,6 @@ mod tests {
             .contains(&json!("path")));
     }
 
-    // ==================== ScalaMutationTool Tests ====================
-
-    #[test]
-    fn test_scala_mutation_tool_metadata() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaMutationTool::new(registry);
-        let metadata = tool.metadata();
-
-        assert_eq!(metadata.name, "mutation_test_scala");
-        assert!(metadata.description.contains("mutation"));
-        assert!(metadata.description.contains("Scala"));
-    }
-
-    #[test]
-    fn test_scala_mutation_tool_input_schema() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaMutationTool::new(registry);
-        let metadata = tool.metadata();
-
-        let schema = metadata.input_schema;
-        assert!(schema["properties"]["project_path"].is_object());
-        assert!(schema["properties"]["source_path"].is_object());
-        assert!(schema["properties"]["test_command"].is_object());
-        assert!(schema["properties"]["mutation_operators"].is_object());
-        assert!(schema["properties"]["timeout"].is_object());
-    }
-
     // ==================== find_scala_files Tests ====================
 
     #[test]
@@ -261,74 +234,6 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(err.message.contains("Scala") || err.message.contains(".scala"));
-    }
-
-    #[tokio::test]
-    async fn test_scala_mutation_tool_missing_project_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaMutationTool::new(registry);
-
-        let params = json!({
-            "source_path": "/path/to/source"
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("project_path"));
-    }
-
-    #[tokio::test]
-    async fn test_scala_mutation_tool_missing_source_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project"
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("source_path"));
-    }
-
-    #[tokio::test]
-    async fn test_scala_mutation_tool_complete_params() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project",
-            "source_path": "/path/to/source"
-        });
-        let result = tool.execute(params).await;
-
-        // Should succeed with placeholder response
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert_eq!(value["status"], "completed");
-    }
-
-    #[tokio::test]
-    async fn test_scala_mutation_tool_custom_params() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = ScalaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project",
-            "source_path": "/path/to/source",
-            "test_command": "sbt clean test",
-            "timeout": 60,
-            "mutation_operators": ["arithmetic", "method"]
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert_eq!(value["test_command"], "sbt clean test");
-        assert_eq!(value["timeout"], 60);
-        assert_eq!(value["mutation_operators"], json!(["arithmetic", "method"]));
     }
 
     // ==================== Integration-like Tests ====================

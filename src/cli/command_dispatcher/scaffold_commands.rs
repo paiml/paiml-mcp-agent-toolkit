@@ -73,9 +73,6 @@ impl CommandDispatcher {
                 handlers::handle_scaffold_wasm(params).await
             }
             ScaffoldCommands::ListTemplates => handlers::handle_list_agent_templates().await,
-            ScaffoldCommands::ValidateTemplate { path } => {
-                handlers::handle_validate_agent_template(path).await
-            }
             ScaffoldCommands::ListSubagents => handlers::subagent_handlers::list_subagents(),
             ScaffoldCommands::CreateSubagent { agent_name, output } => {
                 handlers::subagent_handlers::create_subagent(&agent_name, output)

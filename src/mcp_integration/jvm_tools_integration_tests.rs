@@ -112,11 +112,7 @@ mod tests {
         assert!(!result_with_metrics["items"].as_array().unwrap().is_empty());
     }
 
-    #[tokio::test]
-    async fn test_scala_analysis_tool() {
-        // Create a test Scala file
-        let dir = tempdir().unwrap();
-        let scala_content = r#"
+    const SCALA_FILE: &str = r#"
             package com.example
             
             // A case class (functional pattern)
@@ -176,6 +172,12 @@ mod tests {
             }
         "#;
 
+    #[tokio::test]
+    async fn test_scala_analysis_tool() {
+        // Create a test Scala file
+        let dir = tempdir().unwrap();
+        let scala_content = SCALA_FILE;
+
         let scala_path = create_test_file(&dir, "HelloWorld.scala", scala_content).await;
 
         // Create the Scala analysis tool
@@ -232,47 +234,5 @@ mod tests {
         // Verify AST items
         assert!(result_with_metrics["items"].is_array());
         assert!(!result_with_metrics["items"].as_array().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_java_mutation_tool() {
-        let agent_registry = Arc::new(AgentRegistry::new());
-        let java_mutation_tool = JavaMutationTool::new(agent_registry.clone());
-
-        let params = json!({
-            "project_path": "/tmp/test-project",
-            "source_path": "/tmp/test-project/src/main/java/com/example",
-            "test_command": "mvn test",
-            "mutation_operators": ["arithmetic", "conditional"],
-            "timeout": 15
-        });
-
-        let result = java_mutation_tool.execute(params).await.unwrap();
-
-        // Since this is a mock implementation, just check that the expected fields are present
-        assert_eq!(result["status"], "completed");
-        assert_eq!(result["message"], "Java mutation testing completed");
-        assert!(result["results"].is_object());
-    }
-
-    #[tokio::test]
-    async fn test_scala_mutation_tool() {
-        let agent_registry = Arc::new(AgentRegistry::new());
-        let scala_mutation_tool = ScalaMutationTool::new(agent_registry.clone());
-
-        let params = json!({
-            "project_path": "/tmp/test-project",
-            "source_path": "/tmp/test-project/src/main/scala/com/example",
-            "test_command": "sbt test",
-            "mutation_operators": ["arithmetic", "conditional", "functional"],
-            "timeout": 20
-        });
-
-        let result = scala_mutation_tool.execute(params).await.unwrap();
-
-        // Since this is a mock implementation, just check that the expected fields are present
-        assert_eq!(result["status"], "completed");
-        assert_eq!(result["message"], "Scala mutation testing completed");
-        assert!(result["results"].is_object());
     }
 }

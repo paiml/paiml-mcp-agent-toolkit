@@ -18,9 +18,7 @@ This directory contains comprehensive documentation for all PMAT features, cross
 - [**Makefile Linting**](../makefile-linting-guide.md) - `pmat analyze makefile`
 
 ### 🚀 Refactoring & Optimization
-- [**Refactor Auto**](./refactor-auto.md) - Not implemented: a plan for automated refactoring
 - [**Single File Mode**](./single-file-mode.md) - Targeted quality improvements following Toyota Way principles ⭐
-- [**Emit-Refactor Engine**](./emit-refactor-engine.md) - Not implemented: a plan for interactive refactoring
 ### 📊 Analysis Tools
 - [**Deep Context Analysis**](./deep-context-analysis.md) - Comprehensive codebase analysis with AST
 - [**Technical Debt Gradient (TDG)**](./technical-debt-gradient.md) - Quantitative technical debt measurement
@@ -71,10 +69,8 @@ Each feature document includes:
 
 | Feature | Status | Version | Description |
 |---------|--------|---------|-------------|
-| Refactor Auto | ✅ Stable | 0.26.3 | AI-powered automated refactoring |
 | Single File Mode | ✅ Stable | 0.26.3 | Targeted incremental improvements |
 | Makefile Linter | ✅ Stable | 0.26.1 | 50+ rules for Makefile quality |
-| Emit-Refactor Engine | ✅ Stable | 0.26.1 | Dual-mode refactoring system |
 | Deep Context | ✅ Stable | 0.26.0 | AST-based analysis |
 | TDG Calculator | ✅ Stable | 0.26.0 | Technical debt metrics |
 | Provability Analysis | ✅ Stable | 0.26.1 | Formal verification |

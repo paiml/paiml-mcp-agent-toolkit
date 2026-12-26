@@ -64,7 +64,6 @@ pub use commands::{
     AgentCommands, AnalyzeCommands, Cli, Commands, EnforceCommands, Mode, RefactorCommands,
 };
 pub use enums::*;
-pub use handlers::get_timeline_help_text; // Sprint 78: TUI-006
 pub use help_generator::HelpGenerator; // Issue #118
 pub use mcp_schema_generator::McpSchemaGenerator; // Issue #118
 pub use registry::{

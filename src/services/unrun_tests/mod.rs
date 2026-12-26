@@ -180,37 +180,29 @@ fn parser_is_intact(manifest: &str, parsed: usize) -> Result<(), String> {
 /// Counts the `name =` lines inside `[features]`, skipping the continuation
 /// lines of a multi-line value (which carry no `=` of their own).
 fn declared_feature_count(manifest: &str) -> usize {
-    let mut in_features = false;
     let mut continuing = false;
     let mut declared = 0usize;
-    for raw in manifest.lines() {
-        let line = match raw.find('#') {
-            Some(i) if !raw[..i].contains('"') => &raw[..i],
-            _ => raw,
-        };
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            in_features = trimmed == "[features]";
-            continuing = false;
-            continue;
-        }
-        if !in_features || trimmed.is_empty() {
-            continue;
-        }
+    for line in features_table(manifest) {
         if continuing {
-            continuing = !trimmed.contains(']');
-            continue;
+            continuing = !line.contains(']');
+        } else if let Some((name, rest)) = line.split_once('=') {
+            declared += usize::from(!name.trim().trim_matches('"').is_empty());
+            continuing = rest.contains('[') && !rest.contains(']');
         }
-        let Some((name, rest)) = trimmed.split_once('=') else {
-            continue;
-        };
-        if name.trim().trim_matches('"').is_empty() {
-            continue;
-        }
-        declared += 1;
-        continuing = rest.contains('[') && !rest.contains(']');
     }
     declared
+}
+
+/// The lines of the `[features]` table, trimmed and without comments.
+fn features_table(manifest: &str) -> impl Iterator<Item = &str> {
+    let lines = manifest.lines().map(|raw| match raw.find('#') {
+        Some(i) if !raw[..i].contains('"') => raw[..i].trim(),
+        _ => raw.trim(),
+    });
+    lines
+        .skip_while(|line| *line != "[features]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
 }
 
 /// Run the analysis.
@@ -345,7 +337,7 @@ fn finding(
     t.cfg.negated_features(false, &mut neg);
     // The delta from a DEFAULT build: the flags a fix would have to add. Naming
     // it relative to `default` rather than to "some leg somewhere" is what
-    // makes `mcp-integration,mutation-testing` legible as a COMBINATION no
+    // makes `mcp-integration,scala-ast` legible as a COMBINATION no
     // single leg provides, rather than two features that each look covered.
     let mut parts: Vec<String> = pos
         .into_iter()

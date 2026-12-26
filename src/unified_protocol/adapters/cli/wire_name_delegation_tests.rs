@@ -40,7 +40,7 @@ const SAMPLE: &[&[&str]] = &[
     &["quality-gate"],
     &["verify"],
     &["serve"],
-    &["refactor", "status"],
+    &["refactor", "docs"],
     &["list"],
     &["mcp", "manifest"],
     &["config"],

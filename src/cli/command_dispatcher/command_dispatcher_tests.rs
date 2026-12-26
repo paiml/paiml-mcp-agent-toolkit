@@ -17,6 +17,7 @@ mod tests {
     use crate::cli::DemoProtocol;
     use crate::services::rich_reporter::OutputFormat;
     use crate::stateless_server::StatelessTemplateServer;
+    #[cfg(feature = "demo")]
     use std::path::PathBuf;
     use std::sync::Arc;
 

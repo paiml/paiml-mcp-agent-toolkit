@@ -12,13 +12,12 @@ use crate::mcp_pmcp::pdmt_handler::PdmtTool;
 use crate::mcp_pmcp::quality_handlers::QualityGateTool;
 use crate::mcp_pmcp::quality_proxy_handler::QualityProxyTool;
 use crate::mcp_pmcp::stdio_frames::RawFrameStdioTransport;
-use crate::mcp_server::state_manager::StateManager;
 use async_trait::async_trait;
 use pmcp::shared::{Transport, TransportMessage};
 use pmcp::{Server, ServerCapabilities};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::oneshot;
 use tracing::info;
 
 /// Stdio transport wrapper that signals session end when the read side fails.
@@ -318,9 +317,7 @@ impl<T: Transport> Transport for EofSignalingTransport<T> {
 ///
 /// This is a transitional implementation that provides the most critical tools
 /// while we complete the full unification.
-pub struct SimpleUnifiedServer {
-    state_manager: Arc<Mutex<StateManager>>,
-}
+pub struct SimpleUnifiedServer;
 
 /// Forwards an `Arc<dyn AuthProvider>` to `ServerBuilder::auth_provider`,
 /// which takes `impl AuthProvider + 'static` and so will not accept the trait
@@ -347,9 +344,7 @@ impl SimpleUnifiedServer {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {
-            state_manager: Arc::new(Mutex::new(StateManager::new())),
-        })
+        Ok(Self)
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -421,25 +416,6 @@ impl SimpleUnifiedServer {
             .tool("analyze_reachability", ReachabilityTool)
             .tool("analyze_hardcoded_paths", HardcodedPathsTool)
             .tool("analyze_vacuous_tests", VacuousTestsTool)
-            // === Refactoring Tools: REMOVED (EV-0, #999) ===
-            // `refactor.start` / `nextIteration` / `getState` / `stop` were 4 of
-            // 20 advertised tools — 20% of the agent-facing surface — and the
-            // engine behind them is not an analyzer. `find_violations`
-            // (models/refactor_impls.rs:140-145) returns a hardcoded
-            // HighComplexity violation at "line 100, column 1" for any file
-            // whose PATH CONTAINS THE SUBSTRING "complex", and nothing at all
-            // otherwise. It reads no source and builds no AST.
-            //
-            // docs/mcp/TOOLS.md disclosed this in prose ("currently
-            // simulated — violations are synthesized from filename patterns"),
-            // but a disclosure in a document is not a guard: an agent calls
-            // `tools/list` and gets four tools that answer confidently with
-            // fabricated line numbers and a "suggested_fix".
-            //
-            // Unregistered rather than deleted: the state machine, its
-            // handlers and their tests remain, so implementing real AST
-            // analysis is re-registering four lines, not rebuilding. Until
-            // then it is not advertised.
             // === Quality Tools (4, one an alias) ===
             .tool("quality_gate", QualityGateTool)
             // String literals on purpose: `manifest_matches_server` reads the
@@ -676,8 +652,8 @@ mod active_tests {
 
     #[test]
     fn test_simple_unified_server_default() {
-        let server = SimpleUnifiedServer::default();
-        let _ = server;
+        fn assert_default<T: Default>() {}
+        assert_default::<SimpleUnifiedServer>();
     }
 
     #[test]
@@ -710,25 +686,6 @@ mod active_tests {
         });
     }
 
-    #[tokio::test]
-    async fn test_state_manager_accessible() {
-        let server = SimpleUnifiedServer::new().unwrap();
-        let state = server.state_manager.lock().await;
-        drop(state);
-    }
-
-    #[tokio::test]
-    async fn test_state_manager_thread_safety() {
-        let server = SimpleUnifiedServer::new().unwrap();
-        let state_clone = server.state_manager.clone();
-        {
-            let _state1 = server.state_manager.lock().await;
-        }
-        {
-            let _state2 = state_clone.lock().await;
-        }
-    }
-
     /// v3.18.2: every tool registered on the live SimpleUnifiedServer must
     /// advertise a non-empty description and a real inputSchema, otherwise
     /// `tools/list` shows "no description, empty schema" and agents cannot
@@ -742,7 +699,6 @@ mod active_tests {
     fn test_all_live_tools_advertise_description_and_schema() {
         use pmcp::ToolHandler;
 
-        let _state_manager = Arc::new(Mutex::new(StateManager::new()));
         let index_manager = Arc::new(IndexManager::new(PathBuf::from(".")));
 
         // (registered name, metadata, takes_arguments) — mirrors the
@@ -767,7 +723,6 @@ mod active_tests {
                 true,
             ),
             ("analyze_vacuous_tests", VacuousTestsTool.metadata(), true),
-            // refactor.* unregistered in EV-0 (#999) — see run()
             ("quality_gate", QualityGateTool.metadata(), true),
             ("quality_check_content", QualityProxyTool.metadata(), true),
             // One-release alias (CRUX-10, #1151): same handler under the old name.
@@ -876,19 +831,8 @@ mod active_tests {
         found
     }
 
-    /// EV-0 acceptance (b): the simulated `refactor.*` tools must NOT be
-    /// advertised.
-    ///
-    /// They used to be, with descriptions disclosing the simulation — and a
-    /// test asserted that the disclosure was present. But a disclosure is not a
-    /// guard. An agent calls `tools/list`, sees four tools, and calls them; the
-    /// engine behind them (`models/refactor_impls.rs:140-145`) returns a
-    /// hardcoded HighComplexity violation at "line 100, column 1" for any file
-    /// whose PATH CONTAINS THE SUBSTRING "complex", and nothing otherwise. It
-    /// reads no source and builds no AST.
-    ///
-    /// So the assertion is now absence, not disclosure. Re-registering them is
-    /// four lines in `run()` — do that when the engine analyses something.
+    /// EV-0 (#999): the `refactor.*` tools reported a made-up violation in line 100 of every
+    /// file with "complex" in its path. They were unregistered first; #2730 deleted them.
     #[test]
     fn simulated_refactor_tools_are_not_advertised() {
         let declared: Vec<&str> = crate::mcp_pmcp::tool_manifest::LIVE_MCP_TOOLS

@@ -16,7 +16,6 @@ pub mod persistent;
 pub mod persistent_manager;
 pub mod strategies;
 pub mod unified; // Compatibility stub
-pub mod unified_manager; // Compatibility stub
 
 pub use advanced_strategies::{
     AdaptiveCache, AdaptiveCacheStats, AdvancedCacheConfig, CacheTier, CacheWarmingConfig,

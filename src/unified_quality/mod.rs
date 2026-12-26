@@ -14,7 +14,6 @@ pub mod enforcement;
 pub mod enhanced_parser;
 pub mod events;
 pub mod foundation;
-pub mod github_actions;
 pub mod integration_tests;
 pub mod intelligence;
 pub mod metrics;

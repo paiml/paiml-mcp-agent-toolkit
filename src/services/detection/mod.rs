@@ -89,7 +89,7 @@ pub struct DetectionConfig {
     pub detector_specific: DetectorSpecificConfig,
 }
 
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 /// Detector-specific configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]

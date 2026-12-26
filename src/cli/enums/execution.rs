@@ -20,22 +20,6 @@ impl fmt::Display for ExecutionMode {
     }
 }
 
-/// Refactor mode
-#[derive(Clone, Debug, ValueEnum, PartialEq)]
-pub enum RefactorMode {
-    Batch,
-    Interactive,
-}
-
-impl fmt::Display for RefactorMode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            RefactorMode::Batch => write!(f, "batch"),
-            RefactorMode::Interactive => write!(f, "interactive"),
-        }
-    }
-}
-
 /// Demo protocol selection
 #[derive(Clone, Debug, ValueEnum, PartialEq)]
 pub enum DemoProtocol {

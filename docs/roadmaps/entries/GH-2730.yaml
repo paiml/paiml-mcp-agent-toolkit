@@ -2,7 +2,7 @@
   github_issue: 2730
   item_type: task
   title: Remove or implement code that no command reaches, and commands that only refuse
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:52:17+00:00"

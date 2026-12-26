@@ -5,7 +5,38 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-pub use crate::contracts::OutputFormat;
+/// Canonical output format — ONE type for the entire codebase (CB-1300).
+/// Modules use the subset of variants they need and match with `_ =>`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputFormat {
+    #[default]
+    Table,
+    Json,
+    Yaml,
+    Markdown,
+    Csv,
+    Summary,
+    Text,
+    Plain,
+    Junit,
+}
+
+impl fmt::Display for OutputFormat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OutputFormat::Table => write!(f, "table"),
+            OutputFormat::Json => write!(f, "json"),
+            OutputFormat::Yaml => write!(f, "yaml"),
+            OutputFormat::Markdown => write!(f, "markdown"),
+            OutputFormat::Csv => write!(f, "csv"),
+            OutputFormat::Summary => write!(f, "summary"),
+            OutputFormat::Text => write!(f, "text"),
+            OutputFormat::Plain => write!(f, "plain"),
+            OutputFormat::Junit => write!(f, "junit"),
+        }
+    }
+}
 
 /// Output format for query command (PMAT-470: RAG agent context)
 #[derive(Clone, Debug, ValueEnum, PartialEq, Default)]
@@ -53,24 +84,6 @@ impl fmt::Display for EnforceOutputFormat {
     }
 }
 
-/// Refactor output format
-#[derive(Clone, Debug, ValueEnum, PartialEq)]
-pub enum RefactorOutputFormat {
-    Json,
-    Table,
-    Summary,
-}
-
-impl fmt::Display for RefactorOutputFormat {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            RefactorOutputFormat::Json => write!(f, "json"),
-            RefactorOutputFormat::Table => write!(f, "table"),
-            RefactorOutputFormat::Summary => write!(f, "summary"),
-        }
-    }
-}
-
 /// Prompt output format
 #[derive(Clone, Debug, ValueEnum, PartialEq)]
 pub enum PromptOutputFormat {
@@ -85,27 +98,6 @@ impl fmt::Display for PromptOutputFormat {
             PromptOutputFormat::Yaml => write!(f, "yaml"),
             PromptOutputFormat::Json => write!(f, "json"),
             PromptOutputFormat::Text => write!(f, "text"),
-        }
-    }
-}
-
-/// Refactor auto output format
-#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
-pub enum RefactorAutoOutputFormat {
-    /// Concise summary of progress
-    Summary,
-    /// Detailed progress information
-    Detailed,
-    /// JSON format for automation
-    Json,
-}
-
-impl fmt::Display for RefactorAutoOutputFormat {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            RefactorAutoOutputFormat::Summary => write!(f, "summary"),
-            RefactorAutoOutputFormat::Detailed => write!(f, "detailed"),
-            RefactorAutoOutputFormat::Json => write!(f, "json"),
         }
     }
 }

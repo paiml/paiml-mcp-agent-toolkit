@@ -33,33 +33,6 @@ mod tests {
             .contains(&json!("path")));
     }
 
-    // ==================== JavaMutationTool Tests ====================
-
-    #[test]
-    fn test_java_mutation_tool_metadata() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-        let metadata = tool.metadata();
-
-        assert_eq!(metadata.name, "mutation_test_java");
-        assert!(metadata.description.contains("mutation"));
-        assert!(metadata.description.contains("Java"));
-    }
-
-    #[test]
-    fn test_java_mutation_tool_input_schema() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-        let metadata = tool.metadata();
-
-        let schema = metadata.input_schema;
-        assert!(schema["properties"]["project_path"].is_object());
-        assert!(schema["properties"]["source_path"].is_object());
-        assert!(schema["properties"]["test_command"].is_object());
-        assert!(schema["properties"]["mutation_operators"].is_object());
-        assert!(schema["properties"]["timeout"].is_object());
-    }
-
     // ==================== find_java_files Tests ====================
 
     #[test]
@@ -203,97 +176,6 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(err.message.contains("Java") || err.message.contains(".java"));
-    }
-
-    #[tokio::test]
-    async fn test_java_mutation_tool_missing_project_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-
-        let params = json!({
-            "source_path": "/path/to/source"
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("project_path"));
-    }
-
-    #[tokio::test]
-    async fn test_java_mutation_tool_missing_source_path() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project"
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message.contains("source_path"));
-    }
-
-    #[tokio::test]
-    async fn test_java_mutation_tool_complete_params() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project",
-            "source_path": "/path/to/source"
-        });
-        let result = tool.execute(params).await;
-
-        // Should succeed with placeholder response
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert_eq!(value["status"], "completed");
-    }
-
-    #[tokio::test]
-    async fn test_java_mutation_tool_custom_params() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project",
-            "source_path": "/path/to/source",
-            "test_command": "mvn clean test",
-            "timeout": 60,
-            "mutation_operators": ["arithmetic", "conditional"]
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert_eq!(value["test_command"], "mvn clean test");
-        assert_eq!(value["timeout"], 60);
-        assert_eq!(
-            value["mutation_operators"],
-            json!(["arithmetic", "conditional"])
-        );
-    }
-
-    #[tokio::test]
-    async fn test_java_mutation_tool_default_operators() {
-        let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
-        let tool = JavaMutationTool::new(registry);
-
-        let params = json!({
-            "project_path": "/path/to/project",
-            "source_path": "/path/to/source"
-        });
-        let result = tool.execute(params).await;
-
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        let operators = value["mutation_operators"].as_array().unwrap();
-        assert!(operators.contains(&json!("arithmetic")));
-        assert!(operators.contains(&json!("conditional")));
-        assert!(operators.contains(&json!("method")));
-        assert!(operators.contains(&json!("assignment")));
     }
 
     // ==================== Integration-like Tests ====================
@@ -506,10 +388,8 @@ mod tests {
         let registry = Arc::new(crate::agents::registry::AgentRegistry::new());
 
         let analysis_tool = JavaAnalysisTool::new(Arc::clone(&registry));
-        let mutation_tool = JavaMutationTool::new(Arc::clone(&registry));
 
         // Just verify they can be created without panicking
         assert_eq!(analysis_tool.metadata().name, "analyze_java");
-        assert_eq!(mutation_tool.metadata().name, "mutation_test_java");
     }
 }

@@ -88,19 +88,6 @@
     }
 
     #[tokio::test]
-    async fn test_scaffold_validate_template_routing() {
-        let server = create_test_server();
-        let command = Commands::Scaffold {
-            command: ScaffoldCommands::ValidateTemplate {
-                path: PathBuf::from("/nonexistent/template.yaml"),
-            },
-        };
-        let result = CommandDispatcher::execute_command(command, server).await;
-        let error = result.expect_err("there is nothing that could be valid");
-        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2);
-    }
-
-    #[tokio::test]
     async fn test_scaffold_list_subagents_routing() {
         let server = create_test_server();
         let command = Commands::Scaffold {

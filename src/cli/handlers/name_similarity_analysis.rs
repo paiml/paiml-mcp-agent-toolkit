@@ -1,12 +1,11 @@
 //! Name similarity analysis handler
 //!
-//! This module contains the complex name similarity analysis function
-//! extracted from the main CLI module to reduce complexity.
+//! The analysis is in `cli::analysis::name_similarity`.
 
 use anyhow::Result;
 use std::path::PathBuf;
 
-/// Refactored name similarity handler - temporarily delegates to main module
+/// Name similarity handler of the command line
 #[allow(clippy::too_many_arguments)]
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub async fn handle_analyze_name_similarity(
@@ -24,9 +23,7 @@ pub async fn handle_analyze_name_similarity(
     fuzzy: bool,
     case_sensitive: bool,
 ) -> Result<()> {
-    // Temporarily delegate to the original implementation
-    // This will be refactored once the module structure is in place
-    crate::cli::handle_analyze_name_similarity(
+    crate::cli::analysis::handle_analyze_name_similarity(
         project_path,
         query,
         top_k,

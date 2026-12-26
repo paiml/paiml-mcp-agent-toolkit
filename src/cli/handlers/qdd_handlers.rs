@@ -4,7 +4,6 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use crate::cli::colors as c;
 use crate::cli::commands::{QddCodeType, QddCommands, QddOutputFormat, QddQualityProfile};
-use crate::cli_exit::{with_code, ExitCode};
 use crate::qdd::{
     CodeType, CreateSpec, Parameter, QddOperation, QddResult, QddTool, QualityProfile,
 };
@@ -35,8 +34,6 @@ pub async fn handle_qdd_command(command: QddCommands) -> Result<()> {
             )
             .await
         }
-
-        QddCommands::Refactor { file, .. } => Err(refactor_not_implemented(&file)),
 
         QddCommands::Validate {
             path,
@@ -225,19 +222,6 @@ fn write_documentation(source: &Path, text: &str) -> Result<PathBuf> {
         .context("no free name")?;
     std::fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
     Ok(path)
-}
-
-/// GH-2710: `qdd refactor` replaced a working file with code that did not compile.
-fn refactor_not_implemented(file: &Path) -> anyhow::Error {
-    let file = file.display();
-    with_code(
-        ExitCode::MisuseError,
-        anyhow::anyhow!(
-            "`pmat qdd refactor` is not implemented: {file} was not read or changed.\n\
-             `pmat analyze complexity --file {file}` names the functions to simplify, and\n\
-             `pmat qdd validate --path {file}` checks the file against a quality profile."
-        ),
-    )
 }
 
 /// Handle QDD validate command

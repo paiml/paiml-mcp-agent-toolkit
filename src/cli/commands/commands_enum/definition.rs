@@ -1449,10 +1449,6 @@ pub enum Commands {
     #[command(subcommand, visible_aliases = &["sem", "find-code"])]
     Semantic(SemanticCommands),
 
-    /// Run mutation testing on specified files
-    #[cfg(feature = "mutation-testing")]
-    Mutate(MutateArgs),
-
     /// Time-travel debugging commands for execution traces
     #[command(visible_aliases = &["dbg"])]
     Debug {

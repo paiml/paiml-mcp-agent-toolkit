@@ -225,48 +225,6 @@
         */
     }
 
-    #[test]
-    fn test_refactor_commands_variants() {
-        // RefactorCommands fields have changed
-        // TODO: Update test when API stabilizes
-        /*
-        let auto_refactor = RefactorCommands::Auto {
-            path: Some(PathBuf::from(".")),
-            file: Some(PathBuf::from("test.rs")),
-            github_issue: Some("https://github.com/owner/repo/issues/123".to_string()),
-            output_format: RefactorAutoOutputFormat::Json,
-            interactive: true,
-            dry_run: false,
-        };
-
-        let docs_refactor = RefactorCommands::Docs {
-            path: PathBuf::from("."),
-            format: RefactorDocsOutputFormat::Markdown,
-            output: Some(PathBuf::from("docs.md")),
-            timeout: 120,
-        };
-
-        match auto_refactor {
-            RefactorCommands::Auto {
-                path,
-                file,
-                github_issue,
-                interactive,
-                ..
-            } => {
-                assert_eq!(path, Some(PathBuf::from(".")));
-                assert_eq!(file, Some(PathBuf::from("test.rs")));
-                assert_eq!(
-                    github_issue,
-                    Some("https://github.com/owner/repo/issues/123".to_string())
-                );
-                assert!(interactive);
-            }
-            _ => panic!("Expected Auto variant"),
-        }
-        */
-    }
-
 /// BSE-12 (PMAT-707): `--diff-scope` must reach the parser, default off, and
 /// refuse to stand alone.
 ///

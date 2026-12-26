@@ -259,8 +259,6 @@ Sprint 64 delivers comprehensive mutation testing documentation across 6,486+ li
 - [GitHub Actions Integration](docs/ci-cd/github-actions-integration.md)
 - [GitLab CI Integration](docs/ci-cd/gitlab-ci-integration.md)
 - [Jenkins Integration](docs/ci-cd/jenkins-integration.md)
-- [Rust Example](examples/rust-mutation-testing/)
-- [Python Example](examples/python-mutation-testing/)
 
 ## Installation
 

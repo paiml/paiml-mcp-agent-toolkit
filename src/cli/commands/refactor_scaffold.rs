@@ -1,10 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Refactor and Scaffold commands - extracted for file health (CB-040)
 
-use crate::cli::{
-    ExplainLevel, QualityProfile, RefactorAutoOutputFormat, RefactorDocsOutputFormat, RefactorMode,
-    RefactorOutputFormat,
-};
+use crate::cli::RefactorDocsOutputFormat;
 use clap::Subcommand;
 use serde_json::Value;
 use std::path::PathBuf;

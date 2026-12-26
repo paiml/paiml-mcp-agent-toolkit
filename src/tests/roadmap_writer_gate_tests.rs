@@ -226,6 +226,24 @@ fn roadmap_writer_gate_is_silent_on_unrelated_reads_and_tests() {
 }
 
 #[test]
+fn roadmap_writer_gate_tells_a_directory_entry_from_the_only_type_with_a_path() {
+    let service = r#"
+        struct Svc { target: std::path::PathBuf }
+        impl Svc {
+            fn new() -> Self { Self { target: "docs/roadmaps/roadmap.yaml".into() } }
+            fn path(&self) -> &std::path::Path { &self.target }
+        }
+        fn of_the_service() { let svc = Svc::new(); std::fs::write(svc.path(), "").ok(); }
+        fn of_a_walk() {
+            for entry in std::fs::read_dir("target").unwrap().flatten() {
+                std::fs::remove_file(entry.path()).ok();
+            }
+        }
+    "#;
+    assert_eq!(functions(&[("src/a.rs", service)]), ["of_the_service"]);
+}
+
+#[test]
 fn roadmap_writer_gate_crosses_files() {
     let a = r#"
         pub fn run(project: &std::path::Path) { crate::b::save_text(&project.join("docs/roadmaps/roadmap.yaml")); }

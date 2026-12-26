@@ -4,7 +4,7 @@
 use clap::Parser;
 use std::path::PathBuf;
 
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 /// Validate README and documentation for hallucinations
 ///

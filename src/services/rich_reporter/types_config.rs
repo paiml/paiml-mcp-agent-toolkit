@@ -1,4 +1,4 @@
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 /// Color mode for terminal output
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

@@ -15,7 +15,7 @@
 //! ## Why a process-global ledger, and why it is normally inert
 //!
 //! `analyze_file_complexity` returns `FileComplexityMetrics`, a type shared by
-//! the MCP tools, the TDG analyzer, `refactor auto` and the deep-context
+//! the MCP tools, the TDG analyzer and the deep-context
 //! walker. Threading a provenance field through it would touch all of them for
 //! one command's disclosure. Instead the ledger is armed for the duration of
 //! one complexity run and disarmed when the run collects it, so every other

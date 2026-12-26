@@ -23,24 +23,8 @@ impl JavaAnalysisTool {
     }
 }
 
-/// Java mutation testing tool
-pub struct JavaMutationTool {
-    agent_registry: Arc<crate::agents::registry::AgentRegistry>,
-}
-
-impl JavaMutationTool {
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Create a new instance.
-    pub fn new(agent_registry: Arc<crate::agents::registry::AgentRegistry>) -> Self {
-        Self { agent_registry }
-    }
-}
-
 // JavaAnalysisTool McpTool impl, analyze_java_file, analyze_java_directory, find_java_files
 include!("java_tools_analysis.rs");
-
-// JavaMutationTool McpTool impl
-include!("java_tools_mutation.rs");
 
 // Tests
 include!("java_tools_tests.rs");

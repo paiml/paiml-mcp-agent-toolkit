@@ -13,7 +13,7 @@
 //! `COV_THRESHOLD ?= 95`). Line coverage measures **execution**, not
 //! **verification**, so under a hard floor `let _ = call();` is the cheapest
 //! way to comply. The metric that would oppose it — mutation kill rate — is
-//! structurally unavailable, because `pmat mutate` cannot Kill.
+//! what `cargo mutants` measures, one run of the tests per mutant.
 //!
 //! In the pass/fail vocabulary a test that executes code and discards the result
 //! IS a passing test. Nothing distinguishes "the assertion held" from "there was

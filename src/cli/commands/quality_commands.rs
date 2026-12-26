@@ -40,37 +40,6 @@ pub enum QddCommands {
         output_file: Option<PathBuf>,
     },
 
-    /// [NOT IMPLEMENTED] Refactor code to meet a quality profile — exits with an error.
-    Refactor {
-        /// File to refactor
-        #[arg(short, long)]
-        file: PathBuf,
-
-        /// Specific function to refactor (optional)
-        #[arg(long)]
-        function: Option<String>,
-
-        /// Quality profile to target
-        #[arg(long, value_enum, default_value = "standard")]
-        profile: QddQualityProfile,
-
-        /// Maximum complexity allowed
-        #[arg(long)]
-        max_complexity: Option<u32>,
-
-        /// Minimum test coverage required (%)
-        #[arg(long)]
-        min_coverage: Option<u32>,
-
-        /// Output file path
-        #[arg(short, long)]
-        output: Option<PathBuf>,
-
-        /// Dry run - show what would be changed
-        #[arg(long)]
-        dry_run: bool,
-    },
-
     /// Validate code against quality standards
     Validate {
         /// File or directory to validate

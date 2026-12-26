@@ -3,7 +3,7 @@
 //! Runs the same quality gate matrix as GitHub Actions locally
 //! to eliminate push-wait-fix loops.
 
-use crate::contracts::OutputFormat;
+use crate::cli::OutputFormat;
 use anyhow::Result;
 use std::path::Path;
 use std::time::{Duration, Instant};

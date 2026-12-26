@@ -66,6 +66,21 @@ fn documents() -> Vec<(PathBuf, String)> {
         .collect()
 }
 
+/// Where `<id>` or `$(date)` ends, if one starts here.
+fn closing(c: char, next: char) -> Option<char> {
+    match c {
+        '<' if next.is_ascii_alphabetic() => Some('>'),
+        '$' if next == '(' => Some(')'),
+        _ => None,
+    }
+}
+
+/// A pipe, a redirect, the next command, or a comment.
+fn ends_command(c: char, next: char, between_words: bool) -> bool {
+    matches!(c, '|' | '>' | '<' | ';' | '&' | ')')
+        || between_words && (c == '#' || c == '2' && next == '>')
+}
+
 /// The arguments of a command line, up to a pipe, a redirect or a comment. `<id>` and `$(date)`
 /// become `1`.
 fn arguments(line: &str) -> Vec<String> {
@@ -80,18 +95,12 @@ fn arguments(line: &str) -> Vec<String> {
                 quote = Some(c);
                 word.get_or_insert_default();
             }
-            (None, '<') if next.is_ascii_alphabetic() => {
-                rest.find(|&end| end == '>');
+            (None, _) if closing(c, next).is_some() => {
+                rest.find(|&end| Some(end) == closing(c, next));
                 word.get_or_insert_default().push('1');
             }
-            (None, '$') if next == '(' => {
-                rest.find(|&end| end == ')');
-                word.get_or_insert_default().push('1');
-            }
-            (None, '2') if next == '>' && word.is_none() => break,
             (None, '[') if word.is_none() => _ = rest.find(|&end| end == ']'), // `[OPTIONS]`
-            (None, '|' | '>' | '<' | ';' | '&' | ')') => break,
-            (None, '#') if word.is_none() => break,
+            (None, _) if ends_command(c, next, word.is_none()) => break,
             (None, _) if c.is_whitespace() => words.extend(word.take()),
             (None, _) => word.get_or_insert_default().push(c),
         }
@@ -132,7 +141,6 @@ fn refusal(command: &str) -> Option<String> {
     let words = arguments(command);
     match words.first()?.as_str() {
         "foo" => return None,
-        "mutate" if !cfg!(feature = "mutation-testing") => return None,
         _ => {}
     }
     let words_hold_placeholder = words.iter().any(|word| word == "1");
@@ -243,6 +251,25 @@ fn the_reference_page_lists_only_options_and_values_that_exist() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The whole commands that a source file has in backticks, with their line numbers.
+fn calls_in_backticks(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let codes = text.lines().enumerate().flat_map(|(index, line)| {
+        line.split('`')
+            .skip(1)
+            .step_by(2)
+            .map(move |code| (index + 1, code))
+    });
+    codes
+        .map(|(line, code)| (line, code.strip_prefix("pmat ").unwrap_or_default()))
+        .filter(|(_, command)| {
+            let partly = ["{", "…", "...", "\\"]
+                .iter()
+                .any(|sign| command.contains(sign));
+            // `pmat update` is handled before the parser.
+            !partly && !command.starts_with("update")
+        })
+}
+
 /// Messages and comments of the program, where they put a command in backticks. A command with a
 /// value that only stands for one (`--limit N`) is a mention.
 #[test]
@@ -257,21 +284,11 @@ fn pmat_accepts_the_commands_in_its_own_messages() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).expect("a source file");
-            for (index, line) in text.lines().enumerate() {
-                for code in line.split('`').skip(1).step_by(2) {
-                    let command = code.strip_prefix("pmat ").unwrap_or_default();
-                    let partly = ["{", "…", "...", "\\"]
-                        .iter()
-                        .any(|sign| command.contains(sign));
-                    // `pmat update` is handled before the parser.
-                    if partly || command.starts_with("update") {
-                        continue;
-                    }
-                    read += usize::from(!command.is_empty());
-                    let why = refusal(command).unwrap_or_default();
-                    if why.contains("unexpected argument") || why.contains("unrecognized") {
-                        refused.push(format!("{name}:{}: pmat {command}: {why}", index + 1));
-                    }
+            for (line, command) in calls_in_backticks(&text) {
+                read += usize::from(!command.is_empty());
+                let why = refusal(command).unwrap_or_default();
+                if why.contains("unexpected argument") || why.contains("unrecognized") {
+                    refused.push(format!("{name}:{line}: pmat {command}: {why}"));
                 }
             }
         }

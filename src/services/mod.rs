@@ -32,7 +32,6 @@
 //!
 //! ## Core Services
 //! - **`context_generator`**: AI-ready context generation
-//! - **`refactor_engine`**: Automated refactoring
 //! - **`quality_gate`**: Code quality enforcement
 //! - **`template_engine`**: Code generation templates
 //!
@@ -196,8 +195,6 @@ pub mod git_analysis;
 pub mod git_clone;
 pub mod git_history; // GH-RAG: Git history RAG integration (separate index for commit messages)
 pub mod git_test_filter; // Git-aware test filtering for targeted quality gates
-#[cfg(feature = "http-client")]
-pub mod github_integration;
 pub mod hallucination_detector; // Sprint 37: Semantic entropy-based hallucination detection
 pub mod hardcoded_paths; // Machine-specific absolute paths baked into source
 pub mod incremental_churn;
@@ -255,7 +252,6 @@ pub mod reachability;
 pub mod reachability_ledger; // CRUX-12: the committed record of unreachable files, and its gate
 pub mod readme_compressor;
 pub mod recommendation_engine;
-pub mod refactor_engine;
 pub mod renderer;
 pub mod rust_borrow_checker;
 mod rust_code_only;
@@ -294,15 +290,7 @@ pub mod verified_complexity;
 pub mod wasm;
 pub mod workspace_init; // `pmat init`: agent workspace bootstrap (#1030/#1031/#1032)
 
-// Mutation testing engine (Phase 1 foundation - Phase 2: Optional)
-#[cfg(feature = "mutation-testing")]
-pub mod mutation;
-
-// EV-4 (#1034): the mutation-adequacy GATE — deliberately NOT behind
-// `mutation-testing`. The engine above is an optional analysis feature; this is
-// a CI gate, and a gate that only compiles under a feature no required job
-// builds is not a gate. It parses `cargo mutants` output rather than generating
-// mutants, so it needs none of the engine.
+// EV-4 (#1034): the mutation-adequacy GATE. It reads what `cargo mutants` printed.
 pub mod mutation_gate;
 
 // PMAT Oracle - PDCA loop for automated quality improvement

@@ -105,39 +105,6 @@ pub enum CudaTdgCommand {
 #[derive(Debug, Clone, Subcommand)]
 #[cfg_attr(test, derive(PartialEq))]
 pub enum OracleCommands {
-    /// [NOT IMPLEMENTED] Fix what rustc, clippy and the tests report; refused, because
-    /// nothing proposes a fix yet. With --dry-run it counts the defects and changes nothing
-    #[command(visible_aliases = &["f", "run"])]
-    Fix {
-        /// Project path (defaults to current directory)
-        #[arg(short = 'p', long = "path", default_value = ".")]
-        path: PathBuf,
-
-        /// Maximum iterations (not with --dry-run)
-        #[arg(short = 'n', long = "max-iterations", default_value = "10")]
-        max_iterations: usize,
-
-        /// Confidence threshold for auto-apply (0.0-1.0; not with --dry-run)
-        #[arg(long, default_value = "0.9")]
-        auto_apply_threshold: f32,
-
-        /// Confidence threshold for human review (0.0-1.0; not with --dry-run)
-        #[arg(long, default_value = "0.7")]
-        review_threshold: f32,
-
-        /// Dry run (analyze only, don't apply fixes)
-        #[arg(long)]
-        dry_run: bool,
-
-        /// Output format: text, json, markdown
-        #[arg(short = 'f', long = "format", default_value = "text")]
-        format: OracleOutputFormat,
-
-        /// Write output to file
-        #[arg(short = 'o', long = "output")]
-        output: Option<PathBuf>,
-    },
-
     /// Show current project quality status against convergence targets
     #[command(visible_aliases = &["s"])]
     Status {

@@ -2,7 +2,7 @@
   github_issue: 2760
   item_type: task
   title: "pmat mutate: only --use-cargo-mutants works, 21 pages describe more"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-24T17:11:29+00:00"

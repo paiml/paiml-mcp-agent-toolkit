@@ -95,24 +95,6 @@ fn create_tool_registry() -> HashMap<String, String> {
         "Run quality checks on specific file".to_string(),
     );
 
-    // Refactoring tools
-    tools.insert(
-        "refactor_start".to_string(),
-        "Start an automated refactoring session".to_string(),
-    );
-    tools.insert(
-        "refactor_next_iteration".to_string(),
-        "Continue refactoring iteration".to_string(),
-    );
-    tools.insert(
-        "refactor_get_state".to_string(),
-        "Get current refactoring state".to_string(),
-    );
-    tools.insert(
-        "refactor_stop".to_string(),
-        "Stop refactoring session".to_string(),
-    );
-
     // Context analysis
     tools.insert(
         "deep_context".to_string(),

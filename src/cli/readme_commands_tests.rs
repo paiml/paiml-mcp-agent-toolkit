@@ -444,7 +444,6 @@ fn commands_the_readme_used_to_show_are_refused() {
         "```console\npmat query \"authentication\" --docs\n```",
         "```console\npmat analyze tdg --fail-on-violation --min-grade B\n```",
         "```console\npmat tdg check-regression\n```",
-        // Typed, not mentioned: a build with `mutation-testing` lacks only its `--target`.
         "```console\npmat mutate --threshold 80\n```",
         "with `pmat query --docs`.",
     ];

@@ -425,10 +425,6 @@ fn commands() -> Vec<Judge> {
             };
             verdict.expect("a verdict")
         }),
-        ("refactor auto", |p| {
-            let result = wait(h::refactor_auto_handlers::validate_project_compilation(p));
-            result.expect("cargo runs").success
-        }),
         ("kaizen", |p| {
             let cargo = &h::kaizen_handler::system_tool;
             h::kaizen_handler::scanning::scan_clippy(p, cargo).is_ok()

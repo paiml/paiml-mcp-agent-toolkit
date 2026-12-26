@@ -18,14 +18,6 @@ pmat [SUBCOMMAND] [OPTIONS]
 pmat context [OPTIONS]
 ```
 
-### Mutation Testing
-
-```bash
-pmat mutate [OPTIONS]
-```
-
-Only in builds with `--features mutation-testing`.
-
 ### Quality Gates
 
 ```bash

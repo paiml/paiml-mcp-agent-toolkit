@@ -235,7 +235,6 @@ walkdir = { version = "2", optional = true }
 ignore = { version = "0.4", optional = true }
 glob = { version = "0.3", optional = true }
 toml = { version = "1.1", optional = true }
-which = { version = "8.0", optional = true }  # Sprint 70: Find cargo-mutants in PATH
 # For TypeScript/JavaScript parsing (conditional) - use compatible versions
 swc_ecma_parser = { version = "47.0", optional = true }
 swc_common = { version = "27.0", optional = true }
@@ -361,7 +360,6 @@ crc32fast = { version = "1.5.0", optional = true }
 # walrus = "0.22" # REMOVED: Unused (0 references in codebase)
 # object = "0.37"  # REMOVED: cargo-machete verified unused
 # ahash = "0.8"  # REMOVED: cargo-machete verified unused
-prettyplease = { version = "0.2.37", optional = true }
 aprender-contracts-macros = "0.80"
 
 
@@ -436,7 +434,7 @@ mcp-http = ["pmcp/streamable-http", "axum", "tokio/signal"]
 # Phase 2 Build Performance (Issue #89): Minimal defaults for fast builds
 # Default: Rust + TypeScript/JavaScript (most common use case)
 # - Opt-in for other languages: --features extended-languages or all-languages
-# - Opt-in for advanced analysis: --features analytics-simd, mutation-testing, demo
+# - Opt-in for advanced analysis: --features analytics-simd, demo
 # - Full suite: --features full (equivalent to old defaults)
 # All THREE transports in the default build: CLI, MCP over stdio, HTTP.
 #
@@ -475,7 +473,7 @@ standard-deps = [
 # or wait for a dedicated `minimal` feature with proper cfg gating.
 core-languages = ["standard-deps", "rust-ast", "typescript-ast", "javascript-ast", "python-ast", "lua-ast", "lean-ast", "c-ast", "cpp-ast"]  # Most common: Rust + JS/TS + Python + Lua + Lean + C/C++
 extended-languages = ["go-ast", "c-ast", "cpp-ast", "shell-ast", "php-ast", "swift-ast", "lean-ast"]  # Additional languages
-advanced-analysis = ["analytics-simd", "mutation-testing", "tdg-explain", "demo"]  # Heavy features
+advanced-analysis = ["analytics-simd", "tdg-explain", "demo", "typescript-ast-swc"]  # Heavy features
 full = ["all-languages", "polyglot-ast", "advanced-analysis", "doc-indexing"]  # Equivalent to old defaults
 doc-indexing = []  # PDF text extraction via pdftotext (zero-dep fallback, #2663)
 
@@ -556,12 +554,6 @@ typescript-ast = ["rust-ast", "tree-sitter", "tree-sitter-typescript", "tree-sit
 typescript-ast-swc = ["typescript-ast", "swc_ecma_parser", "swc_common", "swc_ecma_ast", "swc_ecma_visit"]
 python-ast = ["rust-ast", "tree-sitter", "tree-sitter-python"]
 lua-ast = ["tree-sitter", "tree-sitter-lua"]
-# ✅ Migration complete! All 5 files migrated from rustpython-parser to tree-sitter-python:
-#   - tdg/analyzer_ast.rs (Phase 4)
-#   - services/mutation/python_adapter.rs (Phase 5a)
-#   - services/ast_python_compat.rs (Phase 5a)
-#   - services/unified_python_analyzer.rs (Phase 5a)
-#   - services/enhanced_python_visitor.rs (Phase 5b)
 c-ast = ["tree-sitter", "tree-sitter-c"]
 cpp-ast = ["c-ast", "tree-sitter-cpp"]
 # Feature to exclude demo/reporting functionality for minimal builds
@@ -630,11 +622,6 @@ analytics-gpu = ["analytics-simd"]
 # TDG explain mode with function-level analysis (Issue #78)
 # Uses tree-sitter-rust for custom function-level complexity analysis
 tdg-explain = ["rust-ast"]
-
-# Mutation testing (Phase 2 - Optional)
-# Enables multi-language mutation testing with tree-sitter parsers
-# Depends on all language ASTs used by mutation generators
-mutation-testing = ["rust-ast", "python-ast", "typescript-ast-swc", "cpp-ast", "go-ast", "prettyplease", "which"]
 
 # Raft consensus (Optional - currently disabled)
 # Enables distributed consensus using async-raft
@@ -782,66 +769,6 @@ path = "examples/eval_embedded_decision_model.rs"
 [[example]]
 name = "context_analysis_demo"
 path = "examples/context_analysis_demo.rs"
-
-[[example]]
-name = "rust_mutation_workflow"
-path = "examples/rust_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "cargo_mutants_backend_demo"
-path = "examples/cargo_mutants_backend_demo.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "go_mutation_workflow"
-path = "examples/go_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "parse_cargo_mutants_json"
-path = "examples/parse_cargo_mutants_json.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "dogfood_types"
-path = "examples/dogfood_types.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "typescript_mutation_workflow_parallel"
-path = "examples/typescript_mutation_workflow_parallel.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "typescript_mutation_workflow"
-path = "examples/typescript_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "test_typescript_mutations"
-path = "examples/test_typescript_mutations.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "cargo_mutants_detect"
-path = "examples/cargo_mutants_detect.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "cpp_mutation_workflow"
-path = "examples/cpp_mutation_workflow.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "verify_fixtures"
-path = "examples/verify_fixtures.rs"
-required-features = ["mutation-testing"]
-
-[[example]]
-name = "python_mutation_workflow"
-path = "examples/python_mutation_workflow.rs"
-required-features = ["mutation-testing"]
 
 [[example]]
 name = "verus_verification_demo"

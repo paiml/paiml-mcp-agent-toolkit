@@ -189,15 +189,6 @@ analyze_mcp_registry! {
          It also takes a WASM BINARY and DWARF symbols as separate inputs — an \
          artifact-inspection pipeline, not a question about a source tree.",
     ),
-    #[cfg(feature = "mutation-testing")]
-    Mutate => "mutate", McpExposure::CliOnly(
-        "behind `--features mutation-testing`, and the same shape as \
-         `coverage-improve`: it GENERATES mutants, writes them, and re-runs the \
-         test suite per mutant. Unbounded runtime and a mutated tree are both \
-         wrong for a request/response tool call, whatever the speedup. An agent \
-         wanting the verdict rather than the run can read the mutation gate's \
-         recorded result.",
-    ),
 
     // ── Undecided: on the #1029 backlog, and the count may only go down ─────
     UnrunTests => "unrun-tests", McpExposure::Backlog("#1029"),

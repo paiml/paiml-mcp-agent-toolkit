@@ -153,7 +153,8 @@ exclude = [
 # 2026-12-26, LOWERED 1592 -> 1591 (GH-2736). Five checks and reports are split or read a table; measured on the branch; banked with zero slack.
 # 2026-12-26, LOWERED 1590 -> 1586 (GH-2740). The sub-agent generator is one table, and the MCP lookups share one function; measured on the branch; banked with zero slack.
 # 2026-12-26, LOWERED 1586 -> 1576 (GH-2725). Unread modules of `tdg` are gone, and the scorers share one tally; measured on the branch; banked with zero slack.
-baseline = 1576
+# 2026-12-26, LOWERED 1576 -> 1489 (GH-2730). The code that no command reached is gone; measured on the branch; banked with zero slack.
+baseline = 1489
 
 [entropy]
 # Entropy analysis configuration (#227)

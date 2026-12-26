@@ -724,19 +724,9 @@ pmat analyze symbol-table --format json -o symbols.json
 
 ### `refactor`
 
-**NEW**: Automated refactoring engine with interactive and batch modes.
+Removes leftover files. Refactoring of source code does not exist; `pmat analyze complexity` names the functions to simplify.
 
 #### Subcommands
-
-##### `refactor auto`, `interactive`, `serve`, `status`, `resume`
-
-Not implemented for source code: they refuse with exit code 2 and read or change nothing. The one
-part that works checks a Markdown file for headers, for code blocks without a language and for
-broken relative links:
-
-```bash
-pmat refactor auto --file README.md
-```
 
 ##### `refactor docs`
 

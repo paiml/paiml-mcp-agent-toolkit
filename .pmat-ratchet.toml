@@ -39,7 +39,7 @@ captured_at_commit = "5794a8350"
 captured_at = "2026-08-19"
 
 [metric.unwrap_calls_src_total]
-baseline = 15669
+baseline = 14664
 unit = "count"
 band = 200
 includes_test_files = true
@@ -178,7 +178,7 @@ reports a nonzero number for everything.
 """
 
 [metric.unwrap_calls_src_outside_cfg_test]
-baseline = 5735
+baseline = 5329
 unit = "count"
 band = 100
 includes_test_files = false
@@ -195,7 +195,7 @@ in a known direction rather than an argument.
 """
 
 [metric.satd_markers_src_comments]
-baseline = 254
+baseline = 228
 unit = "count"
 band = 10
 includes_test_files = true
@@ -209,7 +209,7 @@ comments after code are not counted.
 """
 
 [metric.orphan_files]
-baseline = 40
+baseline = 38
 unit = "count"
 band = 0
 includes_test_files = true
@@ -244,7 +244,7 @@ the other moves this number up, and up is red.
 """
 
 [metric.panic_macro_calls_src]
-baseline = 489
+baseline = 444
 unit = "count"
 band = 20
 includes_test_files = true
@@ -259,7 +259,7 @@ after the new files were tracked, not transcribed from the earlier reading.
 """
 
 [metric.allow_attributes_src]
-baseline = 468
+baseline = 444
 unit = "count"
 band = 20
 includes_test_files = true

@@ -5,24 +5,6 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Explain level for code explanations
-#[derive(Clone, Debug, ValueEnum, PartialEq)]
-pub enum ExplainLevel {
-    Brief,
-    Detailed,
-    Verbose,
-}
-
-impl fmt::Display for ExplainLevel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ExplainLevel::Brief => write!(f, "brief"),
-            ExplainLevel::Detailed => write!(f, "detailed"),
-            ExplainLevel::Verbose => write!(f, "verbose"),
-        }
-    }
-}
-
 /// Search scope
 #[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
 pub enum SearchScope {
