@@ -129,15 +129,12 @@ pub(crate) async fn execute_clippy_command(
     flags: &[&str],
 ) -> Result<std::process::Output> {
     let argv = build_clippy_argv(flags);
-    let mut cmd = tokio::process::Command::new("cargo");
-    cmd.args(&argv)
-        .current_dir(project_path)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.args(&argv).current_dir(project_path);
 
-    cmd.output()
+    crate::utils::own_cargo::output_async(cmd)
         .await
-        .context("failed to spawn `cargo clippy` (is cargo on PATH?)")
+        .context("failed to run `cargo clippy`")
 }
 
 /// Build the cargo argv. Kept pure so the `--` separator is under test — its

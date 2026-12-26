@@ -16,14 +16,12 @@ fn parse_confidence_level(level: &Option<String>) -> Result<ConfidenceLevel> {
 }
 
 /// Run clippy analysis and parse output (complexity: 5)
-async fn run_clippy_analysis(path: &str) -> Result<Vec<ClippyDiagnostic>> {
-    use tokio::process::Command;
-
-    let output = Command::new("cargo")
+pub(crate) async fn run_clippy_analysis(path: &str) -> Result<Vec<ClippyDiagnostic>> {
+    let mut clippy = std::process::Command::new("cargo");
+    clippy
         .args(["clippy", "--message-format=json"])
-        .current_dir(path)
-        .output()
-        .await?;
+        .current_dir(path);
+    let output = crate::utils::own_cargo::output_async(clippy).await?;
 
     if !output.status.success() {
         return Err(anyhow::anyhow!(

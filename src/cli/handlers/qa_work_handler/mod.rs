@@ -164,7 +164,12 @@ impl QaCmdRunner for SystemQaCmdRunner {
         args: &[&str],
         cwd: &Path,
     ) -> std::io::Result<std::process::Output> {
-        Command::new(program).args(args).current_dir(cwd).output()
+        let mut cmd = Command::new(program);
+        cmd.args(args).current_dir(cwd);
+        if program == "cargo" {
+            return crate::utils::own_cargo::output(&cmd);
+        }
+        cmd.output()
     }
 }
 

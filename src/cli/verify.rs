@@ -8,8 +8,8 @@
 //!
 //! Spec: `docs/specifications/pmat-verify-autonomous-preflight.md`.
 
-use crate::cli::verify_fresh::{self, OwnResults};
 use crate::cli::verify_lint_receipt;
+use crate::utils::own_cargo::{self, OwnResults};
 use anyhow::Result;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -538,7 +538,7 @@ fn stage_tests(here: &Path, cargo: impl Fn() -> Command) -> StageResult {
         test.args(["test", "--lib", "--message-format=json-render-diagnostics"])
             .args(more)
             .env("RUST_MIN_STACK", "8388608");
-        own.judge(|| verify_fresh::cargo(&mut test))
+        own.judge(|| own_cargo::cargo(&mut test))
     };
     let build = cargo_test(&["--no-run"]);
     let (ok, out) = if build.0 { cargo_test(&[]) } else { build };
@@ -612,7 +612,7 @@ fn stage_clippy(args: &VerifyArgs, here: &Path, cargo: impl Fn() -> Command) -> 
     check
         .args(["clippy", CLIPPY_TARGETS, "--message-format=json", "--"])
         .args(CLIPPY_LINTS);
-    let (ok, out) = OwnResults::of(here).judge(|| verify_fresh::cargo(&mut check));
+    let (ok, out) = OwnResults::of(here).judge(|| own_cargo::cargo(&mut check));
     let violations = parse_clippy_violations(&out);
     record_or_revoke(
         here,

@@ -6,13 +6,13 @@
 use crate::contracts::OutputFormat;
 use anyhow::Result;
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// CI check result
 struct CiCheckResult {
     name: String,
     passed: bool,
-    duration: std::time::Duration,
+    duration: Duration,
     output: String,
     fix_hint: Option<String>,
 }
@@ -77,21 +77,7 @@ pub async fn handle_ci_local(
         };
 
         if human {
-            if passed {
-                println!(
-                    "{} {}",
-                    c::pass(""),
-                    c::dim(&format!("({:.1}s)", duration.as_secs_f64()))
-                );
-            } else {
-                println!("{}", c::fail(""));
-            }
-        }
-
-        if !passed && verbose && human {
-            for line in output.lines().take(20) {
-                println!("    {}", c::dim(line));
-            }
+            print_outcome(passed, duration, if verbose { &output } else { "" });
         }
 
         results.push(CiCheckResult {
@@ -138,6 +124,21 @@ pub async fn handle_ci_local(
     }
 
     Ok(())
+}
+
+/// The end of a check's line, and what a failed check printed.
+fn print_outcome(passed: bool, duration: Duration, output: &str) {
+    use crate::cli::colors as c;
+
+    if passed {
+        let time = c::dim(&format!("({:.1}s)", duration.as_secs_f64()));
+        println!("{} {time}", c::pass(""));
+        return;
+    }
+    println!("{}", c::fail(""));
+    for line in output.lines().take(20) {
+        println!("    {}", c::dim(line));
+    }
 }
 
 /// The human banner: progress lines, a results line, and each failure's hint.
@@ -358,7 +359,12 @@ fn full_checks() -> Vec<&'static str> {
 }
 
 /// Run a single CI check
-async fn run_check(check: &str, path: &Path, fix: bool, _verbose: bool) -> Result<String> {
+pub(crate) async fn run_check(
+    check: &str,
+    path: &Path,
+    fix: bool,
+    _verbose: bool,
+) -> Result<String> {
     match check {
         "cargo-fmt" => {
             if fix {
@@ -442,7 +448,12 @@ fn run_cmd_with_env(path: &Path, cmd: &str, args: &[&str], env: &[(&str, &str)])
         command.env(key, value);
     }
 
-    let output = command.output()?;
+    // `cargo fmt` builds nothing, so it has no result that could be another checkout's.
+    let output = if cmd == "cargo" && args.first() != Some(&"fmt") {
+        crate::utils::own_cargo::output(&command)?
+    } else {
+        command.output()?
+    };
 
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -604,14 +615,14 @@ mod format_tests {
             CiCheckResult {
                 name: "cargo-fmt".to_string(),
                 passed: true,
-                duration: std::time::Duration::from_millis(1500),
+                duration: Duration::from_millis(1500),
                 output: String::new(),
                 fix_hint: None,
             },
             CiCheckResult {
                 name: "clippy-default".to_string(),
                 passed: false,
-                duration: std::time::Duration::from_millis(500),
+                duration: Duration::from_millis(500),
                 output: "error: needless <borrow> & \"quote\"".to_string(),
                 fix_hint: Some("cargo clippy --fix".to_string()),
             },

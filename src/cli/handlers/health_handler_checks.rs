@@ -47,7 +47,7 @@ fn classify_satd_status(total: usize, high_severity: usize) -> CheckStatus {
 }
 
 /// Run build health check
-async fn run_build_check(project_dir: &PathBuf) -> Result<HealthCheck> {
+pub(crate) async fn run_build_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     use crate::cli::progress::ProgressIndicator;
 
     // Check if Cargo.toml exists
@@ -67,12 +67,9 @@ async fn run_build_check(project_dir: &PathBuf) -> Result<HealthCheck> {
 
     // Try to build
     let start = std::time::Instant::now();
-    let output = tokio::process::Command::new("cargo")
-        .arg("check")
-        .arg("--quiet")
-        .current_dir(project_dir)
-        .output()
-        .await?;
+    let mut check = std::process::Command::new("cargo");
+    check.args(["check", "--quiet"]).current_dir(project_dir);
+    let output = crate::utils::own_cargo::output_async(check).await?;
     let duration = start.elapsed();
 
     if output.status.success() {
@@ -105,13 +102,10 @@ async fn run_test_check(project_dir: &PathBuf) -> Result<HealthCheck> {
     let progress = ProgressIndicator::new("Running tests...");
     let start = std::time::Instant::now();
 
-    let output = tokio::process::Command::new("cargo")
-        .arg("test")
-        .arg("--quiet")
-        .arg("--no-fail-fast")
-        .current_dir(project_dir)
-        .output()
-        .await?;
+    let mut test = std::process::Command::new("cargo");
+    test.args(["test", "--quiet", "--no-fail-fast"])
+        .current_dir(project_dir);
+    let output = crate::utils::own_cargo::output_async(test).await?;
 
     let duration = start.elapsed();
 

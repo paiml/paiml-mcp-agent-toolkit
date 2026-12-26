@@ -50,7 +50,6 @@ pub mod symbol_table_helpers;
 pub mod tdg_helpers;
 pub mod unified_help;
 pub mod verify;
-mod verify_fresh;
 pub mod verify_lint_receipt;
 
 // PMAT-630 (#1034 CASE 1): end-to-end replay of the clippy-red commit the

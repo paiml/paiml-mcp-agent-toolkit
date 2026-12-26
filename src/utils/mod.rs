@@ -30,6 +30,7 @@ pub mod glance;
 pub mod helpers;
 pub mod markdown;
 pub mod output_budget;
+pub(crate) mod own_cargo;
 pub mod parallelism;
 pub mod path_validator;
 pub mod pattern_helpers;

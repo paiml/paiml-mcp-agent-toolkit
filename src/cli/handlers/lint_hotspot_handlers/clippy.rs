@@ -7,7 +7,6 @@ use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 // --- Extracted function bodies ---
 include!("clippy_parsing.rs");

@@ -2,11 +2,11 @@
   github_issue: 2812
   item_type: task
   title: "Other commands still believe cargo results of another checkout when the target folder is shared"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-26T12:20:00+00:00"
-  updated: "2026-12-26T12:20:00+00:00"
+  updated: "2026-12-26T19:00:00+00:00"
   spec: null
   acceptance_criteria:
   - Each command named in the ticket judges the files of its own checkout, or says that it could not tell

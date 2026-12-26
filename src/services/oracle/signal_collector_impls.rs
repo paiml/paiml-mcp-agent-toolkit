@@ -70,10 +70,11 @@ impl SignalCollector for RustcCollector {
     }
 
     async fn collect(&self, project_path: &Path) -> Result<Vec<SignalEvidence>> {
-        let output = Command::new("cargo")
+        let mut cargo = Command::new("cargo");
+        cargo
             .args(["build", "--message-format=json"])
-            .current_dir(project_path)
-            .output()?;
+            .current_dir(project_path);
+        let output = own_cargo::output_async(cargo).await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let signals = stdout
@@ -105,10 +106,11 @@ impl SignalCollector for ClippyCollector {
     }
 
     async fn collect(&self, project_path: &Path) -> Result<Vec<SignalEvidence>> {
-        let output = Command::new("cargo")
+        let mut cargo = Command::new("cargo");
+        cargo
             .args(["clippy", "--message-format=json", "--", "-D", "warnings"])
-            .current_dir(project_path)
-            .output()?;
+            .current_dir(project_path);
+        let output = own_cargo::output_async(cargo).await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let signals = stdout
@@ -141,10 +143,11 @@ impl SignalCollector for TestCollector {
     }
 
     async fn collect(&self, project_path: &Path) -> Result<Vec<SignalEvidence>> {
-        let output = Command::new("cargo")
+        let mut cargo = Command::new("cargo");
+        cargo
             .args(["test", "--no-fail-fast"])
-            .current_dir(project_path)
-            .output()?;
+            .current_dir(project_path);
+        let output = own_cargo::output_async(cargo).await?;
 
         // `--format=json` needs a nightly compiler, so there was never a failed test.
         let stdout = String::from_utf8_lossy(&output.stdout);

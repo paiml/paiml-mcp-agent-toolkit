@@ -130,9 +130,10 @@ fn run_cargo_build(path: &Path, release: bool) -> Result<()> {
         build_cmd.arg("--release");
     }
     build_cmd.current_dir(path);
-    let status = build_cmd.status()?;
-    if !status.success() {
-        anyhow::bail!("Build failed with exit code: {:?}", status.code());
+    let output = crate::utils::own_cargo::output(&build_cmd)?;
+    eprint!("{}", String::from_utf8_lossy(&output.stderr));
+    if !output.status.success() {
+        anyhow::bail!("Build failed with exit code: {:?}", output.status.code());
     }
     println!("\u{2705} Build successful\n");
     Ok(())

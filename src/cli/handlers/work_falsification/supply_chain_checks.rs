@@ -8,7 +8,7 @@ use super::deny_refresh::{
 use super::types::CachedMetric;
 use crate::cli::handlers::work_contract::{EvidenceType, FalsificationResult};
 use crate::cli::handlers::work_quality_handlers::gate_output;
-use crate::utils::bounded_command::run_with_timeout;
+use crate::utils::own_cargo;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -214,7 +214,7 @@ pub(crate) async fn test_examples_compile(project_path: &Path) -> Result<Falsifi
     // the supply-chain and lint claims do. `cargo build --examples` is bounded
     // and incremental, unlike a coverage or benchmark run.
     Ok(
-        match run_with_timeout(
+        match own_cargo::output_within(
             Command::new("cargo")
                 .args(["build", "--examples"])
                 .current_dir(project_path),

@@ -632,7 +632,11 @@ edition = "2021"
         let project_dir = temp_dir.path().to_path_buf();
         let spawned = tokio::task::spawn_blocking(move || {
             let mut cmd = Command::new("cargo");
-            cmd.args(["clippy", "--offline"]).current_dir(&project_dir);
+            // Every request makes a package of the same name. In a shared target folder
+            // cargo could answer with the result of another request (GH-2812).
+            cmd.args(["clippy", "--offline"])
+                .env("CARGO_TARGET_DIR", project_dir.join("target"))
+                .current_dir(&project_dir);
             crate::utils::bounded_command::run_with_timeout(
                 &mut cmd,
                 CLIPPY_TIMEOUT,

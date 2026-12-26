@@ -79,7 +79,7 @@ pub fn execute_clippy(config: &GateConfig, project_dir: &Path) -> Result<GateRes
         cmd.arg("--").arg("-D").arg("warnings");
     }
 
-    let output = cmd.output()?;
+    let output = crate::utils::own_cargo::output(&cmd)?;
     let duration = start.elapsed();
 
     let passed = output.status.success();
@@ -113,12 +113,11 @@ pub fn execute_tests(config: &GateConfig, project_dir: &Path) -> Result<GateResu
     use std::time::Instant;
 
     let start = Instant::now();
-    let output = Command::new("cargo")
-        .arg("test")
-        .arg("--lib")
+    let mut cmd = Command::new("cargo");
+    cmd.args(["test", "--lib"])
         .env("RUST_MIN_STACK", "33554432") // 32MB stack for clap parsing tests
-        .current_dir(project_dir)
-        .output()?;
+        .current_dir(project_dir);
+    let output = crate::utils::own_cargo::output(&cmd)?;
     let duration = start.elapsed();
 
     // Check timeout

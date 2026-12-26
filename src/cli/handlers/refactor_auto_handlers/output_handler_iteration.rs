@@ -179,12 +179,12 @@ async fn apply_refactoring_request(
 /// Validate project compilation
 ///
 /// This function has complexity <3 and follows Toyota Way principles.
-async fn validate_project_compilation(project_path: &Path) -> Result<CompilationResult> {
-    let output = tokio::process::Command::new("cargo")
+pub(crate) async fn validate_project_compilation(project_path: &Path) -> Result<CompilationResult> {
+    let mut check = std::process::Command::new("cargo");
+    check
         .args(["check", "--all-targets"])
-        .current_dir(project_path)
-        .output()
-        .await?;
+        .current_dir(project_path);
+    let output = crate::utils::own_cargo::output_async(check).await?;
 
     let success = output.status.success();
     let error_message = if success {
@@ -204,11 +204,10 @@ async fn validate_project_compilation(project_path: &Path) -> Result<Compilation
 ///
 /// This function has complexity <3 and follows Toyota Way principles.
 async fn validate_test_suite(project_path: &Path) -> Result<TestResult> {
-    let output = tokio::process::Command::new("cargo")
-        .args(["test", "--all-targets"])
-        .current_dir(project_path)
-        .output()
-        .await?;
+    let mut test = std::process::Command::new("cargo");
+    test.args(["test", "--all-targets"])
+        .current_dir(project_path);
+    let output = crate::utils::own_cargo::output_async(test).await?;
 
     let success = output.status.success();
     let output_str = String::from_utf8_lossy(&output.stdout);
