@@ -687,6 +687,10 @@ mod emr1_verify_tests;
 #[cfg(all(test, feature = "standard-deps"))]
 mod make_gate_tests;
 
+// The hourly CB-2115 sweep's steps, run with stand-ins. `cargo test --lib -- roadmap_sweep`.
+#[cfg(all(test, unix, feature = "standard-deps"))]
+mod roadmap_sweep_tests;
+
 // RUSTSEC-2026-0543 (chrono unmaintained): the one dated ignore row in deny.toml and
 // .cargo/audit.toml is bounded by these checks (#1814). A lib-test module, not a file under
 // `tests/`: the required CI job runs `cargo test --lib` and nothing else, so an integration

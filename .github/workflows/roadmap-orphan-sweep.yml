@@ -1,6 +1,7 @@
 name: roadmap-orphan-sweep
 # CB-2115 (roadmap <-> GitHub bijection) reads live repo-wide state, so it is not a per-PR
 # check. It runs here on master; a red names the orphan so its owner flips the row.
+# A run that did not check is red too, and says so.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -8,51 +9,82 @@ on:
 permissions:
   contents: read
   issues: write
-env:
-  CARGO_INCREMENTAL: 0
+# Two runs at once must not open two tickets.
+concurrency:
+  group: roadmap-orphan-sweep
 
 jobs:
   cb-2115:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Our own runner, on the host and not in a container: the CI image has no `gh` and no `jq`.
+    runs-on: [self-hosted, Linux, X64, clean-room]
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       # LAB rule: red for 7 days and the sweep stops until its owner brings it back
       # (close the ticket, or delete the label, to re-arm it).
       - name: stop after 7 red days
-        id: arm
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          old="$(gh issue list --state open --label lab-sweep --json createdAt --jq '[.[]|select(.createdAt < (now-604800|todate))]|length')"
-          if [ "$old" != "0" ]; then echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.arm.outputs.run == 'true'
-        uses: actions/checkout@v7
-      - if: steps.arm.outputs.run == 'true'
-        uses: dtolnay/rust-toolchain@1.98.1
-      - if: steps.arm.outputs.run == 'true'
-        uses: Swatinem/rust-cache@v2
-      - if: steps.arm.outputs.run == 'true'
-        run: cargo build --bin pmat --locked
+          old="$(gh issue list --state open --label lab-sweep --json number,createdAt --jq '[.[]|select(.createdAt < (now-604800|todate))]|.[0].number // empty')"
+          if [ -n "$old" ]; then
+            echo "::error::STOPPED, nothing was checked: ticket #$old is open for more than 7 days. Repair, then close it."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: pmat of the latest release, no build
+        run: |
+          # A new release has no files for some minutes, until its binary build has attached them.
+          files="$(gh release view --json assets --jq '[.assets[].name | select(contains("x86_64-unknown-linux-musl.tar.gz"))] | length')"
+          [ "$files" -ge 2 ] || { echo "::error::not measured, the release has no files yet"; exit 1; }
+          dir="$(mktemp -d "$RUNNER_TEMP/pmat.XXXXXX")"
+          gh release download --dir "$dir" --pattern '*-x86_64-unknown-linux-musl.tar.gz*'
+          (cd "$dir" && sha256sum -c ./*.sha256 && tar -xzf ./*.tar.gz --strip-components=1)
+          echo "PMAT=$dir/pmat" >> "$GITHUB_ENV"
+      # LAB rule: a red opens or updates ONE ticket, with no comment.
       - name: CB-2115 on master
-        if: steps.arm.outputs.run == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        id: check
-        continue-on-error: true
-        run: ./target/debug/pmat comply check --checks CB-2115 2>&1 | tee /tmp/cb2115.out; exit "${PIPESTATUS[0]}"
-      # LAB rule: a red opens ONE ticket (never comments again), then stays silent.
-      - name: open the one ticket on red
-        if: steps.check.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          title="CB-2115: roadmap and GitHub disagree (hourly sweep)"
-          body="$(printf 'The hourly sweep found an orphan.\n\n```\n%s\n```\n\nRun: %s/%s/actions/runs/%s' "$(tail -n 40 /tmp/cb2115.out)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
-          n="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"
-          if [ -z "$n" ]; then gh issue create --title "$title" --body "$body" --label lab-sweep; fi  # open-only: an existing ticket is left silent
-      - name: the sweep stays red when CB-2115 is red
-        if: steps.check.outcome == 'failure'
-        run: exit 1
+          # pmat reads a roadmap that is gone as an empty one, and answers green.
+          [ -s docs/roadmaps/roadmap.yaml ] || { echo "::error::nothing was checked: docs/roadmaps/roadmap.yaml is missing or empty"; exit 1; }
+          # The two files pmat may leave on this seat.
+          trap 'rm -f "$HOME/.pmat/last_error.json" "$GITHUB_WORKSPACE/docs/roadmaps/roadmap.yaml.lock"' EXIT
+          answer="$RUNNER_TEMP/cb2115.json"
+          rc=0
+          "$PMAT" work sync --check-only --format json > "$answer" || rc=$?
+          # A check is one verdict that agrees with the exit code. Anything else checked nothing.
+          if ! jq -se --argjson rc "$rc" 'length == 1 and (.[0] | .coherent == ($rc == 0) and .coherent == (.findings == []))' "$answer" > /dev/null; then
+            echo "::error::nothing was checked: pmat gave no verdict (exit $rc)"
+            exit 1
+          fi
+          if [ "$rc" = 0 ]; then echo "CB-2115 checked: no orphan"; exit 0; fi
+          list="$(jq -r '.findings[] | "    " + ([.class, .id // empty, (.ids // [])[], (.number // .github_issue // empty | "#\(.)"), .reason // empty, .field // empty] | join(" "))' "$answer")"
+          echo "$list"
+          # A ticket opened or closed under an hour ago may still get its entry: red, but no write yet.
+          due=
+          for n in $(jq -r '.findings[] | if .class | startswith("ORPHAN") then .number // .github_issue // 0 else 0 end' "$answer"); do
+            new="$(gh issue view "$n" --json createdAt,closedAt --jq '[.createdAt, .closedAt // empty] | max > (now-3600|todate)')" || new=false
+            [ "$new" = true ] || due=1
+          done
+          if [ -n "$due" ]; then
+            open='<!-- sweep-begin -->' shut='<!-- sweep-end -->'
+            block="$(printf '%s\nThe hourly sweep finds:\n\n%s\n\nRun: %s/%s/actions/runs/%s\n\nAfter the repair, close this ticket. Open for 7 days, it stops the sweep.\n%s' "$open" "$list" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$shut")"
+            # Only a bot's sweep ticket, and only between the two marks: what a person writes outside them stays.
+            t="$(gh issue list --state open --label lab-sweep --author app/github-actions --json number --jq '.[0].number // empty')"
+            if [ -n "$t" ]; then
+              old="$(gh issue view "$t" --json body --jq .body)"
+              case "$old" in
+                *"$open"*"$shut"*) body="${old%"$open"*}$block${old##*"$shut"}" ;;
+                *) body="$old"$'\n\n'"$block" ;;
+              esac
+              gh issue edit "$t" --body "$body"
+            else
+              gh issue create --title "CB-2115: roadmap and GitHub disagree (hourly sweep)" --body "$block" --label lab-sweep --label no-roadmap
+            fi
+          fi
+          echo "::error::CB-2115: roadmap and GitHub disagree"
+          exit 1
