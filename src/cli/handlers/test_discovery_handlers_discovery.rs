@@ -84,7 +84,7 @@ async fn handle_discovery_run(
 
 /// Runs the tests, and stops them with everything they started when the time is up.
 fn run_tests(cmd: &mut Command, timeout: u64) -> Result<std::process::Output> {
-    use crate::cli::handlers::work_falsification::deny_refresh::run_with_timeout;
+    use crate::utils::bounded_command::run_with_timeout;
     run_with_timeout(cmd, std::time::Duration::from_secs(timeout))
         .context("Failed to run test command")?
         .with_context(|| {
