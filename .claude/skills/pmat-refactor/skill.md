@@ -12,7 +12,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 
 # Refactoring with pmat
 
-pmat measures, you change the code.
+pmat measures, you change the code. The workflow:
 
 1. **Baseline:** `pmat tdg baseline create --output before.json`. The tests must be green first.
 2. **Choose a target.** Complex code that changes often comes first:

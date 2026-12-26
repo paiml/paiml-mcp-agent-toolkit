@@ -21,7 +21,9 @@ allowed-tools: Bash, Read, Write, Glob, Grep
 | The same with source code | `pmat query "<what it does>" --limit 3 --include-source` |
 | Draw the dependencies | `pmat analyze dag --path . --output graph.mmd` |
 
-## Get to know a project
+For example, `pmat query "parse the settings file" --limit 5` finds the functions that do it.
+
+## Workflow: get to know a project
 1. Write the context to a file. It can be long, so read the headings first and then the parts you need.
 2. Use `pmat query` for each question that is left, and read the source it names.
 3. Answer with file and line. Say so when the context does not contain the answer.

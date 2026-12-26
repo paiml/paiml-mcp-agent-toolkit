@@ -20,7 +20,9 @@ allowed-tools: Bash, Read, Write, Glob, Grep
 | Fail on any debt | `pmat analyze satd --path . --fail-on-violation` |
 | Where code changes most | `pmat analyze churn --days 90 --top-files 10` |
 
-## Prioritize
+For example, `pmat analyze satd --path src --critical-only` lists what to read first in `src`.
+
+## Workflow: prioritize
 1. List the comments. Read the code around each one: the comment alone does not say how bad it is.
 2. Security and data loss first, then debt in files that change often, then the rest.
 3. Give each item its file, line and reason.
