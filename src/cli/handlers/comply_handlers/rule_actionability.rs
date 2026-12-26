@@ -124,19 +124,7 @@ pub fn build_repo_actionability_report(
         .filter(|(_, days)| **days >= MIN_RULE_AGE_DAYS)
         .map(|(rule, _)| rule)
         .collect();
-    let checks: BTreeMap<_, _> = mature
-        .iter()
-        .filter_map(|rule| check_of_rule(rule))
-        .collect();
-
-    let counts = FindingCounts::default();
-    let counting = ComplyConfig {
-        finding_counts: Some(counts.clone()),
-        ..comply_config.clone()
-    };
-    for check in checks.into_values() {
-        check(project_path, Some(&counting));
-    }
+    let counts = count_findings(project_path, comply_config, &mature);
     let counts = counts.lock().unwrap_or_else(|e| e.into_inner());
     let (mut hidden, mut shown) = (BTreeMap::new(), BTreeMap::new());
     for rule in mature {
@@ -152,6 +140,23 @@ pub fn build_repo_actionability_report(
         not_measured,
         ..compute_rule_actionability(&hidden, &shown, &ages)
     }
+}
+
+/// Runs the check of each rule once and returns what it counted.
+fn count_findings(root: &Path, config: &ComplyConfig, rules: &[&String]) -> FindingCounts {
+    let checks: BTreeMap<_, _> = rules
+        .iter()
+        .filter_map(|rule| check_of_rule(rule))
+        .collect();
+    let counts = FindingCounts::default();
+    let counting = ComplyConfig {
+        finding_counts: Some(counts.clone()),
+        ..config.clone()
+    };
+    for check in checks.into_values() {
+        check(root, Some(&counting));
+    }
+    counts
 }
 
 /// Days from the first commit that names the rule in `.pmat.yaml` to HEAD.
