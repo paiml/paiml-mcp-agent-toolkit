@@ -57,5 +57,5 @@ printf '%s' "$r" | jq -e '(.results | has("duplicate_violations") | not) and (.r
   || fail "leg 3: duplicate_violations still present, identical_files != 0, or the block-level disclosure is missing"
 
 # ---- Leg 4: the help says the gate runs cargo check
-"$PMAT" quality-gate --help 2>/dev/null | grep -qiE 'cargo check' || fail "leg 4: --help does not say the gate runs cargo check"
+help=$("$PMAT" quality-gate --help 2>/dev/null) && grep -qiE 'cargo check' <<<"$help" || fail "leg 4: --help does not say the gate runs cargo check"
 echo PASS

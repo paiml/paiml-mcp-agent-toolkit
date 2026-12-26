@@ -51,19 +51,19 @@ probe() { # probe <label> <expect-findings:yes|no> <cmd...>
     defects+=("$label: TIMED OUT after ${TIMEOUT}s on $NAME ($RS .rs files)")
     return
   fi
-  if printf '%s' "$out" | grep -q "panicked at"; then
+  if grep -q "panicked at" <<<"$out"; then
     defects+=("$label: PANICKED — $(printf '%s' "$out" | grep -m1 'panicked at' | cut -c1-160)")
     return
   fi
   # A tool that exits 0 while printing an error is the "absence rendered as
   # success" shape: the diagnosis goes to stderr and the exit code says fine.
-  if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -qiE '^error:|^Error:'; then
+  if [ "$code" -eq 0 ] && grep -qiE '^error:|^Error:' <<<"$out"; then
     defects+=("$label: EXIT 0 WITH AN ERROR ON STDERR — $(printf '%s' "$out" | grep -m1 -iE '^error:' | cut -c1-140)")
     return
   fi
   # Reported on a real Rust repo having analysed nothing.
   if [ "$code" -eq 0 ] && [ "$RS" -gt 20 ] \
-     && printf '%s' "$out" | grep -qE '"(files_analyzed|total_files)"[[:space:]]*:[[:space:]]*0\b'; then
+     && grep -qE '"(files_analyzed|total_files)"[[:space:]]*:[[:space:]]*0\b' <<<"$out"; then
     defects+=("$label: analysed 0 files and exited 0, on a repo with $RS .rs files")
     return
   fi

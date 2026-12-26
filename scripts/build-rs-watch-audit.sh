@@ -37,7 +37,7 @@ audit() {
   for req in assets/demo/ templates/ \
              src/schema/refactor_state.capnp contracts/binding.yaml \
              mcp_tool_schemas; do
-    printf '%s\n' "$lit" | grep -qxF "$req" || echo "WATCH-REMOVED:$req"
+    grep -qxF "$req" <<<"$lit" || echo "WATCH-REMOVED:$req"
   done
   # leg 3 — exactly two interpolated directive sites: the schema walk and the
   # git provenance watches (HEAD, index) resolved via `git rev-parse --git-path`,

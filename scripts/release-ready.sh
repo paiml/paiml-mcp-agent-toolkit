@@ -34,7 +34,7 @@ check_version() {
   local code tag
   tag=$(git ls-remote origin "refs/tags/v$version") || { no "version: the tags of origin could not be read"; return; }
   [ -z "$tag" ] && ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || { no "version: v$version is already tagged"; return; }
-  grep -A 1 -x 'name = "pmat"' Cargo.lock | grep -qx "version = \"$version\"" || { no "version: Cargo.lock does not say $version"; return; }
+  grep -qx "version = \"$version\"" <<<"$(grep -A 1 -x 'name = "pmat"' Cargo.lock)" || { no "version: Cargo.lock does not say $version"; return; }
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -A "release-ready" "https://crates.io/api/v1/crates/pmat/$version")
   case $code in
     404) ok "version: $version is new" ;;

@@ -195,7 +195,7 @@ jobs:
           # The queue page is the discriminator, verified against both states at
           # the 3.30.1 release: it listed `pmat 3.30.1` while queued, and does
           # not list `pmat 3.30.0`, which genuinely failed.
-          if curl -sf https://docs.rs/releases/queue | grep -qE "pmat[[:space:]]+${ver//./\.}([^0-9]|$)"; then
+          if queue=$(curl -sf https://docs.rs/releases/queue) && grep -qE "pmat[[:space:]]+${ver//./\.}([^0-9]|$)" <<<"$queue"; then
             echo "::notice::pmat $ver is still in the docs.rs build queue — not built yet, so there is nothing to report. Re-run once it leaves the queue."
             exit 0
           fi

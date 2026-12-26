@@ -25,7 +25,8 @@ print_status() {
 
 # Function to check if a feature is enabled
 has_feature() {
-    cargo metadata --format-version 1 | jq -r '.packages[].features' | grep -q "$1" || return 1
+    local features
+    features=$(cargo metadata --format-version 1 | jq -r '.packages[].features') && grep -q "$1" <<<"$features" || return 1
 }
 
 # Clean previous coverage data

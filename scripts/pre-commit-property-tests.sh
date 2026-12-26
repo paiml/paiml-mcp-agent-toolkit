@@ -42,15 +42,15 @@ add_property_tests() {
     
     # Determine module type for appropriate template
     local template_type="generic"
-    if echo "$file" | grep -q "parser"; then
+    if grep -q "parser" <<<"$file"; then
         template_type="parser"
-    elif echo "$file" | grep -q "analyzer"; then
+    elif grep -q "analyzer" <<<"$file"; then
         template_type="analyzer"
-    elif echo "$file" | grep -q "handler"; then
+    elif grep -q "handler" <<<"$file"; then
         template_type="handler"
-    elif echo "$file" | grep -q "service"; then
+    elif grep -q "service" <<<"$file"; then
         template_type="service"
-    elif echo "$file" | grep -q "model"; then
+    elif grep -q "model" <<<"$file"; then
         template_type="model"
     fi
     
@@ -102,19 +102,19 @@ auto_added=()
 # Check each staged file
 for file in $staged_files; do
     # Skip test files themselves
-    if echo "$file" | grep -q "_test\.rs\|/tests/\|test_.*\.rs"; then
+    if grep -q "_test\.rs\|/tests/\|test_.*\.rs" <<<"$file"; then
         continue
     fi
     
     # Skip if not in server/src
-    if ! echo "$file" | grep -q "^server/src/"; then
+    if ! grep -q "^server/src/" <<<"$file"; then
         continue
     fi
     
     # Check if file has property tests
     if ! has_property_tests "$file"; then
         # Check if this is a new file
-        if ! git ls-files "$file" | grep -q "$file"; then
+        if ! grep -q "$file" <<<"$(git ls-files "$file")"; then
             new_files_without_tests+=("$file")
             
             # Try to auto-add property tests to new files
