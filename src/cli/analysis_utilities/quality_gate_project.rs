@@ -181,9 +181,15 @@ async fn handle_project_quality_gate(
     // Add provability if requested
     if include_provability {
         let prov_start = if perf { Some(Instant::now()) } else { None };
-        results.provability_score = match measure_provability(&project_path).await? {
-            Some((score, _)) => Some(score),
+        let check = QualityCheckType::Provability;
+        let measured = catch_check(&check, measure_provability(&project_path)).await;
+        results.provability_score = match measured.transpose()? {
             None => {
+                settle_check(&check, &project_path, None, &mut violations, &mut results)?;
+                None
+            }
+            Some(Some((score, _))) => Some(score),
+            Some(None) => {
                 let row = no_provability(&project_path);
                 if !results.not_applicable.contains(&row) {
                     results.not_applicable.push(row);
@@ -288,7 +294,11 @@ async fn handle_project_quality_gate(
     persist_violations_to_sqlite(&project_path, &violations);
 
     // Persist per-function provability scores to specialized table (#231)
-    persist_provability_to_sqlite(&project_path).await;
+    crate::utils::verdict_hygiene::run_catching_panic_async(
+        "quality-gate/persist-provability",
+        persist_provability_to_sqlite(&project_path),
+    )
+    .await;
 
     // Format and output results
     output_project_results(&results, &violations, format, output).await?;
@@ -296,6 +306,8 @@ async fn handle_project_quality_gate(
     // Print final status (chatter: the verdict is also in the report on stdout
     // and in the exit status, so --quiet suppresses this line only)
     print_quality_gate_final_status(&results, &violations);
+
+    enforce_strict_exit_after_checks(&project_path)?;
 
     // Handle exit status
     handle_quality_gate_exit_status(exit_on_violation, results.passed);

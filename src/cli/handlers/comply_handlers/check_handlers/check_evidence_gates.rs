@@ -49,10 +49,11 @@
 //! proposition to be wrong about.
 
 use super::types::{CheckStatus, ComplianceCheck, Severity};
+use crate::utils::bounded_command::run_with_timeout;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 /// How long any subprocess this module shells out to may run.
@@ -75,34 +76,12 @@ pub(crate) const ADVISORY_ONLY_CHECKS: &[&str] = &["cb-1702"];
 /// Run `cmd`, killing it if it outruns `SUBPROCESS_TIMEOUT`.
 ///
 /// Returns `Err(reason)` when the binary is missing, the process is killed on
-/// the deadline, or the pipes cannot be drained. Callers turn every `Err` into
+/// the deadline, or its output is incomplete. Callers turn every `Err` into
 /// fail-closed evidence.
 fn run_bounded(cmd: &mut Command) -> Result<std::process::Output, String> {
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("could not start process: {e}"))?;
-
-    let deadline = SystemTime::now() + SUBPROCESS_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => {
-                if SystemTime::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!("timed out after {}s", SUBPROCESS_TIMEOUT.as_secs()));
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Err(e) => return Err(format!("wait failed: {e}")),
-        }
-    }
-    child
-        .wait_with_output()
-        .map_err(|e| format!("could not read process output: {e}"))
+    run_with_timeout(cmd, SUBPROCESS_TIMEOUT)
+        .map_err(|e| format!("could not run the command: {e}"))?
+        .ok_or_else(|| format!("timed out after {}s", SUBPROCESS_TIMEOUT.as_secs()))
 }
 
 // ---------------------------------------------------------------------------
@@ -1212,6 +1191,15 @@ pub(crate) fn validate_advisory_only_severities(
 mod branch_protection_posture_tests {
     use super::*;
     use serde_json::json;
+
+    /// As `git log` prints in a project with large commits: more than a pipe holds.
+    #[cfg(unix)]
+    #[test]
+    fn a_long_answer_is_read_whole() {
+        let output = run_bounded(Command::new("head").args(["-c", "200000", "/dev/zero"]))
+            .expect("head ends at once");
+        assert_eq!(output.stdout.len(), 200_000);
+    }
 
     /// The four checks this repository actually requires, so the doctrinal-gate
     /// loop is satisfied and the tests below isolate the review posture.

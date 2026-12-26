@@ -116,53 +116,74 @@ pub async fn run_all_project_checks(
     // Each check runs through the function `--checks <name>` runs, so both say the same
     // about what they did not read (progress chatter: silent under --quiet).
     macro_rules! run_check {
-        ($name:expr, $check:expr, $found:ident) => {{
+        ($kind:ident, $name:expr, $check:expr, $found:ident) => {{
             if !$crate::cli::progress::quiet_mode_enabled() {
                 eprint!("  🔍 Checking {}...", $name);
             }
             let start = perf.then(Instant::now);
-            $check.await?;
-            report_outcome($name, results.$found, results, start);
+            let kind = QualityCheckType::$kind;
+            let outcome = catch_check(&kind, $check).await;
+            let finished = outcome.is_some();
+            settle_check(&kind, project_path, outcome, violations, results)?;
+            if finished {
+                report_outcome($name, results.$found, results, start);
+            }
         }};
     }
 
     run_check!(
+        Complexity,
         "complexity",
         execute_complexity_check(project_path, max_complexity_p99, violations, results),
         complexity_violations
     );
     run_check!(
+        DeadCode,
         "dead code",
         run_dead_code_check(project_path, max_dead_code, violations, results),
         dead_code_violations
     );
     run_check!(
+        Satd,
         "technical debt",
         execute_satd_check(project_path, violations, results),
         satd_violations
     );
-    run_entropy_check_gated(project_path, min_entropy, violations, results, perf).await?;
+    let entropy = run_entropy_check_gated(project_path, min_entropy, violations, results, perf);
+    let outcome = catch_check(&QualityCheckType::Entropy, entropy).await;
+    settle_check(
+        &QualityCheckType::Entropy,
+        project_path,
+        outcome,
+        violations,
+        results,
+    )?;
     run_check!(
+        Security,
         "security",
         execute_security_check(project_path, violations, results),
         security_violations
     );
     run_check!(
+        Duplicates,
         "duplicates",
         execute_duplicates_check(project_path, violations, results),
         identical_files
     );
     run_check!(
+        Coverage,
         "test coverage",
         execute_coverage_check(project_path, violations, results),
         coverage_violations
     );
     run_check!(
+        Sections,
         "documentation sections",
         execute_sections_check(project_path, violations, results),
         section_violations
     );
     run_check!(
+        Provability,
         "provability",
         execute_provability_check(project_path, violations, results),
         provability_violations

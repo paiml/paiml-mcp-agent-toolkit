@@ -88,16 +88,15 @@ pub(crate) fn gate_output(
     let Some(budget) = gate_budget() else {
         return cmd.output();
     };
-    crate::cli::handlers::work_falsification::deny_refresh::run_with_timeout(cmd, budget)?
-        .ok_or_else(|| {
-            std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                format!(
-                    "exceeded budget of {}s (PMAT_WORK_GATE_TIMEOUT_SECS, 0 = unbounded)",
-                    budget.as_secs()
-                ),
-            )
-        })
+    crate::utils::bounded_command::run_with_timeout(cmd, budget)?.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!(
+                "exceeded budget of {}s (PMAT_WORK_GATE_TIMEOUT_SECS, 0 = unbounded)",
+                budget.as_secs()
+            ),
+        )
+    })
 }
 
 /// The `cargo` arguments that test the changed modules.

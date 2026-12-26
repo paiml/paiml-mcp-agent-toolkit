@@ -112,6 +112,28 @@ where
     }
 }
 
+/// [`run_catching_panic`] for a future: a panic in any of its steps is recorded, and the
+/// future is dropped.
+///
+/// What the future borrows can be half written after a panic. The caller must not read a
+/// result from it.
+pub async fn run_catching_panic_async<F: std::future::Future>(
+    site: &str,
+    future: F,
+) -> Option<F::Output> {
+    use std::task::Poll;
+    let mut future = std::pin::pin!(future);
+    std::future::poll_fn(|cx| {
+        let step = std::panic::AssertUnwindSafe(|| future.as_mut().poll(cx));
+        match run_catching_panic(site, step) {
+            Some(Poll::Pending) => Poll::Pending,
+            Some(Poll::Ready(value)) => Poll::Ready(Some(value)),
+            None => Poll::Ready(None),
+        }
+    })
+    .await
+}
+
 fn extract_panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(s) = payload.downcast_ref::<&str>() {
         (*s).to_string()
@@ -205,5 +227,23 @@ mod tests {
             .expect_err("recovered panic must fail strict exits");
         assert_eq!(code_for(&err), ExitCode::AnalysisError);
         clear_caught_panics();
+    }
+
+    #[tokio::test]
+    async fn a_panic_after_the_first_step_of_a_future_ends_as_none() {
+        let site = "test_site_async";
+        let done = run_catching_panic_async(site, async {
+            tokio::task::yield_now().await;
+            7
+        });
+        assert_eq!(done.await, Some(7));
+        let crashed: Option<()> = run_catching_panic_async(site, async {
+            tokio::task::yield_now().await;
+            std::panic::panic_any("second step");
+        })
+        .await;
+        assert_eq!(crashed, None);
+        // The two tests share the ledger, and the other one clears it: this only checks the
+        // result. `tests/strict_exits_falsification.rs` reads the ledger of a real run.
     }
 }

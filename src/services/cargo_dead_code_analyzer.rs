@@ -45,7 +45,9 @@ use std::process::Command;
 /// instead of `git rev-parse HEAD:`, and the report carries `cache`. Every
 /// schema-4 entry is keyed on a commit tree and must be a miss, or an existing
 /// cache keeps serving pre-fix answers after upgrade (CRUX-04, #1153).
-pub const DEAD_CODE_CACHE_SCHEMA: u32 = 5;
+/// 6: every item of a grouped compiler message is counted. A schema-5 report
+/// holds one item of such a group, or none (#2803).
+pub const DEAD_CODE_CACHE_SCHEMA: u32 = 6;
 
 /// Cached dead code result with metadata for O(1) invalidation
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -388,6 +390,7 @@ include!("cargo_dead_code_analyzer/lockfile_guard.rs");
 include!("cargo_dead_code_analyzer/analysis.rs");
 include!("cargo_dead_code_analyzer/target_isolation.rs");
 include!("cargo_dead_code_analyzer/parsing.rs");
+include!("cargo_dead_code_analyzer/grouped_items.rs");
 include!("cargo_dead_code_analyzer/tests.rs");
 
 #[cfg(test)]
@@ -405,6 +408,10 @@ mod cargo_target_scope_tests;
 #[cfg(test)]
 #[path = "cargo_dead_code_analyzer/crate_root_tests.rs"]
 mod crate_root_tests;
+
+#[cfg(test)]
+#[path = "cargo_dead_code_analyzer/grouped_items_tests.rs"]
+mod grouped_items_tests;
 
 /// Give a TEST fixture crate the `Cargo.lock` a real project would have.
 ///

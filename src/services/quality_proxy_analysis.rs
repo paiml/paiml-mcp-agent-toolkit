@@ -633,7 +633,7 @@ edition = "2021"
         let spawned = tokio::task::spawn_blocking(move || {
             let mut cmd = Command::new("cargo");
             cmd.args(["clippy", "--offline"]).current_dir(&project_dir);
-            crate::cli::handlers::work_falsification::deny_refresh::run_with_timeout(
+            crate::utils::bounded_command::run_with_timeout(
                 &mut cmd,
                 CLIPPY_TIMEOUT,
             )
@@ -687,7 +687,7 @@ edition = "2021"
         let output = tokio::task::spawn_blocking(move || {
             let mut cmd = Command::new("rustfmt");
             cmd.arg("--edition").arg("2021").arg(&target);
-            crate::cli::handlers::work_falsification::deny_refresh::run_with_timeout(
+            crate::utils::bounded_command::run_with_timeout(
                 &mut cmd,
                 RUSTFMT_TIMEOUT,
             )

@@ -3,6 +3,7 @@
 
 impl CargoDeadCodeAnalyzer {
     /// Parse cargo's JSON output for dead code warnings
+    #[provable_contracts_macros::contract("dead-items-v1.yaml", equation = "dead_items_total")]
     fn parse_cargo_warnings(&self, output: &str) -> Result<Vec<(PathBuf, DeadItem)>> {
         let dead_items = output
             .lines()
@@ -10,20 +11,21 @@ impl CargoDeadCodeAnalyzer {
             // Non-JSON lines (cargo's own chatter) are skipped.
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
             .filter(|json| json["reason"] == "compiler-message")
-            .filter_map(|json| self.dead_item_from_message(&json["message"]))
+            .flat_map(|json| self.dead_items_from_message(&json["message"]))
             .collect();
         Ok(dead_items)
     }
 
-    /// The in-scope finding a compiler message carries, if it is one of the
+    /// The in-scope findings a compiler message carries, if it is one of the
     /// two lints this analyzer reads.
-    fn dead_item_from_message(&self, message: &Value) -> Option<(PathBuf, DeadItem)> {
-        let extracted = match message["code"]["code"].as_str()? {
-            "dead_code" => self.extract_dead_item(message),
-            "unreachable_code" => self.extract_unreachable_item(message),
-            _ => return None,
+    fn dead_items_from_message(&self, message: &Value) -> Vec<(PathBuf, DeadItem)> {
+        let extracted = match message["code"]["code"].as_str() {
+            Some("dead_code") => dead_items_in(message),
+            Some("unreachable_code") => Vec::from_iter(self.extract_unreachable_item(message)),
+            _ => Vec::new(),
         };
-        self.in_scope_finding(extracted)
+        let in_scope = |item| self.in_scope_finding(item);
+        extracted.into_iter().filter_map(in_scope).collect()
     }
 
     /// A compiler finding, re-expressed against the path the caller asked
@@ -43,9 +45,8 @@ impl CargoDeadCodeAnalyzer {
     ///   the walk that produced the denominator never opened.
     fn in_scope_finding(
         &self,
-        extracted: Option<(PathBuf, DeadItem)>,
+        (reported, item): (PathBuf, DeadItem),
     ) -> Option<(PathBuf, DeadItem)> {
-        let (reported, item) = extracted?;
         let scoped = self.scoped_report_path(&reported)?;
         (!self.is_excluded_source(&scoped)).then_some((scoped, item))
     }
@@ -97,10 +98,9 @@ impl CargoDeadCodeAnalyzer {
 
     /// Extract an `unreachable_code` finding from a compiler message.
     ///
-    /// `parse_message` cannot be reused: its patterns all key off "` is never
-    /// used`", and rustc words this lint "unreachable statement" / "unreachable
-    /// expression" with no item name. The name is the source line, so the
-    /// report can point at something.
+    /// `dead_items_in` cannot be reused: rustc words this lint "unreachable
+    /// statement" / "unreachable expression" with no item name. The name is the
+    /// source line, so the report can point at something.
     fn extract_unreachable_item(&self, message: &Value) -> Option<(PathBuf, DeadItem)> {
         let spans = message["spans"].as_array()?;
         let primary_span = spans
@@ -127,73 +127,6 @@ impl CargoDeadCodeAnalyzer {
                 message: message_text.to_string(),
             },
         ))
-    }
-
-    /// Extract dead code item from compiler message
-    fn extract_dead_item(&self, message: &Value) -> Option<(PathBuf, DeadItem)> {
-        let spans = message["spans"].as_array()?;
-        let primary_span = spans
-            .iter()
-            .find(|s| s["is_primary"].as_bool() == Some(true))?;
-
-        let file_path = PathBuf::from(primary_span["file_name"].as_str()?);
-        let line = primary_span["line_start"].as_u64()? as usize;
-        let column = primary_span["column_start"].as_u64()? as usize;
-
-        let message_text = message["message"].as_str()?;
-        let (name, kind) = self.parse_message(message_text)?;
-
-        Some((
-            file_path,
-            DeadItem {
-                name,
-                kind,
-                line,
-                column,
-                message: message_text.to_string(),
-            },
-        ))
-    }
-
-    /// Parse the warning message to extract name and kind
-    fn parse_message(&self, message: &str) -> Option<(String, DeadCodeKind)> {
-        // Common patterns in dead code messages
-        let patterns = [
-            ("function `", "` is never used", DeadCodeKind::Function),
-            ("method `", "` is never used", DeadCodeKind::Method),
-            ("struct `", "` is never constructed", DeadCodeKind::Struct),
-            ("enum `", "` is never used", DeadCodeKind::Enum),
-            ("variant `", "` is never constructed", DeadCodeKind::Variant),
-            ("field `", "` is never read", DeadCodeKind::Field),
-            ("constant `", "` is never used", DeadCodeKind::Constant),
-            ("static `", "` is never used", DeadCodeKind::Static),
-            ("module `", "` is never used", DeadCodeKind::Module),
-            ("trait `", "` is never used", DeadCodeKind::Trait),
-            ("type alias `", "` is never used", DeadCodeKind::TypeAlias),
-        ];
-
-        for (prefix, suffix, kind) in &patterns {
-            if let Some(start) = message.find(prefix) {
-                let name_start = start + prefix.len();
-                if let Some(end) = message[name_start..].find(suffix) {
-                    let name = message[name_start..name_start + end].to_string();
-                    return Some((name, kind.clone()));
-                }
-            }
-        }
-
-        // Fallback for unknown patterns
-        if message.contains("is never") || message.contains("never used") {
-            // Try to extract name between backticks
-            if let Some(start) = message.find('`') {
-                if let Some(end) = message[start + 1..].find('`') {
-                    let name = message[start + 1..start + 1 + end].to_string();
-                    return Some((name, DeadCodeKind::Other("unknown".to_string())));
-                }
-            }
-        }
-
-        None
     }
 
     /// Group dead items by file, the file with the most dead code first
@@ -381,7 +314,10 @@ pub(crate) fn estimated_dead_lines(items: &[DeadItem]) -> usize {
 /// how the summary came to print "Total dead lines: 20" for a 5-line file while
 /// the project percentage had already been capped. `None` means the length is
 /// unknown, and the raw estimate is the best available answer.
-pub(crate) fn estimated_dead_lines_bounded(items: &[DeadItem], total_lines: Option<usize>) -> usize {
+pub(crate) fn estimated_dead_lines_bounded(
+    items: &[DeadItem],
+    total_lines: Option<usize>,
+) -> usize {
     let estimate = estimated_dead_lines(items);
     total_lines.map_or(estimate, |lines| estimate.min(lines))
 }

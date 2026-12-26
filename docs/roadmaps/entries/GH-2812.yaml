@@ -1,0 +1,19 @@
+- id: GH-2812
+  github_issue: 2812
+  item_type: task
+  title: "Other commands still believe cargo results of another checkout when the target folder is shared"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-26T12:20:00+00:00"
+  updated: "2026-12-26T12:20:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - Each command named in the ticket judges the files of its own checkout, or says that it could not tell
+  - A test runs each measured command on two checkouts that share a target folder
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

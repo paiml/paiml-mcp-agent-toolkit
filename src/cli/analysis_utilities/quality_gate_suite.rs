@@ -244,11 +244,31 @@ async fn run_project_suite(project_path: &Path) -> Result<GateSuite> {
         );
     }
 
+    move_crashed_checks(&results.not_measured, project_path, &mut ran, &mut not_run);
+
     Ok(GateSuite {
         violations,
         ran,
         not_run,
     })
+}
+
+/// A check that crashed did not measure, so it moves from `ran` to `not_run`.
+fn move_crashed_checks(
+    not_measured: &[UnmeasuredCheck],
+    path: &Path,
+    ran: &mut Vec<String>,
+    not_run: &mut Vec<UnrunCheck>,
+) {
+    for crash in not_measured.iter().filter(|r| r.reason == CHECK_CRASHED) {
+        let check = crash.check.replace('_', "-");
+        ran.retain(|name| name != &check);
+        not_run.push(UnrunCheck {
+            check,
+            path: path.to_path_buf(),
+            reason: crash.reason.clone(),
+        });
+    }
 }
 
 async fn run_file_suite(file_path: &Path) -> Result<GateSuite> {
@@ -297,12 +317,15 @@ async fn run_file_suite(file_path: &Path) -> Result<GateSuite> {
     )
     .await?;
 
+    let mut ran: Vec<String> = file_suite_checks()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    move_crashed_checks(&results.not_measured, file_path, &mut ran, &mut not_run);
+
     Ok(GateSuite {
         violations,
-        ran: file_suite_checks()
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
+        ran,
         not_run,
     })
 }
@@ -322,7 +345,13 @@ pub fn apply_gate_exclude_paths(
         return 0;
     }
     let before = violations.len();
-    filter_violations_by_exclude(violations, &exclude_paths);
+    // A crashed check names the project, not a file of it, so no exclusion can hide it.
+    let (crashed, mut found): (Vec<_>, Vec<_>) = std::mem::take(violations)
+        .into_iter()
+        .partition(|v| v.check_type == PANIC_CHECK_TYPE);
+    filter_violations_by_exclude(&mut found, &exclude_paths);
+    violations.extend(crashed);
+    violations.extend(found);
     before - violations.len()
 }
 
