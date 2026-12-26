@@ -1,5 +1,22 @@
 // ── Coverage-gaps mode ──────────────────────────────────────────────────────
 
+/// Whether there are coverage data. A file that the user named must be readable.
+async fn add_coverage(
+    results: &mut [QueryResult],
+    project_path: &std::path::Path,
+    cov_path: Option<&std::path::Path>,
+) -> anyhow::Result<bool> {
+    match enrich_results_with_coverage(results, project_path, cov_path).await {
+        Ok(()) => Ok(true),
+        Err(e) if cov_path.is_some() => anyhow::bail!("no coverage data: {e}"),
+        Err(e) => {
+            eprintln!("{YELLOW}Warning:{RESET} {}", e);
+            eprintln!("{DIM}Showing functions without coverage enrichment.{RESET}");
+            Ok(false)
+        }
+    }
+}
+
 /// Handle `--coverage-gaps` mode: rank all functions by uncovered lines,
 /// classifying exclusions to filter out coverage(off), dead code, and Makefile patterns.
 #[allow(clippy::too_many_arguments)]
@@ -55,16 +72,7 @@ pub(super) async fn handle_coverage_gaps_mode(
         eprintln!("Loading coverage data...");
     }
     let cov_path = coverage_file.as_deref();
-    let coverage_loaded =
-        match enrich_results_with_coverage(&mut results, project_path, cov_path).await {
-            Ok(()) => true,
-            Err(e) if cov_path.is_some() => anyhow::bail!("no coverage data: {e}"),
-            Err(e) => {
-                eprintln!("{YELLOW}Warning:{RESET} {}", e);
-                eprintln!("{DIM}Showing functions without coverage enrichment.{RESET}");
-                false
-            }
-        };
+    let coverage_loaded = add_coverage(&mut results, project_path, cov_path).await?;
 
     // Merge sibling coverage caches for workspace-level coverage gaps
     if coverage_loaded && !siblings.is_empty() {
@@ -331,4 +339,3 @@ pub(super) fn handle_ptx_modes(
     }
     None
 }
-
