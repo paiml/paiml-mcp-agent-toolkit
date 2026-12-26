@@ -163,6 +163,10 @@ fn format_markdown_report(result: &CudaSimdTdgResult) -> Result<String> {
         "| F. GPU/SIMD Specific | {:.1} | 5 |\n",
         result.score.gpu_simd_specific.total()
     ));
+    if !result.score.not_measured.is_empty() {
+        let names = result.score.not_measured_text();
+        md.push_str(&format!("\nNot measured, and not in the total: {names}\n"));
+    }
 
     Ok(md)
 }

@@ -8,6 +8,7 @@ use super::{format_grade, TdgCommandConfig};
 use crate::cli::colors as c;
 use crate::cli::TdgOutputFormat;
 use crate::tdg::formatters::ungraded;
+use crate::tdg::MetricCategory;
 use anyhow::Result;
 
 /// What the project aggregate knows that a bare `TdgScore` cannot say.
@@ -311,14 +312,26 @@ fn format_tdg_score_table(
     } else if include_components {
         line(box_blank());
         line(box_row("📊 Breakdown:"));
-        for (label, value, max) in [
-            ("├─ Structural:    ", score.structural_complexity, 25.0),
-            ("├─ Semantic:      ", score.semantic_complexity, 20.0),
-            ("├─ Duplication:   ", score.duplication_ratio, 20.0),
-            ("├─ Coupling:      ", score.coupling_score, 15.0),
-            ("├─ Documentation: ", score.doc_coverage, 10.0),
-            ("└─ Consistency:   ", score.consistency_score, 10.0),
+        for (label, category, max) in [
+            (
+                "├─ Structural:    ",
+                MetricCategory::StructuralComplexity,
+                25.0,
+            ),
+            (
+                "├─ Semantic:      ",
+                MetricCategory::SemanticComplexity,
+                20.0,
+            ),
+            ("├─ Duplication:   ", MetricCategory::Duplication, 20.0),
+            ("├─ Coupling:      ", MetricCategory::Coupling, 15.0),
+            ("├─ Documentation: ", MetricCategory::Documentation, 10.0),
+            ("└─ Consistency:   ", MetricCategory::Consistency, 10.0),
         ] {
+            let Some(value) = score.points_of(category) else {
+                line(box_row(&format!("{label} not measured")));
+                continue;
+            };
             // c::score already renders "earned/max", so the row must NOT append
             // another "/25": the old template printed "25.0/25.0/25".
             line(box_row(&format!(
@@ -440,8 +453,8 @@ fn format_tdg_score_json(
                     "semantic_complexity": score.semantic_complexity,
                     "duplication": score.duplication_ratio,
                     "coupling": score.coupling_score,
-                    "documentation": score.doc_coverage,
-                    "consistency": score.consistency_score,
+                    "documentation": score.points_of(MetricCategory::Documentation),
+                    "consistency": score.points_of(MetricCategory::Consistency),
                 }))
             } else {
                 None
@@ -536,12 +549,12 @@ fn component_breakdown_markdown(score: &crate::tdg::TdgScore) -> String {
         score.coupling_score
     ));
     out.push_str(&format!(
-        "| Documentation | {:.1} | 10 |\n",
-        score.doc_coverage
+        "| Documentation | {} | 10 |\n",
+        score.points_text(MetricCategory::Documentation)
     ));
     out.push_str(&format!(
-        "| Consistency | {:.1} | 10 |\n",
-        score.consistency_score
+        "| Consistency | {} | 10 |\n",
+        score.points_text(MetricCategory::Consistency)
     ));
     out
 }

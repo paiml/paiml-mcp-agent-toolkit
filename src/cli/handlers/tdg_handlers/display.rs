@@ -79,8 +79,8 @@ pub(crate) fn format_history_output(
                         "semantic_complexity": r.score.semantic_complexity,
                         "duplication_ratio": r.score.duplication_ratio,
                         "coupling_score": r.score.coupling_score,
-                        "doc_coverage": r.score.doc_coverage,
-                        "consistency_score": r.score.consistency_score,
+                        "doc_coverage": r.score.points_of(crate::tdg::MetricCategory::Documentation),
+                        "consistency_score": r.score.points_of(crate::tdg::MetricCategory::Consistency),
                         "entropy_score": r.score.entropy_score,
                     },
                     "git_context": r.git_context.as_ref().map(|git| serde_json::json!({

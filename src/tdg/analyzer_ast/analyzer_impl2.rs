@@ -40,8 +40,9 @@ impl TdgAnalyzerAst {
         score.semantic_complexity = simple_score.semantic_complexity;
         score.duplication_ratio = simple_score.duplication_ratio;
         score.coupling_score = simple_score.coupling_score;
-        score.doc_coverage = simple_score.doc_coverage;
-        score.consistency_score = simple_score.consistency_score;
+        for category in [MetricCategory::Documentation, MetricCategory::Consistency] {
+            score.record(category, simple_score.points_of(category));
+        }
 
         Ok(())
     }
@@ -69,9 +70,5 @@ struct RustComplexityVisitor {
     import_count: u32,
     external_calls: u32,
     interface_implementations: u32,
-    documented_items: u32,
-    total_public_items: u32,
-    comment_lines: u32,
-    total_lines: u32,
     current_depth: usize,
 }

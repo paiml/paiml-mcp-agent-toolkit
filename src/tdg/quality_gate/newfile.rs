@@ -126,6 +126,7 @@ mod tests {
                     has_critical_defects: false,
                     critical_defects_suppressed: None,
                     has_contract_coverage: false,
+                    not_measured: Vec::new(),
                 },
                 components: ComponentScores::default(),
                 git_context: None,

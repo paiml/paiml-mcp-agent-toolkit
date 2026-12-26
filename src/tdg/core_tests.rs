@@ -125,9 +125,9 @@ fn test_tdg_score_calculate_total() {
 
     score.calculate_total();
 
-    // After clamping: 20+18+19+14+9+8+10(clamped) = 98.0
-    assert_eq!(score.total, 98.0);
-    assert_eq!(score.grade, Grade::APlus); // 98.0 >= 95.0 = A+
+    // After clamping: 20+18+19+14+9+8+10(clamped) = 98 of 110 points
+    assert!((score.total - 98.0 / 1.1).abs() < 0.001, "{}", score.total);
+    assert_eq!(score.grade, Grade::AMinus); // 89.1 is under 90
 }
 
 #[test]

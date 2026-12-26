@@ -273,13 +273,12 @@ fn func5() -> i32 { return 42; }
     fn test_grade_calculation_with_entropy() {
         let test_cases = [
             // (struct, sem, dup, coup, doc, cons, entropy, expected_grade)
-            // Note: With normalization, max components sum to 100 before entropy,
-            // and adding entropy scales it down slightly
-            (25.0, 20.0, 20.0, 15.0, 10.0, 10.0, 10.0, Grade::APlus), // Perfect with entropy (~100)
-            (20.0, 15.0, 15.0, 10.0, 8.0, 8.0, 8.0, Grade::BPlus),    // Good (~84)
-            (15.0, 12.0, 12.0, 8.0, 6.0, 6.0, 6.0, Grade::CPlus), // Average (~65) - right at boundary
-            (10.0, 8.0, 8.0, 5.0, 4.0, 4.0, 4.0, Grade::F),       // Below average (~43) < 50 = F
-            (5.0, 4.0, 4.0, 2.0, 2.0, 2.0, 2.0, Grade::F),        // Poor (~21)
+            // The total is the share of the 110 points that a file with entropy can reach.
+            (25.0, 20.0, 20.0, 15.0, 10.0, 10.0, 10.0, Grade::APlus), // 110 of 110
+            (20.0, 15.0, 15.0, 10.0, 8.0, 8.0, 8.0, Grade::B),        // 84 of 110 = 76.4
+            (15.0, 12.0, 12.0, 8.0, 6.0, 6.0, 6.0, Grade::CMinus),    // 65 of 110 = 59.1
+            (10.0, 8.0, 8.0, 5.0, 4.0, 4.0, 4.0, Grade::F),           // 43 of 110 = 39.1
+            (5.0, 4.0, 4.0, 2.0, 2.0, 2.0, 2.0, Grade::F),            // 21 of 110 = 19.1
         ];
 
         for (i, (s, sem, d, c, doc, cons, ent, expected)) in test_cases.iter().enumerate() {
@@ -971,11 +970,7 @@ object Greeter {
         assert_eq!(score.language, Language::Scala);
     }
 
-    #[test]
-    fn test_analyze_scala_class_with_pattern_match_and_branches() {
-        // Exercises is_scala_control_flow + structural_metrics
-        let analyzer = analyzer();
-        let src = r#"
+    const SCALA_BRANCHES: &str = r#"
 class Calculator {
   def classify(n: Int): String = {
     if (n > 0) {
@@ -992,7 +987,14 @@ class Calculator {
   }
 }
 "#;
-        let score = analyzer.analyze_source(src, Language::Scala, None).unwrap();
+
+    #[test]
+    fn test_analyze_scala_class_with_pattern_match_and_branches() {
+        // Exercises is_scala_control_flow + structural_metrics
+        let analyzer = analyzer();
+        let score = analyzer
+            .analyze_source(SCALA_BRANCHES, Language::Scala, None)
+            .unwrap();
         assert!(score.total >= 0.0);
     }
 

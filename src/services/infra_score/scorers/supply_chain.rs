@@ -7,7 +7,7 @@
 //! SC-04 (2pts): Provenance/attestation (SLSA)
 //! SC-05 (2pts): Signed commits config
 
-use super::{read_workflow_files, InfraScorer};
+use super::{read_workflow_files, InfraScorer, NO_PROTECTION_FILE};
 use crate::services::infra_score::models::*;
 use async_trait::async_trait;
 use std::path::Path;
@@ -46,14 +46,15 @@ impl InfraScorer for SupplyChainScorer {
             .collect::<Vec<_>>()
             .join("\n");
 
-        let uses_sovereign_ci = all_content.contains("sovereign-ci");
+        let uses_sovereign_ci =
+            crate::services::reusable_workflow::calls_sovereign_ci(&all_content);
 
         let mut checks = Vec::new();
         let mut findings = Vec::new();
 
         // SC-01 (5pts): Branch protection
-        let sc01 = check_branch_protection(repo_path, &workflows);
-        if !sc01.passed {
+        let sc01 = check_branch_protection(repo_path);
+        if !sc01.passed && !sc01.not_measured {
             findings.push(InfraFinding {
                 severity: InfraSeverity::Fail,
                 check_id: "SC-01".to_string(),
@@ -142,7 +143,7 @@ impl InfraScorer for SupplyChainScorer {
 }
 
 /// SC-01: Branch protection (CODEOWNERS, rulesets, PR requirements)
-fn check_branch_protection(repo_path: &Path, workflows: &[(String, String)]) -> InfraCheck {
+fn check_branch_protection(repo_path: &Path) -> InfraCheck {
     let github_dir = repo_path.join(".github");
 
     // Check for CODEOWNERS
@@ -168,24 +169,7 @@ fn check_branch_protection(repo_path: &Path, workflows: &[(String, String)]) -> 
         }
     }
 
-    // Check if any workflow uses pull_request trigger (implies branch protection)
-    for (name, content) in workflows {
-        if content.contains("pull_request:") || content.contains("pull_request_target:") {
-            return InfraCheck::pass(
-                "SC-01",
-                "Branch protection",
-                5.0,
-                vec![format!("Workflow {} uses pull_request trigger", name)],
-            );
-        }
-    }
-
-    InfraCheck::fail(
-        "SC-01",
-        "Branch protection",
-        5.0,
-        vec!["No branch protection indicators found".to_string()],
-    )
+    InfraCheck::not_measured("SC-01", "Branch protection", 5.0, NO_PROTECTION_FILE)
 }
 
 /// SC-02: No hardcoded secrets in workflow files
@@ -444,26 +428,24 @@ mod tests {
         let gh_dir = tmp.path().join(".github");
         fs::create_dir_all(&gh_dir).unwrap();
         fs::write(gh_dir.join("CODEOWNERS"), "* @org/team").unwrap();
-        let check = check_branch_protection(tmp.path(), &[]);
+        let check = check_branch_protection(tmp.path());
         assert!(check.passed);
     }
 
-    #[test]
-    fn test_sc01_pr_trigger() {
-        let tmp = TempDir::new().unwrap();
-        let workflows = vec![(
-            "ci.yml".to_string(),
-            "on:\n  pull_request:\n    branches: [main]".to_string(),
-        )];
-        let check = check_branch_protection(tmp.path(), &workflows);
-        assert!(check.passed);
-    }
-
-    #[test]
-    fn test_sc01_no_protection() {
-        let tmp = TempDir::new().unwrap();
-        let check = check_branch_protection(tmp.path(), &[]);
-        assert!(!check.passed);
+    /// A trigger is no protection: 5 points, and 3 more in the other category (GH-2725).
+    #[tokio::test]
+    async fn a_pull_request_trigger_says_nothing_about_branch_protection() {
+        let tmp = TempDir::new().expect("tempdir");
+        let workflows = tmp.path().join(".github/workflows");
+        fs::create_dir_all(&workflows).expect("mkdir");
+        fs::write(workflows.join("ci.yml"), "on:\n  pull_request:\n").expect("write");
+        let score = SupplyChainScorer::new().score(tmp.path()).await;
+        let score = score.expect("score");
+        assert!(score.checks[0].not_measured && !score.checks[0].passed);
+        assert_eq!(score.max_score, 10.0);
+        let finding = score.findings.iter().find(|f| f.check_id == "SC-01");
+        let finding = finding.expect("SC-01 is named");
+        assert!(finding.message.starts_with("Not measured"), "{finding:?}");
     }
 
     #[test]

@@ -326,8 +326,8 @@ async fn a_clean_tree_keeps_full_duplication_marks() {
     );
     let total = project.average_score.expect("average");
     assert!(
-        total > 95.0,
-        "a clean tree must still grade well, got {total}"
+        total > 90.0,
+        "these files lack only documentation, got {total}"
     );
 }
 

@@ -5,7 +5,7 @@ use crate::cli::enums::TdgOutputFormat;
 use crate::tdg::formatters::{
     format_comparison, format_human, format_json, format_markdown, format_project, ungraded,
 };
-use crate::tdg::TdgAnalyzer;
+use crate::tdg::{MetricCategory, TdgAnalyzer};
 
 /// Configuration for TDG analysis (SPRINT-22)
 #[derive(Debug, Clone)]
@@ -56,6 +56,18 @@ fn is_test_source(path: &Path) -> bool {
         || stem.contains("_tests_")
 }
 
+/// Shows where a defect is, by its first place.
+fn print_first_instance(defect: &crate::services::defect_detector::DefectPattern) {
+    let Some(instance) = defect.instances.first() else {
+        return;
+    };
+    eprintln!(
+        "❌ CRITICAL DEFECT: {} in {}:{}:{}",
+        defect.name, instance.file, instance.line, instance.column
+    );
+    eprintln!("   Code: {}", instance.code_snippet);
+}
+
 /// Check for critical defects in the project (Known Defects v2.1).
 ///
 /// Reports what it found; only the `analyze build-tdg` gate turns a finding into
@@ -88,40 +100,27 @@ async fn check_for_critical_defects(path: &Path, fail_on_critical: bool) -> Resu
     {
         let file_path = entry.path();
 
-        // Only process Rust files
-        if !file_path.is_file() || file_path.extension() != Some(std::ffi::OsStr::new("rs")) {
-            continue;
-        }
-
         // Test code is not a production defect — see `is_test_source`.
-        if is_test_source(file_path) {
+        let is_rust = file_path.extension() == Some(std::ffi::OsStr::new("rs"));
+        if !is_rust || !file_path.is_file() || is_test_source(file_path) {
             continue;
         }
 
-        // Read file content
-        let content = match tokio::fs::read_to_string(file_path).await {
-            Ok(c) => c,
-            Err(_) => continue, // Skip files we can't read
+        // Skip files we can't read
+        let Ok(content) = tokio::fs::read_to_string(file_path).await else {
+            continue;
         };
 
         // Detect defects
         let defects = detector.detect(&content, file_path);
 
-        // Count critical defects
-        for defect in &defects {
-            if defect.severity == Severity::Critical {
-                critical_defects_found = true;
-                critical_count += defect.instances.len();
-
-                // Print first occurrence for visibility
-                if let Some(instance) = defect.instances.first() {
-                    eprintln!(
-                        "❌ CRITICAL DEFECT: {} in {}:{}:{}",
-                        defect.name, instance.file, instance.line, instance.column
-                    );
-                    eprintln!("   Code: {}", instance.code_snippet);
-                }
-            }
+        let critical = defects
+            .iter()
+            .filter(|defect| defect.severity == Severity::Critical);
+        for defect in critical {
+            critical_defects_found = true;
+            critical_count += defect.instances.len();
+            print_first_instance(defect);
         }
     }
 
@@ -500,14 +499,14 @@ fn project_markdown(project: &crate::tdg::ProjectScore, include_components: bool
         for file in &project.files {
             let _ = writeln!(
                 w,
-                "| `{}` | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} |",
+                "| `{}` | {:.1} | {:.1} | {:.1} | {:.1} | {} | {} |",
                 file_label(file),
                 file.structural_complexity,
                 file.semantic_complexity,
                 file.duplication_ratio,
                 file.coupling_score,
-                file.doc_coverage,
-                file.consistency_score
+                file.points_text(MetricCategory::Documentation),
+                file.points_text(MetricCategory::Consistency)
             );
         }
     }
@@ -535,14 +534,14 @@ fn components_text(project: &crate::tdg::ProjectScore) -> String {
         let _ = writeln!(
             out,
             "  {:<48} structural {:>5.1}  semantic {:>5.1}  duplication {:>5.1}  \
-             coupling {:>5.1}  documentation {:>5.1}  consistency {:>5.1}",
+             coupling {:>5.1}  documentation {:>5}  consistency {:>5}",
             file_label(file),
             file.structural_complexity,
             file.semantic_complexity,
             file.duplication_ratio,
             file.coupling_score,
-            file.doc_coverage,
-            file.consistency_score
+            file.points_text(MetricCategory::Documentation),
+            file.points_text(MetricCategory::Consistency)
         );
     }
     out
@@ -649,8 +648,8 @@ fn sarif_score_properties(score: &crate::tdg::TdgScore) -> serde_json::Value {
         "semantic_complexity": score.semantic_complexity,
         "duplication_ratio": score.duplication_ratio,
         "coupling_score": score.coupling_score,
-        "doc_coverage": score.doc_coverage,
-        "consistency_score": score.consistency_score,
+        "doc_coverage": score.points_of(MetricCategory::Documentation),
+        "consistency_score": score.points_of(MetricCategory::Consistency),
         "has_contract_coverage": score.has_contract_coverage,
     })
 }

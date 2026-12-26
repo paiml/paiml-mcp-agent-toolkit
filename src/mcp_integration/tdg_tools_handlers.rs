@@ -123,8 +123,8 @@ impl McpTool for AnalyzeTechnicalDebtTool {
                     "semantic_complexity": score.semantic_complexity,
                     "duplication_ratio": score.duplication_ratio,
                     "coupling_score": score.coupling_score,
-                    "doc_coverage": score.doc_coverage,
-                    "consistency_score": score.consistency_score,
+                    "doc_coverage": score.points_of(crate::tdg::MetricCategory::Documentation),
+                    "consistency_score": score.points_of(crate::tdg::MetricCategory::Consistency),
                     "entropy_score": score.entropy_score,
                 },
                 "penalties": if include_penalties {
@@ -204,35 +204,21 @@ impl McpTool for GetQualityRecommendationsTool {
 
         // Analyze file or project
         let score = if path.is_dir() {
-            analyzer
-                .analyze_project(&path)
-                .map_err(|e| McpError {
-                    code: error_codes::INTERNAL_ERROR,
-                    message: format!("Analysis failed: {}", e),
-                    data: None,
-                })?
-                .average()
+            analyzer.analyze_project(&path).map(|p| p.average())
         } else {
-            analyzer.analyze_file(&path).map_err(|e| McpError {
-                code: error_codes::INTERNAL_ERROR,
-                message: format!("Analysis failed: {}", e),
-                data: None,
-            })?
+            analyzer.analyze_file(&path)
         };
+        let score = score.map_err(|e| McpError {
+            code: error_codes::INTERNAL_ERROR,
+            message: format!("Analysis failed: {}", e),
+            data: None,
+        })?;
 
         // Generate recommendations based on penalties
         let mut recommendations = Vec::new();
 
         for penalty in &score.penalties_applied {
-            let severity = if penalty.amount > 10.0 {
-                "critical"
-            } else if penalty.amount > 5.0 {
-                "high"
-            } else if penalty.amount > 2.0 {
-                "medium"
-            } else {
-                "low"
-            };
+            let severity = penalty_severity(penalty.amount);
 
             // Filter by minimum severity
             if !should_include_severity(severity, min_severity) {
@@ -276,5 +262,15 @@ impl McpTool for GetQualityRecommendationsTool {
             "total_recommendations": recommendations.len(),
             "min_severity_applied": min_severity,
         }))
+    }
+}
+
+/// How severe a penalty is, by the points that it takes.
+fn penalty_severity(amount: f32) -> &'static str {
+    match amount {
+        a if a > 10.0 => "critical",
+        a if a > 5.0 => "high",
+        a if a > 2.0 => "medium",
+        _ => "low",
     }
 }

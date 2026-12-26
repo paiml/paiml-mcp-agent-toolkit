@@ -94,16 +94,16 @@ impl TdgAnalyzer {
         source: &str,
         language: Language,
         _tracker: &mut PenaltyTracker,
-    ) -> f32 {
+    ) -> Option<f32> {
         let total_lines = source.lines().count();
         if total_lines == 0 {
-            return self.config.weights.documentation;
+            return None;
         }
 
         let doc_lines = count_doc_lines(source, language);
 
         let coverage = doc_lines as f32 / total_lines as f32;
-        (coverage * self.config.weights.documentation).min(self.config.weights.documentation)
+        Some((coverage * self.config.weights.documentation).min(self.config.weights.documentation))
     }
 
     fn analyze_consistency(
@@ -111,11 +111,11 @@ impl TdgAnalyzer {
         source: &str,
         _language: Language,
         _tracker: &mut PenaltyTracker,
-    ) -> f32 {
+    ) -> Option<f32> {
         // Simple consistency check based on indentation style
         let lines: Vec<&str> = source.lines().collect();
         if lines.is_empty() {
-            return self.config.weights.consistency;
+            return None;
         }
 
         let mut tab_count = 0;
@@ -131,7 +131,7 @@ impl TdgAnalyzer {
 
         let total_indented = tab_count + space_count;
         if total_indented == 0 {
-            return self.config.weights.consistency;
+            return None;
         }
 
         let consistency = if tab_count > space_count {
@@ -140,7 +140,7 @@ impl TdgAnalyzer {
             space_count as f32 / total_indented as f32
         };
 
-        consistency * self.config.weights.consistency
+        Some(consistency * self.config.weights.consistency)
     }
 }
 

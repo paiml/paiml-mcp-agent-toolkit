@@ -75,34 +75,37 @@ impl TdgAnalyzerAst {
                 t.starts_with("--") || t.starts_with("/*")
             })
             .count() as u32;
-        score.doc_coverage =
-            self.score_documentation(comment_lines, total_lines as u32, comment_lines, total_lines as u32, tracker);
+        let documentation = self.score_documentation(comment_lines, total_lines as u32, comment_lines, total_lines as u32, tracker);
+        score.record(MetricCategory::Documentation, documentation);
 
         // Consistency: keyword casing (all-upper vs mixed)
-        let sql_keywords = ["SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "JOIN", "GROUP", "ORDER", "HAVING"];
-        let mut upper_kw = 0u32;
-        let mut lower_kw = 0u32;
-        for line in source.lines() {
-            for kw in &sql_keywords {
-                if line.contains(kw) {
-                    upper_kw += 1;
-                }
-                if line.contains(&kw.to_lowercase()) && !line.contains(kw) {
-                    lower_kw += 1;
-                }
-            }
-        }
-        let total_kw = upper_kw + lower_kw;
-        if total_kw > 0 {
-            let dominant = upper_kw.max(lower_kw) as f32 / total_kw as f32;
-            score.consistency_score = dominant * self.config.weights.consistency;
-        } else {
-            score.consistency_score = self.config.weights.consistency;
-        }
+        let consistency = keyword_casing(source);
+        let weight = self.config.weights.consistency;
+        score.record(
+            MetricCategory::Consistency,
+            consistency.map(|share| share * weight),
+        );
 
         // Entropy
         score.entropy_score = self.score_entropy_analysis(source, score.language, tracker);
 
         Ok(())
     }
+}
+
+/// The share of the more common casing of the keywords, or `None` without a keyword.
+fn keyword_casing(source: &str) -> Option<f32> {
+    const KEYWORDS: [&str; 10] = [
+        "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "JOIN", "GROUP", "ORDER", "HAVING",
+    ];
+    let (mut upper, mut lower) = (0u32, 0u32);
+    for line in source.lines() {
+        for keyword in KEYWORDS {
+            let is_upper = line.contains(keyword);
+            upper += u32::from(is_upper);
+            lower += u32::from(!is_upper && line.contains(&keyword.to_lowercase()));
+        }
+    }
+    let total = upper + lower;
+    (total > 0).then(|| upper.max(lower) as f32 / total as f32)
 }

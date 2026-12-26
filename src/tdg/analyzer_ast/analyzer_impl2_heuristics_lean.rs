@@ -50,13 +50,14 @@ impl TdgAnalyzerAst {
         // ── Documentation: doc comments (/--, /-!, --) ──
         let doc_lines = Self::lean_count(&lines, Self::is_lean_doc_line);
         let def_count = Self::lean_count(&lines, Self::is_lean_declaration);
-        score.doc_coverage = self.score_documentation(
+        let documentation = self.score_documentation(
             doc_lines,
-            def_count.max(1),
+            def_count,
             doc_lines,
             total_lines,
             tracker,
         );
+ score.record(MetricCategory::Documentation, documentation);
 
         // ── Consistency: indentation style ──
         score.consistency_score =

@@ -311,7 +311,7 @@ fn undocumented() {}
 "#;
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_documentation(source, Language::Rust, &mut tracker);
+        let score = analyzer.analyze_documentation(source, Language::Rust, &mut tracker).expect("measured");
         assert!(score > 0.0);
     }
 
@@ -327,7 +327,7 @@ def func():
 "#;
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_documentation(source, Language::Python, &mut tracker);
+        let score = analyzer.analyze_documentation(source, Language::Python, &mut tracker).expect("measured");
         assert!(score > 0.0);
     }
 
@@ -336,7 +336,7 @@ def func():
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
         let score = analyzer.analyze_documentation("", Language::Rust, &mut tracker);
-        assert!(score > 0.0);
+        assert_eq!(score, None, "nothing to measure");
     }
 
     #[test]
@@ -344,7 +344,7 @@ def func():
         let source = "\tfn foo() {\n\t\treturn 1;\n\t}";
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker);
+        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker).expect("measured");
         assert!(score > 0.0);
     }
 
@@ -353,7 +353,7 @@ def func():
         let source = "    fn foo() {\n        return 1;\n    }";
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker);
+        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker).expect("measured");
         assert!(score > 0.0);
     }
 
@@ -362,7 +362,7 @@ def func():
         let source = "\tfn foo() {\n    return 1;\n\t}";
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker);
+        let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker).expect("measured");
         assert!(score > 0.0);
     }
 
@@ -371,7 +371,7 @@ def func():
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
         let score = analyzer.analyze_consistency("", Language::Rust, &mut tracker);
-        assert!(score > 0.0);
+        assert_eq!(score, None, "nothing to measure");
     }
 
     #[test]
@@ -380,7 +380,7 @@ def func():
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
         let score = analyzer.analyze_consistency(source, Language::Rust, &mut tracker);
-        assert!(score > 0.0);
+        assert_eq!(score, None, "nothing to measure");
     }
 
     #[test]
@@ -587,7 +587,7 @@ def foo : Nat := 42
 "#;
         let analyzer = TdgAnalyzer::new().unwrap();
         let mut tracker = PenaltyTracker::new();
-        let score = analyzer.analyze_documentation(source, Language::Lean, &mut tracker);
+        let score = analyzer.analyze_documentation(source, Language::Lean, &mut tracker).expect("measured");
         assert!(score > 0.0, "Lean documentation analysis should detect doc comments");
     }
 

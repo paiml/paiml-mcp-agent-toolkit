@@ -28,142 +28,86 @@ impl RustToolingScorer {
     pub(super) const RUSTFMT_POINTS: f64 = 5.0;
     pub(super) const AUDIT_POINTS: f64 = 7.0;
 
-    /// Run clippy and calculate tiered score
+    /// Run clippy: 10 points without a warning, 8 with some, and none for code that does
+    /// not compile or that breaks a lint which is an error by default.
     pub(crate) fn score_clippy(&self, project_path: &Path) -> ScorerResult<f64> {
-        // Check if Cargo.toml exists
         if !project_path.join("Cargo.toml").exists() {
             return Err(ScorerError::InvalidProject(
                 "No Cargo.toml found".to_string(),
             ));
         }
-
-        // Run clippy with JSON output
+        // Without `-D warnings`, a failure is an error in the code and not just a warning.
         let mut clippy = Command::new("cargo");
         clippy
-            .args(["clippy", "--all-targets", "--", "-D", "warnings"])
+            .args(["clippy", "--all-targets"])
             .current_dir(project_path);
         let output = crate::utils::own_cargo::output(&clippy);
-
-        match output {
-            Ok(result) => {
-                // If clippy succeeds (exit code 0), give full 10 points
-                if result.status.success() {
-                    Ok(10.0)
-                } else {
-                    // Parse stderr to determine warning levels
-                    let stderr = String::from_utf8_lossy(&result.stderr);
-
-                    let mut score: f64 = 10.0;
-
-                    // Deduct points based on warning levels
-                    // This is a simplified heuristic - real implementation
-                    // would parse clippy JSON output
-                    if stderr.contains("warning") || stderr.contains("error") {
-                        // Assume some warnings - deduct points
-                        score -= 2.0;
-                    }
-
-                    Ok(score.max(0.0))
-                }
-            }
-            Err(e) => {
-                // If cargo/clippy not found, gracefully degrade
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    Err(ScorerError::ToolNotFound("cargo clippy".to_string()))
-                } else {
-                    Err(ScorerError::CommandError(e.to_string()))
-                }
-            }
-        }
+        let output = ran_or_missing(output, "cargo clippy")?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let summary = |line: &str| line.starts_with("warning: `") && line.contains(" generated ");
+        Ok(match output.status.success() {
+            false => 0.0,
+            true if stderr.lines().any(summary) => 8.0,
+            true => 10.0,
+        })
     }
 
     /// Run rustfmt check and calculate score
     pub(super) fn score_rustfmt(&self, project_path: &Path) -> ScorerResult<f64> {
         // Run rustfmt in check mode (doesn't modify files)
         let output = Command::new("cargo")
-            .arg("fmt")
-            .arg("--")
-            .arg("--check")
+            .args(["fmt", "--", "--check"])
             .current_dir(project_path)
             .output();
-
-        match output {
-            Ok(result) => {
-                // If rustfmt check passes, give full 5 points
-                if result.status.success() {
-                    Ok(5.0)
-                } else {
-                    // Formatting issues found
-                    Ok(0.0)
-                }
-            }
-            Err(e) => {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    Err(ScorerError::ToolNotFound("cargo fmt".to_string()))
-                } else {
-                    Err(ScorerError::CommandError(e.to_string()))
-                }
-            }
-        }
+        let output = ran_or_missing(output, "cargo fmt")?;
+        Ok(if output.status.success() { 5.0 } else { 0.0 })
     }
 
     /// Run cargo-audit and calculate risk-based score
     pub(super) fn score_cargo_audit(&self, project_path: &Path) -> ScorerResult<f64> {
-        // Run cargo-audit with JSON output for proper parsing
         let output = Command::new("cargo")
             .args(["audit", "--json"])
             .current_dir(project_path)
             .output();
+        let output = ran_or_missing(output, "cargo audit")?;
+        // The exit code is 1 for a finding and also for a failure. Only a report counts:
+        // without one, 7 of 7 points went to projects that nobody had audited (GH-2725).
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let Some(vuln_counts) = self.parse_audit_json(&stdout) else {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let why = stderr.lines().last().unwrap_or("no report").to_string();
+            return Err(ScorerError::CommandError(why));
+        };
 
-        match output {
-            Ok(result) => {
-                let stdout = String::from_utf8_lossy(&result.stdout);
+        // Risk-based scoring (cumulative deductions):
+        // Each Critical: -3.5pts, High: -2pts, Medium: -1pt, Low: -0.5pt
+        let mut deduction: f64 = 0.0;
+        deduction += vuln_counts.critical as f64 * 3.5;
+        deduction += vuln_counts.high as f64 * 2.0;
+        deduction += vuln_counts.medium as f64 * 1.0;
+        deduction += vuln_counts.low as f64 * 0.5;
 
-                // Parse JSON output to count vulnerabilities by severity
-                let vuln_counts = self.parse_audit_json(&stdout);
-
-                // Risk-based scoring (cumulative deductions):
-                // Each Critical: -3.5pts, High: -2pts, Medium: -1pt, Low: -0.5pt
-                let mut deduction: f64 = 0.0;
-                deduction += vuln_counts.critical as f64 * 3.5;
-                deduction += vuln_counts.high as f64 * 2.0;
-                deduction += vuln_counts.medium as f64 * 1.0;
-                deduction += vuln_counts.low as f64 * 0.5;
-
-                Ok((7.0 - deduction).max(0.0))
-            }
-            Err(e) => {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    // cargo-audit is not installed, so no advisory database was
-                    // consulted. This used to award 3.5 of 7 — "50% credit for
-                    // clean Cargo.toml", over a Cargo.toml nothing had read.
-                    // The caller turns this into N/A, not into half marks.
-                    Err(ScorerError::ToolNotFound("cargo audit".to_string()))
-                } else {
-                    Err(ScorerError::CommandError(e.to_string()))
-                }
-            }
-        }
+        Ok((7.0 - deduction).max(0.0))
     }
 
-    /// Parse cargo-audit JSON output to count vulnerabilities by severity
-    fn parse_audit_json(&self, json_str: &str) -> VulnerabilityCount {
+    /// Count the vulnerabilities by severity. `None` if this is not a report of cargo-audit.
+    fn parse_audit_json(&self, json_str: &str) -> Option<VulnerabilityCount> {
+        let json = serde_json::from_str::<serde_json::Value>(json_str).ok()?;
         // cargo-audit JSON format: { "vulnerabilities": { "list": [...] } }
-        let json = serde_json::from_str::<serde_json::Value>(json_str).unwrap_or_default();
-        let list = json["vulnerabilities"]["list"].as_array();
+        let list = json.get("vulnerabilities")?.get("list")?.as_array()?;
         let mut counts = VulnerabilityCount::default();
-        for vulnerability in list.into_iter().flatten() {
+        for vulnerability in list {
             let severity = vulnerability["advisory"]["severity"].as_str();
             match severity.unwrap_or_default().to_lowercase().as_str() {
                 "critical" => counts.critical += 1,
-                "high" => counts.high += 1,
                 "medium" => counts.medium += 1,
                 "low" => counts.low += 1,
-                _ => {} // Ignore unknown severities
+                // The reports of cargo-audit itself have no `severity`. Nobody rated it, so
+                // it is not a small one.
+                _ => counts.high += 1,
             }
         }
-
-        counts
+        Some(counts)
     }
 
     /// Check for cargo-deny configuration and calculate score
@@ -179,58 +123,44 @@ impl RustToolingScorer {
     }
 
     /// Score clippy based on mode (10pts)
-    /// `Ok(None)` means NOT MEASURED — fast mode does not run clippy, and a
+    /// `None` means NOT MEASURED — fast mode does not run clippy, and a
     /// machine without the toolchain cannot. See [`Self::CLIPPY_POINTS`].
-    pub(crate) fn score_clippy_by_mode(
-        &self,
-        project_path: &Path,
-        mode: ScoringMode,
-    ) -> ScorerResult<Option<f64>> {
-        if !mode.is_full() {
-            return Ok(None);
-        }
-        match self.score_clippy(project_path) {
-            Ok(score) => Ok(Some(score)),
-            Err(ScorerError::ToolNotFound(_)) => Ok(None),
-            Err(e) => Err(e),
-        }
+    pub(super) fn score_clippy_by_mode(&self, path: &Path, mode: ScoringMode) -> Option<f64> {
+        mode.is_full().then(|| self.score_clippy(path).ok())?
     }
 
-    /// Score rustfmt based on mode (5pts); `Ok(None)` means not measured.
-    pub(super) fn score_rustfmt_by_mode(
-        &self,
-        project_path: &Path,
-        mode: ScoringMode,
-    ) -> ScorerResult<Option<f64>> {
-        if !mode.is_full() {
-            // The presence of a `rustfmt.toml` used to be worth half a point
-            // here. A config file is not a formatted tree.
-            return Ok(None);
-        }
-        match self.score_rustfmt(project_path) {
-            Ok(score) => Ok(Some(score)),
-            Err(ScorerError::ToolNotFound(_)) => Ok(None),
-            Err(e) => Err(e),
-        }
+    /// Score rustfmt based on mode (5pts); `None` means not measured.
+    pub(super) fn score_rustfmt_by_mode(&self, path: &Path, mode: ScoringMode) -> Option<f64> {
+        mode.is_full().then(|| self.score_rustfmt(path).ok())?
     }
 
-    /// Score cargo-audit based on mode (7pts); `Ok(None)` means not measured.
-    pub(super) fn score_audit_by_mode(
-        &self,
-        project_path: &Path,
-        mode: ScoringMode,
-    ) -> ScorerResult<Option<f64>> {
-        if !mode.is_full() {
-            return Ok(None);
-        }
-        match self.score_cargo_audit(project_path) {
-            Ok(score) => Ok(Some(score)),
-            // cargo-audit absent: no advisory database was consulted, so no
-            // statement about this project's advisories can be made. It used
-            // to be worth 3.5 of 7 — "50% credit for clean Cargo.toml", over a
-            // Cargo.toml nothing had looked at.
-            Err(ScorerError::ToolNotFound(_)) => Ok(None),
-            Err(e) => Err(e),
-        }
+    /// Score cargo-audit based on mode (7pts); `None` means not measured.
+    pub(super) fn score_audit_by_mode(&self, path: &Path, mode: ScoringMode) -> Option<f64> {
+        mode.is_full().then(|| self.score_cargo_audit(path).ok())?
     }
+}
+
+/// The output of a cargo command that ran. Cargo itself starts also without the subcommand
+/// and says then that it is not there.
+fn ran_or_missing(
+    output: std::io::Result<std::process::Output>,
+    tool: &str,
+) -> ScorerResult<std::process::Output> {
+    use std::io::ErrorKind::NotFound;
+    let missing = || ScorerError::ToolNotFound(tool.to_string());
+    let output = output.map_err(|e| match e.kind() {
+        NotFound => missing(),
+        _ => ScorerError::CommandError(e.to_string()),
+    })?;
+    if is_missing_subcommand(&String::from_utf8_lossy(&output.stderr)) {
+        return Err(missing());
+    }
+    Ok(output)
+}
+
+/// What cargo and rustup print for a subcommand that is not installed.
+fn is_missing_subcommand(stderr: &str) -> bool {
+    let rustup = |line: &str| line.starts_with("error: '") && line.contains("' is not installed");
+    let says_so = |line: &str| line.starts_with("error: no such command") || rustup(line);
+    stderr.lines().any(says_so)
 }

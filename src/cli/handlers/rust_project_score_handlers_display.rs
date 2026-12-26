@@ -1,5 +1,70 @@
 // Included from rust_project_score_handlers.rs — NO use imports, NO #! attributes
 
+/// The lines of one category in the text report.
+fn category_text(
+    name: &str,
+    category: &crate::services::rust_project_score::models::CategoryScore,
+) -> String {
+    use crate::cli::colors as c;
+    let reset = c::seq(c::RESET);
+    if !category.applicable {
+        return format!("  {}  {name}: N/A{reset}\n", c::seq(c::DIM));
+    }
+
+    let percentage = category.percentage();
+    let (color, icon) = match percentage {
+        p if p >= 90.0 => (c::GREEN, '✓'),
+        p if p >= 70.0 => (c::YELLOW, '⚠'),
+        _ => (c::RED, '✗'),
+    };
+    let mut text = format!(
+        "  {}{icon}{reset} {name}: {} ({})\n",
+        c::seq(color),
+        c::score(category.earned, category.max, 80.0, 60.0),
+        c::pct(percentage, 80.0, 60.0)
+    );
+    if !category.not_measured.is_empty() {
+        let checks = category.not_measured.join(", ");
+        text.push_str(&format!("      not measured: {checks}\n"));
+    }
+    text
+}
+
+/// The recommendations at the end of the text report.
+fn recommendations_text(recommendations: &[String]) -> String {
+    use crate::cli::colors as c;
+    if recommendations.is_empty() {
+        return String::new();
+    }
+    let mut text = format!("{}\n", c::label("Recommendations"));
+    for rec in recommendations {
+        text.push_str(&format!("  {}{rec}{}\n", c::seq(c::DIM_WHITE), c::seq(c::RESET)));
+    }
+    text.push('\n');
+    text
+}
+
+/// The row of one category in the Markdown report.
+fn category_row(
+    name: &str,
+    category: &crate::services::rust_project_score::models::CategoryScore,
+) -> String {
+    use crate::services::rust_project_score::aggregation::PASSING_PERCENTAGE;
+    if !category.applicable {
+        return format!("| {name} | N/A | N/A |\n");
+    }
+    let percentage = category.percentage();
+    let verdict = match percentage {
+        p if p >= PASSING_PERCENTAGE => "Pass",
+        p if p >= 70.0 => "Warning",
+        _ => "Fail",
+    };
+    format!(
+        "| {verdict} {name} | {:.1}/{:.0} | {percentage:.1}% |\n",
+        category.earned, category.max
+    )
+}
+
 /// Format score as human-readable text
 fn format_text(
     score: &crate::services::rust_project_score::orchestrator::ProjectScore,
@@ -70,28 +135,7 @@ fn format_text(
     let hidden = score.categories.len() - categories.len();
 
     for (name, category) in categories {
-        if !category.applicable {
-            output.push_str(&format!("  {}  {}: N/A{}\n", c::seq(c::DIM), name, c::seq(c::RESET)));
-            continue;
-        }
-
-        let percentage = category.percentage();
-
-        let icon = if percentage >= 90.0 {
-            format!("{}✓{}", c::seq(c::GREEN), c::seq(c::RESET))
-        } else if percentage >= 70.0 {
-            format!("{}⚠{}", c::seq(c::YELLOW), c::seq(c::RESET))
-        } else {
-            format!("{}✗{}", c::seq(c::RED), c::seq(c::RESET))
-        };
-
-        output.push_str(&format!(
-            "  {} {}: {} ({})\n",
-            icon,
-            name,
-            c::score(category.earned, category.max, 80.0, 60.0),
-            c::pct(percentage, 80.0, 60.0)
-        ));
+        output.push_str(&category_text(name, category));
     }
     // A filtered list must say what it left out, or the reader cannot tell a
     // clean project from a truncated report.
@@ -105,14 +149,7 @@ fn format_text(
     }
     output.push('\n');
 
-    // Recommendations
-    if !recommendations.is_empty() {
-        output.push_str(&format!("{}\n", c::label("Recommendations")));
-        for rec in recommendations {
-            output.push_str(&format!("  {}{}{}\n", c::seq(c::DIM_WHITE), rec, c::seq(c::RESET)));
-        }
-        output.push('\n');
-    }
+    output.push_str(&recommendations_text(recommendations));
 
     // Footer
     output.push_str(&format!("{}\n", c::rule()));
@@ -177,21 +214,16 @@ fn format_markdown(
     let categories = aggregation::sorted_categories_filtered(&score.categories, failures_only);
     let hidden = score.categories.len() - categories.len();
 
+    let mut not_measured = Vec::new();
     for (name, category) in categories {
-        let percentage = category.percentage();
-
-        let icon = if percentage >= aggregation::PASSING_PERCENTAGE {
-            "Pass"
-        } else if percentage >= 70.0 {
-            "Warning"
-        } else {
-            "Fail"
-        };
-
-        output.push_str(&format!(
-            "| {} {} | {:.1}/{:.0} | {:.1}% |\n",
-            icon, name, category.earned, category.max, percentage
-        ));
+        if !category.not_measured.is_empty() {
+            not_measured.push(format!("{name}: {}", category.not_measured.join(", ")));
+        }
+        output.push_str(&category_row(name, category));
+    }
+    if !not_measured.is_empty() {
+        let list = not_measured.join("; ");
+        output.push_str(&format!("\nNot measured, and not in the maximum: {list}\n"));
     }
     if hidden > 0 {
         output.push_str(&format!(

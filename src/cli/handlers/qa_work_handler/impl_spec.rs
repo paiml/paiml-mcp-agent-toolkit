@@ -343,9 +343,47 @@ async fn judge_claim(
     let Some(cmd) = &claim.validation_cmd else {
         return (S::Unfalsified, None);
     };
+    if let Some(why) = proves_nothing(cmd) {
+        return (S::Unfalsified, Some(why));
+    }
     match run_validation_command(cmd, project_path, runner).await {
         Ok(output) => evaluate_command_output(output, claim.expected_pattern.as_deref()),
         Err(e) => (S::Falsified, Some(format!("Error: {e}"))),
+    }
+}
+
+/// Why the success of a command says nothing about a claim, or `None` if it does. A report
+/// such as `pmat analyze complexity` ends with 0 whatever is in it (GH-2725).
+fn proves_nothing(cmd: &str) -> Option<String> {
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    let has = |flag: &str| words.iter().any(|w| w.starts_with(flag));
+    let (is_check, flag) = match words.as_slice() {
+        ["pmat", "verify" | "validate-readme" | "comply" | "test-discovery", ..] => (true, ""),
+        ["pmat", ..] => (has("--fail") || has("--strict"), "--fail-on-violation"),
+        ["cargo", "fmt", ..] => (has("--check"), "--check"),
+        _ => (true, ""),
+    };
+    let why = || format!("`{cmd}` ends with 0 whatever it finds; add {flag} if it has that");
+    (!is_check).then(why)
+}
+
+#[cfg(test)]
+mod proof_tests {
+    use super::proves_nothing;
+
+    #[test]
+    fn a_report_proves_no_claim() {
+        for report in ["pmat analyze complexity", "pmat tdg src", "cargo fmt"] {
+            assert!(proves_nothing(report).is_some(), "{report}");
+        }
+        for check in [
+            "pmat analyze complexity --max-cyclomatic 10 --fail-on-violation",
+            "pmat verify",
+            "cargo test --lib",
+            "cargo fmt -- --check",
+        ] {
+            assert_eq!(proves_nothing(check), None);
+        }
     }
 }
 

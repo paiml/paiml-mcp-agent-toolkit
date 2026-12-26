@@ -193,9 +193,68 @@ pub struct PopperScore {
     pub gateway_passed: bool,
     /// Grade interpretation
     pub grade: CudaTdgGrade,
+    /// The criteria that nobody measured. `total` leaves their points out.
+    #[serde(default)]
+    pub not_measured: Vec<UnmeasuredCriterion>,
+}
+
+/// A criterion without evidence for or against it (GH-2725).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnmeasuredCriterion {
+    /// Its number and name, such as `C.1 PTX Inspection`
+    pub name: String,
+    /// The points that it would have to give
+    pub points: f64,
+}
+
+impl UnmeasuredCriterion {
+    pub(crate) fn new(name: &str, points: f64) -> Self {
+        Self {
+            name: name.to_string(),
+            points,
+        }
+    }
 }
 
 impl PopperScore {
+    /// The same score as the share of the points that the other criteria have to give. The
+    /// gateway asks for the same share of category A as before.
+    pub(crate) fn without(self, not_measured: Vec<UnmeasuredCriterion>) -> Self {
+        let of = |category: &str| -> f64 {
+            let in_category = not_measured.iter().filter(|c| c.name.starts_with(category));
+            in_category.map(|c| c.points).sum()
+        };
+        let share = |points: f64, max: f64| if max > 0.0 { points / max } else { 0.0 };
+        let category_a = self.falsifiability.total();
+        let reached = share(category_a, FalsifiabilityScore::MAX - of("A."));
+        let needed = FalsifiabilityScore::GATEWAY_THRESHOLD / FalsifiabilityScore::MAX;
+        let gateway_passed = reached >= needed;
+        let points = category_a
+            + self.reproducibility.total()
+            + self.transparency.total()
+            + self.statistical_rigor.total()
+            + self.historical_integrity.total()
+            + self.gpu_simd_specific.total();
+        let total = if gateway_passed {
+            share(points, 100.0 - of("")) * 100.0
+        } else {
+            0.0
+        };
+        Self {
+            total,
+            gateway_passed,
+            grade: CudaTdgGrade::from_score(total, gateway_passed),
+            not_measured,
+            ..self
+        }
+    }
+
+    /// The names of the criteria that nobody measured, for a report.
+    pub(crate) fn not_measured_text(&self) -> String {
+        let names = self.not_measured.iter().map(|c| c.name.as_str());
+        names.collect::<Vec<_>>().join(", ")
+    }
+
     /// Calculate total score with gateway rule
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -231,6 +290,7 @@ impl PopperScore {
             total,
             gateway_passed,
             grade,
+            not_measured: Vec::new(),
         }
     }
 }

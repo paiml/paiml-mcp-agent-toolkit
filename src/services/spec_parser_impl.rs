@@ -157,6 +157,8 @@ impl SpecParser {
             || lower.contains("> ")
             || lower.contains("≥")
             || lower.contains("≤")
+            || lower.contains("<=")
+            || lower.contains(">=")
     }
 
     /// Extract MUST/SHALL/SHOULD claims from a line
@@ -228,6 +230,19 @@ impl SpecParser {
         }
     }
 
+    /// The numbers of the issues that the text names, each once.
+    fn extract_issue_refs(&self, content: &str, spec: &mut ParsedSpec) {
+        for caps in self.issue_ref_regex.captures_iter(content) {
+            let Some(number) = (1..=3).find_map(|group| caps.get(group)) else {
+                continue;
+            };
+            let reference = format!("#{}", number.as_str());
+            if !spec.issue_refs.contains(&reference) {
+                spec.issue_refs.push(reference);
+            }
+        }
+    }
+
     /// Parse specification content
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub fn parse_content(&self, content: &str, path: &Path) -> Result<ParsedSpec> {
@@ -251,28 +266,13 @@ impl SpecParser {
 
         // Extract title from first H1 if not in frontmatter
         if spec.title.is_empty() {
-            for line in content.lines() {
-                if line.starts_with("# ") {
-                    spec.title = line.trim_start_matches("# ").to_string();
-                    break;
-                }
-            }
+            let title = content.lines().find(|line| line.starts_with("# "));
+            spec.title = title.map_or_else(String::new, |line| {
+                line.trim_start_matches("# ").to_string()
+            });
         }
 
-        // Extract issue references
-        for caps in self.issue_ref_regex.captures_iter(content) {
-            let issue_num = caps
-                .get(1)
-                .or_else(|| caps.get(2))
-                .or_else(|| caps.get(3))
-                .map(|m| m.as_str());
-            if let Some(num) = issue_num {
-                let ref_str = format!("#{}", num);
-                if !spec.issue_refs.contains(&ref_str) {
-                    spec.issue_refs.push(ref_str);
-                }
-            }
-        }
+        self.extract_issue_refs(content, &mut spec);
 
         // Parse line by line for structured content
         let lines: Vec<&str> = content.lines().collect();

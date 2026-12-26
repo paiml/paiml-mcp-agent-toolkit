@@ -88,7 +88,7 @@ impl InfraScorer for ProvableContractsScorer {
 
         // PV-01 (3pts): pv lint passes
         let pv01 = check_pv_lint(&contracts_dir).await;
-        if !pv01.passed {
+        if !pv01.passed && !pv01.not_measured {
             findings.push(InfraFinding {
                 severity: InfraSeverity::Warning,
                 check_id: "PV-01".to_string(),
@@ -101,7 +101,7 @@ impl InfraScorer for ProvableContractsScorer {
 
         // PV-02 (3pts): pv score >= 0.5 mean
         let pv02 = check_pv_score(&contracts_dir).await;
-        if !pv02.passed {
+        if !pv02.passed && !pv02.not_measured {
             findings.push(InfraFinding {
                 severity: InfraSeverity::Warning,
                 check_id: "PV-02".to_string(),
@@ -115,7 +115,7 @@ impl InfraScorer for ProvableContractsScorer {
 
         // PV-03 (2pts): Proof level L2+
         let pv03 = check_proof_level(&contracts_dir).await;
-        if !pv03.passed {
+        if !pv03.passed && !pv03.not_measured {
             findings.push(InfraFinding {
                 severity: InfraSeverity::Info,
                 check_id: "PV-03".to_string(),
@@ -231,7 +231,10 @@ fn count_yaml_files_recursive(dir: &Path) -> usize {
         .sum()
 }
 
-/// PV-01: Run pv lint (via CLI if available, else check YAML structure)
+/// Why the checks that call `pv` say nothing.
+const NO_PV: &str = "`pv` is not installed (cargo install aprender-contracts-cli)";
+
+/// PV-01: Run pv lint
 async fn check_pv_lint(contracts_dir: &Path) -> InfraCheck {
     // Try running pv lint
     let output = tokio::process::Command::new("pv")
@@ -258,25 +261,7 @@ async fn check_pv_lint(contracts_dir: &Path) -> InfraCheck {
                 )],
             )
         }
-        Err(_) => {
-            // pv not available — check YAML structure manually
-            let valid = check_yaml_structure(contracts_dir);
-            if valid {
-                InfraCheck::pass(
-                    "PV-01",
-                    "pv lint passes",
-                    3.0,
-                    vec!["pv not available; YAML structure check passed".to_string()],
-                )
-            } else {
-                InfraCheck::fail(
-                    "PV-01",
-                    "pv lint passes",
-                    3.0,
-                    vec!["pv not available; YAML structure check failed".to_string()],
-                )
-            }
-        }
+        Err(_) => InfraCheck::not_measured("PV-01", "pv lint passes", 3.0, NO_PV),
     }
 }
 
@@ -307,18 +292,7 @@ async fn check_pv_score(contracts_dir: &Path) -> InfraCheck {
             3.0,
             vec!["Mean contract score below 0.5".to_string()],
         ),
-        Err(_) => {
-            // pv not available — cannot verify score, fail with guidance
-            InfraCheck::fail(
-                "PV-02",
-                "Contract score >= 0.5",
-                3.0,
-                vec![
-                    "pv CLI not installed; install: cargo install provable-contracts-cli"
-                        .to_string(),
-                ],
-            )
-        }
+        Err(_) => InfraCheck::not_measured("PV-02", "Contract score >= 0.5", 3.0, NO_PV),
     }
 }
 
@@ -363,18 +337,12 @@ async fn check_proof_level(contracts_dir: &Path) -> InfraCheck {
                 )
             }
         }
-        _ => {
-            // pv not available — cannot verify proof level, fail with guidance
-            InfraCheck::fail(
-                "PV-03",
-                "Proof level L2+",
-                2.0,
-                vec![
-                    "pv CLI not installed; install: cargo install provable-contracts-cli"
-                        .to_string(),
-                ],
-            )
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let why = stderr.lines().next().unwrap_or("`pv proof-status` failed");
+            InfraCheck::not_measured("PV-03", "Proof level L2+", 2.0, why)
         }
+        Err(_) => InfraCheck::not_measured("PV-03", "Proof level L2+", 2.0, NO_PV),
     }
 }
 
@@ -462,31 +430,6 @@ fn parse_enforcement_metric(output: &str, level: &str) -> usize {
         .and_then(|l| l.split(':').next_back())
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(0)
-}
-
-/// Check whether a single YAML file has basic contract structure (name + equations/obligations).
-fn has_basic_contract_structure(path: &Path) -> bool {
-    if !is_yaml_file(path) {
-        return false;
-    }
-    let content = match std::fs::read_to_string(path) {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    content.contains("name:")
-        && (content.contains("equations:") || content.contains("obligations:"))
-}
-
-/// Fallback: check YAML files have basic contract structure
-fn check_yaml_structure(contracts_dir: &Path) -> bool {
-    let entries = match std::fs::read_dir(contracts_dir) {
-        Ok(e) => e,
-        Err(_) => return false,
-    };
-
-    entries
-        .filter_map(|e| e.ok())
-        .any(|entry| has_basic_contract_structure(&entry.path()))
 }
 
 #[cfg(test)]

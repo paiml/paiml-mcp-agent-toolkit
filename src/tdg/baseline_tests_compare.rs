@@ -260,6 +260,20 @@
         let empty = TdgBaseline::new(None);
         assert!(elsewhere.aligned_with(&empty, &root).is_err());
 
+        // Also when the files of the other project are still there.
+        let other = tempfile::tempdir().expect("tempdir");
+        std::fs::write(other.path().join("b.rs"), "").expect("b.rs");
+        std::fs::write(dir.path().join("a.rs"), "").expect("a.rs");
+        let mut foreign = TdgBaseline::new(None);
+        foreign.add_entry(other.path().join("b.rs"), create_test_entry(90.0, Grade::A));
+        assert!(foreign.aligned_with(&new, &root).is_err());
+
+        // But a folder with only new files can be compared with the rest of its project.
+        let mut project = TdgBaseline::new(None);
+        std::fs::write(dir.path().join("old.rs"), "").expect("old.rs");
+        project.add_entry(dir.path().join("old.rs"), create_test_entry(90.0, Grade::A));
+        assert!(project.aligned_with(&new, &root).is_ok());
+
         // A new project has an empty baseline, and nothing in it can get worse.
         assert!(empty.clone().aligned_with(&new, &root).is_ok());
         assert!(empty.clone().aligned_with(&empty, &root).is_ok());

@@ -34,7 +34,8 @@ fn print_validation_text(result: &QaValidationResult) {
         println!();
     }
 
-    println!("{}: {:.1}%", c::label("Overall Score"), result.overall_score);
+    let of = "of the automatic checks";
+    println!("{}: {:.1}% {of}", c::label("Overall Score"), result.overall_score);
     println!();
 
     if !result.manual_checks_required.is_empty() {
@@ -59,7 +60,7 @@ fn print_validation_markdown(result: &QaValidationResult) {
         "**Date**: {}",
         result.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
     );
-    println!("**Score**: {:.1}%\n", result.overall_score);
+    println!("**Score**: {:.1}% of the automatic checks\n", result.overall_score);
 
     for category in result.categories.values() {
         println!(

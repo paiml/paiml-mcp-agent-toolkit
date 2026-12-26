@@ -9,7 +9,7 @@
 //! Toyota Way Principle: Jidoka (自働化) - Built-in Quality
 //! Stop the line when undefined behavior is detected.
 
-use super::models::{CategoryScore, FileCache, ScoringMode};
+use super::models::{CategoryScore, FileCache, ScoringMode, Tally};
 use super::scorer::{Scorer, ScorerError, ScorerResult};
 use regex::Regex;
 use std::path::Path;
@@ -115,7 +115,7 @@ struct MiriResult {
 /// Result of Kani verification
 struct KaniResult {
     all_verified: bool,
-    _has_proofs: bool,
+    has_failures: bool,
 }
 
 /// Parse test count from cargo test output

@@ -330,6 +330,43 @@ fn infra_categories(result: &InfraScore) -> [(&'static str, &InfraCategoryScore)
     ]
 }
 
+/// The table of every check, for `--verbose`.
+fn write_markdown_checks(out: &mut String, result: &InfraScore, failures_only: bool) {
+    use std::fmt::Write;
+    let _ = writeln!(out, "\n## Checks\n");
+    let _ = writeln!(out, "| Check | Name | Score | Max | Result |");
+    let _ = writeln!(out, "|-------|------|-------|-----|--------|");
+    let mut shown = 0usize;
+    let mut total = 0usize;
+    for (_, cat) in infra_categories(result).iter().chain(std::iter::once(&(
+        "Provable Contracts",
+        &result.categories.provable_contracts,
+    ))) {
+        for check in &cat.checks {
+            total += 1;
+            if failures_only && check.passed {
+                continue;
+            }
+            shown += 1;
+            let _ = writeln!(
+                out,
+                "| {} | {} | {:.0} | {:.0} | {} |",
+                check.id,
+                check.name,
+                check.score,
+                check.max_score,
+                if check.passed { "pass" } else { "FAIL" }
+            );
+        }
+    }
+    if shown < total {
+        let _ = writeln!(
+            out,
+            "\n_Showing {shown} of {total} checks (--failures-only)._"
+        );
+    }
+}
+
 /// Render the report as Markdown: no ANSI, no box drawing, tables a docs
 /// pipeline can embed verbatim.
 fn format_markdown_output(result: &InfraScore, verbose: bool, failures_only: bool) -> String {
@@ -386,38 +423,7 @@ fn format_markdown_output(result: &InfraScore, verbose: bool, failures_only: boo
     }
 
     if verbose {
-        let _ = writeln!(out, "\n## Checks\n");
-        let _ = writeln!(out, "| Check | Name | Score | Max | Result |");
-        let _ = writeln!(out, "|-------|------|-------|-----|--------|");
-        let mut shown = 0usize;
-        let mut total = 0usize;
-        for (_, cat) in infra_categories(result).iter().chain(std::iter::once(&(
-            "Provable Contracts",
-            &result.categories.provable_contracts,
-        ))) {
-            for check in &cat.checks {
-                total += 1;
-                if failures_only && check.passed {
-                    continue;
-                }
-                shown += 1;
-                let _ = writeln!(
-                    out,
-                    "| {} | {} | {:.0} | {:.0} | {} |",
-                    check.id,
-                    check.name,
-                    check.score,
-                    check.max_score,
-                    if check.passed { "pass" } else { "FAIL" }
-                );
-            }
-        }
-        if shown < total {
-            let _ = writeln!(
-                out,
-                "\n_Showing {shown} of {total} checks (--failures-only)._"
-            );
-        }
+        write_markdown_checks(&mut out, result, failures_only);
     }
 
     let findings: Vec<&InfraFinding> = infra_categories(result)
@@ -506,6 +512,7 @@ mod format_text_tests {
             max_score: 5.0,
             passed,
             evidence,
+            not_measured: false,
         }
     }
 

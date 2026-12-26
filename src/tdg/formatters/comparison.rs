@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use std::fmt::Write;
 
-use super::super::Comparison;
+use super::super::{Comparison, MetricCategory};
 use super::helpers::grade_delta;
 
 /// Format comparison between two TDG scores.
@@ -134,17 +134,21 @@ pub fn format_comparison(comparison: &Comparison) -> String {
     .expect("Writing to String buffer cannot fail");
     writeln!(
         output,
-        "│  Documentation:     {:8.1}  {:8.1}  {:>+5.1} │",
-        comparison.source1.doc_coverage,
-        comparison.source2.doc_coverage,
+        "│  Documentation:     {:>8}  {:>8}  {:>+5.1} │",
+        comparison
+            .source1
+            .points_text(MetricCategory::Documentation),
+        comparison
+            .source2
+            .points_text(MetricCategory::Documentation),
         comparison.source2.doc_coverage - comparison.source1.doc_coverage
     )
     .expect("Writing to String buffer cannot fail");
     writeln!(
         output,
-        "│  Consistency:       {:8.1}  {:8.1}  {:>+5.1} │",
-        comparison.source1.consistency_score,
-        comparison.source2.consistency_score,
+        "│  Consistency:       {:>8}  {:>8}  {:>+5.1} │",
+        comparison.source1.points_text(MetricCategory::Consistency),
+        comparison.source2.points_text(MetricCategory::Consistency),
         comparison.source2.consistency_score - comparison.source1.consistency_score
     )
     .expect("Writing to String buffer cannot fail");

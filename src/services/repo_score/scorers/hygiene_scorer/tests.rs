@@ -5,14 +5,21 @@ use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
 
-fn create_temp_repo() -> TempDir {
-    let temp_dir = TempDir::new().unwrap();
-    // Initialize git repo so ignore crate can process .gitignore
-    std::process::Command::new("git")
-        .args(["init"])
-        .current_dir(temp_dir.path())
+fn git(repo: &Path, args: &[&str]) {
+    let output = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(repo)
         .output()
-        .expect("Failed to initialize git repo");
+        .expect("git runs");
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+/// A repository with one empty commit, because the check of the history needs a history.
+fn create_temp_repo() -> TempDir {
+    let temp_dir = TempDir::new().expect("tempdir");
+    git(temp_dir.path(), &["init"]);
+    git(temp_dir.path(), &["commit", "--allow-empty", "-m", "first"]);
     temp_dir
 }
 

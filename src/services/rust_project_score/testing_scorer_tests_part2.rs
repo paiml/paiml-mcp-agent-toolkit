@@ -27,9 +27,8 @@ mod tests_part2 {
             .score_with_mode(temp_dir.path(), ScoringMode::Fast)
             .unwrap();
 
-        // Fast mode: coverage estimate(1: has tests) + integration(0) + doc_tests(0) + mutation estimate(2: no config) = 3.0
-        assert!(result.earned >= 3.0);
-        assert_eq!(result.max, 20.0);
+        // Fast mode runs neither coverage (8) nor mutation tests (5).
+        assert_eq!((result.earned, result.max), (0.0, 7.0));
     }
 
     #[test]
@@ -53,8 +52,7 @@ mod tests_part2 {
             .score_with_cache(temp_dir.path(), ScoringMode::Fast, Some(&cache))
             .unwrap();
 
-        assert!(result.earned >= 0.0);
-        assert_eq!(result.max, 20.0);
+        assert_eq!((result.earned, result.max), (0.0, 7.0));
     }
 
     #[test]

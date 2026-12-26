@@ -311,8 +311,9 @@ name = "test-project"
     let scorer = DependencyScorer::new();
     let result = scorer.score(temp.path());
 
-    // Should handle malformed Cargo.toml gracefully
-    assert!(result.is_ok(), "{:?}", result.err());
+    // Nobody can count its dependencies. The report leaves the category out.
+    let error = result.expect_err("no result").to_string();
+    assert!(error.contains("TOML"), "{error}");
 }
 
 // ============================================================================

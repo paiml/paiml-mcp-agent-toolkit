@@ -56,11 +56,11 @@ fn test_testing_scorer_creation() {
 }
 
 // ============================================================================
-// Test 2: Perfect Score (All Testing Checks Pass)
+// Test 2: A Good Project Without Saved Results
 // ============================================================================
 
 #[test]
-fn test_perfect_score_all_checks_pass() {
+fn test_what_nobody_measured_does_not_count() {
     let temp = create_test_project();
     let scorer = TestingScorer::new();
 
@@ -68,7 +68,9 @@ fn test_perfect_score_all_checks_pass() {
     assert!(result.is_ok());
 
     let score = result.unwrap();
-    assert_eq!(score.max, 20.0);
+    // Only a full run measures coverage and mutants: their 8 and 5 points do not count.
+    assert_eq!(score.max, 7.0);
+    assert_eq!(score.not_measured.len(), 2, "{:?}", score.not_measured);
     assert!(score.earned >= 0.0 && score.earned <= 20.0);
 }
 
@@ -179,8 +181,8 @@ fn test_integration() {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should get integration test points
-    assert!(score.earned >= 4.0 || score.earned == 0.0);
+    // One file with tests, and no doc tests
+    assert_eq!(score.earned, 3.0);
 }
 
 #[test]
@@ -235,8 +237,8 @@ fn test_integration_2() {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should get full integration test points for multiple test files
-    assert!(score.earned >= 4.0 || score.earned == 0.0);
+    // The fourth point needs a third file
+    assert_eq!(score.earned, 3.0);
 }
 
 // ============================================================================
@@ -345,8 +347,8 @@ pub fn subtract(a: i32, b: i32) -> i32 {
     assert!(result.is_ok());
     let score = result.unwrap();
 
-    // Should get full doc test points for multiple documented functions
-    assert!(score.earned >= 3.0 || score.earned == 0.0);
+    // Two doc tests; three give a second point
+    assert_eq!(score.earned, 1.0);
 }
 
 // ============================================================================
@@ -556,7 +558,7 @@ fn test_category_score_structure() {
     let result = scorer.score(temp.path()).unwrap();
 
     // Verify CategoryScore has correct structure
-    assert_eq!(result.max, 20.0);
+    assert_eq!(result.max, 7.0, "without coverage and mutants");
     assert!(result.earned >= 0.0);
     assert!(result.earned <= result.max);
 
@@ -579,7 +581,7 @@ fn test_score_bounds_property() {
     // Property: Score must be in [0, max]
     assert!(result.earned >= 0.0);
     assert!(result.earned <= result.max);
-    assert_eq!(result.max, 20.0);
+    assert_eq!(result.max, 7.0, "without coverage and mutants");
 }
 
 // ============================================================================
@@ -719,8 +721,8 @@ pub fn fn2() -> i32 { 2 }
     let scorer = TestingScorer::new();
     let result = scorer.score(temp.path()).unwrap();
 
-    // Should get doc test points
-    assert!(result.earned >= 3.0 || result.earned == 0.0);
+    // Three doc tests
+    assert_eq!(result.earned, 2.0);
 }
 
 // ============================================================================

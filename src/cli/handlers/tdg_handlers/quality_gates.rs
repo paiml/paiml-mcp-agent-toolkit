@@ -295,6 +295,14 @@ pub(crate) async fn regression_since(
     std::fs::remove_file(&temp_output).ok();
 
     let baseline = baseline.aligned_with(&current, &[current_path.to_path_buf()])?;
+    let mut known = current.files.keys();
+    if !known.any(|file| baseline.files.contains_key(file)) {
+        return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
+            "nothing was compared: no file under {} is in the baseline {}",
+            current_path.display(),
+            baseline_path.display()
+        )));
+    }
     RegressionGate::new(config).check(&baseline, &current)
 }
 
@@ -487,6 +495,7 @@ mod min_grade_flag_tests {
                 has_critical_defects: false,
                 critical_defects_suppressed: None,
                 has_contract_coverage: false,
+                not_measured: Vec::new(),
             },
             components: ComponentScores::default(),
             git_context: None,
@@ -590,6 +599,7 @@ mod new_files_only_and_machine_format_tests {
                 has_critical_defects: critical > 0,
                 critical_defects_suppressed: None,
                 has_contract_coverage: false,
+                not_measured: Vec::new(),
             },
             components: ComponentScores::default(),
             git_context: None,

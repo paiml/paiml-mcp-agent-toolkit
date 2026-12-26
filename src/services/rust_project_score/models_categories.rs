@@ -72,6 +72,37 @@ pub struct CategoryScore {
     /// are excluded from normalized grade calculation.
     #[serde(default = "default_applicable")]
     pub applicable: bool,
+
+    /// The checks that did not run, with their points. `max` leaves these out (GH-2725).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_measured: Vec<String>,
+}
+
+/// Adds up the checks of a category. One without a result gives no points, takes its own
+/// out of the maximum, and is named.
+#[derive(Default)]
+pub(crate) struct Tally {
+    earned: f64,
+    unmeasured: f64,
+    not_measured: Vec<String>,
+}
+
+impl Tally {
+    pub(crate) fn add(&mut self, check: &str, points: f64, measured: Option<f64>) {
+        if let Some(earned) = measured {
+            self.earned += earned;
+        } else {
+            self.unmeasured += points;
+            self.not_measured.push(format!("{check} ({points} points)"));
+        }
+    }
+
+    /// `max` is what the category has to give when every check runs.
+    pub(crate) fn score(self, max: f64) -> CategoryScore {
+        let mut score = CategoryScore::new(self.earned, max - self.unmeasured);
+        score.not_measured = self.not_measured;
+        score
+    }
 }
 
 impl CategoryScore {
@@ -82,6 +113,7 @@ impl CategoryScore {
             earned,
             max,
             applicable: true,
+            not_measured: Vec::new(),
         }
     }
 
@@ -92,6 +124,7 @@ impl CategoryScore {
             earned: 0.0,
             max,
             applicable: false,
+            not_measured: Vec::new(),
         }
     }
 

@@ -43,97 +43,6 @@ mod tests {
     }
 
     #[test]
-    fn test_coverage_fallback_no_src() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-
-        let scorer = TestingScorer::new();
-        let result = scorer
-            .score_coverage_fallback(temp_dir.path(), None)
-            .unwrap();
-
-        // No src = 0 points
-        assert_eq!(result, 0.0);
-    }
-
-    #[test]
-    fn test_coverage_fallback_no_tests() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-        fs::write(temp_dir.path().join("src/lib.rs"), "fn no_tests_here() {}").unwrap();
-
-        let scorer = TestingScorer::new();
-        let result = scorer
-            .score_coverage_fallback(temp_dir.path(), None)
-            .unwrap();
-
-        // No tests = 0 points
-        assert_eq!(result, 0.0);
-    }
-
-    #[test]
-    fn test_coverage_fallback_with_tests() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-        fs::write(
-            temp_dir.path().join("Cargo.toml"),
-            "[package]\nname = \"test\"",
-        )
-        .unwrap();
-        fs::write(
-            temp_dir.path().join("src/lib.rs"),
-            r#"
-fn foo() {}
-
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn test_foo() {}
-}
-"#,
-        )
-        .unwrap();
-
-        let scorer = TestingScorer::new();
-        let result = scorer
-            .score_coverage_fallback(temp_dir.path(), None)
-            .unwrap();
-
-        // Has tests = moderate credit
-        assert_eq!(result, 4.0);
-    }
-
-    #[test]
-    fn test_coverage_fallback_with_cache() {
-        let temp_dir = TempDir::new().unwrap();
-        fs::create_dir_all(temp_dir.path().join("src")).unwrap();
-
-        let mut cache = FileCache::new();
-        cache.insert(
-            temp_dir.path().join("src/lib.rs"),
-            "#[test]\nfn test_something() {}".to_string(),
-        );
-
-        let scorer = TestingScorer::new();
-        let result = scorer
-            .score_coverage_fallback(temp_dir.path(), Some(&cache))
-            .unwrap();
-
-        // Has tests = moderate credit
-        assert_eq!(result, 4.0);
-    }
-
-    #[test]
     fn test_integration_tests_no_directory() {
         let temp_dir = TempDir::new().unwrap();
         fs::write(
@@ -336,19 +245,48 @@ pub fn e() {}
     }
 
     #[test]
-    fn test_parse_coverage_valid() {
-        let scorer = TestingScorer::new();
-
-        assert_eq!(scorer.parse_coverage("coverage: 85.0%"), Some(85.0));
-        assert_eq!(scorer.parse_coverage("Total: 92.5%"), Some(92.5));
-        assert_eq!(scorer.parse_coverage("line: 50%"), Some(50.0));
+    fn a_doc_test_counts_once_and_text_does_not() {
+        let docs = "/// ```\n/// add(1, 2);\n/// ```\n/// ```text\n/// a -> b\n/// ```\n\
+                    //! ```rust,no_run\n//! serve();\n//! ```\n/// ```ignore\n/// ```\n";
+        assert_eq!(TestingScorer::count_doc_test_markers(docs), 2);
     }
 
+    /// The share of lines, not the share of regions that stands first in the text report.
     #[test]
-    fn test_parse_coverage_invalid() {
-        let scorer = TestingScorer::new();
+    fn coverage_is_the_share_of_lines() {
+        let json = r#"{"data": [{"totals": {
+            "regions": {"percent": 40.0}, "lines": {"percent": 85.5}}}]}"#;
+        assert_eq!(TestingScorer::parse_coverage(json), Some(85.5));
+        assert_eq!(TestingScorer::parse_coverage("TOTAL 85.0%"), None);
+        assert_eq!(TestingScorer::parse_coverage(""), None);
+    }
 
-        assert_eq!(scorer.parse_coverage("no percentage here"), None);
-        assert_eq!(scorer.parse_coverage(""), None);
+    /// The word "coverage" in the Makefile, a `mutants.toml` and an empty `lcov.info` gave
+    /// 9.5 of 13 points to a project without a single measurement (GH-2725).
+    #[test]
+    fn names_and_words_are_no_result() {
+        let dir = TempDir::new().expect("tempdir");
+        fs::create_dir(dir.path().join("src")).expect("src");
+        for (file, text) in [
+            ("Cargo.toml", "[package]\nname = \"test\"\n"),
+            ("Makefile", "coverage:\n\tcargo llvm-cov\nmutants:\n\tcargo mutants\n"),
+            ("mutants.toml", ""),
+            ("lcov.info", ""),
+            ("src/lib.rs", "#[cfg(test)]\nmod tests { #[test] fn t() {} }\n"),
+        ] {
+            fs::write(dir.path().join(file), text).expect("write");
+        }
+        let scorer = TestingScorer::new();
+        let score = scorer.score(dir.path()).expect("score");
+        assert_eq!((score.earned, score.max), (0.0, 7.0));
+        let named = ["coverage (8 points)", "mutation testing (5 points)"];
+        assert_eq!(score.not_measured, named);
+
+        // A saved result is one.
+        let saved = dir.path().join(".pmat-metrics");
+        fs::create_dir(&saved).expect("mkdir");
+        fs::write(saved.join("coverage.result"), r#"{"coverage_pct": 90.0}"#).expect("write");
+        let score = scorer.score(dir.path()).expect("score");
+        assert_eq!((score.earned, score.max), (8.0, 15.0));
     }
 }

@@ -14,10 +14,6 @@ impl RustComplexityVisitor {
             import_count: 0,
             external_calls: 0,
             interface_implementations: 0,
-            documented_items: 0,
-            total_public_items: 0,
-            comment_lines: 0,
-            total_lines: 0,
             current_depth: 0,
         }
     }
@@ -70,19 +66,6 @@ impl<'ast> syn::visit::Visit<'ast> for RustComplexityVisitor {
         let param_count = node.sig.inputs.len();
         self.max_params = self.max_params.max(param_count);
         self.generic_count += node.sig.generics.params.len() as u32;
-
-        if !node.attrs.is_empty() {
-            for attr in &node.attrs {
-                if attr.path().is_ident("doc") {
-                    self.documented_items += 1;
-                    break;
-                }
-            }
-        }
-
-        if matches!(node.vis, syn::Visibility::Public(_)) {
-            self.total_public_items += 1;
-        }
 
         syn::visit::visit_item_fn(self, node);
     }

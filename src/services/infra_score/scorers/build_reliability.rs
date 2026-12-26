@@ -48,7 +48,8 @@ impl InfraScorer for BuildReliabilityScorer {
             .collect::<Vec<_>>()
             .join("\n");
 
-        let uses_sovereign_ci = all_content.contains("sovereign-ci");
+        let uses_sovereign_ci =
+            crate::services::reusable_workflow::calls_sovereign_ci(&all_content);
 
         // No workflow files means no evidence, and the content scans below are
         // then run against an EMPTY string, where "no continue-on-error", "all

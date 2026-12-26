@@ -54,13 +54,14 @@ impl TdgAnalyzerAst {
             + source.matches("class ").count() as u32
             + source.matches("object ").count() as u32
             + source.matches("trait ").count() as u32;
-        score.doc_coverage = self.score_documentation(
+        let documentation = self.score_documentation(
             doc_comment_lines.min(public_items),
-            public_items.max(1),
+            public_items,
             doc_comment_lines,
             total_lines as u32,
             tracker,
         );
+ score.record(MetricCategory::Documentation, documentation);
 
         // Consistency: camelCase naming
         score.consistency_score =

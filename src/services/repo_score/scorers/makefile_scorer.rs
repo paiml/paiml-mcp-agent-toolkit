@@ -178,19 +178,13 @@ impl MakefileScorer {
 
         // Skip actual performance testing if requested
         if config.skip_slow_checks {
-            return Ok(SubcategoryScore {
-                id: "D3".to_string(),
-                name: "Target Performance".to_string(),
-                score: 5.0,
-                max_score: 5.0,
-                findings: vec![Finding {
-                    severity: Severity::Info,
-                    category: "Build".to_string(),
-                    message: "Performance check skipped".to_string(),
-                    location: None,
-                    impact_points: 0.0,
-                }],
-            });
+            let why = "skipped by --fast";
+            return Ok(SubcategoryScore::not_measured(
+                "D3",
+                "Target Performance",
+                "Build",
+                why,
+            ));
         }
 
         // Heuristic: Check if test-fast has timeout or is marked as fast
@@ -220,14 +214,14 @@ impl MakefileScorer {
             Ok(SubcategoryScore {
                 id: "D3".to_string(),
                 name: "Target Performance".to_string(),
-                score: 3.0,
+                score: 0.0,
                 max_score: 5.0,
                 findings: vec![Finding {
                     severity: Severity::Info,
                     category: "Build".to_string(),
                     message: "No performance optimization markers found".to_string(),
                     location: Some("Makefile".to_string()),
-                    impact_points: 0.0,
+                    impact_points: -5.0,
                 }],
             })
         }
@@ -249,18 +243,7 @@ impl Scorer for MakefileScorer {
         let d2 = self.score_required_targets(repo_path).await?;
         let d3 = self.score_target_performance(repo_path, config).await?;
 
-        let total_score = d1.score + d2.score + d3.score;
-
-        let mut findings = d1.findings.clone();
-        findings.extend(d2.findings.clone());
-        findings.extend(d3.findings.clone());
-
-        Ok(CategoryScore::new(
-            total_score,
-            self.max_score(),
-            vec![d1, d2, d3],
-            findings,
-        ))
+        Ok(CategoryScore::of(vec![d1, d2, d3]))
     }
 }
 
@@ -348,9 +331,9 @@ test:
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        // D1: 5 (present), D2: 4 (only test), D3: 3 (no markers) = 12
-        // 12/25 = 48% = Fail (<70%)
-        assert!(result.score >= 11.0 && result.score <= 13.0);
+        // D1: 5 (present), D2: 4 (only test), D3: 0 (no markers) = 9
+        // 9/25 = 36% = Fail (<70%)
+        assert!(result.score >= 8.0 && result.score <= 10.0);
         assert_eq!(result.status, ScoreStatus::Fail);
     }
 
@@ -365,8 +348,8 @@ test:
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        // D1: 1 (empty), D2: 0, D3: 3 (no markers, skip_slow_checks=false) = 4
-        assert!(result.score >= 3.0 && result.score <= 5.0);
+        // D1: 1 (empty), D2: 0, D3: 0 (no markers) = 1
+        assert!(result.score <= 2.0);
     }
 
     #[tokio::test]

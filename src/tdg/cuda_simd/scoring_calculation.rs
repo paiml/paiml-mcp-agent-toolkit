@@ -1,14 +1,24 @@
+/// The points of a criterion that the project meets, or 0.
+fn points(met: bool, points: f64) -> f64 {
+    if met {
+        points
+    } else {
+        0.0
+    }
+}
+
 impl CudaSimdAnalyzer {
 
+    /// `scanned`: the code has barriers or memory operations, so there were bounds to check.
     fn score_falsifiability(
         defects: &[DetectedDefect],
         barrier_safety: &BarrierSafetyResult,
         patterns: &RustProjectPatterns,
+        scanned: bool,
     ) -> FalsifiabilityScore {
-        let p0_defects = defects
+        let has_p0 = defects
             .iter()
-            .filter(|d| d.defect_class.severity == DefectSeverity::P0Critical)
-            .count();
+            .any(|d| d.defect_class.severity == DefectSeverity::P0Critical);
 
         FalsifiabilityScore {
             // Absence of evidence is not evidence of safety: a tree with no
@@ -23,13 +33,13 @@ impl CudaSimdAnalyzer {
             } else {
                 5.0 * barrier_safety.safety_score
             },
-            bounds_verification: if p0_defects == 0 {
-                if patterns.has_safety_comments { 5.0 } else { 4.0 }
-            } else {
-                2.5
+            bounds_verification: match (scanned, has_p0, patterns.has_safety_comments) {
+                (false, ..) | (_, true, _) => 0.0,
+                (_, _, true) => 5.0,
+                (_, _, false) => 4.0,
             },
-            divergence_testing: if patterns.has_proptest_regressions { 5.0 } else { 2.5 },
-            memory_race_detection: if patterns.has_miri_config { 5.0 } else { 2.5 },
+            divergence_testing: points(patterns.has_proptest_regressions, 5.0),
+            memory_race_detection: points(patterns.has_miri_config, 5.0),
             // This analyzer performs no occupancy analysis, so a literal 5.0
             // was awarded to every input including an empty Rust crate. An
             // unmeasured criterion scores nothing.
@@ -37,55 +47,64 @@ impl CudaSimdAnalyzer {
         }
     }
 
+    /// What the project has. Half of the points went to projects without any of it (GH-2725).
     fn score_reproducibility(patterns: &RustProjectPatterns) -> ReproducibilityScore {
         ReproducibilityScore {
-            deterministic_output: if patterns.has_golden_traces { 8.0 } else { 4.0 },
-            version_pinning: if patterns.has_cargo_lock && patterns.has_rust_toolchain {
-                5.0
-            } else if patterns.has_cargo_lock {
-                3.5
-            } else {
-                2.5
-            },
-            hardware_specification: 2.5,
-            benchmark_harness: if patterns.has_criterion_benches { 4.0 } else { 2.0 },
-            ci_cd_integration: if patterns.has_github_ci { 3.0 } else { 1.5 },
+            deterministic_output: points(patterns.has_golden_traces, 8.0),
+            version_pinning: points(patterns.has_cargo_lock, 3.5)
+                + points(patterns.has_cargo_lock && patterns.has_rust_toolchain, 1.5),
+            hardware_specification: 0.0,
+            benchmark_harness: points(patterns.has_criterion_benches, 4.0),
+            ci_cd_integration: points(patterns.has_github_ci, 3.0),
         }
     }
 
     fn score_statistical_rigor(patterns: &RustProjectPatterns) -> StatisticalRigorScore {
-        if patterns.has_criterion_benches {
-            StatisticalRigorScore {
-                warmup_iterations: 4.0,
-                sample_count: 4.0,
-                outlier_analysis: 4.0,
-                confidence_intervals: 3.0,
-            }
-        } else {
-            StatisticalRigorScore {
-                warmup_iterations: 2.0,
-                sample_count: 2.0,
-                outlier_analysis: 2.0,
-                confidence_intervals: 1.5,
-            }
+        let has_benches = patterns.has_criterion_benches;
+        StatisticalRigorScore {
+            warmup_iterations: points(has_benches, 4.0),
+            sample_count: points(has_benches, 4.0),
+            outlier_analysis: points(has_benches, 4.0),
+            confidence_intervals: points(has_benches, 3.0),
         }
     }
 
-    fn score_historical_integrity(
-        defects: &[DetectedDefect],
-        patterns: &RustProjectPatterns,
-    ) -> HistoricalIntegrityScore {
+    fn score_historical_integrity(patterns: &RustProjectPatterns) -> HistoricalIntegrityScore {
         HistoricalIntegrityScore {
-            fault_lineage: if patterns.has_changelog {
-                4.0
-            } else if !defects.is_empty() {
-                3.0
-            } else {
-                2.0
-            },
-            regression_tests: if patterns.has_proptest_regressions { 3.0 } else { 1.5 },
-            root_cause_documentation: if patterns.has_changelog { 3.0 } else { 1.5 },
+            fault_lineage: points(patterns.has_changelog, 4.0),
+            regression_tests: points(patterns.has_proptest_regressions, 3.0),
+            root_cause_documentation: points(patterns.has_changelog, 3.0),
         }
+    }
+
+    /// The criteria that this analyzer cannot judge at all, or not for this code.
+    fn criteria_without_evidence(
+        barrier_safety: &BarrierSafetyResult,
+        coalescing: &CoalescingResult,
+    ) -> Vec<UnmeasuredCriterion> {
+        let mut missing = vec![
+            UnmeasuredCriterion::new("A.5 Occupancy Bounds", 5.0),
+            UnmeasuredCriterion::new("B.3 Hardware Specification", 5.0),
+            UnmeasuredCriterion::new("C.1 PTX Inspection", 6.0),
+            UnmeasuredCriterion::new("C.2 Register Allocation", 5.0),
+            UnmeasuredCriterion::new("C.3 Occupancy Calculation", 5.0),
+            UnmeasuredCriterion::new("F.1 Warp Efficiency", 2.0),
+            UnmeasuredCriterion::new("F.3 Instruction Mix", 1.0),
+        ];
+        let no_barriers = barrier_safety.total_barriers == 0;
+        let no_memory = coalescing.total_operations == 0;
+        if no_barriers {
+            missing.push(UnmeasuredCriterion::new("A.1 Barrier Safety", 5.0));
+        }
+        if no_memory {
+            missing.push(UnmeasuredCriterion::new("C.4 Memory Layout", 4.0));
+            missing.push(UnmeasuredCriterion::new("F.2 Memory Throughput", 2.0));
+        }
+        if no_barriers && no_memory {
+            missing.push(UnmeasuredCriterion::new("A.2 Bounds Verification", 5.0));
+        }
+        missing.sort_by(|a, b| a.name.cmp(&b.name));
+        missing
     }
 
     fn calculate_score(
@@ -96,9 +115,9 @@ impl CudaSimdAnalyzer {
         path: &Path,
     ) -> PopperScore {
         let patterns = self.detect_rust_patterns(path);
+        let has_memory = coalescing.total_operations > 0;
+        let scanned = has_memory || barrier_safety.total_barriers > 0;
 
-        let falsifiability = Self::score_falsifiability(defects, barrier_safety, &patterns);
-        let reproducibility = Self::score_reproducibility(&patterns);
         // Transparency used to be four literals {3.0, 2.5, 2.5, 2.0} = exactly
         // the 10.0/20 every run reported — the same 10.0 for a repo with no GPU
         // code as for a source file that does not parse. Nothing in this
@@ -110,31 +129,26 @@ impl CudaSimdAnalyzer {
             ptx_inspection: 0.0,
             register_allocation: 0.0,
             occupancy_calculation: 0.0,
-            memory_layout: if coalescing.total_operations > 0 { 2.0 } else { 0.0 },
+            memory_layout: points(has_memory, 2.0),
         };
-        let statistical_rigor = Self::score_statistical_rigor(&patterns);
-        let historical_integrity = Self::score_historical_integrity(defects, &patterns);
         // Same defect in category F: warp efficiency and instruction mix were
         // literals (1.0 and 0.5) that no pass in this analyzer measures.
         // `memory_throughput` is the only member derived from an observation.
         let gpu_simd_specific = GpuSimdSpecificScore {
             warp_efficiency: 0.0,
-            memory_throughput: if coalescing.total_operations > 0 {
-                coalescing.efficiency * 2.0
-            } else {
-                0.0
-            },
+            memory_throughput: points(has_memory, coalescing.efficiency * 2.0),
             instruction_mix: 0.0,
         };
 
         PopperScore::calculate(
-            falsifiability,
-            reproducibility,
+            Self::score_falsifiability(defects, barrier_safety, &patterns, scanned),
+            Self::score_reproducibility(&patterns),
             transparency,
-            statistical_rigor,
-            historical_integrity,
+            Self::score_statistical_rigor(&patterns),
+            Self::score_historical_integrity(&patterns),
             gpu_simd_specific,
         )
+        .without(Self::criteria_without_evidence(barrier_safety, coalescing))
     }
 
     fn build_kaizen_metrics(&self, defects: &[DetectedDefect]) -> KaizenMetrics {
@@ -238,6 +252,22 @@ mod unmeasured_subscore_tests {
             !score.gateway_passed,
             "a crate with no GPU/SIMD code must not pass the CUDA falsifiability gateway"
         );
+    }
+
+    /// GH-2725: a project without lock file, benches, CI or changelog had about half of the
+    /// points for reproducibility, statistics and history.
+    #[test]
+    fn a_project_without_anything_gets_no_points_and_is_told_what_nobody_measured() {
+        let score = score_plain_rust("pub fn add(a: i32, b: i32) -> i32 { a + b }\n");
+        assert_eq!(score.falsifiability.total(), 0.0);
+        assert_eq!(score.reproducibility.total(), 0.0);
+        assert_eq!(score.statistical_rigor.total(), 0.0);
+        assert_eq!(score.historical_integrity.total(), 0.0);
+        let names = score.not_measured.iter().map(|c| c.name.as_str());
+        let names = names.collect::<Vec<_>>().join(", ");
+        for criterion in ["A.1", "A.2", "B.3", "C.1", "F.2"] {
+            assert!(names.contains(criterion), "{criterion}: {names}");
+        }
     }
 
     #[test]

@@ -15,7 +15,7 @@
 
 #![cfg_attr(coverage_nightly, coverage(off))]
 
-use super::models::{CategoryScore, FileCache, ScoringMode};
+use super::models::{CategoryScore, FileCache, ScoringMode, Tally};
 use super::scorer::{Scorer, ScorerError, ScorerResult};
 use std::path::Path;
 use std::process::Command;

@@ -57,6 +57,7 @@ mod coverage_tests {
             total,
             gateway_passed,
             grade: CudaTdgGrade::from_score(total, gateway_passed),
+            not_measured: vec![],
         }
     }
 

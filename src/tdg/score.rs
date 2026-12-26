@@ -41,6 +41,11 @@ pub struct TdgScore {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub critical_defects_suppressed: Option<String>,
     pub has_contract_coverage: bool, // CB-1400: Provable-contract coverage (caps A→A- if false)
+    /// Components that nothing in the file could be measured for (GH-2725), such as the
+    /// documentation of a file without public items. They have 0 points here, and
+    /// `total` leaves their maximum out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_measured: Vec<MetricCategory>,
 }
 
 impl Default for TdgScore {
@@ -63,6 +68,7 @@ impl Default for TdgScore {
             has_critical_defects: false,
             critical_defects_suppressed: None,
             has_contract_coverage: false,
+            not_measured: Vec::new(),
         }
     }
 }
@@ -93,18 +99,10 @@ impl TdgScore {
             + self.consistency_score
             + self.entropy_score;
 
-        // The total is already in 0-110 range after clamping individual components
-        // Since the original weights sum to 100, and entropy adds up to 10 more,
-        // we need to normalize back to 0-100 scale
-        // Strategy: If raw_total <= 100, use it as-is for backward compatibility
-        //           If raw_total > 100, scale it proportionally
-        if raw_total <= 100.0 {
-            self.total = raw_total.clamp(0.0, 100.0);
-        } else {
-            // Scale down proportionally when entropy pushes total above 100
-            const THEORETICAL_MAX: f32 = 110.0; // 25+20+20+15+10+10+10
-            self.total = (raw_total / THEORETICAL_MAX * 100.0).clamp(0.0, 100.0);
-        }
+        // The share of what could be reached. One rule for every sum: a total that was
+        // taken as it is up to 100 and divided by 1.1 above gave a file with 101 points
+        // less than one with 100, so that worse documentation could raise the grade.
+        self.total = (raw_total / self.reachable_points() * 100.0).clamp(0.0, 100.0);
 
         // Known Defects v2.1: critical defects degrade the score steeply, but
         // they no longer erase it.
@@ -194,6 +192,47 @@ impl TdgScore {
         // recorded on `has_contract_coverage` and still gated by `pmat comply`
         // (CB-1400).
         self.grade = Grade::from_score(self.total);
+    }
+
+    /// The sum of the maxima of all components that were measured.
+    fn reachable_points(&self) -> f32 {
+        // No analysis with a result gives entropy less than 5, so 0 is "not analysed".
+        let entropy = if self.entropy_score > 0.0 { 10.0 } else { 0.0 };
+        let missing: f32 = self
+            .not_measured
+            .iter()
+            .map(|missing| missing.points())
+            .sum();
+        (100.0 - missing + entropy).max(1.0)
+    }
+
+    /// The points of a component, or `None` when there was nothing to measure for it.
+    pub(crate) fn points_of(&self, category: MetricCategory) -> Option<f32> {
+        let points = match category {
+            MetricCategory::StructuralComplexity => self.structural_complexity,
+            MetricCategory::SemanticComplexity => self.semantic_complexity,
+            MetricCategory::Duplication => self.duplication_ratio,
+            MetricCategory::Coupling => self.coupling_score,
+            MetricCategory::Documentation => self.doc_coverage,
+            MetricCategory::Consistency => self.consistency_score,
+            MetricCategory::CriticalDefect => return None,
+        };
+        (!self.not_measured.contains(&category)).then_some(points)
+    }
+
+    /// [`Self::points_of`] for a table: `7.5`, or `n/a`.
+    pub(crate) fn points_text(&self, category: MetricCategory) -> String {
+        let points = self.points_of(category);
+        points.map_or_else(|| "n/a".to_string(), |points| format!("{points:.1}"))
+    }
+
+    /// Set a component, or note that there was nothing to measure for it.
+    pub(crate) fn record(&mut self, category: MetricCategory, points: Option<f32>) {
+        self.not_measured.retain(|missing| *missing != category);
+        self.set_metric(category, points.unwrap_or(0.0));
+        if points.is_none() {
+            self.not_measured.push(category);
+        }
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]

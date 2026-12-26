@@ -217,6 +217,7 @@ impl TdgAnalyzerAst {
         points.max(0.0)
     }
 
+    /// `None` when there is nothing that could have documentation.
     #[allow(clippy::cast_possible_truncation)]
     fn score_documentation(
         &self,
@@ -225,9 +226,9 @@ impl TdgAnalyzerAst {
         comment_lines: u32,
         total_lines: u32,
         _tracker: &mut PenaltyTracker,
-    ) -> f32 {
+    ) -> Option<f32> {
         if total_public_items == 0 {
-            return self.config.weights.documentation;
+            return None;
         }
 
         let coverage = documented_items as f32 / total_public_items as f32;
@@ -236,7 +237,7 @@ impl TdgAnalyzerAst {
         // Weight: 70% API documentation, 30% inline comments
         let score = coverage * 0.7 + comment_ratio * 0.3;
 
-        (score * self.config.weights.documentation).min(self.config.weights.documentation)
+        Some((score * self.config.weights.documentation).min(self.config.weights.documentation))
     }
 
 }

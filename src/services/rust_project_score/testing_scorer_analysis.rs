@@ -97,14 +97,27 @@ impl TestingScorer {
         Ok(())
     }
 
+    /// The code blocks in documentation that rustdoc compiles. The end of a block and
+    /// blocks of plain text or shell commands counted before (GH-2725).
     fn count_doc_test_markers(content: &str) -> usize {
-        content
-            .lines()
-            .filter(|line| {
-                let t = line.trim();
-                (t.starts_with("///") || t.starts_with("//!")) && t.contains("```")
-            })
-            .count()
+        let docs = content.lines().filter_map(|line| {
+            let line = line.trim_start();
+            line.strip_prefix("///").or(line.strip_prefix("//!"))
+        });
+        let mut inside = false;
+        let mut count = 0;
+        for info in docs.filter_map(|text| text.trim().strip_prefix("```")) {
+            inside = !inside;
+            count += usize::from(inside && Self::is_doc_test(info));
+        }
+        count
+    }
+
+    /// Whether rustdoc compiles a block with these words after the opening fence.
+    fn is_doc_test(info: &str) -> bool {
+        let known = ["", "rust", "should_panic", "no_run", "compile_fail"];
+        info.split([',', ' '])
+            .all(|word| known.contains(&word) || word.starts_with("edition"))
     }
 
     /// Internal scoring logic that accepts optional cache
@@ -123,45 +136,18 @@ impl TestingScorer {
             ));
         }
 
-        let mut total_earned = 0.0;
-
-        // Score coverage (8pts)
-        // FAST MODE: Skip expensive cargo llvm-cov, use heuristic estimation (#243)
-        if mode.is_full() {
-            {
-                let score = self.score_coverage(project_path)?;
-                total_earned += score
-            }
-        } else {
-            // Fast mode: Estimate from project metadata (#243)
-            total_earned += self.estimate_coverage_fast(project_path, cache);
-        }
-
-        // Score integration tests (4pts) - Fast (filesystem check, no cache benefit)
-        {
-            let score = self.score_integration_tests(project_path)?;
-            total_earned += score
-        }
-
-        // Score doc tests (3pts) - Fast (filesystem check with cache)
-        {
-            let score = self.score_doc_tests(project_path, cache)?;
-            total_earned += score
-        }
-
-        // Score mutation testing (5pts)
-        // FAST MODE: Skip expensive cargo mutants, estimate from metadata (#243)
-        if mode.is_full() {
-            {
-                let score = self.score_mutation(project_path)?;
-                total_earned += score
-            }
-        } else {
-            // Fast mode: Estimate from project metadata (#243)
-            total_earned += self.estimate_mutation_fast(project_path);
-        }
-
-        Ok(CategoryScore::new(total_earned, self.max_points))
+        // Words in the Makefile and the names of files gave up to 10.5 of these 13 points
+        // to projects without any result (GH-2725).
+        let mut tally = Tally::default();
+        let coverage = self.score_coverage(project_path, mode);
+        tally.add("coverage", 8.0, coverage);
+        let integration = self.score_integration_tests(project_path)?;
+        tally.add("integration tests", 4.0, Some(integration));
+        let doc_tests = self.score_doc_tests(project_path, cache)?;
+        tally.add("doc tests", 3.0, Some(doc_tests));
+        let mutation = mode.is_full().then(|| self.score_mutation(project_path));
+        tally.add("mutation testing", 5.0, mutation.flatten());
+        Ok(tally.score(self.max_points))
     }
 
     /// Check for nextest coverage anti-pattern (Five Whys discovery)
@@ -213,34 +199,11 @@ impl TestingScorer {
         None
     }
 
-    /// Score mutation testing (5pts)
+    /// Score mutation testing (5pts); `None` means not measured.
     /// >=80% mutation score = full points
-    fn score_mutation(&self, project_path: &Path) -> ScorerResult<f64> {
-        let output = Command::new("cargo")
-            .arg("mutants")
-            .arg("--no-times")
-            .current_dir(project_path)
-            .output();
-
-        let Ok(result) = output else { return Ok(2.5) }; // not installed
-        let stdout = String::from_utf8_lossy(&result.stdout);
-        Ok(Self::parse_mutation_score(&stdout))
-    }
-
-    fn parse_mutation_score(stdout: &str) -> f64 {
-        let Some(caught_line) = stdout.lines().find(|l| l.contains("caught")) else {
-            return 2.5;
-        };
-        let caught = caught_line
-            .split_whitespace()
-            .next()
-            .and_then(|s| s.parse::<f64>().ok())
-            .unwrap_or(0.0);
-        let total = stdout.lines().filter(|l| l.contains("mutant")).count() as f64;
-        if total <= 0.0 {
-            return 2.5;
-        }
-        Self::mutation_ratio_to_score(caught / total)
+    fn score_mutation(&self, project_path: &Path) -> Option<f64> {
+        let ratio = super::command_runner::caught_mutants(project_path)?;
+        Some(Self::mutation_ratio_to_score(ratio))
     }
 
     fn mutation_ratio_to_score(ratio: f64) -> f64 {

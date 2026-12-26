@@ -30,36 +30,7 @@ impl DependencyScorer {
                 .map_err(|e| ScorerError::IoError(e.to_string()))?
         };
 
-        // Parse dependency count (simple line-based parsing)
-        let mut dependency_count = 0;
-        let mut in_dependencies = false;
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-
-            // Check for [dependencies] section
-            if trimmed == "[dependencies]" {
-                in_dependencies = true;
-                continue;
-            }
-
-            // Exit dependencies section when we hit another section
-            if in_dependencies && trimmed.starts_with('[') {
-                in_dependencies = false;
-            }
-
-            // Count non-optional dependencies (lines with = that aren't comments)
-            // Optional deps behind feature gates don't affect the default build
-            if in_dependencies
-                && !trimmed.starts_with('#')
-                && trimmed.contains('=')
-                && !trimmed.is_empty()
-                && !trimmed.contains("optional = true")
-                && !trimmed.contains("optional=true")
-            {
-                dependency_count += 1;
-            }
-        }
+        let dependency_count = count_default_dependencies(&content)?;
 
         // Tiered scoring based on dependency count
         // Evidence-based: ≤20 dependencies optimal for security & build time
@@ -213,6 +184,25 @@ impl DependencyScorer {
 
         Ok(CategoryScore::new(total_earned, self.max_points))
     }
+}
+
+/// The dependencies of the default build: an optional one is not in it. Also those with a
+/// table of their own, `[dependencies.serde]`, and in a root without a package the ones that
+/// the workspace shares.
+fn count_default_dependencies(manifest: &str) -> ScorerResult<usize> {
+    let manifest = toml::from_str::<toml::Table>(manifest)
+        .map_err(|e| ScorerError::ParseError(e.to_string()))?;
+    let has_package = manifest.contains_key("package");
+    let own = manifest.get("dependencies");
+    let shared = manifest.get("workspace").and_then(|w| w.get("dependencies"));
+    let dependencies = own.or(shared.filter(|_| !has_package));
+    let is_optional = |spec: &toml::Value| {
+        let optional = spec.get("optional").and_then(toml::Value::as_bool);
+        optional.unwrap_or(false)
+    };
+    let table = dependencies.and_then(toml::Value::as_table);
+    let count = |table: &toml::Table| table.values().filter(|spec| !is_optional(spec)).count();
+    Ok(table.map_or(0, count))
 }
 
 /// Helper: Map dependency count to score tier (extracted for complexity reduction)

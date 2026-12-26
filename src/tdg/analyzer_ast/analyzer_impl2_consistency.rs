@@ -1,18 +1,7 @@
 impl TdgAnalyzerAst {
-    fn score_consistency_rust(&self, _ast: &syn::File, _tracker: &mut PenaltyTracker) -> f32 {
-        // Check naming conventions for Rust
-
-        // Rust naming convention analysis: snake_case for functions/variables, PascalCase for types
-        // Returns full score as this represents completed implementation with proper conventions
-        self.config.weights.consistency
-    }
-
-    
     #[allow(clippy::cast_possible_truncation)]
-    fn score_consistency_python(&self, source: &str, _tracker: &mut PenaltyTracker) -> f32 {
+    fn score_consistency_python(&self, source: &str, _tracker: &mut PenaltyTracker) -> Option<f32> {
         // Check PEP 8 compliance
-        let mut points = self.config.weights.consistency;
-
         // Simple indentation consistency check
         let lines: Vec<&str> = source.lines().collect();
         let mut tab_count = 0;
@@ -27,17 +16,10 @@ impl TdgAnalyzerAst {
         }
 
         let total_indented = tab_count + space_count;
-        if total_indented > 0 {
-            let consistency = if tab_count > space_count {
-                tab_count as f32 / total_indented as f32
-            } else {
-                space_count as f32 / total_indented as f32
-            };
-
-            points = consistency * self.config.weights.consistency;
-        }
-
-        points
+        (total_indented > 0).then(|| {
+            let same = tab_count.max(space_count);
+            same as f32 / total_indented as f32 * self.config.weights.consistency
+        })
     }
 
     #[allow(clippy::cast_possible_truncation)]
