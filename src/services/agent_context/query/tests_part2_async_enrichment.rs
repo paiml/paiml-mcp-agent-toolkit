@@ -11,18 +11,13 @@ async fn test_enrich_results_with_faults_empty_results() {
 }
 
 #[tokio::test]
-async fn test_enrich_results_with_faults_batuta_not_found() {
+async fn test_enrich_results_with_faults_without_a_cache() {
     let entry = create_test_entry("func_x", 5, 88.0);
     let mut results = vec![QueryResult::from_entry(&entry, 0.9, false)];
     let res =
         enrich_results_with_faults(&mut results, std::path::Path::new("/nonexistent/path")).await;
-    // When batuta is not on PATH, returns Err. Must not panic.
-    if let Err(err) = res {
-        assert!(
-            err.contains("batuta") || err.contains("Failed"),
-            "Error should mention batuta: {err}"
-        );
-    }
+    assert_eq!(res, Ok(()));
+    assert!(results[0].fault_annotations.is_empty());
 }
 
 #[tokio::test]
@@ -31,7 +26,7 @@ async fn test_enrich_results_with_faults_preserves_existing_annotations() {
     entry.fault_annotations = vec!["existing_fault".to_string()];
     let mut results = vec![QueryResult::from_entry(&entry, 0.9, false)];
     assert_eq!(results[0].fault_annotations, vec!["existing_fault"]);
-    // Even if batuta fails, existing annotations should persist
+    // Even without a cache, existing annotations should persist
     let _res =
         enrich_results_with_faults(&mut results, std::path::Path::new("/nonexistent/path")).await;
 }

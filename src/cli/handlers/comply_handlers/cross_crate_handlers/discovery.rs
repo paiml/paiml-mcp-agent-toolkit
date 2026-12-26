@@ -2,8 +2,6 @@
 
 use super::types::CrateInfo;
 use crate::services::agent_context::parse_workspace_siblings;
-use serde_json;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 // --- Workspace discovery ---
@@ -11,9 +9,8 @@ use std::path::{Path, PathBuf};
 /// Discover crates to analyze with priority chain:
 /// 1. Explicit `--crates` paths
 /// 2. Cargo.toml `[workspace]` members
-/// 3. `batuta oracle --local` (batuta stack auto-discovery)
-/// 4. `.pmat/workspace.toml` siblings (legacy)
-/// 5. Single-crate fallback
+/// 3. `.pmat/workspace.toml` siblings (legacy)
+/// 4. Single-crate fallback
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn discover_workspace_crates(
     workspace_path: &Path,
@@ -37,17 +34,7 @@ pub fn discover_workspace_crates(
         return workspace_crates;
     }
 
-    // Priority 3: batuta oracle --local (batuta stack auto-discovery)
-    let oracle_crates = discover_from_batuta_oracle(workspace_path);
-    if oracle_crates.len() >= 2 {
-        crate::status_eprintln!(
-            "  Discovery: batuta oracle found {} stack crates",
-            oracle_crates.len()
-        );
-        return oracle_crates;
-    }
-
-    // Priority 4: .pmat/workspace.toml siblings (legacy, backward-compatible)
+    // Priority 3: .pmat/workspace.toml siblings (legacy, backward-compatible)
     let sibling_crates = discover_from_pmat_siblings(workspace_path);
     if sibling_crates.len() >= 2 {
         crate::status_eprintln!(
@@ -57,7 +44,7 @@ pub fn discover_workspace_crates(
         return sibling_crates;
     }
 
-    // Priority 5: Single-crate fallback
+    // Priority 4: Single-crate fallback
     vec![make_crate_info(workspace_path)]
 }
 
@@ -196,116 +183,7 @@ fn resolve_member_paths(raw_members: &[String], base: &Path) -> Vec<PathBuf> {
     resolved
 }
 
-/// Priority 3: Use `batuta oracle --local --format json` to discover PAIML stack crates.
-///
-/// The oracle knows the full batuta stack topology. We find the current crate in the
-/// oracle's project list, then include all crates that share a dependency relationship
-/// with it (direct deps or reverse deps within the PAIML stack).
-fn discover_from_batuta_oracle(workspace_path: &Path) -> Vec<CrateInfo> {
-    let Some(projects) = invoke_batuta_oracle() else {
-        return Vec::new();
-    };
-
-    let canonical_ws = workspace_path
-        .canonicalize()
-        .unwrap_or_else(|_| workspace_path.to_path_buf());
-
-    let Some(current_name) = find_current_project(&projects, &canonical_ws) else {
-        return Vec::new();
-    };
-
-    let related = collect_related_crates(&projects, &current_name);
-    projects_to_crate_infos(&projects, &related)
-}
-
-/// Run `batuta oracle --local --format json` and parse the projects map.
-fn invoke_batuta_oracle() -> Option<serde_json::Map<String, serde_json::Value>> {
-    let output = std::process::Command::new("batuta")
-        .args(["oracle", "--local", "--format", "json"])
-        .output()
-        .ok()?;
-
-    if !output.status.success() {
-        return None;
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let json_start = stdout.find('{')?;
-    let parsed: serde_json::Value = serde_json::from_str(&stdout[json_start..]).ok()?;
-    parsed.get("projects").and_then(|p| p.as_object().cloned())
-}
-
-/// Find the current project name by matching canonical paths.
-fn find_current_project(
-    projects: &serde_json::Map<String, serde_json::Value>,
-    canonical_ws: &Path,
-) -> Option<String> {
-    projects.iter().find_map(|(name, info)| {
-        let path_str = info.get("path")?.as_str()?;
-        let project_path = PathBuf::from(path_str);
-        let canonical = project_path.canonicalize().unwrap_or(project_path);
-        (canonical == canonical_ws).then(|| name.clone())
-    })
-}
-
-/// Extract PAIML dependency names from a project's JSON value.
-fn extract_paiml_dep_names(info: &serde_json::Value) -> Vec<String> {
-    info.get("paiml_dependencies")
-        .and_then(|d| d.as_array())
-        .map(|deps| {
-            deps.iter()
-                .filter_map(|dep| dep.get("name")?.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Collect all crates related to `current_name` (forward + reverse deps).
-fn collect_related_crates(
-    projects: &serde_json::Map<String, serde_json::Value>,
-    current_name: &str,
-) -> HashSet<String> {
-    let mut related = HashSet::new();
-    related.insert(current_name.to_string());
-
-    // Forward deps
-    if let Some(info) = projects.get(current_name) {
-        for dep_name in extract_paiml_dep_names(info) {
-            related.insert(dep_name);
-        }
-    }
-
-    // Reverse deps
-    for (name, info) in projects {
-        let dep_names = extract_paiml_dep_names(info);
-        if dep_names.iter().any(|d| d == current_name) {
-            related.insert(name.clone());
-        }
-    }
-
-    related
-}
-
-/// Convert related crate names to CrateInfo, filtering to those with local paths.
-fn projects_to_crate_infos(
-    projects: &serde_json::Map<String, serde_json::Value>,
-    related: &HashSet<String>,
-) -> Vec<CrateInfo> {
-    related
-        .iter()
-        .filter_map(|crate_name| {
-            let info = projects.get(crate_name)?;
-            let path_str = info.get("path")?.as_str()?;
-            let crate_path = PathBuf::from(path_str);
-            crate_path
-                .join("Cargo.toml")
-                .exists()
-                .then(|| make_crate_info(&crate_path))
-        })
-        .collect()
-}
-
-/// Priority 4: Legacy `.pmat/workspace.toml` siblings.
+/// Priority 3: Legacy `.pmat/workspace.toml` siblings.
 fn discover_from_pmat_siblings(workspace_path: &Path) -> Vec<CrateInfo> {
     let mut crates = vec![make_crate_info(workspace_path)];
 
@@ -375,38 +253,13 @@ pub fn read_cargo_deps(cargo_toml: &Path) -> Vec<String> {
         return Vec::new();
     };
 
-    let mut deps = Vec::new();
-    let mut in_deps_section = false;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-
-        if trimmed.starts_with('[') {
-            in_deps_section = trimmed == "[dependencies]"
-                || trimmed.starts_with("[dependencies.")
-                || trimmed == "[dev-dependencies]"
-                || trimmed.starts_with("[dev-dependencies.");
-            continue;
-        }
-
-        if in_deps_section {
-            // Parse: crate_name = "version" or crate_name = { ... }
-            if let Some(eq_pos) = trimmed.find('=') {
-                let dep_name = trimmed[..eq_pos].trim().to_string();
-                if !dep_name.is_empty() && !dep_name.starts_with('#') {
-                    deps.push(dep_name);
-                }
-            }
-        }
-    }
-
-    deps
+    let dependencies = crate::services::stack_crates::dependencies(&content);
+    dependencies.into_iter().collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use std::fs;
     use tempfile::TempDir;
 
@@ -609,9 +462,7 @@ mod tests {
         let toml = "[package]\nname = \"x\"\n[dependencies.serde]\nversion = \"1.0\"\n";
         fs::write(tmp.path().join("Cargo.toml"), toml).unwrap();
         let deps = read_cargo_deps(&tmp.path().join("Cargo.toml"));
-        // The [dependencies.serde] section enables in_deps_section=true,
-        // so `version = "1.0"` is captured as a dep name.
-        assert!(deps.contains(&"version".to_string()));
+        assert_eq!(deps, ["serde"]);
     }
 
     #[test]
@@ -648,119 +499,6 @@ mod tests {
         let info = make_crate_info(tmp.path());
         assert!(!info.name.is_empty());
         assert_eq!(info.path, tmp.path());
-    }
-
-    // ── extract_paiml_dep_names ─────────────────────────────────────────────
-
-    #[test]
-    fn test_extract_paiml_dep_names_basic() {
-        let info = json!({
-            "paiml_dependencies": [
-                {"name": "trueno"},
-                {"name": "aprender"}
-            ]
-        });
-        let names = extract_paiml_dep_names(&info);
-        assert_eq!(names, vec!["trueno", "aprender"]);
-    }
-
-    #[test]
-    fn test_extract_paiml_dep_names_missing_field_empty() {
-        let info = json!({});
-        assert!(extract_paiml_dep_names(&info).is_empty());
-    }
-
-    #[test]
-    fn test_extract_paiml_dep_names_skips_dep_without_name() {
-        let info = json!({
-            "paiml_dependencies": [
-                {"name": "x"},
-                {"version": "1.0"}
-            ]
-        });
-        let names = extract_paiml_dep_names(&info);
-        assert_eq!(names, vec!["x"]);
-    }
-
-    // ── collect_related_crates ──────────────────────────────────────────────
-
-    #[test]
-    fn test_collect_related_crates_includes_self() {
-        let projects = serde_json::Map::new();
-        let related = collect_related_crates(&projects, "self_crate");
-        assert!(related.contains("self_crate"));
-        assert_eq!(related.len(), 1);
-    }
-
-    #[test]
-    fn test_collect_related_crates_includes_forward_deps() {
-        let mut projects = serde_json::Map::new();
-        projects.insert(
-            "current".into(),
-            json!({"paiml_dependencies": [{"name": "dep_a"}]}),
-        );
-        let related = collect_related_crates(&projects, "current");
-        assert!(related.contains("current"));
-        assert!(related.contains("dep_a"));
-    }
-
-    #[test]
-    fn test_collect_related_crates_includes_reverse_deps() {
-        let mut projects = serde_json::Map::new();
-        projects.insert("current".into(), json!({}));
-        projects.insert(
-            "consumer".into(),
-            json!({"paiml_dependencies": [{"name": "current"}]}),
-        );
-        let related = collect_related_crates(&projects, "current");
-        assert!(related.contains("current"));
-        assert!(related.contains("consumer"));
-    }
-
-    // ── find_current_project ────────────────────────────────────────────────
-
-    #[test]
-    fn test_find_current_project_matches_canonical_path() {
-        let tmp = TempDir::new().unwrap();
-        let canonical = tmp.path().canonicalize().unwrap();
-        let mut projects = serde_json::Map::new();
-        projects.insert(
-            "my_project".into(),
-            json!({"path": canonical.to_string_lossy()}),
-        );
-        let found = find_current_project(&projects, &canonical);
-        assert_eq!(found, Some("my_project".to_string()));
-    }
-
-    #[test]
-    fn test_find_current_project_no_match_returns_none() {
-        let tmp = TempDir::new().unwrap();
-        let other = tmp.path().to_path_buf();
-        let mut projects = serde_json::Map::new();
-        projects.insert("p1".into(), json!({"path": "/some/other/path"}));
-        assert!(find_current_project(&projects, &other).is_none());
-    }
-
-    // ── projects_to_crate_infos ─────────────────────────────────────────────
-
-    #[test]
-    fn test_projects_to_crate_infos_keeps_only_with_cargo_toml() {
-        let tmp = TempDir::new().unwrap();
-        let a = tmp.path().join("a");
-        fs::create_dir_all(&a).unwrap();
-        write_cargo(&a, "a", &[]);
-
-        let mut projects = serde_json::Map::new();
-        projects.insert("a".into(), json!({"path": a.to_string_lossy()}));
-        projects.insert("missing".into(), json!({"path": "/nonexistent"}));
-
-        let mut related = HashSet::new();
-        related.insert("a".to_string());
-        related.insert("missing".to_string());
-
-        let infos = projects_to_crate_infos(&projects, &related);
-        assert_eq!(infos.len(), 1);
-        assert_eq!(infos[0].name, "a");
     }
 
     // ── discover_workspace_crates (priority chain) ──────────────────────────
@@ -832,5 +570,19 @@ mod tests {
         let crates = discover_from_explicit(tmp.path(), &[PathBuf::from("empty_dir")]);
         // Only the workspace itself; empty_dir skipped
         assert_eq!(crates.len(), 1);
+    }
+
+    /// A project without siblings asked the deprecated `batuta` for them, without a time limit
+    /// (GH-2694). `$PATH` is one for all tests, so this one reads the source.
+    #[test]
+    fn no_deprecated_program_is_started() {
+        let sources = [
+            include_str!("discovery.rs"),
+            include_str!("../../work_quality_handlers.rs"),
+        ];
+        for old in crate::services::stack_crates::old_names() {
+            let start = format!("Command::new({old:?})");
+            assert!(sources.iter().all(|s| !s.contains(&start)), "{start}");
+        }
     }
 }

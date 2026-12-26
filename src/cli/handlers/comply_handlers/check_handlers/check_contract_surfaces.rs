@@ -172,6 +172,13 @@ impl SurfaceTally {
     }
 }
 
+/// The lines that define an enum `OutputFormat`, not those that name it.
+fn output_format_definitions(source: &str) -> usize {
+    let starts = ["pub enum OutputFormat", "pub(crate) enum OutputFormat"];
+    let defines = |line: &&str| starts.iter().any(|start| line.trim().starts_with(start));
+    source.lines().filter(defines).count()
+}
+
 /// CB-1300: CLI Argument Contract Coverage — detect uncontracted CLI flags
 ///
 /// Scans for OutputFormat enum duplication and uncontracted clap arguments.
@@ -199,29 +206,16 @@ pub(crate) fn check_cli_arg_contracts(project_path: &Path) -> ComplianceCheck {
         .filter_map(|e| e.ok())
     {
         let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue;
-        }
-        // Skip test files
-        if path.to_string_lossy().contains("/tests/") {
+        if !path.is_file()
+            || path.extension().is_none_or(|e| e != "rs")
+            || path.to_string_lossy().contains("/tests/")
+        {
             continue;
         }
         let Ok(content) = std::fs::read_to_string(path) else {
             continue;
         };
-        // Count enum OutputFormat definitions (not references)
-        let count = content
-            .lines()
-            .filter(|l| {
-                let trimmed = l.trim();
-                (trimmed.starts_with("pub enum OutputFormat")
-                    || trimmed.starts_with("pub(crate) enum OutputFormat"))
-                    && !trimmed.starts_with("//")
-            })
-            .count();
+        let count = output_format_definitions(&content);
         if count > 0 {
             output_format_count += count;
             let rel = path
@@ -356,22 +350,30 @@ pub(crate) fn check_sovereign_dep_contracts(project_path: &Path) -> ComplianceCh
     let mut issues: Vec<String> = Vec::new();
 
     for (dep, min_ver) in sovereign_deps {
-        // Look for the dep in Cargo.toml (handles both inline and table formats)
-        if let Some(version_str) = extract_dep_version(&content, dep) {
-            found_deps += 1;
-            // Simple semver prefix check
-            let clean = version_str
-                .trim_start_matches('^')
-                .trim_start_matches('~')
-                .trim_start_matches('=')
-                .trim_start_matches(">=");
-            if !version_satisfies_minimum(clean, min_ver) {
-                issues.push(format!(
-                    "{dep} = \"{version_str}\" below minimum {min_ver}"
-                ));
-            }
+        // Handles both inline and table formats
+        let Some(version_str) = extract_dep_version(&content, dep) else {
+            continue;
+        };
+        found_deps += 1;
+        // Simple semver prefix check
+        let clean = version_str
+            .trim_start_matches('^')
+            .trim_start_matches('~')
+            .trim_start_matches('=')
+            .trim_start_matches(">=");
+        if !version_satisfies_minimum(clean, min_ver) {
+            issues.push(format!(
+                "{dep} = \"{version_str}\" below minimum {min_ver}"
+            ));
         }
     }
+
+    // Every version of a renamed crate is newer than these.
+    let renamed = |(old, _): &&(&str, &str)| {
+        let new = crate::services::stack_crates::new_name(old);
+        new.is_some_and(|new| extract_dep_version(&content, new).is_some())
+    };
+    found_deps += sovereign_deps.iter().filter(renamed).count();
 
     if found_deps == 0 {
         return ComplianceCheck {
@@ -970,6 +972,26 @@ fn level_label(n: u8) -> &'static str {
     }
 }
 
+/// The contracts that have equations. Schema registries and contracts with only invariants are
+/// verified in another way (CB-1305 classification), so CB-1308 does not ask them for L5.
+fn contracts_with_equations(
+    contracts_dir: &Path,
+) -> impl Iterator<Item = (std::path::PathBuf, String)> {
+    let is_contract = |path: &std::path::PathBuf| {
+        let binding = path.file_name();
+        path.is_file()
+            && path.extension().is_some_and(|e| e == "yaml" || e == "yml")
+            && !binding.is_some_and(|n| n.to_string_lossy().contains("binding"))
+    };
+    walkdir::WalkDir::new(contracts_dir)
+        .max_depth(3)
+        .into_iter()
+        .filter_map(|e| Some(e.ok()?.into_path()))
+        .filter(is_contract)
+        .filter_map(|path| std::fs::read_to_string(&path).ok().map(|text| (path, text)))
+        .filter(|(_, text)| text.lines().any(|l| l.trim_end() == "equations:"))
+}
+
 /// CB-1308: Verification Ladder — configurable min level (default L5)
 ///
 /// Every contract YAML below the minimum level is a FAIL, listed by name.
@@ -992,37 +1014,7 @@ pub(crate) fn check_verification_ladder(project_path: &Path) -> ComplianceCheck 
     let mut l5_count = 0usize;
     let mut violations: Vec<String> = Vec::new();
 
-    for entry in walkdir::WalkDir::new(&contracts_dir)
-        .max_depth(3)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        if !path.extension().is_some_and(|e| e == "yaml" || e == "yml") {
-            continue;
-        }
-        if path.file_name().is_some_and(|n| n.to_string_lossy().contains("binding")) {
-            continue;
-        }
-
-        let Ok(content) = std::fs::read_to_string(path) else {
-            continue;
-        };
-
-        // Only enforce L5 on contracts that HAVE equations.
-        // Schema-registry and invariant-only contracts have a different
-        // verification path (CB-1305 classification).
-        let has_equations = content.lines().any(|l| {
-            let t = l.trim();
-            t == "equations:" && !l.starts_with(' ')
-        });
-        if !has_equations {
-            continue; // exempt from L5 enforcement
-        }
-
+    for (path, content) in contracts_with_equations(&contracts_dir) {
         total += 1;
         let filename = path
             .file_name()

@@ -82,8 +82,7 @@ fn print_discovery_help() {
     println!("Discovery priority:");
     println!("  1. --crates ../foo,../bar  (explicit paths)");
     println!("  2. Cargo.toml [workspace]  (standard Cargo workspace)");
-    println!("  3. batuta oracle --local    (batuta stack auto-discovery)");
-    println!("  4. .pmat/workspace.toml     (manual siblings config)");
+    println!("  3. .pmat/workspace.toml     (manual siblings config)");
 }
 
 fn run_detection_rules(

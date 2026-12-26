@@ -292,25 +292,8 @@ fn discover_targets(all: bool) -> Result<Vec<std::path::PathBuf>> {
             .unwrap_or_else(|| std::path::PathBuf::from("."))
     };
 
-    let stack_repos = [
-        "trueno",
-        "trueno-graph",
-        "trueno-db",
-        "trueno-rag",
-        "trueno-viz",
-        "trueno-zram-core",
-        "aprender",
-        "paiml-mcp-agent-toolkit",
-        "certeza",
-        "bashrs",
-        "probar",
-        "renacer",
-        "presentar",
-        "pmcp",
-    ];
-
     let mut targets = Vec::new();
-    for repo in &stack_repos {
+    for repo in crate::services::stack_crates::STACK_REPOS {
         let path = base_path.join(repo);
         if path.exists() {
             targets.push(path);

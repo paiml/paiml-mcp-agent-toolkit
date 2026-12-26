@@ -264,7 +264,7 @@ fn run_rust_project_checks(project_path: &PathBuf) -> Result<bool> {
     Ok(passed)
 }
 
-/// Validate golden traces via renacer if baseline exists.
+/// Validate golden traces via aprender-profile if baseline exists.
 /// Returns true if validation passed or was skipped.
 fn run_golden_trace_validation(project_path: &PathBuf) -> Result<bool> {
     use std::process::Command;
@@ -275,12 +275,12 @@ fn run_golden_trace_validation(project_path: &PathBuf) -> Result<bool> {
 
     let baseline_dir = project_path.join("golden_traces").join("baseline");
     if !baseline_dir.exists() {
-        println!("   {}", c::skip("Golden traces config found, no baseline yet (run: renacer validate --generate golden_traces/baseline -- ./target/release/pmat --help)"));
+        println!("   {}", c::skip("Golden traces config found, no baseline yet (run: aprender-profile validate --generate golden_traces/baseline -- ./target/release/pmat --help)"));
         return Ok(true);
     }
 
     println!("   {}", c::dim("Golden traces detected..."));
-    let mut cmd = Command::new("renacer");
+    let mut cmd = Command::new("aprender-profile");
     cmd.args([
         "validate",
         "--baseline",
@@ -314,7 +314,7 @@ fn run_golden_trace_validation(project_path: &PathBuf) -> Result<bool> {
         Err(_) => {
             println!(
                 "      {}",
-                c::warn("renacer not installed (skipping golden trace validation)")
+                c::warn("aprender-profile not installed, golden traces not checked (cargo install aprender-profile)")
             );
             Ok(true)
         }

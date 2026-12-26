@@ -766,10 +766,10 @@ fi
 
 # renacer — golden tracing. Mandatory for transpilers, multi-process workflows
 # and cross-language integrations, where a unit test cannot see the seam.
-if command -v renacer >/dev/null 2>&1 && [ -f renacer.toml ]; then
-  gate renacer renacer validate --baseline .renacer -- "$BINPATH" --version
+if command -v aprender-profile >/dev/null 2>&1 && [ -f renacer.toml ]; then
+  gate renacer aprender-profile validate --baseline .renacer -- "$BINPATH" --version
 elif [ -f renacer.toml ]; then
-  mark renacer WARN "renacer.toml present but renacer not installed"
+  mark renacer WARN "renacer.toml present but aprender-profile not installed"
 else
   mark renacer SKIP "no renacer.toml — golden tracing not configured for this crate"
 fi

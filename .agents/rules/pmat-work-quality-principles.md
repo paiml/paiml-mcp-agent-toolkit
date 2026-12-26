@@ -95,67 +95,19 @@ Fix: Add max_depth: 1000 to parser config
 
 **Golden Tracing** = Record expected execution traces, validate against future runs
 
-**Setup**:
-```toml
-# renacer.toml (project root)
-[golden_traces]
-enabled = true
-trace_dir = "golden_traces/"
+A trace is a folder that `aprender-profile` (formerly renacer) writes. `scripts/capture_golden_traces.sh` writes those of this repository.
 
-[[golden_traces.scenarios]]
-name = "transpile_rust_to_js"
-command = "pmat transpile --input test.rs --output test.js"
-golden_trace = "golden_traces/transpile_rust_to_js.trace"
-
-[[golden_traces.scenarios]]
-name = "distributed_worker_handshake"
-command = "cargo run --example distributed_demo"
-golden_trace = "golden_traces/worker_handshake.trace"
-```
-
-**Capture Golden Trace**:
+**Capture**:
 ```bash
-# First run: Capture golden trace
-renacer capture --scenario transpile_rust_to_js
-
-# Creates: golden_traces/transpile_rust_to_js.trace
-# Contains: function calls, I/O, timing, state transitions
+aprender-profile validate --generate golden_traces/baseline -- ./target/release/pmat --help
 ```
 
-**Validate**:
+**Validate** (exit code 0: the same, 1: different, 2: no baseline):
 ```bash
-# Before completing work
-renacer validate --all
-
-# Output:
-✅ transpile_rust_to_js: MATCH (100% identical)
-❌ distributed_worker_handshake: DIVERGED at step 42
-   Expected: Worker sent ACK
-   Actual:   Worker timeout after 5s
+aprender-profile validate --baseline golden_traces/baseline -- ./target/release/pmat --help
 ```
 
-**Integration**:
-```rust
-// File: server/src/cli/handlers/work_handlers.rs
-// Function: run_quality_gates()
-
-// Check for renacer.toml
-if project_path.join("renacer.toml").exists() {
-    println!("   🎯 Golden traces detected...");
-
-    let renacer = Command::new("renacer")
-        .args(&["validate", "--all"])
-        .current_dir(project_path)
-        .status()?;
-
-    if !renacer.success() {
-        println!("      ❌ Golden traces diverged");
-        all_passed = false;
-    } else {
-        println!("      ✅ Golden traces match");
-    }
-}
-```
+`pmat work complete` runs the second command when the project has a `renacer.toml`.
 
 ---
 
@@ -316,13 +268,11 @@ cat docs/agent-instructions/pmat-work-quality-principles.md
 # Section 2: Five Whys
 
 # 2. IF transpile/distributed: Check golden traces
-cd golden_traces/
-ls *.trace
-renacer validate --scenario <relevant>
+aprender-profile validate --baseline <folder> -- <command>
 
 # 3. Apply fix
 # 4. Re-validate golden traces
-renacer capture --scenario <relevant>  # Update if behavior changed intentionally
+aprender-profile validate --generate <folder> -- <command>  # Update if behavior changed intentionally
 
 # 5. Document in commit
 git commit -m "fix: <issue>
@@ -339,7 +289,7 @@ Golden Trace: Updated <scenario> (behavior changed as intended)
 1. `server/src/cli/handlers/work_handlers.rs`
    - Add `capture_commit_metadata()`
    - Add Rust example checking to `run_quality_gates()`
-   - Add renacer validation to `run_quality_gates()`
+   - Add aprender-profile validation to `run_quality_gates()`
 
 2. `CLAUDE.md`
    - Add section: "Five Whys - ONLY Debugging Method"

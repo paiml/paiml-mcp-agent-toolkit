@@ -204,7 +204,7 @@ pub struct QueryResult {
     /// Pattern diversity (0.0-1.0, higher = more unique patterns, lower = more repetitive)
     #[serde(default)]
     pub pattern_diversity: f32,
-    /// Fault pattern annotations from batuta bug-hunter (mutation targets, boundary conditions)
+    /// Fault pattern annotations from the bug-hunter cache (mutation targets, boundary conditions)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fault_annotations: Vec<String>,
     /// Line coverage percentage (0.0-100.0). `format_json` writes this and the four numbers below,

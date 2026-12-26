@@ -9,30 +9,11 @@ fn print_stack_quality(path: &Path) {
         Err(_) => return,
     };
 
-    let sovereign = [
-        "aprender",
-        "trueno",
-        "trueno-graph",
-        "trueno-db",
-        "trueno-rag",
-        "trueno-viz",
-        "trueno-zram-core",
-        "pmcp",
-        "renacer",
-        "certeza",
-        "bashrs",
-        "probar",
-        "presentar-core",
-        "ruchy",
-    ];
-
     let mut found = Vec::new();
-    for dep in &sovereign {
-        if content.contains(&format!("{dep} ")) || content.contains(&format!("{dep}\"")) {
-            let local_path = path.join(format!("../{dep}"));
-            let has_score = local_path.join(".pmat-metrics").exists();
-            found.push((*dep, local_path.exists(), has_score));
-        }
+    for dep in crate::services::stack_crates::stack_dependencies(&content) {
+        let local_path = path.join(format!("../{dep}"));
+        let has_score = local_path.join(".pmat-metrics").exists();
+        found.push((dep, local_path.exists(), has_score));
     }
 
     if found.is_empty() {

@@ -140,13 +140,16 @@ pub(crate) fn check_compute_brick(project_path: &Path) -> ComplianceCheck {
     let has_brick_dir = brick_dir.exists();
     let has_cb_ecosystem = cargo_toml.exists()
         && fs::read_to_string(&cargo_toml)
-            .map(|s| s.contains("trueno") || s.contains("realizar") || s.contains("Brick"))
+            .map(|s| {
+                let current = s.contains("aprender-compute") || s.contains("aprender-serve");
+                current || s.contains("trueno") || s.contains("realizar") || s.contains("Brick")
+            })
             .unwrap_or(false);
     if !has_probar && !has_brick_dir && !has_cb_ecosystem {
         return ComplianceCheck {
             name: "CB-060: ComputeBrick Compliance".into(),
             status: CheckStatus::Skip,
-            message: "Not a ComputeBrick project (no probar/trueno/realizar dep or brick/ dir)"
+            message: "Not a ComputeBrick project (no jugar-probar/aprender-compute/aprender-serve dep or brick/ dir)"
                 .into(),
             severity: Severity::Info,
         };

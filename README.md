@@ -464,7 +464,7 @@ pmat kaizen                            # Fix, commit, file issues (--no-commit, 
 pmat kaizen --push                     # Also push the commit
 pmat kaizen --format json -o report.json  # CI/CD integration
 
-# Cross-stack mode: scan all batuta stack crates in one invocation
+# Cross-stack mode: scan all crates of the stack in one invocation
 pmat kaizen --cross-stack --dry-run    # Scan all crates
 pmat kaizen --cross-stack              # Fix and commit per crate
 pmat kaizen --cross-stack -f json      # Grouped JSON report

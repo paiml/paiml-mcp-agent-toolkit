@@ -5,9 +5,9 @@
 # manifest.json + syscalls.trace + timing.stats:
 #
 #   .renacer/                consumed by the dogfood gate, which runs
-#                              renacer validate --baseline .renacer -- <bin> --version
+#                              aprender-profile validate --baseline .renacer -- <bin> --version
 #   golden_traces/baseline/  consumed by `pmat work complete`, which runs
-#                              renacer validate --baseline golden_traces/baseline \
+#                              aprender-profile validate --baseline golden_traces/baseline \
 #                                  --ignore-timing -- ./target/release/pmat --help
 #
 # Extra dispatcher flows (version, list, hooks status) land in
@@ -40,7 +40,7 @@
 # ---------------------------------------------------------------------------
 # WHAT THIS GATE DOES AND DOES NOT PROVE (renacer 0.10.2)
 # ---------------------------------------------------------------------------
-# `renacer validate --generate` writes a 36-byte header-only syscalls.trace
+# `aprender-profile validate --generate` writes a 36-byte header-only syscalls.trace
 # (magic RNTR ... RTNR, zero records) and an all-zero timing.stats, even though
 # it traces and prints hundreds of syscalls to the terminal. With no records
 # stored, `validate --baseline` cannot compare anything: it returns 0 for ANY
@@ -73,8 +73,8 @@ REPO_ROOT=$(git rev-parse --show-toplevel)
 validate_repo_path "$REPO_ROOT" || exit 1
 cd "$REPO_ROOT" || exit 1
 
-if ! command -v renacer >/dev/null 2>&1; then
-    echo "renacer not found in PATH. Install:  cargo install renacer --locked" >&2
+if ! command -v aprender-profile >/dev/null 2>&1; then
+    echo "aprender-profile not found in PATH. Install:  cargo install aprender-profile --locked" >&2
     exit 1
 fi
 
@@ -101,7 +101,7 @@ ln -sfn "$REAL_BIN" "$SHIM"
 trap "rm -f '$REPO_ROOT/$SHIM'" EXIT
 TRACE_BIN="./$SHIM"
 
-RENACER_VERSION=$(renacer --version | awk '{print $2}')
+RENACER_VERSION=$(aprender-profile --version | awk '{print $2}')
 PMAT_VERSION=$("$TRACE_BIN" --version | awk 'NR==1{print $2}')
 echo "Capturing golden traces (pmat $PMAT_VERSION, renacer $RENACER_VERSION)"
 echo "  tracing $TRACE_BIN -> $REAL_BIN"
@@ -118,7 +118,7 @@ generate() {
     echo "  [$dir] $TRACE_BIN $*"
     rm -rf "${dir:?}"
     mkdir -p "$dir"
-    renacer validate --generate "$dir" -- "$TRACE_BIN" "$@" >/dev/null
+    aprender-profile validate --generate "$dir" -- "$TRACE_BIN" "$@" >/dev/null
 }
 
 # Baseline read by the dogfood gate (`--baseline .renacer -- <bin> --version`).
@@ -141,8 +141,8 @@ generate "golden_traces/baseline/extra/hooks_status" hooks status
 # with no column-0 brace to confuse the match.
 SRC_TRACE="golden_traces/pmat_version_source.json"
 validate_repo_path "$SRC_TRACE" || exit 1
-echo "  [$SRC_TRACE] renacer -s --format json"
-renacer -s --format json -- "$TRACE_BIN" --version 2>/dev/null \
+echo "  [$SRC_TRACE] aprender-profile -s --format json"
+aprender-profile -s --format json -- "$TRACE_BIN" --version 2>/dev/null \
     | sed -n '/^{$/,$p' > "$SRC_TRACE"
 
 if [ "$(head -c 1 "$SRC_TRACE")" != '{' ]; then

@@ -424,6 +424,9 @@ fn default_checks() -> HashMap<String, CheckConfig> {
     // CB-2163: Capability-only self-hosted runner labels.
     insert_warning_checks(&mut checks, &["cb-2163"]);
 
+    // CB-2164: Deprecated names of stack crates (GH-2696).
+    insert_warning_checks(&mut checks, &["cb-2164"]);
+
     checks
 }
 

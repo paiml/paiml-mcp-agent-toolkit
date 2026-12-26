@@ -11,44 +11,8 @@ use std::path::{Path, PathBuf};
 
 use crate::cli::colors as c;
 use crate::cli::enums::OutputFormat;
+use crate::services::stack_crates::STACK_REPOS;
 use crate::utils::csv::csv_field;
-
-// ── Constants ─────────────────────────────────────────────────────────────
-
-const DEFAULT_STACK_REPOS: &[&str] = &[
-    "trueno",
-    "trueno-graph",
-    "trueno-db",
-    "trueno-rag",
-    "trueno-viz",
-    "trueno-zram-core",
-    "aprender",
-    "paiml-mcp-agent-toolkit",
-    "certeza",
-    "bashrs",
-    "probar",
-    "renacer",
-    "presentar",
-    "pmcp",
-];
-
-const BATUTA_CRATES: &[&str] = &[
-    "trueno",
-    "trueno-graph",
-    "trueno-db",
-    "trueno-rag",
-    "trueno-viz",
-    "trueno-zram-core",
-    "aprender",
-    "certeza",
-    "bashrs",
-    "probar",
-    "renacer",
-    "presentar",
-    "presentar-core",
-    "pmcp",
-    "pmat",
-];
 
 // ── Data Types ────────────────────────────────────────────────────────────
 
@@ -138,10 +102,7 @@ fn load_stack_manifest() -> Result<StackManifest> {
 
     // Fall back to defaults
     Ok(StackManifest {
-        repos: DEFAULT_STACK_REPOS
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect(),
+        repos: STACK_REPOS.iter().map(|s| (*s).to_string()).collect(),
         base_path,
     })
 }
@@ -291,7 +252,7 @@ pub fn parse_cargo_search_output(output: &str, crate_name: &str) -> Result<Optio
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 /// Is batuta crate.
 pub fn is_batuta_crate(name: &str) -> bool {
-    BATUTA_CRATES.contains(&name)
+    crate::services::stack_crates::is_stack_crate(name)
 }
 
 // ── Mismatch Detection ──────────────────────────────────────────────────
@@ -614,7 +575,7 @@ fn print_repo_status(
     };
     let batuta_deps = batuta_deps(deps);
     if batuta_deps.is_empty() {
-        println!("  {} {}", c::path(&repo.name), c::dim("(no batuta deps)"));
+        println!("  {} {}", c::path(&repo.name), c::dim("(no stack crates)"));
         return;
     }
     println!("  {}", c::subheader(&repo.name));
@@ -841,7 +802,7 @@ fn render_status_text(
         }
         match row.state {
             "missing" => out.push_str("    (not found)\n"),
-            "no-batuta-deps" => out.push_str("    (no batuta deps)\n"),
+            "no-batuta-deps" => out.push_str("    (no stack crates)\n"),
             "outdated" => out.push_str(&format!(
                 "    {} {} -> {}\n",
                 row.crate_name, row.current, row.latest
@@ -1182,11 +1143,11 @@ proptest = "1.0"
 
     #[test]
     fn test_default_stack_repos() {
-        assert!(DEFAULT_STACK_REPOS.contains(&"trueno"));
-        assert!(DEFAULT_STACK_REPOS.contains(&"aprender"));
-        assert!(DEFAULT_STACK_REPOS.contains(&"paiml-mcp-agent-toolkit"));
-        assert!(DEFAULT_STACK_REPOS.contains(&"certeza"));
-        assert_eq!(DEFAULT_STACK_REPOS.len(), 14);
+        assert!(STACK_REPOS.contains(&"trueno"));
+        assert!(STACK_REPOS.contains(&"aprender"));
+        assert!(STACK_REPOS.contains(&"paiml-mcp-agent-toolkit"));
+        assert!(STACK_REPOS.contains(&"certeza"));
+        assert_eq!(STACK_REPOS.len(), 14);
     }
 
     #[test]

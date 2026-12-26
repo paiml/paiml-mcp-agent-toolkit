@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Results that change
 
+- **`pmat deps-audit` knows the current names of the stack crates (`#2695`).** It counted `aprender-compute`, `aprender-graph` and others as foreign crates that are easy to remove, and it recommended deprecated crates. CB-1304 checks the minimum versions of the renamed crates too, and CB-060 and CB-303 find projects that use the new names. Scores can change.
 - **Scores count only what was measured (`#2725`).** A check that did not run gives no points, does not count in the maximum, and the report names it under "not measured" (JSON: `not_measured`). Most scores change although your code did not. To compare, run 3.75.3 and this version on the same commit, then set your minimum again:
   - `pmat tdg`: documentation is the share of documented public items of a Rust file, and consistency is measured. Both were always 10 of 10. Save a new baseline with `pmat tdg baseline create`: an old one shows a drop for nearly every file.
   - `pmat rust-project-score`: no points for clippy when the project does not compile, for `cargo audit`, Miri or Kani without a result, or for the words "coverage" and "mutants" in a file. Coverage and mutation tests need a real result. A doc test counts once, and a block of plain text is none. The dependencies in `[dependencies.name]` tables and of a workspace count.
@@ -22,8 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`analyze vacuous-tests`** follows helpers through any number of calls and into other test files, so fewer tests are listed as "cannot fail". A test that calls something outside of the project is listed as "not known", in JSON under `not_known` (`#2784`).
 - **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
 
+### Added
+
+- **`pmat comply check` warns about old names of stack crates (`#2696`)**, check CB-2164: a dependency, a `cargo install` or a started program whose crate has a new name, such as `trueno` for `aprender-compute`. It never blocks, and says nothing about `use trueno::`, changelogs and crates that only pass on the new one.
+
 ### Changed
 
+- **pmat no longer starts `batuta` or `renacer` (`#2694`).** `pmat comply cross-crate` finds other projects through `--crates`, the Cargo workspace and `.pmat/workspace.toml`; the call of `batuta` had no time limit. It also reads `[dependencies.name]` tables and renamed packages right. `pmat work` starts `aprender-profile` for the golden traces. Install it with `cargo install aprender-profile`, and `pv` with `cargo install aprender-contracts-cli`.
 - **`pmat_get_function` and `pmat_find_similar` refuse a name that fits several functions (`#2740`)**, and list them. They answered about the first one, without a word. `pmat_query_code` now returns an id with the line, such as `src/auth.rs::new#L120`, when the name is not enough.
 - **The MCP tool `scaffold_project` is now `context_summary` (`#2740`)**: it counts files and lines, and never scaffolded anything. Change the name in lists of allowed tools.
 

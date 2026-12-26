@@ -227,7 +227,7 @@ pub enum Commands {
         #[arg(long)]
         entropy: bool,
 
-        /// Enrich results with batuta fault pattern annotations (mutation targets, boundary conditions)
+        /// Enrich results with fault patterns (unwrap, panic, unsafe)
         #[arg(long)]
         faults: bool,
 
@@ -1689,11 +1689,11 @@ pub enum Commands {
         #[arg(long)]
         skip_github: bool,
 
-        /// Skip batuta defect pattern analysis
+        /// Skip the scan for known defect patterns
         #[arg(long)]
         skip_defects: bool,
 
-        /// Run kaizen across all discovered batuta stack crates
+        /// Run kaizen across all discovered sovereign AI stack crates
         #[arg(long)]
         cross_stack: bool,
     },
@@ -1988,7 +1988,7 @@ pub enum Commands {
 
     /// Cross-repo dependency coordination for the sovereign AI stack
     ///
-    /// Discovers batuta stack repos, checks dependency versions against crates.io,
+    /// Discovers sovereign AI stack repos, checks dependency versions against crates.io,
     /// and optionally syncs them to the latest published versions.
     #[command(visible_aliases = &["stk"])]
     Stack {

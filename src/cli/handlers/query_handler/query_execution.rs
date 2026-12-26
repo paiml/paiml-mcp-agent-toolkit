@@ -17,7 +17,7 @@
 /// * `churn` - Enrich results with git churn data (commit count, volatility)
 /// * `duplicates` - Enrich results with duplicate code detection
 /// * `entropy` - Enrich results with entropy/pattern diversity metrics
-/// * `faults` - Enrich results with batuta fault pattern annotations
+/// * `faults` - Enrich results with fault patterns
 /// * `definition_type` - Filter by definition type (fn, struct, enum, trait, type)
 /// * `code` - Show source code inline (default: true, use --summary to disable)
 /// * `git_history` - Include git commit history in search via RRF fusion

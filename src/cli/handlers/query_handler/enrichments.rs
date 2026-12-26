@@ -71,7 +71,7 @@ async fn apply_faults(results: &mut Vec<QueryResult>, project_path: &std::path::
     try_enrich!(
         results,
         quiet,
-        "Detecting fault patterns (batuta)...",
+        "Detecting fault patterns...",
         enrich_results_with_faults(results, project_path).await
     );
 }

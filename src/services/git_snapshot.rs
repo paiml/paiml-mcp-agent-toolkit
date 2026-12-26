@@ -84,6 +84,14 @@ pub(crate) const PLAIN_DIFF: [&str; 6] = [
     "--dst-prefix=b/",
 ];
 
+/// The files that git tracks below `dir`, relative to it; `None` if it cannot list them.
+pub(crate) fn tracked_files(dir: &Path) -> Option<Vec<String>> {
+    let listing = git_command(dir).args(["ls-files", "-z"]).output().ok()?;
+    let files = String::from_utf8_lossy(&listing.stdout);
+    let files = files.split_terminator('\0').map(ToString::to_string);
+    listing.status.success().then(|| files.collect())
+}
+
 /// The changes in the working tree of `dir`, as `git status --porcelain` lists them: empty for a
 /// clean tree, `None` when git cannot tell. New files count, too. `status.showUntrackedFiles = no`
 /// in the user's settings hides them, and a tree with new files passed as clean.

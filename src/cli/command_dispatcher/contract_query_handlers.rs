@@ -50,7 +50,7 @@ pub(crate) fn handle_pv_query_delegation(
         }
         Err(_) => {
             eprintln!("error: `pv` CLI not found. Install with:");
-            eprintln!("  cargo install --path ../provable-contracts/crates/provable-contracts-cli");
+            eprintln!("  cargo install aprender-contracts-cli");
             std::process::exit(1);
         }
     }

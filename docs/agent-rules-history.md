@@ -131,7 +131,7 @@ grep -oE '`[A-Za-z0-9_./()-]+\.(md|rs|sh|toml)(:[0-9]+)?`' CLAUDE.md \
 - `#[ignore]` count (measure, never quote): `git grep -cE '^[[:space:]]*#\[ignore' -- src | awk -F: '{n+=$2} END{print n+0}'` (same for `tests`); authoritative: `env -u RUST_MIN_STACK cargo test --lib -- --ignored --list`.
 - Five whys: `pmat five-whys "Stack overflow in parser"` (default `--depth 5`); options `--depth <1-10>`, `--format <text|json|markdown>`, `--output <FILE>`, `--path <PATH>`; `--auto-analyze` and `--context <FILE>` do nothing.
 - Rust score: `pmat rust-project-score` (~2-3 min), `--full` (~10-15 min); spec `docs/specifications/components/repo-health.md`, code `src/services/rust_project_score/`.
-- Renacer: `renacer validate --generate <DIR> -- <command>` (baseline); `renacer validate --baseline <DIR> -- <command>` (compare).
-- trueno-graph: `analyze_project_with_cache()` (`src/services/context_impl/visitor.rs:473`) calls `build_context_graph()`; `src/services/context_graph.rs`; `src/tdg/tdg_graph.rs`.
-- Stack docs: `batuta oracle --rag-index` (once), `--rag "your question here"`, `--rag-stats`, `--rag-index-force`; `--rag-index --force` errors.
+- aprender-profile (formerly renacer): `aprender-profile validate --generate <DIR> -- <command>` (baseline); `aprender-profile validate --baseline <DIR> -- <command>` (compare).
+- aprender-graph (formerly trueno-graph): `analyze_project_with_cache()` (`src/services/context_impl/visitor.rs:473`) calls `build_context_graph()`; `src/services/context_graph.rs`; `src/tdg/tdg_graph.rs`.
+- Stack docs: `aprender-orchestrate oracle --rag-index` (once), `--rag "your question here"`, `--rag-stats`, `--rag-index-force`; `--rag-index --force` errors.
 - Batuta replacements: aprender (not nalgebra/linfa/smartcore), trueno (not ndarray), trueno-graph (not petgraph), trueno-db (not polars/datafusion), trueno-rag (not qdrant/milvus), trueno-viz (not plotters), trueno-zram-core (not lz4/zstd), bashrs (not shellcheck), probar (not quickcheck), presentar-core (not ratatui). Reviewed externals kept: `roaring`, `rand`, `rayon`; `nalgebra-sparse` removed (`Cargo.toml:251`).
