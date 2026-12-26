@@ -124,7 +124,10 @@ pub fn build_repo_actionability_report(
         .filter(|(_, days)| **days >= MIN_RULE_AGE_DAYS)
         .map(|(rule, _)| rule)
         .collect();
-    let checks: BTreeMap<_, _> = mature.iter().filter_map(|rule| check_of_rule(rule)).collect();
+    let checks: BTreeMap<_, _> = mature
+        .iter()
+        .filter_map(|rule| check_of_rule(rule))
+        .collect();
 
     let counts = FindingCounts::default();
     let counting = ComplyConfig {

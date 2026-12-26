@@ -50,7 +50,9 @@ pub(crate) fn check_of_rule(rule: &str) -> Option<(u32, RuleCheck)> {
         (1227..=1227, check_cb1227_same_lock_deadlock_with_config),
         (1228..=1228, check_cb1228_float_div_zero_with_config),
     ];
-    let found = checks.into_iter().find(|(rules, _)| rules.contains(&number));
+    let found = checks
+        .into_iter()
+        .find(|(rules, _)| rules.contains(&number));
     found.map(|(rules, check)| (*rules.start(), check))
 }
 

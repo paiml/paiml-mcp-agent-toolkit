@@ -162,12 +162,17 @@ mod coverage_instrumented_tests {
     #[test]
     fn unknown_options_are_refused() {
         use clap::Parser;
-        let accepts = |args: [&str; 2]| {
-            let args = ["pmat", "deps-audit"].into_iter().chain(args);
-            crate::cli::Cli::try_parse_from(args).is_ok()
-        };
-        assert!(!accepts(["--format", "xml"]) && accepts(["--format", "yaml"]));
-        assert!(!accepts(["--sort-by", "nonsense"]) && accepts(["--sort-by", "Size"]));
+        // The whole command line needs more stack in a debug build than a test thread has.
+        let parsing = std::thread::Builder::new().stack_size(8 * 1024 * 1024);
+        let parsed = parsing.spawn(|| {
+            let accepts = |args: [&str; 2]| {
+                let args = ["pmat", "deps-audit"].into_iter().chain(args);
+                crate::cli::Cli::try_parse_from(args).is_ok()
+            };
+            assert!(!accepts(["--format", "xml"]) && accepts(["--format", "yaml"]));
+            assert!(!accepts(["--sort-by", "nonsense"]) && accepts(["--sort-by", "Size"]));
+        });
+        assert!(parsed.expect("a thread").join().is_ok());
         let by_default: Vec<&str> = super::super::types::SORT_NAMES
             .into_iter()
             .filter(|name| SortMode::parse(name) == SortMode::Transitive)
