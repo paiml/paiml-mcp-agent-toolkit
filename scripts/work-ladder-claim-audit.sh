@@ -77,15 +77,15 @@ w edit "$D" --implements fx-v1/no_such_equation >/dev/null 2>&1 && leg "4b contr
 # ---- 5: complete checks the ladder before the quality gates
 E=$(newid "overclaim"); w start "$E" >/dev/null; setlevel "$E" L3
 echo "receipt" > "$R/docs/audits/impl-$E-receipt.md"; out=$(w complete "$E"); rc=$?
-echo "$out" | grep -q 'LadderShortfall' && leg "5a: an over-claimed ticket is refused with LadderShortfall" 0 || leg "5a: over-claim refused (no LadderShortfall in: $(echo "$out" | tail -2 | tr '\n' ' ' | cut -c1-80))" 1
+grep -q 'LadderShortfall' <<<"$out" && leg "5a: an over-claimed ticket is refused with LadderShortfall" 0 || leg "5a: over-claim refused (no LadderShortfall in: $(echo "$out" | tail -2 | tr '\n' ' ' | cut -c1-80))" 1
 ql=$(echo "$out" | grep -nE -i 'quality|invariant|falsif' | head -1 | cut -d: -f1); ll=$(echo "$out" | grep -n 'LadderShortfall' | head -1 | cut -d: -f1)
 if [ -n "$ll" ] && { [ -z "$ql" ] || [ "$ll" -lt "$ql" ]; }; then leg "5b: the ladder refusal comes before any quality-gate output" 0; else leg "5b: ladder refusal before the quality gates (ladder at line ${ll:-none}, quality output at line ${ql:-none})" 1; fi
 # ---- 6 control: an honestly-claimed L1 ticket completes with a receipt
 F=$(newid "honest"); w start "$F" >/dev/null; setlevel "$F" L1; echo "receipt" > "$R/docs/audits/impl-$F-receipt.md"
 out=$(w complete "$F"); rc=$?
-if echo "$out" | grep -q 'LadderShortfall'; then
+if grep -q 'LadderShortfall' <<<"$out"; then
   leg "6 control: an honestly-claimed L1 ticket is not refused by the ladder" 1
-elif echo "$out" | grep -qiE 'usage:|more information'; then
+elif grep -qiE 'usage:|more information' <<<"$out"; then
   leg "6 control: complete ran (got a usage error: $(echo "$out" | head -1 | cut -c1-60))" 1
 else
   leg "6 control: an honestly-claimed L1 ticket is not refused by the ladder (complete exit $rc)" 0

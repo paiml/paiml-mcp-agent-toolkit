@@ -145,7 +145,7 @@ echo "  [$SRC_TRACE] renacer -s --format json"
 renacer -s --format json -- "$TRACE_BIN" --version 2>/dev/null \
     | sed -n '/^{$/,$p' > "$SRC_TRACE"
 
-if ! head -c 1 "$SRC_TRACE" | grep -q '{'; then
+if [ "$(head -c 1 "$SRC_TRACE")" != '{' ]; then
     echo "Source trace capture produced no JSON object" >&2
     exit 1
 fi

@@ -34,7 +34,7 @@ out="$(PATH="$T/compile-fail:$PATH" bash "$CTRL" 2>&1)" || rc=$?
 if [ "$rc" -eq 0 ]; then
   echo "FAIL case 1: compile failure (0 tests) silently exited 0 (vacuous GREEN)" >&2
   FAIL=1
-elif ! printf '%s\n' "$out" | grep -qi 'NOT MEASURED\|0 tests'; then
+elif ! grep -qi 'NOT MEASURED\|0 tests' <<<"$out"; then
   echo "FAIL case 1: exited $rc but did not report NOT MEASURED / 0 tests: $out" >&2
   FAIL=1
 else
@@ -48,7 +48,7 @@ out="$(PATH="$T/zero-tests:$PATH" bash "$CTRL" 2>&1)" || rc=$?
 if [ "$rc" -eq 0 ]; then
   echo "FAIL case 2: 0-test suite silently exited 0 (vacuous GREEN)" >&2
   FAIL=1
-elif ! printf '%s\n' "$out" | grep -qi 'NOT MEASURED\|0 tests'; then
+elif ! grep -qi 'NOT MEASURED\|0 tests' <<<"$out"; then
   echo "FAIL case 2: exited $rc but did not report NOT MEASURED / 0 tests: $out" >&2
   FAIL=1
 else

@@ -209,7 +209,7 @@ fi
 echo "── G8: Coverage-gaps ──"
 # This may fail fast if no coverage data, which is expected
 CG_OUT=$($PMAT query --coverage-gaps --limit 5 --exclude-tests 2>&1 || true)
-if echo "$CG_OUT" | grep -qE 'Coverage Gaps|uncov|No coverage data|coverage cache'; then
+if grep -qE 'Coverage Gaps|uncov|No coverage data|coverage cache' <<<"$CG_OUT"; then
     pass "G8: coverage-gaps mode runs (may have no data)"
 else
     fail "G8: coverage-gaps" "unexpected output: $(echo "$CG_OUT" | head -2)"
@@ -218,7 +218,7 @@ fi
 # ─── G9: Git history fusion ───────────────────────────────────────────
 echo "── G9: Git history ──"
 GH_OUT=$($PMAT query "fix memory" -G --limit 3 2>&1 || true)
-if echo "$GH_OUT" | grep -qE 'commit|Git History|fix|author|No matching'; then
+if grep -qE 'commit|Git History|fix|author|No matching' <<<"$GH_OUT"; then
     pass "G9: git history fusion runs"
 else
     fail "G9: git history" "no git data in output"
@@ -257,7 +257,7 @@ fi
 # ─── G12: --count mode ───────────────────────────────────────────────
 echo "── G12: Count mode ──"
 COUNT_OUT=$($PMAT query "unwrap" --count --limit 10 2>&1)
-if echo "$COUNT_OUT" | grep -qE '[0-9]+'; then
+if grep -qE '[0-9]+' <<<"$COUNT_OUT"; then
     pass "G12: --count mode returns counts"
 else
     fail "G12: count mode" "no counts in output"
@@ -266,7 +266,7 @@ fi
 # ─── G13: Context lines (-C) ─────────────────────────────────────────
 echo "── G13: Context lines ──"
 CTX_OUT=$($PMAT query --literal "HashMap" -C 2 --limit 3 2>&1)
-if echo "$CTX_OUT" | grep -qE '\.rs:|HashMap'; then
+if grep -qE '\.rs:|HashMap' <<<"$CTX_OUT"; then
     pass "G13: -C 2 context lines present"
 else
     fail "G13: context lines" "no context output"
@@ -299,7 +299,7 @@ QUERIES=("serialize" "cache invalidation" "fn:build_ build" "file:lib.rs dispatc
 ALL_CLEAR=true
 for q in "${QUERIES[@]}"; do
     PROF=$($PMAT query "$q" --limit 3 2>&1)
-    if echo "$PROF" | grep -q "load_index.*ANDON"; then
+    if grep -q "load_index.*ANDON" <<<"$PROF"; then
         fail "G15: ANDON on '$q'" "load_index exceeded 500ms"
         ALL_CLEAR=false
         break
@@ -354,7 +354,7 @@ fi
 # ─── G19: Faults enrichment ──────────────────────────────────────────
 echo "── G19: Faults enrichment ──"
 FAULTS_OUT=$($PMAT query "unwrap" --faults --limit 3 2>&1 || true)
-if echo "$FAULTS_OUT" | grep -qE 'unwrap|fault|UNWRAP|TDG'; then
+if grep -qE 'unwrap|fault|UNWRAP|TDG' <<<"$FAULTS_OUT"; then
     pass "G19: faults mode produces output"
 else
     fail "G19: faults" "no fault-related output"
@@ -363,7 +363,7 @@ fi
 # ─── G20: Duplicates enrichment ──────────────────────────────────────
 echo "── G20: Duplicates enrichment ──"
 DUP_OUT=$($PMAT query "serialize" --duplicates --limit 3 2>&1 || true)
-if echo "$DUP_OUT" | grep -qE 'serialize|clone|dup|TDG'; then
+if grep -qE 'serialize|clone|dup|TDG' <<<"$DUP_OUT"; then
     pass "G20: duplicates mode produces output"
 else
     fail "G20: duplicates" "no output"
@@ -372,7 +372,7 @@ fi
 # ─── G21: Entropy enrichment ─────────────────────────────────────────
 echo "── G21: Entropy enrichment ──"
 ENT_OUT=$($PMAT query "handler" --entropy --limit 3 2>&1 || true)
-if echo "$ENT_OUT" | grep -qE 'handler|entropy|diversity|TDG'; then
+if grep -qE 'handler|entropy|diversity|TDG' <<<"$ENT_OUT"; then
     pass "G21: entropy mode produces output"
 else
     fail "G21: entropy" "no output"
@@ -430,7 +430,7 @@ fi
 # ─── G25: Markdown output works ──────────────────────────────────────
 echo "── G25: Markdown output ──"
 MD_OUT=$($PMAT query "error" --limit 3 --format markdown 2>&1 || true)
-if echo "$MD_OUT" | grep -qE '\|.*\||\#|file_path'; then
+if grep -qE '\|.*\||\#|file_path' <<<"$MD_OUT"; then
     pass "G25: markdown format produces table/heading output"
 else
     fail "G25: markdown" "no markdown structure"

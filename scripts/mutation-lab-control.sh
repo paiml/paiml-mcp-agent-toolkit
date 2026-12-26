@@ -24,6 +24,10 @@
 #        MUTATION_WF=path bash scripts/mutation-lab-control.sh  # judge another copy
 #        (with MUTATION_WF set, only the GREEN arms run, against that file)
 set -uo pipefail
+
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
 cd "$(dirname "$0")/.." || exit 9
 FAIL=0
 fail_arm() { echo "mutation-lab-control: ARM $1 FAILED — $2"; FAIL=1; }
@@ -69,13 +73,13 @@ triggers_nightly_only() {  # $1 = workflow
   grep -qE '^(on|"on"|'\''on'\''):' "$1" || return 1
   local keys
   keys="$(top_block "$1" on | grep -oE '^  [A-Za-z_]+:' | tr -d ' :')"
-  printf '%s\n' "$keys" | grep -qx schedule || return 1
-  printf '%s\n' "$keys" | grep -vxE 'schedule|workflow_dispatch' | grep -q . && return 1
+  printf '%s\n' "$keys" | has -x schedule || return 1
+  printf '%s\n' "$keys" | grep -vxE 'schedule|workflow_dispatch' | has . && return 1
   return 0
 }
 
 issues_write() {  # $1 = workflow
-  top_block "$1" permissions | grep -qE '^  issues:[[:space:]]*write[[:space:]]*(#.*)?$'
+  top_block "$1" permissions | has -E '^  issues:[[:space:]]*write[[:space:]]*(#.*)?$'
 }
 
 seven_day_stop() {  # $1 = workflow
@@ -83,14 +87,14 @@ seven_day_stop() {  # $1 = workflow
   job="$(job_containing "$1" 604800)"
   [ -n "$job" ] || return 1
   body="$(job_block "$1" "$job")"
-  printf '%s\n' "$body" | grep -qF -- '--label lab-mutation' || return 1
-  printf '%s\n' "$body" | grep -qF 'run=false' || return 1
-  printf '%s\n' "$body" | grep -qF 'stopped: owner must re-arm' || return 1
+  printf '%s\n' "$body" | has -F -- '--label lab-mutation' || return 1
+  printf '%s\n' "$body" | has -F 'run=false' || return 1
+  printf '%s\n' "$body" | has -F 'stopped: owner must re-arm' || return 1
   # The job that runs the mutation gate must be gated on that job's verdict.
   mjob="$(job_containing "$1" 'scripts/mutation-diff-gate.sh run')"
   [ -n "$mjob" ] || return 1
-  job_block "$1" "$mjob" | grep -qE "^    if:.*needs\.$job\.outputs\.run == 'true'" || return 1
-  job_block "$1" "$mjob" | grep -qE "^    needs:.*\b$job\b" || return 1
+  job_block "$1" "$mjob" | has -E "^    if:.*needs\.$job\.outputs\.run == 'true'" || return 1
+  job_block "$1" "$mjob" | has -E "^    needs:.*\b$job\b" || return 1
 }
 
 ticket_guarded_by_failure() {  # $1 = workflow
@@ -98,14 +102,14 @@ ticket_guarded_by_failure() {  # $1 = workflow
   job="$(job_containing "$1" 'gh issue create')"
   [ -n "$job" ] || return 1
   body="$(job_block "$1" "$job")"
-  printf '%s\n' "$body" | grep -qE '^    if:[[:space:]]*(\$\{\{[[:space:]]*)?failure\(\)' || return 1
-  printf '%s\n' "$body" | grep -qE "^    if:.*github\.event_name == 'schedule'" || return 1
-  printf '%s\n' "$body" | grep -qE '^    needs:.*mutation-diff' || return 1
-  printf '%s\n' "$body" | grep -qF 'Owner: ' || return 1
-  printf '%s\n' "$body" | grep -qF -- '--label lab-mutation' || return 1
+  printf '%s\n' "$body" | has -E '^    if:[[:space:]]*(\$\{\{[[:space:]]*)?failure\(\)' || return 1
+  printf '%s\n' "$body" | has -E "^    if:.*github\.event_name == 'schedule'" || return 1
+  printf '%s\n' "$body" | has -E '^    needs:.*mutation-diff' || return 1
+  printf '%s\n' "$body" | has -F 'Owner: ' || return 1
+  printf '%s\n' "$body" | has -F -- '--label lab-mutation' || return 1
   # Dedup before create: an open ticket means silence, not a second ticket.
-  printf '%s\n' "$body" | grep -qE 'gh issue list --state open --label lab-mutation' || return 1
-  ! printf '%s\n' "$body" | grep -qE 'gh issue comment'
+  printf '%s\n' "$body" | has -E 'gh issue list --state open --label lab-mutation' || return 1
+  ! printf '%s\n' "$body" | has -E 'gh issue comment'
 }
 
 no_continue_on_error() {  # $1 = workflow

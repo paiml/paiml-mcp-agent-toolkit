@@ -31,7 +31,7 @@ run(){ ( cd "$T/repo" && "$SKILL_DIR/pmat-merge" 42 "$@" ); }
 mkdir -p "$T/repo/docs/audits"
 # leg 2: no artifact → refuse (exit 1) naming the missing file, and gh pr merge is never called
 rm -f "$T/merge-args"; out=$(run --auto --merge 2>&1 || echo "rc=$?")
-if echo "$out" | grep -q 'rc=1' && echo "$out" | grep -q 'quorum-<ticket>.json' && [ ! -e "$T/merge-args" ]; then leg "no artifact → refused, names the file, merge not called" 0; else leg "no artifact → refused (got: ${out:0:80})" 1; fi
+if grep -q 'rc=1' <<<"$out" && grep -q 'quorum-<ticket>.json' <<<"$out" && [ ! -e "$T/merge-args" ]; then leg "no artifact → refused, names the file, merge not called" 0; else leg "no artifact → refused (got: ${out:0:80})" 1; fi
 # leg 3: artifact for another head, and agreed=false for this head → both refuse
 printf '{"ticket":"PMAT-1","head":"2222222222222222222222222222222222222222","agreed":true,"lanes":[]}\n' > "$T/repo/docs/audits/quorum-PMAT-1.json"
 printf '{"ticket":"PMAT-2","head":"%s","agreed":false,"lanes":[]}\n' "$HEAD" > "$T/repo/docs/audits/quorum-PMAT-2.json"

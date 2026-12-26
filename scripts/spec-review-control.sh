@@ -69,6 +69,10 @@
 # the pmat built from this tree, not whichever one is installed.
 set -uo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 PMAT="${1:-}"
 if [ -z "$PMAT" ] || [ ! -f "$PMAT" ] || [ ! -x "$PMAT" ]; then
   echo "spec-review-control: usage: $0 <path-to-pmat-binary> (got '${PMAT}')" >&2
@@ -467,7 +471,7 @@ total=0
 active=0
 while IFS= read -r -d '' f; do
   total=$((total + 1))
-  if [ "$(head -1 "$f")" = "---" ] && sed -n '2,/^---$/p' "$f" | grep -qE '^status:[[:space:]]*active([[:space:]]|$)'; then
+  if [ "$(head -1 "$f")" = "---" ] && sed -n '2,/^---$/p' "$f" | has -E '^status:[[:space:]]*active([[:space:]]|$)'; then
     active=$((active + 1))
   fi
 done < <(find "$here/docs/specifications" -name '*.md' -print0)

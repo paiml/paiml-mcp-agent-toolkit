@@ -34,12 +34,12 @@ if want a; then
 try: d=json.load(sys.stdin)
 except Exception: d=[]
 print(" ".join(r.get("function_name","") for r in (d if isinstance(d,list) else [])))'; }
-    echo "$(names beta_only)" | grep -qw 'beta_only' && leg "a: a rewrite whose mtime predates built_at is indexed (beta_only is a result)" 0 || leg "a: backdated rewrite indexed (beta_only is NOT a result)" 1
-    echo "$(names alpha_only)" | grep -qw 'alpha_only' && leg "a: the deleted alpha_only is no longer served" 1 || leg "a: the deleted alpha_only is no longer served" 0
+    grep -qw 'beta_only' <<<"$(names beta_only)" && leg "a: a rewrite whose mtime predates built_at is indexed (beta_only is a result)" 0 || leg "a: backdated rewrite indexed (beta_only is NOT a result)" 1
+    grep -qw 'alpha_only' <<<"$(names alpha_only)" && leg "a: the deleted alpha_only is no longer served" 1 || leg "a: the deleted alpha_only is no longer served" 0
     # control: the fast path survives — a repeat query on the quiescent tree still skips by mtime
     ( cd "$A" && python3 -c 'import os,sys,time; t=int(sys.argv[2])-5; os.utime(sys.argv[1],(t,t))' src/lib.rs "$BA" ) # an older mtime than the (new) built_at
     ( cd "$A" && $PMAT query beta_only --limit 1 >/dev/null 2>&1 ); out3=$( cd "$A" && $PMAT query beta_only --limit 1 2>&1 )
-    echo "$out3" | grep -qE 'Incremental update: [1-9][0-9]* mtime-skipped, [0-9]+ checksum-reused, 0 re-parsed' && leg "a control: the fast path survives (mtime-skipped > 0, 0 re-parsed on a quiescent tree)" 0 || leg "a control: fast path survives (got: $(echo "$out3" | grep -i incremental | head -1 | cut -c1-70))" 1
+    grep -qE 'Incremental update: [1-9][0-9]* mtime-skipped, [0-9]+ checksum-reused, 0 re-parsed' <<<"$out3" && leg "a control: the fast path survives (mtime-skipped > 0, 0 re-parsed on a quiescent tree)" 0 || leg "a control: fast path survives (got: $(echo "$out3" | grep -i incremental | head -1 | cut -c1-70))" 1
   fi
 fi
 # ---- (b) result order is the sorted (file_path, start_line) sequence and nothing is truncated
@@ -78,20 +78,20 @@ fi
 if want d; then
   D="$T/d"; mk_crate "$D"; printf 'pub fn delta() -> u32 { 4 }\n' > "$D/src/lib.rs"; ( cd "$D" && git add . && git commit -qm d )
   ( cd "$D" && $PMAT query delta --limit 1 >/dev/null 2>&1 ); M="$D/.pmat/context.idx/manifest.json"
-  clean=$( cd "$D" && $PMAT query delta --limit 1 2>&1 ); echo "$clean" | grep -qiE 'torn|corrupt|manifest.*(older|stale|invalid)|rebuild' && leg "d control: a clean manifest/db pair is not flagged" 1 || leg "d control: a clean manifest/db pair is not flagged" 0
+  clean=$( cd "$D" && $PMAT query delta --limit 1 2>&1 ); grep -qiE 'torn|corrupt|manifest.*(older|stale|invalid)|rebuild' <<<"$clean" && leg "d control: a clean manifest/db pair is not flagged" 1 || leg "d control: a clean manifest/db pair is not flagged" 0
   python3 -c 'import sys; p=sys.argv[1]; s=open(p).read(); open(p,"w").write(s[:len(s)//2])' "$M"   # torn mid-object after a good db write
-  torn=$( cd "$D" && $PMAT query delta --limit 1 2>&1 ); echo "$torn" | grep -qiE 'torn|corrupt|manifest.*(older|stale|invalid|unreadable)|rebuil' && leg "d: a torn manifest.json is detected and named" 0 || leg "d: torn manifest detected (got: $(echo "$torn" | head -2 | tr '\n' ' ' | cut -c1-70))" 1
+  torn=$( cd "$D" && $PMAT query delta --limit 1 2>&1 ); grep -qiE 'torn|corrupt|manifest.*(older|stale|invalid|unreadable)|rebuil' <<<"$torn" && leg "d: a torn manifest.json is detected and named" 0 || leg "d: torn manifest detected (got: $(echo "$torn" | head -2 | tr '\n' ' ' | cut -c1-70))" 1
 fi
 # ---- (e) a failed index save is reported; with .pmat writable the same command is silent about saving
 if want e; then
   E="$T/e"; mk_crate "$E"; printf 'pub fn eps() -> u32 { 5 }\n' > "$E/src/lib.rs"; ( cd "$E" && git add . && git commit -qm e )
   ( cd "$E" && $PMAT query eps --limit 1 >/dev/null 2>&1 )
   printf 'pub fn eps2() -> u32 { 6 }\n' >> "$E/src/lib.rs"
-  ok=$( cd "$E" && $PMAT query eps2 --limit 1 2>&1 ); echo "$ok" | grep -qiE 'could not save|failed to save|save.*fail|permission denied' && leg "e control: with .pmat writable nothing complains about saving" 1 || leg "e control: with .pmat writable nothing complains about saving" 0
+  ok=$( cd "$E" && $PMAT query eps2 --limit 1 2>&1 ); grep -qiE 'could not save|failed to save|save.*fail|permission denied' <<<"$ok" && leg "e control: with .pmat writable nothing complains about saving" 1 || leg "e control: with .pmat writable nothing complains about saving" 0
   printf 'pub fn eps3() -> u32 { 7 }\n' >> "$E/src/lib.rs"; chmod 555 "$E/.pmat/context.idx"   # the incremental save cannot replace manifest.json; the db still opens
   ro=$( cd "$E" && $PMAT query eps3 --limit 1 2>&1 ); rc=$?
-  if echo "$ro" | grep -qiE 'saving index'; then
-    echo "$ro" | grep -qiE 'could not save|failed to save|save.*fail|permission denied' && leg "e: the incremental save that fails is reported, not announced as done" 0 || leg "e: a failed incremental save is announced as done (got: $(echo "$ro" | grep -iE 'saving|saved' | head -1 | cut -c1-60), no failure line)" 1
+  if grep -qiE 'saving index' <<<"$ro"; then
+    grep -qiE 'could not save|failed to save|save.*fail|permission denied' <<<"$ro" && leg "e: the incremental save that fails is reported, not announced as done" 0 || leg "e: a failed incremental save is announced as done (got: $(echo "$ro" | grep -iE 'saving|saved' | head -1 | cut -c1-60), no failure line)" 1
   else
     leg "e: the incremental save path ran (got: $(echo "$ro" | head -2 | tr '\n' ' ' | cut -c1-80))" 1
   fi

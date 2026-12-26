@@ -25,6 +25,10 @@
 
 set -uo pipefail
 
+# Is a line in the input that matches? It reads all of it: `grep -q` alone stops at the first hit, and
+# with pipefail the program that still writes then makes the test say no (#2797).
+has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="${BIN:-}"
 WORK="${WORK:-$(mktemp -d "${TMPDIR:-/tmp}/pmat-dogfood-XXXXXX")}"
@@ -131,7 +135,7 @@ for cmd in "tdg $COBOL" "analyze complexity --path $COBOL"; do
     OUT=$("$BIN" $cmd 2>&1); CODE=$?
     if [ "$CODE" -eq 0 ]; then
         fail "pmat $cmd exited 0 on a tree it can read no file of"
-    elif printf '%s' "$OUT" | grep -qE '\(F\)|Grade: F'; then
+    elif printf '%s' "$OUT" | has -E '\(F\)|Grade: F'; then
         fail "pmat $cmd graded an unreadable tree F instead of refusing"
     else
         pass "pmat $cmd refuses (exit $CODE)"
@@ -162,7 +166,7 @@ new_crate "$CLEAN" clean
 } >"$CLEAN/src/lib.rs"
 git_seal "$CLEAN"
 for sub in complexity satd dead-code; do
-    if "$BIN" --color always analyze "$sub" --path "$CLEAN" --format json 2>/dev/null | grep -q $'\033'; then
+    if "$BIN" --color always analyze "$sub" --path "$CLEAN" --format json 2>/dev/null | has $'\033'; then
         fail "analyze $sub --format json contains ANSI under --color always"
     else
         pass "analyze $sub --format json is escape-free under --color always"
@@ -173,7 +177,7 @@ echo
 echo "── 5. --color always actually colours the human output"
 # The inverse of check 4, so "emit no colour ever" cannot pass both.
 for sub in complexity satd dead-code; do
-    if "$BIN" --color always analyze "$sub" --path "$CLEAN" 2>/dev/null | grep -q $'\033'; then
+    if "$BIN" --color always analyze "$sub" --path "$CLEAN" 2>/dev/null | has $'\033'; then
         pass "analyze $sub honours --color always"
     else
         fail "analyze $sub emits no colour under --color always"

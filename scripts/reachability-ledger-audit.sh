@@ -54,7 +54,7 @@ grep -qE '^orphan_files +([0-9]+|unmeasured) +/' <<<"$OUT" || fail "leg 3a: comp
 
 # 4. the instrument is WIRED — to the leg that can actually fail the gate, not only to `needs:`
 grep -qE '^  reachability-ledger:' "$FM"                     || fail "leg 4a: no reachability-ledger job"
-body reachability-ledger | grep -q 'analyze reachability'    || fail "leg 4b: the job does not run the analyzer"
+grep -q 'analyze reachability' <<<"$(body reachability-ledger)" || fail "leg 4b: the job does not run the analyzer"
 G=$(awk '/^  feature-gate:/,0' "$FM")
 grep -qE '^    needs: \[.*reachability-ledger.*\]' <<<"$G"   || fail "leg 4c: not in feature-gate's needs"
 grep -q 'needs\.reachability-ledger\.result'       <<<"$G"   || fail "leg 4d: not in feature-gate's require-every-leg loop"

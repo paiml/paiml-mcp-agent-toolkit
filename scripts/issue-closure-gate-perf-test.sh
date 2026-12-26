@@ -121,7 +121,7 @@ EOF
 chmod +x "$BADJSON"
 rc=0
 out="$(bash "$GATE" "$BADJSON" --root "$FX" 2>&1)" || rc=$?
-if [ "$rc" -eq 0 ] || ! printf '%s\n' "$out" | grep -qi 'INVALID JSON\|invalid JSON'; then
+if [ "$rc" -eq 0 ] || ! grep -qi 'INVALID JSON\|invalid JSON' <<<"$out"; then
   echo "FAIL bad-json: rc=$rc did not fail naming invalid JSON" >&2
   FAIL=1
 else
@@ -138,7 +138,7 @@ EOF
 chmod +x "$TRUNC"
 rc=0
 out="$(bash "$GATE" "$TRUNC" --root "$FX" 2>&1)" || rc=$?
-if [ "$rc" -eq 0 ] || ! printf '%s\n' "$out" | grep -qi 'TRUNCATED'; then
+if [ "$rc" -eq 0 ] || ! grep -qi 'TRUNCATED' <<<"$out"; then
   echo "FAIL truncated: rc=$rc did not fail naming TRUNCATED" >&2
   FAIL=1
 else

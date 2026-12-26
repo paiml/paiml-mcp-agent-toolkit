@@ -81,7 +81,7 @@ fi
 # Test 4: Verify timeout logging appears in output
 echo -n "Test 4: Timeout value is logged in output... "
 output=$("$BINARY" analyze complexity --project-path "$TEST_PROJECT" --timeout 5 2>&1 || true)
-if echo "$output" | grep -q "⏰ Analysis timeout set to 5 seconds"; then
+if grep -q "⏰ Analysis timeout set to 5 seconds" <<<"$output"; then
     echo -e "${GREEN}✅ PASS${NC}"
 else
     echo -e "${RED}❌ FAIL${NC}"

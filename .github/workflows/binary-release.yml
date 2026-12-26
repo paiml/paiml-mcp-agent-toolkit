@@ -214,9 +214,9 @@ jobs:
           ARCHIVE="${{ steps.package.outputs.archive }}"
           SHA="${{ steps.package.outputs.sha }}"
           existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-          if printf '%s\n' "$existing" | grep -qxF "$ARCHIVE"; then
+          if grep -qxF "$ARCHIVE" <<<"$existing"; then
             echo "keep $ARCHIVE: already on $TAG, not replaced"
-            if printf '%s\n' "$existing" | grep -qxF "$SHA"; then
+            if grep -qxF "$SHA" <<<"$existing"; then
               echo "keep $SHA: already on $TAG, not replaced"
             else
               # The checksum must describe the PUBLISHED archive, not this rebuild.

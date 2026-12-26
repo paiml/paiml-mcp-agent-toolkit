@@ -88,7 +88,7 @@ run_arm() {
   out="$(PMAT_BIN="$T/stubs/$name/pmat" FALSIFIER_REPO="$fx" FALSIFIER_TIMEOUT_S="$to" \
     TMPDIR="$T" bash "$HARNESS" 2>&1)" || rc=$?
   if [ "$want" = good ]; then
-    if [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q '^FAIL' \
+    if [ "$rc" -eq 0 ] && ! grep -q '^FAIL' <<<"$out" \
       && [ "$(printf '%s\n' "$out" | grep -c '^PASS')" -eq 7 ]; then
       echo "ok   $name: all 7 assertions PASS (rc=0)"
     else
@@ -100,7 +100,7 @@ run_arm() {
     echo "FAIL $name: harness exited 0 on a bad fake (vacuous PASS)" >&2; FAILS=$((FAILS + 1)); return
   fi
   for tok in "$@"; do
-    if printf '%s\n' "$out" | grep -q "^FAIL $tok"; then
+    if grep -q "^FAIL $tok" <<<"$out"; then
       echo "ok   $name: $tok FAILS (rc=$rc)"
     else
       echo "FAIL $name: expected 'FAIL $tok'" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
@@ -185,7 +185,7 @@ if [ -n "$pfx" ]; then
   mkdir -p "$pfx/.git/.pmat"
   printf 'live\n' > "$pfx/.git/.pmat/index.lock"
   out="$(PMAT_BIN="$T/stubs/good/pmat" FALSIFIER_REPO="$pfx" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
-  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL lock_hang' \
+  if [ "$rc" -ne 0 ] && grep -q '^FAIL lock_hang' <<<"$out" \
     && [ "$(< "$pfx/.git/.pmat/index.lock")" = live ]; then
     echo "ok   prelock: pre-existing lock refused and untouched"
   else
@@ -202,7 +202,7 @@ if [ -n "$odb" ]; then
   printf 'old\n' > "$odb/.git/.pmat/context.db"
   touch -d 2020-01-01 "$odb/.git/.pmat/context.db"
   out="$(PMAT_BIN="$T/stubs/nowrite/pmat" FALSIFIER_REPO="$odb" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
-  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL index_db_size'; then
+  if [ "$rc" -ne 0 ] && grep -q '^FAIL index_db_size' <<<"$out"; then
     echo "ok   olddb: stale context.db from an earlier run FAILS index_db_size"
   else
     echo "FAIL olddb: stale context.db counted as this run's index" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
@@ -218,7 +218,7 @@ if [ -n "$fdb" ]; then
   printf 'future\n' > "$fdb/.git/.pmat/context.db"
   touch -d 2099-01-01 "$fdb/.git/.pmat/context.db"
   out="$(PMAT_BIN="$T/stubs/nowrite/pmat" FALSIFIER_REPO="$fdb" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
-  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL index_db_size'; then
+  if [ "$rc" -ne 0 ] && grep -q '^FAIL index_db_size' <<<"$out"; then
     echo "ok   futuredb: pre-existing context.db with a future mtime FAILS index_db_size"
   else
     echo "FAIL futuredb: future-dated context.db counted as this run's index" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
@@ -237,7 +237,7 @@ git -C "$FIXT" -c user.name=selftest -c user.email=selftest@invalid commit -qm t
 tdb="$(git clone -q "$FIXT" "$T/fx-trackdb" >/dev/null 2>&1 && echo "$T/fx-trackdb")" || tdb=""
 if [ -n "$tdb" ]; then
   out="$(PMAT_BIN="$T/stubs/nowrite/pmat" FALSIFIER_REPO="$tdb" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
-  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL index_db_size'; then
+  if [ "$rc" -ne 0 ] && grep -q '^FAIL index_db_size' <<<"$out"; then
     echo "ok   trackdb: tracked .pmat/context.db FAILS index_db_size"
   else
     echo "FAIL trackdb: tracked context.db counted as this run's index" >&2; printf '%s\n' "$out" >&2; FAILS=$((FAILS + 1))
@@ -274,7 +274,7 @@ fi
 
 # A missing binary is a FAIL, not a pass.
 out="$(PMAT_BIN="$T/nope/pmat" FALSIFIER_REPO="$FIX0" TMPDIR="$T" bash "$HARNESS" 2>&1)" && rc=0 || rc=$?
-if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -q '^FAIL preflight'; then
+if [ "$rc" -ne 0 ] && grep -q '^FAIL preflight' <<<"$out"; then
   echo "ok   preflight: missing PMAT_BIN FAILS"
 else
   echo "FAIL preflight: missing PMAT_BIN did not FAIL" >&2; FAILS=$((FAILS + 1))

@@ -27,7 +27,7 @@
 # Delete partially-built files on error for safety (bashrs lint compliance)
 .DELETE_ON_ERROR:
 
-.PHONY: all validate validate-book-selftest format lint lint-main check test test-doc test-fast coverage coverage-ci coverage-summary coverage-open coverage-clean clean-coverage clean-profraw build release clean clean-tmp install install-latest reinstall status check-rebuild uninstall help format-scripts lint-scripts check-scripts test-scripts lint-makefile fix validate-docs ci-status validate-naming validate-book context setup audit docs run-mcp run-mcp-test test-actions install-act check-act deps-validate dogfood dogfood-ci update-rust-docs size-report size-track size-check size-compare test-all-interfaces test-feature-all-interfaces test-interface-consistency benchmark-all-interfaces load-test-interfaces context-json context-sarif context-llm context-legacy context-benchmark analyze-top-files analyze-composite analyze-health-dashboard profile-binary-performance profile-deep-context analyze-memory-usage analyze-scaling kaizen test-slow-integration test-safe test-dogfood test-critical-scripts coverage-scripts test-workflow-dag test-workflow-dag-verbose context-root context-simple context-json-root context-benchmark-legacy local-install server-build-binary server-build-docker server-run-mcp server-run-mcp-test server-benchmark server-test server-test-all server-outdated server-tokei build-target cargo-doc cargo-geiger update-deps update-deps-aggressive update-deps-security upgrade-deps audit-fix benchmark coverage-report outdated test-all-features clippy-strict server-build-release create-release test-curl-install cargo-rustdoc install-dev-tools tokei quickstart context-fast clear-swap config-swap test-unit test-services test-protocols test-e2e test-performance test-property test-property-slow test-all test-stratified coverage-stratified crate-release crate-docs dev commit sprint-close setup-quality quality-gate-full help-toyota-way test-examples examples example clean-quick clean-deep validate-doc-links validate-contracts release-dry release-verify publish-from-tag coverage-fast coverage-invalidate coverage-full coverage-broad check-install
+.PHONY: all validate validate-book-selftest format lint lint-main check test test-doc test-fast coverage coverage-ci coverage-summary coverage-open coverage-clean clean-coverage clean-profraw build release clean clean-tmp install install-latest reinstall status check-rebuild uninstall help format-scripts lint-scripts check-scripts test-scripts lint-makefile fix validate-docs ci-status validate-naming validate-book context setup audit docs run-mcp run-mcp-test test-actions install-act check-act deps-validate dogfood dogfood-ci update-rust-docs size-report size-track size-check size-compare test-all-interfaces test-feature-all-interfaces test-interface-consistency benchmark-all-interfaces load-test-interfaces context-json context-sarif context-llm context-legacy context-benchmark analyze-top-files analyze-composite analyze-health-dashboard profile-binary-performance profile-deep-context analyze-memory-usage analyze-scaling kaizen test-slow-integration test-safe test-dogfood test-critical-scripts coverage-scripts test-workflow-dag test-workflow-dag-verbose context-root context-simple context-json-root context-benchmark-legacy local-install server-build-binary server-build-docker server-run-mcp server-run-mcp-test server-benchmark server-test server-test-all server-outdated server-tokei build-target cargo-doc cargo-geiger update-deps update-deps-aggressive update-deps-security upgrade-deps audit-fix benchmark coverage-report outdated test-all-features clippy-strict server-build-release test-curl-install cargo-rustdoc install-dev-tools tokei quickstart context-fast clear-swap config-swap test-unit test-services test-protocols test-e2e test-performance test-property test-property-slow test-all test-stratified coverage-stratified crate-docs dev commit sprint-close setup-quality quality-gate-full help-toyota-way test-examples examples example clean-quick clean-deep validate-doc-links validate-contracts publish-from-tag coverage-fast coverage-invalidate coverage-full coverage-broad check-install
 
 # Define sub-projects
 # NOTE: client project will be added when implemented
@@ -1057,9 +1057,7 @@ test-critical-scripts:
 	@echo "Testing TypeScript utility modules..."
 	@rm -rf .coverage
 	@deno test --coverage=.coverage --allow-read --allow-env --allow-write --allow-run \
-		$(SCRIPTS_DIR)/lib/create-release-utils.test.ts \
-		$(SCRIPTS_DIR)/lib/install-utils.test.ts \
-		$(SCRIPTS_DIR)/lib/create-release-utils-integration.test.ts
+		$(SCRIPTS_DIR)/lib/install-utils.test.ts
 	@echo ""
 	@echo "Generating coverage report..."
 	@deno coverage .coverage --lcov --output=.coverage/lcov.info
@@ -1132,9 +1130,6 @@ test-actions:
 		echo "   Run 'make install-act' to install it"; \
 		exit 1; \
 	fi; \
-	echo "Testing auto-tag-release workflow..."; \
-	"$$ACT_CMD" -W .github/workflows/auto-tag-release.yml workflow_dispatch -P ubuntu-latest=node:20-bullseye --dryrun; \
-	echo ""; \
 	echo "Testing ci workflow..."; \
 	"$$ACT_CMD" -W .github/workflows/ci.yml push -P ubuntu-latest=node:20-bullseye --dryrun; \
 	echo ""; \
@@ -1391,30 +1386,6 @@ check-install:
 		 exit 1)
 	@echo "✅ Default-features build OK"
 
-crate-release: check-install
-	@echo "📦 Publishing pmat to crates.io..."
-	@echo "Current version: $$(grep '^version' Cargo.toml | cut -d'"' -f2)"
-	@echo ""
-	@echo "Pre-publish checklist:"
-	@echo "  ✓ Version bumped in Cargo.toml"
-	@echo "  ✓ CHANGELOG updated"
-	@echo "  ✓ Tests passing (make test)"
-	@echo "  ✓ Documentation builds (make crate-docs)"
-	@echo "  ✓ Default-features build (make check-install)"
-	@echo ""
-	@printf "Continue with publish? [y/N] "; \
-	read REPLY; \
-	case "$$REPLY" in \
-		[yY]*) env -u CARGO_REGISTRY_TOKEN cargo publish --package pmat ;; \
-		*) echo "❌ Publish cancelled" ;; \
-	esac
-# NOTE: `env -u CARGO_REGISTRY_TOKEN` above is deliberate. This is the INTERACTIVE
-# local publish path (never hit by CI). A stale CARGO_REGISTRY_TOKEN in the shell
-# environment TAKES PRECEDENCE over ~/.cargo/credentials.toml and makes `cargo
-# publish` fail with `403 Forbidden: authentication failed` even when
-# credentials.toml holds a valid token. Unsetting it here forces the credentials
-# file to be used. CI publishes via its own token secret and never runs this target.
-
 # Build and verify crate documentation
 crate-docs:
 	@echo "📚 Building crate documentation..."
@@ -1577,95 +1548,14 @@ size-compare: ## Compare binary size with minimal build
 
 
 # ============================================================================
-# CANONICAL VERSION MANAGEMENT
-# Following the specification in docs/todo/canonical-version-updates-spec.md
+# RELEASE: docs/release-process.md
 # ============================================================================
 
-.PHONY: pre-release-checks release-patch release-minor release-major release-auto install-release-tools
+release-ready: ## every check that must be green before a tag, on exactly this commit; ends with READY or NOT READY
+	@bash scripts/release-ready.sh
 
-# Install required release tools
-install-release-tools:
-	@echo "📦 Installing release tools..."
-	@which cargo-release > /dev/null 2>&1 || { cargo install cargo-release --locked || exit 1; }
-	@which cargo-semver-checks > /dev/null 2>&1 || { cargo install cargo-semver-checks --locked || exit 1; }
-	@which cargo-audit > /dev/null 2>&1 || { cargo install cargo-audit --locked || exit 1; }
-	@which cargo-outdated > /dev/null 2>&1 || { cargo install cargo-outdated --locked || exit 1; }
-	@echo "✅ Release tools installed"
-
-# Pre-release quality gates
-pre-release-checks:
-	@echo "🔍 Running pre-release checks..."
-	@echo ""
-	@echo "1️⃣ Cleaning build artifacts for fresh release build..."
-	@$(MAKE) clean-quick
-	@echo "✅ Build artifacts cleaned"
-	@echo ""
-	@echo "2️⃣ Version consistency check..."
-	@workspace_version=$$(grep '^version = ' Cargo.toml | cut -d'"' -f2); \
-	 server_uses_workspace=$$(grep '^version.workspace = true' Cargo.toml); \
-	 if [ -n "$$workspace_version" ] && [ -n "$$server_uses_workspace" ]; then \
-		echo "✅ Versions are consistent (workspace: $$workspace_version, server: uses workspace)"; \
-	 else \
-		echo "❌ Version mismatch detected!"; exit 1; \
-	 fi
-	@echo ""
-	@echo "3️⃣ Running quality gates..."
-	@$(MAKE) lint || (echo "❌ Linting failed!" && exit 1)
-	@$(MAKE) test-fast || (echo "❌ Tests failed!" && exit 1)
-	@echo "✅ Quality gates passed"
-	@echo ""
-	@echo "3️⃣ Checking for SATD..."
-	@./target/debug/pmat analyze satd --strict 2>/dev/null || cargo run --bin pmat -- analyze satd --strict || echo "⚠️  SATD check skipped (pmat not built)"
-	@echo ""
-	@echo "4️⃣ Security audit..."
-	@cargo audit || echo "⚠️  Some vulnerabilities found (review before release)"
-	@echo ""
-	@echo "5️⃣ Checking outdated dependencies..."
-	@cargo outdated --root-deps-only || true
-	@echo ""
-	@echo "6️⃣ SemVer compatibility check..."
-	@cargo semver-checks check-release || echo "⚠️  SemVer check completed (review any warnings)"
-	@echo ""
-	@echo "7️⃣ Artifact falsification gates (flag efficacy + differential corpus)..."
-	@echo "   These run against the binary, not the library. A green --lib run"
-	@echo "   coexisted with all 243 defects found in the 3.29.0 artifact."
-	@$(MAKE) gate-artifact || (echo "❌ Artifact falsification gates failed!" && exit 1)
-	@echo ""
-	@echo "✅ All pre-release checks completed!"
-
-# Patch release (x.y.Z) - bug fixes only
-release-patch: install-release-tools pre-release-checks
-	@echo "🔖 Creating PATCH release (bug fixes only)..."
-	@cargo release patch --execute
-
-# Minor release (x.Y.z) - new features, backward compatible
-release-minor: install-release-tools pre-release-checks
-	@echo "🔖 Creating MINOR release (new features, backward compatible)..."
-	@cargo release minor --execute
-
-# Major release (X.y.z) - breaking changes
-release-major: install-release-tools pre-release-checks
-	@echo "🔖 Creating MAJOR release (breaking changes)..."
-	@cargo release major --execute
-
-# Auto-determine version bump based on changes
-release-auto: install-release-tools pre-release-checks
-	@echo "🤖 Auto-determining version bump type..."
-	@if cargo semver-checks check-release 2>&1 | grep -q "MAJOR"; then \
-		echo "💥 Breaking changes detected - MAJOR release required"; \
-		$(MAKE) release-major; \
-	elif git log --oneline $(shell git describe --tags --abbrev=0 2>/dev/null || echo HEAD~10)..HEAD | grep -qE '^[a-f0-9]+ feat:'; then \
-		echo "✨ New features detected - MINOR release"; \
-		$(MAKE) release-minor; \
-	else \
-		echo "🐛 Bug fixes/patches only - PATCH release"; \
-		$(MAKE) release-patch; \
-	fi
-
-# Dry run for release (no actual changes)
-release-dry:
-	@echo "🧪 Dry run for release..."
-	@cargo release patch --dry-run
+clean-room-install: ## package COMMIT and install it in a fresh container, then use it (make clean-room-install [COMMIT=HEAD])
+	@bash scripts/clean-room-install.sh "$(or $(COMMIT),HEAD)"
 
 # PMAT-678 (#1274): the one crates.io publish path release.yml names. Publishes
 # from a detached worktree of TAG, with cargo's credentials file, never the env token.
@@ -1680,27 +1570,6 @@ dogfood-published: ## AD-02: install VERSION from crates.io and run the release 
 
 release-check: ## AD-01: the version Cargo.toml declares must be tagged, released and on crates.io (exit 1 names the first missing channel)
 	@bash scripts/release-check.sh
-
-release-verify:
-	@echo "🔍 Verifying release..."
-	@LATEST_TAG=$$(git describe --tags --abbrev=0); \
-	echo "Latest tag: $$LATEST_TAG"; \
-	@cargo search pmat | head -1
-	@echo ""
-	@echo "📦 Testing installation from crates.io..."
-	@cargo install pmat --locked --force && pmat --version
-	@echo "✅ Release verification complete!"
-
-# Create GitHub release with binary artifacts
-create-release:
-	@echo "📦 Creating GitHub release..."
-	@if command -v deno >/dev/null 2>&1; then \
-		./scripts/create-release.ts; \
-	else \
-		echo "❌ Error: Deno is required to create releases"; \
-		echo "Install Deno from: https://deno.land/"; \
-		exit 1; \
-	fi
 
 # Test curl installation
 test-curl-install:

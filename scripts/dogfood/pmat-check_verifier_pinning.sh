@@ -755,7 +755,7 @@ verifier_pin_pv
 run_to "$L" "$PV" lint contracts
 EOF
     got=$(pin_audit "$td/bypass.sh" 2>&1)
-    if printf '%s' "$got" | grep -q 'ROW FAIL pmat' && printf '%s' "$got" | grep -q 'ROW FAIL bypass'; then
+    if grep -q 'ROW FAIL pmat' <<<"$got" && grep -q 'ROW FAIL bypass' <<<"$got"; then
         printf 'ok    CALL-SITE     `PMAT_BIN=pmat` instead of the pin call is REJECTED\n'
     else
         printf 'FAIL  CALL-SITE     a runner that assigns PMAT_BIN itself was accepted:\n%s\n' "$got"; fails=1
@@ -769,7 +769,7 @@ verifier_pin_pv
 run_to "$L" "$PV" lint contracts
 EOF
     got=$(pin_audit "$td/late.sh" 2>&1)
-    if printf '%s' "$got" | grep -q 'ROW FAIL pmat'; then
+    if grep -q 'ROW FAIL pmat' <<<"$got"; then
         printf 'ok    CALL-SITE     a pin called AFTER its first use is REJECTED\n'
     else
         printf 'FAIL  CALL-SITE     a pin called after its first use was accepted:\n%s\n' "$got"; fails=1
