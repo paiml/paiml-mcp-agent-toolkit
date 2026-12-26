@@ -2,11 +2,11 @@
   github_issue: 2767
   item_type: task
   title: "verify: broken code passes when two checkouts share a target folder"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-24T20:06:00+00:00"
-  updated: "2026-12-24T20:06:00+00:00"
+  updated: "2026-12-26T12:20:00+00:00"
   spec: null
   acceptance_criteria:
   - The clippy stage and the tests stage judge the files of this checkout with a shared target folder, or say that they could not
