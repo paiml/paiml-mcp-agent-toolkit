@@ -146,24 +146,22 @@ mod tests {
         assert_eq!(result.functions[1].line_start, 7);
     }
 
-    // Updated for the span API: the map now records the measured end line too,
-    // because recording only the start is what forced callers to invent one.
-    #[test]
-    fn test_build_function_line_map() {
-        let content = "fn foo() {}\n\npub fn bar() {}\n\nasync fn baz() {}\n";
-        let map = build_function_line_map(content);
-        assert_eq!(map.peek("foo"), Some(LineSpan { start: 1, end: 1 }));
-        assert_eq!(map.peek("bar"), Some(LineSpan { start: 3, end: 3 }));
-        assert_eq!(map.peek("baz"), Some(LineSpan { start: 5, end: 5 }));
-        assert_eq!(map.total_lines(), 5);
-    }
-
-    #[test]
-    fn test_build_function_line_map_skips_comments() {
-        let content = "// fn not_a_function() {}\nfn real() {}\n";
-        let map = build_function_line_map(content);
-        assert_eq!(map.peek("real"), Some(LineSpan { start: 2, end: 2 }));
-        assert_eq!(map.peek("not_a_function"), None);
+    /// GH-2712: `B::go` had the lines of `A::go`, and so on.
+    #[tokio::test]
+    async fn each_function_has_its_own_lines() {
+        let source = concat!(
+            "pub trait T {\n    fn go(&self, n: u32) -> u32;\n    fn new() -> u32 {\n        0\n    }\n}\n",
+            "make! {\n    fn go() {}\n}\n",
+            "const TEXT: &str = \"\nfn go() {}\n\";\n",
+            "impl T for A {\n    fn go(&self, n: u32) -> u32 {\n        fn go() {}\n        n\n    }\n}\n",
+            "impl T for B {\n    fn go(&self, n: u32) -> u32 {\n        if n > 1 { 1 } else { n }\n    }\n}\n",
+        );
+        let file = tempfile::Builder::new().suffix(".rs").tempfile().expect("file");
+        std::fs::write(file.path(), source).expect("written");
+        let result = AccurateComplexityAnalyzer::new().analyze_file(file.path()).await.expect("measured");
+        let lines = result.functions.iter();
+        let lines: Vec<_> = lines.map(|f| (f.name.as_str(), f.line_start, f.line_end, f.cyclomatic_complexity)).collect();
+        assert_eq!(lines, [("new", 3, 5, 1), ("go", 14, 17, 1), ("go", 20, 22, 2)]);
     }
 }
 
@@ -238,9 +236,6 @@ mod unit_tests {
         // The flag is only used in analyze_project to skip files
         assert!(analyzer.is_test_file(path));
     }
-
-    // `extract_fn_name` moved to `services::source_line_index`; its cases are
-    // covered by `source_line_index::tests::extract_fn_name_handles_qualifiers_and_rejects_non_functions`.
 
     #[test]
     fn test_default_impl() {

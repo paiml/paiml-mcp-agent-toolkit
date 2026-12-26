@@ -59,11 +59,6 @@ mod tests {
     }
 
     #[test]
-    fn test_default_enforcement_mode() {
-        assert_eq!(default_enforcement_mode(), "strict");
-    }
-
-    #[test]
     fn test_default_coverage_threshold() {
         assert!((default_coverage_threshold() - 80.0).abs() < f32::EPSILON);
     }
@@ -88,34 +83,25 @@ mod tests {
         assert!(default_require_examples());
     }
 
-    #[test]
-    fn test_default_zero_satd_tolerance() {
-        assert!(default_zero_satd_tolerance());
-    }
-
     // === QualityConfigInput Tests ===
 
     #[test]
     fn test_quality_config_input_default() {
         let config = QualityConfigInput::default();
-        assert_eq!(config.enforcement_mode, "strict");
         assert!((config.coverage_threshold - 80.0).abs() < f32::EPSILON);
         assert_eq!(config.max_complexity, 8);
         assert!(config.require_doctests);
         assert!(config.require_property_tests);
         assert!(config.require_examples);
-        assert!(config.zero_satd_tolerance);
     }
 
     #[test]
     fn test_quality_config_input_deserialization() {
         let json = serde_json::json!({
-            "enforcement_mode": "advisory",
             "coverage_threshold": 90.0,
             "max_complexity": 10
         });
         let config: QualityConfigInput = serde_json::from_value(json).unwrap();
-        assert_eq!(config.enforcement_mode, "advisory");
         assert!((config.coverage_threshold - 90.0).abs() < f32::EPSILON);
         assert_eq!(config.max_complexity, 10);
         // Defaults should be used for unspecified fields
@@ -127,7 +113,17 @@ mod tests {
         let config = QualityConfigInput::default();
         let debug = format!("{:?}", config);
         assert!(debug.contains("QualityConfigInput"));
-        assert!(debug.contains("enforcement_mode"));
+        assert!(debug.contains("coverage_threshold"));
+    }
+
+    /// GH-2799: these two were accepted and changed nothing.
+    #[test]
+    fn a_setting_without_effect_is_refused() {
+        for name in ["enforcement_mode", "zero_satd_tolerance"] {
+            let input = serde_json::json!({ "requirements": ["a"], "quality_config": { name: true } });
+            let error = serde_json::from_value::<PdmtInput>(input).unwrap_err().to_string();
+            assert!(error.contains(name) && error.contains("coverage_threshold"), "{error}");
+        }
     }
 
     // === PdmtInput Tests ===
@@ -160,12 +156,10 @@ mod tests {
         let json = serde_json::json!({
             "requirements": ["req1"],
             "quality_config": {
-                "enforcement_mode": "auto_fix",
                 "coverage_threshold": 95.0
             }
         });
         let input: PdmtInput = serde_json::from_value(json).unwrap();
-        assert_eq!(input.quality_config.enforcement_mode, "auto_fix");
         assert!((input.quality_config.coverage_threshold - 95.0).abs() < f32::EPSILON);
     }
 
@@ -248,78 +242,24 @@ mod tests {
         let _tool = PdmtTool::default();
     }
 
-    // === Enforcement Mode Conversion Tests ===
-
-    #[test]
-    fn test_enforcement_mode_strict() {
-        let mode_str = "strict";
-        let mode = match mode_str {
-            "strict" => EnforcementMode::Strict,
-            "advisory" => EnforcementMode::Advisory,
-            "auto_fix" | "autofix" => EnforcementMode::AutoFix,
-            _ => panic!("Invalid mode"),
-        };
-        assert!(matches!(mode, EnforcementMode::Strict));
-    }
-
-    #[test]
-    fn test_enforcement_mode_advisory() {
-        let mode_str = "advisory";
-        let mode = match mode_str {
-            "strict" => EnforcementMode::Strict,
-            "advisory" => EnforcementMode::Advisory,
-            "auto_fix" | "autofix" => EnforcementMode::AutoFix,
-            _ => panic!("Invalid mode"),
-        };
-        assert!(matches!(mode, EnforcementMode::Advisory));
-    }
-
-    #[test]
-    fn test_enforcement_mode_auto_fix() {
-        let mode_str = "auto_fix";
-        let mode = match mode_str {
-            "strict" => EnforcementMode::Strict,
-            "advisory" => EnforcementMode::Advisory,
-            "auto_fix" | "autofix" => EnforcementMode::AutoFix,
-            _ => panic!("Invalid mode"),
-        };
-        assert!(matches!(mode, EnforcementMode::AutoFix));
-    }
-
-    #[test]
-    fn test_enforcement_mode_autofix() {
-        let mode_str = "autofix";
-        let mode = match mode_str {
-            "strict" => EnforcementMode::Strict,
-            "advisory" => EnforcementMode::Advisory,
-            "auto_fix" | "autofix" => EnforcementMode::AutoFix,
-            _ => panic!("Invalid mode"),
-        };
-        assert!(matches!(mode, EnforcementMode::AutoFix));
-    }
-
     // === Quality Config Conversion Tests ===
 
     #[test]
     fn test_pdmt_quality_config_conversion() {
         let input = QualityConfigInput {
-            enforcement_mode: "strict".to_string(),
             coverage_threshold: 85.0,
             max_complexity: 12,
             require_doctests: true,
             require_property_tests: false,
             require_examples: true,
-            zero_satd_tolerance: false,
         };
 
         let config = crate::models::pdmt::PdmtQualityConfig {
-            enforcement_mode: EnforcementMode::Strict,
             coverage_threshold: input.coverage_threshold,
             max_complexity: input.max_complexity,
             require_doctests: input.require_doctests,
             require_property_tests: input.require_property_tests,
             require_examples: input.require_examples,
-            zero_satd_tolerance: input.zero_satd_tolerance,
         };
 
         assert!((config.coverage_threshold - 85.0).abs() < f32::EPSILON);

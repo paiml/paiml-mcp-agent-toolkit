@@ -253,6 +253,14 @@ async fn route_vacuous_tests(cmd: cli::AnalyzeCommands) -> anyhow::Result<()> {
                 h_aside(&format!("  … and {} more", report.vacuous.len() - 40))
             );
         }
+        for t in report.not_known.iter().take(10) {
+            let detail = format!(" — calls {}", t.calls.join(", "));
+            println!("{}", h_vacuous_row("not-known", &t.file, t.line, &t.name, &detail));
+        }
+        if report.not_known.len() > 10 {
+            let more = report.not_known.len() - 10;
+            println!("{}", h_aside(&format!("  … and {more} more of which the answer is not known")));
+        }
         for s in report.conditional_skips.iter().take(10) {
             println!(
                 "{}",

@@ -85,6 +85,7 @@ fn git(f: &Fixture, args: &[&str]) -> String {
             "user.email=cb2113@example.invalid",
         ])
         .args(["-c", "commit.gpgsign=false", "-c", "gpg.program=gpg"])
+        .args(["-c", "gpg.format=openpgp"])
         .args(args))
 }
 
@@ -244,6 +245,25 @@ fn an_unimportable_trust_anchor_exempts_nothing() {
     let m = measure_against_trusting(f.repo.path(), None, &trust).expect("measured");
     assert_eq!(m.exempt, 0, "{m:?}");
     assert_eq!(m.findings.len(), 1, "{:?}", m.findings);
+}
+
+/// GH-2704: the agent of an import outlived a pmat that was killed.
+#[test]
+fn an_import_starts_no_agent() {
+    let f = fixture();
+    let trust = Trust {
+        armored_keys: &f.armored,
+        fingerprints: &[f.fpr.as_str()],
+    };
+    let ring = super::trust::Keyring::import(&trust).expect("the key is imported");
+    let left: Vec<_> = std::fs::read_dir(&ring.home)
+        .expect("home")
+        .flatten()
+        .collect();
+    let sockets = left
+        .iter()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("S."));
+    assert_eq!(sockets.count(), 0, "a program listens in {left:?}");
 }
 
 // ── the production anchor ───────────────────────────────────────────────────

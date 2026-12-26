@@ -77,9 +77,10 @@ impl Keyring {
         restrict(&ring.home);
         let key = ring.home.join("anchor.asc");
         std::fs::write(&key, trust.armored_keys).ok()?;
+        // Public keys need no agent, and one would outlive a pmat that is killed (GH-2704).
         let ok = Command::new("gpg")
             .env("GNUPGHOME", &ring.home)
-            .args(["--batch", "--quiet", "--import"])
+            .args(["--batch", "--quiet", "--no-autostart", "--import"])
             .arg(&key)
             .output()
             .map(|o| o.status.success())

@@ -29,7 +29,7 @@
 //!   limitation of name-keyed pairing (to be fixed in a later PR).
 //!
 //! Function boundaries and metrics come from the one existing measurement path
-//! ([`collect_functions`] + [`measure_block`] + [`FunctionSpans`]); this module
+//! ([`collect_functions`] + [`measure_block`] + [`spans_of`]); this module
 //! adds no second parser.
 
 use std::path::{Path, PathBuf};
@@ -37,9 +37,8 @@ use std::process::Command;
 
 use anyhow::{anyhow, Context, Result};
 
-use crate::services::accurate_complexity_analyzer::{collect_functions, measure_block};
+use crate::services::accurate_complexity_analyzer::{collect_functions, measure_block, spans_of};
 use crate::services::git_snapshot::PLAIN_DIFF;
-use crate::services::source_line_index::{FunctionSpans, LineSpan};
 
 /// One measured function: its span in the file and its two complexity metrics.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,17 +140,16 @@ impl DebtVerdict {
 /// Every function in `source`, measured through the existing complexity path.
 ///
 /// Reuses [`collect_functions`] (which finds methods in `impl`/`trait`/`mod`
-/// blocks, not only free functions) and [`FunctionSpans`] (which reads the real
+/// blocks, not only free functions) and [`spans_of`] (which reads the real
 /// closing brace) so this module never invents a boundary or a metric.
 ///
 /// # Errors
 /// Returns an error when `source` is not parseable Rust.
 pub fn measure_source(source: &str) -> Result<Vec<MeasuredFn>> {
     let ast = syn::parse_file(source)?;
-    let mut spans = FunctionSpans::from_source(source);
     let mut measured = Vec::new();
-    for func in collect_functions(&ast.items) {
-        let span = spans.take(&func.name).unwrap_or(LineSpan::UNKNOWN);
+    let functions = collect_functions(&ast.items);
+    for (func, span) in functions.iter().zip(spans_of(&functions, source)) {
         let block = measure_block(&func.name, func.block);
         measured.push(MeasuredFn {
             name: func.name.clone(),

@@ -109,6 +109,19 @@ mod tests_select_groups {
         );
     }
 
+    /// GH-2792: a default setting for a check that does not exist promises one.
+    #[test]
+    fn every_default_setting_is_for_a_declared_check() {
+        let cfg = crate::models::comply_config::ComplyConfig::default();
+        let overrides = CheckOverrides::default();
+        let groups = compliance_check_groups(Path::new("."), &cfg, "3.40.0", &overrides);
+        let declared: Vec<&str> = groups.iter().flat_map(|(_, ids, _)| ids.iter().map(|(id, _)| *id)).collect();
+        // `comply numeric-claims` is a command of its own.
+        let is_declared = |id: &str| id == "cb-2104" || declared.contains(&id);
+        let unknown: Vec<_> = cfg.checks.keys().filter(|id| !is_declared(id)).collect();
+        assert!(unknown.is_empty(), "settings without a check: {unknown:?}");
+    }
+
     /// ONT-11 (#1422): `comply check --list` prints each rule's declared title,
     /// so the title a group emits must be the one it declares — one name per
     /// rule, from one list. A qualifier in brackets (`Custom Score [x]`) names

@@ -15,7 +15,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use crate::cli::language_analyzer::find_brace_balanced_end;
+use super::rust_code_only::{closing_bracket, code_only, is_name_byte, next_visible};
 
 /// A 1-based, inclusive line span in a source file.
 ///
@@ -47,44 +47,72 @@ impl LineSpan {
     }
 }
 
-/// Index of function definition spans in one Rust source file, in textual order.
+/// Index of the functions with a body in one Rust source file, in textual order.
+///
+/// These are the functions that `syn` finds: what a comment, a string or the arguments of a macro
+/// say is none (GH-2712).
 #[derive(Debug, Clone, Default)]
 pub struct FunctionSpans {
-    by_name: HashMap<String, VecDeque<LineSpan>>,
+    by_name: HashMap<String, VecDeque<Entry>>,
     total_lines: u32,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Entry {
+    span: LineSpan,
+    /// Inside of the body of another function.
+    nested: bool,
+}
+
 impl FunctionSpans {
-    /// Scan `content` and record the span of every function definition.
+    /// Record the span of every function with a body in `content`.
     ///
     /// Duplicate names (an impl method and a free function, or the same method
     /// name in two impl blocks) are kept as a queue in textual order so callers
     /// walking the AST in source order get the right one.
     #[must_use]
     pub fn from_source(content: &str) -> Self {
-        let lines: Vec<&str> = content.lines().collect();
-        let mut by_name: HashMap<String, VecDeque<LineSpan>> = HashMap::new();
-
-        for (idx, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-            let Some(name) = extract_fn_name(trimmed) else {
-                continue;
+        let code = code_only(content);
+        let mut by_name: HashMap<String, VecDeque<Entry>> = HashMap::new();
+        let (mut at, mut line, mut counted, mut outer_end) = (0, 1, 0, 0);
+        while let Some(function) = next_function(&code, at) {
+            at = function.name_end;
+            line += newlines(&code[counted..function.keyword]);
+            counted = function.keyword;
+            let Some(open) = body(&code, function.name_end) else {
+                continue; // The declaration in a trait has no body (GH-2747).
             };
-            // The callers ask for functions with a body; the declaration in a trait is none (GH-2747).
-            if !has_body(&lines, idx) {
-                continue;
-            }
-            let end = find_brace_balanced_end(&lines, idx, true);
-            by_name.entry(name).or_default().push_back(LineSpan {
-                start: idx as u32 + 1,
-                end: end as u32 + 1,
-            });
+            let close = closing_bracket(&code, open);
+            let span = LineSpan {
+                start: line,
+                end: line + newlines(&code[function.keyword..=close]),
+            };
+            let nested = function.keyword < outer_end;
+            outer_end = outer_end.max(close);
+            let entries = by_name.entry(function.name).or_default();
+            entries.push_back(Entry { span, nested });
         }
-
         Self {
             by_name,
-            total_lines: lines.len() as u32,
+            total_lines: content.lines().count() as u32,
         }
+    }
+
+    /// The spans of `names`, which are all functions of the file outside of others, in textual order.
+    ///
+    /// A name that the text has more or less often gets no span rather than that of another function.
+    #[must_use]
+    pub fn outside_of_functions(mut self, names: &[&str]) -> Vec<LineSpan> {
+        let mut wanted: HashMap<&str, usize> = HashMap::new();
+        for name in names {
+            *wanted.entry(name).or_default() += 1;
+        }
+        self.by_name.retain(|name, entries| {
+            entries.retain(|entry| !entry.nested);
+            wanted.get(name.as_str()) == Some(&entries.len())
+        });
+        let spans = names.iter().map(|name| self.take(name));
+        spans.map(Option::unwrap_or_default).collect()
     }
 
     /// Real number of lines in the file (what `total_complexity.lines` must report).
@@ -95,68 +123,73 @@ impl FunctionSpans {
 
     /// Consume and return the next span recorded for `name`, in textual order.
     pub fn take(&mut self, name: &str) -> Option<LineSpan> {
-        self.by_name.get_mut(name)?.pop_front()
+        let entry = self.by_name.get_mut(name)?.pop_front()?;
+        Some(entry.span)
     }
 
     /// Look at the first remaining span for `name` without consuming it.
     #[must_use]
     pub fn peek(&self, name: &str) -> Option<LineSpan> {
-        self.by_name.get(name)?.front().copied()
+        Some(self.by_name.get(name)?.front()?.span)
     }
 }
 
-/// Whether the `fn` in line `start` has a body: a `{` comes before the `;`, not counting those inside
-/// of `(…)` and `[…]`, as in `fn f(key: [u8; 4]) {`.
-fn has_body(lines: &[&str], start: usize) -> bool {
-    let mut depth = 0;
-    for (at, line) in lines[start..].iter().enumerate() {
-        let code = line.split("//").next().unwrap_or_default();
-        // The `{` of a trait or `impl` can be in front of the function: `trait T { fn go(&self); }`.
-        let code = match code.split_once("fn ") {
-            Some((_, after)) if at == 0 => after,
-            _ => code,
+/// A `fn name`: the positions of the `fn` and behind the name.
+struct Function {
+    keyword: usize,
+    name: String,
+    name_end: usize,
+}
+
+/// The next `fn name` from `from` on. The type `fn(u8)` has no name.
+fn next_function(code: &[u8], from: usize) -> Option<Function> {
+    let mut at = from;
+    loop {
+        let keyword = at + code[at..].windows(2).position(|word| word == b"fn")?;
+        at = keyword + 2;
+        let begin = next_visible(code, at);
+        let is_word = keyword == 0 || !is_name_byte(code[keyword - 1]);
+        if !is_word || begin == at {
+            continue;
+        }
+        // `fn r#type()`: `syn` calls it `r#type`, too.
+        let raw = if code[begin..].starts_with(b"r#") {
+            2
+        } else {
+            0
         };
-        if let Some(answer) = body_begins(code, &mut depth) {
-            return answer;
+        let name = code[begin + raw..].iter().take_while(|b| is_name_byte(**b));
+        let name_end = begin + raw + name.count();
+        if name_end > begin + raw {
+            return Some(Function {
+                keyword,
+                name: String::from_utf8_lossy(&code[begin..name_end]).into_owned(),
+                name_end,
+            });
         }
     }
-    false
 }
 
-/// `true` at the first `{`, `false` at the first `;`, outside of brackets. `depth` counts the open ones.
-fn body_begins(code: &str, depth: &mut i32) -> Option<bool> {
-    for c in code.chars() {
-        match c {
-            '(' | '[' => *depth += 1,
-            ')' | ']' => *depth -= 1,
-            '{' | ';' if *depth == 0 => return Some(c == '{'),
+/// The `{` of the body: it comes before a `;`, not counting those inside of brackets, as in
+/// `fn f(key: [u8; 4]) -> Id<{ 4 }> {`.
+fn body(code: &[u8], from: usize) -> Option<usize> {
+    let mut at = from;
+    loop {
+        match code.get(at)? {
+            b'(' | b'[' => at = closing_bracket(code, at),
+            b'{' if code[from..at].trim_ascii_end().ends_with(b"<") => {
+                at = closing_bracket(code, at)
+            }
+            b'{' => return Some(at),
+            b';' | b'}' => return None,
             _ => {}
         }
+        at += 1;
     }
-    None
 }
 
-/// Extract a function name from a trimmed source line, if it defines one.
-///
-/// Returns `None` for comments, so doc text such as `/// fn 2: does a thing`
-/// can never be mistaken for a function (the failure mode in #655).
-#[must_use]
-pub fn extract_fn_name(trimmed: &str) -> Option<String> {
-    let fn_pos = trimmed.find("fn ")?;
-    let before = trimmed.get(..fn_pos).unwrap_or_default();
-    if before.contains("//") || before.contains("/*") {
-        return None;
-    }
-    let after = trimmed.get(fn_pos + 3..).unwrap_or_default();
-    let name_end = after
-        .find(|c: char| c == '(' || c == '<' || c.is_whitespace())
-        .unwrap_or(after.len());
-    let name = after.get(..name_end).unwrap_or_default().trim();
-    if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
-        Some(name.to_string())
-    } else {
-        None
-    }
+fn newlines(code: &[u8]) -> u32 {
+    code.iter().filter(|byte| **byte == b'\n').count() as u32
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -226,6 +259,57 @@ mod tests {
         assert_eq!(spans.peek("go"), Some(LineSpan { start: 2, end: 2 }));
     }
 
+    /// GH-2712: each of these moved the lines of all later functions of that name.
+    #[test]
+    fn only_what_the_parser_sees_has_a_place_in_the_queue() {
+        let before = [
+            "trait T { fn go(&self); }",
+            "trait T {\n    fn go(\n        &self,\n    ) -> u8;\n}",
+            "make! { fn go() {} }",
+            "macro_rules! make { () => { fn go() {} } }",
+            "const S: &str = \"\nfn go() {}\n\";",
+            "const S: &str = r#\"\nfn go() { \"{\" }\n\"#;",
+            "/* fn go() {} */",
+            "type F = fn(u8) -> u8;",
+        ];
+        for text in before {
+            let source = format!("{text}\nfn go() {{\n}}\n");
+            let start = text.lines().count() as u32 + 1;
+            let mut spans = FunctionSpans::from_source(&source);
+            let expected = LineSpan {
+                start,
+                end: start + 1,
+            };
+            assert_eq!(spans.take("go"), Some(expected), "{source}");
+            assert_eq!(spans.take("go"), None, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_function_inside_of_another_is_left_out_on_request() {
+        let source = "fn a() {\n    fn go() {}\n    impl A { fn go() {} }\n}\nfn go() {}\n";
+        let spans = FunctionSpans::from_source(source);
+        assert_eq!(spans.peek("go"), Some(LineSpan { start: 2, end: 2 }));
+        let outer = spans.clone().outside_of_functions(&["a", "go"]);
+        assert_eq!(
+            outer,
+            [LineSpan { start: 1, end: 4 }, LineSpan { start: 5, end: 5 }]
+        );
+        let one_too_many = spans.outside_of_functions(&["a", "go", "go"]);
+        assert_eq!(one_too_many[1..], [LineSpan::UNKNOWN; 2]);
+    }
+
+    #[test]
+    fn two_functions_in_a_line_and_a_name_on_the_next() {
+        let mut spans = FunctionSpans::from_source(
+            "fn a() {} fn a() -> Id<{ 4 }> {\n}\nfn\nb() {}\nfn r#type() {}",
+        );
+        assert_eq!(spans.take("a"), Some(LineSpan { start: 1, end: 1 }));
+        assert_eq!(spans.take("a"), Some(LineSpan { start: 1, end: 2 }));
+        assert_eq!(spans.take("b"), Some(LineSpan { start: 3, end: 4 }));
+        assert_eq!(spans.take("r#type"), Some(LineSpan { start: 5, end: 5 }));
+    }
+
     #[test]
     fn doc_comments_are_not_functions() {
         // #655: `/// fn 2: ...` used to be parsed as a function named "2".
@@ -249,25 +333,5 @@ mod tests {
         let spans = FunctionSpans::from_source("");
         assert_eq!(spans.total_lines(), 0);
         assert_eq!(spans.peek("anything"), None);
-    }
-
-    #[test]
-    fn extract_fn_name_handles_qualifiers_and_rejects_non_functions() {
-        assert_eq!(extract_fn_name("fn foo() {}"), Some("foo".to_string()));
-        assert_eq!(extract_fn_name("pub fn bar() {}"), Some("bar".to_string()));
-        assert_eq!(
-            extract_fn_name("async fn baz() {}"),
-            Some("baz".to_string())
-        );
-        assert_eq!(
-            extract_fn_name("pub async fn qux() {}"),
-            Some("qux".to_string())
-        );
-        assert_eq!(
-            extract_fn_name("fn generic<T>() {}"),
-            Some("generic".to_string())
-        );
-        assert_eq!(extract_fn_name("let x = 42;"), None);
-        assert_eq!(extract_fn_name("// fn commented() {}"), None);
     }
 }

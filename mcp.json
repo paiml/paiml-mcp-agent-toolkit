@@ -561,21 +561,13 @@
                 "medium",
                 "high"
               ],
-              "description": "Tasks for each requirement: low 1, medium 2, high 3, one less from medium on if the requirement contains 'test' (default: high)"
+              "description": "Tasks for each requirement: low 1, medium 2, high 3, one less from medium on if the requirement has the word 'test' or 'tests' (default: high)"
             },
             "quality_config": {
               "type": "object",
+              "additionalProperties": false,
               "description": "What the todos ask for (default: the values below)",
               "properties": {
-                "enforcement_mode": {
-                  "type": "string",
-                  "description": "Has no effect: the quality check of the todos is always the strict one (default: strict)",
-                  "enum": [
-                    "strict",
-                    "advisory",
-                    "auto_fix"
-                  ]
-                },
                 "coverage_threshold": {
                   "type": "number",
                   "description": "Test coverage in percent that each todo asks for; below 80 the quality check fails (default: 80)"
@@ -595,10 +587,6 @@
                 "require_examples": {
                   "type": "boolean",
                   "description": "Ask for a runnable example in each todo (default: true)"
-                },
-                "zero_satd_tolerance": {
-                  "type": "boolean",
-                  "description": "Has no effect: every todo asks for zero TODO, FIXME and HACK comments (default: true)"
                 }
               }
             }

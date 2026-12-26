@@ -59,34 +59,12 @@ fn default_cache_block_hours() -> i64 {
 fn default_checks() -> HashMap<String, CheckConfig> {
     let mut checks = HashMap::new();
 
-    // CB-050: Stub detection (Critical - runtime panics)
-    checks.insert(
-        "cb-050".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Critical,
-            threshold: None,
-            options: HashMap::new(),
-        },
-    );
-
     // CB-060: GPU kernel quality (High - hardware crashes)
     checks.insert(
         "cb-060".to_string(),
         CheckConfig {
             enabled: true,
             severity: CheckSeverity::Error,
-            threshold: None,
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-070: Critical unwrap detection
-    checks.insert(
-        "cb-070".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Warning,
             threshold: None,
             options: HashMap::new(),
         },
@@ -103,50 +81,6 @@ fn default_checks() -> HashMap<String, CheckConfig> {
         },
     );
 
-    // CB-121: Lock poisoning vulnerabilities
-    checks.insert(
-        "cb-121".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Warning,
-            threshold: None,
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-122: Serde deserialization panics
-    checks.insert(
-        "cb-122".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Warning,
-            threshold: None,
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-123: Undocumented ignored tests
-    checks.insert(
-        "cb-123".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Info,
-            threshold: None,
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-124: Coverage threshold
-    checks.insert(
-        "cb-124".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Error,
-            threshold: Some(80.0),
-            options: HashMap::new(),
-        },
-    );
-
     // CB-125: Coverage exclusion gaming
     checks.insert(
         "cb-125".to_string(),
@@ -154,39 +88,6 @@ fn default_checks() -> HashMap<String, CheckConfig> {
             enabled: true,
             severity: CheckSeverity::Warning,
             threshold: Some(20.0), // Max exclusion percentage
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-126: High-latency tests
-    checks.insert(
-        "cb-126".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Warning,
-            threshold: Some(5.0), // seconds
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-127: Expensive coverage
-    checks.insert(
-        "cb-127".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Warning,
-            threshold: Some(10.0), // minutes
-            options: HashMap::new(),
-        },
-    );
-
-    // CB-128: Dead code detection
-    checks.insert(
-        "cb-128".to_string(),
-        CheckConfig {
-            enabled: true,
-            severity: CheckSeverity::Warning,
-            threshold: Some(1.0), // Max dead code percentage
             options: HashMap::new(),
         },
     );

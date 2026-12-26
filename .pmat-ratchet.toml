@@ -244,7 +244,7 @@ the other moves this number up, and up is red.
 """
 
 [metric.panic_macro_calls_src]
-baseline = 497
+baseline = 494
 unit = "count"
 band = 20
 includes_test_files = true

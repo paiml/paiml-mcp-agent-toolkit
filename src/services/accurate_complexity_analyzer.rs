@@ -113,15 +113,6 @@ pub struct ProjectComplexityResult {
     pub file_metrics: Vec<FileComplexityResult>,
 }
 
-/// Build a map of function name -> measured 1-based line span from source text.
-///
-/// Spans come from [`FunctionSpans`], which reads the real closing brace. The
-/// previous version recorded only the start line, which forced callers to
-/// invent an end (#652, #656).
-fn build_function_line_map(content: &str) -> FunctionSpans {
-    FunctionSpans::from_source(content)
-}
-
 /// One function definition found in a Rust file, with the body to measure.
 ///
 /// Borrowed from the parsed tree so discovery allocates nothing but the name.
@@ -144,9 +135,7 @@ pub struct DiscoveredFn<'a> {
 /// free functions scored `total_functions: 50`; the same 50 bodies moved into
 /// `impl S { .. }` scored 0.
 ///
-/// Source order matters: spans are consumed from [`FunctionSpans`] in textual
-/// order, so two functions sharing a name must be visited in the order they
-/// appear in the text.
+/// Source order matters: [`spans_of`] tells two functions with the same name apart by it.
 #[must_use]
 pub fn collect_functions(items: &[Item]) -> Vec<DiscoveredFn<'_>> {
     let mut found = Vec::new();
@@ -157,47 +146,49 @@ pub fn collect_functions(items: &[Item]) -> Vec<DiscoveredFn<'_>> {
 fn collect_functions_into<'a>(items: &'a [Item], found: &mut Vec<DiscoveredFn<'a>>) {
     for item in items {
         match item {
-            Item::Fn(func) => found.push(DiscoveredFn {
-                name: func.sig.ident.to_string(),
-                attrs: &func.attrs,
-                block: &func.block,
-            }),
-            Item::Impl(block) => {
-                for member in &block.items {
-                    if let syn::ImplItem::Fn(func) = member {
-                        found.push(DiscoveredFn {
-                            name: func.sig.ident.to_string(),
-                            attrs: &func.attrs,
-                            block: &func.block,
-                        });
-                    }
-                }
-            }
-            Item::Trait(decl) => {
-                for member in &decl.items {
-                    if let syn::TraitItem::Fn(func) = member {
-                        // A required method (`fn f(&self);`) has no body: there
-                        // is no code to measure, so it is not counted. Only
-                        // default methods carry a block.
-                        if let Some(block) = &func.default {
-                            found.push(DiscoveredFn {
-                                name: func.sig.ident.to_string(),
-                                attrs: &func.attrs,
-                                block,
-                            });
-                        }
-                    }
-                }
-            }
+            Item::Fn(func) => found.push(discovered(&func.sig, &func.attrs, &func.block)),
+            Item::Impl(block) => found.extend(block.items.iter().filter_map(in_impl)),
+            Item::Trait(decl) => found.extend(decl.items.iter().filter_map(in_trait)),
             // `mod foo;` has no inline body; `mod foo { .. }` does.
             Item::Mod(module) => {
-                if let Some((_, nested)) = &module.content {
-                    collect_functions_into(nested, found);
-                }
+                let nested = module.content.iter();
+                nested.for_each(|(_, nested)| collect_functions_into(nested, found));
             }
             _ => {}
         }
     }
+}
+
+fn discovered<'a>(
+    sig: &syn::Signature,
+    attrs: &'a [Attribute],
+    block: &'a syn::Block,
+) -> DiscoveredFn<'a> {
+    let name = sig.ident.to_string();
+    DiscoveredFn { name, attrs, block }
+}
+
+fn in_impl(member: &syn::ImplItem) -> Option<DiscoveredFn<'_>> {
+    let syn::ImplItem::Fn(func) = member else {
+        return None;
+    };
+    Some(discovered(&func.sig, &func.attrs, &func.block))
+}
+
+/// A required method (`fn f(&self);`) has no body: there is no code to measure, so it is not
+/// counted. Only default methods carry a block.
+fn in_trait(member: &syn::TraitItem) -> Option<DiscoveredFn<'_>> {
+    let syn::TraitItem::Fn(func) = member else {
+        return None;
+    };
+    Some(discovered(&func.sig, &func.attrs, func.default.as_ref()?))
+}
+
+/// Where each of `functions` is in `content`, the source they come from (GH-2712).
+#[must_use]
+pub fn spans_of(functions: &[DiscoveredFn<'_>], content: &str) -> Vec<LineSpan> {
+    let names: Vec<&str> = functions.iter().map(|f| f.name.as_str()).collect();
+    FunctionSpans::from_source(content).outside_of_functions(&names)
 }
 
 // --- Submodule includes ---

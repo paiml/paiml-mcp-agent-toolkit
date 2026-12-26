@@ -268,5 +268,14 @@ mod tests {
         assert_eq!(result.deterministic_seed, 42);
         assert!(!result.generated_at.is_empty());
     }
-}
 
+    /// GH-2799: "latest" and "contest" have "test" in them.
+    #[test]
+    fn only_the_word_test_drops_the_test_task() {
+        for (requirement, tasks) in [("Fix the latest contest", 2), ("Fix the tests", 1), ("add a test", 1)] {
+            let config = PdmtQualityConfig::default();
+            let list = PdmtService::new().generate_todos(vec![requirement.into()], None, "medium", config);
+            assert_eq!(list.expect("todos").todos.len(), tasks, "{requirement}");
+        }
+    }
+}

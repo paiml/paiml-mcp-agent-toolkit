@@ -16,8 +16,9 @@ use super::showcase_proof_metrics::{
     collect_git_churn, compute_duplicate_ratios, ContractProofIndex,
 };
 use edges::{extract_module_path_edges_from_contents, ModulePathIndex};
+pub(crate) use metrics::is_test_path;
 use metrics::{
-    compute_risk_score, grade_and_score_from_metrics, is_generated_content, is_test_path,
+    compute_risk_score, grade_and_score_from_metrics, is_generated_content,
     measure_content_metrics, recommend_action, short_label, ActionMetrics,
 };
 use rayon::prelude::*;

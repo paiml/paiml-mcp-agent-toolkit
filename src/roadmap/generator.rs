@@ -1,11 +1,12 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! PDMT todo generation from roadmap tasks
 
-use super::{Complexity, HashMap, Priority, QualityGateConfig, Sprint, Task, TaskStatus};
+use super::{Complexity, Priority, QualityGateConfig, Sprint, Task, TaskStatus};
 use crate::models::pdmt::{PdmtQualityConfig, PdmtTodo};
 use crate::services::pdmt_service::PdmtService;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 /// Roadmap task for todo generation
