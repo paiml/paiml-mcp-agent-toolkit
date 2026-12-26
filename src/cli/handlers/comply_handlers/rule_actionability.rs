@@ -113,18 +113,18 @@ pub fn build_repo_actionability_report(
 ) -> RuleActionabilityReport {
     let suppressed = comply_config.suppressions.iter().flat_map(|s| &s.rules);
     let rules: BTreeSet<String> = suppressed.map(|rule| rule.to_uppercase()).collect();
-    let (mut ages, mut not_measured, mut checks) =
-        (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let (mut ages, mut not_measured) = (BTreeMap::new(), BTreeMap::new());
     for rule in rules {
         match suppression_age_days(project_path, &rule) {
-            Ok(days) => {
-                let mature = days >= MIN_RULE_AGE_DAYS;
-                checks.extend(check_of_rule(&rule).filter(|_| mature));
-                ages.insert(rule, days);
-            }
+            Ok(days) => drop(ages.insert(rule, days)),
             Err(reason) => drop(not_measured.insert(rule, reason)),
         }
     }
+    let mature: Vec<&String> = (ages.iter())
+        .filter(|(_, days)| **days >= MIN_RULE_AGE_DAYS)
+        .map(|(rule, _)| rule)
+        .collect();
+    let checks: BTreeMap<_, _> = mature.iter().filter_map(|rule| check_of_rule(rule)).collect();
 
     let counts = FindingCounts::default();
     let counting = ComplyConfig {
@@ -136,7 +136,7 @@ pub fn build_repo_actionability_report(
     }
     let counts = counts.lock().unwrap_or_else(|e| e.into_inner());
     let (mut hidden, mut shown) = (BTreeMap::new(), BTreeMap::new());
-    for (rule, _) in ages.iter().filter(|(_, days)| **days >= MIN_RULE_AGE_DAYS) {
+    for rule in mature {
         if let Some((suppressed, all)) = counts.get(rule) {
             hidden.insert(rule.clone(), *suppressed);
             shown.insert(rule.clone(), all - suppressed);

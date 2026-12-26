@@ -135,32 +135,37 @@ fn marking_summary(apply: bool, modified: usize, errors: usize, not_found: usize
     c::pass(&text)
 }
 
+/// What stands between the new attribute and the test at `start`: a line end with the same
+/// indentation, or one blank if the test does not begin its line.
+fn gap_after_attribute(content: &str, start: usize) -> String {
+    let line = content[..start].rfind('\n').map_or(0, |end| end + 1);
+    let before = &content[line..start];
+    if !before.trim().is_empty() {
+        return " ".to_string();
+    }
+    let rest = content[start..].split('\n').next().unwrap_or_default();
+    let end = if rest.ends_with('\r') { "\r\n" } else { "\n" };
+    format!("{end}{before}")
+}
+
 /// Mark tests in a single file. Every other line stays as it is. Returns how many tests are
 /// marked now, and how many the file does not have.
 fn mark_tests_in_file(file: &Path, edits: &[TestEdit], apply: bool) -> Result<(usize, usize)> {
     let mut content = std::fs::read_to_string(file)?;
     let tests = test_functions(&content);
-    let mut missing = 0;
-    let mut reasons = std::collections::BTreeMap::new();
-
+    let mut found = Vec::with_capacity(edits.len());
     for edit in edits {
         let name = edit.test_name.split("::").last().unwrap_or(&edit.test_name);
-        match find_test(&tests, name)? {
-            Some(test) if !test.is_ignored => {
-                reasons.insert(test.start, &edit.reason);
-            }
-            Some(_) => {} // Already marked
-            None => missing += 1,
-        }
+        found.extend(find_test(&tests, name)?.map(|test| (test, &edit.reason)));
     }
+    let missing = edits.len() - found.len();
+    let unmarked = found.into_iter().filter(|(test, _)| !test.is_ignored);
+    let reasons: std::collections::BTreeMap<_, _> =
+        unmarked.map(|(test, reason)| (test.start, reason)).collect();
 
     // From the last to the first, so that the places of the others stay right.
     for (&start, reason) in reasons.iter().rev() {
-        let line = content[..start].rfind('\n').map_or(0, |end| end + 1);
-        let before = &content[line..start];
-        let rest = content[start..].split('\n').next().unwrap_or_default();
-        let end = if rest.ends_with('\r') { "\r\n" } else { "\n" };
-        let gap = if before.trim().is_empty() { format!("{end}{before}") } else { " ".to_string() };
+        let gap = gap_after_attribute(&content, start);
         content.insert_str(start, &format!("#[ignore = {reason:?}]{gap}"));
     }
     if apply && !reasons.is_empty() {

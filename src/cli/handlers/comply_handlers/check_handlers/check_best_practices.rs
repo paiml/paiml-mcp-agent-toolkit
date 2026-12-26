@@ -35,23 +35,23 @@ fn count_findings(detectors: &[(&str, Vec<CbPatternViolation>)], config: Option<
 /// The check that looks for the findings of a rule, with the first rule it looks for.
 pub(crate) fn check_of_rule(rule: &str) -> Option<(u32, RuleCheck)> {
     let number: u32 = rule.strip_prefix("CB-")?.parse().ok()?;
-    let found: (u32, RuleCheck) = match number {
-        500..=530 => (500, check_rust_best_practices_with_config),
-        600..=619 => (600, check_lua_best_practices_with_config),
-        700..=705 => (700, check_sql_best_practices_with_config),
-        800..=805 => (800, check_scala_best_practices_with_config),
-        900..=904 => (900, check_markdown_best_practices_with_config),
-        950..=954 => (950, check_yaml_best_practices_with_config),
-        1000..=1008 => (1000, check_model_quality_with_config),
-        1050..=1053 => (1050, check_lean_best_practices_with_config),
-        1060..=1066 => (1060, check_rattle_antt_best_practices_with_config),
-        1222..=1224 => (1222, check_concurrency_error_safety_with_config),
-        1225 => (1225, check_doc_contract_drift_with_config),
-        1227 => (1227, check_cb1227_same_lock_deadlock_with_config),
-        1228 => (1228, check_cb1228_float_div_zero_with_config),
-        _ => return None,
-    };
-    Some(found)
+    let checks: [(std::ops::RangeInclusive<u32>, RuleCheck); 13] = [
+        (500..=530, check_rust_best_practices_with_config),
+        (600..=619, check_lua_best_practices_with_config),
+        (700..=705, check_sql_best_practices_with_config),
+        (800..=805, check_scala_best_practices_with_config),
+        (900..=904, check_markdown_best_practices_with_config),
+        (950..=954, check_yaml_best_practices_with_config),
+        (1000..=1008, check_model_quality_with_config),
+        (1050..=1053, check_lean_best_practices_with_config),
+        (1060..=1066, check_rattle_antt_best_practices_with_config),
+        (1222..=1224, check_concurrency_error_safety_with_config),
+        (1225..=1225, check_doc_contract_drift_with_config),
+        (1227..=1227, check_cb1227_same_lock_deadlock_with_config),
+        (1228..=1228, check_cb1228_float_div_zero_with_config),
+    ];
+    let found = checks.into_iter().find(|(rules, _)| rules.contains(&number));
+    found.map(|(rules, check)| (*rules.start(), check))
 }
 
 pub(crate) type RuleCheck = fn(&Path, Option<&ComplyConfig>) -> ComplianceCheck;

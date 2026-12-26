@@ -23,19 +23,14 @@ impl CodeBlocks {
         let mark = text.chars().next().filter(|c| matches!(c, '`' | '~'));
         let length = text.chars().take_while(|c| Some(*c) == mark).count();
         let rest = text[length..].trim();
-        match (self.open, mark) {
-            (Some((open, least)), _) => {
-                if mark == Some(open) && length >= least && rest.is_empty() {
-                    self.open = None;
-                }
-                true
-            }
-            (None, Some(mark)) if length >= 3 && !(mark == '`' && rest.contains('`')) => {
-                self.open = Some((mark, length));
-                true
-            }
-            _ => false,
+        if let Some((open, least)) = self.open {
+            let ends = mark == Some(open) && length >= least && rest.is_empty();
+            self.open = self.open.filter(|_| !ends);
+            return true;
         }
+        let begins = length >= 3 && !(mark == Some('`') && rest.contains('`'));
+        self.open = mark.filter(|_| begins).map(|mark| (mark, length));
+        self.open.is_some()
     }
 }
 

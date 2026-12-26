@@ -26,18 +26,10 @@ impl ConditionCensus {
             self.unreadable.push(name);
             return;
         };
-        let equations: Vec<&serde_json::Value> = match &contract["equations"] {
-            serde_json::Value::Object(named) => named.values().collect(),
-            serde_json::Value::Array(listed) => listed.iter().collect(),
-            _ => Vec::new(),
-        };
+        let equations = equations_of(&contract);
         if equations.is_empty() {
             return;
         }
-        let texts = |equation: &serde_json::Value, key: &str| -> Vec<String> {
-            let listed = equation[key].as_array().into_iter().flatten();
-            listed.map(|text| text.as_str().map_or_else(|| text.to_string(), str::to_string)).collect()
-        };
         let before = self.postconditions;
         for equation in equations {
             self.postconditions += texts(equation, "postconditions").len();
@@ -65,6 +57,21 @@ impl ConditionCensus {
         let unreadable = gap(&self.unreadable, "contract(s) are not valid YAML");
         promise_nothing.into_iter().chain(unreadable).collect()
     }
+}
+
+/// The equations of a contract, which names or lists them.
+fn equations_of(contract: &serde_json::Value) -> Vec<&serde_json::Value> {
+    match &contract["equations"] {
+        serde_json::Value::Object(named) => named.values().collect(),
+        serde_json::Value::Array(listed) => listed.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The conditions of an equation, each as text.
+fn texts(equation: &serde_json::Value, key: &str) -> Vec<String> {
+    let listed = equation[key].as_array().into_iter().flatten();
+    listed.map(|text| text.as_str().map_or_else(|| text.to_string(), str::to_string)).collect()
 }
 
 /// CB-1210: Precondition/Postcondition Quality — detect placeholder boilerplate
