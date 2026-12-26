@@ -57,6 +57,11 @@ falsification_tests:
     prediction: "run_catching_panic records site+message and enforce_strict_exit returns ExitCode::AnalysisError (5)"
     test: "src/utils/verdict_hygiene.rs::tests::caught_panic_is_recorded_and_triggers_strict_exit_5"
     if_fails: "Panic recovery was swallowed without updating caught ledger"
+  - id: FALSIFY-VH-005
+    rule: "A check of quality-gate that crashes is never a pass"
+    prediction: "With a panic planted in one check, the real program reports it in `caught` and `not_measured`, exits 1, and 5 with --strict-exits"
+    test: "tests/strict_exits_falsification.rs::a_check_that_crashes_is_reported_and_exits_5_under_strict_exits"
+    if_fails: "A check that crashed took the report with it, or left a passing verdict"
 
 qa_gate:
   id: F-VH-001

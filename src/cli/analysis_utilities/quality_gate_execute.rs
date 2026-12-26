@@ -56,20 +56,27 @@ async fn execute_specific_quality_check(
         Security,
     };
 
-    match check {
-        Complexity => {
-            execute_complexity_check(project_path, max_complexity_p99, violations, results).await
+    let outcome = catch_check(check, async {
+        match check {
+            Complexity => {
+                execute_complexity_check(project_path, max_complexity_p99, violations, results)
+                    .await
+            }
+            DeadCode => {
+                execute_dead_code_check(project_path, max_dead_code, violations, results).await
+            }
+            Satd => execute_satd_check(project_path, violations, results).await,
+            Entropy => execute_entropy_check(project_path, min_entropy, violations, results).await,
+            Security => execute_security_check(project_path, violations, results).await,
+            Duplicates => execute_duplicates_check(project_path, violations, results).await,
+            Coverage => execute_coverage_check(project_path, violations, results).await,
+            Sections => execute_sections_check(project_path, violations, results).await,
+            Provability => execute_provability_check(project_path, violations, results).await,
+            All => unreachable!("All case handled in parent function"),
         }
-        DeadCode => execute_dead_code_check(project_path, max_dead_code, violations, results).await,
-        Satd => execute_satd_check(project_path, violations, results).await,
-        Entropy => execute_entropy_check(project_path, min_entropy, violations, results).await,
-        Security => execute_security_check(project_path, violations, results).await,
-        Duplicates => execute_duplicates_check(project_path, violations, results).await,
-        Coverage => execute_coverage_check(project_path, violations, results).await,
-        Sections => execute_sections_check(project_path, violations, results).await,
-        Provability => execute_provability_check(project_path, violations, results).await,
-        All => unreachable!("All case handled in parent function"),
-    }
+    })
+    .await;
+    settle_check(check, project_path, outcome, violations, results)
 }
 
 /// Toyota Way: Template Method - extracts common quality check pattern

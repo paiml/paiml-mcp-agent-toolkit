@@ -60,6 +60,8 @@ async fn handle_single_file_quality_gate(
     // Format and output results
     output_single_file_results(&single_file, &results, &violations, format, output).await?;
 
+    enforce_strict_exit_after_checks(&project_path)?;
+
     // Handle exit status
     handle_quality_gate_exit_status(exit_on_violation, results.passed);
 
@@ -76,15 +78,26 @@ async fn run_single_file_checks(
     results: &mut QualityGateResults,
 ) -> Result<()> {
     for check in checks_to_run {
-        execute_single_file_check(
-            check,
-            project_path,
-            single_file,
-            max_complexity_p99,
-            violations,
-            results,
-        )
-        .await?;
+        if matches!(check, QualityCheckType::All) {
+            run_all_single_file_checks(
+                project_path,
+                single_file,
+                max_complexity_p99,
+                violations,
+                results,
+            )
+            .await?;
+        } else {
+            execute_single_file_check(
+                check,
+                project_path,
+                single_file,
+                max_complexity_p99,
+                violations,
+                results,
+            )
+            .await?;
+        }
     }
     record_single_file_scope(results, checks_to_run);
     Ok(())
@@ -132,41 +145,36 @@ async fn execute_single_file_check(
     violations: &mut Vec<QualityViolation>,
     results: &mut QualityGateResults,
 ) -> Result<()> {
-    match check {
-        QualityCheckType::Complexity => {
-            run_single_file_complexity_check(
-                project_path,
-                single_file,
-                max_complexity_p99,
-                violations,
-                results,
-            )
-            .await
+    let outcome = catch_check(check, async {
+        match check {
+            QualityCheckType::Complexity => {
+                run_single_file_complexity_check(
+                    project_path,
+                    single_file,
+                    max_complexity_p99,
+                    violations,
+                    results,
+                )
+                .await
+            }
+            QualityCheckType::DeadCode => {
+                run_single_file_dead_code_check(project_path, single_file, violations, results)
+                    .await
+            }
+            QualityCheckType::Satd => {
+                run_single_file_satd_check(project_path, single_file, violations, results).await
+            }
+            QualityCheckType::Security => {
+                run_single_file_security_check(project_path, single_file, violations, results).await
+            }
+            _ => {
+                handle_unsupported_single_file_check(check);
+                Ok(())
+            }
         }
-        QualityCheckType::DeadCode => {
-            run_single_file_dead_code_check(project_path, single_file, violations, results).await
-        }
-        QualityCheckType::Satd => {
-            run_single_file_satd_check(project_path, single_file, violations, results).await
-        }
-        QualityCheckType::Security => {
-            run_single_file_security_check(project_path, single_file, violations, results).await
-        }
-        QualityCheckType::All => {
-            run_all_single_file_checks(
-                project_path,
-                single_file,
-                max_complexity_p99,
-                violations,
-                results,
-            )
-            .await
-        }
-        _ => {
-            handle_unsupported_single_file_check(check);
-            Ok(())
-        }
-    }
+    })
+    .await;
+    settle_check(check, single_file, outcome, violations, results)
 }
 
 /// Extract Method: Handle unsupported single file check types
@@ -190,17 +198,17 @@ pub async fn run_all_single_file_checks(
     violations: &mut Vec<QualityViolation>,
     results: &mut QualityGateResults,
 ) -> Result<()> {
-    run_single_file_complexity_check(
-        project_path,
-        single_file,
-        max_complexity_p99,
-        violations,
-        results,
-    )
-    .await?;
-    run_single_file_dead_code_check(project_path, single_file, violations, results).await?;
-    run_single_file_satd_check(project_path, single_file, violations, results).await?;
-    run_single_file_security_check(project_path, single_file, violations, results).await?;
+    for check in file_suite_checks() {
+        execute_single_file_check(
+            &check,
+            project_path,
+            single_file,
+            max_complexity_p99,
+            violations,
+            results,
+        )
+        .await?;
+    }
     Ok(())
 }
 
@@ -318,12 +326,14 @@ fn format_single_file_output(
     violations: &[QualityViolation],
     format: QualityGateOutputFormat,
 ) -> Result<String> {
+    let caught = crate::utils::verdict_hygiene::caught_panics_snapshot();
     match format {
         QualityGateOutputFormat::Json => Ok(serde_json::to_string_pretty(&json!({
             "file": single_file,
             "passed": results.passed,
             "results": results,
             "violations": violations,
+            "caught": caught,
         }))?),
         QualityGateOutputFormat::CanonicalJson => {
             let mut sorted = violations.to_vec();
@@ -337,6 +347,7 @@ fn format_single_file_output(
                     "passed": results.passed,
                     "results": results,
                     "violations": sorted,
+                    "caught": caught,
                 }),
             )?)
         }

@@ -49,6 +49,7 @@ mod quality_gate_verdict_parity_tests;
 // Quality gate handlers - split for file health (CB-040)
 include!("quality_gate_satd.rs");
 include!("quality_gate_entry.rs");
+include!("quality_gate_panic.rs");
 include!("quality_gate_single_file.rs");
 
 #[cfg(test)]
