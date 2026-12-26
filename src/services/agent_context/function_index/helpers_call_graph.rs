@@ -68,17 +68,11 @@ pub(crate) fn is_test_chunk(chunk_name: &str, file_path: &str) -> bool {
         return true;
     }
     // Function-level: skip test_ prefixed, common test-helper prefixes, and
-    // gtest TEST_F/TEST_P/TEST(.
-    if chunk_name.starts_with("test_")
-        || chunk_name.starts_with("setup_test")
-        || chunk_name.starts_with("create_test")
-        || chunk_name.starts_with("TEST_F")
-        || chunk_name.starts_with("TEST_P")
-        || (chunk_name.starts_with("TEST") && chunk_name.len() > 4 && chunk_name.as_bytes()[4] == b'(')
-    {
-        return true;
-    }
-    false
+    // gtest TEST_F/TEST_P/TEST(. A method counts by its own name.
+    let chunk_name = chunk_name.rsplit("::").next().unwrap_or(chunk_name);
+    ["test_", "setup_test", "create_test", "TEST_F", "TEST_P", "TEST("]
+        .iter()
+        .any(|prefix| chunk_name.starts_with(prefix))
 }
 
 /// Build caller/callee graph by matching identifiers in source against function names.

@@ -86,6 +86,14 @@ impl LanguageAnalyzer for JavaScriptAnalyzer {
     }
 }
 
+/// A comment, or `log(a: string): void;`: the method with a body comes later, or in another file.
+fn is_comment_or_signature(trimmed: &str) -> bool {
+    let comment = ["//", "/*", "*"]
+        .iter()
+        .any(|start| trimmed.starts_with(start));
+    comment || (trimmed.ends_with(';') && !trimmed.contains('{'))
+}
+
 /// The name of a property that holds a function: `handle` in `handle = (e: Event) => {`.
 fn function_property(property: &str, line: &str) -> Option<String> {
     let name = property.split(':').next()?.split_whitespace().last()?;
@@ -126,18 +134,12 @@ impl JavaScriptAnalyzer {
     fn extract_method_name(&self, line: &str) -> Option<String> {
         let trimmed = line.trim();
 
-        // Skip non-method lines
-        if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
+        if is_comment_or_signature(trimmed) {
             return None;
         }
 
         // Skip property declarations (e.g., `private name: string;`)
         let (before_paren, _) = trimmed.split_once('(')?;
-
-        // Skip `log(a: string): void;`: the method with a body comes later, or in another file
-        if trimmed.ends_with(';') && !trimmed.contains('{') {
-            return None;
-        }
 
         // Handle: propertyName = (params) => {
         if let Some((property, _)) = before_paren.split_once(" = ") {

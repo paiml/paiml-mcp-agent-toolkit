@@ -24,6 +24,8 @@ pub async fn handle_analyze_satd(config: SatdAnalysisConfig) -> Result<()> {
 
     // Delegate output formatting and writing to extracted function
     write_satd_output(&filtered_result, &config).await?;
+    use crate::services::unread_languages::{report_unread, Reader};
+    report_unread(&config.path, Reader::Satd, "analyze satd");
 
     // `--fail-on-violation` is documented as "Exit with non-zero code if
     // violations are found", but this handler never read the flag off the

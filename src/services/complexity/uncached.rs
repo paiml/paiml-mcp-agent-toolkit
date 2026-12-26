@@ -104,6 +104,13 @@ pub async fn analyze_file_complexity_uncached(
     let file_content = std::fs::read_to_string(path)
         .with_context(|| format!("Failed to read file: {}", path.display()))?;
 
+    use crate::cli::language_analyzer::Language::{Bash, Markdown, Unknown, Yaml};
+    if let Unknown | Markdown | Yaml | Bash =
+        crate::cli::language_analyzer::Language::from_path(path)
+    {
+        anyhow::bail!("pmat has no complexity analyzer for {}", path.display());
+    }
+
     // Route through the SAME entry point the project scan uses
     // (`analysis_utilities::analyze_project_files` -> `analyze_file_complexity`),
     // which prefers the AST analyzer and falls back to heuristics only when a
@@ -172,5 +179,18 @@ mod uncached_agreement_tests {
             "`complex` must be found: {:?}",
             uncached.functions
         );
+    }
+
+    /// GH-2756: a text file had "0 functions", as if it had been measured.
+    #[tokio::test]
+    async fn a_file_without_an_analyzer_is_refused() {
+        let dir = tempfile::TempDir::new().expect("folder");
+        for name in ["notes.txt", "a.md", "a.yml", "a.sh", "Makefile"] {
+            let file = dir.path().join(name);
+            std::fs::write(&file, "if a; then b; fi\n").expect(name);
+            let refusal = analyze_file_complexity_uncached(&file, None).await;
+            let refusal = refusal.expect_err(name).to_string();
+            assert!(refusal.contains("no complexity analyzer"), "{refusal}");
+        }
     }
 }

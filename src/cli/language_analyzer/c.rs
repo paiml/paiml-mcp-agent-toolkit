@@ -1,188 +1,62 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! C/C++ language analysis.
+//! C and C++, with the parser that `pmat query` uses.
 
-use super::complexity::{find_brace_balanced_end, ComplexityVisitor};
+use super::braces::BraceAnalyzer;
 use super::types::{FunctionInfo, LanguageAnalyzer};
+use crate::cli::analysis::symbol_table::{mask_non_code, CommentSyntax};
+use crate::services::agent_context::function_index::helpers::classify_header_language;
 use crate::services::complexity::ComplexityMetrics;
+use crate::services::semantic::{chunk_code, ChunkType, Language};
 
 /// C language analyzer
 pub struct CAnalyzer;
 
+/// C++ language analyzer
+pub struct CppAnalyzer;
+
+fn parsed_functions(content: &str, language: Language) -> Vec<FunctionInfo> {
+    let chunks = chunk_code(content, language).unwrap_or_default();
+    let is_function = |chunk: &crate::services::semantic::CodeChunk| {
+        chunk.chunk_type == ChunkType::Function && !chunk.chunk_name.ends_with(" [decl]")
+    };
+    let functions = chunks.into_iter().filter(is_function);
+    let functions = functions.map(|chunk| FunctionInfo {
+        name: chunk.chunk_name,
+        line_start: chunk.start_line - 1,
+        line_end: chunk.end_line - 1,
+    });
+    let mut functions: Vec<_> = functions.collect();
+    // `int EXPORT PREFIX(inflate)(int a) {` stops the parser. The blocks fill the gap.
+    for block in BraceAnalyzer::new(false).extract_functions(content) {
+        let overlaps =
+            |f: &FunctionInfo| f.line_start <= block.line_end && block.line_start <= f.line_end;
+        if !functions.iter().any(overlaps) {
+            functions.push(block);
+        }
+    }
+    functions.sort_by_key(|function| function.line_start);
+    functions
+}
+
 impl LanguageAnalyzer for CAnalyzer {
     fn extract_functions(&self, content: &str) -> Vec<FunctionInfo> {
-        let mut functions = Vec::new();
-        let lines: Vec<&str> = content.lines().collect();
-
-        for (line_num, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-
-            // Skip comments
-            if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
-                continue;
-            }
-
-            // Detect C function declarations
-            if self.is_function_declaration(trimmed) {
-                if let Some(name) = self.extract_function_name(trimmed) {
-                    let line_end = self.find_function_end(&lines, line_num);
-                    functions.push(FunctionInfo {
-                        name,
-                        line_start: line_num,
-                        line_end,
-                    });
-                }
-            }
-        }
-
-        functions
+        // A file `.h` can be C++. The words that show it count only in code.
+        let code = mask_non_code(content, CommentSyntax::CStyle);
+        let language = classify_header_language(&String::from_utf8_lossy(&code));
+        parsed_functions(content, language)
     }
 
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
-        let lines: Vec<&str> = content.lines().collect();
-        let function_lines = &lines[function.line_start..=function.line_end];
-
-        let mut visitor = ComplexityVisitor::new();
-        visitor.analyze_lines(function_lines);
-        visitor.into_metrics()
+        BraceAnalyzer::new(false).estimate_complexity(content, function)
     }
 }
 
-impl CAnalyzer {
-    /// Check if line is a C function declaration
-    /// Pattern: [storage-class] <type> <name>(<params>) {
-    /// Examples: int add(int a, int b) {
-    ///          static void* malloc(size_t size) {
-    ///          extern inline char get_char(void) {
-    fn is_function_declaration(&self, line: &str) -> bool {
-        // Must contain both '(' and '{'
-        if !line.contains('(') || !line.contains('{') {
-            return false;
-        }
-
-        // Skip preprocessor directives
-        if line.starts_with('#') {
-            return false;
-        }
-
-        // Skip control flow keywords (if, while, for, switch)
-        let trimmed = line.trim();
-        if trimmed.starts_with("if ")
-            || trimmed.starts_with("if(")
-            || trimmed.starts_with("while ")
-            || trimmed.starts_with("while(")
-            || trimmed.starts_with("for ")
-            || trimmed.starts_with("for(")
-            || trimmed.starts_with("switch ")
-            || trimmed.starts_with("switch(")
-        {
-            return false;
-        }
-
-        // Basic pattern: something followed by identifier(params) {
-        // This catches most C function declarations
-        let has_paren = line.contains('(');
-        let has_brace = line.ends_with('{') || line.contains(") {");
-
-        has_paren && has_brace
+impl LanguageAnalyzer for CppAnalyzer {
+    fn extract_functions(&self, content: &str) -> Vec<FunctionInfo> {
+        parsed_functions(content, Language::Cpp)
     }
 
-    /// Extract function name from C function declaration
-    /// Handles: int add(int a, int b) {
-    ///         static void* malloc(size_t size) {
-    ///         extern inline char get_char(void) {
-    fn extract_function_name(&self, line: &str) -> Option<String> {
-        // Remove storage class specifiers
-        let mut cleaned = line.to_string();
-        for keyword in &["static ", "extern ", "inline ", "__inline__ "] {
-            cleaned = cleaned.replace(keyword, "");
-        }
-
-        let cleaned = cleaned.trim();
-
-        // Find the opening parenthesis
-        let paren_pos = cleaned.find('(')?;
-
-        // Work backwards from '(' to find the function name
-        let before_paren = cleaned.get(..paren_pos).unwrap_or_default();
-
-        // Split by whitespace and get the last token (the function name)
-        let tokens: Vec<&str> = before_paren.split_whitespace().collect();
-
-        if tokens.is_empty() {
-            return None;
-        }
-
-        // Last token before '(' is the function name
-        let name = tokens.last()?.trim();
-
-        // Handle pointer syntax: "void* name" -> extract "name"
-        let name = if name.starts_with('*') {
-            name.trim_start_matches('*')
-        } else {
-            name
-        };
-
-        if name.is_empty() || !self.is_valid_identifier(name) {
-            return None;
-        }
-
-        Some(name.to_string())
-    }
-
-    /// Check if string is a valid C identifier
-    fn is_valid_identifier(&self, s: &str) -> bool {
-        if s.is_empty() {
-            return false;
-        }
-
-        let first = s.chars().next().expect("internal error");
-        if !first.is_alphabetic() && first != '_' {
-            return false;
-        }
-
-        s.chars().all(|c| c.is_alphanumeric() || c == '_')
-    }
-
-    /// Find the closing brace of a function
-    fn find_function_end(&self, lines: &[&str], start: usize) -> usize {
-        find_brace_balanced_end(lines, start, false)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn identifier_accepts_letter_or_underscore_start() {
-        let c = CAnalyzer;
-        assert!(c.is_valid_identifier("main"));
-        assert!(c.is_valid_identifier("_init"));
-        assert!(c.is_valid_identifier("x1"));
-        assert!(c.is_valid_identifier("Foo_Bar"));
-    }
-
-    #[test]
-    fn identifier_rejects_empty_and_leading_digit() {
-        let c = CAnalyzer;
-        assert!(!c.is_valid_identifier(""));
-        assert!(!c.is_valid_identifier("1abc"));
-        assert!(!c.is_valid_identifier("9"));
-    }
-
-    #[test]
-    fn identifier_rejects_leading_punctuation() {
-        let c = CAnalyzer;
-        assert!(!c.is_valid_identifier("-x"));
-        assert!(!c.is_valid_identifier("*ptr"));
-    }
-
-    #[test]
-    fn identifier_rejects_inner_punctuation_and_spaces() {
-        let c = CAnalyzer;
-        assert!(!c.is_valid_identifier("foo-bar"));
-        assert!(!c.is_valid_identifier("foo bar"));
-        assert!(!c.is_valid_identifier("a.b"));
-        assert!(!c.is_valid_identifier("ptr->x"));
+    fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
+        BraceAnalyzer::new(false).estimate_complexity(content, function)
     }
 }

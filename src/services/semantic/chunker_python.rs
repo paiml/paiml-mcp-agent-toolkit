@@ -5,6 +5,7 @@ fn chunk_python_file(source: &str) -> Result<Vec<CodeChunk>, String> {
     let mut chunks = Vec::new();
 
     extract_python_items(root, source, &mut chunks);
+    extract_class_members(root, "", false, "", source, &mut chunks);
 
     Ok(chunks)
 }
@@ -74,4 +75,22 @@ fn extract_python_items(node: Node, source: &str, chunks: &mut Vec<CodeChunk>) {
     for child in node.children(&mut cursor) {
         extract_python_items(child, source, chunks);
     }
+}
+
+/// The first and the last line of each `def` and `class`, counted from 0.
+pub(crate) fn python_blocks(source: &str) -> std::collections::HashMap<usize, usize> {
+    fn collect(node: Node, blocks: &mut std::collections::HashMap<usize, usize>) {
+        if matches!(node.kind(), "function_definition" | "class_definition") {
+            blocks.insert(node.start_position().row, node.end_position().row);
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            collect(child, blocks);
+        }
+    }
+    let mut blocks = std::collections::HashMap::new();
+    if let Ok(tree) = parse_python(source) {
+        collect(tree.root_node(), &mut blocks);
+    }
+    blocks
 }

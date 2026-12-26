@@ -15,7 +15,10 @@ use std::path::PathBuf;
 /// stored a 0-10 LOWER-is-better debt number — and must be REBUILT, never
 /// reinterpreted: reading a stored `0.12` as 0.12/100 would turn the best
 /// possible legacy score into an F. Absent is not "fine", it is unknown.
-pub const TDG_SCALE: &str = "tdg-0-100-higher-is-better";
+///
+/// `+methods`: an index without it has no methods of Python, TypeScript, JavaScript and C++ classes, and an
+/// unchanged file would never get them (GH-2754).
+pub const TDG_SCALE: &str = "tdg-0-100-higher-is-better+methods";
 
 /// Quality metrics for a function
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

@@ -251,6 +251,45 @@ func unexportedFunc() {}
         assert_eq!(result.items[0].visibility, "");
     }
 
+    /// `name[children]` of the items, for a short comparison.
+    fn outline(items: &[ExtractedItem]) -> String {
+        let name = |item: &ExtractedItem| match outline(&item.children) {
+            children if children.is_empty() => item.name.clone(),
+            children => format!("{}[{children}]", item.name),
+        };
+        items.iter().map(name).collect::<Vec<_>>().join(" ")
+    }
+
+    /// GH-2739: a class was one item, and its methods were nowhere.
+    #[cfg(all(feature = "python-ast", feature = "typescript-ast"))]
+    #[test]
+    fn classes_have_their_methods() {
+        let of = |file: &str, source: &str, language: Language| {
+            let found = extract_file_details(file, source, language).expect("parsed");
+            assert_eq!(found.unreadable_lines, Vec::<[usize; 2]>::new(), "{file}");
+            outline(&found.items)
+        };
+        let python = "class A:\n    def one(self):\n        def inner():\n            pass\n\n    @property\n    def two(self):\n        pass\n\n    class B:\n        def three(self):\n            pass\n\ndef four():\n    pass\n";
+        assert_eq!(of("a.py", python, Language::Python), "A[one two B[three]] four");
+        let script = "export abstract class A {\n  size = 1;\n  one() { return { no() {} }; }\n  two = () => 2;\n}\nfunction* three() {}\n";
+        assert_eq!(of("a.ts", script, Language::TypeScript), "A[one two] three");
+        let jsx = "function View() {\n  return <p>{1}</p>;\n}\nconst x = 1;\nfunction next() {}\n";
+        assert_eq!(of("a.tsx", jsx, Language::TypeScript), "View next");
+        let modules = "mod a {\n    mod b {\n        fn c() {}\n    }\n    fn d() {}\n}\nfn e() {}\n";
+        assert_eq!(of("a.rs", modules, Language::Rust), "a[b[c] d] e");
+    }
+
+    /// GH-2739: the list was shorter, and nothing said so.
+    #[test]
+    fn a_part_with_a_syntax_error_is_named() {
+        let source = "fn one() {}\n\nfn two() { let = ; }\n\nfn three() {}\n";
+        let found = extract_file_details("a.rs", source, Language::Rust).expect("parsed");
+        let named = |line: usize| found.unreadable_lines.iter().any(|[a, b]| (*a..=*b).contains(&line));
+        assert!(named(3) && !named(1), "{found:?}");
+        let json = serde_json::to_string(&found).expect("json");
+        assert!(json.contains("unreadable_lines"), "{json}");
+    }
+
     #[test]
     fn test_extract_items_sorted_by_line() {
         let source = "fn c() {}\nfn a() {}\nfn b() {}\n";
@@ -310,4 +349,36 @@ func unexportedFunc() {}
         let result = extract_file_details("test.rs", source, Language::Rust).unwrap();
         let json = serde_json::to_string(&result).unwrap();
         assert!(json.contains("cfg_test_line"));
+    }
+
+    /// GH-2754: `pmat query` reads these, and it had no method of a class.
+    #[test]
+    fn methods_of_classes_are_chunks() {
+        let functions = |source: &str, language| {
+            let chunks = chunk_code(source, language).expect("chunks").into_iter();
+            let functions = chunks.filter(|c| c.chunk_type == ChunkType::Function);
+            functions.map(|c| (c.chunk_name, c.start_line)).collect::<Vec<_>>()
+        };
+        let named = |all: &[(&str, usize)]| -> Vec<(String, usize)> {
+            all.iter().map(|(name, line)| (name.to_string(), *line)).collect()
+        };
+        let python = "def free():\n    pass\nclass A:\n    def go(self):\n        def inner(): pass\n    \
+                      class B:\n        @property\n        def deep(self): pass\n";
+        let expected = [("free", 1), ("A::go", 4), ("A::B::deep", 8)];
+        assert_eq!(functions(python, Language::Python), named(&expected));
+        let script = "class A {\n  go() { return { no() {} }; }\n  run = () => 1;\n}\nfunction free() {}\n";
+        let expected = [("free", 5), ("A::go", 2), ("A::run", 3)];
+        assert_eq!(functions(script, Language::TypeScript), named(&expected));
+        let cpp = "namespace n {\nclass A {\n  int go() { return 1; }\n  ~A() {}\n  int& out();\n  \
+                   bool operator==(int a) { return a; }\n  operator bool() const { return 1; }\n};\n\
+                   int& A::out() { return x; }\ntemplate<> int pick<int>() { return 1; }\n}\n";
+        let expected = [
+            ("n::A::go", 3),
+            ("n::A::~A", 4),
+            ("n::A::operator==", 6),
+            ("n::A::operator bool", 7),
+            ("n::A::out", 9),
+            ("n::pick<int>", 10),
+        ];
+        assert_eq!(functions(cpp, Language::Cpp), named(&expected));
     }

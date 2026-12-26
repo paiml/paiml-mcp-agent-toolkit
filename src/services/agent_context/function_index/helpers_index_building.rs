@@ -85,12 +85,14 @@ fn build_indices_impl(functions: &[FunctionEntry], include_corpus: bool) -> Buil
     for (idx, func) in functions.iter().enumerate() {
         // Cap name_index entries per name to prevent pathological sizes
         // for common names like "new" (can have 10,000+ entries)
-        let name_entries = result
-            .name_index
-            .entry(func.function_name.clone())
-            .or_default();
-        if name_entries.len() < 100 {
-            name_entries.push(idx);
+        // A call names only the last part of `Class::method`.
+        let name = &func.function_name;
+        let last = name.rsplit_once("::").map(|(_, last)| last);
+        for name in [Some(name.as_str()), last].into_iter().flatten() {
+            let name_entries = result.name_index.entry(name.to_string()).or_default();
+            if name_entries.len() < 100 {
+                name_entries.push(idx);
+            }
         }
         result
             .file_index
