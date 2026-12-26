@@ -28,6 +28,46 @@ pub struct ExtractedItem {
     pub children: Vec<ExtractedItem>,
 }
 
+/// The chunks of a file, and with `has_classes` also the members of its classes.
+fn chunks_of(
+    root: Node,
+    source: &str,
+    language: Language,
+    has_classes: bool,
+) -> Vec<CodeChunk> {
+    // Reuse existing extract functions (same module, no double parse)
+    let mut chunks = Vec::new();
+    match language {
+        #[cfg(feature = "rust-ast")]
+        Language::Rust => extract_rust_items(root, source, &mut chunks),
+        #[cfg(feature = "typescript-ast")]
+        Language::TypeScript => extract_typescript_items(root, source, &mut chunks),
+        #[cfg(feature = "python-ast")]
+        Language::Python => extract_python_items(root, source, &mut chunks),
+        #[cfg(feature = "c-ast")]
+        Language::C => extract_c_items(root, source, &mut chunks),
+        #[cfg(feature = "c-ast")]
+        Language::Cpp => extract_cpp_items(root, source, &mut chunks),
+        Language::Go => extract_go_items(root, source, &mut chunks),
+        Language::Lua => extract_lua_items(root, source, &mut chunks),
+        #[allow(unreachable_patterns)]
+        _ => {}
+    }
+    if has_classes {
+        extract_class_members(root, "", false, "", source, &mut chunks);
+    }
+    chunks
+}
+
+/// A module that begins at a `#[cfg(test)]`, or on the line after it, is a test module.
+fn item_type(chunk: &CodeChunk, cfg_test_line: Option<usize>) -> String {
+    let is_test = cfg_test_line.is_some_and(|at| (at..=at + 1).contains(&chunk.start_line));
+    match chunk.chunk_type {
+        ChunkType::Module if is_test => ChunkType::TestModule.as_str().to_string(),
+        ref other => other.as_str().to_string(),
+    }
+}
+
 /// Extract rich file details: imports, test boundaries, and items with visibility.
 ///
 /// Single-parse approach: parses once, then collects imports, cfg_test boundary,
@@ -59,28 +99,8 @@ pub fn extract_file_details(
         None
     };
 
-    // Reuse existing extract functions (same module, no double parse)
-    let mut chunks = Vec::new();
-    match language {
-        #[cfg(feature = "rust-ast")]
-        Language::Rust => extract_rust_items(root, source, &mut chunks),
-        #[cfg(feature = "typescript-ast")]
-        Language::TypeScript => extract_typescript_items(root, source, &mut chunks),
-        #[cfg(feature = "python-ast")]
-        Language::Python => extract_python_items(root, source, &mut chunks),
-        #[cfg(feature = "c-ast")]
-        Language::C => extract_c_items(root, source, &mut chunks),
-        #[cfg(feature = "c-ast")]
-        Language::Cpp => extract_cpp_items(root, source, &mut chunks),
-        Language::Go => extract_go_items(root, source, &mut chunks),
-        Language::Lua => extract_lua_items(root, source, &mut chunks),
-        #[allow(unreachable_patterns)]
-        _ => {}
-    }
     let has_classes = matches!(language, Language::Python | Language::TypeScript);
-    if has_classes {
-        extract_class_members(root, "", false, "", source, &mut chunks);
-    }
+    let chunks = chunks_of(root, source, language, has_classes);
     let mut unreadable_lines = Vec::new();
     collect_unreadable_lines(root, &mut unreadable_lines);
 
@@ -94,20 +114,7 @@ pub fn extract_file_details(
                 .get(&c.start_line)
                 .cloned()
                 .unwrap_or_default();
-            // Detect #[cfg(test)] modules: module whose start_line is 1 line after cfg_test_line
-            let item_type = if c.chunk_type == ChunkType::Module {
-                if let Some(ct_line) = cfg_test_line {
-                    if c.start_line == ct_line + 1 || c.start_line == ct_line {
-                        ChunkType::TestModule.as_str().to_string()
-                    } else {
-                        c.chunk_type.as_str().to_string()
-                    }
-                } else {
-                    c.chunk_type.as_str().to_string()
-                }
-            } else {
-                c.chunk_type.as_str().to_string()
-            };
+            let item_type = item_type(&c, cfg_test_line);
             // The class is the parent of the item here, and not a part of the name.
             let name = match c.chunk_name.rsplit_once("::") {
                 Some((_, name)) if has_classes => name.to_string(),
