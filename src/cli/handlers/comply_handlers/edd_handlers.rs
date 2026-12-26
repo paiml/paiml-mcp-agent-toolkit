@@ -1,6 +1,6 @@
 //! CB-303: Equation-Driven Development (EDD) Compliance
 //!
-//! Validates that simulation projects using `simular` or `trueno-sim`
+//! Validates that simulation projects using `aprender-simulate` (formerly `simular`)
 //! reference LaTeX equations in public API doc comments.
 //!
 //! Per COMPLY-043: Every core simulation function must reference a
@@ -32,7 +32,7 @@ pub struct EddViolation {
     pub line: usize,
 }
 
-/// Check if a project is a simulation project (has simular or trueno-sim deps).
+/// Check if a project is a simulation project (depends on aprender-simulate, or on it under an old name).
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub fn is_simulation_project(project_path: &Path) -> bool {
     let cargo_toml = project_path.join("Cargo.toml");
@@ -41,11 +41,9 @@ pub fn is_simulation_project(project_path: &Path) -> bool {
     }
 
     match std::fs::read_to_string(&cargo_toml) {
-        Ok(content) => {
-            content.contains("simular")
-                || content.contains("trueno-sim")
-                || content.contains("trueno_sim")
-        }
+        Ok(content) => ["aprender-simulate", "simular", "trueno-sim", "trueno_sim"]
+            .iter()
+            .any(|name| content.contains(name)),
         Err(_) => false,
     }
 }
@@ -222,6 +220,14 @@ fn collect_doc_comments(lines: &[&str], fn_line: usize) -> String {
     doc_lines.join("\n")
 }
 
+/// `$...$` with something in between.
+fn has_inline_math(doc: &str) -> bool {
+    let opens = doc.match_indices('$').filter(|(i, _)| i + 2 < doc.len());
+    opens
+        .filter_map(|(i, _)| doc[i + 1..].split_once('$'))
+        .any(|(inner, _)| !inner.trim().is_empty())
+}
+
 /// Check if a doc comment block contains mathematical notation.
 ///
 /// Looks for:
@@ -236,19 +242,8 @@ fn has_math_notation(doc: &str) -> bool {
     }
 
     // Inline math: $...$ (at least one non-space char between)
-    let bytes = doc.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'$' && (i + 2 < bytes.len()) {
-            // Find closing $
-            if let Some(end) = doc.get(i + 1..).unwrap_or_default().find('$') {
-                let inner = doc.get(i + 1..i + 1 + end).unwrap_or_default();
-                if !inner.trim().is_empty() {
-                    return true;
-                }
-            }
-        }
-        i += 1;
+    if has_inline_math(doc) {
+        return true;
     }
 
     // Math code blocks
@@ -369,6 +364,16 @@ mod tests {
         let doc = collect_doc_comments(&lines, 3);
         assert!(doc.contains("First line"));
         assert!(doc.contains("Second line"));
+    }
+
+    #[test]
+    fn both_names_of_the_simulator_count() {
+        for name in ["simular", "aprender-simulate"] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let manifest = format!("[dependencies]\n{name} = \"0.1\"\n");
+            std::fs::write(dir.path().join("Cargo.toml"), manifest).expect("write");
+            assert!(is_simulation_project(dir.path()), "{name}");
+        }
     }
 
     #[test]

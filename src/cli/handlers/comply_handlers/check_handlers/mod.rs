@@ -30,6 +30,7 @@ pub(crate) mod check_review_audit;
 pub(crate) mod check_runner_capabilities;
 pub(crate) mod check_rust_perf;
 pub(crate) mod check_sovereign;
+pub(crate) mod check_stack_names;
 pub(crate) mod check_tarantula_faults;
 pub(crate) mod check_tdg_grade;
 pub(crate) mod check_wasm_baked;

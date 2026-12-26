@@ -19,34 +19,6 @@ use std::path::Path;
 // - CB-081-E: Trend tracking
 // =============================================================================
 
-/// Sovereign stack crates (batuta ecosystem).
-/// Includes deprecated names (renacer, trueno-*) and aprender monorepo names.
-const SOVEREIGN_CRATES: &[&str] = &[
-    "aprender",
-    "aprender-compute",
-    "aprender-contracts",
-    "aprender-contracts-macros",
-    "aprender-profile",
-    "aprender-rag",
-    "aprender-simulate",
-    "trueno",
-    "trueno-graph",
-    "trueno-db",
-    "trueno-rag",
-    "trueno-viz",
-    "trueno-zram-core",
-    "pmcp",
-    "presentar-core",
-    "renacer",
-    "simular",
-    "certeza",
-    "bashrs",
-    "probar",
-    "ruchy",
-    "rmedia",
-    "whisper-apr",
-];
-
 /// Dependency count analysis result (enhanced)
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DependencyCountReport {

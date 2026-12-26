@@ -7,29 +7,12 @@
 use crate::cli::colors as c;
 use crate::cli::OutputFormat;
 use crate::services::hook_files::{self, active_hook, HookWrite};
+use crate::services::stack_crates::STACK_REPOS;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
 /// PMAT marker comment embedded in generated hooks for identification.
 const PMAT_STACK_MARKER: &str = "# PMAT Standardized Pre-Commit Hook (auto-installed)";
-
-/// Default sovereign AI stack repository names.
-const DEFAULT_STACK_REPOS: &[&str] = &[
-    "trueno",
-    "trueno-graph",
-    "trueno-db",
-    "trueno-rag",
-    "trueno-viz",
-    "trueno-zram-core",
-    "aprender",
-    "paiml-mcp-agent-toolkit",
-    "certeza",
-    "bashrs",
-    "probar",
-    "renacer",
-    "presentar",
-    "pmcp",
-];
 
 /// Information about a discovered stack repository.
 #[derive(Debug, Clone)]
@@ -71,7 +54,7 @@ fn discover_stack_repos() -> Vec<StackRepo> {
     let home = std::env::var("HOME").unwrap_or_default();
     let src_dir = PathBuf::from(&home).join("src");
 
-    DEFAULT_STACK_REPOS
+    STACK_REPOS
         .iter()
         .map(|name| {
             let path = src_dir.join(name);
@@ -412,10 +395,10 @@ mod tests {
 
     #[test]
     fn test_default_repos_count() {
-        assert_eq!(DEFAULT_STACK_REPOS.len(), 14);
-        assert!(DEFAULT_STACK_REPOS.contains(&"trueno"));
-        assert!(DEFAULT_STACK_REPOS.contains(&"paiml-mcp-agent-toolkit"));
-        assert!(DEFAULT_STACK_REPOS.contains(&"aprender"));
+        assert_eq!(STACK_REPOS.len(), 14);
+        assert!(STACK_REPOS.contains(&"trueno"));
+        assert!(STACK_REPOS.contains(&"paiml-mcp-agent-toolkit"));
+        assert!(STACK_REPOS.contains(&"aprender"));
     }
 
     #[test]

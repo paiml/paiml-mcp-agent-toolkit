@@ -311,34 +311,27 @@ fn process_dependency_line(trimmed: &str, sovereign_found: &mut Vec<String>) -> 
 
     let is_feature_gated = trimmed.contains("default-features") && trimmed.contains("false");
 
-    for crate_name in SOVEREIGN_CRATES {
-        if trimmed.starts_with(crate_name)
-            && (trimmed.chars().nth(crate_name.len()) == Some(' ')
-                || trimmed.chars().nth(crate_name.len()) == Some('='))
-        {
-            sovereign_found.push(crate_name.to_string());
-        }
-    }
+    sovereign_found.extend(stack_crate_of_line(trimmed));
 
     (is_direct, is_feature_gated)
+}
+
+/// `aprender-db = "0.82"` and `aprender-db.workspace = true` name a crate of the stack.
+fn stack_crate_of_line(line: &str) -> Option<String> {
+    let (name, _) = line.trim().split_once([' ', '=', '.'])?;
+    crate::services::stack_crates::is_stack_crate(name).then(|| name.to_string())
 }
 
 /// GH-294: workspace members declare dependencies like `aprender-simulate` that are not in
 /// the `[workspace.dependencies]` section of the root.
 fn sovereign_crates_of_members(project_dir: &Path) -> Vec<String> {
-    let names = |line: &str, crate_name: &str| {
-        line.trim()
-            .strip_prefix(crate_name)
-            .is_some_and(|rest| rest.starts_with([' ', '=', '.']))
-    };
     let members = fs::read_dir(project_dir.join("crates")).into_iter().flatten();
     members
         .flatten()
         .filter_map(|member| fs::read_to_string(member.path().join("Cargo.toml")).ok())
         .flat_map(|manifest| {
-            let named = |crate_name: &&&str| manifest.lines().any(|line| names(line, crate_name));
-            let found = SOVEREIGN_CRATES.iter().filter(named);
-            found.map(ToString::to_string).collect::<Vec<_>>()
+            let found = manifest.lines().filter_map(stack_crate_of_line);
+            found.collect::<Vec<_>>()
         })
         .collect()
 }
@@ -376,12 +369,8 @@ pub(super) fn analyze_cargo_toml(cargo_toml_path: &Path) -> (usize, usize, Vec<S
         ) {
             let (is_direct, is_feature_gated) =
                 process_dependency_line(trimmed, &mut sovereign_found);
-            if is_direct {
-                direct_count += 1;
-            }
-            if is_feature_gated {
-                feature_gated_count += 1;
-            }
+            direct_count += usize::from(is_direct);
+            feature_gated_count += usize::from(is_feature_gated);
         }
     }
 

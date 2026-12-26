@@ -3,22 +3,7 @@
 use std::collections::HashMap;
 
 use super::types::{DepAnalysis, DepCategory};
-
-/// Known Sovereign AI stack packages
-pub const SOVEREIGN_PACKAGES: &[&str] = &[
-    "trueno",
-    "trueno-graph",
-    "trueno-rag",
-    "trueno-viz",
-    "aprender",
-    "pmcp",
-    "presentar-terminal",
-    "ruchy",
-    "batuta",
-    "realizár",
-    "renacer",
-    "certeza",
-];
+use crate::services::stack_crates::is_stack_crate;
 
 /// Replaceable dependencies with Sovereign alternatives
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -27,7 +12,7 @@ pub fn get_replacements() -> HashMap<&'static str, (&'static str, &'static str)>
     // (dependency, (replacement, reason))
     map.insert(
         "petgraph",
-        ("trueno-graph", "Graph algorithms with O(1) lookups"),
+        ("aprender-graph", "Graph algorithms with O(1) lookups"),
     );
     map.insert(
         "ratatui",
@@ -41,11 +26,14 @@ pub fn get_replacements() -> HashMap<&'static str, (&'static str, &'static str)>
         "crossterm",
         ("presentar-terminal", "Included in presentar-terminal"),
     );
-    map.insert("ndarray", ("trueno", "SIMD-accelerated tensors"));
-    map.insert("nalgebra", ("trueno", "SIMD-accelerated linear algebra"));
-    map.insert("arrow", ("trueno", "Use trueno for columnar data"));
-    map.insert("parquet", ("trueno-rag", "Integrated in trueno-rag"));
-    map.insert("polars", ("trueno", "Use trueno for dataframes"));
+    map.insert("ndarray", ("aprender-compute", "SIMD-accelerated tensors"));
+    map.insert(
+        "nalgebra",
+        ("aprender-compute", "SIMD-accelerated linear algebra"),
+    );
+    map.insert("arrow", ("aprender-db", "Columnar data"));
+    map.insert("parquet", ("aprender-db", "Columnar data on disk"));
+    map.insert("polars", ("aprender-db", "Tables and queries"));
     map
 }
 
@@ -139,7 +127,7 @@ pub fn analyze_dep(name: &str, version: &str, is_dev: bool) -> DepAnalysis {
     };
 
     // Check if it's a Sovereign package
-    if SOVEREIGN_PACKAGES.contains(&name) {
+    if is_stack_crate(name) {
         return DepAnalysis {
             category: DepCategory::Sovereign,
             reason: "Part of Sovereign AI stack".to_string(),
@@ -246,6 +234,24 @@ mod classify_tests {
         assert_eq!(result.category, DepCategory::Sovereign);
         assert!(result.reason.contains("Sovereign"));
         assert_eq!(result.estimated_size_kb, 0);
+    }
+
+    /// Three stack crates of a project counted as 0, and all were "easy to remove" (GH-2695).
+    #[test]
+    fn stack_crates_count_under_their_new_names_too() {
+        for name in ["aprender-compute", "aprender-graph", "aprender-contracts"] {
+            let category = analyze_dep(name, "0.82", false).category;
+            assert_eq!(category, DepCategory::Sovereign, "{name}");
+        }
+    }
+
+    #[test]
+    fn no_replacement_is_deprecated() {
+        use crate::services::stack_crates::new_name;
+        for (dep, (replacement, _)) in get_replacements() {
+            assert_eq!(new_name(replacement), None, "{dep} -> {replacement}");
+            assert!(is_stack_crate(replacement), "{dep} -> {replacement}");
+        }
     }
 
     #[test]

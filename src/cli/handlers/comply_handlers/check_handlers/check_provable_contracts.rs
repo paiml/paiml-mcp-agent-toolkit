@@ -22,6 +22,15 @@ fn has_contract_yamls(dir: &Path) -> bool {
         })
 }
 
+/// The value of the first `name = "…"` in a manifest.
+fn first_name(cargo_toml: &Path) -> Option<String> {
+    let content = std::fs::read_to_string(cargo_toml).ok()?;
+    let mut lines = content.lines().map(str::trim);
+    let line = lines.find(|line| line.starts_with("name") && line.contains('='))?;
+    let name = line.split('=').nth(1)?;
+    Some(name.trim().trim_matches('"').to_string())
+}
+
 /// Resolve the contracts directory — sibling provable-contracts preferred, local fallback.
 /// Prefers ../provable-contracts/contracts/<name> because it contains only provable-contracts
 /// YAMLs. Local contracts/ may contain pmat work contracts (different schema) that pv lint
@@ -38,20 +47,10 @@ fn resolve_contracts_dir(project_path: &Path) -> Option<std::path::PathBuf> {
             return Some(sibling);
         }
         // Try Cargo.toml package name (e.g., paiml-mcp-agent-toolkit → pmat)
-        let cargo_toml = project_path.join("Cargo.toml");
-        if let Ok(content) = std::fs::read_to_string(&cargo_toml) {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("name") && trimmed.contains('=') {
-                    if let Some(name) = trimmed.split('=').nth(1) {
-                        let pkg = name.trim().trim_matches('"');
-                        let by_pkg = pv_contracts.join(pkg);
-                        if by_pkg.exists() {
-                            return Some(by_pkg);
-                        }
-                    }
-                    break;
-                }
+        if let Some(name) = first_name(&project_path.join("Cargo.toml")) {
+            let by_pkg = pv_contracts.join(name);
+            if by_pkg.exists() {
+                return Some(by_pkg);
             }
         }
     }
@@ -113,7 +112,7 @@ pub(crate) fn check_provable_contracts(project_path: &Path) -> ComplianceCheck {
             status: CheckStatus::Warn,
             message: format!(
                 "Found {} contract file(s) but `pv` CLI not installed. \
-                 Install: cargo install --path ../provable-contracts/crates/provable-contracts-cli",
+                 Install: cargo install aprender-contracts-cli",
                 contract_files.len()
             ),
             severity: Severity::Warning,
@@ -133,6 +132,17 @@ pub(crate) fn check_provable_contracts(project_path: &Path) -> ComplianceCheck {
     build_provable_contracts_result(&contract_files, lint_result, score_result, binding_result)
 }
 
+fn looks_like_a_contract(yaml: &str) -> bool {
+    [
+        "proof_obligations",
+        "equations:",
+        "falsification_tests",
+        "kani_harnesses",
+    ]
+    .iter()
+    .any(|key| yaml.contains(key))
+}
+
 /// Find YAML files that are provable-contracts schema files
 fn find_contract_files(contracts_dir: &Path) -> Vec<String> {
     let mut files = Vec::new();
@@ -147,16 +157,10 @@ fn find_contract_files(contracts_dir: &Path) -> Vec<String> {
             && (path.extension().is_some_and(|e| e == "yaml" || e == "yml"))
             && !is_binding_file(path)
         {
-            // Quick check: does it look like a provable-contract file?
-            if let Ok(content) = std::fs::read_to_string(path) {
-                if content.contains("proof_obligations")
-                    || content.contains("equations:")
-                    || content.contains("falsification_tests")
-                    || content.contains("kani_harnesses")
-                {
-                    let rel = path.strip_prefix(contracts_dir).unwrap_or(path);
-                    files.push(rel.display().to_string());
-                }
+            let content = std::fs::read_to_string(path).unwrap_or_default();
+            if looks_like_a_contract(&content) {
+                let rel = path.strip_prefix(contracts_dir).unwrap_or(path);
+                files.push(rel.display().to_string());
             }
         }
     }
@@ -261,46 +265,20 @@ fn check_binding_coverage(project_path: &Path) -> BindingResult {
         .collect();
 
     if binding_files.is_empty() {
-        return BindingResult {
-            has_bindings: false,
-            total_bindings: 0,
-            implemented: 0,
-            partial: 0,
-            not_implemented: 0,
-        };
+        return BindingResult::default();
     }
 
-    let mut total = 0;
-    let mut implemented = 0;
-    let mut partial = 0;
-    let mut not_impl = 0;
-
+    let mut result = BindingResult {
+        has_bindings: true,
+        ..BindingResult::default()
+    };
     for entry in &binding_files {
-        if let Ok(content) = std::fs::read_to_string(entry.path()) {
-            // Count binding status lines
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.contains("status:") {
-                    total += 1;
-                    if trimmed.contains("implemented") && !trimmed.contains("not_implemented") {
-                        implemented += 1;
-                    } else if trimmed.contains("partial") {
-                        partial += 1;
-                    } else if trimmed.contains("not_implemented") {
-                        not_impl += 1;
-                    }
-                }
-            }
+        let content = std::fs::read_to_string(entry.path()).unwrap_or_default();
+        for line in content.lines().filter(|line| line.contains("status:")) {
+            result.count(line);
         }
     }
-
-    BindingResult {
-        has_bindings: true,
-        total_bindings: total,
-        implemented,
-        partial,
-        not_implemented: not_impl,
-    }
+    result
 }
 
 // --- Result types ---
@@ -320,12 +298,28 @@ struct PvScoreResult {
     error: Option<String>,
 }
 
+#[derive(Default)]
 struct BindingResult {
     has_bindings: bool,
     total_bindings: usize,
     implemented: usize,
     partial: usize,
     not_implemented: usize,
+}
+
+impl BindingResult {
+    /// One `status:` line of a binding file.
+    fn count(&mut self, status: &str) {
+        self.total_bindings += 1;
+        let not_implemented = status.contains("not_implemented");
+        if status.contains("implemented") && !not_implemented {
+            self.implemented += 1;
+        } else if status.contains("partial") {
+            self.partial += 1;
+        } else if not_implemented {
+            self.not_implemented += 1;
+        }
+    }
 }
 
 // --- JSON parsing ---

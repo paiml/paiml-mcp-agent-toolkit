@@ -150,7 +150,7 @@ pub(crate) fn check_edd_compliance(project_path: &Path) -> ComplianceCheck {
         return ComplianceCheck {
             name: "CB-303: EDD Compliance".into(),
             status: CheckStatus::Skip,
-            message: "Not a simulation project (no simular/trueno-sim dependency)".into(),
+            message: "Not a simulation project (no aprender-simulate dependency)".into(),
             severity: Severity::Info,
         };
     }

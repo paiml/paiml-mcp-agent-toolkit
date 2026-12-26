@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/renacer-profile.sh — Renacer 0.10.2 syscall & latency regression gate (#2663)
 #
-# Profiles pmat CLI, TDG, and showcase runtime with `renacer -c -T` and enforces
+# Profiles pmat CLI, TDG, and showcase runtime with `aprender-profile -c -T` and enforces
 # anti-vacuity + golden syscall/wall-time budgets.
 #
 # Usage:
@@ -125,8 +125,8 @@ if [ "$SELF_TEST" -eq 1 ]; then
   exit 0
 fi
 
-if ! command -v renacer >/dev/null 2>&1; then
-  echo "ERROR: renacer not found on PATH" >&2
+if ! command -v aprender-profile >/dev/null 2>&1; then
+  echo "ERROR: aprender-profile not found on PATH" >&2
   exit 1
 fi
 if ! command -v "$PMAT_BIN" >/dev/null 2>&1 && [ ! -x "$PMAT_BIN" ]; then
@@ -143,7 +143,7 @@ cleanup_tmp() {
 trap cleanup_tmp EXIT
 
 # 1. Profile `pmat --version`
-renacer -c -T -- "$PMAT_BIN" --version >"$TMP_DIR/version.txt" 2>&1
+aprender-profile -c -T -- "$PMAT_BIN" --version >"$TMP_DIR/version.txt" 2>&1
 V_TOTAL=$(parse_total_syscalls "$TMP_DIR/version.txt")
 V_CLONE3=$(parse_syscall_count "$TMP_DIR/version.txt" "clone3")
 V_CLONE3="${V_CLONE3:-0}"
@@ -151,7 +151,7 @@ V_CLONE3="${V_CLONE3:-0}"
 # 2. Profile `pmat tdg` on Cargo.toml or a Rust file
 TDG_TARGET="$REPO_PATH/src/lib.rs"
 [ -f "$TDG_TARGET" ] || TDG_TARGET="$REPO_PATH"
-renacer -c -T -- "$PMAT_BIN" tdg "$TDG_TARGET" >"$TMP_DIR/tdg.txt" 2>&1 || true
+aprender-profile -c -T -- "$PMAT_BIN" tdg "$TDG_TARGET" >"$TMP_DIR/tdg.txt" 2>&1 || true
 T_FSYNC=$(parse_syscall_count "$TMP_DIR/tdg.txt" "fsync")
 T_FSYNC="${T_FSYNC:-0}"
 

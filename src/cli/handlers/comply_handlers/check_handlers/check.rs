@@ -694,7 +694,8 @@ const GROUP_IDS_RUST_PERF: &[RuleDecl] = &[
 ];
 const GROUP_IDS_RUNNER_CAPABILITIES: &[RuleDecl] =
     &[("cb-2163", "Capability-Only Self-Hosted Runner Labels")];
-// 233 distinct ids across 32 groups; declared in more than one group: none
+const GROUP_IDS_STACK_NAMES: &[RuleDecl] = &[("cb-2164", "Current Stack Crate Names")];
+// 234 distinct ids across 33 groups; declared in more than one group: none
 
 /// A named compliance-check group, the rule ids it can emit, and the thunk that
 /// produces its checks. The ids are known before the group runs (PMAT-1296), so
@@ -960,6 +961,17 @@ fn compliance_check_groups<'a>(
                         project_path,
                     ),
                     "cb-2163",
+                    comply_config,
+                )]
+            }),
+        ),
+        (
+            "stack-names",
+            GROUP_IDS_STACK_NAMES,
+            Box::new(move || {
+                vec![filter_check_by_config(
+                    super::check_stack_names::check_cb2164_stack_names(project_path),
+                    "cb-2164",
                     comply_config,
                 )]
             }),

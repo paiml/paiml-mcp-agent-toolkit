@@ -36,8 +36,8 @@ pub(crate) fn check_sovereign_stack_patterns(project_path: &Path) -> ComplianceC
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
 pub(crate) fn is_sovereign_stack_project(content: &str) -> bool {
-    const SOVEREIGN_DEPS: &[&str] = &["trueno", "aprender", "realizar", "batuta", "renacer"];
-    SOVEREIGN_DEPS.iter().any(|dep| content.contains(dep))
+    let mut names = content.split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_'));
+    names.any(crate::services::stack_crates::is_stack_crate)
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
@@ -226,10 +226,16 @@ fn make_paiml_check(status: CheckStatus, message: String, severity: Severity) ->
 }
 
 /// The local checkouts with changes, and those without. One that git cannot read is in neither.
-fn classify_local_deps(src_dir: &Path, paiml_deps: &[&str]) -> (Vec<String>, Vec<String>) {
+fn classify_local_deps(src_dir: &Path, paiml_deps: &[String]) -> (Vec<String>, Vec<String>) {
     let mut dirty = Vec::new();
     let mut clean = Vec::new();
-    for dep in paiml_deps {
+    // Every `aprender-*` lives in the repository `aprender`.
+    let folder = |dep: &String| match dep.starts_with("aprender-") {
+        true => "aprender".to_string(),
+        false => dep.clone(),
+    };
+    let folders: std::collections::BTreeSet<_> = paiml_deps.iter().map(folder).collect();
+    for dep in &folders {
         let dep_path = src_dir.join(dep);
         if !dep_path.exists() {
             continue;
@@ -248,44 +254,6 @@ fn classify_local_deps(src_dir: &Path, paiml_deps: &[&str]) -> (Vec<String>, Vec
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_paiml_deps_workspace(project_path: &Path) -> ComplianceCheck {
-    const PAIML_PACKAGES: &[&str] = &[
-        "trueno",
-        "trueno-graph",
-        "trueno-rag",
-        "trueno-viz",
-        "trueno-db",
-        "trueno-zram-core",
-        "trueno-ublk",
-        "aprender",
-        "entrenar",
-        "alimentar",
-        "realizar",
-        "batuta",
-        "renacer",
-        "repartir",
-        "presentar",
-        "presentar-terminal",
-        "ruchy",
-        "bashrs",
-        "decy",
-        "depyler",
-        "rascal",
-        "pacha",
-        "pepita",
-        "simular",
-        "jugar",
-        "duende",
-        "pzsh",
-        "certeza",
-        "verificar",
-        "probar",
-        "manzana",
-        "whisper-apr",
-        "copia",
-        "nviwatch",
-        "ruchydbg",
-        "rust-mcp-sdk",
-    ];
     let cargo_toml = project_path.join("Cargo.toml");
     let content = match fs::read_to_string(&cargo_toml) {
         Ok(c) => c,
@@ -297,13 +265,7 @@ pub(crate) fn check_paiml_deps_workspace(project_path: &Path) -> ComplianceCheck
             )
         }
     };
-    let paiml_deps: Vec<&str> = PAIML_PACKAGES
-        .iter()
-        .filter(|pkg| {
-            content.contains(&format!("{} = ", pkg)) || content.contains(&format!("\"{}\"", pkg))
-        })
-        .copied()
-        .collect();
+    let paiml_deps = crate::services::stack_crates::stack_dependencies(&content);
     if paiml_deps.is_empty() {
         return make_paiml_check(
             CheckStatus::Skip,
@@ -621,7 +583,8 @@ mod check_sovereign_tests {
     fn test_classify_local_deps_empty_when_no_dep_dirs() {
         let tmp = tempfile::tempdir().unwrap();
         // src_dir has no aprender/trueno/etc subdirs → both vectors empty.
-        let (dirty, clean) = classify_local_deps(tmp.path(), &["aprender", "trueno"]);
+        let (dirty, clean) =
+            classify_local_deps(tmp.path(), &["aprender-db".into(), "trueno".into()]);
         assert!(dirty.is_empty());
         assert!(clean.is_empty());
     }
@@ -633,7 +596,10 @@ mod check_sovereign_tests {
         std::fs::create_dir(tmp.path().join("aprender")).unwrap();
         let no_repository = tmp.path().join("aprender/.git");
         std::fs::write(no_repository, "gitdir: /nonexistent\n").expect(".git");
-        let (dirty, clean) = classify_local_deps(tmp.path(), &["aprender", "missing1", "missing2"]);
+        let (dirty, clean) = classify_local_deps(
+            tmp.path(),
+            &["aprender", "missing1", "missing2"].map(String::from),
+        );
         // A `git status` that failed printed nothing, and that counted as clean.
         assert!(dirty.is_empty() && clean.is_empty(), "{dirty:?} {clean:?}");
     }

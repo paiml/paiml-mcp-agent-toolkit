@@ -2,7 +2,7 @@
   github_issue: 2694
   item_type: task
   title: "fix(legacy): pmat still starts the deprecated batuta and renacer programs"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-22T21:07:24.879386940+00:00"

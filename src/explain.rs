@@ -275,7 +275,7 @@ pub static EXPLANATIONS: &[CheckExplanation] = &[
         what: "Awards 3 bonus points if `pv lint` passes on contracts/ directory.",
         why: "Valid contract YAML is the foundation for all provable-contracts enforcement.",
         fail_when: &["pv lint fails or pv CLI not available"],
-        how_to_fix: "Install pv CLI: cargo install provable-contracts-cli. Fix lint errors.",
+        how_to_fix: "Install pv CLI: cargo install aprender-contracts-cli. Fix lint errors.",
         see_also: &["CB-1201 (PV Lint)", "PV-04 (Contract Existence)"],
     },
     CheckExplanation {

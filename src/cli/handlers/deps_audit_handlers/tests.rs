@@ -16,7 +16,7 @@ mod tests {
     fn test_analyze_replaceable_dep() {
         let dep = analyze_dep("petgraph", "0.6.0", false);
         assert_eq!(dep.category, DepCategory::Replaceable);
-        assert_eq!(dep.replacement, Some("trueno-graph".to_string()));
+        assert_eq!(dep.replacement, Some("aprender-graph".to_string()));
     }
 
     #[test]
@@ -96,7 +96,7 @@ mod coverage_instrumented_tests {
     fn test_ci_analyze_dep_replaceable_ndarray() {
         let dep = analyze_dep("ndarray", "0.15.0", false);
         assert_eq!(dep.category, DepCategory::Replaceable);
-        assert_eq!(dep.replacement, Some("trueno".to_string()));
+        assert_eq!(dep.replacement, Some("aprender-compute".to_string()));
         assert_eq!(dep.estimated_size_kb, 2000);
     }
 
@@ -133,7 +133,7 @@ mod coverage_instrumented_tests {
         assert!(r.contains_key("petgraph"));
         assert!(r.contains_key("nalgebra"));
         assert!(r.contains_key("polars"));
-        assert_eq!(r.get("petgraph").unwrap().0, "trueno-graph");
+        assert_eq!(r.get("petgraph").unwrap().0, "aprender-graph");
     }
 
     #[test]

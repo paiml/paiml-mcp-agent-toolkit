@@ -2,7 +2,7 @@
   github_issue: 2695
   item_type: task
   title: "fix(legacy): stack crate lists and install advice use deprecated names"
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-22T21:07:24.879386940+00:00"
