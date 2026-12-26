@@ -226,7 +226,7 @@
         let result =
             CommandDispatcher::execute_config_command(false, false, true, false, None, None, None)
                 .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -241,7 +241,7 @@
             None,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -256,7 +256,7 @@
             None,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Unknown section 'test'"));
     }
 
     // Test: execute_memory_command variants
@@ -269,7 +269,7 @@
             format: "json".to_string(),
         })
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[tokio::test]
@@ -280,7 +280,7 @@
             verbose: true,
         })
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_cache_command variants
@@ -294,7 +294,7 @@
             history: true,
         })
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // Test: execute_scaffold_agent_command directly
@@ -314,7 +314,7 @@
             false,
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("`--features` is not implemented"));
     }
 
     #[tokio::test]
@@ -332,5 +332,5 @@
             true, // probabilistic_wrapper
         )
         .await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("`--quality` only changes the template 'mcp-server'"));
     }

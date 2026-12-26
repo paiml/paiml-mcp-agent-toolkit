@@ -1,7 +1,7 @@
 // CB-1602 Unbind Audit — included from check_binding_scope.rs.
 // Do NOT add `use` imports or `#!` attributes here.
 
-/// CB-1602 (L1): `pmat work unbind` without a DEBT follow-up ticket reference
+/// CB-1602 (L1): an unbind without a DEBT follow-up ticket reference
 /// indicates silent contract abandonment. Every entry in the unbind ledger
 /// must cite the debt ticket that'll restore the binding.
 ///
@@ -11,7 +11,7 @@
 ///   • `contract`     — YAML path (or contract name) that was unbound from
 ///   • `debt_ticket`  — follow-up ticket id (e.g., "DEBT-123"), non-empty
 ///
-/// Skip-if-absent: the ledger file is optional — until `pmat work unbind`
+/// Skip-if-absent: the ledger file is optional — until the planned `work unbind`
 /// lands, it doesn't exist, and this check is Skip.
 pub(crate) fn check_binding_unbind_audit(project_path: &Path) -> ComplianceCheck {
     let name = "CB-1602: Unbind Audit";

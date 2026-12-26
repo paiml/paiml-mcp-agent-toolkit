@@ -359,7 +359,7 @@ pub(crate) enum ReportSink {
 /// -> 90.87 (A) after four invocations, without a line of source changing.
 /// A measurement tool must not write into the tree it measures, so an
 /// unrequested artifact is never created; stdout is the documented usage
-/// (`pmat report --json > defect-report.json`).
+/// (`pmat report -f json > defect-report.json`).
 pub(crate) fn report_sink(output: Option<PathBuf>) -> ReportSink {
     output.map_or(ReportSink::Stdout, ReportSink::File)
 }

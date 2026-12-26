@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-1021 lib tests are compiled by no leg.
+1018 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 17 test(s)
 
@@ -312,7 +312,7 @@ crate::cli::handlers::agent_handlers::tests::test_load_daemon_config_missing_fil
 crate::cli::handlers::agent_handlers::tests::test_load_or_default_config_missing_file
 crate::cli::handlers::agent_handlers::tests::test_load_or_default_config_none
 
-## `agents-md` — 240 test(s)
+## `agents-md` — 239 test(s)
 
 reachable from neither `default` nor `full`; orphan-ledger excludes it as 'clippy state unremeasured since the mcp-integration fix' and already records '+247 lib tests never run'.
 
@@ -544,7 +544,6 @@ crate::agents_md::router::tests::test_load_balancing_round_robin
 crate::agents_md::router::tests::test_multiple_handler_registration
 crate::agents_md::router::tests::test_protocol_clone
 crate::agents_md::router::tests::test_protocol_debug
-crate::agents_md::router::tests::test_protocol_eq
 crate::agents_md::router::tests::test_protocol_ne
 crate::agents_md::router::tests::test_request_routing
 crate::agents_md::router::tests::test_route_decision_clone
@@ -569,7 +568,7 @@ crate::services::languages::csharp::tests::test_empty_csharp_source
 crate::services::languages::csharp::tests::test_invalid_csharp_syntax
 crate::services::languages::csharp::tests::test_simple_csharp_class_analysis
 
-## `dap` — 231 test(s)
+## `dap` — 229 test(s)
 
 Debug Adapter Protocol; orphan-ledger has it 'lib-test delta unmeasured; compile-checked only'. This ledger measures the delta: 231 tests.
 
@@ -585,7 +584,6 @@ crate::services::dap::comparison_view::coverage_tests::test_diff_status_clone
 crate::services::dap::comparison_view::coverage_tests::test_diff_status_debug
 crate::services::dap::comparison_view::coverage_tests::test_diff_status_inequality
 crate::services::dap::comparison_view::coverage_tests::test_diff_status_serialization
-crate::services::dap::comparison_view::coverage_tests::test_diff_status_variants
 crate::services::dap::comparison_view::coverage_tests::test_export_diff_json_asymmetric_frames
 crate::services::dap::comparison_view::coverage_tests::test_export_diff_json_empty_recordings
 crate::services::dap::comparison_view::coverage_tests::test_export_diff_json_frame_diffs
@@ -803,7 +801,6 @@ crate::services::dap::variable_inspector::tests::coverage_tests::test_variable_i
 crate::services::dap::variable_inspector::tests::coverage_tests::test_variable_inspector_new
 crate::services::dap::variable_inspector::tests::coverage_tests::test_whitespace_only_source
 crate::services::dap::variable_inspector::tests::test_find_scope_basic
-crate::services::dap::variable_inspector::tests::test_inspector_creation
 
 ## `dap,tui` — 74 test(s)
 

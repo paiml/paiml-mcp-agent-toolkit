@@ -10,57 +10,57 @@
 2. [Service Architecture](#2-service-architecture)
 3. [Unified Protocol Design](#3-unified-protocol-design)
 4. [MCP Implementation](#4-mcp-implementation)
-5. [Claude Code Agent Mode](#5-claude-code-agent-mode)
-6. [Transport Layer](#6-transport-layer)
+5. Claude Code Agent Mode
+6. Transport Layer
 
 ### Analysis Services
 6. [Code Analysis Service](#6-code-analysis-service)
 7. [Complexity Analysis](#7-complexity-analysis)
-8. [SATD Detection](#8-satd-detection)
-9. [Dead Code Analysis](#9-dead-code-analysis)
-10. [Deep Context Generation](#10-deep-context-generation)
+8. SATD Detection
+9. Dead Code Analysis
+10. Deep Context Generation
 
 ### Quality Systems
-11. [Quality Gates](#11-quality-gates)
-12. [Quality Proxy](#12-quality-proxy)
-13. [PDMT Integration](#13-pdmt-integration)
-14. [Makefile Linter](#14-makefile-linter)
-15. [Provability Analysis](#15-provability-analysis)
+11. Quality Gates
+12. Quality Proxy
+13. PDMT Integration
+14. Makefile Linter
+15. Provability Analysis
 
 ### Refactoring Engine
-16. [Refactoring Architecture](#16-refactoring-architecture)
-17. [Refactoring State Machine](#17-refactoring-state-machine)
-18. [AST Transformation](#18-ast-transformation)
+16. Refactoring Architecture
+17. Refactoring State Machine
+18. AST Transformation
 
 ### Project Scaffolding
-19. [Template System](#19-template-system)
-20. [Agent Generation](#20-agent-generation)
-21. [Project Generation](#21-project-generation)
+19. Template System
+20. Agent Generation
+21. Project Generation
 
 ### Integration Protocols
-22. [HTTP API Specification](#22-http-api-specification)
-23. [CLI Interface](#23-cli-interface)
-24. [GitHub Integration](#24-github-integration)
+22. HTTP API Specification
+23. CLI Interface
+24. GitHub Integration
 
 ### Performance & Optimization
-25. [Performance Characteristics](#25-performance-characteristics)
-26. [Memory Management](#26-memory-management)
-27. [Caching Strategy](#27-caching-strategy)
+25. Performance Characteristics
+26. Memory Management
+27. Caching Strategy
 
 ### Testing & Validation
-28. [Property-Based Testing](#28-property-based-testing)
-29. [Integration Testing](#29-integration-testing)
-30. [Performance Testing](#30-performance-testing)
+28. Property-Based Testing
+29. Integration Testing
+30. Performance Testing
 
 ### Quality Standards
-31. [Zero SATD Policy](#31-zero-satd-policy)
-32. [Complexity Limits](#32-complexity-limits)
-33. [Documentation Requirements](#33-documentation-requirements)
+31. Zero SATD Policy
+32. Complexity Limits
+33. Documentation Requirements
 
 ### Operational
-34. [Error Handling](#34-error-handling)
-35. [Logging & Telemetry](#35-logging-telemetry)
-36. [Configuration](#36-configuration)
+34. Error Handling
+35. Logging & Telemetry
+36. Configuration
 
 ---
 

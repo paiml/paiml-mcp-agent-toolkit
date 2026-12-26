@@ -12,7 +12,7 @@
 // yet. Today's cut implements the checks that can run against today's
 // infrastructure (static source scanning, JSON introspection, git ls-files):
 //
-//   CB-1630 (L2) — most recent `pmat work codegen` run succeeded, read
+//   CB-1630 (L2) — most recent run of the planned `work codegen` succeeded, read
 //                  from `.pmat-work/codegen/last-run.json`. Accepts
 //                  success/exit_code/status shapes. Skip-if-absent.
 //   CB-1631 (L2) — every `#[pmat_work_contract(id = X)]` in `src/` has a

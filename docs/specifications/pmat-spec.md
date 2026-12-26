@@ -32,7 +32,7 @@ vendors: []
 | 17 | [WASM](#17-wasm) | [wasm.md](components/wasm.md) | Active |
 | 18 | [Infrastructure](#18-infrastructure) | [infrastructure.md](components/infrastructure.md) | Active |
 | 19 | [PV Compatibility](#19-pv-compatibility) | [pv-compatibility.md](components/pv-compatibility.md) | Active |
-| 19b | [Memory Profiling](#19-memory-profiling) | [memory-profiling.md](components/memory-profiling.md) | Active |
+| 19b | Memory Profiling | [memory-profiling.md](components/memory-profiling.md) | Active |
 | 20 | [SWE-CI & Evolution](#20-swe-ci--evolution) | [swe-ci-evolution.md](components/swe-ci-evolution.md) | Active |
 | 21 | [Scoring Convergence & Hardening](#21-scoring-convergence--hardening) | [scoring-convergence.md](components/scoring-convergence.md) | Active |
 | 22 | [Provable Contracts Integration](#22-provable-contracts-integration) | [provable-contracts.md](components/provable-contracts.md) | Active |

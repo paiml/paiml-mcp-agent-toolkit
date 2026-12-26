@@ -375,11 +375,16 @@ function hello(name) {
     return "Hello, " + name;
 }
 "#;
-        let score = analyzer
-            .analyze_source(src, Language::JavaScript, None)
-            .unwrap();
-        // Simple function: low complexity, valid total in [0,100].
-        assert!(score.total >= 0.0 && score.total <= 100.0);
+        let score = |src: &str| {
+            analyzer
+                .analyze_source(src, Language::JavaScript, None)
+                .unwrap()
+        };
+        let branches = "    if (a) {\n        a -= 1;\n    }\n".repeat(45);
+        let branches = score(&format!("function f(a) {{\n{branches}    return a;\n}}\n"));
+        let score = score(src);
+        assert!(score.structural_complexity > branches.structural_complexity);
+        assert!(score.total > branches.total);
         assert_eq!(score.language, Language::JavaScript);
     }
 
@@ -433,7 +438,7 @@ class UserService {
         let src = "function broken( { let x =";
         let result = analyzer.analyze_source(src, Language::JavaScript, None);
         // Either Ok (with degraded score) or Err — but never panic.
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // ── Go ──────────────────────────────────────────────────────────────────
@@ -645,7 +650,7 @@ public:
             Language::Cpp,
         ] {
             let result = analyzer.analyze_source("", lang, None);
-            assert!(result.is_ok() || result.is_err(), "{:?} panicked", lang);
+            assert!(result.is_ok(), "{:?}", result.err());
         }
     }
 
@@ -809,7 +814,7 @@ config:
     fn test_analyze_yaml_empty_does_not_panic() {
         let analyzer = analyzer();
         let result = analyzer.analyze_source("", Language::Yaml, None);
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[test]
@@ -896,7 +901,7 @@ fn example() -> i32 {
     fn test_analyze_markdown_empty_does_not_panic() {
         let analyzer = analyzer();
         let result = analyzer.analyze_source("", Language::Markdown, None);
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // ── SQL (Wave 39 PR9 — analyzer_impl2_heuristics_sql) ───────────────────
@@ -948,7 +953,7 @@ CREATE INDEX idx_users_email ON users(email);
     fn test_analyze_sql_empty_does_not_panic() {
         let analyzer = analyzer();
         let result = analyzer.analyze_source("", Language::Sql, None);
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // ── Scala (Wave 39 PR9 — analyzer_impl2_heuristics_scala) ───────────────
@@ -1013,7 +1018,7 @@ class Cat extends Animal {
     fn test_analyze_scala_empty_does_not_panic() {
         let analyzer = analyzer();
         let result = analyzer.analyze_source("", Language::Scala, None);
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     // ── Python (Wave 39 PR12 — visitors_python.rs) ──────────────────────────
@@ -1145,7 +1150,7 @@ def process():
     fn test_analyze_python_empty_does_not_panic() {
         let analyzer = analyzer();
         let result = analyzer.analyze_source("", Language::Python, None);
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     #[test]

@@ -9,7 +9,7 @@
 /// # Schema
 ///
 /// Bind-time snapshot lives at `.pmat-work/<ID>/kani-harness-shas.json`.
-/// Component 27's `pmat work bind` is expected to emit it; this check
+/// Component 27's planned `work bind` is expected to emit it; this check
 /// tolerates two shapes until the writer converges:
 ///
 /// ```json

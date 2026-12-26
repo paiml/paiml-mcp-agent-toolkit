@@ -13,7 +13,7 @@ This index provides quick access to all PMAT feature documentation, including bo
 
 ### ✅ Automated Code Improvement
 - [**🔧 Clippy Automation Guide**](./clippy-automatic-fixes-guide.md) - Comprehensive guide to automatic clippy fixes
-- [**📊 Clippy Automation Summary**](./clippy-automation-summary.md) - Executive summary with metrics and ROI
+- [**📊 Clippy Automation Summary**](./clippy-automation-summary.md) - pmat lists clippy warnings and does not fix them
 - [**Refactoring Engine**](./specifications/components/infrastructure.md) - AI-powered code refactoring
 
 ### ✅ Build System Support
@@ -22,13 +22,6 @@ This index provides quick access to all PMAT feature documentation, including bo
   - Auto-fix capabilities for common issues
   - GNU Make compatibility checking
   - CI/CD integration with SARIF output
-
-### ✅ Infrastructure & Operations
-- [**💾 Memory Management**](./memory-management-guide.md) - Advanced memory optimization and monitoring
-  - Real-time memory statistics and pressure detection
-  - Pool management and optimization
-  - Automatic cleanup and garbage collection
-  - CI/CD memory profile configuration
 
 ### ✅ Code Generation & Scaffolding
 - [**🤖 Agent Scaffolding**](./agent-scaffolding-guide.md) - Deterministic MCP agent generation

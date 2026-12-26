@@ -367,13 +367,15 @@ fn test_auto_language_detection() {
 
     // Rust file
     let rust_result = inspector.inspect_file(Path::new("test.rs"), 5);
-    assert!(rust_result.is_ok() || rust_result.is_err()); // File doesn't exist, but should attempt Rust parsing
+    assert!(
+        rust_result.is_err_and(|e| e.contains("Failed to read file: No such file or directory"))
+    );
 
     // TypeScript file
     let ts_result = inspector.inspect_file(Path::new("test.ts"), 5);
-    assert!(ts_result.is_ok() || ts_result.is_err()); // Should attempt TypeScript parsing
+    assert!(ts_result.is_err_and(|e| e.contains("Failed to read file: No such file or directory")));
 
     // Python file
     let py_result = inspector.inspect_file(Path::new("test.py"), 5);
-    assert!(py_result.is_ok() || py_result.is_err()); // Should attempt Python parsing
+    assert!(py_result.is_err_and(|e| e.contains("Failed to read file: No such file or directory")));
 }

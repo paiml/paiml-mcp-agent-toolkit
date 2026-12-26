@@ -466,13 +466,4 @@ mod tests {
         let op = QddOperation::Migrate(spec);
         assert!(matches!(op, QddOperation::Migrate(_)));
     }
-
-    #[test]
-    fn test_qdd_tool_creation() {
-        let profile = QualityProfile::standard();
-        let tool = QddTool::with_profile(profile);
-        // Tool creation should succeed
-        assert!(true);
-        let _ = tool; // Silence unused warning
-    }
 }

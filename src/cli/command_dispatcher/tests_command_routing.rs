@@ -133,7 +133,7 @@
 
         // Quality gate should execute without panicking
         // Note: May fail due to actual quality violations but routing works
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     /// Test execute_report_command (extracted method test)
@@ -166,7 +166,7 @@
         .await;
 
         // Report command should execute without panicking
-        assert!(result.is_ok() || result.is_err());
+        assert!(result.is_ok(), "{:?}", result.err());
     }
 
     /// Test execute_config_command (extracted method test)

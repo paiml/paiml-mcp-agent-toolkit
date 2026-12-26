@@ -10,4 +10,4 @@ See [main mutation testing documentation](../../examples/rust-mutation-testing/R
 
 ## Related
 
-- [Mutation Testing](../features/MUTATION_TESTING.md)
+- Mutation Testing

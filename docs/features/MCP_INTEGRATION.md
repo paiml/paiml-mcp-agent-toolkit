@@ -15,7 +15,7 @@ PMAT implements the Model Context Protocol (MCP) for AI-assisted development.
 Run PMAT as an MCP server:
 
 ```bash
-pmat mcp-server
+pmat --mode mcp
 ```
 
 ## Related Documentation

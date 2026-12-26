@@ -217,5 +217,5 @@ fn test_quality_violation_exit_code() {
 ## Related Documentation
 
 - [Logging & Telemetry](./telemetry.md)
-- [Configuration](./configuration.md)
-- [SPECIFICATION.md Section 34](../SPECIFICATION.md#34-error-handling)
+- Configuration
+- SPECIFICATION.md Section 34

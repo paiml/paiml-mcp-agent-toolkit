@@ -1,7 +1,7 @@
 //! PMAT-1363 (#1363) — `docs/roadmaps/roadmap.yaml` as a GENERATED aggregate of
 //! `docs/roadmaps/entries/<id>.yaml`.
 //!
-//! THE DEFECT. `pmat work add/start/complete` write the roadmap in every consumer
+//! THE DEFECT. `pmat work add`, `start` and `complete` write the roadmap in every consumer
 //! repo, so N pull requests contend on one file however disjoint their code is —
 //! Amdahl serial fraction 1 on the merge path. PMAT-679 made the write an APPEND
 //! rather than a whole-file rewrite, which bounds the damage to the tail; it does

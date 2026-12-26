@@ -329,7 +329,6 @@ echo "Meaningful: $meaningful, Placeholder: $placeholder"
 ## Resources
 
 - [Proptest Documentation](https://proptest-rs.github.io/proptest/)
-- [Property Testing Patterns](https://hypothesis.works/articles/testing-the-hard-stuff-and-staying-sane/)
 - [QuickCheck Original Paper](http://www.cs.tufts.edu/~nr/cs257/archive/john-hughes/quick.pdf)
 
 ## Conclusion

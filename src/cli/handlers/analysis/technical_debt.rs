@@ -71,7 +71,7 @@ mod coverage_tests {
 
         let result = handle_tdg(cmd).await;
         // Delegation should work regardless of outcome
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /nonexistent/path/for/tdg/test"));
     }
 
     /// Test handle_tdg with critical_only and verbose options
@@ -90,7 +90,7 @@ mod coverage_tests {
         };
 
         let result = handle_tdg(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-tdg"));
     }
 
     /// Test handle_tdg with ML-based scoring enabled
@@ -109,7 +109,7 @@ mod coverage_tests {
         };
 
         let result = handle_tdg(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("--ml is not implemented"));
     }
 
     /// Test handle_tdg with include_components for detailed breakdown
@@ -128,7 +128,7 @@ mod coverage_tests {
         };
 
         let result = handle_tdg(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("Path not found: /tmp/test-tdg-components"));
     }
 
     /// Test handle_tdg with high threshold (only severe debt)
@@ -147,7 +147,7 @@ mod coverage_tests {
         };
 
         let result = handle_tdg(cmd).await;
-        assert!(result.is_ok() || result.is_err());
+        assert!(crate::error_of(result).contains("--ml is not implemented"));
     }
 
     /// Test that handler is async and returns proper Result type

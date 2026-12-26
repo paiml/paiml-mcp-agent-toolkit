@@ -36,7 +36,7 @@ fn cb1620_gap_severity(today: NaiveDate) -> (CheckStatus, Severity) {
 /// contain a matching `ProvableContract{}` entry for each test in the bound
 /// YAML's `falsification_tests[]`. Missing entries surface as **warnings**
 /// during the 30-day migration window (§Migration) so users have time to run
-/// `pmat work migrate --seed-inherited-falsification`; on or after the
+/// add them; on or after the
 /// cutoff date the same missing entries become failures.
 pub(crate) fn check_inherited_roster_coverage(project_path: &Path) -> ComplianceCheck {
     check_inherited_roster_coverage_at(project_path, Utc::now().date_naive())
@@ -112,7 +112,7 @@ fn check_inherited_roster_coverage_at(
         name: name.into(),
         status,
         message: format!(
-            "{} inherited test(s) missing from roster (e.g. {}{}). Run `pmat work migrate --seed-inherited-falsification`.{}",
+            "{} inherited test(s) missing from roster (e.g. {}{}). Add a `ProvableContract` claim for each to the ticket's contract.json.{}",
             gaps.len(),
             preview.join(", "),
             if more > 0 { format!(", +{} more", more) } else { String::new() },

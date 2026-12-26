@@ -63,7 +63,7 @@ impl TdgAnalyzerAst {
         config: TdgConfig,
         project_root: impl AsRef<std::path::Path>,
     ) -> Result<Self> {
-        // `pmat tdg -p <file>` is legal, and the cache root must be a
+        // `pmat tdg <file>` is legal, and the cache root must be a
         // DIRECTORY: TieredStore joins `.pmat/tdg-warm.db` onto whatever it is
         // given, and joining onto a file yields a path whose parent is a file,
         // which `create_dir_all` refuses. Analysing a single file caches beside

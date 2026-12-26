@@ -9,7 +9,7 @@
 //             `via_unbind: true`.
 
 /// CB-1624 (L1): `ProvableContract{}` entries cannot be deleted outside the
-/// `pmat work unbind` path. The roster-mutations ledger at
+/// planned `work unbind` command. The roster-mutations ledger at
 /// `.pmat-work/ledger/roster-mutations.json` records every add/remove event
 /// on a ticket's inherited roster. Deletion entries must carry `via_unbind:
 /// true` (the `unbind` command sets this when writing the mutation) — any
@@ -26,7 +26,7 @@
 ///   • `target`        — `{ yaml, equation, test_id }` identifying the
 ///                        inherited entry that was mutated (informational;
 ///                        this check does not validate target shape)
-///   • `via_unbind`    — boolean flag that `pmat work unbind` sets to true;
+///   • `via_unbind`    — boolean flag that `work unbind` is to set to true;
 ///                        deletion without this flag is a violation
 ///
 /// Skip semantics (tiered):
@@ -128,7 +128,7 @@ pub(crate) fn check_no_manual_deletion(project_path: &Path) -> ComplianceCheck {
 
     if !manual_deletions.is_empty() {
         let mut msg = format!(
-            "{} manual deletion(s) bypassed `pmat work unbind`:\n",
+            "{} deletion(s) without `via_unbind: true`:\n",
             manual_deletions.len()
         );
         for line in &manual_deletions {
@@ -156,7 +156,7 @@ pub(crate) fn check_no_manual_deletion(project_path: &Path) -> ComplianceCheck {
         name: name.into(),
         status: CheckStatus::Pass,
         message: format!(
-            "{} mutation(s) audited, {} deletion(s) all via `pmat work unbind`",
+            "{} mutation(s) audited, {} deletion(s) all with `via_unbind: true`",
             total, deletions_checked
         ),
         severity: Severity::Info,

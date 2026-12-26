@@ -7,7 +7,7 @@ Examples of configuring and running PMAT quality gates.
 ## Basic Example
 
 ```bash
-pmat quality-gate --max-complexity 10
+pmat quality-gate --checks complexity --max-complexity-p99 10
 ```
 
 ## Related Documentation

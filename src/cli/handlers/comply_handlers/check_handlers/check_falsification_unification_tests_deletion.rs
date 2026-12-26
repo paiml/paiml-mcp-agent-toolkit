@@ -69,7 +69,7 @@ mod tests_deletion {
         let r = check_no_manual_deletion(tmp.path());
         assert_eq!(r.status, CheckStatus::Pass);
         assert!(r.message.contains("2 deletion"));
-        assert!(r.message.contains("via `pmat work unbind`"));
+        assert!(r.message.contains("with `via_unbind: true`"));
     }
 
     #[test]
@@ -84,7 +84,7 @@ mod tests_deletion {
         let r = check_no_manual_deletion(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
         assert!(r.message.contains("T-1"));
-        assert!(r.message.contains("bypassed"));
+        assert!(r.message.contains("without `via_unbind: true`"));
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests_deletion {
         );
         let r = check_no_manual_deletion(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("3 manual deletion"));
+        assert!(r.message.contains("3 deletion(s) without"));
     }
 
     #[test]
@@ -130,7 +130,7 @@ mod tests_deletion {
         );
         let r = check_no_manual_deletion(tmp.path());
         assert_eq!(r.status, CheckStatus::Fail);
-        assert!(r.message.contains("1 manual deletion"));
+        assert!(r.message.contains("1 deletion(s) without"));
         assert!(r.message.contains("T-3"));
         assert!(!r.message.contains("T-2"));
     }

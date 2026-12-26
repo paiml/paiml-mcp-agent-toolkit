@@ -5,7 +5,7 @@
 /// CB-1637 (L2+): every modified `.rs` file under `src/` that declares a
 /// `pub fn` must carry at least one `#[pmat_work_contract(id = "<ticket-id>")]`
 /// attribute in that same file. This is the coverage gate for Component 30's
-/// `pmat work codegen` output: once codegen wraps target functions, every
+/// planned `work codegen` output: once codegen wraps target functions, every
 /// public surface touched by an L2+ ticket should be contracted.
 ///
 /// The check is file-level rather than function-level: as long as the file

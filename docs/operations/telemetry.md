@@ -222,8 +222,8 @@ async fn handle_mcp_request(
 Enable with CLI flag:
 ```bash
 pmat analyze complexity -v        # INFO level
-pmat analyze complexity -vv       # DEBUG level
-pmat analyze complexity -vvv      # TRACE level
+pmat analyze complexity --debug   # DEBUG level
+pmat analyze complexity --trace   # TRACE level
 ```
 
 ### Debug Assertions
@@ -284,5 +284,5 @@ fn log_file_analysis(path: &Path) {
 ## Related Documentation
 
 - [Error Handling](./error-handling.md)
-- [Configuration](./configuration.md)
-- [SPECIFICATION.md Section 35](../SPECIFICATION.md#35-logging-telemetry)
+- Configuration
+- SPECIFICATION.md Section 35

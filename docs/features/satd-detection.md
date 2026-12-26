@@ -502,11 +502,8 @@ A: Ensure full git history is available (`git fetch --unshallow`).
 # Verbose output
 RUST_LOG=debug pmat analyze satd
 
-# Show all detected patterns
-pmat analyze satd --show-patterns
-
-# Validate detection
-pmat analyze satd --validate --file src/main.rs
+# Look at one folder only
+pmat analyze satd --path src --format json
 ```
 
 ## Future Enhancements

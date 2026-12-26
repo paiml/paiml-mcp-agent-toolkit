@@ -4,15 +4,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_comprehensive_handler_params() {
-        // Basic parameter validation test
-        assert_eq!(
-            ComprehensiveOutputFormat::Json as i32,
-            ComprehensiveOutputFormat::Json as i32
-        );
-    }
-
-    #[test]
     fn test_find_project_root() {
         use std::fs;
         use tempfile::TempDir;
@@ -487,4 +478,3 @@ mod tests {
         print_performance_metrics(std::time::Duration::from_millis(1), &report);
     }
 }
-
