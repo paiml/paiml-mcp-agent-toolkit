@@ -9,7 +9,7 @@ description: |
 allowed-tools: Bash, Read, Write, Glob, Grep
 ---
 
-# Projects with several languages
+# Multi-language projects
 
 pmat finds the languages by itself. It has no command that compares languages, so measure each
 folder on its own:

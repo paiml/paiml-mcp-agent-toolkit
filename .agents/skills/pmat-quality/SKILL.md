@@ -26,7 +26,9 @@ number of files it covers. Never estimate a number that pmat did not print.
 
 `--format json` prints the same data for a script, `--output <file>` writes it to a file.
 
-## Review a change
+For example, `pmat tdg src/lib.rs --explain` names the functions that cost a file its grade.
+
+## Workflow: review a change
 1. `pmat analyze complexity --path <path>` for each changed folder.
 2. `pmat analyze satd --path <path>` for new debt comments.
 3. `pmat quality-gate --checks complexity,satd`. It ends with an error when a check blocks, and its
