@@ -84,16 +84,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The guide to semantic search shows only commands that exist (`#2727`)**. pmat never needed an OpenAI key for it, although the pages said so.
 - **The guides to CI and to the git hooks are short, and their commands work (`#2727`)**. pmat refused 11 of 19. The unused templates in `templates/ci` are gone.
 - **The overview of the interfaces lists what exists (`#2727`)**: command line, MCP and library. It described a REST interface and a terminal interface that pmat does not have.
-- **The page about Claude Code connects the server that a normal build has (`#2727`)**: `pmat --mode mcp`. It described `pmat agent`, which is not finished and needs a special build, as ready for production. The files for Homebrew, the AUR, Chocolatey and Debian are corrected in the same way.
+- **The page about Claude Code connects the server that a normal build has (`#2727`)**: `pmat --mode mcp`. It described `pmat agent`, which is not finished and needs a special build, as ready for production.
 - **The page of `pmat showcase --webgpu` says what its numbers are (`#2739`)**. It called its own grade from lines, complexity and TODO comments "TDG", although `pmat tdg` gives other grades. It says "File Grade" now. Files whose contract only names a Lean file were "LEAN PROVEN"; the page says "CONTRACT NAMES LEAN" now, because pmat runs no proof. The names in `showcase-insights.json` stay as they are.
 - **`analyze complexity` ends Kotlin and Swift functions at their own end (`#2756`)**. A method without a body, as in an interface or a protocol, took all the code up to the end of the next function. It is no longer listed, and neither is `fun interface` in Kotlin.
-- **`docs/BENCHMARKS.md` and `docs/ml/REPRODUCIBILITY.md` are deleted (`#2727`)**: nothing measured their numbers. 25 links in `docs/` that led nowhere are corrected or removed.
+- **`docs/BENCHMARKS.md` and `docs/ml/REPRODUCIBILITY.md` are deleted (`#2727`)**: nothing measured their numbers. The links in `docs/` that led nowhere are corrected or removed.
 - **`make` targets that could not work are gone (`#2727`)**: the tests of a REST interface that pmat does not have, and four for mutation tests. Seven other targets called pmat with options that it refuses.
 - **`pmat showcase` checks every `.wasm` file and counts whole source files (`#2739`)**. The stage `wasm_budgets` read only the first file, so another one over its budget passed. It reads all of them and names each file that fails. Lines, complexity and grade of a source file ended at the first `#[cfg(test)]`, also when that was at the top. Only the item with the attribute is left out now.
 - **`pmat tdg` and `pmat analyze tdg` name a path that does not exist (`#2734`)**. They said "Permission denied" and "this file is not a source file".
 - **pmat says which files it leaves out because of their language (`#2733`)**. `pmat context`, `pmat query` and `pmat analyze satd` name them on stderr with the number of files, such as "12 Kotlin, 3 Bash". A project in such a language looked like one without functions. A test compares the table of languages in the README with what each command finds.
 - **Ten more guides describe only what pmat does (`#2727`)**. The pages about Java, Kotlin, Scala, WebAssembly, big-O, provability, deep context, the demo, clippy and stored grades listed commands and numbers that did not exist. A test now checks their commands.
-- **39 pages about commands and services that pmat does not have are deleted (`#2727`)**, such as `pmat mutate`, `pmat unified-quality`, `pmat memory` and a REST interface.
+- **38 pages about commands and services that pmat does not have are deleted (`#2727`)**, such as `pmat mutate`, `pmat unified-quality`, `pmat memory` and a REST interface.
 
 ## [3.75.2] - 2026-12-25
 
