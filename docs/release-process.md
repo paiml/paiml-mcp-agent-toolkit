@@ -32,6 +32,9 @@ Branch off `master` (`master` is protected; no direct pushes). In one PR:
 - The lock must honor `rust-version` in `Cargo.toml`. v3.45.0 failed here: a
   lock needing rustc 1.95 did not build on 1.93.
 
+Give the PR the label `full-ci` before the first push, or use a `train/*` or `batch/*` branch: a version
+bump must run the full suite, and CI refuses it otherwise. A label alone starts no new run.
+
 Merge it through the normal gates (`ci / gate`, `workspace-test`), squash.
 
 ### 2. Pre-tag checks
