@@ -13,10 +13,10 @@ pub const COMM_COLORS: [&str; 6] = [
 
 /// Six guided tour chapters (10s each at 60fps = 60s total).
 pub const CHAPTER_NAMES: [&str; 6] = [
-    "1/6 Overview & TDG Risk Map",
+    "1/6 Overview & Risk Map",
     "2/6 Top Risk Hotspot Fly-To",
     "3/6 Blast Radius & Callers",
-    "4/6 TDG Quality Floor Sweep",
+    "4/6 File Grade Sweep",
     "5/6 Architectural Spine",
     "6/6 Action Queue & Receipt",
 ];
@@ -162,6 +162,138 @@ impl FilterState {
         self.proof_filter = "all".to_string();
         self.rag_subgraph = None;
     }
+}
+
+/// The sliders of the page: `churn-slider` shows its value in `churn-val`.
+pub const SLIDERS: [&str; 7] = ["tdg", "churn", "satd", "dup", "loc", "cyc", "pr"];
+
+impl FilterState {
+    /// The limit that a slider for a count sets, and the unit of that count.
+    fn least_count(&mut self, name: &str) -> (&mut u32, &'static str) {
+        match name {
+            "churn" => (&mut self.min_churn, " commits"),
+            "satd" => (&mut self.min_satd, ""),
+            "loc" => (&mut self.min_loc, " LOC"),
+            _ => (&mut self.min_cyc, ""),
+        }
+    }
+
+    /// Takes the value of a slider. Gives the text next to it, and the one for screen readers.
+    pub fn set_slider(&mut self, name: &str, value: f32) -> (String, String) {
+        let number = value.max(0.0) as u32;
+        let (text, unit) = match name {
+            "tdg" => {
+                let step = TDG_STEPS[(number as usize).min(TDG_STEPS.len() - 1)];
+                self.min_debt_rank = step.1;
+                (step.0.to_string(), "")
+            }
+            "pr" => {
+                self.min_pr = value.max(0.0) / 100.0;
+                (format!("{:.3}", self.min_pr), "")
+            }
+            "dup" => {
+                self.min_dup = number as f32;
+                (format!("{number}%"), "")
+            }
+            _ => {
+                let (field, unit) = self.least_count(name);
+                *field = number;
+                (number.to_string(), unit)
+            }
+        };
+        let spoken = format!("{text}{unit}");
+        (text, spoken)
+    }
+}
+
+/// The answer of `/api/query`: the files found, and those together with their neighbours.
+#[derive(Debug, Default, Deserialize)]
+pub struct QueryAnswer {
+    pub matches: Vec<QueryMatch>,
+    pub subgraph_nodes: Vec<usize>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct QueryMatch {
+    pub id: usize,
+}
+
+/// `text` for a place in HTML. File names can hold `<` and `&`.
+fn escape_html(text: &str) -> String {
+    let text = text.replace('&', "&amp;").replace('<', "&lt;");
+    text.replace('>', "&gt;").replace('\'', "&#39;")
+}
+
+fn contract_mark(node: &NodeInsightWasm) -> &'static str {
+    match (node.lean_proven, node.contract_bound) {
+        (true, _) => " [CONTRACT NAMES LEAN]",
+        (false, true) => " [CONTRACT]",
+        _ => "",
+    }
+}
+
+/// A file in the list. A click on it selects the file `data-file`.
+#[must_use]
+pub fn card_html(node: &NodeInsightWasm, selected: bool) -> String {
+    format!(
+        "<div class='card grade-{}{}' tabindex='0' data-file='{}'>\
+         <div class='card-title'>{}</div>\
+         <div class='card-meta'>Grade {} ({:.0}) · LOC {} · Cyc {} · Risk {:.1}{}</div></div>",
+        escape_html(&node.tdg_grade),
+        if selected { " active" } else { "" },
+        node.id,
+        escape_html(&node.path),
+        escape_html(&node.tdg_grade),
+        node.tdg_score,
+        node.loc,
+        node.complexity,
+        node.risk_score,
+        contract_mark(node),
+    )
+}
+
+/// Buttons for the files that call the selected one, or that it calls.
+fn neighbours_html(title: &str, files: &[&NodeInsightWasm]) -> String {
+    let button = |file: &&NodeInsightWasm| {
+        let (id, path) = (file.id, escape_html(&file.path));
+        format!("<button type='button' class='chip' data-file='{id}'>{path}</button>")
+    };
+    let buttons: String = files.iter().take(12).map(button).collect();
+    let count = files.len();
+    format!("<div class='card-meta'>{title}: {count}</div><div class='chip-list'>{buttons}</div>")
+}
+
+/// What the page says about the selected file.
+#[must_use]
+pub fn inspector_html(
+    node: &NodeInsightWasm,
+    callers: &[&NodeInsightWasm],
+    callees: &[&NodeInsightWasm],
+) -> String {
+    let contracts = match node.contracts.is_empty() {
+        true => "none".to_string(),
+        false => escape_html(&node.contracts.join(", ")),
+    };
+    format!(
+        "<div class='card-title'>{} ({} {:.0}){}</div>\
+         <div class='card-meta'>LOC {} · Cyc {} · Churn {} · SATD {} · Dup {:.1}% · Contracts: {contracts}</div>\
+         {}{}\
+         <div class='card-action'>{}</div>\
+         <div class='cmd-box'><code tabindex='0'>{}</code></div>",
+        escape_html(&node.path),
+        escape_html(&node.tdg_grade),
+        node.tdg_score,
+        contract_mark(node),
+        node.loc,
+        node.complexity,
+        node.churn,
+        node.satd,
+        node.dup_pct,
+        neighbours_html("Called by", callers),
+        neighbours_html("Calls", callees),
+        escape_html(&node.action_title),
+        escape_html(&node.action_cmd),
+    )
 }
 
 /// Debt severity rank for a TDG letter grade (`A=0 .. F=4`).
@@ -382,6 +514,60 @@ mod tests {
         f.rag_subgraph = Some(HashSet::from([1]));
         assert!(is_node_visible(&f, &n_lean));
         assert!(!is_node_visible(&f, &n_unp));
+    }
+
+    #[test]
+    fn every_slider_sets_its_own_limit() {
+        let node = sample_node(0, "C", 700, 2, false); // churn 12, dup 10, cyc 18, pr 0.25
+        let cases = [
+            ("tdg", 2.0, 3.0, "C-F", "C-F"),
+            ("churn", 12.0, 13.0, "12", "12 commits"),
+            ("satd", 2.0, 3.0, "2", "2"),
+            ("dup", 10.0, 11.0, "10%", "10%"),
+            ("loc", 700.0, 725.0, "700", "700 LOC"),
+            ("cyc", 18.0, 19.0, "18", "18"),
+            ("pr", 25.0, 26.0, "0.250", "0.250"),
+        ];
+        assert_eq!(cases.map(|case| case.0), SLIDERS);
+        for (name, shows, hides, text, spoken) in cases {
+            let mut filter = FilterState::initial(20);
+            let texts = filter.set_slider(name, shows);
+            assert_eq!(texts, (text.to_string(), spoken.to_string()), "{name}");
+            assert!(is_node_visible(&filter, &node), "{name}");
+            filter.set_slider(name, hides);
+            assert!(!is_node_visible(&filter, &node), "{name}");
+            filter.set_slider(name, 0.0);
+            assert!(!filter.has_active_filters(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_answer_of_the_server_is_read() {
+        let answer = r#"{"query":"a","matches":[{"id":3,"score":1.5}],"subgraph_nodes":[3,4]}"#;
+        let answer: QueryAnswer = serde_json::from_str(answer).expect("answer");
+        assert_eq!(answer.matches[0].id, 3);
+        assert_eq!(answer.subgraph_nodes, [3, 4]);
+    }
+
+    #[test]
+    fn a_file_name_is_no_html() {
+        let mut node = sample_node(7, "C", 10, 0, true);
+        node.path = "<img src='a'>&.rs".to_string();
+        let name = "&lt;img src=&#39;a&#39;&gt;&amp;.rs";
+        let card = card_html(&node, true);
+        assert!(card.contains(&format!("<div class='card-title'>{name}</div>")));
+        assert!(card.starts_with("<div class='card grade-C active' tabindex='0' data-file='7'>"));
+        assert!(!card_html(&node, false).contains("active"));
+
+        let other = sample_node(2, "A", 10, 0, false);
+        let html = inspector_html(&node, &[&other, &node], &[]);
+        assert!(html.contains(&format!("{name} (C 0) [CONTRACT NAMES LEAN]")));
+        assert!(html.contains("Called by: 2") && html.contains("Calls: 0"));
+        assert!(html.contains("data-file='2'>src/mod_2.rs</button>"));
+        assert!(html.contains(&format!("data-file='7'>{name}</button>")));
+        assert!(html.contains("Contracts: none") && !html.contains("<img"));
+        node.contracts = vec!["a<b".to_string()];
+        assert!(inspector_html(&node, &[], &[]).contains("Contracts: a&lt;b"));
     }
 
     #[test]

@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 use crate::models::{
-    is_node_visible, FilterState, NodeInsightWasm, ShowcaseInsights, CHAPTER_NAMES, TDG_STEPS,
+    card_html, inspector_html, is_node_visible, FilterState, NodeInsightWasm, ShowcaseInsights,
+    CHAPTER_NAMES,
 };
 use crate::render_dom::{draw_canvas2d, draw_hud_labels, draw_webgl2, init_webgl2, WebGl2State};
 use crate::widgets::ShowcaseWidgets;
@@ -19,9 +20,13 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    CanvasRenderingContext2d, Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement,
-    HtmlSelectElement, PointerEvent, Response, WebGl2RenderingContext, WheelEvent, Window,
+    AbortController, AbortSignal, CanvasRenderingContext2d, Document, Element, HtmlCanvasElement,
+    HtmlElement, PointerEvent, RequestInit, Response, WebGl2RenderingContext, WheelEvent, Window,
 };
+
+mod controls;
+mod graph;
+mod play;
 
 struct AppState {
     window: Window,
@@ -40,9 +45,15 @@ struct AppState {
     callees: Vec<Vec<usize>>,
     last_labels: Vec<String>,
     last_coords: HashMap<usize, [f32; 2]>,
-    tour_chapters: Vec<String>,
-    gpu_errors: Vec<String>,
-    app_errors: Vec<String>,
+    errors: Vec<String>,
+    /// Odd while the tour runs. Every start and every stop adds one.
+    tour: u32,
+    /// Stops the video export that runs.
+    video: Option<AbortController>,
+    /// The text in the search field while it filters the list by path.
+    text: String,
+    /// Grows with every search, so that a late answer to an old one is left out.
+    request: u32,
 }
 
 fn el_by_id(doc: &Document, id: &str) -> Option<Element> {
@@ -69,31 +80,29 @@ fn build_adjacency(insights: &ShowcaseInsights) -> (Vec<Vec<usize>>, Vec<Vec<usi
     (callers, callees)
 }
 
-async fn fetch_bytes(win: &Window, url: &str) -> Result<Vec<u8>, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!(
-            "HTTP {} for {url}",
-            resp.status()
-        )));
+async fn fetch(win: &Window, url: &str, abort: Option<&AbortSignal>) -> Result<Response, JsValue> {
+    let options = RequestInit::new();
+    options.set_signal(abort);
+    let resp = JsFuture::from(win.fetch_with_str_and_init(url, &options)).await?;
+    let resp: Response = resp.dyn_into()?;
+    if resp.ok() {
+        return Ok(resp);
     }
-    let buf = JsFuture::from(resp.array_buffer()?).await?;
+    Err(format!("HTTP {} for {url}", resp.status()).into())
+}
+
+async fn fetch_bytes(win: &Window, url: &str) -> Result<Vec<u8>, JsValue> {
+    let buf = JsFuture::from(fetch(win, url, None).await?.array_buffer()?).await?;
     Ok(js_sys::Uint8Array::new(&buf).to_vec())
 }
 
 async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!(
-            "HTTP {} for {url}",
-            resp.status()
-        )));
-    }
-    let txt = JsFuture::from(resp.text()?).await?;
+    let txt = JsFuture::from(fetch(win, url, None).await?.text()?).await?;
     Ok(txt.as_string().unwrap_or_default())
 }
 
 fn render_frame(st: &mut AppState) {
+    fit_canvas(st);
     let w = st.canvas.width().max(1) as f32;
     let h = st.canvas.height().max(1) as f32;
     let t0 = st.window.performance().map(|p| p.now()).unwrap_or(0.0);
@@ -140,272 +149,56 @@ fn render_frame(st: &mut AppState) {
     );
 }
 
-fn resize_canvas(st: &mut AppState) {
-    if let Some(host) = el_by_id(&st.doc, "canvas-host") {
-        let rect = host.get_bounding_client_rect();
-        let w = (rect.width().max(320.0)) as u32;
-        let h = (rect.height().max(240.0)) as u32;
-        st.canvas.set_width(w);
-        st.canvas.set_height(h);
-        st.hud.set_width(w);
-        st.hud.set_height(h);
+/// Gives the canvas the size of its place on the page, so that the picture is not stretched.
+fn fit_canvas(st: &AppState) {
+    let Some(host) = el_by_id(&st.doc, "canvas-host") else {
+        return;
+    };
+    let rect = host.get_bounding_client_rect();
+    let w = rect.width().max(320.0) as u32;
+    let h = rect.height().max(240.0) as u32;
+    if (st.canvas.width(), st.canvas.height()) != (w, h) {
+        for canvas in [&st.canvas, &st.hud] {
+            canvas.set_width(w);
+            canvas.set_height(h);
+        }
     }
-    render_frame(st);
 }
 
 fn render_inspector(st: &mut AppState) {
-    let Some(insp) = el_by_id(&st.doc, "inspector") else {
-        return;
-    };
-    let Some(idx) = st.sel_idx else { return };
-    let Some(node) = st.insights.nodes_insights.get(idx).cloned() else {
+    let node = st.sel_idx.and_then(|i| st.insights.nodes_insights.get(i));
+    let Some(node) = node.cloned() else {
         return;
     };
     st.widgets.set_inspector_node(&node);
-    let callers = st.callers.get(idx).map_or(0, Vec::len);
-    let callees = st.callees.get(idx).map_or(0, Vec::len);
-    let proof = if node.lean_proven {
-        " [LEAN PROVEN]"
-    } else if node.contract_bound {
-        " [CONTRACT]"
-    } else {
-        ""
+    let files = |neighbours: &[Vec<usize>]| -> Vec<&NodeInsightWasm> {
+        let nodes = &st.insights.nodes_insights;
+        let ids = neighbours.get(node.id).into_iter().flatten();
+        ids.filter_map(|id| nodes.get(*id)).collect()
     };
-    let contracts_line = if node.contracts.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "<div class='card-meta'>Contracts: {}</div>",
-            node.contracts.join(", ")
-        )
-    };
-    insp.set_inner_html(&format!(
-        "<div class='card-title'>{} ({} {:.0}){}</div>\
-         <div class='card-meta'>LOC {} · Cyc {} · SATD {} · Dup {:.1}% · Callers {} · Callees {}</div>\
-         {contracts_line}\
-         <div class='card-action'>{}</div>\
-         <div class='cmd-box'><code tabindex='0'>{}</code></div>",
-        node.path, node.tdg_grade, node.tdg_score, proof,
-        node.loc, node.complexity, node.satd, node.dup_pct, callers, callees,
-        node.action_title, node.action_cmd
-    ));
-}
-
-fn render_queue(st: &Rc<RefCell<AppState>>, query: &str) {
-    let (doc, items, sel) = {
-        let s = st.borrow();
-        let ql = query.trim().to_ascii_lowercase();
-        let mut nodes: Vec<&NodeInsightWasm> = s
-            .insights
-            .nodes_insights
-            .iter()
-            .filter(|n| is_node_visible(&s.filter, n))
-            .filter(|n| ql.is_empty() || n.path.to_ascii_lowercase().contains(&ql))
-            .collect();
-        nodes.sort_by(|a, b| {
-            b.risk_score
-                .partial_cmp(&a.risk_score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let owned: Vec<NodeInsightWasm> = nodes.into_iter().take(40).cloned().collect();
-        (s.doc.clone(), owned, s.sel_idx)
-    };
-    let Some(queue) = el_by_id(&doc, "action-queue") else {
-        return;
-    };
-    queue.set_inner_html("");
-    for node in items {
-        let Ok(card) = doc.create_element("div") else {
-            continue;
-        };
-        let active = if sel == Some(node.id) { " active" } else { "" };
-        let _ = card.set_attribute("class", &format!("card grade-{}{active}", node.tdg_grade));
-        let _ = card.set_attribute("tabindex", "0");
-        let badge = if node.lean_proven {
-            " [LEAN PROVEN]"
-        } else if node.contract_bound {
-            " [CONTRACT]"
-        } else {
-            ""
-        };
-        card.set_inner_html(&format!(
-            "<div class='card-title'>{}</div>\
-             <div class='card-meta'>Grade {} ({:.0}) · LOC {} · Cyc {} · Risk {:.1}{}</div>",
-            node.path,
-            node.tdg_grade,
-            node.tdg_score,
-            node.loc,
-            node.complexity,
-            node.risk_score,
-            badge
-        ));
-        let st_c = Rc::clone(st);
-        let id = node.id;
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                s.sel_idx = Some(id);
-                render_inspector(&mut s);
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = card.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-        let _ = queue.append_child(&card);
+    let html = inspector_html(&node, &files(&st.callers), &files(&st.callees));
+    if let Some(inspector) = el_by_id(&st.doc, "inspector") {
+        inspector.set_inner_html(&html);
     }
 }
 
-fn bind_select_controls(st: &Rc<RefCell<AppState>>, doc: &Document) {
-    if let Some(el) = el_by_id(doc, "color-mode") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            let mut s = st_c.borrow_mut();
-            if let Some(sel) =
-                el_by_id(&s.doc, "color-mode").and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-            {
-                s.filter.color_mode = sel.value();
-            }
-            render_frame(&mut s);
-        });
-        let _ = el.add_event_listener_with_callback("change", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "proof-filter") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                if let Some(sel) = el_by_id(&s.doc, "proof-filter")
-                    .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-                {
-                    s.filter.proof_filter = sel.value();
-                }
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = el.add_event_listener_with_callback("change", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-}
-
-fn bind_slider_and_buttons(st: &Rc<RefCell<AppState>>, doc: &Document) {
-    if let Some(el) = el_by_id(doc, "tdg-slider") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                if let Some(inp) = el_by_id(&s.doc, "tdg-slider")
-                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                {
-                    let v = inp.value().parse::<usize>().unwrap_or(0).min(4);
-                    s.filter.min_debt_rank = TDG_STEPS[v].1;
-                    set_text(&s.doc, "tdg-val", TDG_STEPS[v].0);
-                    let f_clone = s.filter.clone();
-                    s.widgets.sync_from_filter(&f_clone);
-                }
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "btn-clear-filters") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            {
-                let mut s = st_c.borrow_mut();
-                s.filter.clear();
-                let f_clone = s.filter.clone();
-                s.widgets.sync_from_filter(&f_clone);
-                set_text(&s.doc, "tdg-val", "All (A-F)");
-                set_text(&s.doc, "sr-status", "All filters cleared");
-                render_frame(&mut s);
-            }
-            render_queue(&st_c, "");
-        });
-        let _ = el.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "btn-reset") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            let mut s = st_c.borrow_mut();
-            s.explorer.reset_camera(0);
-            render_frame(&mut s);
-        });
-        let _ = el.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    if let Some(el) = el_by_id(doc, "search-node") {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            let q = el_by_id(&st_c.borrow().doc, "search-node")
-                .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                .map(|i| i.value())
-                .unwrap_or_default();
-            render_queue(&st_c, &q);
-        });
-        let _ = el.add_event_listener_with_callback("input", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-}
-
-fn bind_controls(st: &Rc<RefCell<AppState>>) {
-    let doc = st.borrow().doc.clone();
-    bind_select_controls(st, &doc);
-    bind_slider_and_buttons(st, &doc);
-    // Pointer orbit & wheel zoom
-    let canvas = st.borrow().canvas.clone();
-    let dragging = Rc::new(RefCell::new((false, 0.0_f64, 0.0_f64)));
-    {
-        let drag = Rc::clone(&dragging);
-        let cb = Closure::<dyn FnMut(PointerEvent)>::new(move |e: PointerEvent| {
-            *drag.borrow_mut() = (true, f64::from(e.client_x()), f64::from(e.client_y()));
-        });
-        let _ = canvas.add_event_listener_with_callback("pointerdown", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    {
-        let drag = Rc::clone(&dragging);
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut(PointerEvent)>::new(move |e: PointerEvent| {
-            let (is_down, lx, ly) = *drag.borrow();
-            if !is_down {
-                return;
-            }
-            let dx = f64::from(e.client_x()) - lx;
-            let dy = f64::from(e.client_y()) - ly;
-            *drag.borrow_mut() = (true, f64::from(e.client_x()), f64::from(e.client_y()));
-            let mut s = st_c.borrow_mut();
-            s.explorer
-                .orbit((-dx * 0.008) as f32, (dy * 0.008) as f32, 0);
-            render_frame(&mut s);
-        });
-        let _ = canvas.add_event_listener_with_callback("pointermove", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    {
-        let drag = Rc::clone(&dragging);
-        let cb = Closure::<dyn FnMut()>::new(move || {
-            drag.borrow_mut().0 = false;
-        });
-        let _ = canvas.add_event_listener_with_callback("pointerup", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    {
-        let st_c = Rc::clone(st);
-        let cb = Closure::<dyn FnMut(WheelEvent)>::new(move |e: WheelEvent| {
-            e.prevent_default();
-            let mut s = st_c.borrow_mut();
-            s.explorer
-                .zoom(if e.delta_y() > 0.0 { 1.1 } else { 0.91 }, 0);
-            render_frame(&mut s);
-        });
-        let _ = canvas.add_event_listener_with_callback("wheel", cb.as_ref().unchecked_ref());
-        cb.forget();
+/// The files with the highest risk that the filters and the search field leave.
+fn render_queue(st: &Rc<RefCell<AppState>>) {
+    let s = st.borrow();
+    let mut nodes: Vec<&NodeInsightWasm> = s
+        .insights
+        .nodes_insights
+        .iter()
+        .filter(|n| is_node_visible(&s.filter, n))
+        .filter(|n| n.path.to_ascii_lowercase().contains(&s.text))
+        .collect();
+    nodes.sort_by(|a, b| b.risk_score.total_cmp(&a.risk_score));
+    let cards = nodes.iter().take(40);
+    let cards: String = cards
+        .map(|node| card_html(node, s.sel_idx == Some(node.id)))
+        .collect();
+    if let Some(queue) = el_by_id(&s.doc, "action-queue") {
+        queue.set_inner_html(&cards);
     }
 }
 
@@ -463,7 +256,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         .unwrap_or_default();
     let insights: ShowcaseInsights = serde_json::from_str(&ins_txt).unwrap_or_default();
 
-    let mut gpu_errors = Vec::new();
+    let mut errors = Vec::new();
     let gl = canvas
         .get_context("webgl2")
         .ok()
@@ -472,7 +265,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         .and_then(|ctx| match init_webgl2(ctx) {
             Ok(g) => Some(g),
             Err(e) => {
-                gpu_errors.push(e);
+                errors.push(e);
                 None
             }
         });
@@ -525,7 +318,7 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         &doc,
         "proof-badge",
         &format!(
-            "proven: {} contracts · {} lean",
+            "files with a contract: {} · naming Lean: {}",
             insights.contract_bound_count, insights.lean_proven_count
         ),
     );
@@ -552,17 +345,21 @@ pub async fn mount_showcase() -> Result<(), JsValue> {
         callees,
         last_labels: Vec::new(),
         last_coords: HashMap::new(),
-        tour_chapters: CHAPTER_NAMES.iter().map(|s| (*s).to_string()).collect(),
-        gpu_errors,
-        app_errors: Vec::new(),
+        errors,
+        tour: 0,
+        video: None,
+        text: String::new(),
+        request: 0,
     }));
-    bind_controls(&st);
+    controls::bind(&st);
+    graph::bind(&st);
+    play::bind(&st);
     {
         let mut s = st.borrow_mut();
         render_inspector(&mut s);
-        resize_canvas(&mut s);
+        render_frame(&mut s);
     }
-    render_queue(&st, "");
+    render_queue(&st);
     expose_hooks(&st);
     let _ = HashSet::<usize>::new();
     Ok(())

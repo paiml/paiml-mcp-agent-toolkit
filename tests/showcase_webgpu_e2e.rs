@@ -118,18 +118,10 @@ fn test_issue_2639_pv_comply_skips_non_contract_ontology_yaml() {
             reason: None,
         },
     );
+    // Neither file is a contract, so nothing failed, and nothing was measured (#2738).
     let res = run_pv_comply_stage(tmp.path(), &tools);
-    assert_eq!(
-        res.status,
-        StageStatus::Measured,
-        "ontology.yaml must not fail pv_comply: {res:?}"
-    );
-    assert_eq!(
-        res.metrics
-            .get("skipped_non_contracts")
-            .and_then(|v| v.as_u64()),
-        Some(2)
-    );
+    assert_eq!(res.status, StageStatus::NotMeasured, "{res:?}");
+    assert_eq!(res.reason.as_deref(), Some("no_contracts"), "{res:?}");
 }
 
 #[test]
@@ -209,6 +201,58 @@ fn test_showcase_serve_security_helpers_e2e() {
     assert!(safe_resolve_static_path(tmp.path(), "/../etc/passwd").is_none());
     assert!(safe_resolve_static_path(tmp.path(), "/%2e%2e/secret").is_none());
     assert!(safe_resolve_static_path(tmp.path(), "/a\\b").is_none());
+}
+
+/// GH-2739: the grade is not the one of `pmat tdg`, and no Lean proof is checked.
+#[test]
+fn the_page_names_what_was_measured() {
+    let folder = tempfile::tempdir().expect("folder");
+    write_webgpu_explorer_files(folder.path(), "demo", "<svg/>").expect("page");
+    for file in ["index.html", "pmat_showcase_wasm_bg.wasm"] {
+        let bytes = std::fs::read(folder.path().join(file)).expect(file);
+        let text = String::from_utf8_lossy(&bytes).to_lowercase();
+        for claim in [
+            "lean proven",
+            "proven:",
+            "tdg:",
+            "tdg risk",
+            "tdg quality",
+            ">tdg <",
+        ] {
+            assert!(!text.contains(claim), "{file} says {claim:?}");
+        }
+        assert!(text.contains("grade"), "{file} has no grade");
+    }
+}
+
+/// From v3.73.0 on, most sliders and buttons did nothing (GH-2758). This test only finds a control
+/// that the program does not know. `tests/showcase_controls.mjs` operates them all in a browser.
+#[test]
+fn every_control_of_the_page_is_in_its_program() {
+    let folder = tempfile::tempdir().expect("folder");
+    write_webgpu_explorer_files(folder.path(), "demo", "<svg/>").expect("page");
+    let page = std::fs::read_to_string(folder.path().join("index.html")).expect("page");
+    let program = std::fs::read(folder.path().join("pmat_showcase_wasm_bg.wasm")).expect("wasm");
+    let program = String::from_utf8_lossy(&program);
+    let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/pmat-showcase-wasm/src");
+    let model = std::fs::read_to_string(model.join("models.rs")).expect("model");
+    let sliders = model.split("pub const SLIDERS").nth(1).expect("sliders");
+    let sliders = sliders.lines().next().expect("sliders");
+
+    let control =
+        regex::Regex::new(r#"<(?:input|select|button)\s[^>]*?\bid="([^"]+)""#).expect("regex");
+    let ids: Vec<&str> = control
+        .captures_iter(&page)
+        .map(|found| found.get(1).expect("id").as_str())
+        .collect();
+    assert!(ids.len() >= 18, "{ids:?}");
+    for id in ids {
+        let known = match id.strip_suffix("-slider") {
+            Some(name) => sliders.contains(&format!("\"{name}\"")),
+            None => program.contains(id),
+        };
+        assert!(known, "nothing happens at {id}");
+    }
 }
 
 #[test]

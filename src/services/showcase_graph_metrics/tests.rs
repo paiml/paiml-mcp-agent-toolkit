@@ -91,6 +91,12 @@ fn test_classifiers_and_metrics_all_branches() {
 }
 
 #[test]
+fn code_after_a_test_module_counts() {
+    let text = "#[cfg(test)]\nmod tests;\nfn a() {}\n#[cfg(test)]\n// why;\nmod more {\n    fn t() {\n        let s = r#\"\nfn x() {\n}\n\"#;\n    }\n}\nfn b() {}\n#[cfg(test)] use c;\nfn d() {}\n";
+    assert_eq!(measure_content_metrics(text).0, 3);
+}
+
+#[test]
 fn test_grade_risk_and_all_recommend_action_tiers() {
     assert_eq!(grade_and_score_from_metrics(50, 5, 0).0, b'A');
     assert_eq!(grade_and_score_from_metrics(2000, 100, 5).0, b'F');
