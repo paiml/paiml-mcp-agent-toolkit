@@ -292,27 +292,6 @@ fn parse_project_path(
     parse_project_path_with_allowed(params, project_root, &extra_allowed)
 }
 
-/// Parse function ID in format "file_path::function_name"
-fn parse_function_id(function_id: &str) -> Result<(String, String), ToolError> {
-    // Find the last "::" separator
-    if let Some(pos) = function_id.rfind("::") {
-        let file_path = function_id.get(..pos).unwrap_or_default();
-        let function_name = function_id.get(pos + 2..).unwrap_or_default();
-        if file_path.is_empty() || function_name.is_empty() {
-            return Err(ToolError::invalid(format!(
-                "Invalid function_id format. Expected 'file_path::function_name', got: {}",
-                function_id
-            )));
-        }
-        Ok((file_path.to_string(), function_name.to_string()))
-    } else {
-        Err(ToolError::invalid(format!(
-            "Invalid function_id format. Expected 'file_path::function_name', got: {}",
-            function_id
-        )))
-    }
-}
-
 /// The `min_grade` values this tool accepts, in the order the schema lists them.
 ///
 /// Sourced from [`crate::tdg::Grade::all`] rather than a second hand-written

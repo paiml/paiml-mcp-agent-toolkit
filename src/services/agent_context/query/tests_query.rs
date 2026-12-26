@@ -332,9 +332,8 @@ fn test_query_results_have_calls() {
 #[test]
 fn test_get_function() {
     let index = build_test_index();
-    let result = index.get_function("src/handler.rs", "handle_error");
-    assert!(result.is_some());
-    let r = result.unwrap();
+    let result = index.get_function("src/handler.rs::handle_error");
+    let r = result.expect("the function is in the index");
     assert_eq!(r.function_name, "handle_error");
     assert_eq!(r.file_path, "src/handler.rs");
     assert!(r.source.is_some()); // get_function always includes source
@@ -343,15 +342,60 @@ fn test_get_function() {
 #[test]
 fn test_get_function_not_found() {
     let index = build_test_index();
-    let result = index.get_function("nonexistent.rs", "foo");
-    assert!(result.is_none());
+    let result = index.get_function("nonexistent.rs::foo");
+    assert_eq!(
+        result.expect_err("no such file"),
+        "Function not found: nonexistent.rs::foo"
+    );
+}
+
+/// GH-2740: the first of several functions of one name was the answer, without a word.
+#[test]
+fn a_name_that_fits_several_functions_is_refused_and_one_can_be_chosen() {
+    let new_at = |line: usize, type_name: &str| FunctionEntry {
+        start_line: line,
+        signature: format!("pub fn new() -> {type_name}"),
+        ..create_test_entry("new", 1, 90.0)
+    };
+    let index = index_from_functions(vec![
+        new_at(3, "Bow"),
+        new_at(9, "Arrow"),
+        create_test_entry("Bow::draw", 1, 90.0),
+    ]);
+
+    let refused = index.get_function("test.rs::new").expect_err("two fit");
+    assert_eq!(
+        refused,
+        "2 functions fit 'test.rs::new'. Use the function_id of one of them:\n  \
+         test.rs::new#L3  pub fn new() -> Bow\n  test.rs::new#L9  pub fn new() -> Arrow"
+    );
+    assert_eq!(index.find_similar("test.rs::new", 3).expect_err("two fit"), refused);
+
+    let chosen = index.get_function("test.rs::new#L9").expect("one fits");
+    assert_eq!(chosen.signature, "pub fn new() -> Arrow");
+    let similar = index.find_similar("test.rs::new#L9", 3).expect("one fits");
+    assert!(similar.iter().all(|r| r.start_line != 9), "not itself");
+    assert!(similar.iter().any(|r| r.start_line == 3), "the other `new`");
+
+    let moved = index.get_function("test.rs::new#L4").expect_err("no function there");
+    assert!(moved.contains("test.rs::new#L3"), "{moved}");
+
+    // Only a name that is not enough gets its line, and a name can hold `::`.
+    assert_eq!(index.function_id("test.rs", "new", 9), "test.rs::new#L9");
+    assert_eq!(index.function_id("test.rs", "Bow::draw", 1), "test.rs::Bow::draw");
+    assert!(index.get_function("test.rs::Bow::draw").is_ok());
+
+    for malformed in ["no_separator", "::function_only", "test.rs::"] {
+        let error = index.get_function(malformed).expect_err("no id");
+        assert!(error.contains("Invalid function_id format"), "{error}");
+    }
 }
 
 #[test]
 fn test_find_similar() {
     let index = build_test_index();
     let results = index
-        .find_similar("src/handler.rs", "handle_error", 3)
+        .find_similar("src/handler.rs::handle_error", 3)
         .unwrap();
     // Should find similar functions (handle_request is similar)
     assert!(!results.is_empty());
@@ -364,7 +408,7 @@ fn test_find_similar() {
 #[test]
 fn test_find_similar_not_found() {
     let index = build_test_index();
-    let result = index.find_similar("nonexistent.rs", "foo", 3);
+    let result = index.find_similar("nonexistent.rs::foo", 3);
     assert!(result.is_err());
 }
 

@@ -6,7 +6,7 @@
     "properties": {
       "function_id": {
         "type": "string",
-        "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login')"
+        "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login'). When a file has several functions of that name, add the line where the one you mean starts: 'src/handlers/auth.rs::new#L120'"
       },
       "include_source": {
         "type": "boolean",

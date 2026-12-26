@@ -401,7 +401,7 @@ pub async fn analyze_context(paths: &[PathBuf], analysis_types: &[String]) -> Re
     }))
 }
 
-/// Detail levels the `scaffold_project` schema advertises for `level`.
+/// Detail levels the `context_summary` schema advertises for `level`.
 const SUMMARY_LEVELS: [&str; 3] = ["brief", "normal", "detailed"];
 
 /// Resolve the advertised `level` enum, rejecting anything outside it.

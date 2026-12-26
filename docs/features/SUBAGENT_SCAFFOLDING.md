@@ -11,41 +11,35 @@ PMAT now provides comprehensive scaffolding for generating specialized Claude Co
 ## What Are Sub-Agents?
 
 Sub-agents are specialized AI assistants that:
-- **Focus on specific domains** (complexity analysis, mutation testing, technical debt detection, etc.)
+- **Focus on specific domains** (complexity analysis, technical debt detection, etc.)
 - **Integrate with PMAT MCP tools** via standardized tool mappings
 - **Follow Claude Code conventions** for markdown-based definitions
 - **Coordinate with each other** through well-defined communication protocols
 - **Provide deterministic analysis** powered by PMAT's quality infrastructure
 
-## MVP Sub-Agents (5 Available)
+## The Four Sub-Agents
 
 ### 1. Complexity Analyst
 - **Purpose**: Cyclomatic and cognitive complexity analysis
-- **Tools**: `pmat__analyze_complexity`, `pmat__analyze_cognitive_complexity`
+- **Tools**: `pmat__analyze_complexity`, `pmat__pmat_get_function`
 - **Use Cases**: Identify high-complexity hotspots, suggest refactorings
 - **Invocation**: `@complexity-analyst analyze src/`
 
-### 2. Mutation Tester
-- **Purpose**: Mutation testing with ML-powered prediction
-- **Tools**: `pmat__mutation_test`, `pmat__mutation_predict`, `pmat__equivalent_detector`
-- **Use Cases**: Test quality assessment, equivalent mutant detection
-- **Invocation**: `@mutation-tester test src/lib.rs`
-
-### 3. SATD Detector
+### 2. SATD Detector
 - **Purpose**: Technical debt tracking (TODO/FIXME/HACK comments)
-- **Tools**: `pmat__analyze_satd`, `pmat__analyze_context`
+- **Tools**: `pmat__analyze_satd`, `pmat__pmat_query_code`
 - **Use Cases**: Identify and prioritize technical debt
 - **Invocation**: `@satd-detector scan for old debt`
 
-### 4. Dead Code Eliminator
+### 3. Dead Code Eliminator
 - **Purpose**: Unused code identification with safety scoring
-- **Tools**: `pmat__analyze_dead_code`, `pmat__analyze_imports`
+- **Tools**: `pmat__analyze_dead_code`, `pmat__analyze_reachability`, `pmat__pmat_query_code`
 - **Use Cases**: Safe code cleanup, bloat reduction
 - **Invocation**: `@dead-code-eliminator analyze src/utils --private-only`
 
-### 5. Documentation Enforcer
+### 4. Documentation Enforcer
 - **Purpose**: Generic description detection and quality enforcement
-- **Tools**: `pmat__check_generic_docs`, `pmat__analyze_context`
+- **Tools**: `pmat__pmat_query_code`, `pmat__pmat_get_function`
 - **Use Cases**: Ensure high-quality documentation, eliminate vague descriptions
 - **Invocation**: `@documentation-enforcer analyze src/services`
 
@@ -54,26 +48,19 @@ Sub-agents are specialized AI assistants that:
 ### List Available Sub-Agents
 
 ```bash
-# List MVP sub-agents (default)
 pmat scaffold list-subagents
-
-# List all sub-agents (including future phases)
-pmat scaffold list-subagents --all
 ```
 
 **Output**:
 ```
 Available PMAT Sub-Agents:
 
-  ✅ MVP complexity-analyst - Expert in cyclomatic and cognitive complexity analysis
-    Tools: analyze_complexity, analyze_cognitive_complexity
-
-  ✅ MVP mutation-tester - Mutation testing specialist with ML prediction
-    Tools: mutation_test, mutation_predict, equivalent_detector
+  complexity-analyst - Expert in cyclomatic and cognitive complexity analysis
+    Tools: analyze_complexity, pmat_get_function
 
   ...
 
-Total: 5 MVP, 0 Future
+Total: 4
 ```
 
 ### Create a Specific Sub-Agent
@@ -83,7 +70,7 @@ Total: 5 MVP, 0 Future
 pmat scaffold create-subagent complexity-analyst
 
 # Create to custom directory
-pmat scaffold create-subagent mutation-tester -o /path/to/output
+pmat scaffold create-subagent satd-detector -o /path/to/output
 ```
 
 **Output**:
@@ -102,10 +89,10 @@ Next steps:
   4. Invoke: @complexity-analyst <command>
 ```
 
-### Create All MVP Sub-Agents
+### Create All Sub-Agents
 
 ```bash
-# Create all 5 MVP sub-agents at once
+# Create all sub-agents at once
 pmat scaffold create-all-subagents
 
 # Create to custom directory
@@ -114,13 +101,12 @@ pmat scaffold create-all-subagents -o /path/to/output
 
 **Output**:
 ```
-Creating all MVP sub-agents...
+Creating all sub-agents...
   Output: .claude/subagents
 
-✅ Created 5 sub-agents successfully!
+✅ Created 4 sub-agents successfully!
 
   ✅ complexity-analyst - complexity-analyst.md
-  ✅ mutation-tester - mutation-tester.md
   ✅ satd-detector - satd-detector.md
   ✅ dead-code-eliminator - dead-code-eliminator.md
   ✅ documentation-enforcer - documentation-enforcer.md
@@ -132,7 +118,6 @@ Next steps:
 
 Example usage:
   @complexity-analyst analyze src/
-  @mutation-tester test src/lib.rs
   @satd-detector scan for old debt
 ```
 
@@ -185,7 +170,7 @@ MCP Tool Mapping: complexity-analyst
 
 Primary Tools:
   • pmat__analyze_complexity
-  • pmat__analyze_cognitive_complexity
+  • pmat__pmat_get_function
 ```
 
 ### Export Tool Mapping as JSON
@@ -199,12 +184,7 @@ pmat scaffold export-tool-mapping -o tool-mapping.json
 {
   "complexity-analyst": [
     "pmat__analyze_complexity",
-    "pmat__analyze_cognitive_complexity"
-  ],
-  "mutation-tester": [
-    "pmat__mutation_test",
-    "pmat__mutation_predict",
-    "pmat__equivalent_detector"
+    "pmat__pmat_get_function"
   ],
   ...
 }
@@ -215,7 +195,7 @@ pmat scaffold export-tool-mapping -o tool-mapping.json
 ### Step 1: Generate Sub-Agents
 
 ```bash
-# Generate all MVP sub-agents
+# Generate all sub-agents
 cd your-project
 pmat scaffold create-all-subagents -o .claude/subagents
 ```
@@ -227,7 +207,6 @@ Ensure your project has `.claude/subagents/` directory:
 ```bash
 ls -la .claude/subagents/
 # complexity-analyst.md
-# mutation-tester.md
 # satd-detector.md
 # dead-code-eliminator.md
 # documentation-enforcer.md
@@ -264,27 +243,6 @@ Found 12 high-complexity functions (CC >10):
 Recommendations:
 - Extract parse_expression() into smaller functions
 - Simplify validate_schema() conditionals"
-```
-
-#### Mutation Testing Workflow
-```
-User: "How good are my tests?"
-Claude Code: @mutation-tester assess src/lib.rs
-
-MutationTester: "Running mutation analysis...
-[Calls pmat__mutation_test via MCP]
-
-Mutation Score: 82% (41/50 mutants killed)
-Test Quality: GOOD
-
-Survived Mutants (9):
-1. src/lib.rs:45 - Removed `if` guard (not tested)
-2. src/lib.rs:67 - Changed `>` to `>=` (boundary not tested)
-...
-
-Recommended Tests:
-- Add test for guard condition at line 45
-- Add boundary tests for comparison at line 67"
 ```
 
 #### SATD Detection Workflow
@@ -344,7 +302,7 @@ Expert in cyclomatic and cognitive complexity analysis, suggests refactorings.
 
 ## Tools Used
 - `analyze_complexity` (MCP) - Primary complexity analysis
-- `analyze_cognitive_complexity` (MCP) - Cognitive load metrics
+- `pmat_get_function` (MCP) - Source of a function
 
 ## Role Definition
 You are a complexity analysis expert specializing in identifying
@@ -397,16 +355,6 @@ Edit the generated `.md` files to:
 - **Adjust thresholds** in "Quality Gates"
 - **Add coordination patterns** in "Communication Protocol"
 
-## Future Sub-Agents (Planned)
-
-- **Rust Quality Expert** (P1) - Borrow checker patterns, lifetime analysis
-- **Python Quality Expert** (P1) - Type hints, async patterns
-- **TypeScript Quality Expert** (P1) - Interface usage, generics
-- **Test Coverage Analyst** (P1) - Coverage gaps, test suggestions
-- **Refactoring Advisor** (P2) - Pattern matching, best practices
-- **Quality Gate Orchestrator** (P2) - Multi-metric aggregation
-- **WASM Deep Inspector** (P2) - WebAssembly bytecode analysis
-
 ## Best Practices
 
 ### 1. Use Sub-Agents for Focused Tasks
@@ -414,7 +362,7 @@ Edit the generated `.md` files to:
 ✅ **Good**:
 ```
 @complexity-analyst analyze src/parser.rs
-@mutation-tester test src/validator.rs
+@satd-detector scan src/validator.rs
 ```
 
 ❌ **Bad**:
@@ -426,8 +374,7 @@ Edit the generated `.md` files to:
 
 ```
 Step 1: @complexity-analyst find high-complexity functions
-Step 2: @mutation-tester assess test coverage for those functions
-Step 3: @refactoring-advisor suggest improvements
+Step 2: @satd-detector look for debt in those functions
 ```
 
 ### 3. Validate Before Deployment
@@ -452,7 +399,7 @@ pmat scaffold create-all-subagents --output .claude/subagents
 
 **Solution**: Check available agents:
 ```bash
-pmat scaffold list-subagents --all
+pmat scaffold list-subagents
 ```
 
 ### MCP Tool Not Available

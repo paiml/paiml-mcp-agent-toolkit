@@ -191,7 +191,7 @@ mod coverage_tests {
 
     #[test]
     fn test_server_has_context_tools() {
-        let expected_tools = ["git_operation", "generate_context", "scaffold_project"];
+        let expected_tools = ["git_operation", "generate_context", "context_summary"];
 
         assert_eq!(expected_tools.len(), 3);
     }
@@ -339,7 +339,7 @@ mod coverage_tests {
     fn test_context_handlers_importable() {
         let _ = std::any::TypeId::of::<GenerateContextTool>();
         let _ = std::any::TypeId::of::<GitTool>();
-        let _ = std::any::TypeId::of::<ScaffoldProjectTool>();
+        let _ = std::any::TypeId::of::<ContextSummaryTool>();
     }
 
     #[test]

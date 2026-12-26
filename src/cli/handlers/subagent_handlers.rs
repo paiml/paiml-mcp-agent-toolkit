@@ -8,54 +8,23 @@ use std::path::{Path, PathBuf};
 
 /// List all available sub-agents.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn list_subagents(show_all: bool) -> Result<()> {
-    let agents = if show_all {
-        PmatSubAgent::all()
-    } else {
-        PmatSubAgent::all_mvp()
-    };
+pub fn list_subagents() -> Result<()> {
+    let agents = PmatSubAgent::all();
 
     println!("{}", c::header("Available PMAT Sub-Agents"));
     println!();
 
-    let mut mvp_count = 0;
-    let mut future_count = 0;
-
-    for agent in agents {
-        let status = if agent.is_mvp() {
-            mvp_count += 1;
-            format!("{}✓ MVP{}", c::GREEN, c::RESET)
-        } else {
-            future_count += 1;
-            format!("{}○ Future{}", c::DIM, c::RESET)
-        };
-
+    for agent in &agents {
+        println!("  {} - {}", c::label(agent.name()), agent.description());
         println!(
-            "  {} {} - {}",
-            status,
-            c::label(agent.name()),
-            agent.description()
+            "    {}: {}",
+            c::dim("Tools"),
+            agent.primary_tools().join(", ")
         );
-
-        // Show primary tools
-        let tools = agent.primary_tools();
-        println!("    {}: {}", c::dim("Tools"), tools.join(", "));
         println!();
     }
 
-    println!(
-        "Total: {} MVP, {} Future",
-        c::number(&mvp_count.to_string()),
-        c::number(&future_count.to_string())
-    );
-
-    if !show_all {
-        println!();
-        println!(
-            "{}",
-            c::dim("Tip: Use --all to see all sub-agents (including future phases)")
-        );
-    }
+    println!("Total: {}", c::number(&agents.len().to_string()));
 
     Ok(())
 }
@@ -65,19 +34,6 @@ pub fn list_subagents(show_all: bool) -> Result<()> {
 pub fn create_subagent(agent_name: &str, output_dir: Option<PathBuf>) -> Result<()> {
     // Parse agent name
     let agent: PmatSubAgent = agent_name.parse()?;
-
-    // Check if MVP
-    if !agent.is_mvp() {
-        bail!(
-            "Sub-agent '{}' is not yet implemented (future phase). MVP agents: {}",
-            agent.name(),
-            PmatSubAgent::all_mvp()
-                .iter()
-                .map(|a| a.name())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-    }
 
     // Determine output directory
     let output = output_dir.unwrap_or_else(|| PathBuf::from(".claude/subagents"));
@@ -111,12 +67,12 @@ pub fn create_subagent(agent_name: &str, output_dir: Option<PathBuf>) -> Result<
     Ok(())
 }
 
-/// Create all MVP sub-agents.
+/// Create all sub-agents.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub fn create_all_mvp_subagents(output_dir: Option<PathBuf>) -> Result<()> {
+pub fn create_all_subagents(output_dir: Option<PathBuf>) -> Result<()> {
     let output = output_dir.unwrap_or_else(|| PathBuf::from(".claude/subagents"));
 
-    println!("{}", c::label("Creating all MVP sub-agents..."));
+    println!("{}", c::label("Creating all sub-agents..."));
     println!(
         "  {}: {}",
         c::dim("Output"),
@@ -125,7 +81,7 @@ pub fn create_all_mvp_subagents(output_dir: Option<PathBuf>) -> Result<()> {
     println!();
 
     let generator = SubAgentGenerator::new();
-    let paths = generator.export_all_mvp(&output)?;
+    let paths = generator.export_all(&output)?;
 
     println!(
         "{} Created {} sub-agents successfully!",
@@ -134,7 +90,7 @@ pub fn create_all_mvp_subagents(output_dir: Option<PathBuf>) -> Result<()> {
     );
     println!();
 
-    for (agent, path) in PmatSubAgent::all_mvp().iter().zip(paths.iter()) {
+    for (agent, path) in PmatSubAgent::all().iter().zip(paths.iter()) {
         println!(
             "  {} {} - {}",
             c::pass(""),
@@ -154,7 +110,6 @@ pub fn create_all_mvp_subagents(output_dir: Option<PathBuf>) -> Result<()> {
     println!();
     println!("{}", c::subheader("Example usage:"));
     println!("  {}", c::dim("@complexity-analyst analyze src/"));
-    println!("  {}", c::dim("@mutation-tester test src/lib.rs"));
     println!("  {}", c::dim("@satd-detector scan for old debt"));
 
     Ok(())
@@ -289,15 +244,9 @@ pub fn show_tool_mapping(agent_name: Option<String>) -> Result<()> {
         println!("{}", c::header("MCP Tool Mapping (All Sub-Agents)"));
         println!();
 
-        for agent in PmatSubAgent::all_mvp() {
+        for agent in PmatSubAgent::all() {
             let tools = mapping.get(&agent).expect("internal error");
-            let status = if agent.is_mvp() {
-                format!("{}✓{}", c::GREEN, c::RESET)
-            } else {
-                format!("{}○{}", c::DIM, c::RESET)
-            };
-
-            println!("{} {}", status, c::label(agent.name()));
+            println!("{}", c::label(agent.name()));
             for tool in tools {
                 println!("    {}•{} pmat__{}", c::CYAN, c::RESET, tool);
             }
@@ -345,15 +294,9 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
-    fn test_list_subagents_mvp() {
+    fn test_list_subagents() {
         // Should not panic
-        let result = list_subagents(false);
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_list_subagents_all() {
-        let result = list_subagents(true);
+        let result = list_subagents();
         assert!(result.is_ok());
     }
 
@@ -380,28 +323,15 @@ mod tests {
     }
 
     #[test]
-    fn test_create_subagent_future_phase() {
+    fn test_create_all() {
         let temp_dir = TempDir::new().expect("internal error");
         let output = temp_dir.path().to_path_buf();
 
-        let result = create_subagent("rust-quality-expert", Some(output));
-        assert!(result.is_err());
-        assert!(result
-            .unwrap_err()
-            .to_string()
-            .contains("not yet implemented"));
-    }
-
-    #[test]
-    fn test_create_all_mvp() {
-        let temp_dir = TempDir::new().expect("internal error");
-        let output = temp_dir.path().to_path_buf();
-
-        let result = create_all_mvp_subagents(Some(output.clone()));
+        let result = create_all_subagents(Some(output.clone()));
         assert!(result.is_ok());
 
-        // Verify all MVP agents were created
-        for agent in PmatSubAgent::all_mvp() {
+        // Verify all agents were created
+        for agent in PmatSubAgent::all() {
             let expected_file = output.join(format!("{}.md", agent.name()));
             assert!(
                 expected_file.exists(),

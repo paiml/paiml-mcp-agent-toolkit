@@ -740,9 +740,9 @@ fn generate_tool_registry(out_dir: &str) {
             vec!["generate", "context", "ai"],
         ),
         (
-            "scaffold_project",
-            "Create project scaffolding",
-            vec!["scaffold", "create", "generate", "project"],
+            "context_summary",
+            "Summarise a project",
+            vec!["summary", "project", "count", "languages"],
         ),
         // Sprint 31: TDG System MCP Tools
         (
@@ -861,25 +861,19 @@ fn generate_alias_table(out_dir: &str) {
             ],
         ),
         (
-            "scaffold_project",
+            "context_summary",
             vec![
-                "scaffold",
-                "create",
-                "generate",
-                "make",
-                "new",
-                "init",
-                "create project",
-                "generate project",
-                "new project",
-                "project template",
+                "summary",
+                "project summary",
+                "count files",
+                "count lines",
+                "languages",
             ],
         ),
         (
             "generate_context",
             vec![
                 "context",
-                "summary",
                 "generate context",
                 "ai context",
                 "codebase context",

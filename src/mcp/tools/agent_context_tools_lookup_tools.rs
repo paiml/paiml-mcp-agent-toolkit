@@ -22,7 +22,7 @@ impl GetFunctionTool {
                 "properties": {
                     "function_id": {
                         "type": "string",
-                        "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login')"
+                        "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login'). When a file has several functions of that name, add the line where the one you mean starts: 'src/handlers/auth.rs::new#L120'"
                     },
                     "include_source": {
                         "type": "boolean",
@@ -68,23 +68,20 @@ impl McpTool for GetFunctionTool {
         let include_source = boolean(&params, "include_source")?.unwrap_or(true);
         let project_path = parse_project_path(&params, self.manager.project_root())?;
 
-        // Parse function_id: "file_path::function_name"
-        let (file_path, function_name) = parse_function_id(function_id)?;
-
         let index = match project_path.as_deref() {
             Some(path) => self.manager.get_index_for(path).await?,
             None => self.manager.get_index().await?,
         };
 
-        // The caller named a symbol the index does not hold — their input, not
+        // The caller named a symbol the index does not hold, or several — their input, not
         // our fault, the same shape as `tool_schemas::resolve_existing_paths`'
         // "path(s) not found".
         let result = index
-            .get_function(&file_path, &function_name)
-            .ok_or_else(|| ToolError::invalid(format!("Function not found: {}", function_id)))?;
+            .get_function(function_id)
+            .map_err(ToolError::invalid)?;
 
         Ok(build_get_function_response(
-            function_id,
+            &result_id(&index, &result),
             &result,
             include_source,
         ))
@@ -153,7 +150,7 @@ impl FindSimilarTool {
                 "properties": {
                     "function_id": {
                         "type": "string",
-                        "description": "Function ID to find similar functions for"
+                        "description": "Function ID to find similar functions for (e.g., 'src/handlers/auth.rs::handle_login', or 'src/handlers/auth.rs::new#L120' when a file has several functions of that name)"
                     },
                     "limit": {
                         "type": "integer",
@@ -206,15 +203,15 @@ impl McpTool for FindSimilarTool {
             bounded_number(&params, "min_similarity", 0.0, 1.0)?.unwrap_or(0.3) as f32;
         let project_path = parse_project_path(&params, self.manager.project_root())?;
 
-        // Parse function_id: "file_path::function_name"
-        let (file_path, function_name) = parse_function_id(function_id)?;
-
         let index = match project_path.as_deref() {
             Some(path) => self.manager.get_index_for(path).await?,
             None => self.manager.get_index().await?,
         };
 
-        let similar = index.find_similar(&file_path, &function_name, limit)?;
+        index
+            .locate_function(function_id)
+            .map_err(ToolError::invalid)?;
+        let similar = index.find_similar(function_id, limit)?;
 
         let query_time_ms = start.elapsed().as_millis() as u64;
 
@@ -224,7 +221,7 @@ impl McpTool for FindSimilarTool {
             .filter(|r| r.relevance_score >= min_similarity)
             .map(|r| {
                 json!({
-                    "id": format!("{}::{}", r.file_path, r.function_name),
+                    "id": result_id(&index, r),
                     "name": r.function_name,
                     "file_path": r.file_path,
                     "start_line": r.start_line,

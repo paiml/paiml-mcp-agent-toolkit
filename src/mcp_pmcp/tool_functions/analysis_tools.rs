@@ -1033,7 +1033,7 @@ pub const DAG_TYPES: [&str; 4] = [
 /// `results.dag_type: "FullDependency"` and no warning: a client that typo'd the
 /// mode got a successful-looking result for a DIFFERENT analysis than the one it
 /// asked for, and no way to tell. `generate_context` already rejects an
-/// unsupported `format` and `scaffold_project` an unsupported `level`; silently
+/// unsupported `format` and `context_summary` an unsupported `level`; silently
 /// coercing an enum is the one behaviour a schema-declared `enum` promises will
 /// not happen.
 ///

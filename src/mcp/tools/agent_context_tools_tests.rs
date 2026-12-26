@@ -131,37 +131,6 @@ mod tests {
         assert_eq!(IndexStatsTool::schema()["name"], "pmat_index_stats");
     }
 
-    #[test]
-    fn test_parse_function_id_valid() {
-        let (file, func) = parse_function_id("src/handlers/auth.rs::handle_login").unwrap();
-        assert_eq!(file, "src/handlers/auth.rs");
-        assert_eq!(func, "handle_login");
-    }
-
-    #[test]
-    fn test_parse_function_id_nested() {
-        let (file, func) = parse_function_id("src/foo/bar.rs::baz::qux").unwrap();
-        assert_eq!(file, "src/foo/bar.rs::baz");
-        assert_eq!(func, "qux");
-    }
-
-    #[test]
-    fn test_parse_function_id_invalid_no_separator() {
-        let result = parse_function_id("no_separator");
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.message().contains("Invalid function_id format"));
-        // A malformed ID is the caller's, so it must carry the variant that
-        // becomes -32602 rather than -32603.
-        assert!(err.is_invalid_params(), "got: {err:?}");
-    }
-
-    #[test]
-    fn test_parse_function_id_invalid_empty_parts() {
-        let result = parse_function_id("::function_only");
-        assert!(result.is_err());
-    }
-
     #[tokio::test]
     async fn test_index_manager_new() {
         let manager = IndexManager::new(PathBuf::from("/tmp/test"));

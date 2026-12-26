@@ -879,7 +879,7 @@ mod tests {
             .expect("incremental update");
 
         let result = updated
-            .get_function("src/a.rs", "alpha")
+            .get_function("src/a.rs::alpha")
             .expect("alpha should be indexed");
         let mut results = [result];
         assert_eq!(
@@ -1073,7 +1073,7 @@ mod tests {
         let index =
             load_query_index(&tmp.path().join("sub"), false, &[], true, 0).expect("test step");
 
-        assert!(index.get_function("inside.rs", "inside").is_some());
+        assert!(index.get_function("inside.rs::inside").is_ok());
         assert_eq!(index.all_functions().len(), 1, "query scope was widened");
     }
 
@@ -1104,7 +1104,7 @@ mod tests {
 
         let merged = load_query_index(&repo_a, false, std::slice::from_ref(&repo_b), true, 0)
             .expect("single repo with --include-project must succeed");
-        assert!(merged.get_function("src/a.rs", "from_a").is_some());
+        assert!(merged.get_function("src/a.rs::from_a").is_ok());
         assert!(
             merged
                 .all_functions()

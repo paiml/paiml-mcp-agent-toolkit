@@ -380,7 +380,6 @@ mod coverage_tests {
     fn test_re_exports_exist() {
         // Test that re-exports are accessible
         let _: GenerateContextTool = ContextGenerateTool::new();
-        let _: ScaffoldProjectTool = ContextSummaryTool::new();
         let _: GitTool = GitStatusTool::new();
     }
 

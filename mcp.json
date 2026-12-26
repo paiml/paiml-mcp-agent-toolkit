@@ -120,7 +120,7 @@
           "properties": {
             "function_id": {
               "type": "string",
-              "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login')"
+              "description": "Function ID from pmat_query_code results (e.g., 'src/handlers/auth.rs::handle_login'). When a file has several functions of that name, add the line where the one you mean starts: 'src/handlers/auth.rs::new#L120'"
             },
             "include_source": {
               "type": "boolean",
@@ -145,7 +145,7 @@
           "properties": {
             "function_id": {
               "type": "string",
-              "description": "Function ID to find similar functions for"
+              "description": "Function ID to find similar functions for (e.g., 'src/handlers/auth.rs::handle_login', or 'src/handlers/auth.rs::new#L120' when a file has several functions of that name)"
             },
             "limit": {
               "type": "integer",
@@ -647,8 +647,8 @@
         }
       },
       {
-        "name": "scaffold_project",
-        "description": "Produce a high-level project summary scaffold for the given paths.",
+        "name": "context_summary",
+        "description": "Summarise a project: counts of files and lines per language for the given paths. Writes nothing.",
         "inputSchema": {
           "type": "object",
           "properties": {

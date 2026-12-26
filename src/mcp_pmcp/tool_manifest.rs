@@ -37,7 +37,7 @@
 /// "Proxy a file operation (write/edit/append) through the quality gate", so
 /// an agent that read the packaged `mcp.json` rather than calling `tools/list`
 /// never learned that the tool writes files. `git_operation` and
-/// `scaffold_project` were worse than vague — they named mutations ("Perform a
+/// `scaffold_project` (now `context_summary`) were worse than vague — they named mutations ("Perform a
 /// git operation", "Scaffold a project or agent skeleton") for handlers that
 /// only read (`GitStatusTool`) and only summarise (`ContextSummaryTool`).
 pub const LIVE_MCP_TOOLS: &[(&str, &str)] = &[
@@ -128,8 +128,8 @@ pub const LIVE_MCP_TOOLS: &[(&str, &str)] = &[
         "Generate project context (file tree + optional dependency graph) for LLM/agent consumption.",
     ),
     (
-        "scaffold_project",
-        "Produce a high-level project summary scaffold for the given paths.",
+        "context_summary",
+        "Summarise a project: counts of files and lines per language for the given paths. Writes nothing.",
     ),
 ];
 
@@ -160,7 +160,7 @@ pub fn live_tool_infos() -> Vec<Option<pmcp::types::ToolInfo>> {
         AnalyzeDeepContextTool, AnalyzeSatdTool, HardcodedPathsTool, ReachabilityTool,
         VacuousTestsTool,
     };
-    use crate::mcp_pmcp::context_handlers::{GenerateContextTool, GitTool, ScaffoldProjectTool};
+    use crate::mcp_pmcp::context_handlers::{ContextSummaryTool, GenerateContextTool, GitTool};
     use crate::mcp_pmcp::pdmt_handler::PdmtTool;
     use crate::mcp_pmcp::quality_handlers::QualityGateTool;
     use crate::mcp_pmcp::quality_proxy_handler::QualityProxyTool;
@@ -190,7 +190,7 @@ pub fn live_tool_infos() -> Vec<Option<pmcp::types::ToolInfo>> {
         PdmtTool::new().metadata(),
         GitTool.metadata(),
         GenerateContextTool.metadata(),
-        ScaffoldProjectTool.metadata(),
+        ContextSummaryTool.metadata(),
     ]
 }
 

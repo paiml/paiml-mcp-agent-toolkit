@@ -254,7 +254,7 @@ The 21, in the order of the manifest:
 - **Quality**: `quality_gate`, `quality_check_content`, `quality_proxy` (the old name of
   `quality_check_content`, kept for one release)
 - **Planning, git and generation**: `pdmt_deterministic_todos`, `git_operation`,
-  `generate_context`, `scaffold_project`
+  `generate_context`, `context_summary`
 
 Names and descriptions are also committed as [`mcp.json`](mcp.json) at the repository root,
 written from the server's own registrations by `pmat mcp manifest --write`. `pmat comply check`

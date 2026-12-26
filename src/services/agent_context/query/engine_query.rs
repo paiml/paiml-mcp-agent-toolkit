@@ -300,32 +300,31 @@ impl AgentContextIndex {
         (results, matched)
     }
 
-    /// Get function by file and name
+    /// The function that a function id names.
+    ///
+    /// # Errors
+    /// Those of [`Self::locate_function`].
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub fn get_function(&self, file_path: &str, function_name: &str) -> Option<QueryResult> {
-        self.functions
-            .iter()
-            .enumerate()
-            .find(|(_, f)| f.file_path == file_path && f.function_name == function_name)
-            .map(|(idx, f)| QueryResult::from_entry_with_context(f, idx, self, 1.0, true))
+    pub fn get_function(&self, function_id: &str) -> Result<QueryResult, String> {
+        let idx = self.locate_function(function_id)?;
+        let entry = &self.functions[idx];
+        Ok(QueryResult::from_entry_with_context(entry, idx, self, 1.0, true))
     }
 
-    /// Find similar functions
+    /// Find the functions similar to the one that a function id names.
+    ///
+    /// # Errors
+    /// Those of [`Self::locate_function`].
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn find_similar(
         &self,
-        file_path: &str,
-        function_name: &str,
+        function_id: &str,
         limit: usize,
     ) -> Result<Vec<QueryResult>, String> {
         use crate::services::agent_context::function_index::helpers::build_corpus_entry;
 
         // Find the reference function
-        let ref_idx = self
-            .functions
-            .iter()
-            .position(|f| f.file_path == file_path && f.function_name == function_name)
-            .ok_or_else(|| format!("Function not found: {file_path}::{function_name}"))?;
+        let ref_idx = self.locate_function(function_id)?;
 
         // Get reference document (build on-the-fly when corpus is empty, e.g. SQLite load)
         let ref_doc = if ref_idx < self.corpus.len() {

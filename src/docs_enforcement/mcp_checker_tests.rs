@@ -81,7 +81,7 @@ mod tests {
             .collect();
         assert_eq!(loaded, live);
         assert!(!loaded.contains(&"scaffold_agent"));
-        assert!(loaded.contains(&"scaffold_project"));
+        assert!(loaded.contains(&"context_summary"));
     }
 
     #[test]

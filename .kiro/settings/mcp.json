@@ -15,7 +15,7 @@
         "analyze_dag",
         "analyze_lint_hotspot",
         "generate_template",
-        "scaffold_project"
+        "context_summary"
       ]
     }
   }

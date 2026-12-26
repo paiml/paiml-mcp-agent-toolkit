@@ -105,15 +105,11 @@ pub enum ScaffoldCommands {
     },
 
     /// List available Claude Code sub-agents
-    ListSubagents {
-        /// Show all sub-agents (including future phases)
-        #[arg(long)]
-        all: bool,
-    },
+    ListSubagents,
 
     /// Create a specific Claude Code sub-agent
     CreateSubagent {
-        /// Sub-agent name (e.g., complexity-analyst, mutation-tester)
+        /// Sub-agent name (e.g., complexity-analyst, satd-detector)
         agent_name: String,
 
         /// Output directory (defaults to .claude/subagents)
@@ -121,7 +117,7 @@ pub enum ScaffoldCommands {
         output: Option<PathBuf>,
     },
 
-    /// Create all MVP Claude Code sub-agents
+    /// Create all Claude Code sub-agents
     CreateAllSubagents {
         /// Output directory (defaults to .claude/subagents)
         #[arg(short, long)]

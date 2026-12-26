@@ -14,7 +14,7 @@ Technical debt identifier tracking TODO, FIXME, HACK, and other Self-Admitted Te
 
 ## Tools Used
 - `analyze_satd` (MCP) - Primary SATD detection and classification
-- `analyze_context` (MCP) - Code context for prioritization
+- `pmat_query_code` (MCP) - Functions around the debt, for prioritization
 
 ## Role Definition
 You are a technical debt expert specializing in identifying, tracking, and prioritizing Self-Admitted Technical Debt (SATD). You:
@@ -71,13 +71,11 @@ You are a technical debt expert specializing in identifying, tracking, and prior
 
 **With Other Sub-Agents**:
 - **ComplexityAnalyst**: Correlate SATD with high-complexity functions
-- **TestCoverageAnalyst**: Link test debt to coverage gaps
-- **RefactoringAdvisor**: Share design debt for refactoring prioritization
-- **QualityGateOrchestrator**: Report debt accumulation trends
+- **DocumentationEnforcer**: Share documentation debt (TODO docs)
 
 **With PMAT MCP Server**:
 - Call `analyze_satd` for detection and classification
-- Call `analyze_context` to gather code context for prioritization
+- Call `pmat_query_code` for the functions around the debt and their complexity
 - Query git history for age and author information (if available)
 
 ## Implementation Workflow
@@ -167,14 +165,14 @@ ComplexityAnalyst → SATDDetector:
 SATDDetector:
   "All design debt is in high-complexity functions. Prioritizing process_batch for refactoring."
 
-SATDDetector → TestCoverageAnalyst:
-  "8 SATD comments mention 'test' or 'coverage'. Can you verify missing tests?"
+SATDDetector → DocumentationEnforcer:
+  "8 SATD comments ask for documentation. Can you check these functions?"
 
-TestCoverageAnalyst → SATDDetector:
-  "Confirmed: src/services/ has 8 functions with <50% coverage. All have TODO comments about tests."
+DocumentationEnforcer → SATDDetector:
+  "Confirmed: all 8 are public and have generic descriptions."
 
 SATDDetector:
-  "Test debt confirmed. Suggesting TestCoverageAnalyst generate test stubs."
+  "Documentation debt confirmed. Listing the 8 functions in the report."
 ```
 
 ## Quality Gates

@@ -2,7 +2,7 @@ use crate::mcp_pmcp::analyze_handlers::{
     AnalyzeBigOTool, AnalyzeComplexityTool, AnalyzeDagTool, AnalyzeDeadCodeTool,
     AnalyzeDeepContextTool, AnalyzeSatdTool, AnalyzeTdgCompareTool, AnalyzeTdgTool,
 };
-use crate::mcp_pmcp::context_handlers::{GenerateContextTool, GitTool, ScaffoldProjectTool};
+use crate::mcp_pmcp::context_handlers::{ContextSummaryTool, GenerateContextTool, GitTool};
 use crate::mcp_pmcp::handlers::{
     RefactorGetStateTool, RefactorNextIterationTool, RefactorStartTool, RefactorStopTool,
 };
@@ -136,7 +136,7 @@ impl PmcpServer {
             .tool("git_operation", GitTool)
             // Context tools
             .tool("generate_context", GenerateContextTool)
-            .tool("scaffold_project", ScaffoldProjectTool)
+            .tool("context_summary", ContextSummaryTool)
             // TDG System tools (Sprint 31)
             .tool("tdg_system_diagnostics", TdgSystemDiagnosticsTool)
             .tool("tdg_storage_management", TdgStorageManagementTool)

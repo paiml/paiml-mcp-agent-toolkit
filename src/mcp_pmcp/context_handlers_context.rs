@@ -181,10 +181,9 @@ impl ToolHandler for ContextSummaryTool {
         let extra = json!({
             "level": { "type": "string", "enum": ["brief", "normal", "detailed"], "description": "normal adds the number of files of each language to brief, detailed their lines as well (default: normal)" }
         });
-        // Registered as `scaffold_project` in server.rs (historical alias).
         Some(build_tool_info(
-            "scaffold_project",
-            "Produce a high-level project summary scaffold for the given paths.",
+            "context_summary",
+            "Summarise a project: counts of files and lines per language for the given paths. Writes nothing.",
             paths_object_schema(extra, vec!["paths"]),
         ))
     }
