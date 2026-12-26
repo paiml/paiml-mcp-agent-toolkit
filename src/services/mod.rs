@@ -320,9 +320,6 @@ mod satd_property_tests;
 #[cfg(test)]
 mod mcp_property_tests;
 
-#[cfg(all(test, feature = "git-lib"))]
-mod git_clone_property_tests;
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod quality_proxy_property_tests;

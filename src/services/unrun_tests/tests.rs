@@ -308,10 +308,17 @@ fn tokio_and_actix_test_attributes_count_as_tests() {
     let d = fixture(&[(
         "src/lib.rs",
         "#[tokio::test]\nasync fn a() {}\n#[actix_rt::test]\nasync fn b() {}\n#[test]\nfn c() {}\n\
-         #[ignore]\n#[test]\nfn d() {}\nfn not_a_test() {}\n",
+         #[ignore]\n#[test]\nfn d() {}\nfn not_a_test() {}\n\
+         #[tokio::test(flavor = \"multi_thread\")]\nasync fn with_arguments() {}\n\
+         #[cfg(test)]\nfn not_a_test_either() {}\n",
     )]);
     let c = walk::collect(d.path(), &d.path().join("src/lib.rs"));
-    assert_eq!(c.tests.len(), 4);
+    let names: Vec<_> = c
+        .tests
+        .iter()
+        .filter_map(|t| t.path.rsplit("::").next())
+        .collect();
+    assert_eq!(names, ["a", "b", "c", "d", "with_arguments"]);
     assert!(
         c.tests
             .iter()

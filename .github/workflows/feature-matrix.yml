@@ -804,6 +804,17 @@ jobs:
           set -o pipefail
           make gate-differential 2>&1 | tee "$RUNNER_TEMP/gate.log"
           grep -q '^test result: ok. 1 passed' "$RUNNER_TEMP/gate.log"
+      # The sweep below is worth something only if it can fail. One of these tests proves that, and
+      # it was broken from 3.73.0 to 3.75.0 because no job ran it (#2698).
+      - name: the harness finds a flag that does nothing
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          ALL_TESTS: ${{ steps.build.outputs.all }}
+        run: |
+          set -o pipefail
+          "$ALL_TESTS" modules::quality_harness:: 2>&1 | tee harness.log
+          grep -q 'noop_detection_is_load_bearing \.\.\. ok' harness.log
       # ── The second falsification gate, wired up now that it is green.
       #
       # `make gate-flag-efficacy` asserts that every CLI flag changes something
@@ -925,12 +936,42 @@ jobs:
           "$ALL_TESTS" \
             modules::cli_documentation_sync:: modules::documentation_examples::
 
+  # Every integration test program (#2769). `falsification` starts a few tests of tests/all by
+  # name, and the other programs ran in no job at all: `pmat --version` lost its commit in 3.73.0
+  # and nobody noticed (#2745).
+  integration-tests:
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
+    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
+    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    name: integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # churn and bottleneck read the history
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: clippy  # the quality proxy runs it
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: integration-tests
+      # `*` takes every program, so a new one runs without an edit here. The three features switch
+      # on the programs and tests that ask for them. Without CI and GITHUB_ACTIONS, because some
+      # tests return at once when they see them, and are green.
+      - name: run every integration test program
+        env:
+          RUST_MIN_STACK: "8388608"
+        run: >-
+          env -u CI -u GITHUB_ACTIONS cargo test --locked --no-fail-fast --test '*'
+          --features integration-tests,e2e-tests,perf-tests
+
   feature-gate:
     name: feature-gate
     # Reads results only, no checkout: the light pool, hosted for fork PRs.
     runs-on: ${{ (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name != github.repository) && fromJSON('["ubuntu-latest"]') || fromJSON('["self-hosted","gate-light"]') }}
     timeout-minutes: 15
-    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification]
+    needs: [individual, all-targets, feature-tests, orphan-ledger, package-size, dependabot-alerts, unrun-tests, reachability-ledger, falsification, integration-tests]
     if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Require every leg
@@ -949,7 +990,8 @@ jobs:
                    "dependabot-alerts:${{ needs.dependabot-alerts.result }}" \
                    "unrun-tests:${{ needs.unrun-tests.result }}" \
                    "reachability-ledger:${{ needs.reachability-ledger.result }}" \
-                   "falsification:${{ needs.falsification.result }}"; do
+                   "falsification:${{ needs.falsification.result }}" \
+                   "integration-tests:${{ needs.integration-tests.result }}"; do
             name=${j%%:*}
             result=${j#*:}
             if [ "$result" = "skipped" ] && [ "$HEAVY" != "true" ]; then
