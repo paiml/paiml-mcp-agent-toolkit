@@ -73,15 +73,13 @@ fn check_wasm(bytes: &[u8]) -> Result<(usize, WasmDeterminismVerdict), (String, 
 fn evaluate_wasm_files(files: &[(String, Vec<u8>)], artifact_kind: Option<String>) -> StageResult {
     let (mut failures, mut first_reason) = (Vec::new(), None);
     let (mut size, mut top_functions) = (0, 0);
-    let mut verdict = WasmDeterminismVerdict::Deterministic;
+    let mut nondeterministic = false;
     for (label, bytes) in files {
         size += bytes.len();
         match check_wasm(bytes) {
             Ok((functions, found)) => {
                 top_functions += functions;
-                if found == WasmDeterminismVerdict::Nondeterministic {
-                    verdict = found;
-                }
+                nondeterministic |= found == WasmDeterminismVerdict::Nondeterministic;
             }
             Err((what, reason)) => {
                 failures.push(format!("{label}: {what}"));
@@ -95,10 +93,15 @@ fn evaluate_wasm_files(files: &[(String, Vec<u8>)], artifact_kind: Option<String
 
     let names: Vec<&str> = files.iter().map(|(label, _)| label.as_str()).collect();
     let names = names.join(", ");
+    let verdict = match nondeterministic {
+        true => WasmDeterminismVerdict::Nondeterministic,
+        false => WasmDeterminismVerdict::Deterministic,
+    };
     let verdict = format!("{verdict:?}");
+    let facts = format!("{size} bytes, budget_passed=true, determinism={verdict}");
     let summary = match files.len() {
-        1 => format!("{names}: {size} bytes, budget_passed=true, determinism={verdict}"),
-        n => format!("{n} files, {size} bytes, budget_passed=true, determinism={verdict}: {names}"),
+        1 => format!("{names}: {facts}"),
+        n => format!("{n} files, {facts}: {names}"),
     };
     let metrics = BTreeMap::from([
         ("artifact".to_string(), json!(names)),

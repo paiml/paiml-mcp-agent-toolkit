@@ -82,6 +82,12 @@ fn start_or_stop_tour(st: &State) {
     spawn_local(tour(Rc::clone(st), number));
 }
 
+async fn rendered_video(st: &State, abort: &AbortController) -> Result<JsValue, JsValue> {
+    let window = st.borrow().window.clone();
+    let answer = fetch(&window, "./api/export-mp4", Some(&abort.signal())).await?;
+    JsFuture::from(answer.array_buffer()?).await
+}
+
 fn export_video(st: &State) {
     let Ok(abort) = AbortController::new() else {
         return;
@@ -99,12 +105,7 @@ fn export_video(st: &State) {
     say(st, "The server renders the video. This can take minutes.");
     let st = Rc::clone(st);
     spawn_local(async move {
-        let window = st.borrow().window.clone();
-        let video = fetch(&window, "./api/export-mp4", Some(&abort.signal())).await;
-        let video = match video.and_then(|answer| answer.array_buffer()) {
-            Ok(bytes) => JsFuture::from(bytes).await,
-            Err(error) => Err(error),
-        };
+        let video = rendered_video(&st, &abort).await;
         let name = format!("{}-tour-1080p60.mp4", st.borrow().insights.target_name);
         let saved =
             video.and_then(|bytes| save(&st, &js_sys::Uint8Array::new(&bytes), "video/mp4", &name));

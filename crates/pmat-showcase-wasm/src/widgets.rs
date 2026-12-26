@@ -90,14 +90,15 @@ impl ShowcaseWidgets {
     /// The highest value of a slider of the page, so that it can hide every file but the top one.
     #[must_use]
     pub fn slider_max(&self, name: &str) -> f32 {
-        match name {
-            "tdg" => 4.0,
-            "churn" => self.max_churn,
-            "satd" => self.max_satd,
-            "loc" => (self.max_loc / 25.0).ceil() * 25.0,
-            "cyc" => self.max_cyc,
-            _ => 100.0,
-        }
+        let known = [
+            ("tdg", 4.0),
+            ("churn", self.max_churn),
+            ("satd", self.max_satd),
+            ("loc", (self.max_loc / 25.0).ceil() * 25.0),
+            ("cyc", self.max_cyc),
+        ];
+        let found = known.iter().find(|(slider, _)| *slider == name);
+        found.map_or(100.0, |(_, max)| *max)
     }
 
     /// Synchronize Presentar widget values from the active `FilterState`.

@@ -34,6 +34,18 @@ fn pick(st: &State, x: f32, y: f32) {
     }
 }
 
+fn turn_by_key(st: &State, e: &KeyboardEvent) {
+    let (yaw, pitch) = match e.key().as_str() {
+        "ArrowLeft" => (-0.14, 0.0),
+        "ArrowRight" => (0.14, 0.0),
+        "ArrowUp" => (0.0, -0.14),
+        "ArrowDown" => (0.0, 0.14),
+        _ => return,
+    };
+    e.prevent_default();
+    draw(st, |g| g.orbit(yaw, pitch, 0));
+}
+
 fn bind_canvas(st: &State) {
     let canvas = st.borrow().canvas.clone();
     // The last place of the pressed pointer, and whether it moved since it was pressed.
@@ -68,17 +80,7 @@ fn bind_canvas(st: &State) {
             g.zoom(if e.delta_y() > 0.0 { 1.1 } else { 0.91 }, 0)
         });
     });
-    on::<KeyboardEvent>(st, &canvas, "keydown", |st, e| {
-        let (yaw, pitch) = match e.key().as_str() {
-            "ArrowLeft" => (-0.14, 0.0),
-            "ArrowRight" => (0.14, 0.0),
-            "ArrowUp" => (0.0, -0.14),
-            "ArrowDown" => (0.0, 0.14),
-            _ => return,
-        };
-        e.prevent_default();
-        draw(st, |g| g.orbit(yaw, pitch, 0));
-    });
+    on::<KeyboardEvent>(st, &canvas, "keydown", turn_by_key);
     let window = st.borrow().window.clone();
     on::<Event>(st, &window, "resize", |st, _| {
         render_frame(&mut st.borrow_mut());

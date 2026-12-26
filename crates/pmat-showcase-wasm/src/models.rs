@@ -168,6 +168,16 @@ impl FilterState {
 pub const SLIDERS: [&str; 7] = ["tdg", "churn", "satd", "dup", "loc", "cyc", "pr"];
 
 impl FilterState {
+    /// The limit that a slider for a count sets, and the unit of that count.
+    fn least_count(&mut self, name: &str) -> (&mut u32, &'static str) {
+        match name {
+            "churn" => (&mut self.min_churn, " commits"),
+            "satd" => (&mut self.min_satd, ""),
+            "loc" => (&mut self.min_loc, " LOC"),
+            _ => (&mut self.min_cyc, ""),
+        }
+    }
+
     /// Takes the value of a slider. Gives the text next to it, and the one for screen readers.
     pub fn set_slider(&mut self, name: &str, value: f32) -> (String, String) {
         let number = value.max(0.0) as u32;
@@ -186,12 +196,7 @@ impl FilterState {
                 (format!("{number}%"), "")
             }
             _ => {
-                let (field, unit) = match name {
-                    "churn" => (&mut self.min_churn, " commits"),
-                    "satd" => (&mut self.min_satd, ""),
-                    "loc" => (&mut self.min_loc, " LOC"),
-                    _ => (&mut self.min_cyc, ""),
-                };
+                let (field, unit) = self.least_count(name);
                 *field = number;
                 (number.to_string(), unit)
             }
