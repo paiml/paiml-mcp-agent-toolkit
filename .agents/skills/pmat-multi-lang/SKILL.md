@@ -12,7 +12,7 @@ allowed-tools: Bash, Read, Write, Glob, Grep
 # Multi-language projects
 
 pmat finds the languages by itself. It has no command that compares languages, so measure each
-folder on its own:
+folder on its own. The workflow, for example for a project with a Rust server and a Python client:
 
 1. **Which languages, and where:** `git ls-files | sed 's/.*\.//' | sort | uniq -c | sort -rn`
 2. **Complexity:** `pmat analyze complexity --path <folder> --format json` for each folder. Compare the
