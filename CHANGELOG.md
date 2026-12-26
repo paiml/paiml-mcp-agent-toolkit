@@ -94,7 +94,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **pmat says which files it leaves out because of their language (`#2733`)**. `pmat context`, `pmat query` and `pmat analyze satd` name them on stderr with the number of files, such as "12 Kotlin, 3 Bash". A project in such a language looked like one without functions. A test compares the table of languages in the README with what each command finds.
 - **Ten more guides describe only what pmat does (`#2727`)**. The pages about Java, Kotlin, Scala, WebAssembly, big-O, provability, deep context, the demo, clippy and stored grades listed commands and numbers that did not exist. A test now checks their commands.
 - **39 pages about commands and services that pmat does not have are deleted (`#2727`)**, such as `pmat mutate`, `pmat unified-quality`, `pmat memory` and a REST interface.
-- **The files for Homebrew, Chocolatey, AUR, Debian and Docker are deleted (`#2727`)**. None of these packages existed, and the `Dockerfile` copied folders that are not in the project. `cargo install pmat` and the archives of each release stay.
 
 ## [3.75.2] - 2026-12-25
 
