@@ -22,6 +22,12 @@ fn t() {
 /// Names a file that does not exist, so cargo builds the package in every run.
 const BUILD_SCRIPT: &str = "fn main() { println!(\"cargo:rerun-if-changed=missing\"); }\n";
 
+impl Run {
+    fn ok(&self) -> bool {
+        self.output.status.success()
+    }
+}
+
 const LINT: &[&str] = &["check", "--all-targets", "--message-format=json"];
 const BUILD: &[&str] = &["test", "--lib", "--no-run", "--message-format=json"];
 const TEST: &[&str] = &["test", "--lib", "--message-format=json"];
@@ -69,9 +75,9 @@ fn verdict(dir: &tempfile::TempDir, checkout: &str, args: &[&str]) -> (bool, usi
 #[test]
 fn code_that_does_not_compile_is_red_after_a_green_build_elsewhere() {
     let dir = checkouts(DOES_NOT_COMPILE, GOOD);
-    assert!(cargo(dir.path(), "other", LINT).ok);
+    assert!(cargo(dir.path(), "other", LINT).ok());
     assert!(
-        cargo(dir.path(), "ours", LINT).ok,
+        cargo(dir.path(), "ours", LINT).ok(),
         "cargo no longer does this"
     );
     assert!(!verdict(&dir, "ours", LINT).0);
@@ -80,7 +86,7 @@ fn code_that_does_not_compile_is_red_after_a_green_build_elsewhere() {
 #[test]
 fn a_failing_test_is_red_after_a_green_run_elsewhere() {
     let dir = checkouts(FAILS, GOOD);
-    assert!(cargo(dir.path(), "other", TEST).ok);
+    assert!(cargo(dir.path(), "other", TEST).ok());
     assert!(verdict(&dir, "ours", BUILD).0);
     assert!(!verdict(&dir, "ours", TEST).0);
 }
@@ -103,8 +109,8 @@ fn a_result_that_stays_foreign_is_not_a_pass() {
     let judge = |line: &str| {
         OwnResults::of(dir.path()).judge(|| {
             Ok(Run {
-                ok: true,
-                output: String::new(),
+                output: Command::new("cargo").arg("--version").output()?,
+                messages_end: 0,
                 built: Vec::from_iter(Said::default().result_in(line.as_bytes())),
             })
         })
@@ -123,7 +129,7 @@ fn a_result_in_our_own_target_folder_can_be_foreign_too() {
     let target = dir.path().join("ours/target");
     let target = ["--target-dir", target.to_str().expect("path")];
     let args = [LINT, &target].concat();
-    assert!(cargo(dir.path(), "other", &args).ok);
+    assert!(cargo(dir.path(), "other", &args).ok());
     assert!(!verdict(&dir, "ours", &args).0);
 }
 
@@ -151,7 +157,7 @@ fn a_test_program_that_was_replaced_before_its_turn_does_not_count() {
     }
     assert!(verdict(&dir, "ours", BUILD).0);
     assert!(
-        cargo(dir.path(), "ours", TEST).ok,
+        cargo(dir.path(), "ours", TEST).ok(),
         "cargo no longer does this"
     );
     assert!(verdict(&dir, "ours", BUILD).0);
@@ -174,7 +180,7 @@ fn a_write_protected_checkout_can_pass() {
     use std::os::unix::fs::PermissionsExt;
     let dir = checkouts(GOOD, GOOD);
     let ours = dir.path().join("ours");
-    assert!(cargo(dir.path(), "ours", BUILD).ok); // writes Cargo.lock
+    assert!(cargo(dir.path(), "ours", BUILD).ok()); // writes Cargo.lock
     let protect = |bits: u32| {
         for (path, x) in [
             ("src/lib.rs", 0),
@@ -294,7 +300,7 @@ fn verdict_after_a_script_run_elsewhere(while_we_wait: bool) -> bool {
     put("other/slow", "");
     std::thread::scope(|scope| {
         // Not `check`: that would replace our library too and give the case away.
-        let elsewhere = scope.spawn(|| cargo(root, "other", &["build"]).ok);
+        let elsewhere = scope.spawn(|| cargo(root, "other", &["build"]).ok());
         while while_we_wait && !root.join("other/started").exists() {
             assert!(!elsewhere.is_finished());
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -350,4 +356,149 @@ fn a_script_run_without_a_witness_counts_as_reused() {
         ]
     };
     assert_eq!([reused(false), reused(true)], [both(false), both(true)]);
+}
+
+/// GH-2812: what other commands say, by whether they found `project` in order.
+type Judge = (&'static str, fn(&Path) -> bool);
+
+fn wait<T>(future: impl std::future::Future<Output = T>) -> T {
+    tokio::runtime::Runtime::new()
+        .expect("runtime")
+        .block_on(future)
+}
+
+fn finds_nothing(
+    collector: &dyn crate::services::oracle::signal_collector::SignalCollector,
+    p: &Path,
+) -> bool {
+    wait(collector.collect(p)).is_ok_and(|signals| signals.is_empty())
+}
+
+/// One function for each command that takes a verdict from cargo.
+fn commands() -> Vec<Judge> {
+    use crate::cli::handlers as h;
+    use crate::quality::gates;
+    use crate::services::{oracle::signal_collector as oracle, rust_project_score as score};
+    vec![
+        ("maintain health", |p| {
+            let check = wait(h::health_handler::run_build_check(&p.to_path_buf()));
+            check.expect("cargo runs").status == h::health_handler::CheckStatus::Pass
+        }),
+        ("quality-gates, clippy", |p| {
+            let result = gates::execute_clippy(&gates::GateConfig::default(), p);
+            result.expect("cargo runs").passed
+        }),
+        ("quality-gates, test", |p| {
+            let result = gates::execute_tests(&gates::GateConfig::default(), p);
+            result.expect("cargo runs").passed
+        }),
+        ("analyze lint-hotspot", |p| {
+            let output = wait(h::lint_hotspot_handlers::clippy::execute_clippy_command(
+                p,
+                &[],
+            ));
+            output.expect("cargo runs").status.success()
+        }),
+        ("rust-project-score", |p| {
+            let scorer = score::rust_tooling_scorer::RustToolingScorer::new();
+            scorer.score_clippy(p).expect("cargo runs") > 9.0
+        }),
+        ("ci-local", |p| {
+            wait(h::ci_local_handler::run_check("test-lib", p, false, false)).is_ok()
+        }),
+        ("qa-work validate", |p| {
+            use h::qa_work_handler::QaCmdRunner;
+            let output = h::qa_work_handler::SystemQaCmdRunner.run("cargo", &["clippy"], p);
+            output.expect("cargo runs").status.success()
+        }),
+        ("work", |p| {
+            let mut check = Command::new("cargo");
+            check.args(["check", "--quiet"]).current_dir(p);
+            let output = h::work_quality_handlers::gate_output(&mut check);
+            output.expect("cargo runs").status.success()
+        }),
+        ("work falsify", |p| {
+            use h::work_falsification::lint_refresh::{refresh_lint_cache, LintRefresh};
+            let verdict = match refresh_lint_cache(p) {
+                LintRefresh::Recorded(metric) => Ok(metric.value["passed"] == true),
+                LintRefresh::Failed(why) => Err(why),
+            };
+            verdict.expect("a verdict")
+        }),
+        ("refactor auto", |p| {
+            let result = wait(h::refactor_auto_handlers::validate_project_compilation(p));
+            result.expect("cargo runs").success
+        }),
+        ("kaizen", |p| {
+            let cargo = &h::kaizen_handler::system_tool;
+            h::kaizen_handler::scanning::scan_clippy(p, cargo).is_ok()
+        }),
+        ("oracle, build", |p| {
+            finds_nothing(&oracle::RustcCollector, p)
+        }),
+        ("oracle, clippy", |p| {
+            finds_nothing(&oracle::ClippyCollector, p)
+        }),
+        ("MCP auto_clippy_fix", |p| {
+            let path = p.to_str().expect("path");
+            wait(crate::mcp_pmcp::tools::auto_clippy_fix::run_clippy_analysis(path)).is_ok()
+        }),
+    ]
+}
+
+#[test]
+fn every_command_judges_the_files_of_its_own_checkout() {
+    let good = "//! A library.\n\n/// One.\npub fn f() -> i32 {\n    1\n}\n";
+    let broken = "//! A library.\n\n/// One.\npub fn f() -> i32 {\n    \"text\"\n}\n";
+    for (command, passes) in commands() {
+        let dir = checkouts(broken, good);
+        let cargo = dir.path().join(".cargo");
+        std::fs::create_dir(&cargo).expect("mkdir");
+        std::fs::write(
+            cargo.join("config.toml"),
+            "[build]\ntarget-dir = \"target\"\n",
+        )
+        .expect("write");
+        assert!(
+            passes(&dir.path().join("other")),
+            "{command}: this one is right"
+        );
+        assert!(
+            !passes(&dir.path().join("ours")),
+            "{command}: this one does not compile"
+        );
+    }
+}
+
+/// The output is the one that a command got before, without cargo's messages.
+#[test]
+fn the_output_is_the_usual_one() {
+    let dir = checkouts(FAILS, GOOD);
+    let run = |args: &[&str]| {
+        let mut cmd = Command::new("cargo");
+        cmd.args(args)
+            .current_dir(dir.path().join("ours"))
+            .env("CARGO_TARGET_DIR", dir.path().join("target"));
+        cmd
+    };
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+
+    let test = output(&run(&["test", "--lib", "--", "--test-threads=1"])).expect("cargo runs");
+    let stdout = text(&test.stdout);
+    assert!(!test.status.success());
+    assert!(stdout.contains("test t::t ... FAILED"), "{stdout}");
+    assert!(!stdout.contains("\"reason\""), "{stdout}");
+
+    // The record of the results is not a new file of the project.
+    let record = dir.path().join("ours/.pmat");
+    assert!(record.join("verify-results").exists());
+    assert!(record.join(".gitignore").exists());
+
+    let json = output(&run(&["check", "--message-format=json"])).expect("cargo runs");
+    assert!(text(&json.stdout).contains("\"build-finished\""));
+
+    let no_time = output_within(&run(&["check"]), Duration::ZERO).expect("cargo starts");
+    assert!(no_time.is_none());
+    let not_there = output(&Command::new("no-such-cargo")).expect_err("nothing to run");
+    assert_eq!(not_there.kind(), ErrorKind::NotFound);
 }

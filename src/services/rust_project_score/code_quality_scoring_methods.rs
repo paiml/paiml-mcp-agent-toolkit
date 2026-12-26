@@ -53,11 +53,9 @@ impl CodeQualityScorer {
     fn score_build_time(&self, project_path: &Path) -> ScorerResult<f64> {
         let start = Instant::now();
 
-        let output = Command::new("cargo")
-            .arg("build")
-            .arg("--release")
-            .current_dir(project_path)
-            .output();
+        let mut build = Command::new("cargo");
+        build.args(["build", "--release"]).current_dir(project_path);
+        let output = crate::utils::own_cargo::output(&build);
 
         let duration = start.elapsed();
 

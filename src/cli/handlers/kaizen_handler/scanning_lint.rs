@@ -3,10 +3,11 @@
 
 /// Scan for clippy warnings using JSON output. A project clippy cannot check is an error.
 pub(crate) fn scan_clippy(path: &Path, tools: Tools) -> Result<Vec<KaizenFinding>> {
-    let output = tools("cargo")
+    let mut clippy = tools("cargo");
+    clippy
         .args(["clippy", "--message-format=json", "--quiet"])
-        .current_dir(path)
-        .output()
+        .current_dir(path);
+    let output = crate::utils::own_cargo::output(&clippy)
         .context("Failed to run cargo clippy")?;
 
     let stdout = String::from_utf8_lossy(&output.stdout);

@@ -36,7 +36,7 @@ impl PdcaLoop {
         }
 
         let mut results = Vec::new();
-        let mut stagnation_count = 0;
+        let mut stagnation_count = 0_usize;
         let mut previous_defect_count = usize::MAX;
 
         for iteration in 1..=self.config.max_iterations {
@@ -54,20 +54,9 @@ impl PdcaLoop {
             }
 
             // Check for stagnation (Andon principle)
-            if defects.len() == previous_defect_count {
-                stagnation_count += 1;
-                if stagnation_count >= self.config.stagnation_threshold && self.config.andon_enabled
-                {
-                    eprintln!(
-                        "ANDON: Stagnation detected after {} iterations with {} defects",
-                        stagnation_count,
-                        defects.len()
-                    );
-                    // Continue but note the stagnation
-                }
-            } else {
-                stagnation_count = 0;
-            }
+            let stagnates = defects.len() == previous_defect_count;
+            stagnation_count = usize::from(stagnates) * (stagnation_count + 1);
+            self.note_stagnation(stagnation_count, defects.len());
             previous_defect_count = defects.len();
 
             // DO: Apply fixes (for auto-apply defects only in this implementation)
@@ -108,19 +97,29 @@ impl PdcaLoop {
                 break;
             }
 
-            // Check for sufficient progress
             if iteration > 1 {
-                let progress = self.calculate_progress(&results);
-                if progress < self.config.min_progress_per_iteration {
-                    eprintln!(
-                        "Insufficient progress ({:.4} < {:.4}), continuing...",
-                        progress, self.config.min_progress_per_iteration
-                    );
-                }
+                self.note_progress(&results);
             }
         }
 
         Ok(results)
+    }
+
+    /// Says that the number of defects stays the same (Andon). The loop goes on.
+    fn note_stagnation(&self, count: usize, defects: usize) {
+        let config = &self.config;
+        if config.andon_enabled && count > 0 && count >= config.stagnation_threshold {
+            eprintln!("ANDON: Stagnation detected after {count} iterations with {defects} defects");
+        }
+    }
+
+    /// Says that the last iteration did not change enough.
+    fn note_progress(&self, results: &[PdcaIterationResult]) {
+        let progress = self.calculate_progress(results);
+        let wanted = self.config.min_progress_per_iteration;
+        if progress < wanted {
+            eprintln!("Insufficient progress ({progress:.4} < {wanted:.4}), continuing...");
+        }
     }
 
     /// Run a single PDCA iteration (for CI/CD)
@@ -192,10 +191,10 @@ impl PdcaLoop {
                 match &fix.fix_type {
                     FixType::ClippyAutoFix => {
                         // Run cargo clippy --fix
-                        let output = std::process::Command::new("cargo")
-                            .args(["clippy", "--fix", "--allow-dirty", "--allow-staged"])
-                            .current_dir(project_path)
-                            .output()?;
+                        let mut fix = std::process::Command::new("cargo");
+                        fix.args(["clippy", "--fix", "--allow-dirty", "--allow-staged"])
+                            .current_dir(project_path);
+                        let output = crate::utils::own_cargo::output_async(fix).await?;
 
                         if output.status.success() {
                             fixed_count += 1;

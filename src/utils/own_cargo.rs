@@ -4,22 +4,26 @@
 //! and goes by file times: if the files here are older than the last build, it takes
 //! the result of the other checkout. Its JSON output says which results it reused.
 
-use crate::utils::pmat_cache_dir::{project_cache_key, user_cache_root};
+use crate::cli::verify::strip_ansi;
+use crate::utils::bounded_command;
+use crate::utils::pmat_cache_dir::{ensure_self_ignoring_dir, project_cache_key, user_cache_root};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Result};
+use std::io::{BufRead, BufReader, Error, ErrorKind, Read, Result};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::SystemTime;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant, SystemTime};
 
 /// This checkout, and then the results that were built from it, one `time path` per line.
 const RECORD: &str = ".pmat/verify-results";
 
 /// A run of cargo with JSON output.
 pub(crate) struct Run {
-    pub(crate) ok: bool,
-    pub(crate) output: String,
+    output: Output,
+    /// Where cargo's messages end and the output of the tests starts.
+    messages_end: usize,
     built: Vec<Built>,
 }
 
@@ -93,35 +97,138 @@ fn script_run(out_dir: &Value, source: PathBuf, compiled: bool, locked: SystemTi
     }
 }
 
-/// Runs cargo and looks at each result at the moment cargo names it.
-pub(crate) fn cargo(cmd: &mut Command) -> Result<Run> {
-    cmd.stdin(Stdio::null()).env("CARGO_TERM_COLOR", "never");
-    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    let errors = child.stderr.take();
-    // Read both at once: cargo stops when one of the pipes is full.
-    let errors = std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let _ = errors.map(|mut e| e.read_to_end(&mut text));
-        text
-    });
-    let (mut text, mut built, mut start) = (Vec::new(), Vec::new(), 0);
-    let mut said = Said::default();
-    if let Some(mut out) = child.stdout.take().map(BufReader::new) {
-        let mut building = true;
-        while out.read_until(b'\n', &mut text)? > 0 {
-            let line = &text[start..];
-            built.extend(said.result_in(line).filter(|_| building));
-            // What follows comes from the tests, and they may run cargo themselves.
-            building &= !line.starts_with(b"{\"reason\":\"build-finished\"");
-            start = text.len();
+/// Reads what cargo prints and looks at each result at the moment cargo names it.
+/// Returns the text, the results, and where the messages about the build end: what
+/// follows comes from the tests, and they may run cargo themselves.
+fn read_messages(out: impl Read) -> (Vec<u8>, (Vec<Built>, usize)) {
+    let (mut out, mut said) = (BufReader::new(out), Said::default());
+    let (mut text, mut built, mut start, mut end) = (Vec::new(), Vec::new(), 0, None);
+    while out.read_until(b'\n', &mut text).is_ok_and(|n| n > 0) {
+        let line = &text[start..];
+        if end.is_none() {
+            built.extend(said.result_in(line));
+            let is_last = line.starts_with(b"{\"reason\":\"build-finished\"");
+            end = is_last.then_some(text.len());
         }
+        start = text.len();
     }
-    text.extend(errors.join().unwrap_or_default());
+    let end = end.unwrap_or(text.len());
+    (text, (built, end))
+}
+
+/// Runs a cargo command that has JSON output.
+fn run(cmd: &mut Command, limit: Option<Duration>) -> Result<Run> {
+    cmd.env("CARGO_TERM_COLOR", "never");
+    let (output, (built, messages_end)) = if let Some(limit) = limit {
+        let (outcome, read) = bounded_command::run_reading(cmd, limit, read_messages)?;
+        let done = outcome.output()?.zip(read);
+        done.ok_or_else(|| Error::new(ErrorKind::TimedOut, "cargo did not finish in time"))?
+    } else {
+        cmd.stdin(Stdio::null());
+        let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+        let errors = child.stderr.take();
+        // Read both at once: cargo stops when one of the pipes is full.
+        let errors = std::thread::spawn(move || {
+            let mut text = Vec::new();
+            let _ = errors.map(|mut e| e.read_to_end(&mut text));
+            text
+        });
+        let read = child.stdout.take().map(read_messages);
+        let (stdout, read) = read.unwrap_or_default();
+        let output = Output {
+            stderr: errors.join().unwrap_or_default(),
+            status: child.wait()?,
+            stdout,
+        };
+        (output, read)
+    };
     Ok(Run {
-        ok: child.wait()?.success(),
-        output: super::verify::strip_ansi(&String::from_utf8_lossy(&text)),
+        output,
+        messages_end,
         built,
     })
+}
+
+/// Runs cargo with JSON output, for [`OwnResults::judge`].
+pub(crate) fn cargo(cmd: &mut Command) -> Result<Run> {
+    run(cmd, None)
+}
+
+/// `cmd.output()` for a cargo command that builds something, without results of
+/// another checkout. The output is the usual one, also without `--message-format`.
+///
+/// # Errors
+/// When cargo cannot start, and when it could not be made to build here.
+pub(crate) fn output(cmd: &Command) -> Result<Output> {
+    own_output(cmd, None)
+}
+
+/// [`output`] with a limit for everything together. `None` when that was not enough.
+pub(crate) fn output_within(cmd: &Command, limit: Duration) -> Result<Option<Output>> {
+    match own_output(cmd, Some(limit)) {
+        Err(e) if e.kind() == ErrorKind::TimedOut => Ok(None),
+        output => output.map(Some),
+    }
+}
+
+fn own_output(cmd: &Command, limit: Option<Duration>) -> Result<Output> {
+    let args: Vec<_> = cmd.get_args().collect();
+    let cut = args.iter().position(|a| *a == "--").unwrap_or(args.len());
+    let (own_args, rest) = args.split_at(cut);
+    let asked_for = |flag: &str| {
+        let starts = |a: &&OsStr| a.to_string_lossy().starts_with(flag);
+        own_args.iter().any(starts)
+    };
+    let wants_json = asked_for("--message-format");
+    let json = (!wants_json).then_some(OsStr::new("--message-format=json-render-diagnostics"));
+    let command = |more: Option<&OsStr>| {
+        let mut copy = Command::new(cmd.get_program());
+        copy.args(own_args).args(json).args(more).args(rest);
+        in_same_place(copy, cmd)
+    };
+    let started = Instant::now();
+    let left = || limit.map(|limit| limit.saturating_sub(started.elapsed()));
+    let project = cmd.get_current_dir().unwrap_or(Path::new("."));
+    let mut own = OwnResults::of(project);
+    let mut settle = |mut cmd: Command| own.settle(|| run(&mut cmd, left()));
+    // Tests of another checkout must not even run here, so build the own ones first.
+    let is_test = own_args.first().is_some_and(|a| *a == "test") && !asked_for("--no-run");
+    let mut run = settle(command(is_test.then_some(OsStr::new("--no-run"))))?;
+    if is_test && run.output.status.success() {
+        run = settle(command(None))?;
+    }
+    if !wants_json {
+        drop_messages(&mut run);
+    }
+    Ok(run.output)
+}
+
+/// The folder and the environment of `original` for a new command.
+fn in_same_place(mut copy: Command, original: &Command) -> Command {
+    for (name, value) in original.get_envs() {
+        match value {
+            Some(value) => copy.env(name, value),
+            None => copy.env_remove(name),
+        };
+    }
+    original.get_current_dir().map(|dir| copy.current_dir(dir));
+    copy
+}
+
+/// Takes cargo's messages out of an output whose caller did not ask for them.
+fn drop_messages(run: &mut Run) {
+    let messages = run.output.stdout.drain(..run.messages_end);
+    let text = messages.collect::<Vec<_>>();
+    let lines = text.split_inclusive(|b| *b == b'\n');
+    let other = lines.filter(|l| !l.starts_with(b"{\"reason\":"));
+    let kept = other.flatten().copied().collect::<Vec<_>>();
+    run.output.stdout.splice(..0, kept);
+}
+
+/// [`output`] off the threads of the async runtime.
+pub(crate) async fn output_async(cmd: Command) -> Result<Output> {
+    let output = tokio::task::spawn_blocking(move || output(&cmd)).await;
+    output.map_err(Error::other)?
 }
 
 /// The line that the record holds for a file as it is now.
@@ -187,7 +294,8 @@ impl<'a> OwnResults<'a> {
         self.lines.dedup();
         let text = checkout(self.project) + "\n" + &self.lines.join("\n");
         let put = |record: &PathBuf| {
-            let _ = record.parent().map(std::fs::create_dir_all);
+            // Git must not show it as a new file of the project.
+            let _ = record.parent().map(ensure_self_ignoring_dir);
             std::fs::write(record, &text).is_ok()
         };
         let _ = self.records.iter().any(put);
@@ -207,19 +315,16 @@ impl<'a> OwnResults<'a> {
 
     /// Run cargo until every result was built by a run like this one, in this checkout.
     /// A result of a plain `cargo build` is not known here and is built again once.
-    pub(crate) fn judge(&mut self, mut run: impl FnMut() -> Result<Run>) -> (bool, String) {
+    fn settle(&mut self, mut run: impl FnMut() -> Result<Run>) -> Result<Run> {
         let mut source = String::new();
         for _ in 0..3 {
-            let run = match run() {
-                Ok(run) => run,
-                Err(e) => return (false, format!("failed to run cargo: {e}")),
-            };
+            let run = run()?;
             let new = run.built.iter().filter(|b| !b.reused);
             self.lines.extend(new.filter_map(|b| b.line.clone()));
             let foreign = self.foreign(&run.built);
             self.write();
             let Some(first) = foreign.first() else {
-                return (run.ok, run.output);
+                return Ok(run);
             };
             source = first.source.display().to_string();
             foreign.iter().for_each(|b| drop(touch(&b.source)));
@@ -227,13 +332,24 @@ impl<'a> OwnResults<'a> {
         let help = "Set CARGO_TARGET_DIR to a new, empty folder.";
         let why = "The file cannot get a new time, or another checkout uses this target folder.";
         let what = format!("cargo kept using a result of {source} that was not built here");
-        (
-            false,
-            format!("error: could not tell: {what}. {why} {help}"),
-        )
+        Err(Error::other(format!(
+            "could not tell: {what}. {why} {help}"
+        )))
+    }
+
+    /// [`Self::settle`] as a verdict, with everything that cargo printed.
+    pub(crate) fn judge(&mut self, run: impl FnMut() -> Result<Run>) -> (bool, String) {
+        match self.settle(run) {
+            Ok(Run { mut output, .. }) => {
+                output.stdout.append(&mut output.stderr);
+                let text = strip_ansi(&String::from_utf8_lossy(&output.stdout));
+                (output.status.success(), text)
+            }
+            Err(e) => (false, format!("error: {e}")),
+        }
     }
 }
 
 #[cfg(test)]
-#[path = "verify_fresh_tests.rs"]
+#[path = "own_cargo_tests.rs"]
 mod tests;

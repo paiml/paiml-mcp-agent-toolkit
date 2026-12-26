@@ -84,10 +84,7 @@ pub fn run_clippy(project_path: &Path, _timeout_secs: Option<u64>) -> io::Result
         .current_dir(project_path);
 
     // Run without timeout (timeouts handled at scorer level via --full flag)
-    match cmd.output() {
-        Ok(output) => Ok(Some(output)),
-        Err(e) => Err(e),
-    }
+    crate::utils::own_cargo::output(&cmd).map(Some)
 }
 
 /// Run rustfmt check with timeout

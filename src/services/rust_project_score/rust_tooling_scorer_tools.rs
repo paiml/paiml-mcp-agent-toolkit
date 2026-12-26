@@ -29,7 +29,7 @@ impl RustToolingScorer {
     pub(super) const AUDIT_POINTS: f64 = 7.0;
 
     /// Run clippy and calculate tiered score
-    pub(super) fn score_clippy(&self, project_path: &Path) -> ScorerResult<f64> {
+    pub(crate) fn score_clippy(&self, project_path: &Path) -> ScorerResult<f64> {
         // Check if Cargo.toml exists
         if !project_path.join("Cargo.toml").exists() {
             return Err(ScorerError::InvalidProject(
@@ -38,14 +38,11 @@ impl RustToolingScorer {
         }
 
         // Run clippy with JSON output
-        let output = Command::new("cargo")
-            .arg("clippy")
-            .arg("--all-targets")
-            .arg("--")
-            .arg("-D")
-            .arg("warnings")
-            .current_dir(project_path)
-            .output();
+        let mut clippy = Command::new("cargo");
+        clippy
+            .args(["clippy", "--all-targets", "--", "-D", "warnings"])
+            .current_dir(project_path);
+        let output = crate::utils::own_cargo::output(&clippy);
 
         match output {
             Ok(result) => {
@@ -151,30 +148,18 @@ impl RustToolingScorer {
 
     /// Parse cargo-audit JSON output to count vulnerabilities by severity
     fn parse_audit_json(&self, json_str: &str) -> VulnerabilityCount {
+        // cargo-audit JSON format: { "vulnerabilities": { "list": [...] } }
+        let json = serde_json::from_str::<serde_json::Value>(json_str).unwrap_or_default();
+        let list = json["vulnerabilities"]["list"].as_array();
         let mut counts = VulnerabilityCount::default();
-
-        // Try to parse as JSON
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(json_str) {
-            // cargo-audit JSON format: { "vulnerabilities": { "list": [...] } }
-            if let Some(vulns) = json.get("vulnerabilities").and_then(|v| v.get("list")) {
-                if let Some(vuln_array) = vulns.as_array() {
-                    for vuln in vuln_array {
-                        // Extract advisory.severity from each item
-                        if let Some(severity) = vuln
-                            .get("advisory")
-                            .and_then(|a| a.get("severity"))
-                            .and_then(|s| s.as_str())
-                        {
-                            match severity.to_lowercase().as_str() {
-                                "critical" => counts.critical += 1,
-                                "high" => counts.high += 1,
-                                "medium" => counts.medium += 1,
-                                "low" => counts.low += 1,
-                                _ => {} // Ignore unknown severities
-                            }
-                        }
-                    }
-                }
+        for vulnerability in list.into_iter().flatten() {
+            let severity = vulnerability["advisory"]["severity"].as_str();
+            match severity.unwrap_or_default().to_lowercase().as_str() {
+                "critical" => counts.critical += 1,
+                "high" => counts.high += 1,
+                "medium" => counts.medium += 1,
+                "low" => counts.low += 1,
+                _ => {} // Ignore unknown severities
             }
         }
 
@@ -196,7 +181,7 @@ impl RustToolingScorer {
     /// Score clippy based on mode (10pts)
     /// `Ok(None)` means NOT MEASURED — fast mode does not run clippy, and a
     /// machine without the toolchain cannot. See [`Self::CLIPPY_POINTS`].
-    pub(super) fn score_clippy_by_mode(
+    pub(crate) fn score_clippy_by_mode(
         &self,
         project_path: &Path,
         mode: ScoringMode,

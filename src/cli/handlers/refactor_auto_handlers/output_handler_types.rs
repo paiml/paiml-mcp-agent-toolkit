@@ -65,8 +65,8 @@ struct QualityImprovement {
 /// Compilation validation result
 #[derive(Debug)]
  // Used in refactoring workflow
-struct CompilationResult {
-    success: bool,
+pub(crate) struct CompilationResult {
+    pub(crate) success: bool,
     error_message: String,
     warnings_count: u32,
 }

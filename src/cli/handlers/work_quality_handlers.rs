@@ -7,6 +7,7 @@
 
 use crate::cli::colors as c;
 use crate::services::git_test_filter::{self, ChangedModules};
+use crate::utils::own_cargo;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -30,12 +31,32 @@ fn gate_budget() -> Option<Duration> {
     parse_gate_budget(std::env::var("PMAT_WORK_GATE_TIMEOUT_SECS").ok().as_deref())
 }
 
+/// What cargo says about this checkout, not about another one that shares its target
+/// folder (GH-2812). `None` when it was still running at the deadline.
+fn own_cargo_output(
+    cmd: &std::process::Command,
+    budget: Option<Duration>,
+) -> std::io::Result<Option<std::process::Output>> {
+    match budget {
+        Some(budget) => own_cargo::output_within(cmd, budget),
+        None => own_cargo::output(cmd).map(Some),
+    }
+}
+
 /// Run a child to completion within `budget`. `None` means it was still running
 /// at the deadline and was killed (our own child only); `gate_step_with` fails it.
 fn run_bounded_status(
     cmd: &mut std::process::Command,
     budget: Option<Duration>,
 ) -> Result<Option<std::process::ExitStatus>> {
+    if cmd.get_program() == "cargo" {
+        let output = own_cargo_output(cmd, budget).context("Failed to run cargo")?;
+        if let Some(output) = &output {
+            print!("{}", String::from_utf8_lossy(&output.stdout));
+            eprint!("{}", String::from_utf8_lossy(&output.stderr));
+        }
+        return Ok(output.map(|output| output.status));
+    }
     let mut child = cmd.spawn().context("Failed to spawn gate step")?;
     let Some(budget) = budget else {
         return Ok(Some(child.wait()?));
@@ -85,15 +106,18 @@ fn gate_step(cmd: &mut std::process::Command, what: &str) -> Result<bool> {
 pub(crate) fn gate_output(
     cmd: &mut std::process::Command,
 ) -> std::io::Result<std::process::Output> {
-    let Some(budget) = gate_budget() else {
-        return cmd.output();
+    let budget = gate_budget();
+    let output = match budget {
+        _ if cmd.get_program() == "cargo" => own_cargo_output(cmd, budget)?,
+        Some(budget) => crate::utils::bounded_command::run_with_timeout(cmd, budget)?,
+        None => Some(cmd.output()?),
     };
-    crate::utils::bounded_command::run_with_timeout(cmd, budget)?.ok_or_else(|| {
+    output.ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::TimedOut,
             format!(
                 "exceeded budget of {}s (PMAT_WORK_GATE_TIMEOUT_SECS, 0 = unbounded)",
-                budget.as_secs()
+                budget.unwrap_or_default().as_secs()
             ),
         )
     })
@@ -439,13 +463,12 @@ fn falsify_test_regression(
     );
     println!("      {}", c::dim("Falsification: Running tests..."));
 
-    let status = Command::new("cargo")
-        .args(["test", "--lib", "--quiet"])
-        .current_dir(project_path)
-        .status()
-        .context("Failed to run cargo test")?;
+    let mut test = Command::new("cargo");
+    test.args(["test", "--lib", "--quiet"])
+        .current_dir(project_path);
+    let output = own_cargo::output(&test).context("Failed to run cargo test")?;
 
-    if status.success() {
+    if output.status.success() {
         println!(
             "      {}",
             c::pass(&format!("Hypothesis holds ({}/{} validated)", step, total))

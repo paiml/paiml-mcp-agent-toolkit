@@ -5,7 +5,7 @@
 //! a command that fills it waits for a reader before it can end.
 
 use std::io::{self, Read};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, ChildStdout, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -31,14 +31,31 @@ pub(crate) enum Outcome {
 /// The group is only killed while the command has not been waited for. Afterwards
 /// its id is free, and the signal could hit a stranger.
 pub(crate) fn run(cmd: &mut Command, limit: Duration) -> io::Result<Outcome> {
+    Ok(run_reading(cmd, limit, |out| (read_all(out), ()))?.0)
+}
+
+fn read_all(mut pipe: impl Read) -> Vec<u8> {
+    let mut text = Vec::new();
+    let _ = pipe.read_to_end(&mut text);
+    text
+}
+
+/// [`run`] for callers that look at the output while the command runs. `read` gets
+/// stdout and returns all of it, with what it learned; that is `None` unless the
+/// outcome is `Done`.
+pub(crate) fn run_reading<T: Send + 'static>(
+    cmd: &mut Command,
+    limit: Duration,
+    read: impl FnOnce(ChildStdout) -> (Vec<u8>, T) + Send + 'static,
+) -> io::Result<(Outcome, Option<T>)> {
     lead_new_process_group(cmd);
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let stdout = read_on_thread(child.stdout.take());
-    let stderr = read_on_thread(child.stderr.take());
+    let stdout = read_on_thread(child.stdout.take(), read);
+    let stderr = read_on_thread(child.stderr.take(), read_all);
 
     let started = Instant::now();
     let ended = loop {
@@ -52,42 +69,47 @@ pub(crate) fn run(cmd: &mut Command, limit: Duration) -> io::Result<Outcome> {
         let _ = child.wait();
         let _ = stdout.recv_timeout(DRAIN_GRACE);
         let _ = stderr.recv_timeout(DRAIN_GRACE);
-        return ended.map(|_| Outcome::TimedOut);
+        return ended.map(|_| (Outcome::TimedOut, None));
     };
-    let Ok(stdout) = stdout.recv_timeout(DRAIN_GRACE) else {
-        return Ok(Outcome::PipeHeld("stdout"));
+    let Ok((stdout, learned)) = stdout.recv_timeout(DRAIN_GRACE) else {
+        return Ok((Outcome::PipeHeld("stdout"), None));
     };
     let Ok(stderr) = stderr.recv_timeout(DRAIN_GRACE) else {
-        return Ok(Outcome::PipeHeld("stderr"));
+        return Ok((Outcome::PipeHeld("stderr"), None));
     };
-    Ok(Outcome::Done(Output {
+    let output = Output {
         status,
         stdout,
         stderr,
-    }))
+    };
+    Ok((Outcome::Done(output), Some(learned)))
 }
 
 /// [`run`] for callers that only care whether the limit was enough: `None` if not.
 pub(crate) fn run_with_timeout(cmd: &mut Command, limit: Duration) -> io::Result<Option<Output>> {
-    match run(cmd, limit)? {
-        Outcome::Done(output) => Ok(Some(output)),
-        Outcome::TimedOut => Ok(None),
-        Outcome::PipeHeld(pipe) => Err(io::Error::other(format!(
-            "the command ended, but something it started keeps {pipe} open"
-        ))),
+    run(cmd, limit)?.output()
+}
+
+impl Outcome {
+    /// `None` when the limit was not enough.
+    pub(crate) fn output(self) -> io::Result<Option<Output>> {
+        match self {
+            Self::Done(output) => Ok(Some(output)),
+            Self::TimedOut => Ok(None),
+            Self::PipeHeld(pipe) => Err(io::Error::other(format!(
+                "the command ended, but something it started keeps {pipe} open"
+            ))),
+        }
     }
 }
 
 /// A channel can be waited for with a limit, a thread cannot.
-fn read_on_thread<R: Read + Send + 'static>(pipe: Option<R>) -> Receiver<Vec<u8>> {
+fn read_on_thread<R: Read + Send + 'static, T: Send + 'static>(
+    pipe: Option<R>,
+    read: impl FnOnce(R) -> T + Send + 'static,
+) -> Receiver<T> {
     let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut buf);
-        }
-        let _ = tx.send(buf);
-    });
+    std::thread::spawn(move || pipe.map(|pipe| tx.send(read(pipe))));
     rx
 }
 

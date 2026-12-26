@@ -16,7 +16,7 @@
 //! narrower set would certify a build CI then rejects.
 
 use super::types::CachedMetric;
-use crate::utils::bounded_command::run_with_timeout;
+use crate::utils::own_cargo;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -52,7 +52,7 @@ pub(crate) fn count_lint_errors(output: &str) -> u64 {
 
 /// Run the lint CI enforces and persist its verdict.
 pub(crate) fn refresh_lint_cache(project_path: &Path) -> LintRefresh {
-    let output = match run_with_timeout(
+    let output = match own_cargo::output_within(
         Command::new("cargo")
             .args([
                 "clippy",
