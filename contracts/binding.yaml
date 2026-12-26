@@ -724,3 +724,15 @@ bindings:
   function: is_max_one_guard
   module_path: pmat::cli::handlers::comply_cb_detect::float_div_zero::is_max_one_guard
   status: implemented
+- contract: dead-items-v1.yaml
+  equation: dead_items_per_message
+  source_file: src/services/cargo_dead_code_analyzer/grouped_items.rs
+  function: dead_items_in
+  module_path: pmat::services::cargo_dead_code_analyzer::dead_items_in
+  status: implemented
+- contract: dead-items-v1.yaml
+  equation: dead_items_total
+  source_file: src/services/cargo_dead_code_analyzer/parsing.rs
+  function: parse_cargo_warnings
+  module_path: pmat::services::cargo_dead_code_analyzer::CargoDeadCodeAnalyzer::parse_cargo_warnings
+  status: implemented

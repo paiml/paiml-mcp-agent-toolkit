@@ -8,6 +8,7 @@
 //!
 //! Spec: `docs/specifications/pmat-verify-autonomous-preflight.md`.
 
+use crate::cli::verify_fresh::{self, OwnResults};
 use crate::cli::verify_lint_receipt;
 use anyhow::Result;
 use serde::Serialize;
@@ -276,8 +277,8 @@ fn run_stage(name: &str, args: &VerifyArgs) -> StageResult {
         "format" => stage_format(args),
         "complexity" => stage_complexity(),
         "satd" => stage_satd(),
-        "clippy" => stage_clippy(args),
-        "tests" => stage_tests(),
+        "clippy" => stage_clippy(args, Path::new("."), cargo),
+        "tests" => stage_tests(Path::new("."), cargo),
         // A name that is not a stage must never read as a pass. `select_stages`
         // rejects unknown names up front, so getting here means this match and
         // `STAGES` have drifted apart — report that, don't return green.
@@ -524,17 +525,26 @@ fn parse_satd_violation_count(output: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
-fn stage_tests() -> StageResult {
-    if !in_cargo_project(Path::new(".")) {
+fn stage_tests(here: &Path, cargo: impl Fn() -> Command) -> StageResult {
+    if !in_cargo_project(here) {
         return StageResult::not_applicable(
             "cargo test needs a Cargo project; no Cargo.toml in this directory or any parent",
         );
     }
     // Lib tests; clap tests need an 8MB stack or they SIGABRT.
-    let (ok, out) = run(cargo()
-        .args(["test", "--lib"])
-        .env("RUST_MIN_STACK", "8388608"));
-    StageResult::ran(ok, Vec::new(), tail(&out, 30))
+    let mut own = OwnResults::of(here); // no result of another checkout counts (#2767)
+    let mut cargo_test = |more: &[&str]| {
+        let mut test = cargo();
+        test.args(["test", "--lib", "--message-format=json-render-diagnostics"])
+            .args(more)
+            .env("RUST_MIN_STACK", "8388608");
+        own.judge(|| verify_fresh::cargo(&mut test))
+    };
+    let build = cargo_test(&["--no-run"]);
+    let (ok, out) = if build.0 { cargo_test(&[]) } else { build };
+    let text = out.lines().filter(|l| !l.starts_with("{\"reason\":"));
+    let text = text.collect::<Vec<_>>().join("\n");
+    StageResult::ran(ok, Vec::new(), tail(&text, 30))
 }
 
 /// Selector and lint flags for the clippy stage, matching `ci / lint` exactly.
@@ -562,8 +572,8 @@ fn clippy_question() -> String {
     format!("{CLIPPY_TARGETS} {}", CLIPPY_LINTS.join(" "))
 }
 
-fn stage_clippy(args: &VerifyArgs) -> StageResult {
-    if !in_cargo_project(Path::new(".")) {
+fn stage_clippy(args: &VerifyArgs, here: &Path, cargo: impl Fn() -> Command) -> StageResult {
+    if !in_cargo_project(here) {
         return StageResult::not_applicable(
             "cargo clippy needs a Cargo project; no Cargo.toml in this directory or any parent",
         );
@@ -574,7 +584,6 @@ fn stage_clippy(args: &VerifyArgs) -> StageResult {
     // for a no-op `cargo clippy --all-targets` on this crate) without ever
     // handing back a pass for a tree nobody linted. `--fix` deliberately
     // bypasses the reuse: it is asked to change the tree, not to judge it.
-    let here = Path::new(".");
     let question = clippy_question();
     if !args.fix {
         if let Ok(fp) = verify_lint_receipt::fingerprint(here, &question) {
@@ -603,7 +612,7 @@ fn stage_clippy(args: &VerifyArgs) -> StageResult {
     check
         .args(["clippy", CLIPPY_TARGETS, "--message-format=json", "--"])
         .args(CLIPPY_LINTS);
-    let (ok, out) = run(&mut check);
+    let (ok, out) = OwnResults::of(here).judge(|| verify_fresh::cargo(&mut check));
     let violations = parse_clippy_violations(&out);
     record_or_revoke(
         here,
@@ -846,6 +855,10 @@ fn print_text(report: &VerifyReport) {
         ),
     }
 }
+
+#[cfg(test)]
+#[path = "verify_stage_tests.rs"]
+mod stage_tests;
 
 #[cfg(test)]
 mod format_stage_tests {

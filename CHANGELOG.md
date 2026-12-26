@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The make targets that released from the working folder are deleted (`#2742`)**: `release-patch`, `-minor`, `-major`, `-auto`, `crate-release` and five helpers. A version is published only from its tag, with `make publish-from-tag`.
 
+### Fixed
+
+- **Output above 64 KB no longer ends in a timeout (`#2801`)**: the MCP tool `proof_status` and the checks CB-1700 to CB-1702 of `comply check` read the output of `pv`, `git log` and `gh` only after the end, and a full pipe never let it end. They now read it meanwhile. Refreshing the results of `cargo deny` and clippy no longer hangs when the command leaves something running.
+- **`analyze dead-code` counts every unused item (`#2803`)**. rustc puts the unused methods, fields and variants of one type into one message. pmat counted the first method of such a group and no field or variant, and nothing at all from seven items on.
+- **`analyze lint-hotspot` prints the format you asked for when there is nothing to report (`#2794`)**. `json` had the text of `enforcement-json`, `detailed` that of `summary`, and `--perf` did nothing. `json` now has the same three keys as with findings.
+- **`pmat verify` judges the files of this checkout (`#2767`)**. When two checkouts of a project shared a target folder, cargo could reuse the result of the other one: code that did not compile and tests that failed were "safe to commit", also in the pre-commit hook. `maintain health`, `quality-gates`, `analyze lint-hotspot` and `rust-project-score` still have this fault (`#2812`).
+- **A check of `quality-gate` that crashes no longer takes the report with it (`#2780`)**. pmat ended with code 101 and printed nothing; the list `caught` was always empty. The crash is now in `caught` and `not_measured`, the other checks still run, and the gate fails: code 1, or 5 with `--strict-exits`.
+
 ## [3.75.2] - 2026-12-25
 
 ### Changed
