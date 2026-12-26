@@ -587,9 +587,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_run_check_fmt() {
-        // Just verify it doesn't panic - actual formatting check may pass or fail
-        let result = run_check("cargo-fmt", Path::new("."), false, false).await;
-        assert!(result.is_ok(), "{:?}", result.err());
+        // A folder without a project: `cargo fmt` fails there, also on a machine without rustfmt.
+        let empty = tempfile::tempdir().expect("a folder");
+        let result = run_check("cargo-fmt", empty.path(), false, false).await;
+        assert!(result.is_err(), "{result:?}");
     }
 }
 

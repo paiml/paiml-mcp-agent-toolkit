@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.75.3] - 2026-12-26
+
+This version corrects wrong and incomplete results. Numbers can change although your code did not, and some
+options that did nothing are an error now. Read this list before you update a CI job.
+
+### Results and exit codes that change
+
+- **More functions, and other complexity.** `analyze complexity`, `context`, `query` and `analyze dag` find functions in C, C++, C#, Go, Java, Python, Ruby and Rust that they left out, and no longer list `if` or `catch` as functions (`#2756`, `#2754`, `#2747`, `#2733`). The cognitive complexity of Python code goes down (`#2722`). A limit in a CI job can react.
+- **More dead code.** `analyze dead-code` counts every unused method, field and variant (`#2803`).
+- **More warnings of `comply check`** in a workspace, and for contracts without postconditions (`#2739`, `#2734`).
+- **`quality-gates` compares the coverage of lines**, not of regions (`#2728`).
+- **An error instead of a result that nobody measured:** `deps-audit` without a `Cargo.lock`, `query --coverage-file` with a file it cannot read, `show-metrics` with an unknown metric or format, `analyze complexity --file` with a file it cannot analyze (`#2723`, `#2721`, `#2756`).
+- **The `pre-commit` hooks check the staged files**, and minimum grades for single languages have an effect (`#2729`).
+- **`test-discovery run` stops after 600 seconds** unless `--timeout` says otherwise (`#2736`).
+- **Run `pmat embed sync` once.** `semantic search` does not use an index of 3.75.2 or older (`#2724`). The index of `pmat query` is rebuilt by itself.
+
 ### Added
 
 - **`make release-ready` runs every check that must be green before a tag (`#2742`)**, on exactly one commit. It names everything that is missing in one call and ends with `READY <commit>` or `NOT READY`. A check that did not run counts as missing.
@@ -90,10 +106,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`docs/BENCHMARKS.md` and `docs/ml/REPRODUCIBILITY.md` are deleted (`#2727`)**: nothing measured their numbers. The links in `docs/` that led nowhere are corrected or removed.
 - **`make` targets that could not work are gone (`#2727`)**: the tests of a REST interface that pmat does not have, and four for mutation tests. Seven other targets called pmat with options that it refuses.
 - **`pmat showcase` checks every `.wasm` file and counts whole source files (`#2739`)**. The stage `wasm_budgets` read only the first file, so another one over its budget passed. It reads all of them and names each file that fails. Lines, complexity and grade of a source file ended at the first `#[cfg(test)]`, also when that was at the top. Only the item with the attribute is left out now.
+- **Builds with `typescript-ast-swc`, for example `--features full`, count the branches inside of JavaScript and TypeScript functions for the TDG score (`#2734`)**. Only code outside of functions counted. The released program does not have this feature.
 - **`pmat tdg` and `pmat analyze tdg` name a path that does not exist (`#2734`)**. They said "Permission denied" and "this file is not a source file".
 - **pmat says which files it leaves out because of their language (`#2733`)**. `pmat context`, `pmat query` and `pmat analyze satd` name them on stderr with the number of files, such as "12 Kotlin, 3 Bash". A project in such a language looked like one without functions. A test compares the table of languages in the README with what each command finds.
 - **Ten more guides describe only what pmat does (`#2727`)**. The pages about Java, Kotlin, Scala, WebAssembly, big-O, provability, deep context, the demo, clippy and stored grades listed commands and numbers that did not exist. A test now checks their commands.
-- **38 pages about commands and services that pmat does not have are deleted (`#2727`)**, such as `pmat mutate`, `pmat unified-quality`, `pmat memory` and a REST interface.
+- **38 pages about commands and services that the released program does not have are deleted (`#2727`)**, such as `pmat mutate` (`#2760`), `pmat unified-quality` and a REST interface.
+
+### Known defects
+
+- Commands other than `verify`, such as `analyze dead-code`, can still believe results of cargo that belong to another checkout when two checkouts share one target folder (`#2812`).
+
+
+These are also planned for 3.76.0:
+
+- `tdg`, `rust-project-score`, `repo-score`, `infra-score` and `cuda-tdg` give points for checks that did not run. `qa-work validate` cannot pass: it needs 80%, and only 7 of its 25 points are checked automatically. `qa-work spec` does not test a limit written with `<=`. `repo-score --deep` does not find a large file that was committed and deleted later (`#2725`).
+- `analyze complexity` shows the numbers of a function under another one with the same name when a trait declares it without a body (`#2712`).
+- The MCP tools `pmat_get_function` and `pmat_find_similar` take the first of several functions with the same name in a file, and `scaffold_project` only counts files and lines. The sub-agents of `scaffold create-subagent` name MCP tools that do not exist (`#2740`).
+- Some public functions of the library that no command uses return constants instead of results (`#2730`).
+- The default settings of `comply` switch on the checks `cb-050` and `cb-070`, which never run (`#2792`).
+- The limits for memory and processor time of `tdg` never apply, because nothing measures the usage (`#2793`).
+- The web page of `demo`, which only builds with the feature `demo` have, shows invented numbers (`#2795`).
+- `enforcement_mode` and `zero_satd_tolerance` of the MCP tool `pdmt_deterministic_todos` have no effect (`#2799`).
 
 ## [3.75.2] - 2026-12-25
 
