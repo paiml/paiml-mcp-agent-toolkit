@@ -2,7 +2,7 @@
   github_issue: 2729
   item_type: task
   title: Scores do not find git hooks in linked worktrees or in a folder of your own
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:52:09+00:00"

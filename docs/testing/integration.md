@@ -129,4 +129,4 @@ Configuration in `.github/workflows/test.yml`
 
 - [Property-Based Testing](./property-based.md)
 - [Performance Testing](./performance.md)
-- [SPECIFICATION.md Section 29](../SPECIFICATION.md#29-integration-testing)
+- SPECIFICATION.md Section 29

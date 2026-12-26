@@ -4016,7 +4016,7 @@ the credibility fix ships a command that still reports a number it did not measu
 
 **Acceptance test.** The merged extractor `grep -ohE 'pmat [a-z][a-z-]+'` prints **six** BAD lines,
 five of them English prose (`pmat itself as`, `pmat as a subprocess`, `--transport http pmat
-http://…`, `[pmat book](…)`, `every pmat invocation cited`) — red for the wrong reason, and the
+http://…`, `pmat book`, `every pmat invocation cited`) — red for the wrong reason, and the
 cheapest way to green it is tightening the regex, i.e. the gaming path. Corrected extractor:
 restrict to fenced ` ```bash `/` ```sh `/` ```yaml ` blocks and inline backticks, require `pmat` in
 command position, reject a following `:` or `/`:

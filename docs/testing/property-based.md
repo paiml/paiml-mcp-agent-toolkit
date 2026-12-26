@@ -108,4 +108,4 @@ See `.github/workflows/test.yml` for configuration.
 
 - [Integration Testing](./integration.md)
 - [Performance Testing](./performance.md)
-- [SPECIFICATION.md Section 28](../SPECIFICATION.md#28-property-based-testing)
+- SPECIFICATION.md Section 28

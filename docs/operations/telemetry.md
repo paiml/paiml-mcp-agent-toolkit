@@ -284,5 +284,5 @@ fn log_file_analysis(path: &Path) {
 ## Related Documentation
 
 - [Error Handling](./error-handling.md)
-- [Configuration](./configuration.md)
-- [SPECIFICATION.md Section 35](../SPECIFICATION.md#35-logging-telemetry)
+- Configuration
+- SPECIFICATION.md Section 35

@@ -164,5 +164,5 @@ async fn test_concurrent_load() {
 
 - [Property-Based Testing](./property-based.md)
 - [Integration Testing](./integration.md)
-- [SPECIFICATION.md Section 30](../SPECIFICATION.md#30-performance-testing)
-- [Memory Management](../SPECIFICATION.md#26-memory-management)
+- SPECIFICATION.md Section 30
+- Memory Management

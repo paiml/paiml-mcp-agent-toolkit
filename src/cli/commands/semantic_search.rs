@@ -164,7 +164,6 @@ pub struct MutateArgs {
     /// Automatically detects cargo-mutants installation and validates version compatibility.
     ///
     /// Example: pmat mutate --use-cargo-mutants --timeout 600
-    /// Guide: docs/user-guides/cargo-mutants-integration.md
     #[arg(long)]
     pub use_cargo_mutants: bool,
 

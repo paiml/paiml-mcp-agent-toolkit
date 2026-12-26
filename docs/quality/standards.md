@@ -183,4 +183,4 @@ No overrides without:
 
 - [Quality Gates](../execution/quality-gates.md)
 - [Toyota Way Principles](../../CLAUDE.md)
-- [SPECIFICATION.md Section 31-33](../SPECIFICATION.md#31-zero-satd-policy)
+- SPECIFICATION.md Section 31-33
