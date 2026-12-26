@@ -109,102 +109,6 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    // === QualityGateSummaryTool Tests ===
-
-    #[test]
-    fn test_quality_gate_summary_tool_new() {
-        let tool = QualityGateSummaryTool::new();
-        let _ = tool;
-    }
-
-    #[test]
-    fn test_quality_gate_summary_tool_default() {
-        let tool = QualityGateSummaryTool;
-        let _ = tool;
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_invalid_args() {
-        let tool = QualityGateSummaryTool::new();
-        let args = json!({"invalid": "args"});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.to_string().contains("Invalid arguments"));
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_missing_paths() {
-        let tool = QualityGateSummaryTool::new();
-        let args = json!({});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_empty_paths() {
-        let tool = QualityGateSummaryTool::new();
-        let args = json!({"paths": []});
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_json_format() {
-        let tool = QualityGateSummaryTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()],
-            "format": "json"
-        });
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_markdown_format() {
-        let tool = QualityGateSummaryTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()],
-            "format": "markdown"
-        });
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_ok());
-        let value = result.unwrap();
-        assert!(value.get("markdown").is_some());
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_unsupported_format() {
-        let tool = QualityGateSummaryTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()],
-            "format": "xml"
-        });
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(err.to_string().contains("Unsupported format"));
-    }
-
-    #[tokio::test]
-    async fn test_quality_gate_summary_tool_default_format() {
-        let tool = QualityGateSummaryTool::new();
-        let fixture = fixture_dir();
-        let fixture_dir_path = fixture.path().display().to_string();
-        let args = json!({
-            "paths": [fixture_dir_path.as_str()]
-        });
-        let result = tool.handle(args, test_extra()).await;
-        // Default format (json) should work
-        assert!(result.is_ok());
-    }
-
     // === QualityGateBaselineTool Tests ===
 
     #[test]
@@ -356,27 +260,6 @@ mod tests {
         assert_eq!(args.paths, vec!["/path1", "/path2"]);
         assert!(args.strict);
         assert_eq!(args.file, Some("/specific/file.rs".to_string()));
-    }
-
-    // === QualityGateSummaryArgs Deserialization Tests ===
-
-    #[test]
-    fn test_quality_gate_summary_args_deserialize_minimal() {
-        let json = json!({"paths": ["/path"]});
-        let args: QualityGateSummaryArgs = serde_json::from_value(json).unwrap();
-        assert_eq!(args.paths, vec!["/path"]);
-        assert!(args.format.is_none());
-    }
-
-    #[test]
-    fn test_quality_gate_summary_args_deserialize_full() {
-        let json = json!({
-            "paths": ["/path1", "/path2"],
-            "format": "markdown"
-        });
-        let args: QualityGateSummaryArgs = serde_json::from_value(json).unwrap();
-        assert_eq!(args.paths, vec!["/path1", "/path2"]);
-        assert_eq!(args.format, Some("markdown".to_string()));
     }
 
     // === QualityGateBaselineArgs Deserialization Tests ===

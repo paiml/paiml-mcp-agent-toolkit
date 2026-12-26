@@ -34,6 +34,3 @@
 /Makefile @paiml/core
 /Cargo.toml @paiml/core
 /Cargo.lock @paiml/core
-
-# Security-sensitive files
-/server/src/services/mutation/ @paiml/security

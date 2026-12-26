@@ -138,9 +138,7 @@ pub mod parity;
 /// Sovereign `pmat update` + daily check (pmat#1425).
 pub mod self_update;
 
-#[cfg(feature = "standard-deps")]
-pub mod contracts; // Uniform contracts across ALL interfaces (CLI, MCP, HTTP)
-                   // Feature-gated: Demo/showcase functionality (opt-in, ~13,400 lines)
+// Feature-gated: Demo/showcase functionality (opt-in, ~13,400 lines)
 #[cfg(all(feature = "standard-deps", feature = "demo"))]
 pub mod demo;
 #[cfg(feature = "standard-deps")]
@@ -163,8 +161,6 @@ pub mod mcp; // MCP tools and handlers (Sprint 30: Semantic search tools)
 pub mod mcp_integration; // MCP protocol integration
 #[cfg(feature = "standard-deps")]
 pub mod mcp_pmcp; // Now always available with pmcp 1.0
-#[cfg(feature = "standard-deps")]
-pub mod mcp_server;
 #[cfg(feature = "standard-deps")]
 pub mod models;
 // Feature-gated: Only used by agents and mcp_integration modules (~921 lines)
@@ -226,8 +222,6 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 #[cfg(feature = "standard-deps")]
 use tokio::sync::RwLock;
-#[cfg(feature = "standard-deps")]
-use tracing::info;
 
 #[cfg(feature = "standard-deps")]
 use crate::models::template::TemplateResource;
@@ -447,35 +441,6 @@ impl TemplateServer {
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn warm_cache(&self) -> Result<()> {
-        let common_templates = vec![
-            "template://makefile/rust/cli",
-            "template://makefile/deno/cli",
-            "template://makefile/python-uv/cli",
-            "template://readme/rust/cli",
-            "template://gitignore/rust/cli",
-        ];
-
-        info!(
-            "Warming cache with {} common templates",
-            common_templates.len()
-        );
-
-        for template_uri in common_templates {
-            match self.get_template_metadata(template_uri).await {
-                Ok(resource) => {
-                    let _ = self.get_template_content(&resource.s3_object_key).await;
-                }
-                Err(e) => {
-                    info!("Failed to warm cache for {}: {}", template_uri, e);
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub async fn get_template_metadata(&self, _uri: &str) -> Result<Arc<TemplateResource>> {
         // Dummy implementation - use StatelessTemplateServer instead
         Err(anyhow::anyhow!(
@@ -625,15 +590,6 @@ mod lib_unit_tests {
     // #696: `test_process_mcp_line_valid` / `test_process_mcp_line_invalid_json`
     // were deleted with `process_mcp_line`. The first also asserted
     // `result.is_ok() || result.is_err()`, which is true of every `Result`.
-
-    #[tokio::test]
-    async fn test_template_server_warm_cache() {
-        let server = TemplateServer::new().await.unwrap();
-        // warm_cache calls get_template_metadata which returns error
-        let result = server.warm_cache().await;
-        // Should complete without panic (errors are logged)
-        assert!(result.is_ok());
-    }
 }
 
 /// What a refused call says, or nothing when it was not refused.

@@ -83,13 +83,6 @@ pub fn list_templates() -> Vec<String> {
     registry.list_available()
 }
 
-/// Not implemented: always an error, because there is no format for template files yet.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-pub fn validate_template(path: &Path) -> Result<()> {
-    let registry = TemplateRegistry::new();
-    registry.validate_template_file(path)
-}
-
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod coverage_tests {
@@ -102,13 +95,6 @@ mod coverage_tests {
             !templates.is_empty(),
             "the built-in template list must not be empty"
         );
-    }
-
-    #[test]
-    fn test_validate_template_nonexistent() {
-        let result = validate_template(Path::new("/nonexistent/template.toml"));
-        // Should fail for nonexistent file
-        assert!(result.is_err());
     }
 
     #[test]

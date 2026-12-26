@@ -89,32 +89,6 @@ impl ToolHandler for QualityGateTool {
 }
 
 #[async_trait]
-impl ToolHandler for QualityGateSummaryTool {
-    async fn handle(&self, args: Value, _extra: RequestHandlerExtra) -> Result<Value> {
-        debug!("Handling quality-gate.summary with args: {}", args);
-
-        let params: QualityGateSummaryArgs = serde_json::from_value(args)
-            .map_err(|e| Error::validation(format!("Invalid arguments: {e}")))?;
-
-        let paths = crate::mcp_pmcp::tool_schemas::resolve_existing_paths(params.paths)?;
-
-        let summary = tool_functions::quality_gate_summary(&paths)
-            .await
-            .map_err(|e| Error::internal(format!("Quality gate summary failed: {e}")))?;
-
-        // Return the summary in requested format
-        match params.format.as_deref() {
-            Some("markdown") => Ok(json!({
-                "summary": summary,
-                "markdown": "Quality gate summary in markdown format (not implemented)"
-            })),
-            Some("json") | None => Ok(summary),
-            Some(format) => Err(Error::validation(format!("Unsupported format: {format}"))),
-        }
-    }
-}
-
-#[async_trait]
 impl ToolHandler for QualityGateBaselineTool {
     async fn handle(&self, args: Value, _extra: RequestHandlerExtra) -> Result<Value> {
         debug!("Handling quality-gate.baseline with args: {}", args);

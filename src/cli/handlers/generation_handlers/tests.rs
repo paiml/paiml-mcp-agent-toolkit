@@ -680,19 +680,6 @@ async fn test_handle_list_agent_templates() {
     assert!(result.is_ok());
 }
 
-/// Every file that exists was "valid".
-#[tokio::test]
-async fn test_handle_validate_agent_template_calls_no_file_valid() {
-    let temp_dir = TempDir::new().expect("tempdir");
-    let template = temp_dir.path().join("template.toml");
-    std::fs::write(&template, "[template]\nname = \"test\"").expect("template");
-    for path in [template, PathBuf::from("/nonexistent/template.toml")] {
-        let result = handle_validate_agent_template(path).await;
-        let error = result.expect_err("nothing was checked");
-        assert_eq!(crate::cli_exit::code_for(&error) as i32, 2, "{error}");
-    }
-}
-
 // ============================================================================
 // Edge Case Tests
 // ============================================================================

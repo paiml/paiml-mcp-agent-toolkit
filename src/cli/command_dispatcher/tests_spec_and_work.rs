@@ -95,25 +95,6 @@
         assert!(result.is_ok(), "{:?}", result.err());
     }
 
-    // Test: execute_refactor_command routing
-
-    #[tokio::test]
-    async fn test_refactor_status_routing() {
-        use crate::cli::commands::RefactorCommands;
-        use crate::cli::enums::RefactorOutputFormat;
-        use tempfile::TempDir;
-
-        let temp_dir = TempDir::new().expect("internal error");
-        let checkpoint = temp_dir.path().join("refactor_state.json");
-
-        let refactor_cmd = RefactorCommands::Status {
-            checkpoint,
-            format: RefactorOutputFormat::Json,
-        };
-        let result = CommandDispatcher::execute_refactor_command(refactor_cmd).await;
-        assert!(crate::error_of(result).contains("`pmat refactor status` is not implemented"));
-    }
-
     // Test: execute_roadmap_command routing
 
     /// RAII guard restoring `PMAT_ROADMAP_PATH` to its previous value on drop.

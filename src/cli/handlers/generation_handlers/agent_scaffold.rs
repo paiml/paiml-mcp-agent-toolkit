@@ -257,14 +257,3 @@ pub async fn handle_list_agent_templates() -> Result<()> {
 
     Ok(())
 }
-
-/// `scaffold validate-template` is not implemented. It called every existing file valid.
-#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-pub async fn handle_validate_agent_template(path: PathBuf) -> Result<()> {
-    let checked = crate::scaffold::agent::validate_template(&path);
-    checked.map_err(|error| {
-        let hint = "`pmat scaffold validate-template` is not implemented;\n\
-                    `pmat scaffold list-templates` shows the built-in templates";
-        with_code(ExitCode::MisuseError, anyhow::anyhow!("{error}\n{hint}"))
-    })
-}

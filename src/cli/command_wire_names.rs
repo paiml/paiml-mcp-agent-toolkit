@@ -127,9 +127,6 @@ pub fn classify_analyze_command(
         AnalyzeCommands::Topics { .. } => (Specialized, "analyze-topics"),   // PMAT-SEARCH-011
         AnalyzeCommands::Models { .. } => (Specialized, "analyze-models"),
 
-        #[cfg(feature = "mutation-testing")]
-        AnalyzeCommands::Mutate { .. } => (Specialized, "analyze-mutate"),
-
         #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
         AnalyzeCommands::DeepWasm { .. } => (Specialized, "analyze-deep-wasm"),
     }
@@ -187,8 +184,6 @@ pub fn classify_command(command: &Commands) -> (CommandCategory, &'static str) {
         Commands::Falsify { .. } => (Analysis, "falsify"),
         Commands::Sql { .. } => (Analysis, "sql"),
         Commands::Verify(_) => (Analysis, "verify"),
-        #[cfg(feature = "mutation-testing")]
-        Commands::Mutate(_) => (Analysis, "mutate"),
 
         // Operations and maintenance
         Commands::Serve { .. } => (Operations, "serve"),
@@ -244,7 +239,6 @@ pub fn classify_command(command: &Commands) -> (CommandCategory, &'static str) {
 pub fn qdd_command_name(qdd_cmd: &QddCommands) -> &'static str {
     match qdd_cmd {
         QddCommands::Create { .. } => "qdd-create",
-        QddCommands::Refactor { .. } => "qdd-refactor",
         QddCommands::Validate { .. } => "qdd-validate",
     }
 }

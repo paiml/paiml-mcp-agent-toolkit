@@ -630,32 +630,6 @@ mod coverage_tests {
         assert!(result.is_ok());
     }
 
-    /// GH-2710: it replaced a working file with code that did not compile.
-    #[tokio::test]
-    async fn qdd_refactor_is_refused_and_changes_nothing() {
-        let temp_dir = TempDir::new().expect("tempdir");
-        let file = temp_dir.path().join("work.rs");
-        let code = "fn f(x: Option<u8>) -> u8 {\n    x.unwrap()\n}\n";
-        fs::write(&file, code).expect("write");
-        for dry_run in [true, false] {
-            let command = QddCommands::Refactor {
-                file: file.clone(),
-                function: None,
-                profile: QddQualityProfile::Extreme,
-                max_complexity: None,
-                min_coverage: None,
-                output: None,
-                dry_run,
-            };
-            let refusal = handle_qdd_command(command).await.expect_err("refused");
-            assert_eq!(crate::cli_exit::code_for(&refusal), ExitCode::MisuseError);
-            assert!(refusal.to_string().contains("not implemented"), "{refusal}");
-        }
-        assert_eq!(fs::read_to_string(&file).expect("read"), code);
-        let files = fs::read_dir(temp_dir.path()).expect("list").count();
-        assert_eq!(files, 1, "nothing else is written");
-    }
-
     // ===============================================================
     // Property-based tests using proptest
     // ===============================================================

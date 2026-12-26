@@ -136,9 +136,6 @@ impl CliAdapter {
             | Commands::Showcase { .. } // Sovereign repo showcase (CLI-only, #2631)
             => Self::cli_only_command_error(),
 
-            #[cfg(feature = "mutation-testing")]
-            Commands::Mutate(_) => Self::cli_only_command_error(),
-
             Commands::Mcp(_) => Self::cli_only_command_error(),
 
             // Agy (Google Anti-Gravity translator) is CLI-only, like Mcp.

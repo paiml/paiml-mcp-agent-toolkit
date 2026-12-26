@@ -23,7 +23,6 @@ mod tests {
     use crate::unified_quality::automation::ConservativeAutomator;
     use crate::unified_quality::enforcement::{EnforcerConfig, ErrorBudgetEnforcer};
     use crate::unified_quality::foundation::{MonitorConfig, QualityMonitor};
-    use crate::unified_quality::github_actions::{GitHubActionsIntegration, GitHubConfig};
     use crate::unified_quality::intelligence::QualityAssistant;
     use crate::unified_quality::onboarding::{OnboardingConfig, TeamOnboarding};
     use crate::unified_quality::performance::{PerformanceConfig, PerformanceMonitor};
@@ -151,50 +150,6 @@ mod tests {
         println!("✅ Performance monitoring test passed!");
     }
 
-    /// Test GitHub Actions integration
-    #[tokio::test]
-    async fn test_github_actions_workflow() {
-        let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        let project_path = temp_dir.path().to_path_buf();
-
-        // Create test files
-        create_test_project(&project_path).await;
-
-        // Set up GitHub Actions integration
-        let monitor =
-            QualityMonitor::new(MonitorConfig::default()).expect("Failed to create monitor");
-        let enforcer = ErrorBudgetEnforcer::new(EnforcerConfig::default());
-        let github_config = create_github_config();
-
-        let mut integration = GitHubActionsIntegration::new(monitor, enforcer, github_config);
-
-        // Simulate pull request analysis
-        let changed_files = vec![project_path.join("src/main.rs")];
-        let result = integration
-            .analyze_pull_request(
-                123,
-                "main".to_string(),
-                "feature-branch".to_string(),
-                changed_files,
-            )
-            .await
-            .expect("Failed to analyze pull request");
-
-        assert!(matches!(
-            result.status,
-            crate::unified_quality::github_actions::WorkflowStatus::Success
-        ));
-        assert!(result.comment.is_some());
-        assert!(!result.outputs.is_empty());
-
-        // Test workflow YAML generation
-        let yaml = integration.generate_workflow_yaml();
-        assert!(yaml.contains("name: Quality Gate"));
-        assert!(yaml.contains("pmat unified-quality analyze"));
-
-        println!("✅ GitHub Actions integration test passed!");
-    }
-
     /// Test cross-team budget sharing
     #[tokio::test]
     async fn test_cross_team_budget_sharing() {
@@ -229,51 +184,9 @@ mod tests {
         let complex_file = temp_dir.path().join("complex.rs");
 
         // Create a complex file that needs refactoring
-        fs::write(
-            &complex_file,
-            r#"
-// TODO: This function is too complex
-fn very_complex_function(a: i32, b: i32, c: i32) -> i32 {
-    if a > 0 {
-        if b > 0 {
-            if c > 0 {
-                if a > b {
-                    if b > c {
-                        // FIXME: Nested conditions are hard to read
-                        match (a, b, c) {
-                            (1, 2, 3) => 1,
-                            (2, 3, 4) => 2,
-                            (3, 4, 5) => 3,
-                            _ => {
-                                let mut result = 0;
-                                for i in 0..a {
-                                for j in 0..b {
-                                for k in 0..c {
-                                    if i+j+k > 10 { result += 1; }
-                                }}}
-                                result
-                            }
-                        }
-                    } else {
-                        a + b - c
-                    }
-                } else {
-                    b + c - a
-                }
-            } else {
-                a + b
-            }
-        } else {
-            a
-        }
-    } else {
-        0
-    }
-}
-"#,
-        )
-        .await
-        .expect("Failed to write complex file");
+        fs::write(&complex_file, include_str!("testdata/complex.txt"))
+            .await
+            .expect("Failed to write complex file");
 
         let assistant = QualityAssistant::new();
 
@@ -476,18 +389,6 @@ fn very_complex_function(a: i32, b: i32, c: i32) -> i32 {
                 experimental: false,
             },
             retention: RetentionConfig::default(),
-        }
-    }
-
-    fn create_github_config() -> GitHubConfig {
-        use crate::unified_quality::github_actions::*;
-
-        GitHubConfig {
-            repository: "test-org/test-repo".to_string(),
-            token: "test-token".to_string(),
-            quality_thresholds: QualityThresholds::default(),
-            triggers: WorkflowTriggers::default(),
-            comments: CommentConfig::default(),
         }
     }
 

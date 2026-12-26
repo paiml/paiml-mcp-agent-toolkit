@@ -397,41 +397,6 @@ pub(super) async fn route_deep_wasm_analysis(cmd: AnalyzeCommands) -> Result<()>
     }
 }
 
-/// Route Mutation Testing command (feature-gated)
-#[cfg(feature = "mutation-testing")]
-pub(super) async fn route_mutation_testing(cmd: AnalyzeCommands) -> Result<()> {
-    if let AnalyzeCommands::Mutate {
-        path,
-        operators,
-        ml_predict,
-        distributed,
-        workers,
-        progress,
-        min_score,
-        ci_learning,
-        ci_provider,
-        auto_train_threshold,
-        format,
-        output,
-    } = cmd
-    {
-        let config = crate::cli::handlers::mutation_handlers::MutationTestConfig::new(
-            operators,
-            ml_predict,
-            distributed,
-            workers,
-            progress,
-            min_score,
-            ci_learning,
-            ci_provider,
-            auto_train_threshold,
-        );
-        crate::cli::handlers::mutation_handlers::handle_mutate(path, config, format, output).await
-    } else {
-        unreachable!("Expected Mutate command")
-    }
-}
-
 /// Route Makefile analysis command
 pub(super) async fn route_makefile_analysis(cmd: AnalyzeCommands) -> Result<()> {
     if let AnalyzeCommands::Makefile {

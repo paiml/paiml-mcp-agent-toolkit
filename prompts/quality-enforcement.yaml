@@ -16,7 +16,7 @@ prompt: |
   3. Formatting: cargo fmt -- --check
   4. Tests: make test-fast (must pass 100%)
   5. Coverage: make coverage (must be >85%)
-  6. Mutation: pmat mutate (score >80%)
+  6. Mutation: cargo mutants (score >80%)
   7. Complexity: pmat analyze (max complexity <15)
   8. TDG: pmat tdg (average score >60)
   9. Documentation: pmat validate-docs (no broken links)

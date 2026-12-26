@@ -18,8 +18,5 @@ include!("scala_tools_analysis.rs");
 // find_scala_files, calculate_functional_percentage
 include!("scala_tools_helpers.rs");
 
-// ScalaMutationTool: struct definition and McpTool impl
-include!("scala_tools_mutation.rs");
-
 // Tests
 include!("scala_tools_tests.rs");

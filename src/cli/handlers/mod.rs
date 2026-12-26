@@ -22,8 +22,6 @@ pub mod bottleneck_handler; // Architectural churn bottleneck detection
 pub mod brick_score_handlers; // PMAT-446: ComputeBrick profiling score
 pub mod bug_report_handler; // Issue #81: Auto GitHub bug reports from errors
 pub mod cache;
-#[cfg(feature = "mutation-testing")]
-pub mod cargo_mutants_backend; // Sprint 70: cargo-mutants wrapper
 pub mod churn_formatter;
 pub mod ci_local_handler; // Local CI simulation to avoid push-wait-fix loops
 pub mod cleanup_resources_handler; // Issue #86: System resource cleanup
@@ -72,10 +70,6 @@ pub mod localize_handlers; // GH-103: Tarantula fault localization
 pub mod mcp_manifest;
 pub mod mcp_onboarding; // `pmat mcp` guide + generated-token onboarding for `serve --transport http`
 pub mod memory;
-#[cfg(feature = "mutation-testing")]
-pub mod mutate;
-#[cfg(feature = "mutation-testing")]
-pub mod mutation_handlers;
 pub mod name_similarity_analysis;
 pub mod new_tdg_handler;
 pub mod oracle_handlers; // PMAT Oracle - PDCA loop for automated quality improvement
@@ -97,10 +91,6 @@ pub mod quality_gates_handler; // TICKET-PMAT-5023
 pub mod query_handler; // PMAT-470: RAG-powered semantic code search
 pub mod readme_validate_handlers; // Sprint 38: Hallucination detection CLI
 pub mod red_team; // Red Team Mode: Automated hallucination detection
-pub mod refactor_auto_handlers;
-#[cfg(test)]
-pub mod refactor_auto_property_tests;
-pub mod refactor_auto_types; // Types extracted for file health (CB-040)
 pub mod refactor_docs_handlers;
 pub mod refactor_handlers;
 pub mod repo_score_handlers; // Sprint 48: Repository health scoring
@@ -131,7 +121,6 @@ pub mod telemetry_handlers;
 pub mod test_discovery_handlers; // GH-98: Systematic test discovery and fixing
 pub mod test_handlers;
 pub mod test_stability_handler; // Flaky test detection and timeout sensitivity analysis
-pub mod timeline_mode; // Sprint 78: TUI-006 - Timeline CLI integration
 pub mod unified_context_advanced;
 #[cfg(test)]
 pub mod unified_context_advanced_tests;
@@ -184,7 +173,6 @@ pub use generation_handlers::{
     handle_scaffold_agent,
     handle_scaffold_wasm,
     handle_validate,
-    handle_validate_agent_template,
     ScaffoldAgentParams,
     ScaffoldWasmParams, // TICKET-PMAT-5031
 };
@@ -206,7 +194,7 @@ pub use query_handler::handle_query; // PMAT-470: RAG-powered semantic code sear
 pub use readme_validate_handlers::ValidateReadmeCmd; // Sprint 38: Hallucination detection CLI
 pub use red_team::RedTeamCmd; // Red Team Mode: Automated hallucination detection
 pub use refactor_docs_handlers::handle_refactor_docs;
-pub use refactor_handlers::{route_refactor_command, RefactorServeParams};
+pub use refactor_handlers::route_refactor_command;
 pub use repo_score_handlers::handle_repo_score; // Sprint 48: Repository health scoring
 pub use roadmap_handler::handle_maintain_roadmap; // TICKET-PMAT-5032
 pub use rust_project_score_handlers::handle_rust_project_score; // Sprint 3: Rust Project Score v1.1
@@ -215,7 +203,6 @@ pub use score_handler::handle_score;
 pub use tdg_handlers::handle_tdg_command;
 pub use telemetry_handlers::handle_telemetry;
 pub use test_handlers::handle_test;
-pub use timeline_mode::{get_timeline_help_text, handle_timeline, TimelineMode}; // Sprint 78: TUI-006
 pub use utility_handlers::{
     handle_context, handle_diagnose, handle_list, handle_search, handle_serve,
 };

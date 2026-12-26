@@ -21,14 +21,12 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-40 orphaned (5070 lines, 52 `#[test]` fns), 0 quarantined (0 lines, 0 `#[test]` fns).
+38 orphaned (4814 lines, 37 `#[test]` fns), 0 quarantined (0 lines, 0 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
 | `benchmarks/measure_baseline.rs` | pending-#1017 | 0 | 193 |
 | `comprehensive_language_test/test.rs` | pending-#1017 | 0 | 26 |
-| `examples/cli-usage/calculator.rs` | pending-#1017 | 7 | 111 |
-| `examples/rust-mutation-testing/src/lib.rs` | pending-#1017 | 8 | 145 |
 | `fixtures/rust/calculator.rs` | pending-#1017 | 0 | 200 |
 | `fixtures/rust/lib.rs` | pending-#1017 | 0 | 4 |
 | `fixtures/rust/tests/calculator_test.rs` | pending-#1017 | 35 | 320 |

@@ -214,7 +214,7 @@ pub(crate) const SCRUBBED: &[(&str, &str)] = &[
     ),
     (
         "GH_TOKEN",
-        "src/services/github_integration.rs:124 — same, second name for it.",
+        "`gh`, which the child starts, reads it before GITHUB_TOKEN.",
     ),
 ];
 

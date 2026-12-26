@@ -388,10 +388,6 @@ async fn dispatch_analyze_command(cmd: AnalyzeCommands) -> Result<()> {
         #[cfg(any(feature = "wasm-ast", feature = "deep-wasm"))]
         AnalyzeCommands::DeepWasm { .. } => platform_routes::route_deep_wasm_analysis(cmd).await,
 
-        // Mutation testing (feature-gated)
-        #[cfg(feature = "mutation-testing")]
-        AnalyzeCommands::Mutate { .. } => platform_routes::route_mutation_testing(cmd).await,
-
         // System commands
         AnalyzeCommands::Makefile { .. } => platform_routes::route_makefile_analysis(cmd).await,
 

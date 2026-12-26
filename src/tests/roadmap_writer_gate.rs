@@ -36,7 +36,7 @@
 //! What it cannot see, stated rather than implied: a path that reaches a sink only
 //! from runtime data (a CLI argument with no roadmap default, an environment
 //! variable, a config file); a method call on a receiver whose type is unknown when
-//! two or more types define that method; a field read on a receiver whose type is
+//! two or more types define that method, or when it is `path` or `exists`; a field read on a receiver whose type is
 //! unknown when two or more types declare that field; dispatch through a trait
 //! object or a function pointer; an `OpenOptions` value configured in one statement
 //! and opened in another; and code outside this crate's `src/`.
@@ -666,6 +666,10 @@ const MAPPING: &[&str] = &[
 /// Constructors and wrappers whose result carries their argument's path.
 const WRAPPING: &[&str] = &["Some", "Ok", "from", "new", "absolute", "canonicalize"];
 
+/// Methods of the standard library's own types, such as `DirEntry::path`. A receiver of
+/// unknown type is nearly always one of those, also when one type here has the name too.
+const STANDARD: &[&str] = &["exists", "path"];
+
 struct FnPass<'s, 'a> {
     summary: &'s Summary,
     collector: &'s Collector<'a>,
@@ -888,7 +892,8 @@ impl<'s, 'a> FnPass<'s, 'a> {
 
     /// In-crate methods a `receiver.name(..)` call can reach: the receiver type's,
     /// when known; otherwise only an UNAMBIGUOUS name — one type defines it. A
-    /// path-preserving name (`join`, `clone`, …) is the standard library's.
+    /// path-preserving name (`join`, `clone`, …) is the standard library's, and so is a
+    /// [`STANDARD`] one on a receiver of unknown type.
     fn method_callees(&self, receiver: &Expr, name: &str, arity: usize) -> Vec<(usize, usize)> {
         if PRESERVING.contains(&name) {
             return Vec::new();
@@ -913,7 +918,7 @@ impl<'s, 'a> FnPass<'s, 'a> {
                 .into_iter()
                 .filter(|index| self.collector.fns[*index].owner.as_deref() == Some(ty.as_str()))
                 .collect(),
-            None if owners.len() == 1 => shaped,
+            None if owners.len() == 1 && !STANDARD.contains(&name) => shaped,
             None => Vec::new(),
         };
         keep.into_iter().map(|index| (index, 0)).collect()

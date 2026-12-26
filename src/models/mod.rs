@@ -17,7 +17,6 @@
 //! - **pdmt**: PDMT integration for deterministic todo generation with quality enforcement
 //! - **`project_meta`**: Project metadata and configuration
 //! - **`quality_gate`**: Quality gate results and violations
-//! - **refactor**: Refactoring state machine and operations
 //! - **tdg**: Task Dependency Graph for workflow analysis
 //! - **template**: Template structures for code generation
 //! - **`unified_ast`**: Unified AST representation across languages
@@ -66,7 +65,6 @@ pub mod project_metadata;
 pub mod prompt_model;
 pub mod proxy;
 pub mod quality_gate;
-pub mod refactor;
 pub mod roadmap;
 pub mod tdg;
 pub mod template;
@@ -243,7 +241,6 @@ mod coverage_tests {
         let _ = std::any::type_name::<pdmt::PdmtTodo>();
         let _ = std::any::type_name::<project_meta::MetaFile>();
         let _ = std::any::type_name::<quality_gate::QualityGateResult>();
-        let _ = std::any::type_name::<refactor::RefactorStateMachine>();
         let _ = std::any::type_name::<roadmap::Roadmap>();
         let _ = std::any::type_name::<tdg::TDGScore>();
         let _ = std::any::type_name::<template::GeneratedTemplate>();

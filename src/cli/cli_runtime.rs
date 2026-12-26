@@ -187,8 +187,6 @@ include!("cli_language_detection.rs");
 // Deep context config, SATD filtering, analysis type parsing, DAG/cache conversion
 include!("cli_deep_context.rs");
 
-// Handler stubs for backward-compatible analysis commands
-include!("cli_handler_stubs.rs");
 
 // Import tests in test configuration
 

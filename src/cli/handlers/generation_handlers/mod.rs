@@ -15,10 +15,7 @@ mod wasm_scaffold;
 
 pub use template_handlers::{handle_generate, handle_scaffold, handle_validate};
 
-pub use agent_scaffold::{
-    handle_list_agent_templates, handle_scaffold_agent, handle_validate_agent_template,
-    ScaffoldAgentParams,
-};
+pub use agent_scaffold::{handle_list_agent_templates, handle_scaffold_agent, ScaffoldAgentParams};
 
 pub use wasm_scaffold::{handle_scaffold_wasm, ScaffoldWasmParams};
 

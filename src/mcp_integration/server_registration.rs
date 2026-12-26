@@ -130,7 +130,6 @@ impl McpServer {
     ///
     /// - Java analysis: Class, interface, and method detection with complexity metrics
     /// - Scala analysis: Classes, traits, objects, and case classes with functional metrics
-    /// - Mutation testing for Java and Scala code
     ///
     /// Both tools are feature-gated behind the "java-ast" and "scala-ast" features.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -161,13 +160,6 @@ impl McpServer {
             )));
             tracing::info!("✓ Registered analyze_java tool");
             registered_tools += 1;
-
-            // Register Java mutation testing tool
-            tools.register(Arc::new(JavaMutationTool::new(
-                self.context.agent_registry.clone(),
-            )));
-            tracing::info!("✓ Registered mutation_test_java tool");
-            registered_tools += 1;
         }
 
         // Register Scala analysis tools if feature is enabled
@@ -180,13 +172,6 @@ impl McpServer {
                 self.context.agent_registry.clone(),
             )));
             tracing::info!("✓ Registered analyze_scala tool");
-            registered_tools += 1;
-
-            // Register Scala mutation testing tool
-            tools.register(Arc::new(ScalaMutationTool::new(
-                self.context.agent_registry.clone(),
-            )));
-            tracing::info!("✓ Registered mutation_test_scala tool");
             registered_tools += 1;
         }
 

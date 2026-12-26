@@ -14,9 +14,9 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-1016 lib tests are compiled by no leg.
+975 lib tests are compiled by no leg.
 
-## `<unsatisfiable>` — 17 test(s)
+## `<unsatisfiable>` — 13 test(s)
 
 NOT a clean bill of health — the strongest finding in this ledger, and it grew from 18 to 2199 without a single test changing. #1023 moved the `broken-tests` quarantine from a Cargo FEATURE to the cfg flag `pmat_broken_tests`, and that reclassified 2181 tests out of five `broken-tests,*` buckets into this one. The old buckets read as 'enable this feature and they run', which was never true — the bodies do not compile. `<unsatisfiable>` says what is actually the case. Of the original 18: 14 are `#[cfg(all(feature = "F", not(feature = "F")))]` — a `test_..._without_feature` body written to cover the feature-OFF branch, placed inside a module already gated ON that feature — and 4 are `#[cfg(any())]`, which is `false` by definition. No `--features` invocation can compile any of these; only moving the bodies out of the gated module can. The 2181 quarantined ones need their tests repaired or deleted, which is #1023's remaining work.
 
@@ -33,10 +33,6 @@ crate::demo::server::tests::server_tests_part4::test_local_demo_server_spawn_wit
 crate::services::ast_cpp::tests::test_cpp_ast_disabled
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_line_program_error
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_returns_error
-crate::services::mutation::state::tests::test_mutation_state_add_result
-crate::services::mutation::state::tests::test_mutation_state_creation
-crate::services::mutation::state::tests::test_mutation_state_save_load
-crate::services::mutation::state::tests::test_mutation_state_save_with_backup
 
 ## `agent-daemon` — 269 test(s)
 
@@ -936,7 +932,7 @@ crate::services::languages::java::tests::test_java_interface_analysis
 crate::services::languages::java::tests::test_java_package_name_extraction
 crate::services::languages::java::tests::test_simple_java_class_analysis
 
-## `java-ast,mcp-integration` — 27 test(s)
+## `java-ast,mcp-integration` — 20 test(s)
 
 a COMBINATION no leg supplies; `java-ast` is a dep-less back-compat flag.
 
@@ -959,23 +955,14 @@ crate::mcp_integration::java_tools::tests::test_java_analysis_tool_metadata
 crate::mcp_integration::java_tools::tests::test_java_analysis_tool_missing_path
 crate::mcp_integration::java_tools::tests::test_java_analysis_tool_nonexistent_path
 crate::mcp_integration::java_tools::tests::test_java_analysis_tool_wrong_extension
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_complete_params
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_custom_params
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_default_operators
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_input_schema
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_metadata
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_missing_project_path
-crate::mcp_integration::java_tools::tests::test_java_mutation_tool_missing_source_path
 crate::mcp_integration::java_tools::tests::test_tool_creation
 
-## `java-ast,mcp-integration,scala-ast` — 4 test(s)
+## `java-ast,mcp-integration,scala-ast` — 2 test(s)
 
 the JVM cross-language MCP tests; a three-way combination no leg supplies.
 
 crate::mcp_integration::jvm_tools_integration_tests::tests::test_java_analysis_tool
-crate::mcp_integration::jvm_tools_integration_tests::tests::test_java_mutation_tool
 crate::mcp_integration::jvm_tools_integration_tests::tests::test_scala_analysis_tool
-crate::mcp_integration::jvm_tools_integration_tests::tests::test_scala_mutation_tool
 
 ## `kotlin-ast` — 32 test(s)
 
@@ -1014,33 +1001,7 @@ crate::services::languages::kotlin::tests::test_kotlin_interface_analysis
 crate::services::languages::kotlin::tests::test_kotlin_package_name_extraction
 crate::services::languages::kotlin::tests::test_simple_kotlin_class_analysis
 
-## `mcp-integration,mutation-testing` — 21 test(s)
-
-a COMBINATION no leg supplies, and the reason a per-feature ledger would have missed these: `full` enables `mutation-testing`, the `mcp-integration` leg enables the other, and each feature therefore looks covered while these 21 tests compile in neither.
-
-crate::mcp_integration::mutation_tools::tests::test_execute_missing_path
-crate::mcp_integration::mutation_tools::tests::test_execute_nonexistent_path
-crate::mcp_integration::mutation_tools::tests::test_execute_with_all_options
-crate::mcp_integration::mutation_tools::tests::test_execute_with_operators_array
-crate::mcp_integration::mutation_tools::tests::test_implements_mcp_tool
-crate::mcp_integration::mutation_tools::tests::test_metadata_auto_train_threshold_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_ci_learning_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_ci_provider_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_description
-crate::mcp_integration::mutation_tools::tests::test_metadata_distributed_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_input_schema_type
-crate::mcp_integration::mutation_tools::tests::test_metadata_min_score_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_ml_predict_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_name
-crate::mcp_integration::mutation_tools::tests::test_metadata_operators_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_path_property
-crate::mcp_integration::mutation_tools::tests::test_metadata_required_path
-crate::mcp_integration::mutation_tools::tests::test_metadata_workers_property
-crate::mcp_integration::mutation_tools::tests::test_mutation_test_tool_new
-crate::mcp_integration::mutation_tools::tests::test_tool_with_registry
-crate::mcp_integration::mutation_tools::tests::test_tool_with_shared_registry
-
-## `mcp-integration,scala-ast` — 27 test(s)
+## `mcp-integration,scala-ast` — 21 test(s)
 
 a COMBINATION no leg supplies; `scala-ast` is a dep-less back-compat flag.
 
@@ -1065,12 +1026,6 @@ crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_metadata
 crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_missing_path
 crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_nonexistent_path
 crate::mcp_integration::scala_tools::tests::test_scala_analysis_tool_wrong_extension
-crate::mcp_integration::scala_tools::tests::test_scala_mutation_tool_complete_params
-crate::mcp_integration::scala_tools::tests::test_scala_mutation_tool_custom_params
-crate::mcp_integration::scala_tools::tests::test_scala_mutation_tool_input_schema
-crate::mcp_integration::scala_tools::tests::test_scala_mutation_tool_metadata
-crate::mcp_integration::scala_tools::tests::test_scala_mutation_tool_missing_project_path
-crate::mcp_integration::scala_tools::tests::test_scala_mutation_tool_missing_source_path
 
 ## `not(c-ast)` — 1 test(s)
 
@@ -1151,15 +1106,9 @@ crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_gini_matche
 crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_handles_various_sizes
 crate::services::tdg_calculator::tests::simd_equivalence_tests::simd_variance_matches_scalar
 
-## `tui` — 1 test(s)
-
-orphan-ledger has it 'compile-checked only'.
-
-crate::cli::handlers::timeline_mode::coverage_tests::check_feature_availability_tests::test_check_feature_interactive_with_tui_feature_ok
-
 ## Residual — what this walk could not reach
 
-119 `#[ignore]`d test(s) are compiled by some leg and executed by none.
+93 `#[ignore]`d test(s) are compiled by some leg and executed by none.
 `cargo test` prints its own "N ignored" line, so they are declared, not
 hidden, and are not ledgered here.
 
@@ -1172,7 +1121,4 @@ Each line below is a subtree this walk did not enter, so every count above
 is a FLOOR. A new line here hides tests, which is why it lives in the
 diffed artefact rather than in a log.
 
-- unresolved: src/mcp_pmcp/discovery.rs: include! with a non-literal path
-- unresolved: src/mcp_pmcp/discovery.rs: include! with a non-literal path
-- unresolved: src/mcp_pmcp/discovery.rs: include! with a non-literal path
 - unresolved: src/mcp_pmcp/tool_schemas_generated.rs: include! with a non-literal path

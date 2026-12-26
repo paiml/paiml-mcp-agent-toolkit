@@ -15,7 +15,7 @@
 ///
 /// The bucket key names what a fix would have to change, in three shapes:
 /// * a comma-joined feature set — the delta from a DEFAULT build that no
-///   single CI leg supplies (`mcp-integration,mutation-testing` is a
+///   single CI leg supplies (`mcp-integration,scala-ast` is a
 ///   COMBINATION, not two independently-covered flags);
 /// * `not(f)` — the test needs `f` OFF and every leg has it ON;
 /// * `<unsatisfiable>` — no feature assignment compiles it at all.
@@ -112,13 +112,6 @@ pub const REASONS: &[(&str, &str)] = &[
          a `--no-default-features` build that does not enable it.",
     ),
     (
-        "mcp-integration,mutation-testing",
-        "a COMBINATION no leg supplies, and the reason a per-feature ledger \
-         would have missed these: `full` enables `mutation-testing`, the \
-         `mcp-integration` leg enables the other, and each feature therefore \
-         looks covered while these 21 tests compile in neither.",
-    ),
-    (
         "mcp-integration,scala-ast",
         "a COMBINATION no leg supplies; `scala-ast` is a dep-less back-compat flag.",
     ),
@@ -157,7 +150,6 @@ pub const REASONS: &[(&str, &str)] = &[
         "orphan-ledger has it 'compile-checked only'. These are the \
          SIMD-equals-scalar property tests, so nothing checks that equivalence.",
     ),
-    ("tui", "orphan-ledger has it 'compile-checked only'."),
 ];
 
 #[must_use]

@@ -1,13 +1,12 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 // Semantic Search CLI Commands
-// PMAT-SEARCH-009: CLI for semantic search, clustering, and topic modeling
+// PMAT-SEARCH-009: CLI for semantic search
 //
 // RED Phase -> GREEN Phase implementation
 
 use crate::services::semantic::{
-    ClusterFilters, ClusteringEngine, ClusteringMethod, HybridSearchEngine, HybridSearchMode,
-    HybridSearchQuery, HybridSearchResult, Linkage, SemanticSearchEngine, TopicEngine,
-    TopicFilters, TursoVectorDB,
+    HybridSearchEngine, HybridSearchMode, HybridSearchQuery, HybridSearchResult,
+    SemanticSearchEngine,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -87,8 +86,6 @@ impl SemanticSearchOutput {
 pub struct SemanticCli {
     search_engine: Arc<SemanticSearchEngine>,
     hybrid_engine: Arc<HybridSearchEngine>,
-    clustering_engine: Arc<ClusteringEngine>,
-    topic_engine: Arc<TopicEngine>,
     /// Vector DB path — used by `embed status` / `embed clear` (#568).
     db_path: String,
 }
@@ -101,20 +98,13 @@ impl SemanticCli {
     /// No external API keys or internet connection required.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn new(db_path: &str, workspace_path: &std::path::Path) -> Result<Self, String> {
-        let vector_db = Arc::new(TursoVectorDB::new_local(db_path).await?);
-
         let search_engine = Arc::new(SemanticSearchEngine::new(db_path).await?);
 
         let hybrid_engine = Arc::new(HybridSearchEngine::new(db_path, workspace_path).await?);
 
-        let clustering_engine = Arc::new(ClusteringEngine::new(Arc::clone(&vector_db)));
-        let topic_engine = Arc::new(TopicEngine::new(Arc::clone(&vector_db)));
-
         Ok(Self {
             search_engine,
             hybrid_engine,
-            clustering_engine,
-            topic_engine,
             db_path: db_path.to_string(),
         })
     }
@@ -308,57 +298,6 @@ impl SemanticCli {
         }
 
         Ok(output)
-    }
-
-    /// Cluster code
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn analyze_cluster(&self, method: &str, k: Option<usize>) -> Result<String, String> {
-        let clustering_method = match method {
-            "kmeans" => {
-                let k_val = k.ok_or("K-means requires --k parameter")?;
-                ClusteringMethod::KMeans { k: k_val }
-            }
-            "hierarchical" => ClusteringMethod::Hierarchical {
-                linkage: Linkage::Average,
-            },
-            "dbscan" => ClusteringMethod::DBSCAN {
-                epsilon: 1.0,
-                min_samples: 2,
-            },
-            _ => return Err(format!("Invalid method: {}", method)),
-        };
-
-        let result = self
-            .clustering_engine
-            .cluster(clustering_method, ClusterFilters::default())
-            .await?;
-
-        Ok(format!("Clustered into {} clusters", result.clusters.len()))
-    }
-
-    /// Extract topics
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn analyze_topics(
-        &self,
-        num_topics: usize,
-        language: Option<String>,
-    ) -> Result<String, String> {
-        if num_topics == 0 || num_topics > 20 {
-            return Err("num_topics must be between 1 and 20".to_string());
-        }
-
-        let filters = TopicFilters {
-            language,
-            chunk_type: None,
-            file_pattern: None,
-        };
-
-        let result = self
-            .topic_engine
-            .extract_topics(num_topics, filters)
-            .await?;
-
-        Ok(format!("Extracted {} topics", result.topics.len()))
     }
 }
 
@@ -650,65 +589,5 @@ mod tests {
             json["results"].as_array().expect("test").len()
         );
         assert_eq!(json["results"][0]["chunk_name"], "only");
-    }
-
-    // Analyze command tests
-    #[tokio::test]
-    async fn test_analyze_cluster_kmeans() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_cluster("kmeans", Some(3)).await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_cluster_requires_k() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_cluster("kmeans", None).await;
-
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("requires --k"));
-    }
-
-    #[tokio::test]
-    async fn test_analyze_cluster_hierarchical() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_cluster("hierarchical", None).await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_topics_basic() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_topics(5, None).await;
-
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_topics_invalid_count() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_topics(0, None).await;
-
-        assert!(result.is_err());
-
-        let result = cli.analyze_topics(25, None).await;
-
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_analyze_topics_with_language() {
-        let (cli, _temp) = setup_cli().await;
-
-        let result = cli.analyze_topics(3, Some("rust".to_string())).await;
-
-        assert!(result.is_ok());
     }
 }

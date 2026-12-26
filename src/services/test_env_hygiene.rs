@@ -150,7 +150,7 @@ mod tests {
         ),
         (
             "tests/modules/comprehensive_assert_cmd_coverage.rs",
-            134,
+            133,
             "MIGRATION: the single biggest holder, all `Command::cargo_bin(\"pmat\")`. \
              Mechanical to route once the release is out.",
         ),
@@ -184,11 +184,6 @@ mod tests {
         ),
         ("tests/modules/quality_gate_exit_status.rs", 1, "MIGRATION"),
         ("tests/modules/quality_gate_integration.rs", 6, "MIGRATION"),
-        (
-            "tests/modules/refactor_auto_property_integration.rs",
-            1,
-            "MIGRATION",
-        ),
         (
             "tests/modules/repo_score_cli_integration_tests.rs",
             10,

@@ -78,15 +78,12 @@ pub mod context_handlers;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod dead_code_payload_contract_tests; // analyze_dead_code payload-key contract
-pub mod discovery;
-pub mod handlers;
 pub mod http_server;
 pub mod pdmt_handler;
 pub mod prompt_handlers; // Phase 4: Organizational Intelligence Integration
 pub mod proof_status_handler; // GH #2109: MCP proof_status tool delegating to `pv proof-status`
 pub mod quality_handlers;
 pub mod quality_proxy_handler;
-pub mod server;
 pub mod simple_unified_server;
 pub mod stdio_frames; // #648: raw-line stdio transport with honest JSON-RPC errors
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -133,11 +130,6 @@ pub async fn run_stdio_server() -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("Failed to create unified server: {e}"))?;
     server.run().await.map_err(|e| anyhow::anyhow!("{e}"))
 }
-
-// Keep PmcpServer for backward compatibility (will be removed)
-pub use server::PmcpServer;
-// Export the discovery service for MCP optimization
-pub use discovery::{Context, DiscoveryMetrics, DiscoveryService, ToolInfo};
 
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]

@@ -2,8 +2,6 @@
 // Semantic search commands - extracted for file health (CB-040)
 
 use crate::cli::OutputFormat;
-#[cfg(feature = "mutation-testing")]
-use clap::Args;
 use clap::Subcommand;
 use std::path::PathBuf;
 
@@ -118,88 +116,4 @@ pub enum ClusterMethod {
     Hierarchical,
     /// DBSCAN density-based clustering
     Dbscan,
-}
-
-/// Mutation testing arguments
-#[cfg(feature = "mutation-testing")]
-#[derive(Args, Debug, Clone)]
-#[cfg_attr(test, derive(PartialEq))]
-pub struct MutateArgs {
-    /// File or directory to mutate
-    #[arg(short, long, value_name = "PATH")]
-    pub target: PathBuf,
-
-    /// Programming language (rust, python, typescript, go, cpp)
-    #[arg(short, long)]
-    pub language: Option<String>,
-
-    /// Timeout per mutant in seconds
-    #[arg(long, default_value = "30")]
-    pub timeout: u64,
-
-    /// Parallel execution workers
-    #[arg(short, long)]
-    pub jobs: Option<usize>,
-
-    /// Output format (json, markdown, text)
-    #[arg(short = 'f', long, default_value = "text")]
-    pub output_format: String,
-
-    /// Output file (stdout if omitted)
-    #[arg(short, long)]
-    pub output: Option<PathBuf>,
-
-    /// Mutation score threshold (fail if below)
-    #[arg(long)]
-    pub threshold: Option<f64>,
-
-    /// Show only failures (survived mutants, compile errors, timeouts)
-    #[arg(long, default_value = "false")]
-    pub failures_only: bool,
-
-    // Sprint 70: cargo-mutants backend options
-    /// Use cargo-mutants backend for Rust mutation testing (requires cargo-mutants v24.7.0+)
-    ///
-    /// Provides comprehensive Rust mutation testing using the industry-standard cargo-mutants tool.
-    /// Automatically detects cargo-mutants installation and validates version compatibility.
-    ///
-    /// Example: pmat mutate --use-cargo-mutants --timeout 600
-    #[arg(long)]
-    pub use_cargo_mutants: bool,
-
-    /// Cargo features to enable for mutation testing (comma-separated)
-    ///
-    /// Only applies when --use-cargo-mutants is specified.
-    /// Enables specific Cargo features during mutation testing.
-    ///
-    /// Example: --features "serde,logging"
-    #[arg(long, value_delimiter = ',')]
-    pub features: Option<Vec<String>>,
-
-    /// Enable all Cargo features during mutation testing
-    ///
-    /// Only applies when --use-cargo-mutants is specified.
-    /// Equivalent to cargo test --all-features.
-    ///
-    /// Example: --use-cargo-mutants --all-features
-    #[arg(long)]
-    pub all_features: bool,
-
-    /// Disable default Cargo features during mutation testing
-    ///
-    /// Only applies when --use-cargo-mutants is specified.
-    /// Equivalent to cargo test --no-default-features.
-    ///
-    /// Example: --use-cargo-mutants --no-default-features --features "minimal"
-    #[arg(long)]
-    pub no_default_features: bool,
-
-    /// Don't shuffle mutant execution order (deterministic results)
-    ///
-    /// Only applies when --use-cargo-mutants is specified.
-    /// Mutants will be tested in sequential order for reproducible results.
-    ///
-    /// Example: --use-cargo-mutants --no-shuffle
-    #[arg(long)]
-    pub no_shuffle: bool,
 }

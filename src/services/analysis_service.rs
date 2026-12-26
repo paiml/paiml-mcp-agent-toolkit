@@ -50,7 +50,7 @@ impl Default for AnalysisOptions {
     }
 }
 
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 /// Output from analysis operations
 #[derive(Debug, Clone, Serialize, Deserialize)]

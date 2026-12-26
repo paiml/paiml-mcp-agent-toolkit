@@ -1,9 +1,6 @@
 // Comprehensive and serve handlers - extracted for file health (CB-040)
 // Split into submodules for maintainability (PMAT-503)
 
-// Serve handlers (HTTP, WebSocket, SSE, hybrid, full server)
-include!("comprehensive_serve.rs");
-
 // Type definitions (reports, violations, quality gate results)
 include!("comprehensive_types.rs");
 

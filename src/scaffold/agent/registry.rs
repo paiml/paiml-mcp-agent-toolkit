@@ -118,20 +118,6 @@ impl TemplateRegistry {
         )))
     }
 
-    /// Not implemented: there is no format for template files yet, so this is always an
-    /// error. It used to call every file that exists valid.
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub fn validate_template_file(&self, path: &Path) -> Result<()> {
-        if !path.exists() {
-            return Err(ScaffoldError::TemplateNotFound(format!("{}", path.display())).into());
-        }
-
-        anyhow::bail!(
-            "{} was not checked: there is no format for template files yet",
-            path.display()
-        )
-    }
-
     /// Load a custom template from a path.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     fn load_custom_template(&self, path: &Path) -> ScaffoldResult<Arc<dyn TemplateGenerator>> {
@@ -609,24 +595,6 @@ mod tests {
         let registry = TemplateRegistry::new();
         let err = scaffold_err(registry.get(&AgentTemplate::CustomAgent(tmp.path().to_path_buf())));
         assert!(matches!(err, ScaffoldError::InvalidTemplate(_)));
-    }
-
-    #[test]
-    fn test_validate_template_file_missing() {
-        let registry = TemplateRegistry::new();
-        let missing = std::path::PathBuf::from("/tmp/definitely/nope.toml");
-        let err = anyhow_err(registry.validate_template_file(&missing));
-        assert!(err.to_string().contains("nope.toml"));
-    }
-
-    #[test]
-    fn test_validate_template_file_calls_no_file_valid() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let p = tmp.path().join("exists.toml");
-        std::fs::write(&p, "").unwrap();
-        let registry = TemplateRegistry::new();
-        let err = anyhow_err(registry.validate_template_file(&p));
-        assert!(err.to_string().contains("was not checked"), "{err}");
     }
 
     #[tokio::test]

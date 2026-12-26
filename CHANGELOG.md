@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **`pmat mutate` and `pmat analyze mutate`, with their engine and the feature `mutation-testing` (`#2760`).** Only builds with that feature had them, and only the call of `cargo mutants` worked. Use `cargo mutants` itself. `pmat rust-project-score` still reads its summary. A build with `--features mutation-testing` fails now: leave the feature out. The MCP tools `mutation_test_java` and `mutation_test_scala` of the feature `mcp-integration` reported "completed" without a test, and are gone too.
+- **Commands that only refused (`#2730`)**: `pmat refactor auto`, `serve`, `interactive`, `status` and `resume`, `pmat oracle fix`, `pmat qdd refactor` and `pmat scaffold validate-template`. `pmat refactor docs` stays. `pmat oracle single` prints what `pmat oracle fix --dry-run` printed. `pmat refactor auto --file README.md` checked a Markdown file; nothing replaces it.
+- **Library code that no command reached, and that returned made-up results (`#2730`)**:
+  - the modules `contracts` (`OutputFormat` is now `cli::OutputFormat`), `mcp_server`, `models::refactor`, `services::{refactor_engine, github_integration, mutation}`, `services::cache::unified_manager`, `services::semantic::{clustering, topic_modeling}`, `graph::storage`, `scaffold::ci`, `unified_quality::github_actions`, `mcp_pmcp::{handlers, server, discovery}` and `cli::handlers::{refactor_auto_handlers, timeline_mode}`
+  - `mcp_pmcp::{PmcpServer, DiscoveryService}`, `QualityGateSummaryTool`, `roadmap::quality::QualityGateEnforcer`, `quality::git_hooks::generate_ci_config` and `TemplateServer::warm_cache`
+  - the servers in `cli::analysis_utilities` that never opened a port, and the functions `cli::handle_analyze_*` that printed a success without an analysis
+  - `run_with_timeout`, `run_clippy`, `run_rustfmt_check` and `run_cargo_audit` in `services::rust_project_score::command_runner`
 - **Sub-agents that called tools the MCP server never had (`#2740`)**: `mutation-tester`, and the seven listed as "future". The other four name only tools of the server. `pmat scaffold list-subagents --all` is gone with them.
 - Library: `AgentContextIndex::get_function` and `find_similar` take a function id, `ScaffoldProjectTool` is `ContextSummaryTool`; `PmatSubAgent::{is_mvp, all_mvp}` and `SubAgentGenerator::{generate_subagent, export_all_mvp, with_template_dir}` are gone.
 - The settings `enforcement_mode` and `zero_satd_tolerance` of the MCP tool `pdmt_deterministic_todos`, which had no effect. An unknown setting in `quality_config` is an error now. The library loses the same fields of `PdmtQualityConfig`, and `EnforcementMode` in `models::pdmt` (`#2799`).

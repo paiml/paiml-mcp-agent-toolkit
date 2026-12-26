@@ -97,13 +97,6 @@ pub enum ScaffoldCommands {
     /// List available agent templates
     ListTemplates,
 
-    /// [NOT IMPLEMENTED] Validate an agent template; refused, because there is no format for
-    /// template files yet
-    ValidateTemplate {
-        /// Path to template file
-        path: PathBuf,
-    },
-
     /// List available Claude Code sub-agents
     ListSubagents,
 

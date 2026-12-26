@@ -274,8 +274,6 @@ impl CommandDispatcher {
             | Commands::Hooks(..)
             | Commands::Debug { .. }) => Self::route_infra_command(cmd, server).await,
 
-            #[cfg(feature = "mutation-testing")]
-            Commands::Mutate(args) => handlers::mutate::handle(args, server).await,
             Commands::Work { command } => {
                 // Issue #75: Unified GitHub/YAML workflow
                 Self::execute_work_command(&command).await

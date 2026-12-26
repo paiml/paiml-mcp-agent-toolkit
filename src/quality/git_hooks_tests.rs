@@ -191,34 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_ci_config() {
-        let config = generate_ci_config();
-
-        assert!(config.contains("name: PMAT Quality Gates"));
-        assert!(config.contains("cargo build --release"));
-        assert!(config.contains("cargo test --all-features"));
-        assert!(config.contains("cargo clippy -- -D warnings"));
-        assert!(config.contains("cargo fmt -- --check"));
-        assert!(config.contains("pmat analyze complexity"));
-        assert!(config.contains("pmat analyze satd"));
-    }
-
-    #[test]
-    fn test_generate_ci_config_has_coverage() {
-        let config = generate_ci_config();
-
-        assert!(config.contains("cargo-llvm-cov"));
-        assert!(config.contains("codecov/codecov-action"));
-    }
-
-    #[test]
-    fn test_generate_ci_config_triggers() {
-        let config = generate_ci_config();
-
-        assert!(config.contains("on: [push, pull_request]"));
-    }
-
-    #[test]
     fn test_quality_report_debug() {
         let report = QualityReport {
             file: "test.rs".to_string(),

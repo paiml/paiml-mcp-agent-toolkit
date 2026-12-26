@@ -72,16 +72,8 @@ pub struct TaskQualityGate {
     config: QualityGateConfig,
 }
 
-/// Quality gate enforcer for strict quality control
-pub struct QualityGateEnforcer {
-    pub config: QualityGateConfig,
-}
-
 // TaskQualityGate async validation methods and coverage parsing
 include!("quality_validation.rs");
-
-// QualityGateEnforcer implementation, QualityCheck::matches, and coverage extraction helpers
-include!("quality_enforcer.rs");
 
 // Unit tests and property tests
 include!("quality_tests.rs");

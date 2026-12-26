@@ -6,7 +6,7 @@ use clap::Parser;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-pub use crate::contracts::OutputFormat;
+pub use crate::cli::OutputFormat;
 
 /// Validate documentation links
 #[derive(Parser, Debug)]

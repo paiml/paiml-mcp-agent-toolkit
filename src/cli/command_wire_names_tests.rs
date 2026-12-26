@@ -130,7 +130,7 @@ const ALREADY_NAMED: &[(&[&str], &str)] = &[
     (&["cache", "stats"], "cache"),
     (&["memory", "stats"], "memory"),
     (&["telemetry"], "telemetry"),
-    (&["refactor", "status"], "refactor"),
+    (&["refactor", "docs"], "refactor"),
     (&["test"], "test"),
     (
         &["roadmap", "init", "--version", "1", "--title", "t"],

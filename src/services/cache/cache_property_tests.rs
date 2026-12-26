@@ -1,15 +1,42 @@
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod tests {
-    use crate::services::cache::{
-        unified::{UnifiedCacheConfig, VectorizedCacheKey},
-        unified_manager::UnifiedCacheManager,
-    };
+    use crate::services::cache::unified::VectorizedCacheKey;
     use proptest::prelude::*;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use tempfile::TempDir;
     use tokio::runtime::Runtime;
+
+    /// One operation on the cache and on the map that shows what it must hold.
+    async fn apply_to_both(
+        cache: &TestMemoryCache,
+        shadow: &mut HashMap<String, Vec<u8>>,
+        operation: usize,
+        key: &str,
+        value: Vec<u8>,
+    ) -> Result<(), TestCaseError> {
+        match operation {
+            0 => {
+                let cached = cache.get(key).await;
+                prop_assert_eq!(cached.as_deref(), shadow.get(key), "get");
+            }
+            1 => {
+                cache.put(key.to_string(), value.clone()).await.unwrap();
+                shadow.insert(key.to_string(), value);
+            }
+            2 => {
+                let (cached, expected) = (cache.remove(key).await, shadow.remove(key));
+                prop_assert_eq!(cached.as_deref(), expected.as_ref(), "remove");
+            }
+            _ if shadow.len() > 20 => {
+                cache.clear().await.unwrap();
+                shadow.clear();
+                prop_assert_eq!(cache.len(), 0);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 
     // Strategy for generating cache keys
     prop_compose! {
@@ -238,121 +265,11 @@ mod tests {
                 for (i, op_seed) in ops.into_iter().enumerate() {
                     let key = &key_pool[op_seed % key_pool.len()];
 
-                    match op_seed % 4 {
-                        0 => {
-                            // Get
-                            let cached = cache.get(key).await;
-                            let shadowed = shadow.get(key);
-
-                            match (cached, shadowed) {
-                                (Some(c), Some(s)) => prop_assert_eq!(&*c, s),
-                                (None, None) => {},
-                                _ => prop_assert!(false, "Cache/shadow mismatch on get"),
-                            }
-                        },
-                        1 => {
-                            // Put
-                            let value = vec![i as u8; 100];
-                            cache.put(key.clone(), value.clone()).await.unwrap();
-                            shadow.insert(key.clone(), value);
-                        },
-                        2 => {
-                            // Remove
-                            let cached = cache.remove(key).await;
-                            let shadowed = shadow.remove(key);
-
-                            match (cached, shadowed) {
-                                (Some(c), Some(s)) => prop_assert_eq!(&*c, &s),
-                                (None, None) => {},
-                                _ => prop_assert!(false, "Cache/shadow mismatch on remove"),
-                            }
-                        },
-                        _ => {
-                            // Clear
-                            if shadow.len() > 20 {
-                                cache.clear().await.unwrap();
-                                shadow.clear();
-                                prop_assert_eq!(cache.len(), 0);
-                            }
-                        }
-                    }
+                    let value = vec![i as u8; 100];
+                    apply_to_both(&cache, &mut shadow, op_seed % 4, key, value).await?;
                 }
 
-                Ok(())
-            })?;
-        }
-
-        #[test]
-        #[ignore = "Slow test - creates temp directories and file I/O"]
-        fn unified_cache_manager_consistency_slow(
-            operations in prop::collection::vec(
-                (arb_cache_key(), arb_cache_value()),
-                0..20
-            )
-        ) {
-            let rt = Runtime::new().unwrap();
-            rt.block_on(async {
-                let temp_dir = TempDir::new().unwrap();
-                let config = UnifiedCacheConfig {
-                    max_memory_mb: 1,
-                    enable_watch: true,
-                    ast_ttl_secs: 300,
-                    template_ttl_secs: 600,
-                    dag_ttl_secs: 180,
-                    churn_ttl_secs: 1800,
-                    git_stats_ttl_secs: 900,
-                    warmup_on_startup: false,
-                    warmup_patterns: vec!["src/**/*.rs".to_string()],
-                    git_cache_by_branch: true,
-                    git_cache_max_age_days: 30,
-                    parallel_warmup_threads: 4,
-                    cache_compression: false,
-                    eviction_batch_size: 10,
-                };
-
-                let manager = UnifiedCacheManager::new(config).unwrap();
-
-                // Test AST cache operations using get_or_compute
-                for (key, content) in operations {
-                    // Create a real file in temp directory to avoid mtime issues
-                    let file_path = temp_dir.path().join(&key);
-                    std::fs::write(&file_path, &content).unwrap();
-
-                    let _file_context = crate::services::context::FileContext {
-                        path: file_path.to_string_lossy().to_string(),
-                        language: "rust".to_string(),
-                        items: vec![],
-                        complexity_metrics: None,
-                    };
-
-                    // TODO: UnifiedCacheManager doesn't implement get_or_compute_ast yet
-                    // This test needs to be updated when the method is implemented
-                    // For now, just verify the manager was created successfully
-                    manager.clear_all();
-
-                    // Original test code commented out:
-                    // let context_clone = file_context.clone();
-                    // let result = manager.get_or_compute_ast(&file_path, || async move {
-                    //     Ok(context_clone)
-                    // }).await;
-                    // prop_assert!(result.is_ok(), "Failed to store AST cache for {}", key);
-
-                    // TODO: These assertions are commented out until get_or_compute_ast is implemented
-                    // prop_assert!(retrieved.is_ok(), "Failed to retrieve AST cache for {}", key);
-                    // prop_assert!(!cached_hit.load(std::sync::atomic::Ordering::Relaxed),
-                    //     "Compute function was called on what should be a cache hit");
-
-                    // // Verify content matches
-                    // if let Ok(cached_context) = retrieved {
-                    //     prop_assert_eq!(&cached_context.path, &file_context.path);
-                    //     prop_assert_eq!(&cached_context.language, &file_context.language);
-                    // }
-                }
-
-                // Clear and verify
-                manager.clear_all();
-
-                Ok::<(), proptest::test_runner::TestCaseError>(())
+                Ok::<_, TestCaseError>(())
             })?;
         }
 
