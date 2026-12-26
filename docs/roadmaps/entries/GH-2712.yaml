@@ -1,0 +1,19 @@
+- id: GH-2712
+  github_issue: 2712
+  item_type: task
+  title: "analyze complexity shows numbers under the wrong function when names repeat"
+  status: inprogress
+  priority: high
+  assigned_to: null
+  created: "2026-12-23T06:40:49+00:00"
+  updated: "2026-12-26T18:00:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - Functions that share a name each have their own lines, also with a trait declaration, a string or a macro before them
+  - A test fails when the lines of two such functions are swapped
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

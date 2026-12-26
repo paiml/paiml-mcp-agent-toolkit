@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Results that change
+
+- **Lines of Rust functions.** A method had the lines of another one with the same name if a trait declared it or if a string, a comment or a macro contained `fn` with that name. This changes `line_start` and `line_end` in `analyze complexity`, `context`, `analyze dag` and the hook for complexity (`#2712`).
+- **`analyze vacuous-tests`** follows helpers through any number of calls and into other test files, so fewer tests are listed as "cannot fail". A test that calls something outside of the project is listed as "not known", in JSON under `not_known` (`#2784`).
+- **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
+
+### Removed
+
+- The settings `enforcement_mode` and `zero_satd_tolerance` of the MCP tool `pdmt_deterministic_todos`, which had no effect. An unknown setting in `quality_config` is an error now. The library loses the same fields of `PdmtQualityConfig`, and `EnforcementMode` in `models::pdmt` (`#2799`).
+- The default settings for `cb-050`, `cb-070`, `cb-121` to `cb-124` and `cb-126` to `cb-128` in `.pmat.yaml`: no check has these ids. If your `.pmat.yaml` has them, nothing changes (`#2792`).
+- The library functions `vacuous_tests::scan_source` and `source_line_index::extract_fn_name`; use `vacuous_tests::analyze` and `FunctionSpans`.
+
+### Fixed
+
+- `comply check` left a `gpg-agent` running if it was stopped while it read the key of GitHub (`#2704`).
+- The check of tool descriptions called one with exactly 20 characters invalid without a reason (`#2799`).
+
 ## [3.75.3] - 2026-12-26
 
 This version corrects wrong and incomplete results. Numbers can change although your code did not, and some

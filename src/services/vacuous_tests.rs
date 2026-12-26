@@ -35,12 +35,15 @@
 //! - Tests returning `Result` that use `?` — a propagated error fails the test.
 //! - `.unwrap()` / `.expect()` — a panic on the unhappy path is a real failure
 //!   mode, weaker than an assertion but not vacuous.
-//! - Tests that call a helper which asserts. Helpers defined **in the same
-//!   file** are resolved one level deep; cross-file helpers are not, and that
-//!   residual is reported rather than hidden.
+//! - Tests that call a helper which asserts, through any number of calls (see `calls`).
+//!   When a call leaves the project the answer is "not known", and the report says so.
 
+mod calls;
+
+use super::source_line_index::FunctionSpans;
+use calls::{Answer, CallGraph, Function};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 
@@ -96,6 +99,16 @@ pub struct VacuousTest {
     /// For a tautology, the offending assertion as written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+/// A test without a failure mode of its own that calls something which is not in the project, or
+/// has the name of several functions of which some can fail (GH-2784).
+#[derive(Debug, Clone, Serialize)]
+pub struct UnknownTest {
+    pub file: String,
+    pub line: usize,
+    pub name: String,
+    pub calls: Vec<String>,
 }
 
 /// A test that returns early when its fixture is missing. Not vacuous by
@@ -161,6 +174,8 @@ pub struct DeadAssertion {
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Report {
     pub vacuous: Vec<VacuousTest>,
+    /// Neither "can fail" nor "cannot fail" is known of these.
+    pub not_known: Vec<UnknownTest>,
     pub conditional_skips: Vec<ConditionalSkip>,
     /// Uncalled private/`pub(crate)` assertion-bearing functions (`--include-dead-assertions`).
     /// `None` when the scan was not requested, which is not the same as finding none.
@@ -194,11 +209,12 @@ impl Report {
     pub fn summary(&self) -> String {
         let mut s = format!(
             "{} of {} #[test] fns cannot fail ({:.1}%) across {} parsed file(s); \
-             {} more skip silently when a fixture is missing",
+             {} not known; {} more skip silently when a fixture is missing",
             self.vacuous.len(),
             self.tests_examined,
             self.rate(),
             self.files_parsed,
+            self.not_known.len(),
             self.conditional_skips.len(),
         );
         if self.skipped.total() > 0 {
@@ -231,20 +247,63 @@ impl FailureModes {
     fn can_fail(self) -> bool {
         self.asserts > self.tautologies || self.panics > 0 || self.propagates > 0
     }
-    fn merge(&mut self, other: Self) {
-        self.asserts += other.asserts;
-        self.tautologies += other.tautologies;
-        self.panics += other.panics;
-        self.propagates += other.propagates;
+}
+
+/// `name(..)`, `Owner::name(..)` or `x.name(..)`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Call {
+    /// The first name of the path: `fs` in `fs::write(..)`.
+    root: Option<String>,
+    owner: Option<String>,
+    name: String,
+    is_method: bool,
+}
+
+impl Call {
+    fn method(name: String) -> Self {
+        Self {
+            root: None,
+            owner: None,
+            name,
+            is_method: true,
+        }
+    }
+
+    /// `None` for `Some(..)` and the like, which run nothing.
+    fn path(path: &syn::Path) -> Option<Self> {
+        let is_type = |name: &str| name.starts_with(char::is_uppercase) || is_primitive(name);
+        let mut names = path.segments.iter().rev().map(|s| s.ident.to_string());
+        let name = names.next()?;
+        let owner = names.next().filter(|owner| is_type(owner));
+        (!is_type(&name)).then_some(Self {
+            root: path.segments.first().map(|s| s.ident.to_string()),
+            owner,
+            name,
+            is_method: false,
+        })
     }
 }
 
-/// Walks a function body counting the ways it could fail, and records the
-/// same-file functions it calls so helpers can be resolved one level deep.
+fn is_primitive(name: &str) -> bool {
+    matches!(
+        name,
+        "str" | "char" | "bool" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+    ) || matches!(
+        name,
+        "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f32" | "f64"
+    )
+}
+
+/// Walks a function body counting the ways it could fail, and records what it calls.
 #[derive(Default)]
-struct BodyVisitor {
+struct BodyFacts {
     modes: FailureModes,
-    called: HashSet<String>,
+    calls: BTreeSet<Call>,
+    /// Names given as an argument: calls if a function has the name.
+    passed: BTreeSet<Call>,
+    variables: HashSet<String>,
+    /// The variables that are closures: what they do is counted here already.
+    closures: HashSet<String>,
     /// The first tautological assertion seen, for the report.
     first_tautology: Option<String>,
     /// A guard that returns early, e.g. `if !path.exists() { return; }`.
@@ -334,7 +393,18 @@ fn split_top_comma(s: &str) -> Option<(String, String)> {
     None
 }
 
-impl<'ast> Visit<'ast> for BodyVisitor {
+impl BodyFacts {
+    /// `for_each(check)` calls `check`.
+    fn pass_on(&mut self, arguments: &syn::punctuated::Punctuated<syn::Expr, syn::Token![,]>) {
+        for argument in arguments {
+            if let syn::Expr::Path(p) = argument {
+                self.passed.extend(Call::path(&p.path));
+            }
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for BodyFacts {
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         let name = macro_name(mac);
         let args = toks(mac);
@@ -357,7 +427,29 @@ impl<'ast> Visit<'ast> for BodyVisitor {
             }
             _ => {}
         }
+        // `println!("{}", check(x))` calls `check`, too.
+        type Arguments = syn::punctuated::Punctuated<syn::Expr, syn::Token![,]>;
+        for argument in mac
+            .parse_body_with(Arguments::parse_terminated)
+            .iter()
+            .flatten()
+        {
+            BodyFacts::visit_expr(self, &argument.clone());
+        }
         syn::visit::visit_macro(self, mac);
+    }
+
+    fn visit_local(&mut self, node: &'ast syn::Local) {
+        let value = node.init.as_ref().map(|init| &*init.expr);
+        if let (syn::Pat::Ident(name), Some(syn::Expr::Closure(_))) = (&node.pat, value) {
+            self.closures.insert(name.ident.to_string());
+        }
+        syn::visit::visit_local(self, node);
+    }
+
+    fn visit_pat_ident(&mut self, node: &'ast syn::PatIdent) {
+        self.variables.insert(node.ident.to_string());
+        syn::visit::visit_pat_ident(self, node);
     }
 
     fn visit_expr_try(&mut self, node: &'ast syn::ExprTry) {
@@ -370,17 +462,16 @@ impl<'ast> Visit<'ast> for BodyVisitor {
         if m == "unwrap" || m == "expect" || m == "unwrap_err" || m == "expect_err" {
             self.modes.propagates += 1;
         }
-        // A method call is not a same-file free function, so nothing is
-        // recorded for helper resolution here.
+        self.calls.insert(Call::method(m));
+        self.pass_on(&node.args);
         syn::visit::visit_expr_method_call(self, node);
     }
 
     fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
         if let syn::Expr::Path(p) = &*node.func {
-            if let Some(last) = p.path.segments.last() {
-                self.called.insert(last.ident.to_string());
-            }
+            self.calls.extend(Call::path(&p.path));
         }
+        self.pass_on(&node.args);
         syn::visit::visit_expr_call(self, node);
     }
 
@@ -451,165 +542,235 @@ fn is_ignored(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|a| a.path().is_ident("ignore"))
 }
 
-/// Collect every free function in the file, so a helper's failure modes can be
-/// credited to the test that calls it.
+/// Whether the attributes have a `#[cfg(test)]`.
+fn is_cfg_test(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("cfg")
+            && a.parse_args::<syn::Path>()
+                .is_ok_and(|condition| condition.is_ident("test"))
+    })
+}
+
+/// A `#[test]` as it was found, not judged yet.
+struct Test {
+    function: usize,
+    line: usize,
+    /// `#[should_panic]` and `#[ignore]` are both explicit: the first IS an assertion, the second
+    /// is an honestly declared non-run. Neither is the silent pass that this command hunts.
+    is_explicit: bool,
+}
+
+/// All functions of a project, and what is needed to tell where a call goes.
 #[derive(Default)]
-struct FnCollector {
-    bodies: HashMap<String, FailureModes>,
+struct Project {
+    files: Vec<String>,
+    functions: Vec<Function>,
+    tests: Vec<Test>,
+    /// Names from `std` that some file has in a `use`.
+    names_of_std: HashSet<String>,
 }
 
-impl<'ast> Visit<'ast> for FnCollector {
-    fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-        let mut v = BodyVisitor::default();
-        v.visit_block(&f.block);
-        self.bodies.insert(f.sig.ident.to_string(), v.modes);
-        syn::visit::visit_item_fn(self, f);
+impl Project {
+    /// Add a file; `false` if it can't be parsed.
+    fn add(&mut self, rel: &str, src: &str) -> bool {
+        let Ok(file) = syn::parse_file(src) else {
+            return false;
+        };
+        self.files.push(rel.to_string());
+        let is_test_code =
+            super::showcase_graph_metrics::is_test_path(rel) || is_cfg_test(&file.attrs);
+        let mut visitor = FileVisitor {
+            project: self,
+            spans: FunctionSpans::from_source(src),
+            owner: None,
+            in_trait: false,
+            is_test_code,
+        };
+        visitor.visit_file(&file);
+        true
     }
-    fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-        let mut v = BodyVisitor::default();
-        v.visit_block(&f.block);
-        self.bodies.insert(f.sig.ident.to_string(), v.modes);
-        syn::visit::visit_impl_item_fn(self, f);
-    }
-}
 
-/// Walks a parsed file and judges every `#[test]` function in it.
-struct TestVisitor<'a> {
-    rel: &'a str,
-    helpers: &'a HashMap<String, FailureModes>,
-    lines: &'a mut HashMap<String, VecDeque<usize>>,
-    vacuous: Vec<VacuousTest>,
-    skips: Vec<ConditionalSkip>,
-    examined: usize,
-}
-
-impl TestVisitor<'_> {
-    fn judge(&mut self, sig: &syn::Signature, attrs: &[syn::Attribute], block: &syn::Block) {
-        if !is_test_fn(attrs) {
-            return;
-        }
-        self.examined += 1;
-        let name = sig.ident.to_string();
-        let line = self
-            .lines
-            .get_mut(&name)
-            .and_then(std::collections::VecDeque::pop_front)
-            .unwrap_or(0);
-
-        let mut v = BodyVisitor::default();
-        v.visit_block(block);
-
-        if let Some(guard) = v.skip_guard.clone() {
-            self.skips.push(ConditionalSkip {
-                file: self.rel.to_string(),
-                line,
-                name: name.clone(),
-                guard,
+    /// What is passed on is a call if a function has the name; a closure is none.
+    fn settle_calls(&mut self) {
+        let of_project: HashSet<String> = self.functions.iter().map(|f| f.name.clone()).collect();
+        for BodyFacts {
+            calls,
+            passed,
+            closures,
+            variables,
+            ..
+        } in self.functions.iter_mut().map(|f| &mut f.facts)
+        {
+            passed
+                .retain(|call| of_project.contains(&call.name) && !variables.contains(&call.name));
+            calls.append(passed);
+            calls.retain(|call| {
+                call.is_method || call.owner.is_some() || !closures.contains(&call.name)
             });
         }
+    }
 
-        // `#[should_panic]` and `#[ignore]` are both explicit: the first IS an
-        // assertion, the second is an honestly-declared non-run. Neither is the
-        // silent pass this command hunts.
-        if has_should_panic(attrs) || is_ignored(attrs) {
-            return;
-        }
-
-        let mut modes = v.modes;
-        // Credit same-file helpers, one level deep. A test whose whole body is
-        // `check_roundtrip(x)` is not vacuous when `check_roundtrip` asserts.
-        for callee in &v.called {
-            if let Some(h) = self.helpers.get(callee) {
-                modes.merge(*h);
+    fn judge(mut self, report: &mut Report) {
+        self.settle_calls();
+        let graph = CallGraph::new(&self.functions, &self.names_of_std);
+        for test in &self.tests {
+            let function = &self.functions[test.function];
+            let (file, name) = (self.files[function.file].clone(), function.name.clone());
+            let line = test.line;
+            report.tests_examined += 1;
+            if let Some(guard) = function.facts.skip_guard.clone() {
+                let (file, name) = (file.clone(), name.clone());
+                report.conditional_skips.push(ConditionalSkip {
+                    file,
+                    line,
+                    name,
+                    guard,
+                });
+            }
+            if test.is_explicit {
+                continue;
+            }
+            match graph.answer(test.function) {
+                Answer::CanFail => {}
+                Answer::NotKnown => {
+                    let calls = graph.unknown_calls(test.function);
+                    report.not_known.push(UnknownTest {
+                        file,
+                        line,
+                        name,
+                        calls,
+                    });
+                }
+                Answer::CannotFail => {
+                    let detail = function.facts.first_tautology.clone();
+                    let kind = match detail {
+                        Some(_) => Vacuity::Tautology,
+                        None => Vacuity::NoFailureMode,
+                    };
+                    report.vacuous.push(VacuousTest {
+                        file,
+                        line,
+                        name,
+                        kind,
+                        detail,
+                    });
+                }
             }
         }
+        report
+            .vacuous
+            .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
+        report
+            .not_known
+            .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
+        report
+            .conditional_skips
+            .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
+    }
+}
 
-        if !modes.can_fail() {
-            let (kind, detail) = if modes.asserts > 0 {
-                (Vacuity::Tautology, v.first_tautology.clone())
-            } else {
-                (Vacuity::NoFailureMode, None)
-            };
-            self.vacuous.push(VacuousTest {
-                file: self.rel.to_string(),
+/// Walks a parsed file and collects its functions.
+struct FileVisitor<'a> {
+    project: &'a mut Project,
+    spans: FunctionSpans,
+    owner: Option<String>,
+    in_trait: bool,
+    is_test_code: bool,
+}
+
+impl FileVisitor<'_> {
+    /// `syn` visits functions in the order of the text, which is what [`FunctionSpans`] needs.
+    fn add(&mut self, sig: &syn::Signature, attrs: &[syn::Attribute], block: &syn::Block) {
+        let name = sig.ident.to_string();
+        let line = self.spans.take(&name).unwrap_or_default().start as usize;
+        let mut facts = BodyFacts::default();
+        facts.visit_signature(sig);
+        facts.visit_block(block);
+        let is_test = is_test_fn(attrs);
+        if is_test {
+            self.project.tests.push(Test {
+                function: self.project.functions.len(),
                 line,
-                name,
-                kind,
-                detail,
+                is_explicit: has_should_panic(attrs) || is_ignored(attrs),
             });
         }
+        self.project.functions.push(Function {
+            file: self.project.files.len() - 1,
+            name,
+            owner: self.owner.clone(),
+            in_trait: self.in_trait,
+            is_test_code: self.is_test_code || is_test || is_cfg_test(attrs),
+            facts,
+        });
+    }
+
+    /// Run `visit` for what belongs to `owner`: a type, a trait, or none.
+    fn inside(&mut self, owner: Option<String>, in_trait: bool, visit: impl FnOnce(&mut Self)) {
+        let outer = (std::mem::replace(&mut self.owner, owner), self.in_trait);
+        self.in_trait = in_trait;
+        visit(self);
+        (self.owner, self.in_trait) = outer;
     }
 }
 
-impl<'ast> Visit<'ast> for TestVisitor<'_> {
-    fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
-        self.judge(&f.sig, &f.attrs, &f.block);
-        syn::visit::visit_item_fn(self, f);
+impl<'ast> Visit<'ast> for FileVisitor<'_> {
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        let outer = self.is_test_code;
+        self.is_test_code |= is_cfg_test(&node.attrs);
+        syn::visit::visit_item_mod(self, node);
+        self.is_test_code = outer;
     }
+
+    fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+        let owner = match &*node.self_ty {
+            syn::Type::Path(path) => path.path.segments.last().map(|s| s.ident.to_string()),
+            _ => None,
+        };
+        let owner = Some(owner.unwrap_or_default());
+        self.inside(owner, false, |v| syn::visit::visit_item_impl(v, node));
+    }
+
+    fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
+        let owner = Some(node.ident.to_string());
+        self.inside(owner, true, |v| syn::visit::visit_item_trait(v, node));
+    }
+
+    fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
+        self.inside(None, false, |v| {
+            v.add(&f.sig, &f.attrs, &f.block);
+            syn::visit::visit_item_fn(v, f);
+        });
+    }
+
     fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
-        self.judge(&f.sig, &f.attrs, &f.block);
+        self.add(&f.sig, &f.attrs, &f.block);
         syn::visit::visit_impl_item_fn(self, f);
     }
-}
 
-/// Map every `fn NAME` declaration to the 1-based line it is written on, in
-/// source order.
-///
-/// `syn` spans cannot supply this: `Span::byte_range()` does not exist on the
-/// non-proc-macro `proc_macro2::Span`, and `Span::start()` needs proc-macro2's
-/// `span-locations` feature, which this crate does not enable and which would
-/// impose a location-tracking cost on every other AST consumer in pmat.
-///
-/// Declarations are stored per name in a queue and consumed in visit order,
-/// which `syn` performs in source order — so two same-named tests in different
-/// modules get their own lines rather than both pointing at the first.
-fn declaration_lines(src: &str) -> HashMap<String, VecDeque<usize>> {
-    let mut m: HashMap<String, VecDeque<usize>> = HashMap::new();
-    for (idx, line) in src.lines().enumerate() {
-        let t = line.trim_start();
-        if t.starts_with("//") {
-            continue;
+    fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
+        if let Some(block) = &f.default {
+            self.add(&f.sig, &f.attrs, block);
         }
-        let Some(at) = t.find("fn ") else { continue };
-        // Require a word boundary before `fn` so `async fn` counts and
-        // identifiers ending in "fn" do not.
-        if at > 0 && !t.as_bytes()[at - 1].is_ascii_whitespace() {
-            continue;
-        }
-        let rest = &t[at + 3..];
-        let name: String = rest
-            .chars()
-            .take_while(|c| c.is_alphanumeric() || *c == '_')
-            .collect();
-        if !name.is_empty() {
-            m.entry(name).or_default().push_back(idx + 1);
+        syn::visit::visit_trait_item_fn(self, f);
+    }
+
+    fn visit_item_use(&mut self, node: &'ast syn::ItemUse) {
+        if let syn::UseTree::Path(path) = &node.tree {
+            if path.ident == "std" || path.ident == "core" {
+                names_of_use(&path.tree, &mut self.project.names_of_std);
+            }
         }
     }
-    m
 }
 
-/// Analyse one file's source. Public so the judgement can be tested directly on
-/// a string without a filesystem.
-pub fn scan_source(
-    rel: &str,
-    src: &str,
-) -> Option<(Vec<VacuousTest>, Vec<ConditionalSkip>, usize)> {
-    let file = syn::parse_file(src).ok()?;
-
-    let mut helpers = FnCollector::default();
-    helpers.visit_file(&file);
-
-    let mut lines = declaration_lines(src);
-    let mut tv = TestVisitor {
-        rel,
-        helpers: &helpers.bodies,
-        lines: &mut lines,
-        vacuous: Vec::new(),
-        skips: Vec::new(),
-        examined: 0,
-    };
-    tv.visit_file(&file);
-    Some((tv.vacuous, tv.skips, tv.examined))
+fn names_of_use(tree: &syn::UseTree, names: &mut HashSet<String>) {
+    match tree {
+        syn::UseTree::Path(path) => names_of_use(&path.tree, names),
+        syn::UseTree::Name(name) => drop(names.insert(name.ident.to_string())),
+        syn::UseTree::Rename(name) => drop(names.insert(name.rename.to_string())),
+        syn::UseTree::Group(group) => group.items.iter().for_each(|t| names_of_use(t, names)),
+        syn::UseTree::Glob(_) => {}
+    }
 }
 
 /// Tracked `.rs` files, so the scan matches what is actually in the repo.
@@ -634,34 +795,29 @@ pub fn tracked_rust_files(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 }
 
 pub fn analyze(root: &Path, files: &[PathBuf]) -> Report {
-    let mut r = Report::default();
+    let mut report = Report::default();
+    let mut project = Project::default();
     for rel in files {
         let rel_s = rel.to_string_lossy().to_string();
-        let Ok(src) = std::fs::read_to_string(root.join(rel)) else {
-            r.skipped.unreadable.push(rel_s);
-            continue;
-        };
-        match scan_source(&rel_s, &src) {
-            Some((mut v, mut s, n)) => {
-                r.files_parsed += 1;
-                r.tests_examined += n;
-                r.vacuous.append(&mut v);
-                r.conditional_skips.append(&mut s);
-            }
-            // A file syn cannot parse is reported, never silently treated as
-            // containing no tests — that would be the exact "absence rendered
-            // as success" this analyzer exists to expose.
-            None => {
-                r.skipped.unmeasured_tests += count_test_markers(&src);
-                r.skipped.unparseable.push(rel_s);
-            }
+        match std::fs::read_to_string(root.join(rel)) {
+            Ok(src) => read_file(&mut project, &mut report, &rel_s, &src),
+            Err(_) => report.skipped.unreadable.push(rel_s),
         }
     }
-    r.vacuous
-        .sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
-    r.conditional_skips
-        .sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
-    r
+    project.judge(&mut report);
+    report
+}
+
+fn read_file(project: &mut Project, report: &mut Report, rel: &str, src: &str) {
+    if project.add(rel, src) {
+        report.files_parsed += 1;
+    } else {
+        // A file syn cannot parse is reported, never silently treated as
+        // containing no tests — that would be the exact "absence rendered
+        // as success" this analyzer exists to expose.
+        report.skipped.unmeasured_tests += count_test_markers(src);
+        report.skipped.unparseable.push(rel.to_string());
+    }
 }
 
 fn has_contract_attr(attrs: &[syn::Attribute]) -> bool {
@@ -684,7 +840,7 @@ fn non_public_visibility_label(vis: &syn::Visibility) -> Option<&'static str> {
 #[derive(Default)]
 struct DeadAssertionCollector<'a> {
     rel: &'a str,
-    lines: HashMap<String, VecDeque<usize>>,
+    spans: FunctionSpans,
     candidates: Vec<DeadAssertion>,
     referenced: HashSet<String>,
 }
@@ -692,16 +848,12 @@ struct DeadAssertionCollector<'a> {
 impl<'ast> Visit<'ast> for DeadAssertionCollector<'_> {
     fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
         let name = f.sig.ident.to_string();
-        let line = self
-            .lines
-            .get_mut(&name)
-            .and_then(VecDeque::pop_front)
-            .unwrap_or(1);
+        let line = self.spans.take(&name).unwrap_or_default().start as usize;
 
         if let Some(vis_label) = non_public_visibility_label(&f.vis) {
             let is_entry = name == "main" || is_test_fn(&f.attrs);
             if !is_entry {
-                let mut bv = BodyVisitor::default();
+                let mut bv = BodyFacts::default();
                 bv.visit_block(&f.block);
                 let has_contract = has_contract_attr(&f.attrs);
                 let count = bv.modes.asserts + usize::from(has_contract);
@@ -717,6 +869,19 @@ impl<'ast> Visit<'ast> for DeadAssertionCollector<'_> {
             }
         }
         syn::visit::visit_item_fn(self, f);
+    }
+
+    // No candidates, but they take their place in the order of the text.
+    fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
+        self.spans.take(&f.sig.ident.to_string());
+        syn::visit::visit_impl_item_fn(self, f);
+    }
+
+    fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
+        if f.default.is_some() {
+            self.spans.take(&f.sig.ident.to_string());
+        }
+        syn::visit::visit_trait_item_fn(self, f);
     }
 
     fn visit_expr_path(&mut self, p: &'ast syn::ExprPath) {
@@ -745,7 +910,7 @@ pub fn find_dead_assertions_in_sources(sources: &[(&str, &str)]) -> Vec<DeadAsse
         };
         let mut collector = DeadAssertionCollector {
             rel,
-            lines: declaration_lines(src),
+            spans: FunctionSpans::from_source(src),
             candidates: Vec::new(),
             referenced: HashSet::new(),
         };
@@ -789,9 +954,32 @@ pub fn find_dead_assertions(root: &Path, files: &[PathBuf]) -> Vec<DeadAssertion
 mod tests {
     use super::*;
 
-    fn scan(src: &str) -> (Vec<VacuousTest>, Vec<ConditionalSkip>, usize) {
-        scan_source("src/lib.rs", src).expect("parses")
+    fn report_of(files: &[(&str, &str)]) -> Report {
+        let (mut project, mut report) = (Project::default(), Report::default());
+        for (rel, src) in files {
+            read_file(&mut project, &mut report, rel, src);
+        }
+        project.judge(&mut report);
+        report
     }
+
+    fn scan(src: &str) -> (Vec<VacuousTest>, Vec<ConditionalSkip>, usize) {
+        let report = report_of(&[("src/lib.rs", &format!("{src}\n{UNDER_TEST}"))]);
+        assert_eq!(
+            (report.files_parsed, report.not_known.len()),
+            (1, 0),
+            "{report:?}"
+        );
+        (
+            report.vacuous,
+            report.conditional_skips,
+            report.tests_examined,
+        )
+    }
+
+    /// What the tests call; without it the answer is "not known".
+    const UNDER_TEST: &str =
+        "fn compute(a: u8, b: u8) {} fn dispatch_syscall(p: &str) {} fn boom() {} fn f() {}";
 
     /// The `let _ = call();` form — 584 of forjar's 802.
     #[test]
@@ -924,6 +1112,86 @@ fn t() {
         assert_eq!(v.len(), 1, "{v:?}");
     }
 
+    /// GH-2784: the assertion can be any number of calls away, in a circle as well.
+    #[test]
+    fn helpers_are_followed_through_all_calls() {
+        let src = "
+            fn one() { assert!(compute(1, 2)); }
+            fn two() { one() }
+            fn three() { println!(\"{:?}\", two()) }
+            fn ping(n: u8) { if n > 0 { pong(n - 1) } }
+            fn pong(n: u8) { ping(n); one() }
+            fn round(n: u8) { if n > 0 { about(n - 1) } }
+            fn about(n: u8) { round(n) }
+            struct Case; impl Case { fn new() -> Self { Case } fn check(&self) { Self::all() } fn all() { two() } }
+            #[test] fn level_1() { one() }
+            #[test] fn level_2() { two() }
+            #[test] fn level_3() { three() }
+            #[test] fn circle() { ping(3) }
+            #[test] fn method() { Case::new().check() }
+            #[test] fn argument() { [1].iter().for_each(ping) }
+            #[test] fn closure() { let one = |x: u8| x; one(1); }
+            #[test] fn empty_circle() { round(3) }
+        ";
+        let (vacuous, _, examined) = scan(src);
+        let names: Vec<&str> = vacuous.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!((names, examined), (vec!["closure", "empty_circle"], 8));
+    }
+
+    /// Helpers in other files count, the code under test does not: a call of it is a smoke test.
+    #[test]
+    fn only_helpers_count_from_other_files() {
+        let report = report_of(&[
+            ("src/a.rs", "pub fn load() { read().expect(X); } pub fn assert_loaded() { panic!() }"),
+            ("tests/common/mod.rs", "pub fn check() { deeper() } fn deeper() { assert!(ok()) } fn ok() {}"),
+            ("tests/b.rs", "#[test] fn a() { load() } #[test] fn b() { check() } #[test] fn c() { assert_loaded() }"),
+        ]);
+        let names: Vec<&str> = report.vacuous.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!((names, report.not_known.len()), (vec!["a"], 0));
+    }
+
+    /// GH-2784: "cannot fail" was a guess about calls that nobody could follow.
+    #[test]
+    fn a_call_that_can_not_be_resolved_is_not_known() {
+        let report = report_of(&[
+            ("tests/a.rs", "pub fn check() { assert!(false) }"),
+            ("tests/b.rs", "pub fn check() {}"),
+            (
+                "tests/c.rs",
+                "
+                use std::{fs, thread::sleep};
+                fn wrapped() { insta::snapshot(1) }
+                #[test] fn other_crate() { insta::snapshot(1) }
+                #[test] fn below_a_helper() { wrapped() }
+                #[test] fn one_of_two() { check() }
+                #[test] fn method() { cmd().assert(); }
+                #[test] fn std_only() { sleep(D); fs::write(P, P); std::mem::size_of_val(&P); drop(String::new().len()); }
+                fn cmd() {}
+            ",
+            ),
+        ]);
+        let unknown = report
+            .not_known
+            .iter()
+            .map(|t| (t.name.as_str(), t.line, t.calls.join(",")));
+        let expected = [
+            ("other_crate", 4, "snapshot"),
+            ("below_a_helper", 5, "wrapped"),
+            ("one_of_two", 6, "check"),
+            ("method", 7, "assert"),
+        ];
+        assert_eq!(
+            unknown.collect::<Vec<_>>(),
+            expected.map(|(n, l, c)| (n, l, c.to_string()))
+        );
+        assert_eq!(report.vacuous.len(), 1, "{:?}", report.vacuous);
+        assert!(
+            report.summary().contains("4 not known"),
+            "{}",
+            report.summary()
+        );
+    }
+
     /// The environment-dependent variant: ~97 in aprender, 95 in whisper.apr,
     /// none of them `#[ignore]`d. It reports PASS having checked nothing, and
     /// unlike `#[ignore]` that is invisible in the output.
@@ -967,7 +1235,8 @@ fn t() {
     /// vacuous tests (#1015).
     #[test]
     fn an_unparseable_file_downgrades_the_claim_to_a_floor() {
-        assert!(scan_source("x.rs", "fn broken( {").is_none());
+        let broken = report_of(&[("x.rs", "fn broken( {")]);
+        assert_eq!(broken.skipped.unparseable, ["x.rs"]);
 
         let mut r = Report {
             tests_examined: 10,
@@ -1016,9 +1285,10 @@ fn t() {
     fn test_markers_are_counted_in_files_that_will_not_parse() {
         // An `include!` fragment: unbalanced on purpose, so it cannot parse.
         let frag = "use super::*;\nmod t {\n#[test]\nfn a() { assert!(x); }\n#[test]\nfn b() {}\n";
-        assert!(
-            scan_source("frag.rs", frag).is_none(),
-            "fragment should not parse"
+        let report = report_of(&[("frag.rs", frag)]);
+        assert_eq!(
+            (report.files_parsed, report.skipped.unmeasured_tests),
+            (0, 2)
         );
         assert_eq!(count_test_markers(frag), 2);
         // Commented-out attributes are not tests.
@@ -1035,6 +1305,16 @@ fn t() {
             "span-derived line numbers are not resolving (got {})",
             v[0].line
         );
+    }
+
+    /// A helper with the name of a test took its line, and so did a text in a string.
+    #[test]
+    fn functions_of_the_same_name_have_their_own_lines() {
+        let src = "mod a { fn t() {} }\nconst C: &str = \"\nfn t() {}\n\";\ntrait T {\n fn t();\n}\n#[test]\nfn t() {}\n";
+        let (vacuous, _, _) = scan(src);
+        assert_eq!(vacuous[0].line, 9);
+        let src = "impl A {\n fn t() {}\n}\nfn t() { assert!(x) }\n";
+        assert_eq!(find_dead_assertions_in_sources(&[("a.rs", src)])[0].line, 4);
     }
 
     #[test]

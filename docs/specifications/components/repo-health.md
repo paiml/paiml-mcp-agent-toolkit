@@ -188,7 +188,7 @@ bindings:
 
 | Range | Category |
 |-------|----------|
-| CB-050 - CB-070 | Stub/panic detection, GPU quality |
+| CB-060 | GPU quality |
 | CB-081 | Dependency count |
 | CB-120 - CB-128 | OIP Tarantula (NaN, locks, serde, tests) |
 | CB-130 | Agent context adoption |

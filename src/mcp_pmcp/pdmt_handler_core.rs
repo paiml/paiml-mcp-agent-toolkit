@@ -23,26 +23,12 @@ impl ToolHandler for PdmtTool {
         );
 
         // Convert input quality config to internal format
-        let enforcement_mode = match input.quality_config.enforcement_mode.as_str() {
-            "strict" => EnforcementMode::Strict,
-            "advisory" => EnforcementMode::Advisory,
-            "auto_fix" | "autofix" => EnforcementMode::AutoFix,
-            _ => {
-                return Err(Error::validation(format!(
-                    "Invalid enforcement mode: {}. Must be 'strict', 'advisory', or 'auto_fix'",
-                    input.quality_config.enforcement_mode
-                )))
-            }
-        };
-
         let quality_config = PdmtQualityConfig {
-            enforcement_mode,
             coverage_threshold: input.quality_config.coverage_threshold,
             max_complexity: input.quality_config.max_complexity,
             require_doctests: input.quality_config.require_doctests,
             require_property_tests: input.quality_config.require_property_tests,
             require_examples: input.quality_config.require_examples,
-            zero_satd_tolerance: input.quality_config.zero_satd_tolerance,
         };
 
         // Generate deterministic todos

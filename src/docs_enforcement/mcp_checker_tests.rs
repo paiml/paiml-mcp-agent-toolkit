@@ -29,6 +29,20 @@ mod tests {
         assert_eq!(report.parameters.len(), 1);
     }
 
+    /// GH-2799: a description of exactly 20 characters was invalid, without an issue.
+    #[test]
+    fn a_description_of_the_least_length_is_valid() {
+        for (text, is_valid) in [("Count lines of code", false), ("Counts lines of code", true)] {
+            let tool = McpToolDefinition {
+                name: "a".to_string(),
+                description: text.to_string(),
+                input_schema: json!({ "properties": {} }),
+            };
+            let report = validate_mcp_documentation(&tool).expect("report");
+            assert_eq!((report.is_valid(), report.issues.is_empty()), (is_valid, is_valid));
+        }
+    }
+
     #[test]
     fn test_validate_tool_with_generic_description() {
         let tool = McpToolDefinition {

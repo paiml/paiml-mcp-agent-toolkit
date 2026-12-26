@@ -3,7 +3,7 @@
 /// Validate MCP tool documentation
 ///
 /// Checks that the tool has:
-/// - Non-empty, non-generic description (>20 chars)
+/// - Non-empty, non-generic description (20 chars or more)
 /// - Valid input schema
 /// - All parameters documented
 /// - Parameter types specified
@@ -23,9 +23,9 @@ pub fn validate_mcp_documentation(tool: &McpToolDefinition) -> Result<McpDocumen
     // Check description
     if !report.has_description {
         report.issues.push("Tool has no description".to_string());
-    } else if report.description_length < 20 {
+    } else if report.description_length < MIN_DESCRIPTION {
         report.issues.push(format!(
-            "Tool description too short ({} chars, min 20)",
+            "Tool description too short ({} chars, min {MIN_DESCRIPTION})",
             report.description_length
         ));
     }

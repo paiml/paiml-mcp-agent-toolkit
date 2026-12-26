@@ -159,36 +159,23 @@ pub struct PdmtTodoList {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Configuration for pdmt quality.
 pub struct PdmtQualityConfig {
-    pub enforcement_mode: EnforcementMode,
     pub coverage_threshold: f32,
     pub max_complexity: u32,
     pub require_doctests: bool,
     pub require_property_tests: bool,
     pub require_examples: bool,
-    pub zero_satd_tolerance: bool,
 }
 
 impl Default for PdmtQualityConfig {
     fn default() -> Self {
         Self {
-            enforcement_mode: EnforcementMode::Strict,
             coverage_threshold: 80.0,
             max_complexity: 8,
             require_doctests: true,
             require_property_tests: true,
             require_examples: true,
-            zero_satd_tolerance: true,
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-/// Operational mode for enforcement.
-pub enum EnforcementMode {
-    Strict,
-    Advisory,
-    AutoFix,
 }
 
 /// Quality validation result for PDMT-generated todos

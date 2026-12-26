@@ -1,5 +1,5 @@
 use crate::mcp_pmcp::tool_schemas_generated::tool_info_for;
-use crate::models::pdmt::{EnforcementMode, PdmtQualityConfig};
+use crate::models::pdmt::PdmtQualityConfig;
 use crate::services::pdmt_quality_integration::PdmtQualityEnforcer;
 use crate::services::pdmt_service::PdmtService;
 use async_trait::async_trait;
@@ -29,11 +29,10 @@ fn default_granularity() -> String {
     "high".to_string()
 }
 
+/// Quality config input. A name that is none of these is refused: it would have no effect.
 #[derive(Debug, Deserialize)]
-/// Quality config input.
+#[serde(deny_unknown_fields)]
 pub struct QualityConfigInput {
-    #[serde(default = "default_enforcement_mode")]
-    pub enforcement_mode: String,
     #[serde(default = "default_coverage_threshold")]
     pub coverage_threshold: f32,
     #[serde(default = "default_max_complexity")]
@@ -44,26 +43,18 @@ pub struct QualityConfigInput {
     pub require_property_tests: bool,
     #[serde(default = "default_require_examples")]
     pub require_examples: bool,
-    #[serde(default = "default_zero_satd_tolerance")]
-    pub zero_satd_tolerance: bool,
 }
 
 impl Default for QualityConfigInput {
     fn default() -> Self {
         Self {
-            enforcement_mode: default_enforcement_mode(),
             coverage_threshold: default_coverage_threshold(),
             max_complexity: default_max_complexity(),
             require_doctests: default_require_doctests(),
             require_property_tests: default_require_property_tests(),
             require_examples: default_require_examples(),
-            zero_satd_tolerance: default_zero_satd_tolerance(),
         }
     }
-}
-
-fn default_enforcement_mode() -> String {
-    "strict".to_string()
 }
 
 fn default_coverage_threshold() -> f32 {
@@ -83,10 +74,6 @@ fn default_require_property_tests() -> bool {
 }
 
 fn default_require_examples() -> bool {
-    true
-}
-
-fn default_zero_satd_tolerance() -> bool {
     true
 }
 
@@ -115,7 +102,7 @@ pub struct PdmtOutput {
 ///     "requirements": ["implement JWT authentication"],
 ///     "project_name": "auth_system",
 ///     "granularity": "high",
-///     "quality_config": { "enforcement_mode": "strict" }
+///     "quality_config": { "coverage_threshold": 85 }
 /// });
 /// let result = tool.handle(input, Default::default()).await?;
 /// assert!(result["success"].as_bool().unwrap_or(false));

@@ -1,6 +1,6 @@
 //! Integration tests for PDMT deterministic todo generation with quality enforcement
 
-use pmat::models::pdmt::{EnforcementMode, PdmtQualityConfig, PdmtTodo, TodoPriority};
+use pmat::models::pdmt::{PdmtQualityConfig, PdmtTodo, TodoPriority};
 use pmat::services::pdmt_quality_integration::PdmtQualityEnforcer;
 use pmat::services::pdmt_service::PdmtService;
 
@@ -15,13 +15,11 @@ fn test_pdmt_deterministic_generation() {
     ];
 
     let config = PdmtQualityConfig {
-        enforcement_mode: EnforcementMode::Strict,
         coverage_threshold: 85.0,
         max_complexity: 10,
         require_doctests: true,
         require_property_tests: true,
         require_examples: true,
-        zero_satd_tolerance: true,
     };
 
     // Generate todos twice with same inputs
@@ -157,13 +155,11 @@ async fn test_pdmt_quality_enforcement_strict_mode() {
         project_name: "test_project".to_string(),
         todos: vec![good_todo],
         quality_config: PdmtQualityConfig {
-            enforcement_mode: EnforcementMode::Strict,
             coverage_threshold: 80.0,
             max_complexity: 8,
             require_doctests: true,
             require_property_tests: true,
             require_examples: true,
-            zero_satd_tolerance: true,
         },
         generated_at: chrono::Utc::now().to_rfc3339(),
         deterministic_seed: 42,

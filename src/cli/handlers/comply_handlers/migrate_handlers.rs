@@ -37,7 +37,6 @@ mod migrate_handlers_init_tests {
         assert!(yaml.contains("thresholds:"));
         assert!(yaml.contains("coverage:"));
         assert!(yaml.contains("complexity:"));
-        assert!(yaml.contains("cb-050"));
         assert!(yaml.contains("cb-060"));
     }
 

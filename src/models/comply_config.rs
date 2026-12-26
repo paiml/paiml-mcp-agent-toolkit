@@ -11,9 +11,8 @@
 //! ```yaml
 //! comply:
 //!   checks:
-//!     cb-050: { enabled: true, severity: critical }
-//!     cb-060: { enabled: true, severity: high }
-//!     cb-128: { enabled: true, threshold: 5.0 }
+//!     cb-060: { enabled: true, severity: error }
+//!     cb-300: { enabled: true, threshold: 60.0 }
 //!   thresholds:
 //!     coverage: 95.0
 //!     complexity: 20
@@ -27,7 +26,7 @@
 //! use std::path::Path;
 //!
 //! let config = ComplyConfig::load(Path::new(".")).unwrap_or_default();
-//! if config.is_check_enabled("cb-050") {
+//! if config.is_check_enabled("cb-060") {
 //!     // Run the check
 //! }
 //! ```

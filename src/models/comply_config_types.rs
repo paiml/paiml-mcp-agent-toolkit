@@ -58,7 +58,7 @@ pub struct CrossCrateConfig {
 /// Configuration for pmat comply checks
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ComplyConfig {
-    /// Individual check configurations keyed by check ID (e.g., "cb-050").
+    /// Individual check configurations keyed by check ID (e.g., "cb-060").
     ///
     /// PMAT-630: a **patch** over [`default_checks`], never a replacement. An id
     /// the map does not name keeps the severity and threshold the code declared

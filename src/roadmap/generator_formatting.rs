@@ -52,13 +52,11 @@ impl RoadmapTodoGenerator {
     pub async fn generate_task_todos(&self, task: &Task) -> Result<Vec<QualityEnforcedTodo>> {
         // Generate PDMT todos with deterministic seed
         let quality_config = PdmtQualityConfig {
-            enforcement_mode: crate::models::pdmt::EnforcementMode::Strict,
             coverage_threshold: f32::from(self.quality_config.coverage_min),
             max_complexity: self.quality_config.complexity_max,
             require_doctests: self.quality_config.documentation_required,
             require_property_tests: true,
             require_examples: false,
-            zero_satd_tolerance: self.quality_config.satd_tolerance == 0,
         };
 
         let todo_list = self.pdmt_service.generate_todos(
@@ -159,73 +157,47 @@ impl RoadmapTodoGenerator {
         output.push_str("*Generated with deterministic seeds for reproducibility*\n\n");
 
         // Group by task
-        let mut tasks_map: HashMap<String, Vec<&QualityEnforcedTodo>> = HashMap::new();
+        let mut tasks_map: BTreeMap<&str, Vec<&QualityEnforcedTodo>> = BTreeMap::new();
         for todo in todos {
-            tasks_map
-                .entry(todo.task_id.clone())
-                .or_default()
-                .push(todo);
+            tasks_map.entry(&todo.task_id).or_default().push(todo);
         }
 
         for (task_id, task_todos) in tasks_map {
             output.push_str(&format!("## Task {task_id}\n\n"));
-
-            for todo in task_todos {
-                output.push_str(&format!("### {} - {}\n\n", todo.id, todo.description));
-
-                if !todo.implementation_spec.is_empty() {
-                    output.push_str("**Implementation:**\n");
-                    output.push_str(&format!("{}\n\n", todo.implementation_spec));
-                }
-
-                output.push_str("**Quality Requirements:**\n");
-                output.push_str(&format!(
-                    "- Max Complexity: {}\n",
-                    todo.quality_requirements.max_complexity
-                ));
-                output.push_str(&format!(
-                    "- Min Test Coverage: {}%\n",
-                    todo.quality_requirements.min_test_coverage
-                ));
-                output.push_str(&format!(
-                    "- Documentation Required: {}\n",
-                    todo.quality_requirements.required_docs
-                ));
-                output.push_str(&format!(
-                    "- SATD Allowed: {}\n",
-                    todo.quality_requirements.satd_allowed
-                ));
-                output.push_str(&format!(
-                    "- Lint Compliance: {}\n\n",
-                    todo.quality_requirements.lint_compliance
-                ));
-
-                output.push_str("**Validation Commands:**\n```bash\n");
-                for cmd in &todo.validation_commands {
-                    output.push_str(&format!("{cmd}\n"));
-                }
-                output.push_str("```\n\n");
-
-                output.push_str("**Success Criteria:**\n");
-                for criterion in &todo.success_criteria {
-                    output.push_str(&format!("- [ ] {criterion}\n"));
-                }
-                output.push('\n');
-
-                if !todo.dependencies.is_empty() {
-                    output.push_str("**Dependencies:**\n");
-                    for dep in &todo.dependencies {
-                        output.push_str(&format!("- {dep}\n"));
-                    }
-                    output.push('\n');
-                }
-
-                output.push_str("---\n\n");
-            }
+            output.extend(task_todos.into_iter().map(todo_markdown));
         }
 
         output
     }
+}
+
+fn todo_markdown(todo: &QualityEnforcedTodo) -> String {
+    let mut output = format!("### {} - {}\n\n", todo.id, todo.description);
+    if !todo.implementation_spec.is_empty() {
+        output += &format!("**Implementation:**\n{}\n\n", todo.implementation_spec);
+    }
+    let required = &todo.quality_requirements;
+    output += &format!(
+        "**Quality Requirements:**\n- Max Complexity: {}\n- Min Test Coverage: {}%\n\
+         - Documentation Required: {}\n- SATD Allowed: {}\n- Lint Compliance: {}\n\n",
+        required.max_complexity,
+        required.min_test_coverage,
+        required.required_docs,
+        required.satd_allowed,
+        required.lint_compliance
+    );
+    let lines = |prefix: &str, texts: &[String]| -> String {
+        texts.iter().map(|text| format!("{prefix}{text}\n")).collect()
+    };
+    let commands = lines("", &todo.validation_commands);
+    output += &format!("**Validation Commands:**\n```bash\n{commands}```\n\n");
+    let criteria = lines("- [ ] ", &todo.success_criteria);
+    output += &format!("**Success Criteria:**\n{criteria}\n");
+    if !todo.dependencies.is_empty() {
+        let dependencies = lines("- ", &todo.dependencies);
+        output += &format!("**Dependencies:**\n{dependencies}\n");
+    }
+    output + "---\n\n"
 }
 
 #[cfg(test)]

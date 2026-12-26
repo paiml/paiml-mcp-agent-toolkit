@@ -257,6 +257,7 @@ pub mod recommendation_engine;
 pub mod refactor_engine;
 pub mod renderer;
 pub mod rust_borrow_checker;
+mod rust_code_only;
 #[cfg(feature = "deep-wasm")]
 pub mod rust_wasm_analyzer;
 pub mod satd_detector;

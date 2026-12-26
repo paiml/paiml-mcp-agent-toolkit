@@ -6,7 +6,6 @@ mod tests {
     #[test]
     fn test_default_config() {
         let config = PmatYamlConfig::default();
-        assert!(config.comply.is_check_enabled("cb-050"));
         assert!(config.comply.is_check_enabled("cb-060"));
         assert_eq!(config.comply.thresholds.coverage, 95.0);
         assert_eq!(config.comply.thresholds.complexity, 20);
@@ -38,10 +37,10 @@ mod tests {
         let yaml = r#"
 comply:
   checks:
-    cb-050:
+    cb-060:
       enabled: false
       severity: warning
-    cb-128:
+    cb-300:
       enabled: true
       threshold: 2.5
   thresholds:
@@ -50,9 +49,9 @@ comply:
 "#;
 
         let config: PmatYamlConfig = crate::yaml::from_str(yaml).unwrap();
-        assert!(!config.comply.is_check_enabled("cb-050"));
-        assert!(config.comply.is_check_enabled("cb-128"));
-        assert_eq!(config.comply.get_threshold("cb-128"), Some(2.5));
+        assert!(!config.comply.is_check_enabled("cb-060"));
+        assert!(config.comply.is_check_enabled("cb-300"));
+        assert_eq!(config.comply.get_threshold("cb-300"), Some(2.5));
         assert_eq!(config.comply.thresholds.coverage, 90.0);
         assert_eq!(config.comply.thresholds.complexity, 15);
     }
@@ -86,13 +85,13 @@ comply:
             CheckSeverity::Error,
             "listing one unrelated id must not demote CB-2100 to Warning"
         );
-        assert_eq!(cfg.comply.get_severity("cb-050"), CheckSeverity::Critical);
+        assert_eq!(cfg.comply.get_severity("cb-060"), CheckSeverity::Error);
         assert_eq!(cfg.comply.get_severity("cb-200"), CheckSeverity::Error);
-        assert_eq!(cfg.comply.get_severity("cb-124"), CheckSeverity::Error);
-        assert_eq!(cfg.comply.get_severity("cb-123"), CheckSeverity::Info);
+        assert_eq!(cfg.comply.get_severity("cb-302"), CheckSeverity::Error);
+        assert_eq!(cfg.comply.get_severity("cb-142"), CheckSeverity::Info);
 
         // Declared thresholds survive too.
-        assert_eq!(cfg.comply.get_threshold("cb-124"), Some(80.0));
+        assert_eq!(cfg.comply.get_threshold("cb-300"), Some(60.0));
 
         // The whole declared roster is still there.
         assert_eq!(
@@ -112,7 +111,7 @@ comply:
   checks:
     cb-2100:
       enabled: false
-    cb-124:
+    cb-300:
       enabled: true
 "#;
         let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("partial entry must parse");
@@ -124,8 +123,8 @@ comply:
             "`enabled: false` alone must not also silently demote the severity"
         );
         assert_eq!(
-            cfg.comply.get_threshold("cb-124"),
-            Some(80.0),
+            cfg.comply.get_threshold("cb-300"),
+            Some(60.0),
             "`enabled: true` alone must not silently erase the declared threshold"
         );
     }
@@ -139,14 +138,14 @@ comply:
   checks:
     cb-2100:
       severity: info
-    cb-070:
+    cb-120:
       severity: critical
       threshold: 3.0
 "#;
         let cfg: PmatYamlConfig = crate::yaml::from_str(yaml).expect("explicit map must parse");
         assert_eq!(cfg.comply.get_severity("cb-2100"), CheckSeverity::Info);
-        assert_eq!(cfg.comply.get_severity("cb-070"), CheckSeverity::Critical);
-        assert_eq!(cfg.comply.get_threshold("cb-070"), Some(3.0));
+        assert_eq!(cfg.comply.get_severity("cb-120"), CheckSeverity::Critical);
+        assert_eq!(cfg.comply.get_threshold("cb-120"), Some(3.0));
         // Omitting `enabled:` leaves it enabled, as declared.
         assert!(cfg.comply.is_check_enabled("cb-2100"));
     }
@@ -213,7 +212,7 @@ comply:
         .expect("write fixture");
 
         let cfg = PmatYamlConfig::load(tmp.path()).expect("fixture must load");
-        let error_ids: Vec<&str> = ["cb-050", "cb-060", "cb-124", "cb-200", "cb-302", "cb-1100", "cb-2100"]
+        let error_ids: Vec<&str> = ["cb-060", "cb-200", "cb-302", "cb-1100", "cb-2100"]
             .into_iter()
             .filter(|id| {
                 matches!(
@@ -224,7 +223,7 @@ comply:
             .collect();
         assert_eq!(
             error_ids.len(),
-            7,
+            5,
             "disabling three unrelated checks emptied the severity=error roster: {error_ids:?}"
         );
     }
@@ -480,7 +479,7 @@ work: {}
     fn test_default_true_populates_check_enabled() {
         let cfg = PmatYamlConfig::default();
         // Every default check is enabled: default_true returns true.
-        for id in ["cb-050", "cb-060", "cb-128", "cb-200"] {
+        for id in ["cb-060", "cb-140", "cb-200"] {
             assert!(
                 cfg.comply.is_check_enabled(id),
                 "{id} should be enabled by default"

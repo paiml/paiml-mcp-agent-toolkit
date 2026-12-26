@@ -52,7 +52,9 @@ impl PdmtService {
         let is_refactor = requirement_lower.contains("refactor")
             || requirement_lower.contains("improve")
             || requirement_lower.contains("optimize");
-        let needs_tests = !requirement_lower.contains("test");
+        // As a word: "the latest contest" asks for no tests (GH-2799).
+        let mut words = requirement_lower.split(|c: char| !c.is_alphanumeric());
+        let needs_tests = !words.any(|word| matches!(word, "test" | "tests" | "testing"));
 
         // Create base implementation task
         let base_id = self.deterministic_todo_id(requirement, requirement_idx, "base");
