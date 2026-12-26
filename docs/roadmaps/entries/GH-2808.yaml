@@ -1,0 +1,21 @@
+- id: GH-2808
+  github_issue: 2808
+  item_type: task
+  title: "ci(feature-matrix): share compiled dependency set across shards and avoid re-running default test suite"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-26T10:09:34+00:00"
+  updated: "2026-12-26T13:30:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - "Union of executed test IDs across default + feature jobs equals the baseline union (0 missing test IDs)."
+  - "Feature graph, binary help text, and release checks remain unchanged."
+  - "Before/after job duration measured on the same runner class."
+  - "Reverted if job-hours do not drop within 7 days."
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

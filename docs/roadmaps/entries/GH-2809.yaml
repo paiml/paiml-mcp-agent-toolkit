@@ -1,0 +1,21 @@
+- id: GH-2809
+  github_issue: 2809
+  item_type: task
+  title: "ci(quality-gate): use preinstalled pv 0.82.0 in CI image, share one release build across jobs, and move non-gating comply step off per-PR runs"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-26T10:09:36+00:00"
+  updated: "2026-12-26T13:30:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - "A planted defect produces the exact same gate verdict before and after."
+  - "No executed gating check or coverage floor is removed or weakened."
+  - "Before/after job duration measured on the same runner class."
+  - "Reverted if job-hours do not drop within 7 days."
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

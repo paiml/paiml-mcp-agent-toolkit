@@ -2,11 +2,11 @@
   github_issue: 2804
   item_type: task
   title: "Release 3.75.2"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-25T15:51:00+00:00"
-  updated: "2026-12-25T15:51:00+00:00"
+  updated: "2026-12-26T12:30:00+00:00"
   spec: null
   acceptance_criteria:
   - Every known defect that ships is in a ticket and in the release notes
