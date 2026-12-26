@@ -224,10 +224,12 @@ impl CallCollector {
 
     /// `helper` for `helper()` and `module::helper()`, `Type::new` for `Type::new()` and `Self::new()`.
     fn callee(&self, call: &syn::ExprPath) -> Option<String> {
+        if call.qself.is_some() {
+            return None;
+        }
         let mut segments = call.path.segments.iter().rev().map(|s| s.ident.to_string());
         let name = segments.next()?;
         let owner = match segments.next() {
-            _ if call.qself.is_some() => return None,
             Some(first) if first == "Self" => self.owner.clone()?,
             Some(first) if first.starts_with(char::is_uppercase) => first,
             _ => return Some(name),

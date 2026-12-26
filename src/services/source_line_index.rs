@@ -116,17 +116,24 @@ fn has_body(lines: &[&str], start: usize) -> bool {
             Some((_, after)) if at == 0 => after,
             _ => code,
         };
-        for c in code.chars() {
-            match c {
-                '(' | '[' => depth += 1,
-                ')' | ']' => depth -= 1,
-                '{' if depth == 0 => return true,
-                ';' if depth == 0 => return false,
-                _ => {}
-            }
+        if let Some(answer) = body_begins(code, &mut depth) {
+            return answer;
         }
     }
     false
+}
+
+/// `true` at the first `{`, `false` at the first `;`, outside of brackets. `depth` counts the open ones.
+fn body_begins(code: &str, depth: &mut i32) -> Option<bool> {
+    for c in code.chars() {
+        match c {
+            '(' | '[' => *depth += 1,
+            ')' | ']' => *depth -= 1,
+            '{' | ';' if *depth == 0 => return Some(c == '{'),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Extract a function name from a trimmed source line, if it defines one.

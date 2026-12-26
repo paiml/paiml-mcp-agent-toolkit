@@ -2,11 +2,11 @@
   github_issue: 2747
   item_type: task
   title: context leaves out Rust methods and prints whole impl blocks as names
-  status: inprogress
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-24T10:50:51+00:00"
-  updated: "2026-12-24T10:50:51+00:00"
+  updated: "2026-12-26T12:30:00+00:00"
   spec: null
   acceptance_criteria:
   - "`context` lists the methods of an `impl` block as `Type::method`, with their line and complexity"
