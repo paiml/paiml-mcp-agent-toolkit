@@ -84,6 +84,37 @@ pub fn my_fn(x: i32) -> i32 { x }
         );
     }
 
+    /// An annotation alone checks nothing: the build has to pass on what the contract promises.
+    #[test]
+    fn cb1203_counts_the_contracts_that_check_a_result() {
+        let temp = tempfile::tempdir().expect("folder");
+        let write = |path: &str, text: &str| {
+            let path = temp.path().join(path);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            std::fs::write(path, text).expect("file");
+        };
+        write("Cargo.toml", "[package]\nname = \"demo\"\n");
+        write(
+            "contracts/demo-v1.yaml",
+            "equations:\n  promises:\n    preconditions:\n      - x > 0\n    postconditions:\n      \
+             - ret > 0\n  says_nothing:\n    preconditions:\n      - x > 0\n",
+        );
+        write(
+            "src/lib.rs",
+            "#[contract(\"demo-v1.yaml\", equation = \"promises\")]\npub fn promises(x: i32) -> i32 { x }\n\
+             #[contract(\n    \"demo-v1\",\n    equation = \"says_nothing\"\n)]\nfn other() {}\n\
+             #[contract(\"demo-v1.yaml\", equation = \"says_nothing\")]\npub fn says_nothing() {}\n",
+        );
+        let message = || check_annotation_coverage(temp.path()).message;
+        assert!(message().ends_with("0 of 3 functions with a contract check their result"));
+
+        write("build.rs", "println!(\"cargo:rustc-env={key}_POST_COUNT={}\", 1);");
+        assert!(message().ends_with("1 of 3 functions with a contract check their result"));
+
+        write("src/more.rs", "#[ensures(*ret > 0)]\nfn direct() -> i32 { 1 }\n");
+        assert!(message().ends_with("2 of 4 functions with a contract check their result"));
+    }
+
     #[test]
     fn test_cb1203_missing_contract_reports_actionable_message() {
         let temp = tempfile::tempdir().unwrap();

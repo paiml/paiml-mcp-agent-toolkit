@@ -125,6 +125,7 @@ pub struct KaizenReport {
 struct PhaseResult {
     fixed: Fixed,
     issues_created: Vec<GithubIssueRef>,
+    issue_problem: Option<String>,
     pushed: bool,
 }
 
@@ -200,9 +201,11 @@ async fn handle_kaizen_single(path: &Path, config: &KaizenConfig) -> Result<()> 
     };
 
     output_report(&report, config)?;
-    if let Some(problem) = problem.flatten() {
-        anyhow::bail!(problem);
-    }
+    let problems = result.issue_problem.into_iter();
+    let problems: Vec<_> = problems
+        .chain(problem.flatten().map(str::to_string))
+        .collect();
+    anyhow::ensure!(problems.is_empty(), "{}", problems.join("; "));
     Ok(())
 }
 
@@ -267,6 +270,7 @@ async fn handle_kaizen_cross_stack(path: &Path, config: &KaizenConfig) -> Result
     }
 
     // GitHub issues (filed from the primary project)
+    let mut issue_problem = None;
     if !config.dry_run && config.create_issues {
         let unfixed: Vec<&KaizenFinding> = all_findings.iter().filter(|f| !f.fix_applied).collect();
         if !unfixed.is_empty() {
@@ -274,7 +278,7 @@ async fn handle_kaizen_cross_stack(path: &Path, config: &KaizenConfig) -> Result
                 "Kaizen: filing {} GitHub issues for unfixed findings",
                 unfixed.len()
             );
-            accum.issues = create_github_issues(path, &unfixed);
+            (accum.issues, issue_problem) = create_github_issues(path, &unfixed, &system_tool);
         }
     }
 
@@ -292,7 +296,7 @@ async fn handle_kaizen_cross_stack(path: &Path, config: &KaizenConfig) -> Result
     };
 
     output_report(&report, config)?;
-    let mut failed = Vec::new();
+    let mut failed = Vec::from_iter(issue_problem);
     for (what, crates) in [
         ("not scanned", not_scanned),
         ("not pushed", accum.not_pushed),
@@ -383,6 +387,7 @@ fn apply_phases(
 
     // Phase 6: GitHub issues
     let mut issues_created = Vec::new();
+    let mut issue_problem = None;
     if !config.dry_run && config.create_issues {
         let unfixed: Vec<&KaizenFinding> = findings.iter().filter(|f| !f.fix_applied).collect();
         if !unfixed.is_empty() {
@@ -390,7 +395,7 @@ fn apply_phases(
                 "Kaizen: filing {} GitHub issues for unfixed findings",
                 unfixed.len()
             );
-            issues_created = create_github_issues(path, &unfixed);
+            (issues_created, issue_problem) = create_github_issues(path, &unfixed, &system_tool);
         }
     }
 
@@ -400,6 +405,7 @@ fn apply_phases(
     Ok(PhaseResult {
         fixed,
         issues_created,
+        issue_problem,
         pushed,
     })
 }

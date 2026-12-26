@@ -1,10 +1,9 @@
 //! Kaizen git operations: push, GitHub issue creation.
 
-use super::{FindingSeverity, FindingSource, GithubIssueRef, KaizenFinding};
+use super::{FindingSeverity, FindingSource, GithubIssueRef, KaizenFinding, Tools};
 use crate::services::git_snapshot::git_command;
 use anyhow::{Context, Result};
 use std::path::Path;
-use std::process::Command;
 
 /// Push the current branch, and return whether git did. A detached HEAD has no branch: `master`
 /// was pushed instead, without the commit (GH-2710).
@@ -22,13 +21,38 @@ pub(crate) fn push_changes(path: &Path) -> Result<bool> {
 // GitHub issue creation
 // ---------------------------------------------------------------------------
 
-/// Create GitHub issues for unfixed findings via `gh issue create`.
+/// Create GitHub issues for unfixed findings via `gh issue create`. Also returns why some of
+/// them were not created.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn create_github_issues(
     path: &Path,
     findings: &[&KaizenFinding],
-) -> Vec<GithubIssueRef> {
+    tools: Tools,
+) -> (Vec<GithubIssueRef>, Option<String>) {
     let mut refs = Vec::new();
+    let created = create_issues(path, findings, tools, &mut refs);
+    let missing = findings.len() - refs.len();
+    let problem = |e| {
+        format!(
+            "{missing} of {} GitHub issues were not created: {e:#}",
+            findings.len()
+        )
+    };
+    (refs, created.err().map(problem))
+}
+
+fn create_issues(
+    path: &Path,
+    findings: &[&KaizenFinding],
+    tools: Tools,
+    refs: &mut Vec<GithubIssueRef>,
+) -> Result<()> {
+    // `gh` refuses an issue with a label that the repository does not have (GH-2736).
+    let list = [
+        "label", "list", "--limit", "1000", "--json", "name", "--jq", ".[].name",
+    ];
+    let known = gh(path, &list, tools)?.to_lowercase();
+    let mut left_out = std::collections::BTreeSet::new();
 
     for finding in findings {
         let title = truncate(
@@ -40,47 +64,38 @@ pub(crate) fn create_github_issues(
         let body = crate::services::closing_keywords::neutralise(&format_issue_body(finding));
         let labels = severity_to_labels(finding.severity, finding.source);
 
-        let mut args = vec![
-            "issue".to_string(),
-            "create".to_string(),
-            "--title".to_string(),
-            title,
-            "--body".to_string(),
-            body,
-        ];
+        let mut args = vec!["issue", "create", "--title", &title, "--body", &body];
         for label in &labels {
-            args.push("--label".to_string());
-            args.push(label.clone());
-        }
-
-        let output = Command::new("gh").args(&args).current_dir(path).output();
-
-        match output {
-            Ok(o) if o.status.success() => {
-                let url = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                let number = extract_issue_number(&url);
-                refs.push(GithubIssueRef {
-                    number,
-                    url,
-                    finding_category: finding.category.clone(),
-                });
-            }
-            Ok(o) => {
-                let stderr = String::from_utf8_lossy(&o.stderr);
-                eprintln!(
-                    "Kaizen: gh issue create failed: {}",
-                    super::scanning::first_line(&stderr)
-                );
-                break; // gh auth or repo issue, stop trying
-            }
-            Err(e) => {
-                eprintln!("Kaizen: gh not available: {e}");
-                break;
+            if known.lines().any(|name| name == label) {
+                args.extend(["--label", label]);
+            } else if left_out.insert(label.clone()) {
+                eprintln!("Kaizen: the repository has no label `{label}`: issues go without it");
             }
         }
+
+        let url = gh(path, &args, tools)?;
+        refs.push(GithubIssueRef {
+            number: extract_issue_number(&url),
+            url,
+            finding_category: finding.category.clone(),
+        });
     }
+    Ok(())
+}
 
-    refs
+/// What `gh` prints, or the first line of its error.
+fn gh(path: &Path, args: &[&str], tools: Tools) -> Result<String> {
+    let output = tools("gh").args(args).current_dir(path).output();
+    let output = output.context("gh not available")?;
+    let error = String::from_utf8_lossy(&output.stderr);
+    anyhow::ensure!(
+        output.status.success(),
+        "gh {} {} failed: {}",
+        args[0],
+        args[1],
+        super::scanning::first_line(&error)
+    );
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -145,6 +160,55 @@ pub(crate) fn extract_issue_number(url: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
+
+    fn finding() -> KaizenFinding {
+        KaizenFinding {
+            source: FindingSource::Comply,
+            severity: FindingSeverity::High,
+            category: "comply::CB-200".to_string(),
+            message: "TDG grade below A".to_string(),
+            file: Some("src/lib.rs".to_string()),
+            auto_fixable: false,
+            agent_fixable: true,
+            fix_applied: false,
+            agent_prompt: Some("Improve function quality".to_string()),
+            suspiciousness_score: None,
+            crate_name: None,
+        }
+    }
+
+    /// GH-2736: `gh` refuses unknown labels, and then no issue was created and nothing failed.
+    #[cfg(unix)]
+    #[test]
+    fn issues_get_only_labels_that_the_repository_has() {
+        let folder = tempfile::tempdir().expect("folder");
+        let script = folder.path().join("gh.sh");
+        std::fs::write(
+            &script,
+            "case \"$1\" in label) printf 'Kaizen\\nbug\\n';; *) echo \"$*\" >> calls; \
+             echo >> count; [ $(wc -l < count) -lt 3 ] || { echo 'no more' >&2; exit 1; }; echo https://x/issues/7;; esac",
+        )
+        .expect("write");
+        let gh = |_: &str| {
+            let mut command = Command::new("sh");
+            command.arg(&script);
+            command
+        };
+        let finding = finding();
+        let (refs, problem) = create_github_issues(folder.path(), &[&finding; 2], &gh);
+        assert_eq!((refs.len(), refs[0].number, problem), (2, 7, None));
+        let calls = std::fs::read_to_string(folder.path().join("calls")).expect("calls");
+        assert!(
+            calls.contains("--label kaizen") && !calls.contains("priority:"),
+            "{calls}"
+        );
+
+        let (refs, problem) = create_github_issues(folder.path(), &[&finding; 2], &gh);
+        assert!(refs.is_empty());
+        let expected = "2 of 2 GitHub issues were not created: gh issue create failed: no more";
+        assert_eq!(problem.as_deref(), Some(expected));
+    }
 
     #[test]
     fn only_the_current_branch_is_pushed() {
@@ -225,19 +289,7 @@ mod tests {
 
     #[test]
     fn test_format_issue_body() {
-        let finding = KaizenFinding {
-            source: FindingSource::Comply,
-            severity: FindingSeverity::High,
-            category: "comply::CB-200".to_string(),
-            message: "TDG grade below A".to_string(),
-            file: Some("src/lib.rs".to_string()),
-            auto_fixable: false,
-            agent_fixable: true,
-            fix_applied: false,
-            agent_prompt: Some("Improve function quality".to_string()),
-            suspiciousness_score: None,
-            crate_name: None,
-        };
+        let finding = finding();
         let body = format_issue_body(&finding);
         assert!(body.contains("**Severity**: High"));
         assert!(body.contains("**File**: `src/lib.rs`"));

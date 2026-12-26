@@ -77,6 +77,7 @@ mod tests {
 
         let trend = store.trend("lint", 30).unwrap();
         assert_eq!(trend.count, 10);
+        assert_eq!(trend.last, 25_500.0);
         assert!(trend.slope < 0.0, "Slope should be negative (improving)");
         assert_eq!(trend.direction, TrendDirection::Improving);
     }

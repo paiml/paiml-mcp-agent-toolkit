@@ -100,17 +100,14 @@ fn insert_badge_after_title(content: &str, badge: &str) -> String {
     format!("{title}{title_end}{end}{badge}{end}{blank_line}{rest}")
 }
 
-/// Where the line after the first `# ` heading starts. A `# ` in a code block is a comment.
+/// Where the line after the first `# ` heading starts. A `# ` in a code block is a comment,
+/// and a line with more than three spaces in front is code.
 fn end_of_title(content: &str) -> Option<usize> {
-    let (mut in_code, mut offset) = (false, 0);
-    for line in content.split_inclusive('\n') {
+    let (mut blocks, mut offset) = (crate::utils::markdown::CodeBlocks::default(), 0);
+    content.split_inclusive('\n').find_map(|line| {
         offset += line.len();
-        let text = line.trim_start();
-        if text.starts_with("```") || text.starts_with("~~~") {
-            in_code = !in_code;
-        } else if !in_code && text.starts_with("# ") {
-            return Some(offset);
-        }
-    }
-    None
+        let text = line.trim_start_matches(' ');
+        let title = text.starts_with("# ") && line.len() - text.len() <= 3;
+        (!blocks.contains(line) && title).then_some(offset)
+    })
 }

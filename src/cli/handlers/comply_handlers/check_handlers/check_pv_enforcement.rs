@@ -83,6 +83,7 @@ pub(crate) fn check_annotation_coverage(project_path: &Path) -> ComplianceCheck 
     });
 
     let contract_attr_lines = cb1203_collect_contract_attr_lines(&src_files);
+    let checked = cb1203_checked_results(&contracts_dir, &src_files);
 
     for eq in &eq_names {
         match cb1203_classify_equation(eq, &contract_attr_lines, &src_files, project_path) {
@@ -103,7 +104,10 @@ pub(crate) fn check_annotation_coverage(project_path: &Path) -> ComplianceCheck 
         return ComplianceCheck {
             name: "CB-1203: Contract Annotations".into(),
             status: CheckStatus::Pass,
-            message: format!("{} equations, 0 production pub fns found", eq_names.len()),
+            message: format!(
+                "{} equations, 0 production pub fns found{checked}",
+                eq_names.len()
+            ),
             severity: Severity::Info,
         };
     }
@@ -115,7 +119,7 @@ pub(crate) fn check_annotation_coverage(project_path: &Path) -> ComplianceCheck 
             message: format!(
                 "{}/{} contract-bound fns missing #[contract(...)] annotation \
                  (add `#[provable_contracts_macros::contract(\"<yaml>\", equation = \"<name>\")]` \
-                 within 25 lines above `pub fn`): {}",
+                 within 25 lines above `pub fn`): {}{checked}",
                 missing.len(),
                 bound_fns,
                 missing
@@ -131,10 +135,91 @@ pub(crate) fn check_annotation_coverage(project_path: &Path) -> ComplianceCheck 
         ComplianceCheck {
             name: "CB-1203: Contract Annotations".into(),
             status: CheckStatus::Pass,
-            message: format!("{with_macro}/{bound_fns} contract-bound fns have macros"),
+            message: format!("{with_macro}/{bound_fns} contract-bound fns have macros{checked}"),
             severity: Severity::Info,
         }
     }
+}
+
+/// "; 1 of 3 functions with a contract check their result", or nothing without a contract.
+///
+/// `#[contract]` checks a result when the equation has postconditions and the build script of
+/// the crate passes them on. Without that, the attribute compiles and checks nothing.
+fn cb1203_checked_results(contracts_dir: &Path, src_files: &[walkdir::DirEntry]) -> String {
+    let promises = cb1203_equations_with_postconditions(contracts_dir);
+    let (mut all, mut checked) = (0, 0);
+    for entry in src_files {
+        let content = std::fs::read_to_string(entry.path()).unwrap_or_default();
+        let attributes = cb1203_contract_attributes(&content);
+        if attributes.is_empty() {
+            continue;
+        }
+        let mut folders = entry.path().ancestors();
+        let package = folders.find(|folder| folder.join("Cargo.toml").exists());
+        let script = package.map(|folder| std::fs::read_to_string(folder.join("build.rs")));
+        let passed_on = script.is_some_and(|s| s.is_ok_and(|s| s.contains("_POST_COUNT")));
+        all += attributes.len();
+        checked += attributes
+            .iter()
+            .filter(|key| {
+                key.as_ref()
+                    .is_none_or(|key| passed_on && promises.contains(key))
+            })
+            .count();
+    }
+    match all {
+        0 => String::new(),
+        _ => format!("; {checked} of {all} functions with a contract check their result"),
+    }
+}
+
+/// The contract and the equation of each `#[contract]`, `None` for an `#[ensures]`.
+fn cb1203_contract_attributes(content: &str) -> Vec<Option<(String, String)>> {
+    let own_line = |at: usize| {
+        content[..at]
+            .rsplit('\n')
+            .next()
+            .is_some_and(|l| l.trim().is_empty())
+    };
+    let starts = content.match_indices("#[").filter(|(at, _)| own_line(*at));
+    let attributes = starts.filter_map(|(at, _)| {
+        let (path, arguments) = content[at + 2..].split_once('(')?;
+        match path.rsplit("::").next()? {
+            "ensures" => Some(None),
+            "contract" => {
+                let mut names = arguments.split('"').skip(1).step_by(2);
+                let contract = names.next()?.trim_end_matches(".yaml").to_string();
+                Some(Some((contract, names.next()?.to_string())))
+            }
+            _ => None,
+        }
+    });
+    attributes.collect()
+}
+
+fn cb1203_equations_with_postconditions(
+    contracts_dir: &Path,
+) -> std::collections::HashSet<(String, String)> {
+    let mut promises = std::collections::HashSet::new();
+    for entry in walkdir::WalkDir::new(contracts_dir).into_iter().flatten() {
+        let content = std::fs::read_to_string(entry.path()).unwrap_or_default();
+        let contract = crate::utils::yaml::from_str::<serde_json::Value>(&content);
+        let contract = contract.unwrap_or_default();
+        let name = entry
+            .path()
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy();
+        for (equation, body) in contract["equations"].as_object().into_iter().flatten() {
+            if body["postconditions"]
+                .as_array()
+                .is_some_and(|p| !p.is_empty())
+            {
+                promises.insert((name.to_string(), equation.clone()));
+            }
+        }
+    }
+    promises
 }
 
 /// Collect every source line that is a `#[contract(...)]` attribute (matches both
@@ -204,7 +289,11 @@ fn cb1203_classify_equation(
                 || t.starts_with("#[ensures(")
                 || t.starts_with("#[invariant(")
         });
-        let body_snippet: String = content[pos..].lines().take(20).collect::<Vec<_>>().join("\n");
+        let body_snippet: String = content[pos..]
+            .lines()
+            .take(20)
+            .collect::<Vec<_>>()
+            .join("\n");
         let has_body_contract = body_snippet.contains("contract_pre_")
             || body_snippet.contains("contract_post_")
             || body_snippet.contains("// Contract:");

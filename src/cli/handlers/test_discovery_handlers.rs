@@ -153,6 +153,9 @@ include!("test_discovery_handlers_discovery.rs");
 // Phase 2: Categorization - failure grouping and pattern extraction
 include!("test_discovery_handlers_categorization.rs");
 
+// The tests of a file, for phases 3 and 6
+include!("test_discovery_handlers_functions.rs");
+
 // Phase 3-4: Marking and verification
 include!("test_discovery_handlers_marking.rs");
 

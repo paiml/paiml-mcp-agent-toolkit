@@ -19,11 +19,20 @@ impl QualityBaseline {
     pub fn evaluate(&self, current: &Metrics) -> QualityAssessment {
         let mut violations = Vec::new();
 
-        // Hard limit: Never exceed release anchor p99
-        if current.complexity_p95 > self.release_anchor.complexity_p99 {
+        // Hard limit: p95 against the p99 of the release, and the worst function against its worst
+        // one, because one function among many moves no percentile. 2 more are tolerated.
+        let release = &self.release_anchor;
+        let limits = [
+            (current.complexity_p95, release.complexity_p99),
+            (current.complexity_max, release.complexity_max),
+        ];
+        let regression = limits
+            .into_iter()
+            .find(|(now, before)| *now > before.saturating_add(2));
+        if let Some((current, limit)) = regression {
             violations.push(Violation::ComplexityRegression {
-                current: current.complexity_p95,
-                limit: self.release_anchor.complexity_p99,
+                current,
+                limit: limit.saturating_add(2),
                 severity: Severity::Error,
             });
         }
@@ -59,11 +68,12 @@ impl QualityBaseline {
         }
 
         // Performance regression checks
-        if current.init_time_ms > (f64::from(self.stable_anchor.init_time_ms) * 1.5) as u32 {
+        let init_times = current.init_time_ms.zip(self.stable_anchor.init_time_ms);
+        if let Some((now, before)) = init_times.filter(|(now, before)| *now > before + before / 2) {
             violations.push(Violation::PerformanceRegression {
                 metric: "initialization".to_string(),
-                current: f64::from(current.init_time_ms),
-                baseline: f64::from(self.stable_anchor.init_time_ms),
+                current: f64::from(now),
+                baseline: f64::from(before),
                 severity: Severity::Error,
             });
         }
@@ -90,20 +100,22 @@ impl QualityBaseline {
 
         // Complexity penalty
         let complexity_ratio =
-            f64::from(current.complexity_p90) / f64::from(self.stable_anchor.complexity_p90);
+            f64::from(current.complexity_p90) / f64::from(self.stable_anchor.complexity_p90.max(1));
         if complexity_ratio > 1.0 {
             score -= (complexity_ratio - 1.0) * 20.0;
         }
 
         // Binary size penalty
-        let size_ratio = current.binary_size as f64 / self.stable_anchor.binary_size as f64;
+        let size_ratio = current.binary_size as f64 / self.stable_anchor.binary_size.max(1) as f64;
         if size_ratio > 1.0 {
             score -= (size_ratio - 1.0) * 15.0;
         }
 
         // Performance penalty
-        let perf_ratio =
-            f64::from(current.init_time_ms) / f64::from(self.stable_anchor.init_time_ms);
+        let init_times = current.init_time_ms.zip(self.stable_anchor.init_time_ms);
+        let perf_ratio = init_times.map_or(1.0, |(now, before)| {
+            f64::from(now) / f64::from(before.max(1))
+        });
         if perf_ratio > 1.0 {
             score -= (perf_ratio - 1.0) * 25.0;
         }

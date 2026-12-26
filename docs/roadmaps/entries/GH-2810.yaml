@@ -1,0 +1,21 @@
+- id: GH-2810
+  github_issue: 2810
+  item_type: task
+  title: "ci(test): run nextest with 8 threads in ci/test and coverage, verified across two downstream repos"
+  status: planned
+  priority: high
+  assigned_to: null
+  created: "2026-12-26T10:09:38+00:00"
+  updated: "2026-12-26T13:30:00+00:00"
+  spec: null
+  acceptance_criteria:
+  - "Zero flaky tests observed across 20 consecutive runs."
+  - "Verified on two downstream repositories using the shared workflow."
+  - "Executed test IDs remain identical to baseline."
+  - "Before/after job duration measured on the same runner class."
+  phases: []
+  subtasks: []
+  estimated_effort: null
+  labels: []
+  notes: null
+  release: v3.76.0 — Unified Surface

@@ -47,13 +47,15 @@ fn check_baseline_failure(baseline: Option<&QualityAssessment>) -> Result<()> {
 
 /// Create metrics from analysis result for baseline comparison (Complexity: 1)
 fn create_metrics_from_analysis(analysis: &AnalysisResult) -> Metrics {
+    let [complexity_p90, complexity_p95, complexity_p99] = analysis.complexity_percentiles;
     Metrics {
         timestamp: chrono::Utc::now(),
-        complexity_p90: analysis.max_complexity.saturating_sub(2),
-        complexity_p95: analysis.max_complexity,
-        complexity_p99: analysis.max_complexity.saturating_add(2),
+        complexity_p90,
+        complexity_p95,
+        complexity_p99,
+        complexity_max: analysis.max_complexity,
         binary_size: analysis.binary_size,
-        init_time_ms: 10,                                     // Default estimate
+        init_time_ms: None, // pmat does not run the module
         memory_usage_mb: (analysis.memory_pages * 64) / 1024, // Pages to MB
         function_count: analysis.function_count,
         instruction_count: analysis.instruction_count,

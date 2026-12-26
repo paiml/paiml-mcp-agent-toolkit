@@ -50,6 +50,7 @@ fn mock_analysis_result() -> AnalysisResult {
         binary_size: 2048,
         memory_pages: 2,
         max_complexity: 15,
+        complexity_percentiles: [8, 11, 14],
     }
 }
 

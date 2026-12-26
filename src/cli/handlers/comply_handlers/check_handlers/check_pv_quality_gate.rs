@@ -261,6 +261,27 @@ pub(crate) fn check_binding_existence(project_path: &Path, thresholds: &ComplyTh
 }
 
 
+/// The traits that these items implement, those in inline modules too. A name in a comment or an
+/// import was enough before (GH-2734).
+fn implemented_traits(items: &[syn::Item]) -> Vec<String> {
+    let mut found = Vec::new();
+    for item in items {
+        match item {
+            syn::Item::Impl(block) => {
+                let name = block.trait_.as_ref().and_then(|(_, path, _)| path.segments.last());
+                found.extend(name.map(|segment| segment.ident.to_string()));
+            }
+            syn::Item::Mod(module) => {
+                if let Some((_, inner)) = &module.content {
+                    found.extend(implemented_traits(inner));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// CB-1209: Contract Trait Enforcement — compiler-enforced via `pv scaffold --trait`
 ///
 /// The new enforcement chain: YAML → generated trait → impl in tests/contract_traits.rs
@@ -268,36 +289,18 @@ pub(crate) fn check_binding_existence(project_path: &Path, thresholds: &ComplyTh
 ///
 /// This check detects:
 /// 1. tests/contract_traits.rs exists
-/// 2. Count trait impl blocks (`impl XxxV1 for`)
-/// 3. Count provable-contracts trait imports
+/// 2. Which of the kernel traits have an `impl` in it. Whether it compiles is for `cargo test`.
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_contract_trait_enforcement(project_path: &Path, thresholds: &ComplyThresholds) -> ComplianceCheck {
-    // Look for contract_traits.rs in tests/ or tests/contract_traits/
-    let trait_test = project_path.join("tests").join("contract_traits.rs");
-    if !trait_test.exists() {
-        // Also check for the trait file in integration test directories
-        let alt_paths = [
-            project_path.join("tests").join("contract_traits").join("mod.rs"),
-            project_path.join("tests").join("pv_traits.rs"),
-        ];
-        let found = alt_paths.iter().find(|p| p.exists());
-        if found.is_none() {
-            return ComplianceCheck {
-                name: "CB-1209: Contract Trait Enforcement".into(),
-                status: CheckStatus::Skip,
-                message: "No tests/contract_traits.rs found".into(),
-                severity: Severity::Info,
-            };
-        }
-    }
-
-    let test_path = if trait_test.exists() {
-        trait_test
-    } else {
-        project_path
-            .join("tests")
-            .join("contract_traits")
-            .join("mod.rs")
+    let tests = project_path.join("tests");
+    let places = ["contract_traits.rs", "contract_traits/mod.rs", "pv_traits.rs"];
+    let Some(test_path) = places.iter().map(|name| tests.join(name)).find(|path| path.exists()) else {
+        return ComplianceCheck {
+            name: "CB-1209: Contract Trait Enforcement".into(),
+            status: CheckStatus::Skip,
+            message: "No tests/contract_traits.rs found".into(),
+            severity: Severity::Info,
+        };
     };
 
     let content = match std::fs::read_to_string(&test_path) {
@@ -312,23 +315,18 @@ pub(crate) fn check_contract_trait_enforcement(project_path: &Path, thresholds: 
         }
     };
 
-    // Count trait impls: `impl XxxV1 for` patterns
-    let impl_count = content
-        .lines()
-        .filter(|line| {
-            let t = line.trim();
-            t.starts_with("impl ") && t.contains("V1 for") && !t.starts_with("//")
-        })
-        .count();
-
-    // Count trait imports from provable_contracts::traits
-    let _trait_imports = content
-        .lines()
-        .filter(|line| {
-            line.contains("provable_contracts::traits")
-                || line.contains("provable_contracts_macros")
-        })
-        .count();
+    let implementations = match syn::parse_file(&content) {
+        Ok(file) => implemented_traits(&file.items),
+        Err(error) => {
+            return ComplianceCheck {
+                name: "CB-1209: Contract Trait Enforcement".into(),
+                status: CheckStatus::Warn,
+                message: format!("tests/contract_traits.rs is not valid Rust: {error}"),
+                severity: Severity::Warning,
+            };
+        }
+    };
+    let impl_count = implementations.iter().filter(|name| name.ends_with("V1")).count();
 
     // Count test functions (all #[test] fns in the file)
     let test_count = content
@@ -363,12 +361,12 @@ pub(crate) fn check_contract_trait_enforcement(project_path: &Path, thresholds: 
     ];
     let implemented: Vec<&str> = tier1_traits
         .iter()
-        .filter(|t| content.contains(**t))
+        .filter(|t| implementations.iter().any(|name| name == *t))
         .copied()
         .collect();
 
     let msg = format!(
-        "{}/{} contract traits enforced, {} impl(s), {} test(s)",
+        "{}/{} contract traits implemented, {} impl(s), {} test(s)",
         implemented.len(),
         tier1_traits.len(),
         impl_count,
@@ -459,5 +457,24 @@ mod check_pv_quality_gate_tests {
             check.status,
             CheckStatus::Fail | CheckStatus::Skip | CheckStatus::Warn | CheckStatus::Pass
         ));
+    }
+
+    /// GH-2734: the names in a comment were a pass.
+    #[test]
+    fn a_trait_counts_only_with_an_impl() {
+        let folder = tempfile::tempdir().expect("folder");
+        std::fs::create_dir(folder.path().join("tests")).expect("folder");
+        let names = "SoftmaxKernelV1 RmsnormKernelV1 RopeKernelV1 AttentionKernelV1 MatmulKernelV1 FlashAttentionV1 GqaKernelV1 LayernormKernelV1 SiluKernelV1 SwigluKernelV1";
+        let check = |text: &str| {
+            std::fs::write(folder.path().join("tests/pv_traits.rs"), text).expect("write");
+            check_contract_trait_enforcement(folder.path(), &ComplyThresholds::default())
+        };
+        let named = check(&format!("// {names}\nstruct K;\nimpl t::RopeKernelV1 for K {{}}\n"));
+        assert!(matches!(named.status, CheckStatus::Fail), "{}", named.message);
+        assert!(named.message.starts_with("1/13 "), "{}", named.message);
+        let blocks: Vec<String> = names.split(' ').map(|name| format!("impl {name} for K {{}}")).collect();
+        let whole = check(&format!("struct K;\nmod inner {{\n{}\n}}\n", blocks.join("\n")));
+        assert!(matches!(whole.status, CheckStatus::Pass), "{}", whole.message);
+        assert!(matches!(check("impl {").status, CheckStatus::Warn));
     }
 }

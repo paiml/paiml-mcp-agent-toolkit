@@ -158,6 +158,28 @@ mod coverage_instrumented_tests {
     // SortMode::parse
     // ====================================================================
 
+    /// GH-2723: any other word sorted by the default without a word.
+    #[test]
+    fn unknown_options_are_refused() {
+        use clap::Parser;
+        // The whole command line needs more stack in a debug build than a test thread has.
+        let parsing = std::thread::Builder::new().stack_size(8 * 1024 * 1024);
+        let parsed = parsing.spawn(|| {
+            let accepts = |args: [&str; 2]| {
+                let args = ["pmat", "deps-audit"].into_iter().chain(args);
+                crate::cli::Cli::try_parse_from(args).is_ok()
+            };
+            assert!(!accepts(["--format", "xml"]) && accepts(["--format", "yaml"]));
+            assert!(!accepts(["--sort-by", "nonsense"]) && accepts(["--sort-by", "Size"]));
+        });
+        assert!(parsed.expect("a thread").join().is_ok());
+        let by_default: Vec<&str> = super::super::types::SORT_NAMES
+            .into_iter()
+            .filter(|name| SortMode::parse(name) == SortMode::Transitive)
+            .collect();
+        assert_eq!(by_default, ["transitive"]);
+    }
+
     #[test]
     fn test_ci_sort_mode_size_variants() {
         assert_eq!(SortMode::parse("size"), SortMode::Size);

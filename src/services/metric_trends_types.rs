@@ -30,6 +30,9 @@ pub struct TrendAnalysis {
     pub slope: f64,
     /// Statistical significance (p-value)
     pub p_value: f64,
+    /// The newest measurement
+    #[serde(default)]
+    pub last: f64,
 }
 
 /// Trend direction

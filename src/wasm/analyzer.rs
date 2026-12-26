@@ -98,6 +98,9 @@ pub struct AnalysisResult {
     pub binary_size: usize,
     pub memory_pages: u32,
     pub max_complexity: u32,
+    /// The 90th, 95th and 99th percentile of the complexity of the functions
+    #[serde(default)]
+    pub complexity_percentiles: [u32; 3],
 }
 
 impl From<Analysis> for AnalysisResult {
@@ -108,6 +111,8 @@ impl From<Analysis> for AnalysisResult {
             binary_size: analysis.module_info.code_size,
             memory_pages: analysis.module_info.num_memories as u32,
             max_complexity: analysis.module_info.max_complexity,
+            complexity_percentiles: [90, 95, 99]
+                .map(|p| analysis.module_info.complexity_percentile(p)),
         }
     }
 }
@@ -125,6 +130,9 @@ pub struct ModuleInfo {
     pub code_size: usize,
     #[serde(default)]
     pub max_complexity: u32,
+    /// The complexity of each function
+    #[serde(default)]
+    pub complexities: Vec<u32>,
 }
 
 fn body_cyclomatic_complexity(body: &wasmparser::FunctionBody<'_>) -> u32 {
@@ -153,6 +161,14 @@ impl ModuleInfo {
         Self::default()
     }
 
+    /// The smallest complexity that `percent` of the functions do not exceed; 0 without functions.
+    fn complexity_percentile(&self, percent: usize) -> u32 {
+        let mut sorted = self.complexities.clone();
+        sorted.sort_unstable();
+        let rank = (sorted.len() * percent).div_ceil(100);
+        rank.checked_sub(1).map_or(0, |at| sorted[at])
+    }
+
     fn observe_counts(&mut self, payload: &Payload<'_>) {
         if let Payload::FunctionSection(r) = payload {
             self.num_functions += r.count() as usize;
@@ -174,7 +190,9 @@ impl ModuleInfo {
             Payload::CodeSectionEntry(body) => {
                 let range = body.range();
                 self.code_size += range.end.saturating_sub(range.start) as usize;
-                self.max_complexity = self.max_complexity.max(body_cyclomatic_complexity(body));
+                let complexity = body_cyclomatic_complexity(body);
+                self.max_complexity = self.max_complexity.max(complexity);
+                self.complexities.push(complexity);
             }
             _ => {}
         }

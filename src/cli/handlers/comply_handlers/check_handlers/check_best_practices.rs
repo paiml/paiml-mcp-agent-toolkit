@@ -5,8 +5,9 @@
 
 use crate::cli::handlers::comply_cb_detect::{self, CbPatternViolation};
 use crate::models::comply_config::ComplyConfig;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use super::check_dev_ram_hygiene::resolve_workspace_members;
 use super::types::*;
 // Re-export check_tdg_grade_gate and check_custom_scores from their submodules
 pub(crate) use super::check_tdg_grade::{check_custom_scores, check_tdg_grade_gate};
@@ -14,6 +15,48 @@ pub(crate) use super::check_tdg_grade::{check_custom_scores, check_tdg_grade_gat
 fn is_cb_suppressed(v: &CbPatternViolation, config: Option<&ComplyConfig>) -> bool {
     config.is_some_and(|c| c.is_suppressed(&v.pattern_id, &v.file).is_some())
 }
+
+/// For CB-1226: how many findings each rule has, and how many of them are suppressed.
+fn count_findings(detectors: &[(&str, Vec<CbPatternViolation>)], config: Option<&ComplyConfig>) {
+    let Some(counts) = config.and_then(|c| c.finding_counts.as_ref()) else {
+        return;
+    };
+    let mut counts = counts.lock().unwrap_or_else(|e| e.into_inner());
+    for (rule, violations) in detectors {
+        counts.entry(rule.to_uppercase()).or_default();
+        for v in violations {
+            let (suppressed, all) = counts.entry(v.pattern_id.to_uppercase()).or_default();
+            *suppressed += usize::from(is_cb_suppressed(v, config));
+            *all += 1;
+        }
+    }
+}
+
+/// The check that looks for the findings of a rule, with the first rule it looks for.
+pub(crate) fn check_of_rule(rule: &str) -> Option<(u32, RuleCheck)> {
+    let number: u32 = rule.strip_prefix("CB-")?.parse().ok()?;
+    let checks: [(std::ops::RangeInclusive<u32>, RuleCheck); 13] = [
+        (500..=530, check_rust_best_practices_with_config),
+        (600..=619, check_lua_best_practices_with_config),
+        (700..=705, check_sql_best_practices_with_config),
+        (800..=805, check_scala_best_practices_with_config),
+        (900..=904, check_markdown_best_practices_with_config),
+        (950..=954, check_yaml_best_practices_with_config),
+        (1000..=1008, check_model_quality_with_config),
+        (1050..=1053, check_lean_best_practices_with_config),
+        (1060..=1066, check_rattle_antt_best_practices_with_config),
+        (1222..=1224, check_concurrency_error_safety_with_config),
+        (1225..=1225, check_doc_contract_drift_with_config),
+        (1227..=1227, check_cb1227_same_lock_deadlock_with_config),
+        (1228..=1228, check_cb1228_float_div_zero_with_config),
+    ];
+    let found = checks
+        .into_iter()
+        .find(|(rules, _)| rules.contains(&number));
+    found.map(|(rules, check)| (*rules.start(), check))
+}
+
+pub(crate) type RuleCheck = fn(&Path, Option<&ComplyConfig>) -> ComplianceCheck;
 
 fn suppression_suffix(count: u32, prefix: &str) -> String {
     if count > 0 {
@@ -39,6 +82,7 @@ fn aggregate_violations(
     comply_config: Option<&ComplyConfig>,
     fail_on_error: bool,
 ) -> ComplianceCheck {
+    count_findings(detectors, comply_config);
     let mut all_issues: Vec<String> = Vec::new();
     let mut suppressed_count = 0u32;
     let mut counts = [0u32; 3]; // [error, warning, info]
@@ -288,6 +332,39 @@ pub(crate) fn check_agent_context_adoption(project_path: &Path) -> ComplianceChe
     }
 }
 
+/// The folder of the project, then the members of its workspace that are not below its `src`.
+fn crate_dirs(project_path: &Path) -> Vec<PathBuf> {
+    let manifest = std::fs::read_to_string(project_path.join("Cargo.toml")).unwrap_or_default();
+    let members = manifest.parse::<toml::Table>().map_or_else(
+        |_| Vec::new(),
+        |table| resolve_workspace_members(project_path, &table),
+    );
+    let src = project_path.join("src");
+    let others = members
+        .into_iter()
+        .filter(|dir| dir != project_path && !dir.starts_with(&src));
+    std::iter::once(project_path.to_path_buf())
+        .chain(others)
+        .collect()
+}
+
+/// What `detect` finds in each crate, with the file names seen from the first one, the project.
+/// Only its `src` was read, so a workspace with the code in its members had no findings (GH-2739).
+fn in_crates(
+    crates: &[PathBuf],
+    detect: fn(&Path) -> Vec<CbPatternViolation>,
+) -> Vec<CbPatternViolation> {
+    let mut found = Vec::new();
+    for dir in crates {
+        let member = dir.strip_prefix(&crates[0]).unwrap_or(dir);
+        found.extend(detect(dir).into_iter().map(|mut violation| {
+            violation.file = member.join(&violation.file).display().to_string();
+            violation
+        }));
+    }
+    found
+}
+
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn check_rust_best_practices(project_path: &Path) -> ComplianceCheck {
     check_rust_best_practices_with_config(project_path, None)
@@ -306,6 +383,7 @@ pub(crate) fn check_rust_best_practices_with_config(
             severity: Severity::Info,
         };
     }
+    let crates = crate_dirs(project_path);
     let detectors: Vec<(&str, Vec<CbPatternViolation>)> = vec![
         (
             "CB-500",
@@ -313,11 +391,11 @@ pub(crate) fn check_rust_best_practices_with_config(
         ),
         (
             "CB-501",
-            comply_cb_detect::detect_cb501_unwrap_density(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb501_unwrap_density),
         ),
         (
             "CB-502",
-            comply_cb_detect::detect_cb502_expect_quality(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb502_expect_quality),
         ),
         (
             "CB-503",
@@ -333,15 +411,15 @@ pub(crate) fn check_rust_best_practices_with_config(
         ),
         (
             "CB-506",
-            comply_cb_detect::detect_cb506_string_byte_indexing(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb506_string_byte_indexing),
         ),
         (
             "CB-507",
-            comply_cb_detect::detect_cb507_panic_macros(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb507_panic_macros),
         ),
         (
             "CB-508",
-            comply_cb_detect::detect_cb508_lossy_numeric_casts(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb508_lossy_numeric_casts),
         ),
         (
             "CB-509",
@@ -349,79 +427,124 @@ pub(crate) fn check_rust_best_practices_with_config(
         ),
         (
             "CB-510",
-            comply_cb_detect::detect_cb510_include_macro_hygiene(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb510_include_macro_hygiene,
+            ),
         ),
         (
             "CB-511",
-            comply_cb_detect::detect_cb511_flaky_timing_tests(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb511_flaky_timing_tests),
         ),
         (
             "CB-512",
-            comply_cb_detect::detect_cb512_error_propagation_gap(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb512_error_propagation_gap,
+            ),
         ),
         (
             "CB-513",
-            comply_cb_detect::detect_cb513_silent_error_swallowing(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb513_silent_error_swallowing,
+            ),
         ),
         (
             "CB-514",
-            comply_cb_detect::detect_cb514_debug_eprintln_leaks(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb514_debug_eprintln_leaks),
         ),
         (
             "CB-515",
-            comply_cb_detect::detect_cb515_catch_all_match_default(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb515_catch_all_match_default,
+            ),
         ),
         (
             "CB-516",
-            comply_cb_detect::detect_cb516_hardcoded_magic_numbers(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb516_hardcoded_magic_numbers,
+            ),
         ),
         (
             "CB-517",
-            comply_cb_detect::detect_cb517_stale_debug_artifacts(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb517_stale_debug_artifacts,
+            ),
         ),
         (
             "CB-518",
-            comply_cb_detect::detect_cb518_expensive_clone_in_loop(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb518_expensive_clone_in_loop,
+            ),
         ),
         (
             "CB-519",
-            comply_cb_detect::detect_cb519_lossy_data_pipeline(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb519_lossy_data_pipeline),
         ),
         (
             "CB-520",
-            comply_cb_detect::detect_cb520_expensive_init_in_loop(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb520_expensive_init_in_loop,
+            ),
         ),
         (
             "CB-521",
-            comply_cb_detect::detect_cb521_format_without_magic_bytes(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb521_format_without_magic_bytes,
+            ),
         ),
         (
             "CB-522",
-            comply_cb_detect::detect_cb522_untested_path_normalization(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb522_untested_path_normalization,
+            ),
         ),
         (
             "CB-523",
-            comply_cb_detect::detect_cb523_external_config_over_embedded(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb523_external_config_over_embedded,
+            ),
         ),
         (
             "CB-524",
-            comply_cb_detect::detect_cb524_incomplete_enum_match(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb524_incomplete_enum_match,
+            ),
         ),
         (
             "CB-525",
-            comply_cb_detect::detect_cb525_hardcoded_field_names(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb525_hardcoded_field_names,
+            ),
         ),
         (
             "CB-526",
-            comply_cb_detect::detect_cb526_single_path_resolution(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb526_single_path_resolution,
+            ),
         ),
         (
             "CB-527",
-            comply_cb_detect::detect_cb527_incomplete_pattern_list(project_path),
+            in_crates(
+                &crates,
+                comply_cb_detect::detect_cb527_incomplete_pattern_list,
+            ),
         ),
         (
             "CB-528",
-            comply_cb_detect::detect_cb528_division_by_length(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb528_division_by_length),
         ),
         (
             "CB-529",
@@ -429,7 +552,7 @@ pub(crate) fn check_rust_best_practices_with_config(
         ),
         (
             "CB-530",
-            comply_cb_detect::detect_cb530_log_without_clamp(project_path),
+            in_crates(&crates, comply_cb_detect::detect_cb530_log_without_clamp),
         ),
     ];
     aggregate_violations(
@@ -1354,5 +1477,47 @@ mod cb400_disclosure_tests {
              fail: {}",
             check.message
         );
+    }
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+
+    #[test]
+    fn every_crate_of_a_workspace_is_read() {
+        let folder = tempfile::tempdir().expect("folder");
+        let write = |name: &str, text: &str| {
+            let path = folder.path().join(name);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            std::fs::write(path, text).expect("write");
+        };
+        let package = "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+        let workspace = "[workspace]\nmembers = [\".\", \"crates/*\", \"src/inner\"]\nexclude = [\"crates/old\"]\n";
+        write("Cargo.toml", &format!("{package}{workspace}"));
+        let panics = concat!("fn a() {\n    todo", "!(\"no\");\n}\n");
+        for dir in ["", "crates/one/", "crates/old/", "src/inner/"] {
+            write(&format!("{dir}src/lib.rs"), panics);
+            if !dir.is_empty() {
+                write(&format!("{dir}Cargo.toml"), package);
+            }
+        }
+        let crates = crate_dirs(folder.path());
+        let mut files: Vec<String> =
+            in_crates(&crates, comply_cb_detect::detect_cb507_panic_macros)
+                .into_iter()
+                .map(|violation| violation.file)
+                .collect();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                "crates/one/src/lib.rs",
+                "src/inner/src/lib.rs",
+                "src/lib.rs"
+            ]
+        );
+        let message = check_rust_best_practices(folder.path()).message;
+        assert!(message.contains("crates/one/src/lib.rs"), "{message}");
     }
 }

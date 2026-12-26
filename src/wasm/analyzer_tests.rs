@@ -153,6 +153,7 @@ mod coverage_tests {
                 has_start_function: true,
                 code_size: 1000,
                 max_complexity: 4,
+                complexities: Vec::new(),
             },
             instruction_mix: InstructionMix {
                 total_instructions: 100,
@@ -215,6 +216,7 @@ mod coverage_tests {
                 has_start_function: false,
                 code_size: 5000,
                 max_complexity: 7,
+                complexities: Vec::new(),
             },
             instruction_mix: InstructionMix {
                 total_instructions: 500,
@@ -244,6 +246,7 @@ mod coverage_tests {
             binary_size: 10000,
             memory_pages: 4,
             max_complexity: 15,
+            complexity_percentiles: [9, 12, 14],
         };
 
         let serialized = serde_json::to_string(&result).unwrap();
@@ -298,6 +301,18 @@ mod coverage_tests {
         assert_eq!(summary.max_complexity, 2);
     }
 
+    /// GH-2723: the percentiles were the maximum plus or minus 2.
+    #[test]
+    fn the_percentiles_come_from_the_functions() {
+        let of = |complexities: Vec<u32>| {
+            let info = ModuleInfo { complexities, ..ModuleInfo::default() };
+            [90, 95, 99].map(|percent| info.complexity_percentile(percent))
+        };
+        assert_eq!(of((1..=100).rev().collect()), [90, 95, 99]);
+        assert_eq!(of(vec![7]), [7, 7, 7]);
+        assert_eq!(of(Vec::new()), [0, 0, 0]);
+    }
+
     /// "Binary Size" was the size of the code, and "Memory Pages" the number of memories.
     #[test]
     fn test_the_summary_has_the_file_size_and_the_pages() {
@@ -323,6 +338,7 @@ mod coverage_tests {
             has_start_function: true,
             code_size: 25000,
             max_complexity: 6,
+            complexities: Vec::new(),
         };
 
         let cloned = info.clone();

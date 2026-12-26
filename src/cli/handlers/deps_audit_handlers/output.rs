@@ -192,7 +192,7 @@ pub fn print_text_report(report: &DepsAuditReport, show_all: bool) {
         colors::RESET
     );
     println!(
-        "  Orphans (easy remove): {}{}{} 🎯",
+        "  Orphans (no other user): {}{}{} 🎯",
         colors::BOLD_WHITE,
         report.orphan_deps,
         colors::RESET
@@ -209,11 +209,12 @@ pub fn print_text_report(report: &DepsAuditReport, show_all: bool) {
         colors::BOLD_WHITE
     };
     println!(
-        "  Est. Savings:          {}~{}KB (~{}MB){}",
+        "  Est. Savings:          {}~{}KB (~{}MB){} ({})",
         savings_color,
         report.estimated_savings_kb,
         report.estimated_savings_kb / 1024,
-        colors::RESET
+        colors::RESET,
+        report.size_source
     );
     println!();
 
@@ -304,7 +305,7 @@ pub fn print_text_report(report: &DepsAuditReport, show_all: bool) {
             colors::RESET
         );
         println!("  ┌─────────────────────┬──────────┬─────────────────────────────┐");
-        println!("  │ Dependency          │ Size KB  │ Reason                      │");
+        println!("  │ Dependency          │ Est. KB  │ Reason                      │");
         println!("  ├─────────────────────┼──────────┼─────────────────────────────┤");
         for dep in &heavy {
             let name_str = dep.name.get(..dep.name.len().min(19)).unwrap_or(&dep.name);
@@ -507,6 +508,7 @@ mod deps_audit_output_tests {
             orphan_deps: 0,
             bridge_deps: 0,
             estimated_savings_kb: 0,
+            size_source: String::new(),
             dependencies: vec![],
             recommendations: vec![],
             top_critical: vec![],
@@ -641,6 +643,7 @@ mod deps_audit_all_flag_tests {
             orphan_deps: 0,
             bridge_deps: 0,
             estimated_savings_kb: 0,
+            size_source: String::new(),
             dependencies: vec![
                 dep("serde", DepCategory::Core),
                 dep("trueno", DepCategory::Sovereign),

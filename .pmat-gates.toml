@@ -150,7 +150,8 @@ exclude = [
 # 2026-12-26, LOWERED 1595 -> 1594 (GH-2767). The check of a single file is one short function now; measured on the branch; banked with zero slack.
 # 2026-12-26, LOWERED 1594 -> 1593 (GH-2719). The TDG gate reads its rules in shorter functions; measured on the branch; banked with zero slack.
 # 2026-12-26, LOWERED 1593 -> 1592 (GH-2721). Two functions that went over the limit for complexity are split; measured on the branch; banked with zero slack.
-baseline = 1592
+# 2026-12-26, LOWERED 1592 -> 1591 (GH-2736). Five checks and reports are split or read a table; measured on the branch; banked with zero slack.
+baseline = 1591
 
 [entropy]
 # Entropy analysis configuration (#227)
