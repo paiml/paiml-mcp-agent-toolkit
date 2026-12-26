@@ -57,6 +57,14 @@ pub struct AnalysisSummary {
 /// denominator to divide by.
 pub const QUALITY_SCORE_UNMEASURED: &str = "not measured (no file was analysed)";
 
+/// Why a report has no quality score.
+pub(crate) fn why_no_quality_score(summary: &AnalysisSummary) -> &'static str {
+    match summary.total_files {
+        0 => QUALITY_SCORE_UNMEASURED,
+        _ => "not measured (an analysis failed, see the recommendations)",
+    }
+}
+
 /// The quality score over `total_issues` issues found across `total_files`
 /// analysed files, or `None` when nothing was analysed.
 ///
@@ -139,7 +147,7 @@ impl AnalysisOrchestrator {
         request: ComprehensiveAnalysisRequest,
     ) -> Result<ComprehensiveAnalysisResult> {
         use tokio::task::JoinHandle;
-        let mut tasks: Vec<JoinHandle<(&str, Result<AnalysisTaskResult>)>> = Vec::new();
+        let mut tasks: Vec<(&str, JoinHandle<Result<AnalysisTaskResult>>)> = Vec::new();
 
         // Spawn complexity analysis task
         if request.include_complexity {
@@ -152,13 +160,11 @@ impl AnalysisOrchestrator {
                 output_format: super::complexity_facade::ComplexityOutputFormat::Detailed,
             };
 
-            tasks.push(tokio::spawn(async move {
-                let result = facade
-                    .analyze_project(req)
-                    .await
-                    .map(AnalysisTaskResult::Complexity);
-                ("complexity", result)
-            }));
+            let task = tokio::spawn(async move {
+                let result = facade.analyze_project(req).await;
+                result.map(AnalysisTaskResult::Complexity)
+            });
+            tasks.push(("Complexity", task));
         }
 
         // Spawn dead code analysis task
@@ -171,13 +177,11 @@ impl AnalysisOrchestrator {
                 min_dead_lines: 1,
             };
 
-            tasks.push(tokio::spawn(async move {
-                let result = facade
-                    .analyze_project(req)
-                    .await
-                    .map(AnalysisTaskResult::DeadCode);
-                ("dead_code", result)
-            }));
+            let task = tokio::spawn(async move {
+                let result = facade.analyze_project(req).await;
+                result.map(AnalysisTaskResult::DeadCode)
+            });
+            tasks.push(("Dead code", task));
         }
 
         // Spawn SATD analysis task
@@ -190,13 +194,11 @@ impl AnalysisOrchestrator {
                 extended: false,
             };
 
-            tasks.push(tokio::spawn(async move {
-                let result = facade
-                    .analyze_project(req)
-                    .await
-                    .map(AnalysisTaskResult::Satd);
-                ("satd", result)
-            }));
+            let task = tokio::spawn(async move {
+                let result = facade.analyze_project(req).await;
+                result.map(AnalysisTaskResult::Satd)
+            });
+            tasks.push(("SATD", task));
         }
 
         // Collect results
@@ -204,18 +206,18 @@ impl AnalysisOrchestrator {
         let mut dead_code_result = None;
         let mut satd_result = None;
 
-        for task in tasks {
-            if let Ok((task_name, result)) = task.await {
-                match result {
-                    Ok(AnalysisTaskResult::Complexity(r)) => complexity_result = Some(r),
-                    Ok(AnalysisTaskResult::DeadCode(r)) => dead_code_result = Some(r),
-                    Ok(AnalysisTaskResult::Satd(r)) => satd_result = Some(r),
-                    Err(e) => eprintln!("Warning: {task_name} analysis failed: {e}"),
-                }
+        let mut failed = Vec::new();
+        for (name, task) in tasks {
+            // A task that panicked is a failed analysis, too.
+            match task.await.unwrap_or_else(|panicked| Err(panicked.into())) {
+                Ok(AnalysisTaskResult::Complexity(r)) => complexity_result = Some(r),
+                Ok(AnalysisTaskResult::DeadCode(r)) => dead_code_result = Some(r),
+                Ok(AnalysisTaskResult::Satd(r)) => satd_result = Some(r),
+                Err(e) => failed.push(format!("{name} analysis failed: {e}")),
             }
         }
 
-        self.build_result(complexity_result, dead_code_result, satd_result)
+        self.build_result(complexity_result, dead_code_result, satd_result, &failed)
     }
 
     /// Perform analysis operations sequentially
@@ -226,6 +228,7 @@ impl AnalysisOrchestrator {
         let mut complexity_result = None;
         let mut dead_code_result = None;
         let mut satd_result = None;
+        let mut failed = Vec::new();
 
         // Complexity analysis
         if request.include_complexity {
@@ -239,7 +242,7 @@ impl AnalysisOrchestrator {
 
             match self.complexity_facade.analyze_project(req).await {
                 Ok(result) => complexity_result = Some(result),
-                Err(e) => eprintln!("Warning: Complexity analysis failed: {e}"),
+                Err(e) => failed.push(format!("Complexity analysis failed: {e}")),
             }
         }
 
@@ -254,7 +257,7 @@ impl AnalysisOrchestrator {
 
             match self.dead_code_facade.analyze_project(req).await {
                 Ok(result) => dead_code_result = Some(result),
-                Err(e) => eprintln!("Warning: Dead code analysis failed: {e}"),
+                Err(e) => failed.push(format!("Dead code analysis failed: {e}")),
             }
         }
 
@@ -269,11 +272,11 @@ impl AnalysisOrchestrator {
 
             match self.satd_facade.analyze_project(req).await {
                 Ok(result) => satd_result = Some(result),
-                Err(e) => eprintln!("Warning: SATD analysis failed: {e}"),
+                Err(e) => failed.push(format!("SATD analysis failed: {e}")),
             }
         }
 
-        self.build_result(complexity_result, dead_code_result, satd_result)
+        self.build_result(complexity_result, dead_code_result, satd_result, &failed)
     }
 
     /// Build comprehensive result from individual analysis results
@@ -282,6 +285,7 @@ impl AnalysisOrchestrator {
         complexity: Option<super::complexity_facade::ComplexityAnalysisResult>,
         dead_code: Option<super::dead_code_facade::DeadCodeAnalysisResult>,
         satd: Option<super::satd_facade::SatdAnalysisResult>,
+        failed: &[String],
     ) -> Result<ComprehensiveAnalysisResult> {
         // Calculate summary statistics
         let total_files = [
@@ -306,13 +310,20 @@ impl AnalysisOrchestrator {
         // `total_files.max(1)` here was the tell: it invented a denominator so
         // the arithmetic would not divide by zero, which is exactly the case
         // that has no answer.
-        let quality_score = quality_score(total_files, total_issues);
+        // A score without the issues of a failed analysis is too good (GH-2722).
+        let quality_score = match failed {
+            [] => quality_score(total_files, total_issues),
+            _ => None,
+        };
 
         // Generate recommendations
-        let mut recommendations = Vec::new();
+        let mut recommendations: Vec<String> = failed
+            .iter()
+            .map(|failure| format!("{failure}. There is no quality score without it."))
+            .collect();
 
         if let Some(complexity_result) = &complexity {
-            if complexity_result.max_complexity > 25 {
+            if (complexity_result.violations.iter()).any(|v| v.complexity > 25) {
                 recommendations.push("Consider refactoring high-complexity functions".to_string());
             }
         }
@@ -402,5 +413,31 @@ mod tests {
         // Should complete without analysis since all flags are false
         let result = orchestrator.analyze(request).await;
         assert!(result.is_ok());
+    }
+
+    /// GH-2722: a failed analysis was a line on stderr, and the score came from the rest.
+    #[test]
+    fn a_failed_analysis_is_in_the_report_and_there_is_no_score() {
+        let orchestrator = AnalysisOrchestrator::new(Arc::new(ServiceRegistry::new()));
+        let complexity = || super::super::complexity_facade::ComplexityAnalysisResult {
+            total_files: 3,
+            violations: vec![],
+            average_complexity: 1.0,
+            max_complexity: 1,
+            summary: String::new(),
+        };
+        let report = |failed: &[String]| {
+            let report = orchestrator.build_result(Some(complexity()), None, None, failed);
+            report.expect("a report").summary
+        };
+        assert_eq!(report(&[]).quality_score, Some(100.0));
+
+        let failed = report(&["SATD analysis failed: no access".to_string()]);
+        assert_eq!(failed.quality_score, None);
+        assert_eq!(
+            failed.recommendations,
+            ["SATD analysis failed: no access. There is no quality score without it."]
+        );
+        assert!(why_no_quality_score(&failed).contains("an analysis failed"));
     }
 }

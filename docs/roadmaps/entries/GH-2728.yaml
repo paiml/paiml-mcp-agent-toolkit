@@ -2,11 +2,11 @@
   github_issue: 2728
   item_type: task
   title: The coverage gate reads the wrong column, and some documented exit codes and MCP parameters are wrong
-  status: planned
+  status: completed
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:52:06+00:00"
-  updated: "2026-12-23T11:52:06+00:00"
+  updated: "2026-12-25T14:30:36+00:00"
   spec: null
   acceptance_criteria:
   - The coverage gate uses the line coverage, or says "regions" in its message

@@ -17,6 +17,13 @@ impl TdgHooksConfig {
 
         let config: TdgHooksConfig = toml::from_str(&contents)
             .context(format!("Failed to parse config file: {:?}", config_path))?;
+        let unused = unused_settings(&toml::from_str(&contents)?);
+        anyhow::ensure!(
+            unused.is_empty(),
+            "{} has settings that pmat does not use: {}. Please remove them",
+            config_path.display(),
+            unused.join(", ")
+        );
 
         Ok(config)
     }
@@ -45,7 +52,60 @@ impl TdgHooksConfig {
     }
 }
 
+/// The sections of the file with the settings that have an effect
+const SETTINGS: [(&str, &[&str]); 2] = [
+    (
+        "quality_gates",
+        &[
+            "min_grades",
+            "rust_min_grade",
+            "typescript_min_grade",
+            "python_min_grade",
+            "max_score_drop",
+            "allow_grade_drop",
+            "mode",
+            "block_on_regression",
+            "block_on_new_files_below_threshold",
+        ],
+    ),
+    (
+        "baseline",
+        &["auto_update_on_commit", "baseline_path", "store_in_git"],
+    ),
+];
+
+/// The sections and settings of `file` that are not in [`SETTINGS`]
+fn unused_settings(file: &toml::Table) -> Vec<String> {
+    let mut unused = Vec::new();
+    for (section, settings) in file {
+        let known = SETTINGS.iter().find(|(name, _)| name == section);
+        match (known, settings.as_table()) {
+            (Some((_, known)), Some(settings)) => {
+                let names = settings.keys().filter(|s| !known.contains(&s.as_str()));
+                unused.extend(names.map(|name| format!("{section}.{name}")));
+            }
+            _ => unused.push(section.clone()),
+        }
+    }
+    unused
+}
+
 impl QualityGatesConfig {
+    /// These grades as the value of `tdg check-quality --min-grade`
+    pub(crate) fn min_grade_option(&self) -> String {
+        let mut languages: Vec<&str> = self.min_grades.keys().map(String::as_str).collect();
+        languages.extend(["rust", "typescript", "javascript", "python"]);
+        languages.sort_unstable();
+        languages.dedup();
+        let mut option = self.get_default_min_grade().to_string();
+        for language in languages {
+            if let Some(grade) = self.get_min_grade(language) {
+                option.push_str(&format!(",{language}={grade}"));
+            }
+        }
+        option
+    }
+
     /// Get minimum grade for a language (with fallback to deprecated fields)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn get_min_grade(&self, language: &str) -> Option<&str> {

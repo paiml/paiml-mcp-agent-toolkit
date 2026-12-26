@@ -46,24 +46,32 @@ BLOCK_ON_REGRESSION="{{BLOCK_ON_REGRESSION}}"
 BLOCK_ON_NEW_FILES="{{BLOCK_ON_NEW_FILES}}"
 
 # The staged files, one name on each line; of a renamed file the new name. Read the list with
-# `while read`: `for` splits a name with a space. quotePath=false: git writes "gr\303\266n.rs"
-# for grön.rs otherwise.
+# `while read`: `for` splits a name with a space. -z: git writes "gr\303\266n.rs" for grön.rs
+# otherwise.
 staged_files() {
-    git -c core.quotePath=false diff --cached -M --name-only --diff-filter=ACMR 2> /dev/null | grep -E "$1" || true
+    git diff --cached -M --name-only -z --diff-filter=ACMR 2> /dev/null | tr '\0' '\n' | grep -E "$1" || true
 }
 
-# "R<similarity> TAB old name TAB new name" for each renamed file
-RENAMED=$(git -c core.quotePath=false diff --cached -M --name-status --diff-filter=R 2> /dev/null || true)
+# Three lines for each renamed file: how similar they are, the old name, the new name
+RENAMED=$(git diff --cached -M --name-status -z --diff-filter=R 2> /dev/null | tr '\0' '\n' || true)
 
 # The name that a staged file has in the last commit
 name_before() {
     local before
-    before=$(NEW="$1" awk -F '\t' '$3 == ENVIRON["NEW"] { print $2 }' <<< "${RENAMED}")
+    before=$(NEW="$1" awk 'NR % 3 == 0 && $0 == ENVIRON["NEW"] { print old } { old = $0 }' <<< "${RENAMED}")
     echo "${before:-$1}"
 }
 
 # Checks that found something, or could not run, and did not stop the commit
 OPEN=0
+
+# {{STAGED_TREE}}
+_pmat_read_staged_files
+
+# A line with a file name in it, in a colour. `echo -e` would change a name with a backslash.
+say() {
+    printf '%b%s%b\n' "$1" "$2" "${NC}"
+}
 
 # The format of the staged .rs files only (PMAT-509): rustfmt needs ~1ms/file.
 # Ask rustfmt for its version: rustup leaves a `rustfmt` in PATH that cannot run when the
@@ -75,14 +83,14 @@ if [ -n "${STAGED_RS}" ] && ! rustfmt --version > /dev/null 2>&1; then
 elif [ -n "${STAGED_RS}" ]; then
     UNFORMATTED=""
     while IFS= read -r f; do
-        [ -f "${f}" ] || continue
-        if ! rustfmt --check --edition 2021 "${f}" < /dev/null > /dev/null 2>&1; then
-            UNFORMATTED="${UNFORMATTED}${f}\n"
+        [ -f "${PMAT_TREE}/${f}" ] || continue
+        if ! rustfmt --check --edition 2021 "${PMAT_TREE}/${f}" < /dev/null > /dev/null 2>&1; then
+            UNFORMATTED="${UNFORMATTED}   ${f}"$'\n'
         fi
     done <<< "${STAGED_RS}"
     if [ -n "${UNFORMATTED}" ]; then
         echo -e "${RED}❌ cargo fmt check failed on staged files:${NC}"
-        printf "   %b" "${UNFORMATTED}"
+        printf "%s" "${UNFORMATTED}"
         echo -e "${YELLOW}Fix with:${NC}  cargo fmt --all"
         echo -e "${YELLOW}Bypass:${NC}    git commit --no-verify  (not recommended)"
         exit 1
@@ -146,7 +154,7 @@ fi
 judge() {
     local passed="$1" finding="$2" block="$3" output status=0
     shift 3
-    output=$("$@" 2>&1) || status=$?
+    output=$(cd "${PMAT_TREE}" && "$@" 2>&1) || status=$?
     echo "${output}"
     if [ "${status}" -eq 0 ]; then
         echo -e "${GREEN}✅ ${passed}${NC}"
@@ -170,21 +178,23 @@ judge() {
 
 # The two checks that compare this commit with the baseline
 if [ "${HAS_BASELINE}" = "true" ]; then
+    BASELINE="${BASELINE_PATH}"
+    [[ "${BASELINE}" == /* ]] || BASELINE="${PWD}/${BASELINE}"
+
     # Run regression check
     echo ""
     echo -e "${BLUE}📊 Checking for quality regressions...${NC}"
 
-    REGRESSION_FLAGS="--baseline ${BASELINE_PATH} --path . --format table --fail-on-regression"
+    REGRESSION_FLAGS=(--baseline "${BASELINE}" --path . --format table --fail-on-regression)
     if [ -n "${MAX_SCORE_DROP}" ]; then
-        REGRESSION_FLAGS="${REGRESSION_FLAGS} --max-score-drop ${MAX_SCORE_DROP}"
+        REGRESSION_FLAGS+=(--max-score-drop "${MAX_SCORE_DROP}")
     fi
     if [ "${ALLOW_GRADE_DROP}" = "true" ]; then
-        REGRESSION_FLAGS="${REGRESSION_FLAGS} --allow-grade-drop"
+        REGRESSION_FLAGS+=(--allow-grade-drop)
     fi
 
-    # shellcheck disable=SC2086 (intentional word splitting for flags)
     judge "No quality regressions detected" "Quality regression detected" "${BLOCK_ON_REGRESSION}" \
-        pmat tdg check-regression ${REGRESSION_FLAGS} || {
+        pmat tdg check-regression "${REGRESSION_FLAGS[@]}" || {
         echo ""
         echo "To fix:"
         echo "  1. Review quality issues above"
@@ -201,14 +211,13 @@ if [ "${HAS_BASELINE}" = "true" ]; then
     echo ""
     echo -e "${BLUE}📋 Checking quality of new files...${NC}"
 
-    QUALITY_FLAGS="--path . --format table --new-files-only --baseline ${BASELINE_PATH} --fail-on-violation"
+    QUALITY_FLAGS=(--path . --format table --new-files-only --baseline "${BASELINE}" --fail-on-violation)
     if [ -n "${MIN_GRADE}" ]; then
-        QUALITY_FLAGS="${QUALITY_FLAGS} --min-grade ${MIN_GRADE}"
+        QUALITY_FLAGS+=(--min-grade "${MIN_GRADE}")
     fi
 
-    # shellcheck disable=SC2086 (intentional word splitting for flags)
     judge "All new files meet quality standards" "Quality violations detected" "${BLOCK_ON_NEW_FILES}" \
-        pmat tdg check-quality ${QUALITY_FLAGS} || {
+        pmat tdg check-quality "${QUALITY_FLAGS[@]}" || {
         echo ""
         echo "New files must meet minimum grade: ${MIN_GRADE}"
         echo ""
@@ -232,18 +241,18 @@ STAGED_RS_FILES=$(staged_files '\.rs$')
 
 if [ -n "$STAGED_RS_FILES" ]; then
     while IFS= read -r file; do
-        if [ ! -f "$file" ]; then
+        if [ ! -f "$PMAT_TREE/$file" ]; then
             continue
         fi
 
-        LINE_COUNT=$(wc -l < "$file")
+        LINE_COUNT=$(wc -l < "$PMAT_TREE/$file")
         BEFORE=$(name_before "$file")
 
         # Check if file is new (the last commit does not have it; a staged file is always tracked)
         if ! git cat-file -e "HEAD:$BEFORE" 2> /dev/null; then
             # New file: hard block at >500 lines
             if [ "$LINE_COUNT" -gt 500 ]; then
-                echo -e "${RED}❌ New file exceeds 500 lines: $file ($LINE_COUNT lines)${NC}"
+                say "${RED}" "❌ New file exceeds 500 lines: $file ($LINE_COUNT lines)"
                 echo "   Split the file before committing. Use: pmat split $file"
                 FILE_HEALTH_FAILED=1
             fi
@@ -253,11 +262,11 @@ if [ -n "$STAGED_RS_FILES" ]; then
             if [ "$LINE_COUNT" -gt "$BASELINE_COUNT" ] && [ "$BASELINE_COUNT" -gt 0 ]; then
                 GROWTH=$((LINE_COUNT - BASELINE_COUNT))
                 if [ "$LINE_COUNT" -gt 500 ]; then
-                    echo -e "${RED}❌ File grew past 500-line limit: $file ($BASELINE_COUNT → $LINE_COUNT, +$GROWTH lines)${NC}"
+                    say "${RED}" "❌ File grew past 500-line limit: $file ($BASELINE_COUNT → $LINE_COUNT, +$GROWTH lines)"
                     echo "   Reduce file size or split. Use: pmat split $file"
                     FILE_HEALTH_FAILED=1
                 elif [ "$LINE_COUNT" -gt 400 ]; then
-                    echo -e "${YELLOW}⚠️  File approaching limit: $file ($LINE_COUNT lines, +$GROWTH)${NC}"
+                    say "${YELLOW}" "⚠️  File approaching limit: $file ($LINE_COUNT lines, +$GROWTH)"
                 fi
             fi
         fi
@@ -295,15 +304,15 @@ elif ! command -v bashrs &> /dev/null; then
 else
     BASHRS_FAILED=0
     while IFS= read -r file; do
-        if [ -f "$file" ]; then
+        if [ -f "$PMAT_TREE/$file" ]; then
             echo "   Linting: $file"
-            if ! bashrs lint "$file" 2>&1 < /dev/null | grep -qE '(^|[^0-9])0 error\(s\)'; then
+            if ! bashrs lint "$PMAT_TREE/$file" 2>&1 < /dev/null | grep -qE '(^|[^0-9])0 error\(s\)'; then
                 # bashrs found errors - block commit
-                echo -e "${RED}❌ bashrs found errors in $file${NC}"
+                say "${RED}" "❌ bashrs found errors in $file"
                 BASHRS_FAILED=1
             else
                 # Check for warnings (allowed but displayed)
-                WARNING_COUNT=$(bashrs lint "$file" 2>&1 < /dev/null | grep -o '[0-9]* warning(s)' | grep -o '[0-9]*' | head -1)
+                WARNING_COUNT=$(bashrs lint "$PMAT_TREE/$file" 2>&1 < /dev/null | grep -o '[0-9]* warning(s)' | grep -o '[0-9]*' | head -1)
                 if [ -n "$WARNING_COUNT" ] && [ "$WARNING_COUNT" -gt 0 ]; then
                     echo -e "${YELLOW}   ⚠️  $WARNING_COUNT warning(s) (commit allowed)${NC}"
                 else

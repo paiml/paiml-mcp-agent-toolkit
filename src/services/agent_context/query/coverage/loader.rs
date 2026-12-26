@@ -2,7 +2,7 @@
 
 use super::super::types::QueryResult;
 use super::enrichment::enrich_with_coverage;
-use super::parsing::build_coverage_map;
+use super::parsing::{build_coverage_map, parse_lcov_to_coverage_map};
 use super::profdata::{
     load_coverage_from_cache, run_cargo_llvm_cov_and_cache, write_negative_coverage_cache,
 };
@@ -19,9 +19,13 @@ fn try_load_coverage_from_explicit_path(
     path: &Path,
     project_root: &Path,
 ) -> Result<Option<HashMap<String, HashMap<usize, u64>>>, String> {
-    let json = std::fs::read_to_string(path)
+    let text = std::fs::read_to_string(path)
         .map_err(|e| format!("Failed to read coverage file {}: {e}", path.display()))?;
-    Ok(Some(build_coverage_map(&json, project_root)?))
+    // LCOV, which `cargo llvm-cov --lcov` writes, was refused, and nobody saw it (GH-2721).
+    if text.lines().any(|line| line.starts_with("SF:")) {
+        return Ok(Some(parse_lcov_to_coverage_map(&text, project_root)));
+    }
+    Ok(Some(build_coverage_map(&text, project_root)?))
 }
 
 /// Load coverage from `PMAT_COVERAGE_FILE` environment variable.

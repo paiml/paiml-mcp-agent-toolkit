@@ -60,17 +60,17 @@ mod tests {
     fn test_parse_coverage_valid() {
         let output = "Filename                      Regions    Missed Regions     Cover   Functions  Missed Functions  Executed\n\
                       TOTAL   1234   234   81.0%";
-        assert_eq!(parse_coverage_percentage(output), Some(81.0));
+        assert_eq!(crate::quality::gates::line_coverage(output), Some(81.0));
 
         // Regions, functions, lines and branches, as cargo llvm-cov prints them.
         let output = "TOTAL  100 40 60.0%  10 3 70.0%  200 30 85.0%  0 0 -";
-        assert_eq!(parse_coverage_percentage(output), Some(85.0));
+        assert_eq!(crate::quality::gates::line_coverage(output), Some(85.0));
     }
 
     #[test]
     fn test_parse_coverage_invalid() {
         let output = "No coverage data";
-        assert_eq!(parse_coverage_percentage(output), None);
+        assert_eq!(crate::quality::gates::line_coverage(output), None);
     }
 
     #[test]

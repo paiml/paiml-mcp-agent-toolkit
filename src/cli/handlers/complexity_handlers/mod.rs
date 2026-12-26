@@ -397,11 +397,8 @@ pub async fn handle_analyze_complexity(
         original_file_count,
     )?;
 
-    // Apply filtering and aggregation
-    let _filtered_count =
-        analysis::apply_complexity_filters(&mut file_metrics, max_cyclomatic, max_cognitive);
-
-    // The summary is aggregated over every file that survived the thresholds —
+    // The summary is aggregated over every file that was measured: not only over those above the
+    // limits (GH-2722: "Files analyzed: 0, Max Cyclomatic: 0" for a file with functions), and
     // NOT over the --top-files slice. It used to be computed after truncation
     // while `total_files` was overwritten with the whole-project count, so one
     // unchanged 1070-file tree reported total_files 1070 next to
@@ -410,9 +407,11 @@ pub async fn handle_analyze_complexity(
     // default --top-files 10 was a cap wearing the word "total".
     let analyzed_file_count = file_metrics.len();
     let aggregated_metrics = file_metrics.clone();
+    analysis::apply_complexity_filters(&mut file_metrics, max_cyclomatic, max_cognitive);
+    let over_the_limits = file_metrics.len();
 
-    // The tally is over the files this run REPORTED — the same post-threshold
-    // population `files_analyzed` counts — not over the ledger's own length. A
+    // The tally is over the files this run MEASURED — the same population
+    // `files_analyzed` counts — not over the ledger's own length. A
     // bucket breakdown whose denominator is itself cannot be wrong, which is
     // exactly the unfalsifiable shape issue #1065 was about.
     let provenance = crate::cli::language_analyzer::ast_fallback::tally(
@@ -430,7 +429,7 @@ pub async fn handle_analyze_complexity(
     }
 
     analysis::apply_top_files_limit(&mut file_metrics, config.top_files);
-    let files_truncated = file_metrics.len() < analyzed_file_count;
+    let files_truncated = file_metrics.len() < over_the_limits;
 
     // Check if all files were filtered out and provide helpful message
     if original_file_count > 0 && file_metrics.is_empty() {

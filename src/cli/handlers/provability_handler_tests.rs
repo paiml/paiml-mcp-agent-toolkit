@@ -76,7 +76,7 @@ fn test_provability_config_clone() {
 }
 
 // ============================================================
-// prepare_filtered_summaries tests
+// keep_confident tests
 // ============================================================
 
 fn create_test_summary(score: f64) -> ProofSummary {
@@ -88,10 +88,7 @@ fn create_test_summary(score: f64) -> ProofSummary {
     }
 }
 
-fn create_test_summary_with_properties(
-    score: f64,
-    props: Vec<VerifiedProperty>,
-) -> ProofSummary {
+fn create_test_summary_with_properties(score: f64, props: Vec<VerifiedProperty>) -> ProofSummary {
     ProofSummary {
         provability_score: score,
         analysis_time_us: 200,
@@ -100,65 +97,51 @@ fn create_test_summary_with_properties(
     }
 }
 
-#[test]
-fn test_prepare_filtered_summaries_no_filter() {
-    let summaries = vec![
-        create_test_summary(0.9),
-        create_test_summary(0.5),
-        create_test_summary(0.3),
-    ];
-
-    let filtered = prepare_filtered_summaries(&summaries, false);
-
-    assert_eq!(filtered.len(), 3);
-    assert_eq!(filtered[0].provability_score, 0.9);
-    assert_eq!(filtered[1].provability_score, 0.5);
-    assert_eq!(filtered[2].provability_score, 0.3);
+fn named(rows: &[(&str, f64)]) -> (Vec<FunctionId>, Vec<ProofSummary>) {
+    let id = |name: &str| FunctionId {
+        file_path: "src/lib.rs".to_string(),
+        function_name: name.to_string(),
+        line_number: 1,
+    };
+    let rows = rows.iter();
+    rows.map(|(name, score)| (id(name), create_test_summary(*score)))
+        .unzip()
 }
 
+/// GH-2716: `low` was shown with the score of `high`, and `high` was missing. The tests before this
+/// one looked at the scores only.
 #[test]
-fn test_prepare_filtered_summaries_high_confidence_only() {
-    let summaries = vec![
-        create_test_summary(0.95), // High confidence - included
-        create_test_summary(0.85), // High confidence - included
-        create_test_summary(0.79), // Below threshold - excluded
-        create_test_summary(0.5),  // Below threshold - excluded
-        create_test_summary(0.2),  // Below threshold - excluded
-    ];
+fn a_function_leaves_the_report_together_with_its_score() {
+    let (ids, scores) = named(&[("low", 0.7999), ("high", 0.95), ("limit", 0.8)]);
+    let (all, _) = keep_confident(ids.clone(), scores.clone(), false);
+    assert_eq!(all.len(), 3);
 
-    let filtered = prepare_filtered_summaries(&summaries, true);
-
-    assert_eq!(filtered.len(), 2);
-    assert!(filtered.iter().all(|s| s.provability_score >= 0.8));
-}
-
-#[test]
-fn test_prepare_filtered_summaries_empty_input() {
-    let summaries: Vec<ProofSummary> = vec![];
-    let filtered = prepare_filtered_summaries(&summaries, true);
-    assert!(filtered.is_empty());
-}
-
-#[test]
-fn test_prepare_filtered_summaries_all_below_threshold() {
-    let summaries = vec![
-        create_test_summary(0.5),
-        create_test_summary(0.6),
-        create_test_summary(0.7),
-    ];
-
-    let filtered = prepare_filtered_summaries(&summaries, true);
-    assert!(filtered.is_empty());
-}
-
-#[test]
-fn test_prepare_filtered_summaries_boundary_score() {
-    // Test exact 0.8 boundary (should be included since >= 0.8)
-    let summaries = vec![create_test_summary(0.8), create_test_summary(0.7999)];
-
-    let filtered = prepare_filtered_summaries(&summaries, true);
-    assert_eq!(filtered.len(), 1);
-    assert_eq!(filtered[0].provability_score, 0.8);
+    let (ids, scores) = keep_confident(ids, scores, true);
+    for format in [
+        ProvabilityOutputFormat::Json,
+        ProvabilityOutputFormat::Full,
+        ProvabilityOutputFormat::Sarif,
+        ProvabilityOutputFormat::Markdown,
+        ProvabilityOutputFormat::Summary,
+    ] {
+        let mut config = provability_config_for(std::path::Path::new("."), vec![]);
+        config.format = format.clone();
+        let report = format_provability_output(&ids, &scores, &config).expect("test");
+        assert!(
+            report.contains("high") && !report.contains("low\""),
+            "{report}"
+        );
+        if matches!(format, ProvabilityOutputFormat::Json) {
+            let report: serde_json::Value = serde_json::from_str(&report).expect("test");
+            let report = &report["provability_analysis"];
+            assert_eq!(report["total_functions"], 2);
+            assert_eq!(report["results"][0]["function"]["name"], "high");
+            assert_eq!(report["results"][0]["provability_score"], 0.95);
+            assert_eq!(report["results"][1]["function"]["name"], "limit");
+        }
+    }
+    let (none, _) = named(&[]);
+    assert!(keep_confident(none, vec![], true).0.is_empty());
 }
 
 // ============================================================

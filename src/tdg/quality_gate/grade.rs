@@ -3,7 +3,42 @@
 use super::types::{GateConfig, GateResult, QualityGate, Severity, Violation, ViolationType};
 use crate::tdg::{Grade, TdgBaseline};
 use anyhow::Result;
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+/// The languages that can have a minimum grade of their own, by the extension of the file
+const LANGUAGES: [(&str, &str); 13] = [
+    ("rs", "rust"),
+    ("ts", "typescript"),
+    ("tsx", "typescript"),
+    ("js", "javascript"),
+    ("jsx", "javascript"),
+    ("py", "python"),
+    ("go", "go"),
+    ("java", "java"),
+    ("rb", "ruby"),
+    ("php", "php"),
+    ("swift", "swift"),
+    ("kt", "kotlin"),
+    ("kts", "kotlin"),
+];
+
+/// Minimum grades for single languages
+pub(crate) type LanguageGrades = HashMap<String, Grade>;
+
+/// The grade that `grades` asks for in the language of `path`
+pub(super) fn grade_for(grades: &LanguageGrades, path: &Path) -> Option<Grade> {
+    let extension = path.extension()?.to_str()?;
+    let (_, language) = LANGUAGES.iter().find(|(e, _)| *e == extension)?;
+    grades.get(*language).copied()
+}
+
+/// The languages that can have a minimum grade of their own
+pub(crate) fn graded_languages() -> Vec<&'static str> {
+    let mut languages: Vec<_> = LANGUAGES.iter().map(|(_, language)| *language).collect();
+    languages.dedup();
+    languages
+}
 
 /// Minimum grade enforcement gate
 pub struct MinimumGradeGate {
@@ -25,31 +60,7 @@ impl MinimumGradeGate {
 
     /// Get minimum grade for a file based on its language
     fn get_min_grade_for_file(&self, path: &PathBuf) -> Grade {
-        // Detect language from extension
-        if let Some(ext) = path.extension() {
-            let ext_str = ext.to_string_lossy();
-            let language = match ext_str.as_ref() {
-                "rs" => "rust",
-                "ts" | "tsx" => "typescript",
-                "js" | "jsx" => "javascript",
-                "py" => "python",
-                "go" => "go",
-                "java" => "java",
-                "rb" => "ruby",
-                "php" => "php",
-                "swift" => "swift",
-                "kt" | "kts" => "kotlin",
-                _ => return self.config.default_min_grade,
-            };
-
-            self.config
-                .min_grades
-                .get(language)
-                .copied()
-                .unwrap_or(self.config.default_min_grade)
-        } else {
-            self.config.default_min_grade
-        }
+        grade_for(&self.config.min_grades, path).unwrap_or(self.config.default_min_grade)
     }
 }
 

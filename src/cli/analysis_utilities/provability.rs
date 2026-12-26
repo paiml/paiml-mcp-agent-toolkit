@@ -8,137 +8,26 @@
 pub async fn handle_analyze_provability(
     project_path: PathBuf,
     functions: Vec<String>,
-    _analysis_depth: usize,
+    analysis_depth: usize,
     format: ProvabilityOutputFormat,
     high_confidence_only: bool,
     include_evidence: bool,
     output: Option<PathBuf>,
     top_files: usize,
 ) -> Result<()> {
-    use crate::services::lightweight_provability_analyzer::LightweightProvabilityAnalyzer;
-
-    crate::status_eprintln!("🔬 Analyzing function provability...");
-
-    // Create the analyzer. `get_function_ids` yields paths relative to
-    // `project_path` (the report prints them that way), so the analyzer must be
-    // told the root they hang off; otherwise the source is read relative to the
-    // process cwd and every score collapses to the 20% no-evidence baseline.
-    let analyzer = LightweightProvabilityAnalyzer::new().with_project_root(&project_path);
-
-    // Get function IDs based on input
-    let function_ids = get_function_ids(&project_path, &functions).await?;
-
-    // Analyze the functions
-    let summaries = analyzer.analyze_incrementally(&function_ids).await;
-    crate::status_eprintln!("✅ Analyzed {} functions", summaries.len());
-
-    // Filter and format the summaries
-    let filtered_summaries_owned = prepare_summaries(&summaries, high_confidence_only);
-
-    // Format output based on requested format
-    let content = format_provability_output(
+    // This was a second copy of the handler, with the same defect (GH-2716).
+    use crate::cli::handlers::provability_handler as live;
+    live::handle_analyze_provability(live::ProvabilityConfig {
+        project_path,
+        functions,
+        analysis_depth,
         format,
-        &function_ids,
-        &filtered_summaries_owned,
+        high_confidence_only,
         include_evidence,
+        output,
         top_files,
-    )?;
-
-    // Write output
-    write_provability_output(output, &content).await?;
-
-    Ok(())
-}
-
-/// Get function IDs based on input parameters
-///
-/// `--functions` used to go through `parse_function_spec`, which manufactured a
-/// `FunctionId { file_path: String::new(), line_number: 0 }` out of a bare name
-/// — its "will search all files" comment described a search nobody wrote. The
-/// analyzer was then handed an empty path, read no source, and returned the
-/// 20% no-evidence baseline for a function that scores 100% when the same tree
-/// is analyzed unfiltered; a name that exists nowhere scored 20% just the same.
-/// A filter must narrow the functions actually discovered, never invent one.
-async fn get_function_ids(
-    project_path: &Path,
-    functions: &[String],
-) -> Result<Vec<crate::services::lightweight_provability_analyzer::FunctionId>> {
-    use crate::cli::provability_helpers::{discover_project_functions, match_function_spec};
-
-    let discovered = discover_project_functions(project_path).await?;
-
-    if functions.is_empty() {
-        return Ok(discovered);
-    }
-
-    let mut ids = Vec::new();
-    let mut unmatched = Vec::new();
-    for spec in functions {
-        let matches = match_function_spec(spec, &discovered);
-        if matches.is_empty() {
-            unmatched.push(spec.clone());
-        }
-        ids.extend(matches);
-    }
-
-    if !unmatched.is_empty() {
-        anyhow::bail!(
-            "no function matching {} was found under {}",
-            unmatched.join(", "),
-            project_path.display()
-        );
-    }
-
-    Ok(ids)
-}
-
-/// Prepare summaries by filtering and converting
-fn prepare_summaries(summaries: &[ProofSummary], high_confidence_only: bool) -> Vec<ProofSummary> {
-    use crate::cli::provability_helpers::filter_summaries;
-
-    let filtered_summaries = filter_summaries(summaries, high_confidence_only);
-    filtered_summaries.into_iter().cloned().collect()
-}
-
-/// Format provability output based on the specified format
-fn format_provability_output(
-    format: ProvabilityOutputFormat,
-    function_ids: &[crate::services::lightweight_provability_analyzer::FunctionId],
-    summaries: &[ProofSummary],
-    include_evidence: bool,
-    top_files: usize,
-) -> Result<String> {
-    use crate::cli::provability_helpers::{
-        format_provability_detailed, format_provability_json, format_provability_sarif,
-        format_provability_summary,
-    };
-
-    match format {
-        ProvabilityOutputFormat::Json => {
-            format_provability_json(function_ids, summaries, include_evidence)
-        }
-        ProvabilityOutputFormat::Summary => {
-            format_provability_summary(function_ids, summaries, top_files)
-        }
-        ProvabilityOutputFormat::Full | ProvabilityOutputFormat::Markdown => {
-            format_provability_detailed(function_ids, summaries, include_evidence)
-        }
-        ProvabilityOutputFormat::Sarif => format_provability_sarif(function_ids, summaries),
-    }
-}
-
-/// Write provability output to file or stdout
-async fn write_provability_output(output: Option<PathBuf>, content: &str) -> Result<()> {
-    if let Some(output_path) = output {
-        tokio::fs::write(&output_path, content).await?;
-        crate::status_eprintln!(
-            "✅ Provability analysis written to: {}",
-            output_path.display()
-        );
-    } else {
-        println!("{content}");
-    }
-    Ok(())
+    })
+    .await
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -442,44 +331,6 @@ mod provability_tests {
         let m = create_file_metrics(std::path::Path::new("t.rs"), 5);
         assert_eq!(m.cyclomatic_complexity, 0);
         assert_eq!(m.cognitive_complexity, 0);
-    }
-
-    /// `--functions <name>` must select from the functions actually discovered.
-    /// It used to synthesise `FunctionId { file_path: "", line_number: 0 }`, so
-    /// the analyzer read no source and returned the 20% no-evidence baseline
-    /// for a function that scores 100% when the same tree is analyzed whole.
-    #[tokio::test]
-    async fn test_function_filter_keeps_the_real_source_location() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("lib.rs"),
-            "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n",
-        )
-        .unwrap();
-
-        let ids = get_function_ids(dir.path(), &["add".to_string()])
-            .await
-            .unwrap();
-
-        assert_eq!(ids.len(), 1);
-        assert_eq!(ids[0].function_name, "add");
-        assert!(
-            !ids[0].file_path.is_empty(),
-            "filtering must not erase the file path"
-        );
-        assert_eq!(ids[0].line_number, 1, "line must survive filtering");
-    }
-
-    /// A name that exists nowhere used to be scored anyway.
-    #[tokio::test]
-    async fn test_unknown_function_name_is_an_error_not_a_score() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("lib.rs"), "pub fn add() {}\n").unwrap();
-
-        let err = get_function_ids(dir.path(), &["ghost".to_string()])
-            .await
-            .expect_err("a function that does not exist cannot be analyzed");
-        assert!(err.to_string().contains("ghost"), "{err}");
     }
 
     #[test]

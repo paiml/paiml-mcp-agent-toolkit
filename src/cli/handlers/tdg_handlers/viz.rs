@@ -5,25 +5,58 @@
 //! Supports multiple themes including colorblind-safe (Okabe-Ito palette).
 
 use super::TdgCommandConfig;
+use crate::services::agent_context::function_index::DefinitionType;
+use crate::services::agent_context::{AgentContextIndex, FunctionEntry};
+use crate::tdg::tdg_graph::TdgGraph;
 use crate::tdg::TdgAnalyzer;
 use anyhow::Result;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// Collect all Rust files from path, excluding target directory
-fn collect_rust_files(path: &Path) -> Vec<PathBuf> {
-    use walkdir::WalkDir;
-    if path.is_file() {
-        return vec![path.to_path_buf()];
+/// The functions under `path`, linked by the calls that the function index finds, also between files.
+/// Every function was linked with every later one of its file, called or not (GH-2719).
+fn call_graph(path: &Path) -> Result<TdgGraph> {
+    let index = AgentContextIndex::build(folder_of(path)).map_err(|e| anyhow::anyhow!(e))?;
+
+    let mut graph = TdgGraph::new();
+    let mut names = std::collections::HashMap::new();
+    for (i, function) in index.all_functions().iter().enumerate() {
+        let asked_for = !path.is_file() || path.file_name() == Some(function.file_path.as_ref());
+        if !asked_for || function.definition_type != DefinitionType::Function {
+            continue;
+        }
+        let name = free_name(&graph, function);
+        if graph.add_function(name.clone()).is_ok() {
+            names.insert(i, name);
+        }
     }
-    WalkDir::new(path)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.path().extension().is_some_and(|ext| ext == "rs")
-                && !e.path().to_string_lossy().contains("/target/")
-        })
-        .map(|e| e.path().to_path_buf())
-        .collect()
+    for (caller, name) in &names {
+        let callees = index.calls_indices(*caller).unwrap_or_default();
+        for callee in callees.iter().filter_map(|callee| names.get(callee)) {
+            graph.add_edge(name, callee)?;
+        }
+    }
+    Ok(graph)
+}
+
+/// `file::function`, with the line when that name is taken.
+fn free_name(graph: &TdgGraph, function: &FunctionEntry) -> String {
+    let name = format!("{}::{}", function.file_path, function.function_name);
+    match graph.has_function(&name) {
+        true => format!("{name}:{}", function.start_line),
+        false => name,
+    }
+}
+
+/// The folder of a file, or the folder itself. The parent of `lib.rs` is an empty path.
+fn folder_of(path: &Path) -> &Path {
+    let folder = match path.parent() {
+        Some(parent) if path.is_file() => parent,
+        _ => path,
+    };
+    match folder.as_os_str().is_empty() {
+        true => Path::new("."),
+        false => folder,
+    }
 }
 
 /// Parse visualization theme from string
@@ -45,7 +78,7 @@ fn print_viz_legend(
     println!("\n--- TDG Dependency Graph ---");
     println!("Theme: {:?}", theme);
     println!("Nodes: {} functions", tdg_graph.num_nodes());
-    println!("Edges: {} dependencies", tdg_graph.num_edges());
+    println!("Edges: {} calls", tdg_graph.num_edges());
 
     let critical = tdg_graph.critical_functions();
     if !critical.is_empty() {
@@ -64,34 +97,9 @@ pub(super) async fn handle_viz_mode(
     _analyzer: &TdgAnalyzer,
     config: &TdgCommandConfig,
 ) -> Result<()> {
-    use crate::tdg::function_analyzer::FunctionAnalyzer;
-    use crate::tdg::tdg_graph::TdgGraph;
     use crate::viz::terminal::{RenderConfig, Visualizable};
 
-    let mut tdg_graph = TdgGraph::new();
-    let mut func_analyzer = FunctionAnalyzer::new()?;
-    let rust_files = collect_rust_files(&config.path);
-
-    let mut all_functions = Vec::new();
-    for file_path in &rust_files {
-        if let Ok(functions) = func_analyzer.analyze_file(file_path) {
-            for func in functions {
-                let func_name = format!("{}::{}", file_path.display(), func.name);
-                let _ = tdg_graph.add_function(func_name.clone());
-                all_functions.push((file_path.clone(), func_name));
-            }
-        }
-    }
-
-    // Add edges: functions in same file are likely connected
-    for (i, (file1, name1)) in all_functions.iter().enumerate() {
-        for (file2, name2) in all_functions.iter().skip(i + 1) {
-            if file1 == file2 {
-                let _ = tdg_graph.add_edge(name1, name2);
-            }
-        }
-    }
-
+    let mut tdg_graph = call_graph(&config.path)?;
     tdg_graph.update_criticality()?;
 
     let theme = parse_viz_theme(&config.viz_theme);
@@ -142,18 +150,24 @@ mod tdg_viz_wave2_tests {
     }
 
     #[test]
-    fn test_collect_rust_files_single_and_dir_excludes_target() {
+    fn only_a_call_is_a_link() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let f1 = dir.path().join("lib.rs");
-        std::fs::write(&f1, "pub fn a() {}\n").expect("write lib.rs");
-        let target_dir = dir.path().join("target");
-        std::fs::create_dir_all(&target_dir).expect("mkdir target");
-        std::fs::write(target_dir.join("gen.rs"), "pub fn b() {}\n").expect("write gen.rs");
+        let write = |name: &str, text: &str| {
+            std::fs::write(dir.path().join(name), text).expect("write");
+        };
+        write(
+            "a.rs",
+            "pub fn alone() {}\npub fn other() {}\npub fn top() { helper() }\n",
+        );
+        write("b.rs", "pub fn helper() {}\npub struct Data;\n");
 
-        assert_eq!(collect_rust_files(&f1), vec![f1.clone()]);
-        let collected = collect_rust_files(dir.path());
-        assert_eq!(collected.len(), 1);
-        assert_eq!(collected[0], f1);
+        let mut graph = call_graph(dir.path()).expect("graph");
+        assert_eq!((graph.num_nodes(), graph.num_edges()), (4, 1));
+        graph.update_criticality().expect("ranks");
+        assert_eq!(graph.critical_functions()[0].0, "b.rs::helper");
+
+        let graph = call_graph(&dir.path().join("a.rs")).expect("graph of one file");
+        assert_eq!((graph.num_nodes(), graph.num_edges()), (3, 0));
     }
 
     #[tokio::test]

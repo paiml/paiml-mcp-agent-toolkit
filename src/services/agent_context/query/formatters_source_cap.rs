@@ -67,17 +67,41 @@ pub fn insert_capped_source(object: &mut serde_json::Value, source: &str, max_li
 struct CappedResultJson {
     #[serde(flatten)]
     result: QueryResult,
+    #[serde(flatten)]
+    coverage: Option<CoverageJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     source_truncated: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     source_total_lines: Option<usize>,
 }
 
+/// The coverage of a result. A function that nothing measured has no number: it had `0.0`, like one
+/// that no test calls (GH-2721).
+#[derive(serde::Serialize)]
+struct CoverageJson {
+    line_coverage_pct: f32,
+    lines_covered: u32,
+    lines_total: u32,
+    missed_lines: u32,
+    impact_score: f32,
+}
+
+fn coverage_json(r: &QueryResult) -> Option<CoverageJson> {
+    let measured = !matches!(r.coverage_status.as_str(), "" | "no_data");
+    measured.then_some(CoverageJson {
+        line_coverage_pct: r.line_coverage_pct,
+        lines_covered: r.lines_covered,
+        lines_total: r.lines_total,
+        missed_lines: r.missed_lines,
+        impact_score: r.impact_score,
+    })
+}
+
 /// `format_json` with the source cap applied (`0` = no cap).
 pub fn format_json_capped(results: &[QueryResult], max_lines: usize) -> Result<String, String> {
     let mut rows = Vec::with_capacity(results.len());
     for r in results {
-        let mut row = CappedResultJson { result: r.clone(), source_truncated: None, source_total_lines: None };
+        let mut row = CappedResultJson { result: r.clone(), coverage: coverage_json(r), source_truncated: None, source_total_lines: None };
         if let Some(source) = &r.source {
             let cut = cap_source(source, max_lines);
             row.result.source = Some(cut.kept.to_string());
@@ -214,12 +238,32 @@ mod source_cap_tests {
         assert_eq!(v[0]["source"].as_str().expect("source").lines().count(), 200);
     }
 
-    /// The printed line for one JSON key, e.g. `"relevance_score": 0.6666666,`.
+    /// GH-2721: a function that nothing measured had `"line_coverage_pct": 0.0`.
+    #[test]
+    fn only_a_measured_function_has_coverage_numbers() {
+        let row = |status: &str| {
+            let mut r = result_with_source(None);
+            r.coverage_status = status.to_string();
+            let json = format_json(&[r]).expect("json");
+            let rows: serde_json::Value = serde_json::from_str(&json).expect("parse");
+            rows[0].clone()
+        };
+        assert_eq!(row("uncovered")["line_coverage_pct"], 0.0);
+        assert_eq!(row("no_data")["coverage_status"], "no_data");
+        for status in ["", "no_data"] {
+            for key in ["line_coverage_pct", "lines_covered", "lines_total", "impact_score"] {
+                assert!(row(status).get(key).is_none(), "{status}: {key}");
+            }
+        }
+    }
+
+    /// The printed line for one JSON key, without its comma.
     fn json_line(json: &str, key: &str) -> String {
         let prefix = format!("\"{key}\":");
         json.lines()
             .find(|l| l.trim_start().starts_with(&prefix))
             .expect("expected line for key in json")
+            .trim_end_matches(',')
             .to_string()
     }
 
@@ -231,7 +275,7 @@ mod source_cap_tests {
         r.relevance_score = 0.6666666;
         r.pagerank = 0.18441688;
         r.pattern_diversity = 0.33333334;
-        let reference = format_json(std::slice::from_ref(&r)).expect("reference json");
+        let reference = serde_json::to_string_pretty(&[&r]).expect("reference json");
         for cap in [0, 40] {
             let capped = format_json_capped(std::slice::from_ref(&r), cap).expect("capped json");
             for key in ["relevance_score", "pagerank", "pattern_diversity"] {
@@ -250,7 +294,7 @@ mod source_cap_tests {
         r.relevance_score = 0.6666666;
         r.pagerank = 0.18441688;
         r.pattern_diversity = 0.33333334;
-        let reference = format_json(std::slice::from_ref(&r)).expect("reference json");
+        let reference = serde_json::to_string_pretty(&[&r]).expect("reference json");
         let capped = format_json_capped(std::slice::from_ref(&r), 40).expect("capped json");
         for key in ["relevance_score", "pagerank", "pattern_diversity"] {
             assert_eq!(json_line(&capped, key), json_line(&reference, key), "{key} text changed");

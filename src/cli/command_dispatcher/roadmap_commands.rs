@@ -75,72 +75,102 @@ impl CommandDispatcher {
             },
         };
 
-        // Create command struct and execute
         let cmd = roadmap::commands::RoadmapCommand {
-            command: match roadmap_cmd {
-                RoadmapCommands::Init {
-                    version,
-                    title,
-                    duration_days,
-                    priority,
-                } => roadmap::commands::RoadmapSubcommand::Init {
-                    version,
-                    title,
-                    duration_days,
-                    priority,
-                },
-                RoadmapCommands::Todos {
-                    sprint,
-                    output,
-                    include_quality_gates,
-                } => roadmap::commands::RoadmapSubcommand::Todos {
-                    sprint,
-                    output,
-                    include_quality_gates,
-                },
-                RoadmapCommands::Start {
-                    task_id,
-                    create_branch,
-                } => roadmap::commands::RoadmapSubcommand::Start {
-                    task_id,
-                    create_branch,
-                },
-                RoadmapCommands::Complete {
-                    task_id,
-                    skip_quality_check,
-                } => roadmap::commands::RoadmapSubcommand::Complete {
-                    task_id,
-                    skip_quality_check,
-                },
-                RoadmapCommands::Status {
-                    sprint,
-                    task,
-                    format,
-                } => {
-                    let output_format = match format {
-                        crate::cli::OutputFormat::Json => crate::cli::OutputFormat::Json,
-                        _ => crate::cli::OutputFormat::Table,
-                    };
-                    roadmap::commands::RoadmapSubcommand::Status {
-                        sprint,
-                        task,
-                        format: output_format,
-                    }
-                }
-                RoadmapCommands::Validate { sprint, strict } => {
-                    roadmap::commands::RoadmapSubcommand::Validate { sprint, strict }
-                }
-                RoadmapCommands::QualityCheck { task_id } => {
-                    roadmap::commands::RoadmapSubcommand::QualityCheck { task_id }
-                }
-                // MACS-013: handled by the early return above; unreachable here.
-                RoadmapCommands::Sync { .. } => unreachable!("Sync handled before config pipeline"),
-                RoadmapCommands::Aggregate { .. } => {
-                    unreachable!("Aggregate handled before config pipeline")
-                }
-            },
+            command: subcommand(roadmap_cmd),
         };
 
         roadmap::commands::execute(cmd, config).await
+    }
+}
+
+/// The command of `src/roadmap` for the one that was typed, with every option as typed.
+fn subcommand(typed: RoadmapCommands) -> crate::roadmap::commands::RoadmapSubcommand {
+    use crate::roadmap;
+    match typed {
+        RoadmapCommands::Init {
+            version,
+            title,
+            duration_days,
+            priority,
+        } => roadmap::commands::RoadmapSubcommand::Init {
+            version,
+            title,
+            duration_days,
+            priority,
+        },
+        RoadmapCommands::Todos {
+            sprint,
+            output,
+            include_quality_gates,
+        } => roadmap::commands::RoadmapSubcommand::Todos {
+            sprint,
+            output,
+            include_quality_gates,
+        },
+        RoadmapCommands::Start {
+            task_id,
+            create_branch,
+        } => roadmap::commands::RoadmapSubcommand::Start {
+            task_id,
+            create_branch,
+        },
+        RoadmapCommands::Complete {
+            task_id,
+            skip_quality_check,
+        } => roadmap::commands::RoadmapSubcommand::Complete {
+            task_id,
+            skip_quality_check,
+        },
+        RoadmapCommands::Status {
+            sprint,
+            task,
+            format,
+        } => roadmap::commands::RoadmapSubcommand::Status {
+            sprint,
+            task,
+            format,
+        },
+        RoadmapCommands::Validate { sprint, strict } => {
+            roadmap::commands::RoadmapSubcommand::Validate { sprint, strict }
+        }
+        RoadmapCommands::QualityCheck { task_id } => {
+            roadmap::commands::RoadmapSubcommand::QualityCheck { task_id }
+        }
+        // MACS-013: handled by the early return above; unreachable here.
+        RoadmapCommands::Sync { .. } => unreachable!("Sync handled before config pipeline"),
+        RoadmapCommands::Aggregate { .. } => {
+            unreachable!("Aggregate handled before config pipeline")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::OutputFormat;
+    use crate::roadmap::commands::RoadmapSubcommand;
+
+    /// GH-2726: every format except json was replaced by the table.
+    #[test]
+    fn status_keeps_the_format_that_was_typed() {
+        for wanted in [
+            OutputFormat::Table,
+            OutputFormat::Json,
+            OutputFormat::Yaml,
+            OutputFormat::Markdown,
+            OutputFormat::Csv,
+            OutputFormat::Summary,
+            OutputFormat::Junit,
+        ] {
+            let typed = RoadmapCommands::Status {
+                sprint: None,
+                task: None,
+                format: wanted,
+            };
+            assert!(
+                matches!(subcommand(typed), RoadmapSubcommand::Status { format, .. } if format == wanted),
+                "{wanted}"
+            );
+        }
     }
 }

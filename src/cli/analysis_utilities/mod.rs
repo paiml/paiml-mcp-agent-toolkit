@@ -12,7 +12,6 @@ use crate::cli::{
     IncrementalCoverageOutputFormat, MakefileOutputFormat, ProvabilityOutputFormat,
     QualityCheckType, QualityGateOutputFormat, SatdOutputFormat, SatdSeverity, TdgOutputFormat,
 };
-use crate::services::lightweight_provability_analyzer::ProofSummary;
 use crate::services::makefile_linter;
 use anyhow::Result;
 use serde::Serialize;

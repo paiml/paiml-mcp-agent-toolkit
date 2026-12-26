@@ -56,8 +56,9 @@ pub async fn handle_analyze_provability(config: ProvabilityConfig) -> Result<()>
     let analyzer = LightweightProvabilityAnalyzer::new().with_project_root(&config.project_path);
     let function_ids = resolve_function_targets(&config).await?;
     let summaries = run_provability_analysis(&analyzer, &function_ids).await?;
-    let filtered_summaries = prepare_filtered_summaries(&summaries, config.high_confidence_only);
-    let content = format_provability_output(&function_ids, &filtered_summaries, &config)?;
+    let (function_ids, summaries) =
+        keep_confident(function_ids, summaries, config.high_confidence_only);
+    let content = format_provability_output(&function_ids, &summaries, &config)?;
 
     write_provability_output(&content, &config.output).await?;
 
@@ -110,14 +111,19 @@ async fn run_provability_analysis(
     Ok(summaries)
 }
 
-/// Prepare filtered summaries for output (cognitive complexity ≤3)
-fn prepare_filtered_summaries(
-    summaries: &[ProofSummary],
+/// Every report pairs the two lists by position, so a function leaves together with its score. Only
+/// the scores were dropped before, and those left were shown at the wrong functions (GH-2716).
+fn keep_confident(
+    function_ids: Vec<crate::services::lightweight_provability_analyzer::FunctionId>,
+    summaries: Vec<ProofSummary>,
     high_confidence_only: bool,
-) -> Vec<ProofSummary> {
-    use crate::cli::provability_helpers::filter_summaries;
-    let filtered = filter_summaries(summaries, high_confidence_only);
-    filtered.into_iter().cloned().collect()
+) -> (
+    Vec<crate::services::lightweight_provability_analyzer::FunctionId>,
+    Vec<ProofSummary>,
+) {
+    let rows = function_ids.into_iter().zip(summaries);
+    rows.filter(|(_, summary)| !high_confidence_only || summary.provability_score >= 0.8)
+        .unzip()
 }
 
 /// Format provability output based on config (cognitive complexity ≤8)

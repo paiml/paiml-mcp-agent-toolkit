@@ -6,7 +6,7 @@
   priority: medium
   assigned_to: null
   created: "2026-12-23T11:52:09+00:00"
-  updated: "2026-12-24T10:31:16+00:00"
+  updated: "2026-12-26T12:30:00+00:00"
   spec: null
   acceptance_criteria:
   - All commands find the hooks in the folder that git uses, with a test in a linked worktree

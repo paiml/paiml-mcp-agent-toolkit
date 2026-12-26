@@ -781,6 +781,40 @@ async fn complexity_still_succeeds_when_thresholds_filter_every_file_out() {
         .expect("a threshold that excludes every file is a measurement, not a refusal");
 }
 
+/// GH-2722: with a limit that no function crosses, the summary said "0 files, 0 functions".
+#[tokio::test]
+async fn the_complexity_summary_does_not_depend_on_the_limits() {
+    let tree = non_git_tree();
+    let mut reports = Vec::new();
+    for limit in [None, Some(9999)] {
+        let folder = TempDir::new().expect("tempdir");
+        let out = folder.path().join("report.json");
+        let run = run_complexity(tree.path(), (limit, limit), Some(out.clone())).await;
+        run.expect("a report");
+        let text = std::fs::read_to_string(&out).expect("complexity report");
+        reports.push(serde_json::from_str::<serde_json::Value>(&text).expect("complexity json"));
+    }
+    let (without, with) = (&reports[0], &reports[1]);
+    for total in [
+        "total_files",
+        "total_functions",
+        "max_cyclomatic",
+        "median_cyclomatic",
+    ] {
+        assert_eq!(with["summary"][total], without["summary"][total], "{total}");
+    }
+    assert!(
+        with["summary"]["total_functions"].as_u64() > Some(0),
+        "{with}"
+    );
+    assert_eq!(with["files_analyzed"], without["files_analyzed"]);
+    assert_eq!(
+        with["files"].as_array().map(Vec::len),
+        Some(0),
+        "none is over"
+    );
+}
+
 // ------------------------------------------------------------ assembly-script
 
 fn assemblyscript_tree() -> TempDir {

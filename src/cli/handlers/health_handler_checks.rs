@@ -180,7 +180,7 @@ fn coverage_health(succeeded: bool, stdout: &str, stderr: &str) -> HealthCheck {
             details: Some("Install with: cargo install cargo-llvm-cov".to_string()),
         };
     }
-    match parse_coverage_percentage(stdout).filter(|_| succeeded) {
+    match crate::quality::gates::line_coverage(stdout).filter(|_| succeeded) {
         Some(coverage) => HealthCheck {
             name: "Coverage".to_string(),
             status: classify_coverage_status(coverage),
