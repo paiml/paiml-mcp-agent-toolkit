@@ -59,14 +59,42 @@ impl Grade {
 // CategoryScores: aggregate scoring
 impl CategoryScores {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    /// Total.
+    /// 0 to 100: the share of the points that the checks which ran have to give.
     pub fn total(&self) -> f64 {
-        self.documentation.score
-            + self.precommit_hooks.score
-            + self.repository_hygiene.score
-            + self.build_test_automation.score
-            + self.continuous_integration.score
-            + self.pmat_compliance.score
+        let categories = [
+            &self.documentation,
+            &self.precommit_hooks,
+            &self.repository_hygiene,
+            &self.build_test_automation,
+            &self.continuous_integration,
+            &self.pmat_compliance,
+        ];
+        let score = categories.iter().map(|c| c.score).sum::<f64>();
+        let reachable = categories.iter().map(|c| c.max_score).sum::<f64>();
+        if reachable > 0.0 {
+            score / reachable * 100.0
+        } else {
+            0.0
+        }
+    }
+}
+
+impl SubcategoryScore {
+    /// A check that did not run (GH-2725): no points, and none that it could have given.
+    pub(crate) fn not_measured(id: &str, name: &str, category: &str, why: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            name: name.to_string(),
+            score: 0.0,
+            max_score: 0.0,
+            findings: vec![Finding {
+                severity: Severity::Info,
+                category: category.to_string(),
+                message: format!("Not measured: {name}: {why}"),
+                location: None,
+                impact_points: 0.0,
+            }],
+        }
     }
 }
 
@@ -126,6 +154,16 @@ impl CategoryScore {
             subcategories,
             findings,
         }
+    }
+}
+
+impl CategoryScore {
+    /// The sum of the checks, with their findings. What was not measured is not in the maximum.
+    pub(crate) fn of(checks: Vec<SubcategoryScore>) -> Self {
+        let score = checks.iter().map(|c| c.score).sum::<f64>();
+        let max_score = checks.iter().map(|c| c.max_score).sum::<f64>();
+        let findings = checks.iter().flat_map(|c| c.findings.clone()).collect();
+        Self::new(score, max_score, checks, findings)
     }
 }
 

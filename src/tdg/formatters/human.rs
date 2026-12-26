@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use std::fmt::Write;
 
-use super::super::TdgScore;
+use super::super::{MetricCategory, TdgScore};
 use super::boxdraw::{
     box_blank, box_bottom, box_row, box_separator, box_top, ellipsize, BODY_WIDTH,
 };
@@ -68,14 +68,26 @@ pub fn format_human(score: &TdgScore) -> String {
     line(box_blank());
     line(box_row(&c::label("📊 Breakdown:")));
 
-    for (label, value, max) in [
-        ("├─ Structural:    ", score.structural_complexity, 25.0),
-        ("├─ Semantic:      ", score.semantic_complexity, 20.0),
-        ("├─ Duplication:   ", score.duplication_ratio, 20.0),
-        ("├─ Coupling:      ", score.coupling_score, 15.0),
-        ("├─ Documentation: ", score.doc_coverage, 10.0),
-        ("└─ Consistency:   ", score.consistency_score, 10.0),
+    for (label, category, max) in [
+        (
+            "├─ Structural:    ",
+            MetricCategory::StructuralComplexity,
+            25.0,
+        ),
+        (
+            "├─ Semantic:      ",
+            MetricCategory::SemanticComplexity,
+            20.0,
+        ),
+        ("├─ Duplication:   ", MetricCategory::Duplication, 20.0),
+        ("├─ Coupling:      ", MetricCategory::Coupling, 15.0),
+        ("├─ Documentation: ", MetricCategory::Documentation, 10.0),
+        ("└─ Consistency:   ", MetricCategory::Consistency, 10.0),
     ] {
+        let Some(value) = score.points_of(category) else {
+            line(box_row(&format!("{label} not measured")));
+            continue;
+        };
         // Pad BEFORE colouring: `{:4.1}` counts bytes, and an ANSI sequence is
         // zero columns wide but many bytes long, so colouring first would eat
         // the column alignment this frame depends on.

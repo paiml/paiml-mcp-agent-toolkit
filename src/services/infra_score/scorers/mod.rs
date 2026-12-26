@@ -22,6 +22,11 @@ use crate::services::infra_score::models::InfraCategoryScore;
 use async_trait::async_trait;
 use std::path::Path;
 
+/// Why the checks for branch protection say nothing without a file about it. A workflow
+/// that runs on pull requests does not stop anybody from merging a red one.
+pub(crate) const NO_PROTECTION_FILE: &str =
+    "GitHub keeps branch protection in its settings, and no file here describes it";
+
 /// Trait for all infra scoring modules
 #[async_trait]
 pub trait InfraScorer: Send + Sync {
@@ -38,31 +43,16 @@ pub trait InfraScorer: Send + Sync {
 /// Read all workflow YAML files from .github/workflows/
 #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
 pub(crate) fn read_workflow_files(repo_path: &Path) -> Vec<(String, String)> {
-    let workflows_dir = repo_path.join(".github/workflows");
-    let mut files = Vec::new();
-
-    if !workflows_dir.is_dir() {
-        return files;
-    }
-
-    if let Ok(entries) = std::fs::read_dir(&workflows_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if let Some(ext) = path.extension() {
-                if (ext == "yml" || ext == "yaml") && path.is_file() {
-                    if let Ok(content) = std::fs::read_to_string(&path) {
-                        let name = path
-                            .file_name()
-                            .map(|n| n.to_string_lossy().to_string())
-                            .unwrap_or_default();
-                        files.push((name, content));
-                    }
-                }
-            }
-        }
-    }
-
-    files
+    let Ok(entries) = std::fs::read_dir(repo_path.join(".github/workflows")) else {
+        return Vec::new();
+    };
+    let read = |entry: std::fs::DirEntry| {
+        let path = entry.path();
+        let is_yaml = path.extension().is_some_and(|e| e == "yml" || e == "yaml");
+        let content = is_yaml.then(|| std::fs::read_to_string(&path).ok())??;
+        Some((entry.file_name().to_string_lossy().to_string(), content))
+    };
+    entries.flatten().filter_map(read).collect()
 }
 
 /// Read Cargo.toml content if it exists

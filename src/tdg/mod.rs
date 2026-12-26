@@ -14,7 +14,6 @@ pub mod cuda_simd;
 pub mod cuda_simd_defects; // Defect taxonomy extracted for file health (CB-040)
 pub mod cuda_simd_results; // Result types extracted for file health (CB-040)
 pub mod cuda_simd_scores; // Score types extracted for file health (CB-040)
-pub mod diagnostics;
 pub mod explain;
 pub mod explain_formatters;
 /// The single project walk both analyzers use, which also reports what it
@@ -42,7 +41,6 @@ pub mod language_simple;
 pub mod metrics_aggregator;
 pub mod olap_analytics;
 pub mod profiler;
-pub mod resource_control;
 pub mod scheduler;
 pub mod storage;
 pub mod storage_backend;
@@ -86,10 +84,6 @@ pub use baseline::{
     BaselineComparison, BaselineEntry, BaselineSummary, FileComparison, TdgBaseline,
 };
 pub use config::TdgConfig;
-pub use diagnostics::{
-    AdaptiveDiagnostics, HealthStatus, ResourceDiagnostics, SchedulerDiagnostics,
-    StorageDiagnostics, SystemDiagnostics,
-};
 pub use explain::{
     ActionableRecommendation, ComplexitySeverity, ExplainBaselineComparison, ExplainedTDGScore,
     FunctionComplexity, RecommendationType,
@@ -113,11 +107,6 @@ pub use quality_gate::{
     QualityGate, RegressionGate, Severity, Violation, ViolationType,
 };
 pub use recommendation_engine::generate_recommendations;
-pub use resource_control::{
-    OperationPriority, OperationType as ResourceOperationType, PlatformResourceController,
-    ResourceAction, ResourceAllocation, ResourceControllerFactory, ResourceEnforcementStats,
-    ResourceLimits, ResourcePressure, ResourceUsage,
-};
 pub use scheduler::{
     OperationType as SchedulerOperationType, ScheduleError, ScheduleGuard, SchedulePermit,
     SchedulerFactory, SchedulingStatistics, SimpleFairScheduler,

@@ -82,6 +82,8 @@ impl HygieneScorer {
             }
 
             let path = entry.path();
+            // The names of folders above the project say nothing about the project.
+            let path = path.strip_prefix(repo_path).unwrap_or(path);
             let path_str = path.to_string_lossy();
 
             for pattern in &cruft_patterns {

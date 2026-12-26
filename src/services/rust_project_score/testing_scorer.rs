@@ -10,7 +10,7 @@
 //! Evidence-based refinement: Coverage threshold based on empirical research
 //! showing >=85% coverage correlates with significantly fewer production bugs.
 
-use super::models::{CategoryScore, FileCache, ScoringMode};
+use super::models::{CategoryScore, FileCache, ScoringMode, Tally};
 use super::scorer::{Scorer, ScorerError, ScorerResult};
 use std::path::Path;
 use std::process::Command;

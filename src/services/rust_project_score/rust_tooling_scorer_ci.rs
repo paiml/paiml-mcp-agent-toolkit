@@ -26,29 +26,27 @@ fn score_workflows(workflows_dir: &Path) -> ScorerResult<f64> {
     let mut all_content = String::new();
     for file in &workflow_files {
         if let Ok(content) = std::fs::read_to_string(file.path()) {
-            all_content.push_str(&content);
-            all_content.push('\n');
+            let code = crate::services::reusable_workflow::without_comments(&content);
+            all_content.push_str(&code);
         }
     }
 
-    let uses_sovereign_ci = all_content.contains("sovereign-ci");
+    let uses_sovereign_ci = crate::services::reusable_workflow::calls_sovereign_ci(&all_content);
 
     let mut score = 0.0;
 
-    // sovereign-ci.yml provides multi-platform, audit, lint, and feature matrix
-    let has_multi_platform = uses_sovereign_ci
-        || (all_content.contains("ubuntu-")
-            && all_content.contains("windows-")
-            && all_content.contains("macos-"));
+    // sovereign-ci.yml has jobs for audit and lint. It runs on one platform and has no matrix.
+    let has_multi_platform = all_content.contains("ubuntu-")
+        && all_content.contains("windows-")
+        && all_content.contains("macos-");
     if has_multi_platform {
         score += 6.0;
     }
 
-    let has_feature_matrix = uses_sovereign_ci
-        || (all_content.contains("features:")
-            && (all_content.contains("minimal")
-                || all_content.contains("default")
-                || all_content.contains("full")));
+    let has_feature_matrix = all_content.contains("features:")
+        && (all_content.contains("minimal")
+            || all_content.contains("default")
+            || all_content.contains("full"));
     if has_feature_matrix {
         score += 4.0;
     }

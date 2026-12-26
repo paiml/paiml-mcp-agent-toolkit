@@ -31,7 +31,8 @@ async fn collect_workflow_content(workflows_dir: &Path) -> String {
             let extension = path.extension().and_then(|s| s.to_str());
             if extension == Some("yml") || extension == Some("yaml") {
                 if let Ok(content) = tokio::fs::read_to_string(path).await {
-                    all_content.push_str(&content.to_lowercase());
+                    let code = crate::services::reusable_workflow::without_comments(&content);
+                    all_content.push_str(&code.to_lowercase());
                 }
             }
         }
@@ -192,8 +193,9 @@ impl CiScorer {
             total_score += pts;
             findings.push(finding);
 
-            let content_lower = content.to_lowercase();
-            if content_lower.contains("sovereign-ci") {
+            let code = crate::services::reusable_workflow::without_comments(&content);
+            let content_lower = code.to_lowercase();
+            if crate::services::reusable_workflow::calls_sovereign_ci(&content_lower) {
                 uses_sovereign_ci = true;
             }
             has_testing = has_testing

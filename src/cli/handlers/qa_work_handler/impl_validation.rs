@@ -98,11 +98,7 @@ async fn handle_validate(
     result.overall_score = calculate_overall_score(&result.categories);
 
     // Add manual checks
-    result.manual_checks_required = vec![
-        "Peer review sign-off".into(),
-        "Error handling review".into(),
-        "API documentation review".into(),
-    ];
+    result.manual_checks_required = manual_checks(&result.categories);
 
     // Determine pass/fail (extracted as pure helper for R5)
     result.passed = determine_pass(result.overall_score, strict);
@@ -185,15 +181,32 @@ pub(crate) fn classify_changelog_for_task(content: &str, task_id: &str) -> Valid
     }
 }
 
+/// The checks that nobody can make for the user, with their ids.
+fn manual_checks(categories: &HashMap<String, CategoryResult>) -> Vec<String> {
+    let items = categories.values().flat_map(|category| &category.items);
+    let manual = items.filter(|item| item.status == ValidationStatus::Manual);
+    let mut checks: Vec<_> = manual.map(|i| format!("{}: {}", i.id, i.description)).collect();
+    checks.sort_unstable();
+    checks
+}
+
 /// Compute overall score as `passed/total * 100`. Returns 0.0 when total == 0
 /// to avoid div-by-zero. Used by handle_validate to summarize categories.
+///
+/// Manual checks are not in `total`: 18 of the 25 are manual, so that nobody could reach the
+/// 80 points (GH-2725). A check that could not run (`Skipped`) stays in, because a project
+/// whose tests did not run has not passed.
 #[provable_contracts_macros::contract("qa-validation-v1.yaml", equation = "overall_score_bounded")]
 pub(crate) fn calculate_overall_score(
     categories: &HashMap<String, CategoryResult>,
 ) -> f64 {
     let (total_passed, total_items) = categories
         .values()
-        .fold((0u32, 0u32), |(p, t), cat| (p + cat.passed, t + cat.total));
+        .fold((0u32, 0u32), |(p, t), cat| {
+            let manual = |item: &&ValidationItem| item.status == ValidationStatus::Manual;
+            let manual = cat.items.iter().filter(manual).count() as u32;
+            (p + cat.passed, t + cat.total.saturating_sub(manual))
+        });
     if total_items > 0 {
         (total_passed as f64 / total_items as f64) * 100.0
     } else {
@@ -627,6 +640,36 @@ mod validation_shape_tests {
         assert!(qa_format_owns_stdout(&QaOutputFormat::Yaml));
         assert!(!qa_format_owns_stdout(&QaOutputFormat::Text));
         assert!(!qa_format_owns_stdout(&QaOutputFormat::Markdown));
+    }
+
+    /// Nobody could pass: 18 manual checks counted as not passed (GH-2725).
+    #[test]
+    fn the_score_is_the_share_of_the_automatic_checks() {
+        let item = |id: &str, status| ValidationItem {
+            id: id.into(),
+            description: "check".into(),
+            status,
+            value: None,
+            threshold: None,
+            evidence: None,
+        };
+        let score = |statuses: Vec<ValidationStatus>| {
+            let items: Vec<_> = statuses.into_iter().map(|s| item("X1", s)).collect();
+            let passed = items.iter().filter(|i| i.status == ValidationStatus::Passed);
+            let category = CategoryResult {
+                name: "Any".into(),
+                passed: passed.count() as u32,
+                total: items.len() as u32,
+                items,
+            };
+            let categories = HashMap::from([("any".to_string(), category)]);
+            (calculate_overall_score(&categories), manual_checks(&categories).len())
+        };
+        use ValidationStatus::{Failed, Manual, Passed, Skipped};
+        assert_eq!(score(vec![Passed, Manual, Manual]), (100.0, 2));
+        assert_eq!(score(vec![Passed, Failed, Manual]), (50.0, 1));
+        assert_eq!(score(vec![Passed, Skipped]), (50.0, 0));
+        assert_eq!(score(vec![Manual]), (0.0, 1));
     }
 
     #[test]

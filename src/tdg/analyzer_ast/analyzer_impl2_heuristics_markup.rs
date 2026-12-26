@@ -92,13 +92,14 @@ impl TdgAnalyzerAst {
             .iter()
             .filter(|l| l.trim().starts_with('#'))
             .count() as u32;
-        score.doc_coverage = self.score_documentation(
+        let documentation = self.score_documentation(
             comment_lines,
-            key_count.max(1),
+            key_count,
             comment_lines,
             total_lines as u32,
             tracker,
         );
+ score.record(MetricCategory::Documentation, documentation);
 
         // Consistency: indentation consistency
         if indent_sizes.len() > 3 {
@@ -109,7 +110,7 @@ impl TdgAnalyzerAst {
             let ratio = consistent_indents as f32 / indent_sizes.len() as f32;
             score.consistency_score = ratio * self.config.weights.consistency;
         } else {
-            score.consistency_score = self.config.weights.consistency;
+            score.record(MetricCategory::Consistency, None);
         }
 
         // Entropy
@@ -143,9 +144,7 @@ impl TdgAnalyzerAst {
 
             if trimmed.starts_with("```") {
                 in_code_block = !in_code_block;
-                if !in_code_block {
-                    code_block_count += 1;
-                }
+                code_block_count += u32::from(!in_code_block);
                 continue;
             }
             if in_code_block {
@@ -160,12 +159,7 @@ impl TdgAnalyzerAst {
 
             // Track list nesting
             let indent = line.len() - line.trim_start().len();
-            if trimmed.starts_with("- ")
-                || trimmed.starts_with("* ")
-                || trimmed.starts_with("+ ")
-                || trimmed.chars().next().is_some_and(|c| c.is_ascii_digit())
-                    && trimmed.contains(". ")
-            {
+            if is_list_item(trimmed) {
                 max_list_depth = max_list_depth.max(indent / 2 + 1);
             }
         }
@@ -208,13 +202,14 @@ impl TdgAnalyzerAst {
             || source.contains("<!-- toc");
         let has_intro = !heading_levels.is_empty() && heading_levels[0] <= 2;
         let well_structured = (has_toc as u32) + (has_intro as u32) + u32::from(section_count > 2);
-        score.doc_coverage = self.score_documentation(
+        let documentation = self.score_documentation(
             well_structured,
             3,
             section_count,
             total_lines as u32,
             tracker,
         );
+ score.record(MetricCategory::Documentation, documentation);
 
         // Consistency: heading hierarchy (no skipped levels), list marker consistency
         let mut hierarchy_violations = 0u32;
@@ -249,4 +244,11 @@ impl TdgAnalyzerAst {
 
         Ok(())
     }
+}
+
+/// Whether a trimmed line of Markdown starts an item of a list.
+fn is_list_item(line: &str) -> bool {
+    let is_bullet = ["- ", "* ", "+ "].iter().any(|b| line.starts_with(b));
+    let is_number = line.starts_with(|c: char| c.is_ascii_digit());
+    is_bullet || (is_number && line.contains(". "))
 }

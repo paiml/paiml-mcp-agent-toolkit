@@ -42,14 +42,12 @@ impl Scorer for TestingScorer {
             recommendations.push(warning);
         }
 
-        // Check coverage - USE FALLBACK (no subprocess, no cache - backward compatibility)
-        if let Ok(score) = self.score_coverage_fallback(project_path, None) {
-            if score < 8.0 {
-                recommendations.push(
-                    "Improve test coverage: Install cargo-llvm-cov and aim for ≥85% line coverage"
-                        .to_string(),
-                );
-            }
+        // Check coverage: only a saved result, recommendations start no command
+        if self.score_coverage(project_path, ScoringMode::Fast).is_none_or(|score| score < 8.0) {
+            recommendations.push(
+                "Improve test coverage: Install cargo-llvm-cov and aim for ≥85% line coverage"
+                    .to_string(),
+            );
         }
 
         // Check integration tests

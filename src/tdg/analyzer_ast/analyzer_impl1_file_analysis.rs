@@ -1,16 +1,6 @@
 impl TdgAnalyzerAst {
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub async fn analyze_file(&self, path: &Path) -> Result<TdgScore> {
-        self.analyze_file_with_priority(path, OperationPriority::Medium)
-            .await
-    }
-
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
-    pub async fn analyze_file_with_priority(
-        &self,
-        path: &Path,
-        priority: OperationPriority,
-    ) -> Result<TdgScore> {
         let start_time = SystemTime::now();
         let language = Language::from_extension(path);
 
@@ -26,8 +16,7 @@ impl TdgAnalyzerAst {
             anyhow::bail!("{}: {reason}", path.display());
         }
 
-        // Toyota Way Extract Method: Resource allocation
-        let _resource_allocation = self.request_analysis_resources(path, priority).await?;
+        let _turn = self.files_at_once.acquire().await?;
 
         let source = fs::read_to_string(path)?;
         let content_hash = blake3::hash(source.as_bytes());
@@ -46,29 +35,6 @@ impl TdgAnalyzerAst {
             .await?;
 
         Ok(score)
-    }
-
-    /// Toyota Way Extract Method: Request analysis resources if controller available
-    async fn request_analysis_resources(
-        &self,
-        path: &Path,
-        priority: OperationPriority,
-    ) -> Result<Option<crate::tdg::resource_control::ResourceAllocation>> {
-        if let Some(controller) = &self.resource_controller {
-            let estimated_memory = self.estimate_analysis_memory(path)?;
-            Ok(Some(
-                controller
-                    .request_resources(
-                        format!("analyze_{}", path.display()),
-                        crate::tdg::resource_control::OperationType::Analysis,
-                        priority,
-                        estimated_memory,
-                    )
-                    .await?,
-            ))
-        } else {
-            Ok(None)
-        }
     }
 
     /// Toyota Way Extract Method: Check cache and return score if hit
@@ -207,8 +173,7 @@ impl TdgAnalyzerAst {
             None
         };
 
-        self.analyze_file_with_priority(path, OperationPriority::Critical)
-            .await
+        self.analyze_file(path).await
     }
 
     /// Analyze file with background priority (for daemon, IDE plugins)
@@ -225,8 +190,7 @@ impl TdgAnalyzerAst {
             None
         };
 
-        self.analyze_file_with_priority(path, OperationPriority::Low)
-            .await
+        self.analyze_file(path).await
     }
 }
 
@@ -318,5 +282,30 @@ pub fn classify_again(a: i32, b: i32, c: i32) -> i32 {
             "cache hit regraded the file from {:?} to {:?}",
             first.grade, second.grade
         );
+    }
+}
+
+/// A controller asked for memory and CPU time that it never measured, and refused the 21st file
+/// instead of letting it wait (GH-2793).
+#[cfg(test)]
+mod files_at_once_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_file_waits_for_its_turn_and_is_not_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("one.rs");
+        fs::write(&file, "pub fn one() -> u8 { 1 }\n").expect("write");
+        let analyzer = TdgAnalyzerAst::with_in_memory_storage(TdgConfig::default());
+
+        let turns = u32::try_from(FILES_AT_ONCE).expect("small");
+        let others = analyzer.files_at_once.acquire_many(turns).await;
+        let others = others.expect("free");
+        let mut waiting = Box::pin(analyzer.analyze_file(&file));
+        let short = Duration::from_millis(50);
+        let early = tokio::time::timeout(short, &mut waiting).await;
+        assert!(early.is_err(), "analyzed without a turn");
+        drop(others);
+        waiting.await.expect("analyzed after the others");
     }
 }

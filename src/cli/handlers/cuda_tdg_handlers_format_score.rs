@@ -157,6 +157,10 @@ fn build_score_breakdown_text(score: &PopperScore) -> String {
         "F. GPU/SIMD Specific: {:.1}/5\n",
         score.gpu_simd_specific.total()
     ));
+    if !score.not_measured.is_empty() {
+        let names = score.not_measured_text();
+        output.push_str(&format!("\nNot measured, and not in the total: {names}\n"));
+    }
     output
 }
 

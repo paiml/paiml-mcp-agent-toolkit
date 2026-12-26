@@ -38,6 +38,7 @@ fn build_score_document(
                 "max": aggregation::round_score(cat.max),
                 "percentage": aggregation::round_score(cat.percentage()),
                 "applicable": cat.applicable,
+                "not_measured": cat.not_measured,
             })
         })
         .collect();

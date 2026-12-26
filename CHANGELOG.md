@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Results that change
 
+- **Scores count only what was measured (`#2725`).** A check that did not run gives no points, does not count in the maximum, and the report names it under "not measured" (JSON: `not_measured`). Most scores change although your code did not. To compare, run 3.75.3 and this version on the same commit, then set your minimum again:
+  - `pmat tdg`: documentation is the share of documented public items of a Rust file, and consistency is measured. Both were always 10 of 10. Save a new baseline with `pmat tdg baseline create`: an old one shows a drop for nearly every file.
+  - `pmat rust-project-score`: no points for clippy when the project does not compile, for `cargo audit`, Miri or Kani without a result, or for the words "coverage" and "mutants" in a file. Coverage and mutation tests need a real result. A doc test counts once, and a block of plain text is none. The dependencies in `[dependencies.name]` tables and of a workspace count.
+  - `pmat repo-score`: no points for violations that nobody looked for, for the git history outside of a repository, or for a workflow that only contains the words "sovereign-ci". `--deep` finds large files that were deleted later. A folder named `build` or `dist` above the project no longer makes every file cruft.
+  - `pmat infra-score`: a `pull_request:` trigger is no branch protection, and `pv` has to be installed for its points.
+  - `pmat cuda-tdg`: no points for reproducibility and statistics in a project that has none of it.
+  - `pmat qa-work validate`: the score is the share of the automatic checks, and the report lists every manual one. A project can pass now.
+- **`pmat tdg check-regression` fails with "nothing was compared"** if the baseline has none of the files, also if it is empty. `check-quality --new-files-only` refuses the baseline of another project (`#2725`).
+- **`pmat qa-work spec`**: a command that always ends with 0, such as `pmat analyze complexity` without `--fail-on-violation`, proves no claim. Limits with `<=` and `>=` are tested (`#2725`).
 - **Lines of Rust functions.** A method had the lines of another one with the same name if a trait declared it or if a string, a comment or a macro contained `fn` with that name. This changes `line_start` and `line_end` in `analyze complexity`, `context`, `analyze dag` and the hook for complexity (`#2712`).
 - **`analyze vacuous-tests`** follows helpers through any number of calls and into other test files, so fewer tests are listed as "cannot fail". A test that calls something outside of the project is listed as "not known", in JSON under `not_known` (`#2784`).
 - **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
@@ -24,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Library: `AgentContextIndex::get_function` and `find_similar` take a function id, `ScaffoldProjectTool` is `ContextSummaryTool`; `PmatSubAgent::{is_mvp, all_mvp}` and `SubAgentGenerator::{generate_subagent, export_all_mvp, with_template_dir}` are gone.
 - The settings `enforcement_mode` and `zero_satd_tolerance` of the MCP tool `pdmt_deterministic_todos`, which had no effect. An unknown setting in `quality_config` is an error now. The library loses the same fields of `PdmtQualityConfig`, and `EnforcementMode` in `models::pdmt` (`#2799`).
 - The default settings for `cb-050`, `cb-070`, `cb-121` to `cb-124` and `cb-126` to `cb-128` in `.pmat.yaml`: no check has these ids. If your `.pmat.yaml` has them, nothing changes (`#2792`).
+- The modules `tdg::resource_control` and `tdg::diagnostics` of the library, and `analyze_file_with_priority`: they decided by a use of memory and CPU time that nothing measured. `pmat tdg` still works on at most 20 files at once; the next one waits instead of being refused (`#2793`).
 - The library functions `vacuous_tests::scan_source` and `source_line_index::extract_fn_name`; use `vacuous_tests::analyze` and `FunctionSpans`.
 
 ### Fixed

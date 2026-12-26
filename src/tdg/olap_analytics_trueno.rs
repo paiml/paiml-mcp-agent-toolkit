@@ -242,5 +242,6 @@ fn build_tdg_score_from_row(cols: &ArrowColumns<'_>, i: usize) -> TdgScore {
         // Not persisted in the OLAP arrow schema; default to false (matches
         // TdgScore::default() and other non-test initializers).
         has_contract_coverage: false,
+        not_measured: Vec::new(),
     }
 }

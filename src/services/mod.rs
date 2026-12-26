@@ -229,6 +229,7 @@ pub mod quality_gates;
 #[cfg(test)]
 pub mod real_world_enhanced_naming_test;
 pub mod repo_score; // Repository health scoring system
+pub(crate) mod reusable_workflow;
 pub mod rust_project_score; // Rust Project Score v1.1 (evidence-based quality scoring)
 pub mod showcase_font; // #2632: 5x7 bitmap font for 1080p60 MP4 HUD (v3.71.0)
 pub mod showcase_graph_bin; // #2632: 3D graph binary exporter (v3.71.0)

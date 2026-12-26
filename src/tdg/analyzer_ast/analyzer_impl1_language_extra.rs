@@ -60,13 +60,14 @@ impl TdgAnalyzerAst {
                         tracker,
                     );
 
-                    score.doc_coverage = self.score_documentation(
+                    let documentation = self.score_documentation(
                         visitor.jsdoc_count,
                         visitor.function_count,
                         visitor.comment_lines,
                         visitor.total_lines,
                         tracker,
                     );
+ score.record(MetricCategory::Documentation, documentation);
 
                     score.consistency_score = self.score_consistency_javascript(source, tracker);
 
@@ -130,15 +131,16 @@ impl TdgAnalyzerAst {
                     tracker,
                 );
 
-                score.doc_coverage = self.score_documentation(
+                let documentation = self.score_documentation(
                     visitor.documented_functions,
                     visitor.total_functions,
                     visitor.comment_lines,
                     visitor.total_lines,
                     tracker,
                 );
+ score.record(MetricCategory::Documentation, documentation);
 
-                score.consistency_score = self.config.weights.consistency;
+                score.record(MetricCategory::Consistency, None);
 
                 score.entropy_score =
                     self.score_entropy_analysis(source, Language::Go, tracker);
@@ -209,13 +211,14 @@ impl TdgAnalyzerAst {
                     tracker,
                 );
 
-                score.doc_coverage = self.score_documentation(
+                let documentation = self.score_documentation(
                     visitor.documented_functions,
                     visitor.total_functions,
                     visitor.comment_lines,
                     visitor.total_lines,
                     tracker,
                 );
+ score.record(MetricCategory::Documentation, documentation);
 
                 score.consistency_score = self.score_consistency_lua(source, tracker);
 
@@ -306,7 +309,7 @@ impl TdgAnalyzerAst {
                 score.semantic_complexity = self.config.weights.semantic_complexity;
                 score.duplication_ratio =
                     self.analyze_duplication_ast(source, score.language, tracker);
-                score.consistency_score = self.config.weights.consistency;
+                score.record(MetricCategory::Consistency, None);
 
                 score.entropy_score =
                     self.score_entropy_analysis(source, score.language, tracker);

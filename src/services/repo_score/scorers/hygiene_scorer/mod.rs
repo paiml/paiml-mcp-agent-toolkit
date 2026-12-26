@@ -54,18 +54,7 @@ impl Scorer for HygieneScorer {
         let c2 = self.score_team_files(repo_path).await?;
         let c3 = self.score_large_files(repo_path, config).await?;
 
-        let total_score = c1.score + c2.score + c3.score;
-
-        let mut findings = c1.findings.clone();
-        findings.extend(c2.findings.clone());
-        findings.extend(c3.findings.clone());
-
-        Ok(CategoryScore::new(
-            total_score,
-            self.max_score(),
-            vec![c1, c2, c3],
-            findings,
-        ))
+        Ok(CategoryScore::of(vec![c1, c2, c3]))
     }
 }
 

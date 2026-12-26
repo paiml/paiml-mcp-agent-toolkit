@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 use std::fmt::Write;
 
-use super::super::TdgScore;
+use super::super::{MetricCategory, TdgScore};
 use super::helpers::{format_metric_name, grade_description};
 
 /// Format TDG score as Markdown output.
@@ -85,16 +85,16 @@ pub fn format_markdown(score: &TdgScore) -> String {
     .expect("Writing to String buffer cannot fail");
     writeln!(
         output,
-        "| Documentation | {:.1} | 10.0 | {:.1}% |",
-        score.doc_coverage,
-        (score.doc_coverage / 10.0) * 100.0
+        "| Documentation | {} | 10.0 | {} |",
+        score.points_text(MetricCategory::Documentation),
+        percent(score.points_of(MetricCategory::Documentation))
     )
     .expect("Writing to String buffer cannot fail");
     writeln!(
         output,
-        "| Consistency | {:.1} | 10.0 | {:.1}% |",
-        score.consistency_score,
-        (score.consistency_score / 10.0) * 100.0
+        "| Consistency | {} | 10.0 | {} |",
+        score.points_text(MetricCategory::Consistency),
+        percent(score.points_of(MetricCategory::Consistency))
     )
     .expect("Writing to String buffer cannot fail");
     writeln!(output).expect("Writing to String buffer cannot fail");
@@ -121,4 +121,12 @@ pub fn format_markdown(score: &TdgScore) -> String {
         .expect("Writing to String buffer cannot fail");
 
     output
+}
+
+/// The share of the 10 points of a component.
+fn percent(points: Option<f32>) -> String {
+    points.map_or_else(
+        || "n/a".to_string(),
+        |points| format!("{:.1}%", points * 10.0),
+    )
 }

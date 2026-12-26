@@ -10,76 +10,34 @@ impl CodeQualityScorer {
         }
     }
 
-    /// Score mutation testing (8pts)
-    fn score_mutation(&self, project_path: &Path) -> ScorerResult<f64> {
-        let output = Command::new("cargo")
-            .arg("mutants")
-            .arg("--no-times")
-            .current_dir(project_path)
-            .output();
-
-        match output {
-            Ok(result) => {
-                let stdout = String::from_utf8_lossy(&result.stdout);
-
-                if let Some(caught_line) = stdout.lines().find(|l| l.contains("caught")) {
-                    let caught = caught_line
-                        .split_whitespace()
-                        .next()
-                        .and_then(|s| s.parse::<f64>().ok())
-                        .unwrap_or(0.0);
-
-                    let total = stdout.lines().filter(|l| l.contains("mutant")).count() as f64;
-
-                    if total > 0.0 {
-                        let ratio = caught / total;
-                        if ratio >= 0.80 { Ok(8.0) }
-                        else if ratio >= 0.70 { Ok(6.0) }
-                        else if ratio >= 0.60 { Ok(4.0) }
-                        else if ratio >= 0.50 { Ok(2.0) }
-                        else { Ok(0.0) }
-                    } else {
-                        Ok(4.0)
-                    }
-                } else {
-                    Ok(4.0)
-                }
-            }
-            Err(_) => Ok(4.0),
-        }
+    /// Score mutation testing (8pts); `None` means not measured.
+    fn score_mutation(&self, project_path: &Path) -> Option<f64> {
+        let ratio = super::command_runner::caught_mutants(project_path)?;
+        Some(match ratio {
+            r if r >= 0.80 => 8.0,
+            r if r >= 0.70 => 6.0,
+            r if r >= 0.60 => 4.0,
+            r if r >= 0.50 => 2.0,
+            _ => 0.0,
+        })
     }
 
-    /// Score build time (4pts)
-    fn score_build_time(&self, project_path: &Path) -> ScorerResult<f64> {
+    /// Score build time (4pts); `None` if cargo could not start.
+    fn score_build_time(&self, project_path: &Path) -> Option<f64> {
         let start = Instant::now();
-
         let mut build = Command::new("cargo");
         build.args(["build", "--release"]).current_dir(project_path);
-        let output = crate::utils::own_cargo::output(&build);
-
-        let duration = start.elapsed();
-
-        match output {
-            Ok(result) => {
-                if result.status.success() {
-                    let seconds = duration.as_secs();
-                    if seconds < 30 { Ok(4.0) }
-                    else if seconds < 60 { Ok(3.0) }
-                    else if seconds < 120 { Ok(2.0) }
-                    else if seconds < 300 { Ok(1.0) }
-                    else { Ok(0.0) }
-                } else {
-                    Ok(0.0)
-                }
-            }
-            Err(_) => Ok(2.0),
-        }
+        let output = crate::utils::own_cargo::output(&build).ok()?;
+        let seconds = start.elapsed().as_secs();
+        Some(match seconds {
+            _ if !output.status.success() => 0.0,
+            0..=29 => 4.0,
+            30..=59 => 3.0,
+            60..=119 => 2.0,
+            120..=299 => 1.0,
+            _ => 0.0,
+        })
     }
-
-    /// Points that only a `--full` run can measure: Mutation Testing (8) and
-    /// Build Time (4). In fast mode they are subtracted from the category
-    /// maximum rather than awarded a heuristic.
-    const UNMEASURED_IN_FAST_MODE: f64 = 12.0;
 
     /// Points the Complexity check is worth when it could be measured. When no
     /// function could be measured at all they leave the denominator, the same
@@ -99,58 +57,24 @@ impl CodeQualityScorer {
             ));
         }
 
-        let mut total_earned = 0.0;
-
-        // Complexity (3pts), measured with the AST visitor `analyze complexity`
-        // and `quality-gate` use. A tree with no measurable function scores
-        // nothing and costs nothing (#937).
-        let unmeasured_complexity = match self.measure_cyclomatic(project_path, cache) {
-            Some(profile) => {
-                total_earned += score_from_cyclomatic(profile);
-                0.0
-            }
-            None => Self::COMPLEXITY_POINTS,
-        };
-
-        {
-            let score = self.score_unsafe(project_path, cache)?;
-            total_earned += score
-        }
-
-        // Mutation Testing (8pts) and Build Time (4pts) are only scored when
-        // they were actually run.
-        //
-        // Fast mode used to award `estimate_mutation_fast` (a flat 3/4/5 of 8
-        // decided by whether a mutants.toml or a Makefile mutation target
-        // exists) and `estimate_build_time_fast` (1.0 plus 0.5 per config
-        // heuristic, capped at 3 of 4). Neither measures anything about the
-        // code, and the invented partial credit put the two modes on the same
-        // 279-point scale while disagreeing about it: the same copy of the same
-        // fixture scored Code Quality 18.0/26.0 (69.2%) fast and 26.0/26.0
-        // (100.0%) under `--full`. A check that did not run is not a check that
-        // scored 3 out of 8 — it is N/A, exactly as GPU/SIMD Quality already
-        // reports when there is no GPU code to measure, so its points leave the
-        // denominator too.
-        let max_points = if mode.is_full() {
-            match self.score_mutation(project_path) {
-                Ok(score) => total_earned += score,
-                Err(_) => total_earned += 4.0,
-            }
-            match self.score_build_time(project_path) {
-                Ok(score) => total_earned += score,
-                Err(_) => total_earned += 2.0,
-            }
-            self.max_points - unmeasured_complexity
-        } else {
-            self.max_points - Self::UNMEASURED_IN_FAST_MODE - unmeasured_complexity
-        };
-
-        {
-            let score = self.score_dead_code(project_path, cache)?;
-            total_earned += score
-        }
-
-        Ok(CategoryScore::new(total_earned, max_points))
+        // Mutation Testing and Build Time are only scored when they were actually run: fast
+        // mode used to award them from the presence of config files (3 to 5 of 8, 1 to 3 of
+        // 4), which measures nothing about the code. A tree with no measurable function
+        // scores nothing for complexity and costs nothing (#937).
+        let mut tally = Tally::default();
+        let complexity = self.measure_cyclomatic(project_path, cache);
+        let complexity = complexity.map(score_from_cyclomatic);
+        tally.add("complexity", Self::COMPLEXITY_POINTS, complexity);
+        let if_full = |check: &dyn Fn() -> Option<f64>| mode.is_full().then(check)?;
+        let mutation = if_full(&|| self.score_mutation(project_path));
+        tally.add("mutation testing", 8.0, mutation);
+        let build_time = if_full(&|| self.score_build_time(project_path));
+        tally.add("build time", 4.0, build_time);
+        let unsafe_code = self.score_unsafe(project_path, cache)?;
+        tally.add("unsafe code", 9.0, Some(unsafe_code));
+        let dead_code = self.score_dead_code(project_path, cache)?;
+        tally.add("dead code", 2.0, Some(dead_code));
+        Ok(tally.score(self.max_points))
     }
 }
 

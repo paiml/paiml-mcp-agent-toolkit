@@ -5,13 +5,21 @@ use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
 
-fn create_temp_repo() -> TempDir {
-    let temp_dir = TempDir::new().unwrap();
-    std::process::Command::new("git")
-        .args(["init"])
-        .current_dir(temp_dir.path())
+fn git(repo: &Path, args: &[&str]) {
+    let output = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(repo)
         .output()
-        .expect("Failed to initialize git repo");
+        .expect("git runs");
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+/// A repository with one empty commit, because the check of the history needs a history.
+fn create_temp_repo() -> TempDir {
+    let temp_dir = TempDir::new().expect("tempdir");
+    git(temp_dir.path(), &["init"]);
+    git(temp_dir.path(), &["commit", "--allow-empty", "-m", "first"]);
     temp_dir
 }
 
@@ -38,12 +46,12 @@ async fn test_large_files_not_git_repo() {
     let config = ScorerConfig::default();
     let result = scorer.score_large_files(repo_path, &config).await.unwrap();
 
-    // Not a git repo - should get full score
-    assert_eq!(result.score, 5.0, "Non-git repo should get full score");
+    // Nobody looked at a history: no points, and none to lose.
+    assert_eq!((result.score, result.max_score), (0.0, 0.0));
     assert!(result
         .findings
         .iter()
-        .any(|f| f.message.contains("Not a git repository")));
+        .any(|f| f.message.contains("this is not a git repository")));
 }
 
 #[tokio::test]
@@ -54,16 +62,8 @@ async fn test_large_files_deep_mode() {
     create_file(repo_path, "src/main.rs", "fn main() {}");
 
     // Add and commit
-    std::process::Command::new("git")
-        .args(["add", "."])
-        .current_dir(repo_path)
-        .output()
-        .unwrap();
-    std::process::Command::new("git")
-        .args(["commit", "-m", "Initial"])
-        .current_dir(repo_path)
-        .output()
-        .unwrap();
+    git(repo_path, &["add", "."]);
+    git(repo_path, &["commit", "-m", "Initial"]);
 
     let scorer = HygieneScorer::new();
     let config = ScorerConfig {
@@ -86,16 +86,8 @@ async fn test_large_files_success_finding() {
 
     create_file(repo_path, "src/main.rs", "fn main() {}");
 
-    std::process::Command::new("git")
-        .args(["add", "."])
-        .current_dir(repo_path)
-        .output()
-        .unwrap();
-    std::process::Command::new("git")
-        .args(["commit", "-m", "Initial"])
-        .current_dir(repo_path)
-        .output()
-        .unwrap();
+    git(repo_path, &["add", "."]);
+    git(repo_path, &["commit", "-m", "Initial"]);
 
     let scorer = HygieneScorer::new();
     let config = ScorerConfig::default();
@@ -105,6 +97,17 @@ async fn test_large_files_success_finding() {
         .findings
         .iter()
         .any(|f| f.severity == Severity::Success && f.message.contains("No large files")));
+}
+
+#[tokio::test]
+async fn a_repository_without_commits_has_no_history_to_score() {
+    let temp_dir = TempDir::new().expect("tempdir");
+    git(temp_dir.path(), &["init"]);
+    let config = ScorerConfig::default();
+    let scorer = HygieneScorer::new();
+    let result = scorer.score_large_files(temp_dir.path(), &config).await;
+    let result = result.expect("scored");
+    assert_eq!((result.score, result.max_score), (0.0, 0.0), "{result:?}");
 }
 
 // =========================================================================

@@ -81,14 +81,15 @@ impl CiScorer {
         }
 
         let all_content = collect_workflow_content(&workflows_dir).await;
-        let uses_sovereign_ci = all_content.contains("sovereign-ci");
+        let uses_sovereign_ci = crate::services::reusable_workflow::calls_sovereign_ci(&all_content);
 
         let mut total_score: f64 = 0.0;
         let mut findings = vec![];
 
-        if uses_sovereign_ci {
-            // sovereign-ci.yml provides coverage, security, caching, and matrix builds
-            for check in ADVANCED_CHECKS {
+        for check in ADVANCED_CHECKS {
+            // sovereign-ci.yml has jobs for coverage and security and caches the build. It
+            // has no matrix.
+            if uses_sovereign_ci && !check.keywords.contains(&"matrix:") {
                 total_score += check.points;
                 findings.push(Finding {
                     severity: Severity::Success,
@@ -97,9 +98,7 @@ impl CiScorer {
                     location: None,
                     impact_points: check.points,
                 });
-            }
-        } else {
-            for check in ADVANCED_CHECKS {
+            } else {
                 let (pts, finding) = check_ci_feature(&all_content, check);
                 total_score += pts;
                 findings.push(finding);

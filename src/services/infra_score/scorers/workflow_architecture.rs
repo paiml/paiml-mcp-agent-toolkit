@@ -9,7 +9,7 @@
 //! WA-06 (3pts): Branch protection indicators
 //! WA-07 (3pts): Required status check patterns
 
-use super::{read_workflow_files, InfraScorer};
+use super::{read_workflow_files, InfraScorer, NO_PROTECTION_FILE};
 use crate::services::infra_score::models::*;
 use async_trait::async_trait;
 use std::path::Path;
@@ -54,7 +54,8 @@ impl InfraScorer for WorkflowArchitectureScorer {
         // WA-01 (5pts): Reusable workflow call
         let wa01 = check_reusable_workflow(&workflows);
         // Check ALL workflow content for sovereign-ci (not just WA-01 evidence)
-        let uses_sovereign_ci = all_content.contains("sovereign-ci");
+        let uses_sovereign_ci =
+            crate::services::reusable_workflow::calls_sovereign_ci(&all_content);
         if !wa01.passed {
             findings.push(InfraFinding {
                 severity: InfraSeverity::Fail,
@@ -141,7 +142,7 @@ impl InfraScorer for WorkflowArchitectureScorer {
 
         // WA-06 (3pts): Branch protection
         let wa06 = check_branch_protection(repo_path);
-        if !wa06.passed {
+        if !wa06.passed && !wa06.not_measured {
             findings.push(InfraFinding {
                 severity: InfraSeverity::Warning,
                 check_id: "WA-06".to_string(),
@@ -173,23 +174,19 @@ impl InfraScorer for WorkflowArchitectureScorer {
 fn check_reusable_workflow(workflows: &[(String, String)]) -> InfraCheck {
     for (name, content) in workflows {
         // Pattern: uses: <anything>.yml@<ref>  or  uses: <anything>.yaml@<ref>
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("uses:") || trimmed.starts_with("- uses:") {
-                let value = trimmed
-                    .trim_start_matches("- ")
-                    .trim_start_matches("uses:")
-                    .trim();
-                if (value.contains(".yml@") || value.contains(".yaml@"))
-                    && !value.starts_with("actions/")
-                {
-                    return InfraCheck::pass(
-                        "WA-01",
-                        "Reusable workflow",
-                        5.0,
-                        vec![format!("Found reusable workflow in {}: {}", name, value)],
-                    );
-                }
+        for line in content.lines().map(str::trim) {
+            let step = line.trim_start_matches("- ");
+            let Some(value) = step.strip_prefix("uses:").map(str::trim) else {
+                continue;
+            };
+            let is_workflow = value.contains(".yml@") || value.contains(".yaml@");
+            if is_workflow && !value.starts_with("actions/") {
+                return InfraCheck::pass(
+                    "WA-01",
+                    "Reusable workflow",
+                    5.0,
+                    vec![format!("Found reusable workflow in {}: {}", name, value)],
+                );
             }
         }
     }
@@ -320,28 +317,7 @@ fn check_branch_protection(repo_path: &Path) -> InfraCheck {
         }
     }
 
-    // Also check if workflows reference branch protection via pull_request trigger
-    let workflows = read_workflow_files(repo_path);
-    for (name, content) in &workflows {
-        if content.contains("pull_request:") || content.contains("pull_request_target:") {
-            return InfraCheck::pass(
-                "WA-06",
-                "Branch protection",
-                3.0,
-                vec![format!(
-                    "Workflow {} uses pull_request trigger (implies branch protection)",
-                    name
-                )],
-            );
-        }
-    }
-
-    InfraCheck::fail(
-        "WA-06",
-        "Branch protection",
-        3.0,
-        vec!["No branch protection indicators found".to_string()],
-    )
+    InfraCheck::not_measured("WA-06", "Branch protection", 3.0, NO_PROTECTION_FILE)
 }
 
 /// WA-07: Check for required status check patterns (needs: [...])
@@ -490,7 +466,7 @@ mod tests {
     fn test_wa06_branch_protection_pr_trigger() {
         let tmp = setup_repo_with_workflow("on:\n  pull_request:\n    branches: [main]");
         let check = check_branch_protection(tmp.path());
-        assert!(check.passed);
+        assert!(check.not_measured && !check.passed, "{check:?}");
     }
 
     #[test]
@@ -540,6 +516,15 @@ jobs:
         let tmp = setup_repo_with_workflow(content);
         let scorer = WorkflowArchitectureScorer::new();
         let result = scorer.score(tmp.path()).await.unwrap();
-        assert!((result.score - 25.0).abs() < f64::EPSILON);
+        let missing = |result: &InfraCategoryScore| result.max_score - result.score;
+        assert!(missing(&result).abs() < f64::EPSILON, "{result:?}");
+        assert!(
+            result.max_score < 25.0,
+            "nothing here shows the branch protection"
+        );
+
+        fs::write(tmp.path().join(".github/CODEOWNERS"), "* @org/team").unwrap();
+        let result = scorer.score(tmp.path()).await.unwrap();
+        assert!((result.score - 25.0).abs() < f64::EPSILON, "{result:?}");
     }
 }

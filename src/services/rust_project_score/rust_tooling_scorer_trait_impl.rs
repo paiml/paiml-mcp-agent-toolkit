@@ -15,45 +15,26 @@ impl RustToolingScorer {
             ));
         }
 
-        let mut total_earned = 0.0;
-        // Points for checks that did not run. They leave the DENOMINATOR
-        // rather than being awarded at half marks (#1035) — the same rule
-        // Code Quality applies via `UNMEASURED_IN_FAST_MODE`.
-        let mut unmeasured = 0.0;
+        // A check that did not run leaves the DENOMINATOR rather than being awarded at half
+        // marks (#1035).
+        let mut tally = Tally::default();
+        let clippy = self.score_clippy_by_mode(project_path, mode);
+        tally.add("clippy", Self::CLIPPY_POINTS, clippy);
+        let rustfmt = self.score_rustfmt_by_mode(project_path, mode);
+        tally.add("rustfmt", Self::RUSTFMT_POINTS, rustfmt);
+        let audit = self.score_audit_by_mode(project_path, mode);
+        tally.add("cargo-audit", Self::AUDIT_POINTS, audit);
 
-        for (measured, points) in [
-            (
-                self.score_clippy_by_mode(project_path, mode)?,
-                Self::CLIPPY_POINTS,
-            ),
-            (
-                self.score_rustfmt_by_mode(project_path, mode)?,
-                Self::RUSTFMT_POINTS,
-            ),
-            (
-                self.score_audit_by_mode(project_path, mode)?,
-                Self::AUDIT_POINTS,
-            ),
-        ] {
-            match measured {
-                Some(score) => total_earned += score,
-                None => unmeasured += points,
-            }
-        }
-
-        total_earned += self.score_cargo_deny(project_path)?;
-        total_earned += self.score_workspace_lints(project_path, cache)?;
-        total_earned += self.score_ci_cd_integration(project_path, cache)?;
-        total_earned += self.score_docs_rs_metadata(project_path, cache)?;
-        total_earned += self.score_workspace_organization(project_path, cache)?;
-        total_earned += self.score_release_automation(project_path, cache)?;
-        total_earned += self.score_msrv_tracking(project_path, cache)?;
-        total_earned += self.score_release_profiles(project_path, cache)?;
-
-        Ok(CategoryScore::new(
-            total_earned,
-            self.max_points - unmeasured,
-        ))
+        let measured = self.score_cargo_deny(project_path)?
+            + self.score_workspace_lints(project_path, cache)?
+            + self.score_ci_cd_integration(project_path, cache)?
+            + self.score_docs_rs_metadata(project_path, cache)?
+            + self.score_workspace_organization(project_path, cache)?
+            + self.score_release_automation(project_path, cache)?
+            + self.score_msrv_tracking(project_path, cache)?
+            + self.score_release_profiles(project_path, cache)?;
+        tally.add("files of the project", 0.0, Some(measured));
+        Ok(tally.score(self.max_points))
     }
 }
 
@@ -217,20 +198,17 @@ mod fast_mode_not_measured_tests {
         let scorer = RustToolingScorer::new();
         assert_eq!(
             scorer
-                .score_clippy_by_mode(temp.path(), ScoringMode::Fast)
-                .expect("clippy"),
+                .score_clippy_by_mode(temp.path(), ScoringMode::Fast),
             None
         );
         assert_eq!(
             scorer
-                .score_rustfmt_by_mode(temp.path(), ScoringMode::Fast)
-                .expect("rustfmt"),
+                .score_rustfmt_by_mode(temp.path(), ScoringMode::Fast),
             None
         );
         assert_eq!(
             scorer
-                .score_audit_by_mode(temp.path(), ScoringMode::Fast)
-                .expect("audit"),
+                .score_audit_by_mode(temp.path(), ScoringMode::Fast),
             None
         );
     }

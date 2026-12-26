@@ -3,7 +3,7 @@
 //
 // Scores based on:
 // - F1: PMAT Configuration Present (2.5 points) - .pmat-gates.toml exists
-// - F2: No PMAT Violations (2.5 points) - Quality gates pass
+// - F2: No PMAT Violations (2.5 points) - Not measured: the gates do not run here
 
 use super::{Scorer, ScorerConfig};
 use crate::services::repo_score::error::Result;
@@ -90,102 +90,11 @@ impl PmatScorer {
         }
     }
 
-    /// Score PMAT violations (F2: 2.5 points)
-    async fn score_violations(&self, repo_path: &Path) -> Result<SubcategoryScore> {
-        let pmat_gates_path = repo_path.join(".pmat-gates.toml");
-
-        if !pmat_gates_path.exists() {
-            // If no config, assume no violations (can't violate what doesn't exist)
-            return Ok(SubcategoryScore {
-                id: "F2".to_string(),
-                name: "No PMAT Violations".to_string(),
-                score: 2.5,
-                max_score: 2.5,
-                findings: vec![Finding {
-                    severity: Severity::Info,
-                    category: "PMAT".to_string(),
-                    message: "No PMAT configuration to check".to_string(),
-                    location: None,
-                    impact_points: 0.0,
-                }],
-            });
-        }
-
-        // Read and parse config
-        let content = tokio::fs::read_to_string(&pmat_gates_path).await?;
-
-        // Check for empty file
-        if content.trim().is_empty() {
-            return Ok(SubcategoryScore {
-                id: "F2".to_string(),
-                name: "No PMAT Violations".to_string(),
-                score: 0.0,
-                max_score: 2.5,
-                findings: vec![Finding {
-                    severity: Severity::Error,
-                    category: "PMAT".to_string(),
-                    message: "Cannot check violations - empty configuration".to_string(),
-                    location: Some(pmat_gates_path.display().to_string()),
-                    impact_points: -2.5,
-                }],
-            });
-        }
-
-        let config: toml::Value = match toml::from_str(&content) {
-            Ok(v) => v,
-            Err(_) => {
-                // Invalid config = can't check violations
-                return Ok(SubcategoryScore {
-                    id: "F2".to_string(),
-                    name: "No PMAT Violations".to_string(),
-                    score: 0.0,
-                    max_score: 2.5,
-                    findings: vec![Finding {
-                        severity: Severity::Error,
-                        category: "PMAT".to_string(),
-                        message: "Cannot check violations - invalid TOML".to_string(),
-                        location: Some(pmat_gates_path.display().to_string()),
-                        impact_points: -2.5,
-                    }],
-                });
-            }
-        };
-
-        // Check for common quality gate settings
-        let mut findings = vec![];
-        let mut violations = 0;
-
-        // Check if gates are defined
-        if let Some(table) = config.as_table() {
-            if table.is_empty() {
-                findings.push(Finding {
-                    severity: Severity::Warning,
-                    category: "PMAT".to_string(),
-                    message: "No quality gates defined in .pmat-gates.toml".to_string(),
-                    location: Some(pmat_gates_path.display().to_string()),
-                    impact_points: -1.0,
-                });
-                violations += 1;
-            } else {
-                findings.push(Finding {
-                    severity: Severity::Success,
-                    category: "PMAT".to_string(),
-                    message: format!("{} quality gate(s) defined", table.len()),
-                    location: Some(pmat_gates_path.display().to_string()),
-                    impact_points: 0.0,
-                });
-            }
-        }
-
-        let score = (2.5 - (violations as f64 * 1.0)).max(0.0);
-
-        Ok(SubcategoryScore {
-            id: "F2".to_string(),
-            name: "No PMAT Violations".to_string(),
-            score,
-            max_score: 2.5,
-            findings,
-        })
+    /// F2 (2.5 points) had full marks for each file with a table in it, and also without a
+    /// file, although nothing ran (GH-2725).
+    fn score_violations() -> SubcategoryScore {
+        let why = "the gates do not run here, `pmat quality-gate` runs them";
+        SubcategoryScore::not_measured("F2", "No PMAT Violations", "PMAT", why)
     }
 }
 
@@ -201,19 +110,9 @@ impl Scorer for PmatScorer {
 
     async fn score(&self, repo_path: &Path, _config: &ScorerConfig) -> Result<CategoryScore> {
         let f1 = self.score_configuration(repo_path).await?;
-        let f2 = self.score_violations(repo_path).await?;
+        let f2 = Self::score_violations();
 
-        let total_score = f1.score + f2.score;
-
-        let mut findings = f1.findings.clone();
-        findings.extend(f2.findings.clone());
-
-        Ok(CategoryScore::new(
-            total_score,
-            self.max_score(),
-            vec![f1, f2],
-            findings,
-        ))
+        Ok(CategoryScore::of(vec![f1, f2]))
     }
 }
 
@@ -258,8 +157,8 @@ minimum_coverage = 80.0
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        // F1: 0 (no config), F2: 2.5 (no violations to check) = 2.5 total
-        assert!(result.score >= 2.0 && result.score <= 3.0);
+        // F1: 0 of 2.5 (no config), F2: not measured
+        assert_eq!((result.score, result.max_score), (0.0, 2.5));
         assert!(result
             .findings
             .iter()
@@ -278,8 +177,8 @@ minimum_coverage = 80.0
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        // F1: 2.5 (valid config), F2: 2.5 (no violations) = 5.0 total
-        assert_eq!(result.score, 5.0);
+        // F1: 2.5 (valid config), F2: not measured
+        assert_eq!((result.score, result.max_score), (2.5, 2.5));
         assert_eq!(result.percentage, 100.0);
         assert_eq!(result.status, ScoreStatus::Pass);
     }
@@ -296,7 +195,7 @@ minimum_coverage = 80.0
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        // F1: 0 (empty file), F2: 0 (can't check) = 0 total
+        // F1: 0 (empty file), F2: not measured = 0 total
         assert_eq!(result.score, 0.0);
         assert!(result.findings.iter().any(|f| f.message.contains("empty")));
     }
@@ -313,7 +212,7 @@ minimum_coverage = 80.0
 
         let result = scorer.score(repo_path, &config).await.unwrap();
 
-        // F1: 0.5 (partial credit), F2: 0 (can't check) = 0.5 total
+        // F1: 0.5 (partial credit), F2: not measured = 0.5 total
         assert!(result.score >= 0.0 && result.score <= 1.0);
         assert!(result
             .findings
@@ -353,8 +252,8 @@ minimum_coverage = 80.0
 
         let f2 = result.subcategories.iter().find(|s| s.id == "F2").unwrap();
         assert_eq!(f2.name, "No PMAT Violations");
-        assert_eq!(f2.score, 2.5);
-        assert_eq!(f2.max_score, 2.5);
+        assert_eq!((f2.score, f2.max_score), (0.0, 0.0));
+        assert!(f2.findings[0].message.starts_with("Not measured"));
     }
 
     #[tokio::test]

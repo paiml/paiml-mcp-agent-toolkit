@@ -69,8 +69,10 @@ impl TdgAnalyzer {
         score.semantic_complexity = self.analyze_semantic_complexity(source, &mut tracker);
         score.duplication_ratio = self.analyze_duplication(source, &mut tracker);
         score.coupling_score = self.analyze_coupling(source, &mut tracker);
-        score.doc_coverage = self.analyze_documentation(source, language, &mut tracker);
-        score.consistency_score = self.analyze_consistency(source, language, &mut tracker);
+        let documentation = self.analyze_documentation(source, language, &mut tracker);
+        score.record(MetricCategory::Documentation, documentation);
+        let consistency = self.analyze_consistency(source, language, &mut tracker);
+        score.record(MetricCategory::Consistency, consistency);
 
         // The SAME Known-Defects gate the AST analyzer runs. This used to be a
         // Lean-only `sorry` count, so this analyzer — the one behind the MCP
@@ -435,20 +437,7 @@ fn collect_contracted_file_paths(project_path: &Path) -> Vec<String> {
 
         // Extract module_path from implemented bindings
         if trimmed.starts_with("module_path:") && in_implemented {
-            if let Some(val) = trimmed.strip_prefix("module_path:") {
-                let module_path = val.trim().trim_matches('"').trim_matches('\'');
-                // Convert module path to file-path fragment:
-                // pmat::services::tdg_calculator_core → services/tdg_calculator_core
-                // aprender::nn::functional::softmax → nn/functional/softmax
-                let parts: Vec<&str> = module_path.split("::").collect();
-                if parts.len() >= 2 {
-                    // Skip crate name (first segment), join rest with /
-                    let file_frag = parts[1..].join("/");
-                    if !file_frag.is_empty() {
-                        paths.push(file_frag);
-                    }
-                }
-            }
+            paths.extend(module_path_fragment(trimmed));
         }
 
         // Reset on new binding entry
@@ -458,6 +447,15 @@ fn collect_contracted_file_paths(project_path: &Path) -> Vec<String> {
     }
 
     paths
+}
+
+/// The path of a `module_path:` line without the crate:
+/// `pmat::services::tdg_calculator_core` is `services/tdg_calculator_core`.
+fn module_path_fragment(line: &str) -> Option<String> {
+    let value = line.strip_prefix("module_path:")?.trim();
+    let module_path = value.trim_matches('"').trim_matches('\'');
+    let (_crate, rest) = module_path.split_once("::")?;
+    (!rest.is_empty()).then(|| rest.replace("::", "/"))
 }
 
 /// Resolve binding.yaml for a project — local or sibling provable-contracts.
@@ -484,22 +482,10 @@ fn resolve_binding_yaml(project_path: &Path) -> Option<PathBuf> {
     }
 
     // Try Cargo.toml package name
-    let cargo_toml = project_path.join("Cargo.toml");
-    if let Ok(content) = fs::read_to_string(&cargo_toml) {
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with("name") && trimmed.contains('=') {
-                if let Some(name) = trimmed.split('=').nth(1) {
-                    let pkg = name.trim().trim_matches('"');
-                    let by_pkg = pv_contracts.join(pkg).join("binding.yaml");
-                    if by_pkg.exists() {
-                        return Some(by_pkg);
-                    }
-                }
-                break;
-            }
-        }
-    }
-
-    None
+    let manifest = fs::read_to_string(project_path.join("Cargo.toml")).ok()?;
+    let mut lines = manifest.lines().map(str::trim);
+    let name = lines.find(|line| line.starts_with("name") && line.contains('='))?;
+    let package = name.split('=').nth(1)?.trim().trim_matches('"');
+    let by_package = pv_contracts.join(package).join("binding.yaml");
+    by_package.exists().then_some(by_package)
 }

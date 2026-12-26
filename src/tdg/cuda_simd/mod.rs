@@ -39,7 +39,7 @@ pub use super::cuda_simd_defects::{DefectClass, DefectSeverity, DefectTaxonomy};
 // Score types extracted to cuda_simd_scores.rs for file health (CB-040)
 pub use super::cuda_simd_scores::{
     CudaTdgGrade, FalsifiabilityScore, GpuSimdSpecificScore, HistoricalIntegrityScore, PopperScore,
-    ReproducibilityScore, StatisticalRigorScore, TransparencyScore,
+    ReproducibilityScore, StatisticalRigorScore, TransparencyScore, UnmeasuredCriterion,
 };
 
 // Result types extracted to cuda_simd_results.rs for file health (CB-040)

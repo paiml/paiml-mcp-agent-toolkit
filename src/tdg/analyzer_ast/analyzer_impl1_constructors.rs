@@ -7,7 +7,7 @@ impl TdgAnalyzerAst {
             storage: None,
             scheduler: None,
             adaptive_manager: None,
-            resource_controller: None,
+            files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
         })
     }
@@ -20,7 +20,7 @@ impl TdgAnalyzerAst {
             storage: None,
             scheduler: None,
             adaptive_manager: None,
-            resource_controller: None,
+            files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
         })
     }
@@ -31,13 +31,12 @@ impl TdgAnalyzerAst {
         let storage = TieredStorageFactory::create_default()?;
         let scheduler = SchedulerFactory::create_balanced();
         let adaptive_manager = AdaptiveThresholdFactory::create_default();
-        let resource_controller = ResourceControllerFactory::create_default();
         Ok(Self {
             config,
             storage: Some(storage),
             scheduler: Some(scheduler),
             adaptive_manager: Some(adaptive_manager),
-            resource_controller: Some(resource_controller),
+            files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
         })
     }
@@ -77,13 +76,12 @@ impl TdgAnalyzerAst {
         let storage = TieredStorageFactory::create_at_path(root)?;
         let scheduler = SchedulerFactory::create_balanced();
         let adaptive_manager = AdaptiveThresholdFactory::create_default();
-        let resource_controller = ResourceControllerFactory::create_default();
         Ok(Self {
             config,
             storage: Some(storage),
             scheduler: Some(scheduler),
             adaptive_manager: Some(adaptive_manager),
-            resource_controller: Some(resource_controller),
+            files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
         })
     }
@@ -95,36 +93,14 @@ impl TdgAnalyzerAst {
         let storage = TieredStorageFactory::create_in_memory();
         let scheduler = SchedulerFactory::create_balanced();
         let adaptive_manager = AdaptiveThresholdFactory::create_default();
-        let resource_controller = ResourceControllerFactory::create_default();
         Self {
             config,
             storage: Some(storage),
             scheduler: Some(scheduler),
             adaptive_manager: Some(adaptive_manager),
-            resource_controller: Some(resource_controller),
+            files_at_once: Semaphore::new(FILES_AT_ONCE),
             git_context: None,
         }
-    }
-
-    /// Create analyzer with full resource management for production
-    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
-    pub async fn with_full_resource_management(config: TdgConfig) -> Result<Self> {
-        let storage = TieredStorageFactory::create_default()?;
-        let scheduler = SchedulerFactory::create_background_optimized();
-        let adaptive_manager = AdaptiveThresholdFactory::create_prod_optimized();
-        let resource_controller = ResourceControllerFactory::create_prod_optimized();
-
-        // Start resource monitoring
-        resource_controller.start_monitoring().await?;
-
-        Ok(Self {
-            config,
-            storage: Some(storage),
-            scheduler: Some(scheduler),
-            adaptive_manager: Some(adaptive_manager),
-            resource_controller: Some(resource_controller),
-            git_context: None,
-        })
     }
 
     /// Sprint 65: Set git context for commit correlation

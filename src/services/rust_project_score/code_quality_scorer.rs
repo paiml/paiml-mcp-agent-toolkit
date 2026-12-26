@@ -11,7 +11,7 @@
 //! Evidence-based refinement (arXiv 2024): Complexity weight reduced from 8→3pts
 //! due to low correlation with bugs. Unsafe and mutation weights increased.
 
-use super::models::{CategoryScore, FileCache, ScoringMode};
+use super::models::{CategoryScore, FileCache, ScoringMode, Tally};
 use super::scorer::{Scorer, ScorerError, ScorerResult};
 use std::path::Path;
 use std::process::Command;

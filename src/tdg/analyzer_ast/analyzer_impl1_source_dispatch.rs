@@ -106,16 +106,15 @@ impl TdgAnalyzerAst {
             );
 
             // Calculate documentation coverage
-            score.doc_coverage = self.score_documentation(
-                visitor.documented_items,
-                visitor.total_public_items,
-                visitor.comment_lines,
-                visitor.total_lines,
-                tracker,
-            );
+            let surface = rust_surface::RustSurface::of(&ast);
+            let documentation = surface.documented_share();
+            let documentation = documentation.map(|share| share * self.config.weights.documentation);
+ score.record(MetricCategory::Documentation, documentation);
 
             // Calculate consistency
-            score.consistency_score = self.score_consistency_rust(&ast, tracker);
+            let naming = surface.conventional_share();
+            let naming = naming.map(|share| share * self.config.weights.consistency);
+            score.record(MetricCategory::Consistency, naming);
 
             // Calculate entropy - pattern analysis for code quality
             score.entropy_score = self.score_entropy_analysis(source, Language::Rust, tracker);
@@ -176,15 +175,17 @@ impl TdgAnalyzerAst {
                 tracker,
             );
 
-            score.doc_coverage = self.score_documentation(
+            let documentation = self.score_documentation(
                 visitor.documented_functions,
                 visitor.total_functions,
                 visitor.docstring_lines,
                 visitor.total_lines,
                 tracker,
             );
+ score.record(MetricCategory::Documentation, documentation);
 
-            score.consistency_score = self.score_consistency_python(source, tracker);
+            let consistency = self.score_consistency_python(source, tracker);
+            score.record(MetricCategory::Consistency, consistency);
 
             score.entropy_score = self.score_entropy_analysis(source, Language::Python, tracker);
         }

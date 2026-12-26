@@ -75,6 +75,9 @@ pub struct InfraCheck {
     pub max_score: f64, // Maximum possible
     pub passed: bool,
     pub evidence: Vec<String>,
+    /// Nobody could tell (GH-2725): no points, and `max_score` does not count.
+    #[serde(default)]
+    pub not_measured: bool,
 }
 
 /// Finding with severity (mirrors repo_score Finding)
@@ -228,14 +231,24 @@ mod kani_proofs {
 }
 
 impl InfraCategoryScores {
-    /// Total base score (100 points max, excluding bonus)
+    /// Total base score (100 points max, excluding bonus): the share of the points
+    /// that the checks which could run have to give.
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     pub fn total(&self) -> f64 {
-        self.workflow_architecture.score
-            + self.build_reliability.score
-            + self.quality_pipeline.score
-            + self.deployment_release.score
-            + self.supply_chain.score
+        let categories = [
+            &self.workflow_architecture,
+            &self.build_reliability,
+            &self.quality_pipeline,
+            &self.deployment_release,
+            &self.supply_chain,
+        ];
+        let score: f64 = categories.iter().map(|c| c.score).sum();
+        let reachable: f64 = categories.iter().map(|c| c.max_score).sum();
+        if reachable > 0.0 {
+            score / reachable * INFRA_SCORE_MAX_POINTS
+        } else {
+            0.0
+        }
     }
 
     /// Total including provable contracts bonus
@@ -274,8 +287,23 @@ impl InfraCategoryScore {
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Create a new instance.
-    pub fn new(max_score: f64, checks: Vec<InfraCheck>, findings: Vec<InfraFinding>) -> Self {
+    /// Every check that was not measured becomes a finding, so that each format names it.
+    pub fn new(max_score: f64, checks: Vec<InfraCheck>, mut findings: Vec<InfraFinding>) -> Self {
+        findings.extend(
+            checks
+                .iter()
+                .filter(|c| c.not_measured)
+                .map(|c| InfraFinding {
+                    severity: InfraSeverity::Info,
+                    check_id: c.id.clone(),
+                    message: c.evidence.join(" "),
+                    location: None,
+                    impact_points: 0.0,
+                }),
+        );
         let score: f64 = checks.iter().map(|c| c.score).sum();
+        let missing = checks.iter().filter(|c| c.not_measured);
+        let max_score = max_score - missing.map(|c| c.max_score).sum::<f64>();
         let percentage = if max_score > 0.0 {
             (score / max_score) * 100.0
         } else {
@@ -303,6 +331,16 @@ impl InfraCheck {
             max_score,
             passed: true,
             evidence,
+            not_measured: false,
+        }
+    }
+
+    #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
+    /// A check that could not run here, with the reason.
+    pub fn not_measured(id: &str, name: &str, max_score: f64, why: &str) -> Self {
+        Self {
+            not_measured: true,
+            ..Self::fail(id, name, max_score, vec![format!("Not measured: {why}")])
         }
     }
 
@@ -316,6 +354,7 @@ impl InfraCheck {
             max_score,
             passed: false,
             evidence,
+            not_measured: false,
         }
     }
 
@@ -335,6 +374,7 @@ impl InfraCheck {
             max_score,
             passed: score >= max_score,
             evidence,
+            not_measured: false,
         }
     }
 }

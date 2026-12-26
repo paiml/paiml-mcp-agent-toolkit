@@ -43,29 +43,66 @@ fn test_vulnerability_count_default() {
 
 // parse_audit_json Tests
 
+/// All of these counted as "no vulnerability" and gave 7 of 7 points (GH-2725).
 #[test]
-fn test_parse_audit_json_empty_string() {
-    let scorer = RustToolingScorer::new();
-    let counts = scorer.parse_audit_json("");
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 0);
-    assert_eq!(counts.medium, 0);
-    assert_eq!(counts.low, 0);
+fn text_that_is_no_audit_report_has_no_count() {
+    for text in [
+        "",
+        "error: no such command: `audit`",
+        r#"{"database": {"name": "RustSec Advisory Database"}}"#,
+        r#"{"vulnerabilities": {"count": 0}}"#,
+    ] {
+        let counts = RustToolingScorer::new().parse_audit_json(text);
+        assert!(counts.is_none(), "{text}");
+    }
+}
+
+/// This is what cargo-audit writes: an advisory without a `severity`.
+#[test]
+fn a_vulnerability_without_a_severity_counts() {
+    for item in [
+        r#"{"advisory": {"id": "RUSTSEC-2021-0001"}}"#,
+        r#"{"package": {}}"#,
+    ] {
+        let json = format!(r#"{{"vulnerabilities": {{"list": [{item}]}}}}"#);
+        let counts = RustToolingScorer::new().parse_audit_json(&json);
+        assert_eq!(counts.expect("a report").high, 1, "{item}");
+    }
 }
 
 #[test]
-fn test_parse_audit_json_invalid_json() {
-    let scorer = RustToolingScorer::new();
-    let counts = scorer.parse_audit_json("not valid json {{{");
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 0);
+fn a_missing_subcommand_is_not_a_result() {
+    assert!(is_missing_subcommand(
+        "error: no such command: `audit`\n\nhelp: view all\n"
+    ));
+    let clippy = "error: 'cargo-clippy' is not installed for the toolchain 'stable'\n";
+    assert!(is_missing_subcommand(clippy));
+    assert!(!is_missing_subcommand("error[E0308]: mismatched types\n"));
+}
+
+/// 8 of 10 points went to code that does not compile (GH-2725).
+#[test]
+fn clippy_gives_no_points_for_code_that_does_not_compile() {
+    let points = |lib: &str| {
+        let project = tempfile::tempdir().expect("tempdir");
+        let manifest =
+            "[package]\nname = \"clippy_points\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+        std::fs::write(project.path().join("Cargo.toml"), manifest).expect("manifest");
+        std::fs::create_dir(project.path().join("src")).expect("src");
+        std::fs::write(project.path().join("src/lib.rs"), lib).expect("lib.rs");
+        let score = RustToolingScorer::new().score_clippy(project.path());
+        score.expect("clippy ran")
+    };
+    assert_eq!(points("pub fn f() -> u8 { \"no\" }\n"), 0.0);
+    assert_eq!(points("fn unused() {}\n"), 8.0);
+    assert_eq!(points("pub fn f() -> u8 { 1 }\n"), 10.0);
 }
 
 #[test]
 fn test_parse_audit_json_no_vulnerabilities() {
     let scorer = RustToolingScorer::new();
     let json = r#"{"vulnerabilities": {"list": []}}"#;
-    let counts = scorer.parse_audit_json(json);
+    let counts = scorer.parse_audit_json(json).expect("a report");
     assert_eq!(counts.critical, 0);
     assert_eq!(counts.high, 0);
 }
@@ -74,7 +111,7 @@ fn test_parse_audit_json_no_vulnerabilities() {
 fn test_parse_audit_json_single_critical() {
     let scorer = RustToolingScorer::new();
     let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "critical"}}]}}"#;
-    let counts = scorer.parse_audit_json(json);
+    let counts = scorer.parse_audit_json(json).expect("a report");
     assert_eq!(counts.critical, 1);
     assert_eq!(counts.high, 0);
     assert_eq!(counts.medium, 0);
@@ -85,7 +122,7 @@ fn test_parse_audit_json_single_critical() {
 fn test_parse_audit_json_single_high() {
     let scorer = RustToolingScorer::new();
     let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "high"}}]}}"#;
-    let counts = scorer.parse_audit_json(json);
+    let counts = scorer.parse_audit_json(json).expect("a report");
     assert_eq!(counts.critical, 0);
     assert_eq!(counts.high, 1);
     assert_eq!(counts.medium, 0);
@@ -96,7 +133,7 @@ fn test_parse_audit_json_single_high() {
 fn test_parse_audit_json_single_medium() {
     let scorer = RustToolingScorer::new();
     let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "medium"}}]}}"#;
-    let counts = scorer.parse_audit_json(json);
+    let counts = scorer.parse_audit_json(json).expect("a report");
     assert_eq!(counts.critical, 0);
     assert_eq!(counts.high, 0);
     assert_eq!(counts.medium, 1);
@@ -107,7 +144,7 @@ fn test_parse_audit_json_single_medium() {
 fn test_parse_audit_json_single_low() {
     let scorer = RustToolingScorer::new();
     let json = r#"{"vulnerabilities": {"list": [{"advisory": {"severity": "low"}}]}}"#;
-    let counts = scorer.parse_audit_json(json);
+    let counts = scorer.parse_audit_json(json).expect("a report");
     assert_eq!(counts.critical, 0);
     assert_eq!(counts.high, 0);
     assert_eq!(counts.medium, 0);
@@ -129,46 +166,11 @@ fn test_parse_audit_json_mixed_severities() {
                 ]
             }
         }"#;
-    let counts = scorer.parse_audit_json(json);
+    let counts = scorer.parse_audit_json(json).expect("a report");
     assert_eq!(counts.critical, 2); // CRITICAL and Critical
-    assert_eq!(counts.high, 1);
+    assert_eq!(counts.high, 2); // HIGH and the unknown one
     assert_eq!(counts.medium, 1);
     assert_eq!(counts.low, 1);
-    // Unknown severity ignored
-}
-
-#[test]
-fn test_parse_audit_json_missing_advisory() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"list": [{"package": "some-crate"}]}}"#;
-    let counts = scorer.parse_audit_json(json);
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 0);
-}
-
-#[test]
-fn test_parse_audit_json_missing_severity() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"list": [{"advisory": {"id": "RUSTSEC-2021-0001"}}]}}"#;
-    let counts = scorer.parse_audit_json(json);
-    assert_eq!(counts.critical, 0);
-    assert_eq!(counts.high, 0);
-}
-
-#[test]
-fn test_parse_audit_json_missing_vulnerabilities_key() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"database": {"name": "RustSec Advisory Database"}}"#;
-    let counts = scorer.parse_audit_json(json);
-    assert_eq!(counts.critical, 0);
-}
-
-#[test]
-fn test_parse_audit_json_missing_list_key() {
-    let scorer = RustToolingScorer::new();
-    let json = r#"{"vulnerabilities": {"count": 0}}"#;
-    let counts = scorer.parse_audit_json(json);
-    assert_eq!(counts.critical, 0);
 }
 
 // score_cargo_deny Tests

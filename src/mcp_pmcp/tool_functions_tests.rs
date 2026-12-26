@@ -290,12 +290,12 @@ mod coverage_tests {
     async fn test_mcp_grade_is_the_one_wire_spelling_not_a_variant_name() {
         use crate::tdg::Grade;
 
-        // A single documented function grades A+ — one of the six grades whose
-        // variant name ("APlus") and wire spelling ("A+") DIFFER, without which
+        // Without documentation the function gets one of the six grades whose variant
+        // name ("AMinus") and wire spelling ("A-") DIFFER, without which
         // this test would pass against the defect it exists to catch.
         let temp_dir = TempDir::new().unwrap();
         let file_path = temp_dir.path().join("graded.rs");
-        fs::write(&file_path, "/// Doc.\npub fn a() -> i32 { 1 }\n").unwrap();
+        fs::write(&file_path, "pub fn a() -> i32 { 1 }\n").unwrap();
 
         let file_result = check_quality_gate_file(&file_path, false).await.unwrap();
         let paths = vec![temp_dir.path().to_path_buf()];

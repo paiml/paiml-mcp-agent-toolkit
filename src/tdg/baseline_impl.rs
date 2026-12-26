@@ -161,6 +161,7 @@ impl TdgBaseline {
             .filter_map(|key| Some((real(key.clone())?, key)))
             .collect();
         let mut comparable = false;
+        let mut old_places = Vec::new();
         for (path, entry) in std::mem::take(&mut self.files) {
             if current.files.contains_key(&path) {
                 comparable = true;
@@ -172,12 +173,19 @@ impl TdgBaseline {
                 .chain(places)
                 .filter_map(real)
                 .collect();
-            comparable |= !places.is_empty();
             let key = places.iter().find_map(|place| keys.get(place));
+            comparable |= key.is_some();
+            old_places.extend(places);
             let key = key.map_or(path, |key| key.to_path_buf());
             self.files.insert(key, entry);
         }
-        if current.files.is_empty() || !comparable {
+        // A folder in which every file is new has none of the old ones, but it is in the same
+        // project. The files of another project tell nothing about these.
+        let is_inside = || {
+            let folder = common_folder(&old_places);
+            folder.is_some_and(|folder| keys.keys().any(|file| file.starts_with(&folder)))
+        };
+        if current.files.is_empty() || !(comparable || is_inside()) {
             let roots: Vec<_> = roots.iter().map(|root| root.display().to_string()).collect();
             return Err(crate::cli_exit::analysis_error(anyhow::anyhow!(
                 "nothing was compared: {} file(s) under {}, and none of the {} file(s) of the \
@@ -189,4 +197,13 @@ impl TdgBaseline {
         }
         Ok(self)
     }
+}
+
+/// The deepest folder that holds all of the files.
+fn common_folder(files: &[PathBuf]) -> Option<PathBuf> {
+    let mut folder = files.first()?.parent()?;
+    while !files.iter().all(|file| file.starts_with(folder)) {
+        folder = folder.parent()?;
+    }
+    Some(folder.to_path_buf())
 }

@@ -33,7 +33,7 @@ impl FormalVerificationScorer {
     /// Run Kani verification and return results
     fn run_kani_verification(&self, project_path: &Path) -> ScorerResult<KaniResult> {
         let output = Command::new("cargo")
-            .args(["kani", "--only-codegen"])
+            .args(["kani"])
             .current_dir(project_path)
             .output()
             .map_err(|e| ScorerError::CommandError(e.to_string()))?;
@@ -49,58 +49,48 @@ impl FormalVerificationScorer {
 
         Ok(KaniResult {
             all_verified: verified && !has_failures,
-            _has_proofs: true,
+            has_failures,
         })
     }
 
-    /// Score Miri compliance (3 points)
-    fn score_miri(&self, project_path: &Path, mode: ScoringMode, cache: Option<&FileCache>) -> f64 {
-        let unsafe_count = self.count_unsafe_blocks(project_path, cache);
-        if unsafe_count == 0 {
-            return MIRI_POINTS; // No unsafe = full credit
+    /// Score Miri compliance (3 points); `None` means not measured.
+    fn score_miri(
+        &self,
+        project_path: &Path,
+        mode: ScoringMode,
+        cache: Option<&FileCache>,
+    ) -> Option<f64> {
+        if self.count_unsafe_blocks(project_path, cache) == 0 {
+            return Some(MIRI_POINTS); // No unsafe = full credit
         }
-        if mode == ScoringMode::Quick || mode == ScoringMode::Fast {
-            // Fast mode: check if Miri is available without running it
-            return if self.is_miri_available() {
-                MIRI_POINTS * 0.7 // Miri installed = good credit
-            } else {
-                MIRI_POINTS * 0.3 // Not installed = minimal credit
-            };
+        if !mode.is_full() || !self.is_miri_available() {
+            return None;
         }
-        if !self.is_miri_available() {
-            return MIRI_POINTS * 0.5;
-        }
-        match self.run_miri_tests(project_path) {
-            Ok(result) if result.passed => MIRI_POINTS,
-            Ok(result) if result.has_ub_errors => 0.0,
-            Ok(_) => MIRI_POINTS * 0.5,
-            Err(_) => MIRI_POINTS * 0.3,
+        match self.run_miri_tests(project_path).ok()? {
+            result if result.has_ub_errors => Some(0.0),
+            result if result.passed => Some(MIRI_POINTS),
+            // It stopped for another reason and said nothing about the unsafe code.
+            _ => None,
         }
     }
 
-    /// Score Kani proofs (5 points)
-    fn score_kani(&self, project_path: &Path, mode: ScoringMode, cache: Option<&FileCache>) -> f64 {
-        let kani_proofs = self.count_kani_proofs(project_path, cache);
-        if kani_proofs == 0 {
-            return 0.0;
+    /// Score Kani proofs (5 points); `None` means that nobody checked the proofs.
+    fn score_kani(
+        &self,
+        project_path: &Path,
+        mode: ScoringMode,
+        cache: Option<&FileCache>,
+    ) -> Option<f64> {
+        if self.count_kani_proofs(project_path, cache) == 0 {
+            return Some(0.0);
         }
-        if mode == ScoringMode::Quick || mode == ScoringMode::Fast {
-            // Fast mode: check if Kani is available and proofs exist
-            return if self.is_kani_available() && kani_proofs >= 5 {
-                KANI_POINTS * 0.7 // Kani installed + substantial proofs
-            } else if self.is_kani_available() {
-                KANI_POINTS * 0.5 // Kani installed
-            } else {
-                KANI_POINTS * 0.4 // Not installed but has proofs
-            };
+        if !mode.is_full() || !self.is_kani_available() {
+            return None;
         }
-        if !self.is_kani_available() {
-            return KANI_POINTS * 0.3;
-        }
-        match self.run_kani_verification(project_path) {
-            Ok(result) if result.all_verified => KANI_POINTS,
-            Ok(_) => KANI_POINTS * 0.5,
-            Err(_) => KANI_POINTS * 0.2,
+        match self.run_kani_verification(project_path).ok()? {
+            result if result.has_failures => Some(0.0),
+            result if result.all_verified => Some(KANI_POINTS),
+            _ => None,
         }
     }
 
@@ -122,9 +112,7 @@ impl FormalVerificationScorer {
         let total = contract_macros + verus_specs;
 
         if total == 0 {
-            // Check for contracts/ directory with YAML — partial credit
-            let has_contracts = project_path.join("contracts").exists();
-            return if has_contracts { VERUS_POINTS * 0.2 } else { 0.0 };
+            return 0.0; // Files in contracts/ that no code uses prove nothing.
         }
 
         // Score based on annotation density
@@ -144,12 +132,13 @@ impl FormalVerificationScorer {
         mode: ScoringMode,
         cache: Option<&FileCache>,
     ) -> ScorerResult<CategoryScore> {
-        let score = self.score_miri(project_path, mode, cache)
-            + self.score_kani(project_path, mode, cache)
-            + self.score_verus(project_path, mode, cache)
-            + self.score_lean(project_path);
-
-        Ok(CategoryScore::new(score.min(MAX_POINTS), self.max_points))
+        let mut tally = Tally::default();
+        tally.add("Miri", MIRI_POINTS, self.score_miri(project_path, mode, cache));
+        tally.add("Kani", KANI_POINTS, self.score_kani(project_path, mode, cache));
+        let contracts = self.score_verus(project_path, mode, cache);
+        tally.add("contracts", VERUS_POINTS, Some(contracts));
+        tally.add("Lean", LEAN_POINTS, Some(self.score_lean(project_path)));
+        Ok(tally.score(self.max_points))
     }
 
     fn recommend_miri(&self, project_path: &Path, recs: &mut Vec<String>) {

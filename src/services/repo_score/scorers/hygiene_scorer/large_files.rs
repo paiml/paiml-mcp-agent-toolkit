@@ -10,6 +10,10 @@ use std::path::Path;
 use super::HygieneScorer;
 
 impl HygieneScorer {
+    fn history_not_measured(why: &str) -> SubcategoryScore {
+        SubcategoryScore::not_measured("C3", "No Large Files in Git History", "Hygiene", why)
+    }
+
     /// Score absence of large files in git history (C3: 5 points)
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
     pub(crate) async fn score_large_files(
@@ -25,21 +29,7 @@ impl HygieneScorer {
         // Check if this is a git repository
         tracing::debug!("score_large_files: checking if .git exists");
         if !repo_path.join(".git").exists() {
-            tracing::debug!("score_large_files: not a git repo, returning full score");
-            // Not a git repo - give full score
-            return Ok(SubcategoryScore {
-                id: "C3".to_string(),
-                name: "No Large Files in Git History".to_string(),
-                score: 5.0,
-                max_score: 5.0,
-                findings: vec![Finding {
-                    severity: Severity::Info,
-                    category: "Hygiene".to_string(),
-                    message: "Not a git repository (skipping git history check)".to_string(),
-                    location: None,
-                    impact_points: 0.0,
-                }],
-            });
+            return Ok(Self::history_not_measured("this is not a git repository"));
         }
 
         // PMAT-PERF-001: Default to HEAD only (fast), use --deep for full history
@@ -62,36 +52,26 @@ impl HygieneScorer {
             .current_dir(repo_path)
             .output();
 
-        tracing::debug!("score_large_files: piped command completed");
-        if let Ok(result) = output {
-            tracing::debug!("score_large_files: checking command status");
-            if result.status.success() {
-                tracing::debug!("score_large_files: command succeeded, parsing output");
-                let batch_output = String::from_utf8_lossy(&result.stdout);
-                tracing::debug!(
-                    "score_large_files: parsed {} bytes from command output",
-                    batch_output.len()
-                );
-
-                for line in batch_output.lines() {
-                    let parts: Vec<&str> = line.split_whitespace().collect();
-                    if parts.len() >= 4 && parts[0] == "blob" {
-                        if let Ok(size) = parts[2].parse::<u64>() {
-                            if size > ONE_MB {
-                                let filename = parts[3..].join(" ");
-                                // #239: Only penalize files that exist in the current tree.
-                                // Files removed from HEAD should not incur penalty.
-                                let file_path = repo_path.join(&filename);
-                                if !file_path.exists() {
-                                    continue;
-                                }
-                                let size_mb = size as f64 / ONE_MB as f64;
-                                large_files_found.push((filename.clone(), size_mb));
-                                deductions += 1.0; // 1 point per large file, max 5
-                            }
-                        }
-                    }
-                }
+        // The status is that of the second command, but without a history it lists nothing.
+        let listed = output.ok().filter(|o| o.status.success());
+        let Some(listed) = listed.filter(|o| !o.stdout.is_empty()) else {
+            return Ok(Self::history_not_measured("git could not read the history"));
+        };
+        for line in String::from_utf8_lossy(&listed.stdout).lines() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            let Some((&"blob", size)) = parts.first().zip(parts.get(2)) else {
+                continue;
+            };
+            let size = size.parse::<u64>().unwrap_or(0);
+            if parts.len() < 4 || size <= ONE_MB {
+                continue;
+            }
+            let filename = parts[3..].join(" ");
+            // #239: by default only files that still exist cost points. `--deep` asks for
+            // the whole history, and there a deleted file is as large as before.
+            if config.deep || repo_path.join(&filename).exists() {
+                large_files_found.push((filename, size as f64 / ONE_MB as f64));
+                deductions += 1.0; // 1 point per large file, max 5
             }
         }
 

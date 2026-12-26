@@ -57,6 +57,8 @@ impl HygieneScorer {
         for entry in walker.flatten() {
             // Check both files and directories (directories like .idea/, .vscode/ are problematic)
             let path = entry.path();
+            // The names of folders above the project say nothing about the project.
+            let path = path.strip_prefix(repo_path).unwrap_or(path);
             let path_str = path.to_string_lossy();
 
             for pattern in &team_patterns {

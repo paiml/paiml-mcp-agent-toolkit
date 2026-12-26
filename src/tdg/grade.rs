@@ -226,6 +226,32 @@ pub enum MetricCategory {
     CriticalDefect,
 }
 
+impl MetricCategory {
+    /// The most that this component can add to a score.
+    pub(crate) fn points(self) -> f32 {
+        match self {
+            Self::StructuralComplexity => 25.0,
+            Self::SemanticComplexity | Self::Duplication => 20.0,
+            Self::Coupling => 15.0,
+            Self::Documentation | Self::Consistency => 10.0,
+            Self::CriticalDefect => 0.0,
+        }
+    }
+
+    /// The name of the component in the breakdown of `pmat tdg`.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::StructuralComplexity => "structural_complexity",
+            Self::SemanticComplexity => "semantic_complexity",
+            Self::Duplication => "duplication",
+            Self::Coupling => "coupling",
+            Self::Documentation => "documentation",
+            Self::Consistency => "consistency",
+            Self::CriticalDefect => "critical_defect",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 /// Penalty attribution.
 pub struct PenaltyAttribution {

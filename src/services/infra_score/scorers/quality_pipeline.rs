@@ -47,7 +47,8 @@ impl InfraScorer for QualityPipelineScorer {
             .join("\n");
 
         // Check if sovereign-ci.yml is used — it provides test, lint, coverage, security, fmt
-        let uses_sovereign_ci = all_content.contains("sovereign-ci");
+        let uses_sovereign_ci =
+            crate::services::reusable_workflow::calls_sovereign_ci(&all_content);
 
         let mut checks = Vec::new();
         let mut findings = Vec::new();

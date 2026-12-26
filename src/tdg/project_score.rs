@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-use super::grade::Grade;
+use super::grade::{Grade, MetricCategory};
 use super::language_simple::Language;
 use super::score::TdgScore;
 
@@ -422,6 +422,20 @@ impl ProjectScore {
         self.average_score.map(Grade::from_score)
     }
 
+    /// The mean over the files that have something to measure for it, or `None`.
+    fn mean_where_measured(
+        &self,
+        category: MetricCategory,
+        points: impl Fn(&TdgScore) -> f32,
+    ) -> Option<f32> {
+        let measured = self
+            .files
+            .iter()
+            .filter(|s| !s.not_measured.contains(&category));
+        let (sum, count) = measured.fold((0.0, 0), |(sum, n), s| (sum + points(s), n + 1));
+        (count > 0).then(|| sum / count as f32)
+    }
+
     #[must_use]
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
     /// Calculate the average.
@@ -474,8 +488,14 @@ impl ProjectScore {
             / count;
         avg.duplication_ratio = self.files.iter().map(|s| s.duplication_ratio).sum::<f32>() / count;
         avg.coupling_score = self.files.iter().map(|s| s.coupling_score).sum::<f32>() / count;
-        avg.doc_coverage = self.files.iter().map(|s| s.doc_coverage).sum::<f32>() / count;
-        avg.consistency_score = self.files.iter().map(|s| s.consistency_score).sum::<f32>() / count;
+        avg.record(
+            MetricCategory::Documentation,
+            self.mean_where_measured(MetricCategory::Documentation, |s| s.doc_coverage),
+        );
+        avg.record(
+            MetricCategory::Consistency,
+            self.mean_where_measured(MetricCategory::Consistency, |s| s.consistency_score),
+        );
         avg.entropy_score = self.files.iter().map(|s| s.entropy_score).sum::<f32>() / count;
         avg.confidence = self.files.iter().map(|s| s.confidence).sum::<f32>() / count;
 
@@ -491,8 +511,8 @@ impl ProjectScore {
         // that `analyze tdg --format json` serialises.
         //
         // `calculate_total()` above re-derives a total from the *component*
-        // means instead, and the two disagree whenever any file hit the
-        // >100 → /1.1 rescale branch: on a two-file fixture the components
+        // means instead, and the two disagree when the maxima of the
+        // files differ: on a two-file fixture the components
         // said 87.75 while `average_score` said 82.75, so `pmat tdg --format
         // json` printed 87.75 and the SARIF/JSON project properties printed
         // 82.75 for the same run. The components stay as the breakdown; the

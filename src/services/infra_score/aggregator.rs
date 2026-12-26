@@ -100,7 +100,7 @@ impl InfraScoreAggregator {
         recs: &mut Vec<InfraRecommendation>,
     ) {
         for check in &category.checks {
-            if !check.passed {
+            if !check.passed && !check.not_measured {
                 let priority = if check.max_score >= 5.0 {
                     InfraPriority::Critical
                 } else if check.max_score >= 3.0 {
@@ -326,22 +326,30 @@ jobs:
     }
 
     #[tokio::test]
-    async fn test_category_totals_sum_correctly() {
+    async fn the_total_is_the_share_of_the_points_that_were_measured() {
         let tmp = TempDir::new().unwrap();
         let aggregator = InfraScoreAggregator::new();
         let result = aggregator.aggregate(tmp.path()).await.unwrap();
 
-        let expected = result.categories.workflow_architecture.score
-            + result.categories.build_reliability.score
-            + result.categories.quality_pipeline.score
-            + result.categories.deployment_release.score
-            + result.categories.supply_chain.score;
-
+        let c = &result.categories;
+        let parts = [
+            &c.workflow_architecture,
+            &c.build_reliability,
+            &c.quality_pipeline,
+            &c.deployment_release,
+            &c.supply_chain,
+        ];
+        let earned: f64 = parts.iter().map(|part| part.score).sum();
+        let reachable: f64 = parts.iter().map(|part| part.max_score).sum();
         assert!(
-            (result.total_score - expected).abs() < f64::EPSILON,
-            "total_score {} != sum of categories {}",
-            result.total_score,
-            expected
+            reachable < 100.0,
+            "an empty folder cannot answer every check"
+        );
+        let share = earned / reachable * 100.0;
+        assert!(
+            (result.total_score - share).abs() < 1e-9,
+            "{} is not {earned} of {reachable}",
+            result.total_score
         );
     }
 

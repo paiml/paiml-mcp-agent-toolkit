@@ -1,5 +1,5 @@
 use anyhow::Result;
-use pmat::tdg::{AdaptiveThresholdFactory, ResourceLimits, SchedulerFactory, TieredStorageFactory};
+use pmat::tdg::{AdaptiveThresholdFactory, SchedulerFactory, TieredStorageFactory};
 use std::sync::Arc;
 
 #[tokio::main]
@@ -10,7 +10,6 @@ async fn main() -> Result<()> {
     demo_storage_backends().await?;
     demo_scheduling().await?;
     demo_adaptive_thresholds().await?;
-    demo_resource_config().await?;
 
     println!("All TDG system components demonstrated successfully!");
     Ok(())
@@ -50,26 +49,6 @@ async fn demo_adaptive_thresholds() -> Result<()> {
     let _adaptive = AdaptiveThresholdFactory::create_default();
     println!("✓ Adaptive threshold manager created");
     println!("✓ Threshold management ready\n");
-
-    Ok(())
-}
-
-/// Demonstrate resource configuration
-async fn demo_resource_config() -> Result<()> {
-    println!("4. Resource Configuration");
-    println!("------------------------");
-
-    let _limits = ResourceLimits {
-        max_memory_mb: 500.0,
-        max_cpu_utilization: 0.8,
-        max_concurrent_ops: 10,
-        memory_warning_threshold: 0.7,
-        cpu_warning_threshold: 0.7,
-        check_interval_secs: 5,
-    };
-
-    println!("✓ Resource limits configured");
-    println!("✓ System ready for resource control\n");
 
     Ok(())
 }
