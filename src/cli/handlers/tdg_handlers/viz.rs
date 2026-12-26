@@ -6,7 +6,7 @@
 
 use super::TdgCommandConfig;
 use crate::services::agent_context::function_index::DefinitionType;
-use crate::services::agent_context::AgentContextIndex;
+use crate::services::agent_context::{AgentContextIndex, FunctionEntry};
 use crate::tdg::tdg_graph::TdgGraph;
 use crate::tdg::TdgAnalyzer;
 use anyhow::Result;
@@ -15,18 +15,7 @@ use std::path::Path;
 /// The functions under `path`, linked by the calls that the function index finds, also between files.
 /// Every function was linked with every later one of its file, called or not (GH-2719).
 fn call_graph(path: &Path) -> Result<TdgGraph> {
-    let folder = if path.is_file() {
-        path.parent().unwrap_or(path)
-    } else {
-        path
-    };
-    let here = Path::new(".");
-    let folder = if folder.as_os_str().is_empty() {
-        here
-    } else {
-        folder
-    };
-    let index = AgentContextIndex::build(folder).map_err(|e| anyhow::anyhow!(e))?;
+    let index = AgentContextIndex::build(folder_of(path)).map_err(|e| anyhow::anyhow!(e))?;
 
     let mut graph = TdgGraph::new();
     let mut names = std::collections::HashMap::new();
@@ -35,22 +24,39 @@ fn call_graph(path: &Path) -> Result<TdgGraph> {
         if !asked_for || function.definition_type != DefinitionType::Function {
             continue;
         }
-        let mut name = format!("{}::{}", function.file_path, function.function_name);
-        if graph.has_function(&name) {
-            name = format!("{name}:{}", function.start_line);
-        }
+        let name = free_name(&graph, function);
         if graph.add_function(name.clone()).is_ok() {
             names.insert(i, name);
         }
     }
     for (caller, name) in &names {
-        for callee in index.calls_indices(*caller).unwrap_or_default() {
-            if let Some(callee) = names.get(callee) {
-                graph.add_edge(name, callee)?;
-            }
+        let callees = index.calls_indices(*caller).unwrap_or_default();
+        for callee in callees.iter().filter_map(|callee| names.get(callee)) {
+            graph.add_edge(name, callee)?;
         }
     }
     Ok(graph)
+}
+
+/// `file::function`, with the line when that name is taken.
+fn free_name(graph: &TdgGraph, function: &FunctionEntry) -> String {
+    let name = format!("{}::{}", function.file_path, function.function_name);
+    match graph.has_function(&name) {
+        true => format!("{name}:{}", function.start_line),
+        false => name,
+    }
+}
+
+/// The folder of a file, or the folder itself. The parent of `lib.rs` is an empty path.
+fn folder_of(path: &Path) -> &Path {
+    let folder = match path.parent() {
+        Some(parent) if path.is_file() => parent,
+        _ => path,
+    };
+    match folder.as_os_str().is_empty() {
+        true => Path::new("."),
+        false => folder,
+    }
 }
 
 /// Parse visualization theme from string

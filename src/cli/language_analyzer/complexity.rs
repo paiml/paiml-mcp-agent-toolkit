@@ -189,16 +189,7 @@ impl ComplexityVisitor {
                 self.indented.pop();
             }
 
-            // Count control flow keywords
-            if self.is_control_flow(trimmed) {
-                self.cyclomatic += 1;
-                self.cognitive += 1 + u16::from(self.nesting());
-            }
-
-            if trimmed.contains("else") {
-                self.cyclomatic += 1;
-                self.cognitive += 1;
-            }
+            self.count_branches(trimmed);
 
             // Track nesting
             if trimmed.ends_with('{') {
@@ -210,6 +201,19 @@ impl ComplexityVisitor {
             if trimmed.starts_with('}') {
                 self.braces = self.braces.saturating_sub(1);
             }
+        }
+    }
+
+    /// Count the control flow keywords of a line.
+    fn count_branches(&mut self, trimmed: &str) {
+        if self.is_control_flow(trimmed) {
+            self.cyclomatic += 1;
+            self.cognitive += 1 + u16::from(self.nesting());
+        }
+
+        if trimmed.contains("else") {
+            self.cyclomatic += 1;
+            self.cognitive += 1;
         }
     }
 
