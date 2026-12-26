@@ -293,7 +293,7 @@ EOF
 args_for() {
     case "$1" in
     analyze_big_o|analyze_complexity|analyze_dag|analyze_dead_code|\
-    analyze_deep_context|analyze_satd|generate_context|quality_gate|scaffold_project)
+    analyze_deep_context|analyze_satd|generate_context|quality_gate|context_summary)
         printf '{"paths":[%s]}' "$PJ" ;;
     analyze_hardcoded_paths|analyze_reachability|analyze_vacuous_tests)
         printf '{"project_path":%s}' "$PJ" ;;

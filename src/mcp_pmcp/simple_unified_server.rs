@@ -7,7 +7,7 @@ use crate::mcp_pmcp::analyze_handlers::{
     AnalyzeDeepContextTool, AnalyzeSatdTool, HardcodedPathsTool, ReachabilityTool,
     VacuousTestsTool,
 };
-use crate::mcp_pmcp::context_handlers::{GenerateContextTool, GitTool, ScaffoldProjectTool};
+use crate::mcp_pmcp::context_handlers::{ContextSummaryTool, GenerateContextTool, GitTool};
 use crate::mcp_pmcp::pdmt_handler::PdmtTool;
 use crate::mcp_pmcp::quality_handlers::QualityGateTool;
 use crate::mcp_pmcp::quality_proxy_handler::QualityProxyTool;
@@ -456,7 +456,7 @@ impl SimpleUnifiedServer {
             // === Git and Context Tools (3) ===
             .tool("git_operation", GitTool)
             .tool("generate_context", GenerateContextTool)
-            .tool("scaffold_project", ScaffoldProjectTool);
+            .tool("context_summary", ContextSummaryTool);
         let builder = match auth {
             Some(provider) => builder.auth_provider(ArcAuthProvider(provider)),
             None => builder,
@@ -779,7 +779,7 @@ mod active_tests {
             ("pdmt_deterministic_todos", PdmtTool::new().metadata(), true),
             ("git_operation", GitTool.metadata(), true),
             ("generate_context", GenerateContextTool.metadata(), true),
-            ("scaffold_project", ScaffoldProjectTool.metadata(), true),
+            ("context_summary", ContextSummaryTool.metadata(), true),
             (
                 "pmat_query_code",
                 PmatQueryCodeHandler::new(index_manager.clone()).metadata(),

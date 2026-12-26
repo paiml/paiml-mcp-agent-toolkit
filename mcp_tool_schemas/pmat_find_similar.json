@@ -6,7 +6,7 @@
     "properties": {
       "function_id": {
         "type": "string",
-        "description": "Function ID to find similar functions for"
+        "description": "Function ID to find similar functions for (e.g., 'src/handlers/auth.rs::handle_login', or 'src/handlers/auth.rs::new#L120' when a file has several functions of that name)"
       },
       "limit": {
         "type": "integer",

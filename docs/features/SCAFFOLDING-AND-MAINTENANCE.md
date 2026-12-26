@@ -81,5 +81,5 @@ yours as `<hook>.pmat-backup`; `pmat hooks uninstall --restore-backup` puts it b
 
 ## MCP
 
-The MCP server offers `scaffold_project` and the other tools in the [tool list](../mcp/TOOLS.md).
-`pmat maintain` has no MCP tool.
+`pmat scaffold` and `pmat maintain` have no MCP tool. The [tool list](../mcp/TOOLS.md) has those that
+exist.

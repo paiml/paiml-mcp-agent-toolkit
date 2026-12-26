@@ -13,7 +13,7 @@ mod discovery_integration_tests {
         // Exact matches
         ("analyze_complexity", "analyze_complexity"),
         ("quality_gate", "quality_gate"),
-        ("scaffold_project", "scaffold_project"),
+        ("context_summary", "context_summary"),
         // Alias matches
         ("complexity", "analyze_complexity"),
         ("debt", "analyze_satd"),
@@ -29,12 +29,12 @@ mod discovery_integration_tests {
         ("complx", "analyze_complexity"),
         ("refactr", "refactor.start"),
         ("qualit", "quality_gate"),
-        ("scafold", "scaffold_project"),
+        ("context_sumary", "context_summary"),
         // Natural language queries
         ("analyze code complexity", "analyze_complexity"),
         ("find technical debt", "analyze_satd"),
         ("show dependencies", "analyze_dag"),
-        ("create project", "scaffold_project"),
+        ("project summary", "context_summary"),
         ("check code quality", "quality_gate"),
         ("start refactoring", "refactor.start"),
     ];
@@ -179,7 +179,7 @@ mod discovery_integration_tests {
             "quality_proxy",
             "git_operation",
             "generate_context",
-            "scaffold_project",
+            "context_summary",
         ];
 
         for expected_tool in &expected_tools {
@@ -205,10 +205,10 @@ mod discovery_integration_tests {
         let service = DiscoveryService::new();
 
         // Test category priority
-        let candidates = vec!["analyze_complexity", "scaffold_project"];
+        let candidates = vec!["analyze_complexity", "generate_context"];
         let result = service.disambiguate(candidates, None);
         assert_eq!(
-            result, "scaffold_project",
+            result, "generate_context",
             "Should prefer Generate category over Analyze"
         );
 

@@ -129,7 +129,7 @@ impl DiscoveryService {
     }
 
     fn category_priority(name: &str) -> u8 {
-        if name.starts_with("generate") || name.starts_with("scaffold") {
+        if name.starts_with("generate") {
             return 0;
         }
         if name.starts_with("analyze") {

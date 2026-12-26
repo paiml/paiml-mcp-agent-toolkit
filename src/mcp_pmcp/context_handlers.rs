@@ -11,10 +11,7 @@ use std::path::PathBuf;
 use tracing::debug;
 
 // Re-export with expected names
-pub use self::{
-    ContextGenerateTool as GenerateContextTool, ContextSummaryTool as ScaffoldProjectTool,
-    GitStatusTool as GitTool,
-};
+pub use self::{ContextGenerateTool as GenerateContextTool, GitStatusTool as GitTool};
 
 // --- Struct definitions ---
 

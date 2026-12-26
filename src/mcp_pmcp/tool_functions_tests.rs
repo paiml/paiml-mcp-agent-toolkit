@@ -1405,7 +1405,7 @@ mod dag_type_validation_tests {
     //! back `status: "completed"` with `results.dag_type: "FullDependency"` and
     //! no warning — a client that typo'd the mode received a successful-looking
     //! result for a DIFFERENT analysis than the one it asked for. The sibling
-    //! enums (`generate_context`'s `format`, `scaffold_project`'s `level`) reject
+    //! enums (`generate_context`'s `format`, `context_summary`'s `level`) reject
     //! their unknown values; a schema-declared `enum` must not be coerced.
     use super::*;
     use crate::services::deep_context::DagType;

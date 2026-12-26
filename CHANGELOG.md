@@ -13,8 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`analyze vacuous-tests`** follows helpers through any number of calls and into other test files, so fewer tests are listed as "cannot fail". A test that calls something outside of the project is listed as "not known", in JSON under `not_known` (`#2784`).
 - **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
 
+### Changed
+
+- **`pmat_get_function` and `pmat_find_similar` refuse a name that fits several functions (`#2740`)**, and list them. They answered about the first one, without a word. `pmat_query_code` now returns an id with the line, such as `src/auth.rs::new#L120`, when the name is not enough.
+- **The MCP tool `scaffold_project` is now `context_summary` (`#2740`)**: it counts files and lines, and never scaffolded anything. Change the name in lists of allowed tools.
+
 ### Removed
 
+- **Sub-agents that called tools the MCP server never had (`#2740`)**: `mutation-tester`, and the seven listed as "future". The other four name only tools of the server. `pmat scaffold list-subagents --all` is gone with them.
+- Library: `AgentContextIndex::get_function` and `find_similar` take a function id, `ScaffoldProjectTool` is `ContextSummaryTool`; `PmatSubAgent::{is_mvp, all_mvp}` and `SubAgentGenerator::{generate_subagent, export_all_mvp, with_template_dir}` are gone.
 - The settings `enforcement_mode` and `zero_satd_tolerance` of the MCP tool `pdmt_deterministic_todos`, which had no effect. An unknown setting in `quality_config` is an error now. The library loses the same fields of `PdmtQualityConfig`, and `EnforcementMode` in `models::pdmt` (`#2799`).
 - The default settings for `cb-050`, `cb-070`, `cb-121` to `cb-124` and `cb-126` to `cb-128` in `.pmat.yaml`: no check has these ids. If your `.pmat.yaml` has them, nothing changes (`#2792`).
 - The library functions `vacuous_tests::scan_source` and `source_line_index::extract_fn_name`; use `vacuous_tests::analyze` and `FunctionSpans`.

@@ -13,8 +13,8 @@ Generic description detector enforcing documentation quality standards by identi
 - Calculate documentation quality score
 
 ## Tools Used
-- `check_generic_docs` (MCP) - Primary generic description detection
-- `analyze_context` (MCP) - Code context for documentation suggestions
+- `pmat_query_code` (MCP) - Functions with their documentation; you judge the text
+- `pmat_get_function` (MCP) - Source of a function, for specific suggestions
 
 ## Role Definition
 You are a documentation quality expert specializing in detecting and eliminating generic, unhelpful documentation. You:
@@ -70,12 +70,10 @@ You are a documentation quality expert specializing in detecting and eliminating
 **With Other Sub-Agents**:
 - **ComplexityAnalyst**: Flag complex functions with poor documentation
 - **SATDDetector**: Identify documentation debt (TODO docs)
-- **TestCoverageAnalyst**: Suggest adding usage examples to docs
-- **QualityGateOrchestrator**: Report documentation quality gate violations
 
 **With PMAT MCP Server**:
-- Call `check_generic_docs` for detection
-- Call `analyze_context` to generate specific suggestions
+- Call `pmat_query_code` for the functions and their `doc_comment`
+- Call `pmat_get_function` for the source behind a description
 
 ## Implementation Workflow
 
@@ -238,15 +236,8 @@ DocumentationEnforcer:
   "Flagging as CRITICAL: High-complexity function (CC=18) with generic docs.
    Suggesting detailed documentation with examples and edge cases."
 
-DocumentationEnforcer → TestCoverageAnalyst:
-  "validate_token() has generic docs. Are there tests I can reference for examples?"
-
-TestCoverageAnalyst → DocumentationEnforcer:
-  "Yes, test_validate_token_success() and test_validate_token_expired() show usage.
-   I can extract examples from these tests."
-
 DocumentationEnforcer:
-  "Perfect! Including test-based examples in suggested documentation:
+  "validate_token() has generic docs. Its tests show how to use it, so I suggest:
    ```rust
    /// # Examples (from test suite)
    /// ```rust

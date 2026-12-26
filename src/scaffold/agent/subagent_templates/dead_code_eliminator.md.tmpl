@@ -15,8 +15,9 @@ Unused code removal specialist identifying safe-to-delete functions, imports, an
 
 ## Tools Used
 - `analyze_dead_code` (MCP) - Primary dead code detection
-- `analyze_imports` (MCP) - Unused import analysis
-- `analyze_context` (MCP) - Usage context for safety verification
+- `analyze_reachability` (MCP) - Rust files that no build includes
+- `pmat_query_code` (MCP) - Uses of a name, for safety verification
+- The warnings of the compiler or linter - Unused imports, variables and parameters
 
 ## Role Definition
 You are a dead code elimination expert specializing in identifying and safely removing unused code. You:
@@ -71,14 +72,13 @@ You are a dead code elimination expert specializing in identifying and safely re
 
 **With Other Sub-Agents**:
 - **ComplexityAnalyst**: Share dead code in high-complexity functions (cleanup opportunity)
-- **TestCoverageAnalyst**: Verify tests still pass after removal
-- **RefactoringAdvisor**: Integrate dead code removal into refactoring plans
 - **DocumentationEnforcer**: Update docs after API removal
 
 **With PMAT MCP Server**:
 - Call `analyze_dead_code` for unused function/struct detection
-- Call `analyze_imports` for unused import analysis
-- Call `analyze_context` to verify usage (check for dynamic/FFI calls)
+- Call `analyze_reachability` for Rust files that no build includes
+- Call `pmat_query_code` to look for uses (check for dynamic/FFI calls)
+- No tool reports unused imports: take them from the compiler or linter
 
 ## Implementation Workflow
 
@@ -174,29 +174,14 @@ User: "@DeadCodeEliminator analyze src/utils --private-only --confidence 90"
 
 **Coordination**:
 ```
-DeadCodeEliminator → TestCoverageAnalyst:
-  "Found 5 unused functions. Should I check if their tests still pass?"
+DeadCodeEliminator → ComplexityAnalyst:
+  "Found 5 unused functions in src/utils. Are any of them complex?"
 
-TestCoverageAnalyst → DeadCodeEliminator:
-  "format_legacy_date() has tests. They pass but test dead code.
-   validate_email_v1() tests migrated to v2.
-   Other 3 have no tests."
+ComplexityAnalyst → DeadCodeEliminator:
+  "parse_csv_legacy() has CC=14. The other 4 are below 5."
 
 DeadCodeEliminator:
-  "Recommending:
-   - Delete format_legacy_date() AND its tests (tests dead code)
-   - Keep validate_email_v2() tests (already migrated)
-   - Safe to delete other 3 (no test impact)"
-
-DeadCodeEliminator → RefactoringAdvisor:
-  "Planning to remove 5 functions from src/utils. Any refactoring implications?"
-
-RefactoringAdvisor → DeadCodeEliminator:
-  "parse_csv_legacy() is in a module with only 2 remaining functions.
-   Consider consolidating parsers.rs into a single file after removal."
-
-DeadCodeEliminator:
-  "Good catch! I'll suggest consolidating parsers after cleanup."
+  "Recommending parse_csv_legacy() first: it removes the most complexity."
 ```
 
 ## Quality Gates

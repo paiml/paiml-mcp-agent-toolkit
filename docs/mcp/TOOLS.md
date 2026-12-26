@@ -134,9 +134,9 @@ reproduced across agents.
 
 ## Git & Context Tools (3)
 
-Two of these three are named for a mutation they do not perform. The names are
-historical aliases held for wire compatibility; the behaviour below is what the
-handlers actually do, and it is what `tools/list` says.
+One of these three is named for a mutation it does not perform. The name is held
+for wire compatibility; the behaviour below is what the handler actually does, and
+it is what `tools/list` says.
 
 ### 14. `git_operation`
 **Read-only.** Despite the name, this is `GitStatusTool`: it queries git
@@ -148,10 +148,9 @@ Generates project context (file tree plus an optional dependency graph) for LLM/
 consumption — the MCP equivalent of `pmat context`. Args: `paths`, `format` (`json`),
 `max_depth`, `include_dependencies`.
 
-### 16. `scaffold_project`
-**Writes nothing.** Despite the name, this is `ContextSummaryTool`: it produces a
-high-level project summary for the given paths. It does not scaffold a project and
-does not create files. Args: `paths`, `level` (`brief` / `normal` / `detailed`).
+### 16. `context_summary`
+**Writes nothing.** Counts the files and lines per language for the given paths.
+Until 3.75 its name was `scaffold_project`, and it never scaffolded one. Args: `paths`, `level` (`brief` / `normal` / `detailed`).
 
 ---
 
@@ -172,9 +171,13 @@ Returns detailed information about a function by its ID: full metadata including
 source code, quality metrics, and SATD markers. (Source retrieval was restored in
 v3.18.2 after an incremental-save bug that wiped the `source` column.)
 
+The ID is `file_path::function_name`. When a file has several functions of that
+name, the tool refuses and lists them: add the line where the one you mean starts,
+as in `src/auth.rs::new#L120`. The IDs that `pmat_query_code` returns have it already.
+
 ### 19. `pmat_find_similar`
 Finds functions similar to a reference function — related code, potential
-duplicates, or other implementations of the same pattern.
+duplicates, or other implementations of the same pattern. It takes the same IDs.
 
 ### 20. `pmat_index_stats`
 Reports code-index statistics: function counts, quality distribution, index health.

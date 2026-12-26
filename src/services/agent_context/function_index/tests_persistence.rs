@@ -780,7 +780,7 @@ fn find_similar_after_sqlite_load_keeps_near_duplicate_beside_superset_name() {
 
     let built = AgentContextIndex::build(project_path).expect("building the index must succeed");
     let found_built = built
-        .find_similar("src/lib.rs", "parse_port_number", 5)
+        .find_similar("src/lib.rs::parse_port_number", 5)
         .expect("find_similar on the built index must succeed");
     assert!(
         found_built.iter().any(|r| r.function_name == "parse_port_copy"),
@@ -791,7 +791,7 @@ fn find_similar_after_sqlite_load_keeps_near_duplicate_beside_superset_name() {
     built.save(&idx_path).expect("saving to a writable dir must succeed");
     let loaded = AgentContextIndex::load(&idx_path).expect("a clean pair loads");
     let found_loaded = loaded
-        .find_similar("src/lib.rs", "parse_port_number", 5)
+        .find_similar("src/lib.rs::parse_port_number", 5)
         .expect("find_similar on the loaded index must succeed");
     assert!(
         found_loaded.iter().any(|r| r.function_name == "parse_port_copy"),

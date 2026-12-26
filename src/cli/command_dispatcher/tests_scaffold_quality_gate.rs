@@ -104,7 +104,7 @@
     async fn test_scaffold_list_subagents_routing() {
         let server = create_test_server();
         let command = Commands::Scaffold {
-            command: ScaffoldCommands::ListSubagents { all: false },
+            command: ScaffoldCommands::ListSubagents,
         };
         let result = CommandDispatcher::execute_command(command, server).await;
         assert!(result.is_ok());

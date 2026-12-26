@@ -14,6 +14,7 @@ pub(crate) fn is_test_file_path_for_test(path: &str) -> bool {
 mod enrichment;
 pub(crate) mod extract_candidates;
 mod formatters;
+mod function_id;
 pub(crate) mod grades;
 pub(crate) mod ptx_diagnostics;
 pub(crate) mod ptx_flow;

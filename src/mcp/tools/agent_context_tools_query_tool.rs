@@ -19,9 +19,18 @@ fn parse_output_format(params: &Value) -> Result<QueryOutputFormat, ToolError> {
     }
 }
 
-fn format_detailed_result(r: &crate::services::agent_context::QueryResult, max_lines: usize) -> Value {
+/// The id that the lookup tools take for this function.
+fn result_id(index: &AgentContextIndex, r: &crate::services::agent_context::QueryResult) -> String {
+    index.function_id(&r.file_path, &r.function_name, r.start_line)
+}
+
+fn format_detailed_result(
+    index: &AgentContextIndex,
+    r: &crate::services::agent_context::QueryResult,
+    max_lines: usize,
+) -> Value {
     let mut result = json!({
-        "id": format!("{}::{}", r.file_path, r.function_name),
+        "id": result_id(index, r),
         "name": r.function_name,
         "file_path": r.file_path,
         "start_line": r.start_line,
@@ -54,9 +63,13 @@ fn format_detailed_result(r: &crate::services::agent_context::QueryResult, max_l
     result
 }
 
-fn format_compact_result(r: &crate::services::agent_context::QueryResult, max_lines: usize) -> Value {
+fn format_compact_result(
+    index: &AgentContextIndex,
+    r: &crate::services::agent_context::QueryResult,
+    max_lines: usize,
+) -> Value {
     let mut result = json!({
-        "id": format!("{}::{}", r.file_path, r.function_name),
+        "id": result_id(index, r),
         "file_path": r.file_path,
         "lines": [r.start_line, r.end_line],
         "signature": r.signature,
@@ -85,9 +98,10 @@ fn build_query_response(
     matched: usize,
     format: QueryOutputFormat,
     query_time_ms: u64,
-    manifest: &crate::services::agent_context::IndexManifest,
+    index: &AgentContextIndex,
     max_lines: usize,
 ) -> Value {
+    let manifest = index.manifest();
     let stats = json!({
         "function_count": manifest.function_count,
         "file_count": manifest.file_count,
@@ -106,7 +120,7 @@ fn build_query_response(
         }
         QueryOutputFormat::Compact => {
             let results_json: Vec<Value> =
-                results.iter().map(|r| format_compact_result(r, max_lines)).collect();
+                results.iter().map(|r| format_compact_result(index, r, max_lines)).collect();
             json!({
                 "results": results_json,
                 "total": results.len(),
@@ -116,7 +130,7 @@ fn build_query_response(
         }
         QueryOutputFormat::Detailed => {
             let results_json: Vec<Value> =
-                results.iter().map(|r| format_detailed_result(r, max_lines)).collect();
+                results.iter().map(|r| format_detailed_result(index, r, max_lines)).collect();
             json!({
                 "results": results_json,
                 "total": results.len(),
@@ -380,7 +394,7 @@ impl McpTool for QueryCodeTool {
             matched,
             format,
             query_time_ms,
-            index.manifest(),
+            &index,
             max_lines,
         );
         Ok(crate::utils::output_budget::apply_mcp_output_budget(
@@ -394,26 +408,10 @@ impl McpTool for QueryCodeTool {
 mod response_count_tests {
     use super::*;
 
-    fn manifest() -> crate::services::agent_context::IndexManifest {
-        crate::services::agent_context::IndexManifest {
-            version: "test".to_string(),
-            built_at: "2025-01-01T00:00:00Z".to_string(),
-            project_root: "/test".to_string(),
-            function_count: 0,
-            file_count: 0,
-            languages: Vec::new(),
-            avg_tdg_score: 0.0,
-            tdg_scale: crate::services::agent_context::TDG_SCALE.to_string(),
-            file_checksums: std::collections::HashMap::new(),
-            last_incremental_changes: 0,
-            run_counter: 0,
-            built_at_commit: None,
-        }
-    }
-
     #[test]
     fn response_reports_matched_returned_and_truncated() {
-        let m = manifest();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let m = AgentContextIndex::build(dir.path()).expect("an empty project has an index");
         let cut = build_query_response(&[], 30, QueryOutputFormat::Compact, 0, &m, 60);
         assert_eq!(cut["matched"], 30);
         assert_eq!(cut["returned"], 0);
