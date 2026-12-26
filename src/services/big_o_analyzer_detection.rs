@@ -123,6 +123,20 @@ impl BigOAnalyzer {
         String::from_utf8_lossy(&mask_non_code(function, syntax)).into_owned()
     }
 
+    /// Follows the braces of a line in `open`. Returns the lowest value on the way.
+    fn count_braces(text: &str, open: &mut usize) -> usize {
+        let mut lowest = *open;
+        for brace in text.chars().filter(|c| matches!(c, '{' | '}')) {
+            *open = if brace == '{' {
+                *open + 1
+            } else {
+                open.saturating_sub(1)
+            };
+            lowest = lowest.min(*open);
+        }
+        lowest
+    }
+
     /// How many loops are inside of each other at the deepest place. A loop ends where
     /// its own block ends: in Python by the indentation, elsewhere at its `}`, or at the
     /// `;` of `for (…) x();` (GH-2761).
@@ -143,15 +157,7 @@ impl BigOAnalyzer {
                 continue;
             }
             let before = braces;
-            let mut lowest = braces;
-            for brace in text.chars().filter(|c| matches!(c, '{' | '}')) {
-                braces = if brace == '{' {
-                    braces + 1
-                } else {
-                    braces.saturating_sub(1)
-                };
-                lowest = lowest.min(braces);
-            }
+            let lowest = Self::count_braces(text, &mut braces);
             if is_loop {
                 deepest = deepest.max(open.len() + 1);
                 let ends_here = braces <= before && text.ends_with(['}', ';']);

@@ -138,6 +138,34 @@ pub fn extract_file_details(
     })
 }
 
+/// Whether the value of a field is a function: `go = () => 1`.
+fn holds_function(field: Node) -> bool {
+    let value = field.child_by_field_name("value");
+    value.is_some_and(|v| matches!(v.kind(), "arrow_function" | "function_expression"))
+}
+
+/// The names of the classes around the children of `node`: `Outer::Inner::`.
+fn class_path(node: Node, class: &str, source: &str) -> String {
+    match (node.kind(), node.child_by_field_name("name")) {
+        ("class_definition" | "class_declaration" | "abstract_class_declaration", Some(name)) => {
+            format!("{class}{}::", &source[name.byte_range()])
+        }
+        _ => class.to_string(),
+    }
+}
+
+/// What a member of a class is, and its language.
+fn member_kind(node: Node) -> Option<(ChunkType, &'static str)> {
+    let (chunk_type, language) = match node.kind() {
+        "function_definition" => (ChunkType::Function, "python"),
+        "class_definition" => (ChunkType::Class, "python"),
+        "method_definition" | "public_field_definition" => (ChunkType::Function, "typescript"),
+        _ => return None,
+    };
+    let is_function = node.kind() != "public_field_definition" || holds_function(node);
+    is_function.then_some((chunk_type, language))
+}
+
 /// The methods and inner classes of classes, as `Class::method`. The functions above keep a class in one
 /// piece, so `extract --list` and `query` had none of them (GH-2739, GH-2754).
 fn extract_class_members(
@@ -148,31 +176,13 @@ fn extract_class_members(
     source: &str,
     chunks: &mut Vec<CodeChunk>,
 ) {
-    let holds_function = |field: Node| {
-        let value = field.child_by_field_name("value");
-        value.is_some_and(|v| matches!(v.kind(), "arrow_function" | "function_expression"))
-    };
-    let found = match node.kind() {
-        _ if !in_class => None,
-        "function_definition" => Some((ChunkType::Function, "python")),
-        "class_definition" => Some((ChunkType::Class, "python")),
-        "method_definition" => Some((ChunkType::Function, "typescript")),
-        "public_field_definition" if holds_function(node) => {
-            Some((ChunkType::Function, "typescript"))
-        }
-        _ => None,
-    };
+    let found = member_kind(node).filter(|_| in_class);
     if let Some(((chunk_type, language), name)) = found.zip(node.child_by_field_name("name")) {
         let name = format!("{class}{}", &source[name.byte_range()]);
         let content = source[node.byte_range()].to_string();
         push_chunk(chunks, chunk_type, name, language, node, content);
     }
-    let class = match (node.kind(), node.child_by_field_name("name")) {
-        ("class_definition" | "class_declaration" | "abstract_class_declaration", Some(name)) => {
-            &format!("{class}{}::", &source[name.byte_range()])
-        }
-        _ => class,
-    };
+    let class = &class_path(node, class, source);
     let members = match node.kind() {
         "class_body" => true,
         "block" => parent == "class_definition",
@@ -200,6 +210,14 @@ fn collect_unreadable_lines(node: Node, lines: &mut Vec<[usize; 2]>) {
     }
 }
 
+fn holds_items(item: &ExtractedItem, has_classes: bool) -> bool {
+    match item.item_type.as_str() {
+        "module" | "test_module" => true,
+        "class" => has_classes,
+        _ => false,
+    }
+}
+
 /// Put each item into the innermost module around it, or class if `has_classes`.
 ///
 /// `flat_items` are sorted by their first line, the longest first.
@@ -212,10 +230,10 @@ fn nest_children(flat_items: Vec<ExtractedItem>, has_classes: bool) -> Vec<Extra
         while let Some(done) = open.pop_if(|parent| item.end_line > parent.end_line) {
             add(done, &mut open, &mut top);
         }
-        match item.item_type.as_str() {
-            "module" | "test_module" => open.push(item),
-            "class" if has_classes => open.push(item),
-            _ => add(item, &mut open, &mut top),
+        if holds_items(&item, has_classes) {
+            open.push(item);
+        } else {
+            add(item, &mut open, &mut top);
         }
     }
     while let Some(done) = open.pop() {

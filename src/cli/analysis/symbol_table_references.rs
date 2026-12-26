@@ -148,13 +148,21 @@ fn opening_delimiter(
     next: Option<u8>,
     syntax: CommentSyntax,
 ) -> Option<(MaskState, usize)> {
-    match (syntax, b, next) {
-        (CommentSyntax::Hash, b'#', _) => Some((MaskState::LineComment, 1)),
-        (CommentSyntax::Hash, b'/', _) => None,
-        (_, b'/', Some(b'/')) => Some((MaskState::LineComment, 2)),
-        (_, b'/', Some(b'*')) => Some((MaskState::BlockComment, 2)),
-        (CommentSyntax::Go, b'`', _) => Some((MaskState::RawString, 1)),
-        (_, b'"', _) => Some((MaskState::StringLiteral, 1)),
+    let slashes = syntax != CommentSyntax::Hash;
+    match (b, next) {
+        (b'"', _) => Some((MaskState::StringLiteral, 1)),
+        (b'#', _) if !slashes => Some((MaskState::LineComment, 1)),
+        (b'`', _) if syntax == CommentSyntax::Go => Some((MaskState::RawString, 1)),
+        (b'/', Some(second)) if slashes => comment_delimiter(second),
+        _ => None,
+    }
+}
+
+/// `//` or `/*`, by the character after the first `/`.
+fn comment_delimiter(second: u8) -> Option<(MaskState, usize)> {
+    match second {
+        b'/' => Some((MaskState::LineComment, 2)),
+        b'*' => Some((MaskState::BlockComment, 2)),
         _ => None,
     }
 }

@@ -43,27 +43,29 @@ fn is_name(c: char) -> bool {
 /// The length of the group in brackets at the start of `text`.
 fn group(text: &str) -> usize {
     let mut depth = 0;
-    for (at, byte) in text.bytes().enumerate() {
-        match byte {
-            b'(' | b'[' | b'{' => depth += 1,
-            b')' | b']' | b'}' if depth <= 1 => return at + 1,
-            b')' | b']' | b'}' => depth -= 1,
-            _ => {}
-        }
-    }
-    text.len()
+    let end = text.bytes().position(|byte| {
+        let change = match byte {
+            b'(' | b'[' | b'{' => 1,
+            b')' | b']' | b'}' => -1,
+            _ => 0,
+        };
+        depth += change;
+        change < 0 && depth <= 0
+    });
+    end.map_or(text.len(), |at| at + 1)
 }
 
 /// The part of `text` before the `<...>` at its end.
 fn without_generics(text: &str) -> &str {
     let mut depth = 0;
     for (at, byte) in text.bytes().enumerate().rev() {
-        match byte {
-            b'>' => depth += 1,
-            b'<' if depth == 1 => return text[..at].trim_end(),
-            b'<' => depth -= 1,
-            _ if depth == 0 => return text,
-            _ => {}
+        depth += i32::from(byte == b'>');
+        if depth == 0 {
+            return text;
+        }
+        depth -= i32::from(byte == b'<');
+        if depth == 0 {
+            return text[..at].trim_end();
         }
     }
     text
@@ -168,6 +170,32 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    fn read(&mut self, at: usize, byte: u8) {
+        match byte {
+            b'{' => self.open(at),
+            b'}' => self.close(at),
+            b';' => self.semicolon(at),
+            b'\n' => self.new_line(at),
+            _ => self.bracket(byte),
+        }
+    }
+
+    fn bracket(&mut self, byte: u8) {
+        match byte {
+            b'(' | b'[' => self.parens += 1,
+            b')' | b']' => self.parens = self.parens.saturating_sub(1),
+            _ => {}
+        }
+    }
+
+    /// In Go the end of a line ends a statement, outside of brackets.
+    fn new_line(&mut self, at: usize) {
+        self.line += 1;
+        if self.go && self.parens == 0 {
+            self.statement = at + 1;
+        }
+    }
+
     fn header(&self, at: usize) -> &'a str {
         without_attributes(&self.code[self.statement..at])
     }
@@ -182,6 +210,9 @@ impl<'a> Reader<'a> {
 
     /// `int Add(int a) => a + 1;` is a function, too.
     fn semicolon(&mut self, at: usize) {
+        if self.parens > 0 {
+            return;
+        }
         let header = self.header(at);
         if let Some((name, after)) = method(header) {
             if after.trim_start().starts_with("=>") {
@@ -246,18 +277,7 @@ impl LanguageAnalyzer for BraceAnalyzer {
             functions: Vec::new(),
         };
         for (at, byte) in code.bytes().enumerate() {
-            match byte {
-                b'\n' => reader.line += 1,
-                b'(' | b'[' => reader.parens += 1,
-                b')' | b']' => reader.parens = reader.parens.saturating_sub(1),
-                b'{' => reader.open(at),
-                b'}' => reader.close(at),
-                b';' if reader.parens == 0 => reader.semicolon(at),
-                _ => {}
-            }
-            if self.go && byte == b'\n' && reader.parens == 0 {
-                reader.statement = at + 1;
-            }
+            reader.read(at, byte);
         }
         reader.functions
     }

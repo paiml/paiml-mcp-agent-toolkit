@@ -124,17 +124,25 @@ fn body(lines: &[&str], start: usize, expressions: bool) -> Body {
         if at > start && depth == 0 && !GOES_ON.iter().any(|word| code.starts_with(word)) {
             return Body::Missing;
         }
-        for c in code.chars() {
-            match c {
-                '(' | '[' => depth += 1,
-                ')' | ']' => depth -= 1,
-                '{' if depth == 0 => return Body::Block(at),
-                '=' if depth == 0 && expressions => return Body::Expression,
-                _ => {}
-            }
+        match body_mark(code, &mut depth, expressions) {
+            Some('{') => return Body::Block(at),
+            Some(_) => return Body::Expression,
+            None => {}
         }
     }
     Body::Missing
+}
+
+/// The first `{`, or `=` if `expressions`, outside of brackets. `depth` counts the open ones.
+fn body_mark(code: &str, depth: &mut i32, expressions: bool) -> Option<char> {
+    code.chars().find(|c| {
+        match c {
+            '(' | '[' => *depth += 1,
+            ')' | ']' => *depth -= 1,
+            _ => {}
+        }
+        *depth == 0 && (*c == '{' || expressions && *c == '=')
+    })
 }
 
 fn is_comment_or_blank(trimmed: &str) -> bool {
