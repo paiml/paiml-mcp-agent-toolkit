@@ -55,26 +55,46 @@ fn marked_text(line: &Value) -> String {
         .collect()
 }
 
+/// The nouns of the compiler. Their plurals begin with the same letters.
+const NOUNS: [(&str, DeadCodeKind); 11] = [
+    ("function", DeadCodeKind::Function),
+    ("method", DeadCodeKind::Method),
+    ("struct", DeadCodeKind::Struct),
+    ("enum", DeadCodeKind::Enum),
+    ("variant", DeadCodeKind::Variant),
+    ("field", DeadCodeKind::Field),
+    ("constant", DeadCodeKind::Constant),
+    ("static", DeadCodeKind::Static),
+    ("module", DeadCodeKind::Module),
+    ("trait", DeadCodeKind::Trait),
+    ("alias", DeadCodeKind::TypeAlias),
+];
+
+fn unknown_kind() -> DeadCodeKind {
+    DeadCodeKind::Other("unknown".to_string())
+}
+
+/// The kind of one of several "associated items", from the keyword in front of it.
+fn mixed_item_kind(before: &str) -> DeadCodeKind {
+    match before.split_whitespace().last() {
+        Some("fn") => DeadCodeKind::Method,
+        Some("const") => DeadCodeKind::Constant,
+        _ => unknown_kind(),
+    }
+}
+
 /// The kind that the noun of the message names: "associated function `x` is never used",
 /// "multiple methods are never used". "Associated items" are of mixed kinds, and there the
 /// keyword in front of the item tells: `before` is its source line up to the name.
 fn dead_kind(message: &str, before: &str) -> DeadCodeKind {
     let subject = message.split('`').next().unwrap_or_default();
     let subject = subject.split(" are never").next().unwrap_or_default();
-    match subject.split_whitespace().last().unwrap_or_default() {
-        "function" | "functions" => DeadCodeKind::Function,
-        "method" | "methods" => DeadCodeKind::Method,
-        "struct" | "structs" => DeadCodeKind::Struct,
-        "enum" | "enums" => DeadCodeKind::Enum,
-        "variant" | "variants" => DeadCodeKind::Variant,
-        "field" | "fields" => DeadCodeKind::Field,
-        "constant" | "constants" => DeadCodeKind::Constant,
-        "static" | "statics" => DeadCodeKind::Static,
-        "module" | "modules" => DeadCodeKind::Module,
-        "trait" | "traits" => DeadCodeKind::Trait,
-        "alias" | "aliases" => DeadCodeKind::TypeAlias,
-        "items" if before.trim_end().ends_with("fn") => DeadCodeKind::Method,
-        "items" if before.trim_end().ends_with("const") => DeadCodeKind::Constant,
-        _ => DeadCodeKind::Other("unknown".to_string()),
+    let noun = subject.split_whitespace().last().unwrap_or_default();
+    if noun == "items" {
+        return mixed_item_kind(before);
     }
+    let known = NOUNS
+        .iter()
+        .find(|(singular, _)| noun.starts_with(singular));
+    known.map_or_else(unknown_kind, |(_, kind)| kind.clone())
 }

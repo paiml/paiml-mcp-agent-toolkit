@@ -106,6 +106,17 @@ fn parse_pv_proof_status(raw_json: &str, contract: Option<&str>) -> Value {
     })
 }
 
+fn proof_status_command(pv_bin: &str, contracts_dir: &Path) -> Command {
+    let mut cmd = Command::new(pv_bin);
+    cmd.args(["proof-status", "--format", "json"]);
+    let binding = contracts_dir.join("binding.yaml");
+    if binding.is_file() {
+        cmd.arg("--binding").arg(&binding);
+    }
+    cmd.arg(contracts_dir);
+    cmd
+}
+
 fn invoke_pv_proof_status_with_timeout(
     pv_bin: &str,
     root: &Path,
@@ -116,14 +127,8 @@ fn invoke_pv_proof_status_with_timeout(
     if !contracts_dir.is_dir() {
         return not_measured_payload("contracts/ directory not found", contract);
     }
-    let mut cmd = Command::new(pv_bin);
-    cmd.args(["proof-status", "--format", "json"]);
-    let binding = contracts_dir.join("binding.yaml");
-    if binding.is_file() {
-        cmd.arg("--binding").arg(&binding);
-    }
-    cmd.arg(&contracts_dir);
-    let reason = match run_with_timeout(&mut cmd, timeout) {
+    let reason = match run_with_timeout(&mut proof_status_command(pv_bin, &contracts_dir), timeout)
+    {
         Err(e) => format!("`{pv_bin}` unavailable: {e}"),
         Ok(None) => format!(
             "`{pv_bin} proof-status` timed out after {}ms",
