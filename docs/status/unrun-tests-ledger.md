@@ -14,7 +14,7 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-966 lib tests are compiled by no leg.
+968 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 7 test(s)
 
@@ -1024,6 +1024,13 @@ crate::services::semantic::chunker::tests::coverage_tests::test_c_feature_disabl
 needs `cpp-ast` OFF; in `core-languages`, so ON in every leg.
 
 crate::services::semantic::chunker::tests::coverage_tests::test_cpp_feature_disabled
+
+## `not(go-ast)` — 2 test(s)
+
+needs `go-ast` OFF; in `core-languages` since 3.77.0, so ON in every leg.
+
+crate::services::agent_context::function_index::build::skipped_file_reporting_tests::go_source_is_refused_by_this_build_and_therefore_reportable
+crate::services::semantic::chunker::tests::coverage_tests::test_go_feature_disabled
 
 ## `not(mcp-http)` — 1 test(s)
 

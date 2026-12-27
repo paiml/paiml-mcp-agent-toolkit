@@ -205,7 +205,7 @@ impl PythonAnalyzer {
     fn module_metrics(lines: &[&str]) -> ComplexityMetrics {
         let masked = Self::module_level_lines(lines);
         let refs: Vec<&str> = masked.iter().map(String::as_str).collect();
-        let mut visitor = ComplexityVisitor::new();
+        let mut visitor = ComplexityVisitor::outside();
         visitor.analyze_lines(&refs);
         visitor.into_metrics()
     }

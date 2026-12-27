@@ -14,6 +14,8 @@ mod javascript;
 mod python;
 mod rust;
 mod swift_kotlin;
+#[cfg(feature = "tree-sitter")]
+mod tree;
 mod types;
 
 // Re-export all public items that were previously public from the single file
@@ -110,6 +112,17 @@ fn file_contains(path: &Path, needle: &str) -> bool {
     std::fs::read_to_string(path).is_ok_and(|content| content.contains(needle))
 }
 
+/// Are the functions of this language scored from a syntax tree?
+fn has_grammar(language: Language) -> bool {
+    #[cfg(feature = "tree-sitter")]
+    return tree::grammar(language).is_some();
+    #[cfg(not(feature = "tree-sitter"))]
+    {
+        let _ = language;
+        false
+    }
+}
+
 async fn try_ast_analysis(path: &Path, language: Language) -> Option<FileComplexityMetrics> {
     // Issue #1068: every branch below records WHICH analyzer produced the
     // file's numbers, here at the point where the choice is made. See
@@ -117,10 +130,14 @@ async fn try_ast_analysis(path: &Path, language: Language) -> Option<FileComplex
     use ast_fallback::Provenance;
 
     if language != Language::Rust {
-        // Not a degradation: this build has no AST complexity analyzer for
-        // that language, so the heuristic counter is the only analyzer there
-        // has ever been for it.
-        ast_fallback::record(path, Provenance::Heuristic);
+        // Not a degradation: without a grammar in this build, the word counter
+        // is the only analyzer there is for that language.
+        let provenance = if has_grammar(language) {
+            Provenance::Ast
+        } else {
+            Provenance::Heuristic
+        };
+        ast_fallback::record(path, provenance);
         return None;
     }
 
@@ -181,6 +198,18 @@ fn create_empty_metrics(path: &Path, content: &str) -> FileComplexityMetrics {
 /// running their own regex over the raw file (#655, #661).
 #[must_use]
 pub fn create_analyzer(language: Language) -> Box<dyn LanguageAnalyzer> {
+    let text = create_text_analyzer(language);
+    #[cfg(feature = "tree-sitter")]
+    if tree::grammar(language).is_some() {
+        return Box::new(tree::TreeScored {
+            inner: text,
+            language,
+        });
+    }
+    text
+}
+
+fn create_text_analyzer(language: Language) -> Box<dyn LanguageAnalyzer> {
     match language {
         Language::Rust => Box::new(RustAnalyzer),
         Language::JavaScript | Language::TypeScript => Box::new(JavaScriptAnalyzer),
@@ -236,16 +265,15 @@ fn process_function_infos(
     function_infos: Vec<FunctionInfo>,
     analyzer: &dyn LanguageAnalyzer,
 ) -> Vec<FunctionComplexity> {
+    let scores = analyzer.score(content, &function_infos);
     function_infos
         .into_iter()
-        .map(|info| {
-            let metrics = analyzer.estimate_complexity(content, &info);
-            FunctionComplexity {
-                name: info.name,
-                line_start: (info.line_start + 1) as u32,
-                line_end: (info.line_end + 1) as u32,
-                metrics,
-            }
+        .zip(scores)
+        .map(|(info, metrics)| FunctionComplexity {
+            name: info.name,
+            line_start: (info.line_start + 1) as u32,
+            line_end: (info.line_end + 1) as u32,
+            metrics,
         })
         .collect()
 }
@@ -312,7 +340,7 @@ mod tests {
 
         assert!(metrics.cyclomatic > 1);
         assert!(metrics.cognitive > 0);
-        assert_eq!(metrics.nesting_max, 3);
+        assert_eq!(metrics.nesting_max, 2, "as in the syntax tree");
     }
 
     /// TDD Test: Integration test to expose the real bug

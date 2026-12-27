@@ -1514,6 +1514,13 @@ fn write_tail_fixtures(root: &Path, modules: &mut [String]) {
         "pub fn add(a: i32, b: i32) i32 {\n    return a + b;\n}\n",
     )
     .expect("write mod.zig");
+    // A language without a grammar in this build: its complexity is counted word
+    // by word, and `analysis_provenance.heuristic` says so.
+    std::fs::write(
+        root.join("src/report.php"),
+        "<?php\nfunction report($rows) {\n    if (count($rows) > 0) {\n        return 1;\n    }\n    return 0;\n}\n",
+    )
+    .expect("write report.php");
 
     // A file that is not valid Rust, so `files_not_analyzed` counts something.
     //

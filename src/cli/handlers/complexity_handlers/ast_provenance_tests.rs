@@ -115,8 +115,8 @@ async fn provenance_counts_are_stated_against_files_analyzed() {
 }
 
 /// COUNTER-TEST bounding the over-correction: a tree that parses cleanly must
-/// NOT be labelled as having fallen back, and a non-Rust file — which never had
-/// an AST analyzer in this build — is `heuristic`, not `heuristic_fallback`.
+/// NOT be labelled as having fallen back, and a file of a language without a
+/// grammar in this build is `heuristic`, not `heuristic_fallback`.
 /// Reporting a normal path as a degradation is the same defect pointing the
 /// other way.
 #[tokio::test]
@@ -134,21 +134,26 @@ async fn a_clean_parse_is_not_reported_as_a_fallback() {
         "def h(x):\n    if x > 0:\n        return x\n    return -x\n",
     )
     .expect("app.py");
+    std::fs::write(
+        dir.path().join("src/app.php"),
+        "<?php\nfunction h($x) {\n    return $x;\n}\n",
+    )
+    .expect("app.php");
 
     let doc = json_for(dir.path()).await;
     let prov = &doc["analysis_provenance"];
 
     assert_eq!(prov["heuristic_fallback"], 0, "doc: {doc}");
-    assert_eq!(prov["ast"], 1, "the Rust file parsed: {doc}");
+    assert_eq!(prov["ast"], 2, "Rust and Python have a syntax tree: {doc}");
     assert_eq!(
         prov["heuristic"], 1,
-        "Python has no AST complexity analyzer in this build; that is the \
+        "PHP has no AST complexity analyzer in this build; that is the \
          normal path and must not be reported as a degradation: {doc}"
     );
 
     for f in doc["files"].as_array().expect("files array") {
         let path = f["path"].as_str().unwrap_or_default();
-        let want = if path.ends_with(".py") {
+        let want = if path.ends_with(".php") {
             "heuristic"
         } else {
             "ast"

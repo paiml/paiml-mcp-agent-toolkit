@@ -126,12 +126,8 @@ async fn the_languages_are_those_that_each_command_reads() {
         });
         let cells = row.map(|row| row.split('|').skip(2).map(|cell| cell.trim() != "no"));
         let shown: Vec<bool> = cells.map_or(vec![false; 3], |cells| cells.take(3).collect());
-        // `--features go-ast` and others add to the table.
-        if cfg!(not(any(
-            feature = "go-ast",
-            feature = "java-ast",
-            feature = "shell-ast"
-        ))) {
+        // `--features java-ast` and others add to the table.
+        if cfg!(not(any(feature = "java-ast", feature = "shell-ast"))) {
             assert_eq!(
                 context, query,
                 "{language}: the README has one column for both"

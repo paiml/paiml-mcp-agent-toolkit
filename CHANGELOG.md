@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Results that change
+
+- **`analyze complexity` counts TypeScript, JavaScript, Python, Go, C, C++ and Lua from the syntax tree (`#2825`).** It searched the text for words such as `"if "`. It did not see `if(` without a space, `&&`, `||`, `??` and `? :` in most languages, and an `if` that is nested in nothing cost 2 cognitive points instead of 1. Cyclomatic numbers mostly rise, cognitive numbers mostly fall, and `nesting_max` no longer counts the body of the function. On 12,000 functions of real projects the cyclomatic numbers are those of ESLint, radon and gocyclo. Set your limits again.
+- **The other languages, such as Java and C#, are still read word by word, with the same corrections.** The JSON calls such a file `"analysis": "heuristic"`.
+- **`incremental-coverage --patch-only` names what was not measured (`#2826`).** A changed source file that the LCOV file does not name is in the new list `not_measured`. It was left out without a message. `patch_coverage_pct` is `null`, not 100, if no changed line was measured.
+
+### Added
+
+- **`incremental-coverage --patch-only --fail-under <PERCENT>` (`#2826`)** ends with an error if patch coverage is below the percentage, or if a changed source file was not measured. Test files, pages and configuration files do not count.
+- **Go is in the normal build.** `context` and `query` read it without `--features go-ast`.
+
+### Changed
+
+- **Library: `PatchCoverageReport::patch_coverage_pct` is an `Option<f64>`,** and the report has the field `not_measured`.
+
 ## [3.76.0] - 2026-12-27
 
 This version removes numbers that nobody measured. Most scores change although your code did not, and some

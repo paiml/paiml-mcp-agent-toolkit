@@ -70,6 +70,12 @@ pub trait LanguageAnalyzer {
 
     /// Estimate complexity for a function
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics;
+
+    /// The complexity of every function of a file, in their order.
+    fn score(&self, content: &str, functions: &[FunctionInfo]) -> Vec<ComplexityMetrics> {
+        let score = |function| self.estimate_complexity(content, function);
+        functions.iter().map(score).collect()
+    }
 }
 
 /// Information about a detected function

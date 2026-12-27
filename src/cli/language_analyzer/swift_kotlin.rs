@@ -207,7 +207,8 @@ fn estimate_brace_complexity(
         }
         if is_branch(trimmed) {
             cyclomatic = cyclomatic.saturating_add(1);
-            cognitive = cognitive.saturating_add(1 + u16::from(nesting));
+            // The first block is the function itself.
+            cognitive = cognitive.saturating_add(u16::from(nesting).max(1));
         }
         let bool_ops = count_boolean_ops(trimmed, coalescing);
         if bool_ops > 0 {
@@ -222,7 +223,7 @@ fn estimate_brace_complexity(
     ComplexityMetrics {
         cyclomatic: cyclomatic.min(255),
         cognitive: cognitive.min(255),
-        nesting_max: max_nesting,
+        nesting_max: max_nesting.saturating_sub(1),
         lines: func_lines.len().min(u16::MAX as usize) as u16,
         halstead: None,
     }

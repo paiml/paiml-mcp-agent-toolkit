@@ -53,7 +53,7 @@ impl LanguageAnalyzer for SqlAnalyzer {
             ] {
                 if upper.starts_with(kw) || upper.contains(&format!(" {kw}")) {
                     cyclomatic += 1;
-                    cognitive += 1 + u16::from(nesting);
+                    cognitive += u16::from(nesting).max(1); // the first block is the body
                 }
             }
             if upper.contains(" AND ") || upper.contains(" OR ") {
@@ -75,7 +75,7 @@ impl LanguageAnalyzer for SqlAnalyzer {
         ComplexityMetrics {
             cyclomatic: cyclomatic.min(255),
             cognitive: cognitive.min(255),
-            nesting_max: max_nesting,
+            nesting_max: max_nesting.saturating_sub(1),
             lines: func_lines.len() as u16,
             halstead: None,
         }
@@ -112,6 +112,14 @@ impl SqlAnalyzer {
         Some(format!("{kind_prefix}{}", name.to_lowercase()))
     }
 
+    /// `END;`, and not `END IF;`, which ends a statement in the block.
+    fn ends_block(trimmed: &str) -> bool {
+        const INNER: [&str; 5] = ["END IF", "END LOOP", "END WHILE", "END CASE", "END FOR"];
+        let is_inner = INNER.iter().any(|end| trimmed.starts_with(end));
+        let is_end = trimmed == "END" || trimmed.starts_with("END") && trimmed.contains(';');
+        is_end && !is_inner
+    }
+
     /// Find the end of a SQL block (delimited by ; or $$ or END;)
     fn find_sql_block_end(upper_lines: &[&str], start: usize) -> usize {
         let mut depth: i32 = 0;
@@ -120,7 +128,7 @@ impl SqlAnalyzer {
             if trimmed.contains("BEGIN") {
                 depth += 1;
             }
-            if trimmed.starts_with("END") && (trimmed.contains(';') || trimmed == "END") {
+            if Self::ends_block(trimmed) {
                 depth -= 1;
                 if depth <= 0 {
                     return i;

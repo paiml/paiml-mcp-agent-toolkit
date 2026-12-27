@@ -27,43 +27,9 @@ impl LanguageAnalyzer for ScalaAnalyzer {
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
         let lines: Vec<&str> = content.lines().collect();
         let end = function.line_end.min(lines.len().saturating_sub(1));
-        let func_lines = &lines[function.line_start..=end];
-
-        let mut cyclomatic: u16 = 1;
-        let mut cognitive: u16 = 0;
-        let mut nesting: u8 = 0;
-        let mut max_nesting: u8 = 0;
-
-        for line in func_lines {
-            let trimmed = line.trim();
-            if trimmed.starts_with("if ")
-                || trimmed.starts_with("if(")
-                || trimmed.contains(" if ")
-                || trimmed.starts_with("case ")
-                || trimmed.starts_with("while ")
-                || trimmed.starts_with("for ")
-                || trimmed.starts_with("for(")
-                || trimmed.contains("catch ")
-            {
-                cyclomatic += 1;
-                cognitive += 1 + u16::from(nesting);
-            }
-            if trimmed.contains(" && ") || trimmed.contains(" || ") {
-                cyclomatic += 1;
-                cognitive += 1;
-            }
-            nesting += trimmed.matches('{').count() as u8;
-            nesting = nesting.saturating_sub(trimmed.matches('}').count() as u8);
-            max_nesting = max_nesting.max(nesting);
-        }
-
-        ComplexityMetrics {
-            cyclomatic: cyclomatic.min(255),
-            cognitive: cognitive.min(255),
-            nesting_max: max_nesting,
-            lines: func_lines.len() as u16,
-            halstead: None,
-        }
+        let mut visitor = ComplexityVisitor::new();
+        visitor.analyze_lines(&lines[function.line_start..=end]);
+        visitor.into_metrics()
     }
 }
 
