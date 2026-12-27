@@ -33,7 +33,7 @@ fn dead_items_in(message: &Value) -> Vec<(PathBuf, DeadItem)> {
             kind: dead_kind(text, &before),
             line: span["line_start"].as_u64()? as usize,
             column,
-            message: text.to_string(),
+            message: text.to_string(), only_tests: false,
         };
         Some((PathBuf::from(span["file_name"].as_str()?), found))
     };

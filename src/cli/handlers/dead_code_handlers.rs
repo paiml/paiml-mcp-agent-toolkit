@@ -704,6 +704,7 @@ mod output_tests {
             line,
             column: 1,
             message: format!("`{name}` is never used"),
+            only_tests: false,
         }
     }
 

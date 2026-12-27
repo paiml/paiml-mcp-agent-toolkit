@@ -75,7 +75,7 @@ impl CargoDeadCodeAnalyzer {
             // now. A reduced scan stays reduced (its reason still names why).
             if let Some(scan) = report.compiler_scan.as_mut() {
                 if scan.reason == crate::models::dead_code::COMPILER_SCAN_REASON_OK {
-                    *scan = crate::models::dead_code::CompilerScanReport::cached(cached.timestamp);
+                    *scan = scan.clone().cached(cached.timestamp);
                 }
             }
             report.cache = Some(crate::models::dead_code::DeadCodeCacheReport {
@@ -293,6 +293,7 @@ mod working_tree_key_tests {
                 verdict: crate::models::dead_code::COMPILER_SCAN_FULL.to_string(),
                 reason: scan_reason.to_string(),
                 detail: "stored".to_string(),
+                uncertain: vec!["src/a.rs:1 a".to_string()],
             }),
             ..Default::default()
         };

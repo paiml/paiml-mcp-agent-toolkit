@@ -47,7 +47,8 @@ use std::process::Command;
 /// cache keeps serving pre-fix answers after upgrade (CRUX-04, #1153).
 /// 6: every item of a grouped compiler message is counted. A schema-5 report
 /// holds one item of such a group, or none (#2803).
-pub const DEAD_CODE_CACHE_SCHEMA: u32 = 6;
+/// 7: the compiler reads the package as one program, and `DeadItem::only_tests` was added.
+pub const DEAD_CODE_CACHE_SCHEMA: u32 = 7;
 
 /// Cached dead code result with metadata for O(1) invalidation
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,6 +152,9 @@ pub struct DeadItem {
     pub line: usize,
     pub column: usize,
     pub message: String,
+    /// Tests or benches use it, and no program does.
+    #[serde(default)]
+    pub only_tests: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -382,6 +386,12 @@ pub async fn analyze_dead_code(project_path: impl AsRef<Path>) -> Result<Accurat
     let analyzer = CargoDeadCodeAnalyzer::new(project_path);
     analyzer.analyze().await
 }
+
+mod inactive;
+mod left_out;
+mod rustc_call;
+mod shadow;
+mod whole_program;
 
 // Include implementation files
 include!("cargo_dead_code_analyzer/crate_root.rs");

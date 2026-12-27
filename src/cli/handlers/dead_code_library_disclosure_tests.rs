@@ -237,8 +237,8 @@ async fn the_cargo_engine_attributes_the_decision_to_rustc() {
     );
     assert!(
         json.contains("\"exported_roots\": null"),
-        "the cargo engine seeds no roots of its own — rustc's dead-code pass \
-         already treats a library's public API as reachable — and a `0` here \
+        "the cargo engine seeds no roots of its own — the compiler scan says how \
+         public items were treated — and a `0` here \
          would read as \"it found none\": {json}"
     );
 }

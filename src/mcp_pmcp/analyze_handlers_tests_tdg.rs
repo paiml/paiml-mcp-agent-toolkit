@@ -230,16 +230,20 @@ mod tdg_coverage_tests {
         assert_eq!(value["status"], "completed");
     }
 
+    /// A small crate: for a file of this one, the compiler would read all of pmat.
     #[tokio::test]
-    async fn test_dead_code_tool_with_current_file() {
-        let tool = DeadCodeTool::new();
-        let args = json!({
-            "paths": [file!()]
-        });
-        let result = tool.handle(args, test_extra()).await;
-        assert!(result.is_ok());
-        let value = result.unwrap();
+    async fn test_dead_code_tool_with_a_real_crate() {
+        let temp = tempfile::tempdir().expect("a folder");
+        let manifest = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n[workspace]\n";
+        std::fs::create_dir(temp.path().join("src")).expect("create src");
+        std::fs::write(temp.path().join("Cargo.toml"), manifest).expect("write the manifest");
+        std::fs::write(temp.path().join("src/main.rs"), "fn main() {}\nfn gone() {}\n")
+            .expect("write the program");
+        let args = json!({ "paths": [temp.path()] });
+        let result = DeadCodeTool::new().handle(args, test_extra()).await;
+        let value = result.expect("the tool answers");
         assert_eq!(value["status"], "completed");
+        assert!(value.to_string().contains("gone"), "{value}");
     }
 
     // === R17-1 Regression Tests: dispatch correctness ===

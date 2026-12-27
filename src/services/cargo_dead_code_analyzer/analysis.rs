@@ -32,23 +32,15 @@ impl CargoDeadCodeAnalyzer {
 
         let deadline = std::time::Instant::now() + self.timeout;
 
-        // Layer 1: Scan for suppression attributes (fast, catches explicit admissions)
-        let mut all_dead_items = self.scan_for_suppression_attributes()?;
-        self.check_deadline(deadline)?;
-
-        // Layer 2: Run cargo check for compiler-detected dead code
-        let cargo = self.run_cargo_check(deadline).await?;
-        let compiler_dead_items = self.parse_cargo_warnings(&cargo.json)?;
-        all_dead_items.extend(compiler_dead_items);
-
-        let files_with_dead_code = self.group_by_file(all_dead_items);
+        let (dead_items, scan) = self.find_dead_items(deadline).await?;
+        let files_with_dead_code = self.group_by_file(dead_items);
         let mut report = self.calculate_metrics(files_with_dead_code).await?;
         // Whether Layer 2 ran travels WITH the numbers it did or did not
         // contribute to. Without it a lockfile-less crate reports the same
         // SHAPE over a suppression scan alone, and `0 dead items` reads as a
         // clean bill of health for a search that never happened.
-        let scanned_fully = cargo.scan.is_full();
-        report.compiler_scan = Some(cargo.scan);
+        let scanned_fully = scan.is_full();
+        report.compiler_scan = Some(scan);
         self.check_deadline(deadline)?;
 
         // Save to cache for next time -- but only a FULL scan. The cache key is
@@ -78,6 +70,30 @@ impl CargoDeadCodeAnalyzer {
     }
 
     /// Stop here if the analysis budget is already spent.
+    /// The compiler reads the package as one program. If it cannot, it reads the targets one by
+    /// one: then every public item of a library counts as used, and an item that carries
+    /// `allow(dead_code)` counts as dead.
+    async fn find_dead_items(
+        &self,
+        deadline: std::time::Instant,
+    ) -> Result<(
+        Vec<(PathBuf, DeadItem)>,
+        crate::models::dead_code::CompilerScanReport,
+    )> {
+        let reason = match self.judge_whole_program(deadline).await? {
+            Ok(judged) => return Ok((judged.items, judged.scan)),
+            Err(reason) => reason,
+        };
+        let mut items = self.scan_for_suppression_attributes()?;
+        self.check_deadline(deadline)?;
+        let mut cargo = self.run_cargo_check(deadline).await?;
+        items.extend(self.parse_cargo_warnings(&cargo.json)?);
+        cargo.scan.detail.push_str(&format!(
+            ". The package could not be read as one program, so public items count as used: {reason}"
+        ));
+        Ok((items, cargo.scan))
+    }
+
     fn check_deadline(&self, deadline: std::time::Instant) -> Result<()> {
         if std::time::Instant::now() >= deadline {
             return Err(self.timeout_error());
@@ -233,7 +249,7 @@ impl CargoDeadCodeAnalyzer {
                         message: format!(
                             "{kind_str} `{name}` carries an allow(dead_code) \
                              suppression (explicit dead code admission)"
-                        ),
+                        ), only_tests: false,
                     },
                 ));
             }
@@ -414,48 +430,11 @@ impl CargoDeadCodeAnalyzer {
         mut cmd: Command,
         deadline: std::time::Instant,
     ) -> Result<CargoCheckOutcome> {
-        use std::io::Read;
-        use std::process::Stdio;
+        cmd.current_dir(&self.cargo_root);
+        let output = self.output_before(cmd, deadline).await?;
+        let (stdout, stderr) = (output.stdout, output.stderr);
 
-        let mut child = cmd
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .context("Failed to run cargo check")?;
-
-        let mut stdout_pipe = child.stdout.take().expect("stdout was piped");
-        let mut stderr_pipe = child.stderr.take().expect("stderr was piped");
-        let stdout_reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = stdout_pipe.read_to_end(&mut buf);
-            buf
-        });
-        let stderr_reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = stderr_pipe.read_to_end(&mut buf);
-            buf
-        });
-
-        let status = loop {
-            match child.try_wait().context("Failed to run cargo check")? {
-                Some(status) => break status,
-                None => {
-                    if std::time::Instant::now() >= deadline {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        // Not joined: a surviving grandchild holds the pipes
-                        // open, and the drain threads end only when it does.
-                        return Err(self.timeout_error());
-                    }
-                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-                }
-            }
-        };
-
-        let stdout = stdout_reader.join().unwrap_or_default();
-        let stderr = stderr_reader.join().unwrap_or_default();
-
-        if !status.success() {
+        if !output.status.success() {
             let stderr = String::from_utf8_lossy(&stderr);
             // The one failure that is NOT an error: cargo refusing to write the
             // lockfile we told it it may not write. Analysing less is the
@@ -473,6 +452,59 @@ impl CargoDeadCodeAnalyzer {
         Ok(CargoCheckOutcome::completed(
             String::from_utf8_lossy(&stdout).to_string(),
         ))
+    }
+
+    /// Run a command to its end, or stop it at the deadline.
+    pub(super) async fn output_before(
+        &self,
+        mut cmd: Command,
+        deadline: std::time::Instant,
+    ) -> Result<std::process::Output> {
+        use std::io::Read;
+        use std::process::Stdio;
+
+        let mut child = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("Failed to run the compiler")?;
+
+        let mut stdout_pipe = child.stdout.take().expect("stdout was piped");
+        let mut stderr_pipe = child.stderr.take().expect("stderr was piped");
+        let stdout_reader = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stdout_pipe.read_to_end(&mut buf);
+            buf
+        });
+        let stderr_reader = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stderr_pipe.read_to_end(&mut buf);
+            buf
+        });
+
+        let status = loop {
+            match child.try_wait().context("Failed to run the compiler")? {
+                Some(status) => break status,
+                None => {
+                    if std::time::Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        // Not joined: a surviving grandchild holds the pipes
+                        // open, and the drain threads end only when it does.
+                        return Err(self.timeout_error());
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+            }
+        };
+
+        let stdout = stdout_reader.join().unwrap_or_default();
+        let stderr = stderr_reader.join().unwrap_or_default();
+        Ok(std::process::Output {
+            status,
+            stdout,
+            stderr,
+        })
     }
 }
 
