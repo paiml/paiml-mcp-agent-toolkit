@@ -10,6 +10,7 @@ use pmat::services::dogfooding_engine::DogfoodingEngine;
 use pmat::services::unified_ast_engine::UnifiedAstEngine;
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 use tempfile::TempDir;
 
 /// Canonical hash constant for verification (would be computed from reference implementation)
@@ -157,13 +158,11 @@ async fn test_artifact_writer_determinism() {
     let mut manifests = Vec::new();
     for iteration in 0..3 {
         let subdir = temp_dir.path().join(format!("run_{iteration}"));
-        let mut writer = ArtifactWriter::new(subdir).unwrap();
+        let mut writer = ArtifactWriter::new(subdir.clone()).unwrap();
         writer.write_artifacts(&tree).unwrap();
-
-        // Read manifest and normalize timestamps
-        let manifest = normalize_manifest(&writer);
-        manifests.push(manifest);
+        manifests.push(normalize_manifest(&subdir));
     }
+    assert!(manifests[0].len() > 1, "{:?}", manifests[0]);
 
     // All manifests should have identical structure and hashes
     for window in manifests.windows(2) {
@@ -618,12 +617,20 @@ fn compute_tree_hash(tree: &pmat::services::unified_ast_engine::ArtifactTree) ->
     hasher.finalize()
 }
 
-fn normalize_manifest(writer: &ArtifactWriter) -> HashMap<String, String> {
-    // Extract deterministic parts of manifest (excluding timestamps)
-    writer
-        .get_statistics()
-        .by_type
-        .iter()
-        .map(|(k, v)| (k.clone(), format!("{}:{}", v.count, v.size)))
-        .collect()
+/// The hash and size of every file that the manifest lists. The manifest lists itself too, but
+/// its size is left out: it contains timestamps, and one that ends in `000` is three characters
+/// shorter, which happens about once in a thousand.
+fn normalize_manifest(root: &Path) -> HashMap<String, String> {
+    let text = std::fs::read_to_string(root.join("artifacts.json")).expect("the manifest");
+    let manifest: HashMap<String, serde_json::Value> =
+        serde_json::from_str(&text).expect("the manifest is JSON");
+    let of = |(name, file): (String, serde_json::Value)| {
+        let value = if name == "artifacts.json" {
+            "listed".to_string()
+        } else {
+            format!("{}:{}", file["hash"], file["size"])
+        };
+        (name, value)
+    };
+    manifest.into_iter().map(of).collect()
 }
