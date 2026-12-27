@@ -13,7 +13,6 @@
 //! - **`deep_context_config`**: Configuration for deep context analysis
 //! - **`defect_report`**: Defect reporting structures (SATD, lint issues)
 //! - **error**: Error types and handling
-//! - **mcp**: Model Context Protocol specific structures
 //! - **pdmt**: PDMT integration for deterministic todo generation with quality enforcement
 //! - **`project_meta`**: Project metadata and configuration
 //! - **`quality_gate`**: Quality gate results and violations
@@ -58,7 +57,6 @@ pub mod deep_context_config;
 pub mod defect_report;
 pub mod error;
 pub mod git_context;
-pub mod mcp;
 pub mod pdmt;
 pub mod project_meta;
 pub mod project_metadata;
@@ -94,7 +92,6 @@ mod tests {
         let _ = std::any::type_name::<debug_analysis::DebugAnalysis>();
         let _ = std::any::type_name::<defect_report::Defect>();
         let _ = std::any::type_name::<error::TemplateError>();
-        let _ = std::any::type_name::<mcp::McpRequest>();
         let _ = std::any::type_name::<template::TemplateResource>();
     }
 
@@ -134,33 +131,6 @@ mod tests {
             path: std::path::PathBuf::from("/test/path"),
         };
         assert!(format!("{}", pmat_err).contains("File not found"));
-    }
-
-    /// Test MCP types accessibility
-    #[test]
-    fn test_mcp_types_accessible() {
-        use mcp::{McpRequest, McpResponse};
-        use serde_json::json;
-
-        let request = McpRequest {
-            jsonrpc: "2.0".to_string(),
-            id: json!(1),
-            method: "test".to_string(),
-            params: None,
-        };
-
-        assert_eq!(request.jsonrpc, "2.0");
-        assert_eq!(request.method, "test");
-
-        let response = McpResponse::success(json!(1), json!({"result": "ok"}));
-        assert!(response.result.is_some());
-        assert!(response.error.is_none());
-
-        let error_response = McpResponse::error(json!(2), -32601, "Method not found".to_string());
-        assert!(error_response.error.is_some());
-
-        let error = error_response.error.unwrap();
-        assert_eq!(error.code, -32601);
     }
 
     /// Test template types accessibility
@@ -237,7 +207,6 @@ mod coverage_tests {
         let _ = std::any::type_name::<defect_report::DefectReport>();
         let _ = std::any::type_name::<error::ErrorSeverity>();
         let _ = std::any::type_name::<git_context::GitContext>();
-        let _ = std::any::type_name::<mcp::ToolCallParams>();
         let _ = std::any::type_name::<pdmt::PdmtTodo>();
         let _ = std::any::type_name::<project_meta::MetaFile>();
         let _ = std::any::type_name::<quality_gate::QualityGateResult>();
@@ -328,27 +297,5 @@ mod coverage_tests {
             path: PathBuf::from("/test"),
         };
         assert_eq!(file_not_found.to_mcp_code(), -32001);
-    }
-
-    /// Test serialization round-trips for key types
-    #[test]
-    fn test_serialization_roundtrips() {
-        use mcp::McpRequest;
-        use serde_json::json;
-
-        let request = McpRequest {
-            jsonrpc: "2.0".to_string(),
-            id: json!(42),
-            method: "tools/list".to_string(),
-            params: Some(json!({"filter": "active"})),
-        };
-
-        // Serialize and deserialize
-        let json_str = serde_json::to_string(&request).unwrap();
-        let roundtrip: McpRequest = serde_json::from_str(&json_str).unwrap();
-
-        assert_eq!(roundtrip.jsonrpc, "2.0");
-        assert_eq!(roundtrip.method, "tools/list");
-        assert!(roundtrip.params.is_some());
     }
 }

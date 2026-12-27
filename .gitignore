@@ -1,6 +1,4 @@
 # Vendor assets (minified libraries)
-assets/vendor/*
-!assets/vendor/LICENSE-gridjs
 server/assets/vendor/
 *.min.js
 *.min.css
@@ -9,8 +7,6 @@ server/assets/vendor/
 *-min.css
 
 # Exception: demo assets required for compilation (include_bytes!)
-!assets/demo/style.min.css
-!assets/demo/app.min.js
 
 # Rust
 /target
@@ -71,8 +67,6 @@ __pycache__/
 *.tar
 *.gz
 # Vendored demo assets embedded by build.rs
-!assets/vendor/gridjs.min.js.gz
-!assets/vendor/gridjs-mermaid.min.css.gz
 
 # Temporary files
 *.tmp

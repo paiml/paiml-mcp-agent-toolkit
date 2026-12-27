@@ -40,80 +40,26 @@ Force specific execution mode. Auto-detected by default based on environment.
 
 ### `demo`
 
-**NEW**: Demonstrate the toolkit's capabilities with protocol-agnostic architecture supporting multiple interfaces.
+Shows what pmat measures in one project: grade, complexity, comments that admit debt, dead code, dependency graph and changes. It is only in builds with `--features demo`.
 
 #### Arguments
 
-- **-p, --path**: Path to analyze (default: current directory)
-- **-u, --url**: GitHub URL to analyze (alternative to path)
-- **--format**: Output format (`table`, `json`, `yaml`)
-- **--no-browser**: Don't open browser automatically (for web mode)
-- **--port**: Port for web server (default: 3030)
-- **--cli**: Force CLI-only mode
-- **--protocol**: Protocol to use for demo (`cli`, `http`, `mcp`, `all`)
-- **--show-api**: Show API introspection information
-- **--target-nodes**: Target number of nodes for graph reduction (default: 50)
+- **-p, --path**: Folder to analyze (default: current directory)
+- **--url**: Repository to clone and analyze
+- **--repo**: `gh:owner/name`, `owner/name`, an address or a folder
+- **--cli**: Print the report instead of showing it as a web page
+- **-f, --format**: Format of the printed report (`table`, `text`, `json`, `yaml`)
+- **--port**: Port of the web page (default: a free one)
+- **--no-browser**: Don't open the browser
 
-#### Protocol Modes
-
-The demo command supports multiple protocol interfaces:
-
-1. **CLI Protocol** (`--protocol cli`): Direct command-line execution with formatted output
-2. **HTTP Protocol** (`--protocol http`): REST API demonstration (placeholder)
-3. **MCP Protocol** (`--protocol mcp`): JSON-RPC 2.0 Model Context Protocol interface
-4. **All Protocols** (`--protocol all`): Compare behavior across all protocols
-
-#### API Introspection
-
-When using `--show-api`, the demo displays detailed information about how the tool translates high-level requests into internal commands:
-
-- **CLI Mode**: Shows exact command-line invocation
-- **MCP Mode**: Displays JSON-RPC request/response format
-- **HTTP Mode**: Shows REST API endpoints and parameters
-
-#### Configuration
-
-The demo system supports configuration through `.paiml-display.yaml` file with hot-reload capabilities:
-
-```yaml
-version: "1.0"
-panels:
-  dependency:
-    max_nodes: 20        # Maximum nodes in dependency graph
-    max_edges: 60        # Maximum edges before reduction
-    grouping: module     # Grouping strategy: module, directory, none
-  complexity:
-    threshold: 15        # Complexity threshold for highlighting
-    max_items: 50        # Maximum items to display
-  churn:
-    days: 30            # Analysis period in days
-    max_items: 20       # Maximum churn items to show
-  context:
-    include_ast: true   # Include AST analysis
-    include_metrics: true # Include quality metrics
-    max_file_size: 500000 # Maximum file size to analyze
-performance:
-  cache_enabled: true   # Enable analysis caching
-  cache_ttl: 3600      # Cache time-to-live in seconds
-  parallel_workers: 4   # Number of parallel workers
-```
+The page is only reachable from the same computer. `/report.json` on it has the whole report. A check that fails is listed with its reason under "Not measured".
 
 #### Examples
 
 ```bash
-# Basic demo with table output
 pmat demo
-
-# Demo with specific protocol and API introspection
-pmat demo --protocol cli --show-api
-
-# Analyze GitHub repository with MCP protocol
-pmat demo --url https://github.com/user/repo --protocol mcp
-
-
-# Compare all protocols
-pmat demo --protocol all --format json
-
+pmat demo --cli --format json
+pmat demo --cli --repo gh:owner/name
 ```
 
 ### `generate` (aliases: `gen`, `g`)

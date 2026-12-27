@@ -41,7 +41,6 @@
 //! ### Interface Modules
 //! - [`cli`] - Command-line interface
 //! - [`mcp_pmcp`] - Model Context Protocol server, over stdio and HTTP
-//! - [`handlers`] - Handlers for single MCP requests (tools, resources, prompts)
 //! - `demo` - Demo server, only with the `demo` feature
 //!
 //! ### Infrastructure
@@ -150,8 +149,6 @@ pub mod entropy; // Actionable entropy analysis
 pub mod explain; // Check/metric explanation registry (--explain)
 #[cfg(feature = "standard-deps")]
 pub mod graph; // Graph-theoretic analysis for dependency networks
-#[cfg(feature = "standard-deps")]
-pub mod handlers;
 #[cfg(feature = "standard-deps")]
 pub mod maintenance; // Roadmap and ticket maintenance system (Sprint 17)
 #[cfg(feature = "standard-deps")]

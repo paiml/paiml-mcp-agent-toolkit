@@ -192,7 +192,7 @@ docker exec -it pmat-agent bash
 
 3. **Network Issues**: Check port conflicts and firewall settings
    ```bash
-   docker run -p 8081:8080 paiml/pmat:2.12.0 pmat demo --serve
+   docker run -p 8081:8080 paiml/pmat:2.12.0 pmat serve --host 0.0.0.0
    ```
 
 ## 📦 Image Variants

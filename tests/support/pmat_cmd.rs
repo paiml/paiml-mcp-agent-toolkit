@@ -249,9 +249,8 @@ pub(crate) const NOT_SCRUBBED: &[(&str, &str)] = &[
     ),
     (
         "CI",
-        "MEASURED, not assumed: both readers (src/cli/progress.rs:180 and \
-         src/demo/runner_repository.rs:175) are dominated by an `is_terminal()` \
-         check, and every `Command::output()` pipes stdout. Diffing `pmat \
+        "MEASURED, not assumed: the reader (src/cli/progress.rs) is dominated by an \
+         `is_terminal()` check, and every `Command::output()` pipes stdout. Diffing `pmat \
          analyze complexity --format summary` with `CI=true` against `-u CI` \
          gave byte-identical output. Scrubbing it would make the child disagree \
          with the environment it actually ships into, for no observable gain.",

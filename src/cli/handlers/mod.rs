@@ -160,7 +160,7 @@ pub use dead_code_handlers::handle_analyze_dead_code;
 pub use debug_handlers::{handle_debug_compare, handle_debug_timeline}; // Sprint 77: TIMELINE-004
 pub use defect_prediction_handler::handle_analyze_defect_prediction;
 #[cfg(feature = "demo")]
-pub use demo_handlers::{handle_demo, handle_quality_gate};
+pub use demo_handlers::handle_quality_gate;
 pub use demo_score_handlers::handle_demo_score; // GH-109/112: Demo Quality scoring
 pub use doc_validate_handlers::ValidateDocsCmd;
 pub use duplication_analysis::handle_analyze_duplicates;

@@ -556,8 +556,8 @@ python-ast = ["rust-ast", "tree-sitter", "tree-sitter-python"]
 lua-ast = ["tree-sitter", "tree-sitter-lua"]
 c-ast = ["tree-sitter", "tree-sitter-c"]
 cpp-ast = ["c-ast", "tree-sitter-cpp"]
-# Feature to exclude demo/reporting functionality for minimal builds
-demo = ["http-server", "dep:bytes", "dep:http"]
+# `pmat demo`: the results of one project as text or a local page
+demo = ["http-server"]
 
 # HTTP client (reqwest) - for GitHub API, doc validation, git clone
 # Disable for headless/CI builds that don't need HTTP (~30 fewer crates)
@@ -778,21 +778,6 @@ path = "examples/verus_verification_demo.rs"
 name = "viz_demo"
 path = "examples/viz_demo.rs"
 required-features = ["viz"]
-
-[[example]]
-name = "quality_gate_github"
-path = "examples/quality_gate_github.rs"
-required-features = ["demo"]
-
-[[example]]
-name = "analyze_github_repo"
-path = "examples/analyze_github_repo.rs"
-required-features = ["demo"]
-
-[[example]]
-name = "compare_repos"
-path = "examples/compare_repos.rs"
-required-features = ["demo"]
 
 [[example]]
 name = "agent_context_query_demo"

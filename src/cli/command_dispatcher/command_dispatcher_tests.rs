@@ -8,17 +8,8 @@
 mod tests {
     use crate::cli::command_dispatcher::CommandDispatcher;
     use crate::cli::commands::{Commands, ScaffoldCommands};
-    // `demo` is not in Cargo.toml's `default` feature list and is not built by
-    // the acceptance_cmd this ticket runs; it IS built by CI's `full`
-    // feature-matrix leg (.github/workflows/feature-matrix.yml). Gated to
-    // match the tests below that use it (tests_metric_and_demo.rs,
-    // tests_config_extended.rs), which mirror demo_commands.rs's own gate.
-    #[cfg(feature = "demo")]
-    use crate::cli::DemoProtocol;
     use crate::services::rich_reporter::OutputFormat;
     use crate::stateless_server::StatelessTemplateServer;
-    #[cfg(feature = "demo")]
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     fn create_test_server() -> Arc<StatelessTemplateServer> {
@@ -29,7 +20,7 @@ mod tests {
     // --- Test config creation, performance summary, write results ---
     include!("tests_command_routing.rs");
 
-    // --- Metric recommendations, demo protocol conversion, demo args creation ---
+    // --- Metric recommendations ---
     include!("tests_metric_and_demo.rs");
 
     // --- Scaffold/memory/cache routing, quality gate check types ---
@@ -38,7 +29,7 @@ mod tests {
     // --- Report format variants, show/record metrics, metric edge cases ---
     include!("tests_report_and_metrics.rs");
 
-    // --- Extended demo args, config variants, memory/cache/scaffold extended ---
+    // --- Config variants, memory/cache/scaffold extended ---
     include!("tests_config_extended.rs");
 
     // --- Search, validate, context, analyze, qdd, refactor, roadmap, test, spec, work commands ---

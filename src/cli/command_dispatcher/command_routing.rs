@@ -115,41 +115,20 @@ impl CommandDispatcher {
                 url,
                 repo,
                 format,
-                protocol,
-                show_api,
                 no_browser,
                 port,
                 cli,
-                target_nodes,
-                centrality_threshold,
-                merge_threshold,
-                debug,
-                debug_output,
-                skip_vendor,
-                no_skip_vendor,
-                max_line_length,
             } => {
-                Self::execute_demo_command(
+                let args = crate::demo::DemoArgs {
                     path,
                     url,
                     repo,
-                    Some(format),
-                    protocol,
-                    show_api,
+                    format,
                     no_browser,
-                    port.unwrap_or(8080),
-                    cli,
-                    Some(target_nodes),
-                    Some(centrality_threshold),
-                    Some(merge_threshold as f64),
-                    debug,
-                    debug_output,
-                    skip_vendor,
-                    no_skip_vendor,
-                    max_line_length,
-                    server,
-                )
-                .await
+                    port,
+                    web: !cli,
+                };
+                crate::demo::run_demo(args).await
             }
             #[cfg(not(feature = "demo"))]
             Commands::Demo { .. } => {

@@ -27,9 +27,6 @@ impl CliAdapter {
         no_browser: bool,
         port: &Option<u16>,
         cli: bool,
-        target_nodes: usize,
-        centrality_threshold: f64,
-        merge_threshold: usize,
     ) -> Result<(Method, String, Value, Option<OutputFormat>), ProtocolError> {
         let body = json!({
             "path": path.as_ref().map(|p| p.to_string_lossy().to_string()),
@@ -37,10 +34,7 @@ impl CliAdapter {
             "format": format!("{format:?}").to_lowercase(),
             "no_browser": &no_browser,
             "port": port,
-            "cli_mode": &cli,
-            "target_nodes": &target_nodes,
-            "centrality_threshold": &centrality_threshold,
-            "merge_threshold": &merge_threshold
+            "cli_mode": &cli
         });
         Ok((Method::POST, "/api/v1/demo".to_string(), body, None))
     }

@@ -21,7 +21,7 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-38 orphaned (4814 lines, 37 `#[test]` fns), 0 quarantined (0 lines, 0 `#[test]` fns).
+35 orphaned (3583 lines, 37 `#[test]` fns), 0 quarantined (0 lines, 0 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
@@ -37,9 +37,6 @@ same change; do not edit counts by hand.
 | `fuzz/fuzz_targets/fuzz_mermaid_generation.rs` | pending-#1017 | 0 | 278 |
 | `fuzz/fuzz_targets/fuzz_mermaid_performance.rs` | pending-#1017 | 0 | 138 |
 | `fuzz/fuzz_targets/fuzz_roadmap_yaml.rs` | pending-#1017 | 0 | 72 |
-| `src/demo/templates/html_body.rs` | pending-#1017 | 0 | 276 |
-| `src/demo/templates/html_scripts.rs` | pending-#1017 | 0 | 478 |
-| `src/demo/templates/html_styles.rs` | pending-#1017 | 0 | 477 |
 | `src/services/github_issues_client.rs` | pending-#1017 | 0 | 362 |
 | `src/tests/coverage_boost_ml_quality.rs` | deleted-gh2599-replaced-by-embedded-decision-model | 26 | 327 |
 | `src/tests/fixtures/metric_tests/complex.rs` | pending-#1017 | 0 | 73 |

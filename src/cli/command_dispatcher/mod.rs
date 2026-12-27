@@ -10,8 +10,6 @@ use std::sync::Arc;
 
 // Extracted modules for CB-040 file health compliance
 mod config_commands;
-#[cfg(feature = "demo")]
-mod demo_commands;
 mod metrics_commands;
 mod quality_commands;
 mod roadmap_commands;
