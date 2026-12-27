@@ -405,6 +405,9 @@ fn write_compiler_scan_line(
         scan.reason,
         c::dim(&scan.detail)
     )?;
+    if !scan.uncertain.is_empty() {
+        writeln!(output, "  {} {}\n", c::label("Uncertain:"), uncertain_text(scan))?;
+    }
     write_cache_line(output, result)?;
 
     Ok(())
@@ -661,9 +664,21 @@ fn markdown_compiler_scan_row(result: &crate::models::dead_code::DeadCodeResult)
             scan.reason,
             // Pipes would break the row.
             scan.detail.replace('|', "\\|")
-        ),
+        ) + &match scan.uncertain.is_empty() {
+            true => String::new(),
+            false => format!("| Uncertain | {} |\n", uncertain_text(scan)),
+        },
         None => String::new(),
     }
+}
+
+/// The items that are not in the list of dead ones, although they look dead here.
+fn uncertain_text(scan: &crate::models::dead_code::CompilerScanReport) -> String {
+    format!(
+        "{} more items look dead in this build, but code for another platform or feature names \
+         them (`--format json` lists them)",
+        scan.uncertain.len()
+    )
 }
 
 /// Write the markdown breakdown table.

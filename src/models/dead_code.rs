@@ -533,9 +533,8 @@ pub struct LibraryTargetReport {
     /// How many exported items this analyzer seeded as reachability roots.
     ///
     /// `None` when the analyzer did not make that decision itself: the cargo
-    /// engine defers to rustc's own dead-code pass, which already treats a
-    /// library's public API as reachable. A `0` there would read as "it looked
-    /// and found none".
+    /// engine leaves that to rustc, and the compiler scan says how public items
+    /// were treated. A `0` there would read as "it looked and found none".
     pub exported_roots: Option<usize>,
 }
 
@@ -592,22 +591,28 @@ pub struct CompilerScanReport {
     /// The evidence: for a reduced scan, what was refused and what the reader
     /// can do about it.
     pub detail: String,
+    /// `file:line name` of each item that looks dead here, but that code for another platform or
+    /// another feature uses. It is not in the list of dead items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncertain: Vec<String>,
 }
 
 impl CompilerScanReport {
     /// A FULL verdict replayed from the cache: the lint ran when the entry was
     /// written, for this exact working tree, and did not run now.
     #[must_use]
-    pub fn cached(written_at: chrono::DateTime<chrono::Utc>) -> Self {
+    pub fn cached(self, written_at: chrono::DateTime<chrono::Utc>) -> Self {
         Self {
             verdict: COMPILER_SCAN_FULL.to_string(),
             reason: COMPILER_SCAN_REASON_CACHED.to_string(),
             detail: format!(
                 "served from the dead-code cache written at {} for this exact working tree; \
                  cargo check did not run in this invocation — it ran when the entry was written \
-                 (pass --no-cache to force a fresh compiler pass)",
-                written_at.to_rfc3339()
+                 (pass --no-cache to force a fresh compiler pass). It said: {}",
+                written_at.to_rfc3339(),
+                self.detail
             ),
+            uncertain: self.uncertain,
         }
     }
 
@@ -620,6 +625,7 @@ impl CompilerScanReport {
             detail: "cargo check ran against the existing lockfile; rustc's dead-code lint \
                      contributed to these findings"
                 .to_string(),
+            uncertain: Vec::new(),
         }
     }
 
@@ -630,6 +636,7 @@ impl CompilerScanReport {
             verdict: COMPILER_SCAN_REDUCED.to_string(),
             reason: reason.to_string(),
             detail,
+            uncertain: Vec::new(),
         }
     }
 

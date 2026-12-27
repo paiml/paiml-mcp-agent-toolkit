@@ -124,7 +124,7 @@ impl CargoDeadCodeAnalyzer {
                 kind: DeadCodeKind::UnreachableCode,
                 line,
                 column,
-                message: message_text.to_string(),
+                message: message_text.to_string(), only_tests: false,
             },
         ))
     }
@@ -426,7 +426,7 @@ mod unreachable_lint_tests {
                 kind: DeadCodeKind::Function,
                 line: 1,
                 column: 1,
-                message: String::new(),
+                message: String::new(), only_tests: false,
             };
             items.push((PathBuf::from(name), item));
         }
@@ -450,7 +450,7 @@ mod unreachable_lint_tests {
                     kind: DeadCodeKind::Function,
                     line: 10,
                     column: 1,
-                    message: "`helper` is never used".to_string(),
+                    message: "`helper` is never used".to_string(), only_tests: false,
                 },
             ),
             (
@@ -460,7 +460,7 @@ mod unreachable_lint_tests {
                     kind: DeadCodeKind::UnreachableCode,
                     line: 3,
                     column: 5,
-                    message: "unreachable statement".to_string(),
+                    message: "unreachable statement".to_string(), only_tests: false,
                 },
             ),
         ];

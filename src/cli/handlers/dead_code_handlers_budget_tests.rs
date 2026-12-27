@@ -776,6 +776,7 @@ fn every_dead_code_kind_maps_to_a_type_that_names_it() {
         line: 1,
         column: 1,
         message: message.to_string(),
+        only_tests: false,
     };
 
     let cases = [

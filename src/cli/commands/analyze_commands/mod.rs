@@ -252,6 +252,10 @@ pub enum AnalyzeCommands {
     },
 
     /// Analyze dead and unreachable code
+    ///
+    /// In a Rust package with a program, a public item is dead if no program and no example
+    /// reaches it. Name the items that others use in `.pmat-gates.toml`:
+    /// `[dead_code] public_api = ["name"]`.
     #[command(name = "dead-code", visible_aliases = &["dead", "dc"])]
     DeadCode {
         /// Path to analyze (defaults to current directory)

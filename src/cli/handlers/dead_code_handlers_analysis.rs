@@ -686,8 +686,8 @@ fn library_target_report(
 /// A path with no enclosing PACKAGE is `undetermined` — the analyzer cannot tell
 /// a library from a program without a manifest that declares a crate, and
 /// "not-a-library" is a DECISION, not a synonym for "did not find one".
-/// `exported_roots` is `None` because this engine seeds none: rustc's dead-code
-/// pass resolves a library's public API for itself.
+/// `exported_roots` is `None` because this engine seeds none: rustc decides, and
+/// the compiler scan says how public items were treated.
 ///
 /// The manifest is NAMED in every branch. The verdict is a checkable claim about
 /// a specific file, and it was published without saying which file: "the
@@ -735,8 +735,8 @@ fn cargo_library_target(path: &Path) -> crate::models::dead_code::LibraryTargetR
         LibraryTargetReport {
             verdict: "library".to_string(),
             detail: format!(
-                "cargo: {} declares {package}, which has a library target, and rustc's \
-                 dead-code pass treats its public API as reachable{scope_note}",
+                "cargo: {} declares {package}, which has a library target; the \
+                 compiler scan says how its public items were treated{scope_note}",
                 manifest.display()
             ),
             exported_roots: None,

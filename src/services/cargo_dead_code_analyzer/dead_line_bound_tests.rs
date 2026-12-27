@@ -20,6 +20,7 @@ fn functions(n: usize) -> Vec<DeadItem> {
             line: i,
             column: 1,
             message: "never used".to_string(),
+            only_tests: false,
         })
         .collect()
 }
