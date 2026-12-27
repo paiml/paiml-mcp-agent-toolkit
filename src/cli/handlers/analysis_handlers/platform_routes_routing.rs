@@ -138,6 +138,7 @@ pub(super) async fn route_incremental_coverage_analysis(cmd: AnalyzeCommands) ->
         top_files,
         patch_only,
         lcov,
+        fail_under,
     } = cmd
     {
         use crate::cli::handlers::incremental_coverage_handler::IncrementalCoverageConfig;
@@ -158,7 +159,7 @@ pub(super) async fn route_incremental_coverage_analysis(cmd: AnalyzeCommands) ->
             } else {
                 println!("{rendered}");
             }
-            return Ok(());
+            return fail_under.map_or(Ok(()), |minimum| report.require(minimum));
         }
         let config = IncrementalCoverageConfig {
             project_path: path,

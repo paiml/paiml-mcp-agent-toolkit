@@ -1433,6 +1433,10 @@ pub enum AnalyzeCommands {
         /// Path to existing LCOV artifact (required with --patch-only; never invokes cargo llvm-cov)
         #[arg(long)]
         lcov: Option<PathBuf>,
+
+        /// Fail if patch coverage is below this percentage, or if a changed source file is not in the LCOV file
+        #[arg(long, value_name = "PERCENT", requires = "patch_only")]
+        fail_under: Option<f64>,
     },
 
     /// Improve test coverage to target percentage using PMAT tools and Extreme TDD

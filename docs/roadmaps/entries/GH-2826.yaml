@@ -2,11 +2,11 @@
   github_issue: 2826
   item_type: task
   title: "incremental-coverage --patch-only leaves out changed files missing from the LCOV without a message, and cannot fail under the threshold"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-26T18:10:04+00:00"
-  updated: "2026-12-26T22:30:00+00:00"
+  updated: "2026-12-27T05:00:00+00:00"
   spec: null
   acceptance_criteria:
   - "Changed source files that the LCOV does not have are listed as not measured."
@@ -16,3 +16,4 @@
   estimated_effort: null
   labels: []
   notes: null
+  release: v3.77.0 — Dead and Duplicate Code

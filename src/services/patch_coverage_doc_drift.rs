@@ -8,7 +8,9 @@
 //!   corresponding doc-comment update (`CB-1225` LAB, Tan'07 / Ratol'17).
 
 use crate::cli::handlers::comply_cb_detect::{CbPatternViolation, Severity};
+use crate::cli::language_analyzer::Language;
 use crate::services::git_snapshot::PLAIN_DIFF;
+use crate::services::showcase_graph_metrics::is_test_path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,8 +33,51 @@ pub struct PatchCoverageReport {
     pub total_changed_executable_lines: usize,
     pub total_covered_lines: usize,
     pub total_uncovered_lines: usize,
-    pub patch_coverage_pct: f64,
+    /// `None` if no changed line is in the LCOV file: nothing was measured.
+    pub patch_coverage_pct: Option<f64>,
     pub files: Vec<FilePatchCoverage>,
+    /// Changed source files that the LCOV file does not name, without test files.
+    pub not_measured: Vec<NotMeasured>,
+}
+
+/// A changed source file without coverage data. Often a new file that no test imports.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotMeasured {
+    pub file: String,
+    pub changed_lines: usize,
+}
+
+impl PatchCoverageReport {
+    /// Fails below `minimum` percent, and if a changed source file was not measured.
+    ///
+    /// # Errors
+    /// Says which of the two it is, with the files.
+    pub fn require(&self, minimum: f64) -> Result<()> {
+        let missing: Vec<&str> = self.not_measured.iter().map(|m| m.file.as_str()).collect();
+        if !missing.is_empty() {
+            anyhow::bail!("changed but not in the LCOV file: {}", missing.join(", "));
+        }
+        match self.patch_coverage_pct {
+            Some(percent) if percent < minimum => {
+                anyhow::bail!("patch coverage is {percent}%, below {minimum}%")
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Does a coverage tool measure this file? Not a page, a configuration file or a test.
+fn is_measurable(file: &str) -> bool {
+    let path = Path::new(file);
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or(file);
+    let script_test = name.contains(".test.") || name.contains(".spec.");
+    let is_test = script_test || file.contains("__tests__/") || is_test_path(file);
+    let declarations = name.ends_with(".d.ts");
+    let prose = matches!(
+        Language::from_path(path),
+        Language::Unknown | Language::Yaml | Language::Markdown | Language::Sql
+    );
+    !is_test && !declarations && !prose
 }
 
 /// Compute patch coverage by intersecting `git diff -U0 <base_ref>..HEAD` with an LCOV file.
@@ -101,11 +146,18 @@ pub fn compute_patch_coverage_from_diff_and_lcov(
     let changed = parse_diff_added_executable_lines(diff_text);
     let lcov = parse_lcov_hits(lcov_text);
     let mut files = Vec::new();
+    let mut not_measured = Vec::new();
     let mut total_covered = 0usize;
     let mut total_uncovered = 0usize;
 
     for (file, lines) in changed {
         let hits = lookup_lcov_for_file(&lcov, &file);
+        if hits.is_none() && is_measurable(&file) {
+            not_measured.push(NotMeasured {
+                file: file.clone(),
+                changed_lines: lines.len(),
+            });
+        }
         if let Some(entry) = score_file_patch_coverage(file, lines, hits) {
             total_covered += entry.covered_lines.len();
             total_uncovered += entry.uncovered_lines.len();
@@ -114,17 +166,15 @@ pub fn compute_patch_coverage_from_diff_and_lcov(
     }
 
     let total_exec = total_covered + total_uncovered;
-    let total_pct = if total_exec == 0 {
-        100.0
-    } else {
-        ((total_covered as f64 / total_exec as f64) * 10_000.0).round() / 100.0
-    };
+    let total_pct = (total_exec > 0)
+        .then(|| ((total_covered as f64 / total_exec as f64) * 10_000.0).round() / 100.0);
     PatchCoverageReport {
         total_changed_executable_lines: total_exec,
         total_covered_lines: total_covered,
         total_uncovered_lines: total_uncovered,
         patch_coverage_pct: total_pct,
         files,
+        not_measured,
     }
 }
 
@@ -353,7 +403,50 @@ end_of_record
         assert_eq!(report.total_covered_lines, 3);
         assert_eq!(report.total_uncovered_lines, 1);
         assert_eq!(report.files[0].uncovered_lines, vec![5]);
-        assert!((report.patch_coverage_pct - 75.0).abs() < 0.01);
+        assert_eq!(report.patch_coverage_pct, Some(75.0));
+        assert!(report.not_measured.is_empty());
+        assert!(report.require(75.0).is_ok());
+        let error = report.require(75.1).expect_err("below").to_string();
+        assert_eq!(error, "patch coverage is 75%, below 75.1%");
+    }
+
+    fn diff_of(file: &str, line: &str) -> String {
+        format!("--- /dev/null\n+++ b/{file}\n@@ -0,0 +1 @@\n+{line}\n")
+    }
+
+    /// GH-2826: the new file was in no field, and the report said 50 % with exit code 0.
+    #[test]
+    fn a_changed_file_that_is_not_in_the_lcov_file_is_named() {
+        let mut diff = diff_of("a.ts", "f();");
+        diff.push_str(&diff_of("new.ts", "export const x = 1;"));
+        let others = [
+            "README.md",
+            "ci.yml",
+            "a.test.ts",
+            "tests/a.rs",
+            "test_a.py",
+            "a.d.ts",
+        ];
+        for other in others {
+            diff.push_str(&diff_of(other, "x = 1"));
+        }
+        let lcov = "SF:a.ts\nDA:1,1\nend_of_record\n";
+        let report = compute_patch_coverage_from_diff_and_lcov(&diff, lcov);
+        assert_eq!(report.patch_coverage_pct, Some(100.0));
+        let missing: Vec<_> = report.not_measured.iter().map(|m| &m.file).collect();
+        assert_eq!(missing, ["new.ts"]);
+        assert_eq!(report.not_measured[0].changed_lines, 1);
+        let error = report.require(0.0).expect_err("not measured").to_string();
+        assert_eq!(error, "changed but not in the LCOV file: new.ts");
+    }
+
+    /// It was 100 %.
+    #[test]
+    fn nothing_measured_has_no_percentage() {
+        let diff = diff_of("README.md", "words");
+        let report = compute_patch_coverage_from_diff_and_lcov(&diff, "");
+        assert_eq!(report.patch_coverage_pct, None);
+        assert!(report.require(80.0).is_ok(), "a change without code");
     }
 
     #[test]
