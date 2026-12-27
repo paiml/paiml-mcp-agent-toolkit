@@ -199,21 +199,35 @@ fn a_commented_out_invocation_is_not_a_leg() {
     assert!(legs::from_workflows(dir.path()).is_empty());
 }
 
+/// Red before the fix: the name was read as a run with the default features.
 #[test]
-fn this_repos_workflows_yield_the_three_in_repo_test_legs() {
-    let legs: Vec<String> = legs::from_workflows(&repo().join(".github/workflows"))
+fn the_name_of_a_step_is_not_an_invocation() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(
+        dir.path().join("a.yml"),
+        "jobs:\n  j:\n    steps:\n      - name: cargo test --lib with everything\n        \
+         run: cargo test --lib --features full\n      - run: true\n        name: cargo test\n",
+    )
+    .expect("write");
+    let legs = legs::from_workflows(dir.path());
+    let features: Vec<_> = legs.iter().map(|l| l.features.join(",")).collect();
+    assert_eq!(features, ["full"]);
+}
+
+#[test]
+fn this_repos_workflows_yield_the_one_in_repo_test_leg() {
+    let legs: Vec<(String, String)> = legs::from_workflows(&repo().join(".github/workflows"))
         .into_iter()
         .filter(|l| l.runs_lib)
-        .map(|l| l.origin)
+        .map(|l| (l.origin, l.features.join(",")))
         .collect();
     assert_eq!(
         legs,
-        vec![
-            "feature-matrix.yml:feature-tests[full]",
-            "feature-matrix.yml:feature-tests[mcp-integration]",
-            "feature-matrix.yml:feature-tests[unified-protocol]",
-        ],
-        "the in-repo legs are exactly the feature-tests matrix; \
+        vec![(
+            "feature-matrix.yml:feature-tests".to_string(),
+            "full,mcp-integration,unified-protocol".to_string()
+        )],
+        "the in-repo leg is exactly the job feature-tests; \
          `ci / test` lives in paiml/.github and is supplied with --executed"
     );
 }
@@ -498,23 +512,9 @@ fn zero_legs_is_an_error_not_a_catastrophic_report() {
 #[test]
 fn the_analysis_resolves_legs_and_walks_the_whole_lib() {
     let r = this_repo();
-    // Three, and every one of them resolved from a workflow file.
-    //
-    // This was `>= 4`, and the fourth was not a CI leg: `this_repo()` calls
-    // `analyze` with `&[String::new()]`, and an empty `--executed` spec used to
-    // be pushed as a leg named `--executed ''`. The count was met by an
-    // artifact of how the test called the analyser, and a fabricated leg makes
-    // tests read as executed when nothing executes them.
-    //
-    // The origin assertion is the part that matters: it pins that every leg
-    // came from `.github/workflows`, so restoring the old behaviour cannot
-    // quietly satisfy the count again.
-    assert!(r.legs.len() >= 3, "legs: {:?}", r.legs);
-    assert!(
-        r.legs.iter().all(|l| l.contains(".yml:")),
-        "every leg must resolve from a workflow file, not from a CLI argument: {:?}",
-        r.legs
-    );
+    // Resolved from a workflow file. An empty `--executed` spec used to be pushed as a leg of its
+    // own, and a leg that nobody runs makes tests read as executed.
+    assert_eq!(r.legs, ["feature-matrix.yml:feature-tests"]);
     assert!(
         r.total_tests > 20_000,
         "only {} tests walked",

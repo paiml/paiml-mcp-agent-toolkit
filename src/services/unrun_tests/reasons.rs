@@ -63,11 +63,6 @@ pub const REASONS: &[(&str, &str)] = &[
         "dap,tui",
         "the DAP timeline terminal UI; both flags are compile-checked only.",
     ),
-    (
-        "deep-wasm,mcp-integration",
-        "a COMBINATION no leg supplies: `full` reaches `deep-wasm` and the \
-         `mcp-integration` leg reaches the other, and no invocation enables both.",
-    ),
     ("git-lib", "orphan-ledger has it 'compile-checked only'."),
     (
         "java-ast",
@@ -123,6 +118,11 @@ pub const REASONS: &[(&str, &str)] = &[
     (
         "not(go-ast)",
         "needs `go-ast` OFF; in `core-languages` since 3.77.0, so ON in every leg.",
+    ),
+    (
+        "not(http-server)",
+        "needs `http-server` OFF. `full` turns it on in the only leg of this repository; \
+         `ci / test`, with the default features, runs the test.",
     ),
     (
         "not(python-ast)",

@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`incremental-coverage --patch-only --fail-under <PERCENT>` (`#2826`)** ends with an error if patch coverage is below the percentage, or if a changed source file was not measured. Test files, pages and configuration files do not count.
 - **Go is in the normal build.** `context` and `query` read it without `--features go-ast`.
 
+### Fixed
+
+- **`analyze unrun-tests`** took the name of a workflow step for a command. A step named `cargo test …` made every default test look executed (`#2808`).
+
 ### Changed
 
 - **aprender 0.80 is now 0.82 (`#2839`)**, also in the page of `pmat showcase --webgpu`.

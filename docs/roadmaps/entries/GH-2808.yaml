@@ -2,7 +2,7 @@
   github_issue: 2808
   item_type: task
   title: "ci(feature-matrix): share compiled dependency set across shards and avoid re-running default test suite"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-26T10:09:34+00:00"
