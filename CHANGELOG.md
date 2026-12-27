@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.76.0] - 2026-12-27
+
+This version removes numbers that nobody measured. Most scores change although your code did not, and some
+commands, options and library functions are gone. Read "Results that change" and "Removed" before you update a CI job.
+
 ### Results that change
 
 - **`pmat deps-audit` knows the current names of the stack crates (`#2695`).** It counted `aprender-compute`, `aprender-graph` and others as foreign crates that are easy to remove, and it recommended deprecated crates. CB-1304 checks the minimum versions of the renamed crates too, and CB-060 and CB-303 find projects that use the new names. Scores can change.
@@ -65,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pmat verify` no longer leaves `.pmat/` as a new folder in `git status` of a project that has no rule for it (`#2812`).
 - `comply check` left a `gpg-agent` running if it was stopped while it read the key of GitHub (`#2704`).
 - The check of tool descriptions called one with exactly 20 characters invalid without a reason (`#2799`).
+
+### Known defects
+
+- The complexity of TypeScript and JavaScript is too low: `&&`, `||`, `??`, `?:` and an `if(` without a space do not count. A branch at the top level of a function counts twice in the cognitive score, also in Python, Go and Java (`#2825`).
+- `analyze incremental-coverage --patch-only` leaves out changed files that are missing in the coverage report, without a message, and exits with 0 below `--coverage-threshold` (`#2826`).
 
 ## [3.75.3] - 2026-12-26
 
