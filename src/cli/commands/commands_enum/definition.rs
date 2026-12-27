@@ -443,7 +443,8 @@ pub enum Commands {
     #[cfg_attr(
         not(feature = "demo"),
         command(
-            about = "[NOT AVAILABLE in the default build] Show what pmat measures in a project — needs --features demo"
+            about = "[NOT AVAILABLE in the default build] Show what pmat measures in a project — needs --features demo",
+            long_about = "[NOT AVAILABLE in this build: `cargo install pmat --features demo` has it] Show what pmat measures in a project, as a web page or a printed report\n\nEvery number comes from the same functions as those of the MCP tools. A check that fails is listed with its reason."
         )
     )]
     #[command(visible_aliases = &["d", "show"])]

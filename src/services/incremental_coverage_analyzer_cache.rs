@@ -48,12 +48,12 @@ impl IncrementalCoverageAnalyzer {
                 .values()
                 .map(|c| c.branch_coverage)
                 .sum::<f64>()
-                / total_files as f64,
+                / total_files.max(1) as f64,
             function_percentage: file_coverage
                 .values()
                 .map(|c| c.function_coverage)
                 .sum::<f64>()
-                / total_files as f64,
+                / total_files.max(1) as f64,
             total_files,
             covered_files,
         })

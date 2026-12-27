@@ -138,7 +138,7 @@ impl MinHashSignature {
             .filter(|&&val| val.abs() < 1e-6) // Use epsilon for floating-point comparison
             .count();
 
-        matches as f64 / self.values.len() as f64
+        matches as f64 / self.values.len().max(1) as f64
     }
 
     /// Scalar fallback for Jaccard similarity (used when simd feature disabled)
@@ -150,7 +150,7 @@ impl MinHashSignature {
             .zip(&other.values)
             .filter(|(a, b)| a == b)
             .count();
-        matches as f64 / self.values.len() as f64
+        matches as f64 / self.values.len().max(1) as f64
     }
 }
 
@@ -289,5 +289,17 @@ impl Default for DuplicateDetectionConfig {
             ignore_comments: true,
             min_group_size: 2,
         }
+    }
+}
+
+#[cfg(test)]
+mod signature_tests {
+    use super::MinHashSignature;
+
+    #[test]
+    fn the_similarity_of_empty_signatures_is_a_number() {
+        let empty = MinHashSignature { values: Vec::new() };
+        assert_eq!(empty.jaccard_similarity(&empty.clone()), 0.0); // was NaN
+        assert_eq!(empty.jaccard_similarity_scalar(&empty), 0.0);
     }
 }

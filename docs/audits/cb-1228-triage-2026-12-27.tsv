@@ -1,0 +1,51 @@
+site	verdict	reason
+src/services/incremental_coverage_analyzer_cache.rs (2 sites)	FIXED	branch and function coverage of no files was NaN; now 0, like the lines
+src/tdg/analyzer_ast/analyzer_impl1_language_extra.rs (1 site)	FIXED	an empty C or C++ file got all points for documentation, and 100, A+
+src/services/clippy_fix/clippy_fix_engine.rs (1 site)	FIXED	the success rate of no fixes was NaN
+src/services/duplicate_detector/types.rs (2 sites)	FIXED	the similarity of two empty signatures was NaN
+src/mcp_pmcp/tool_functions/tdg_tools_storage.rs (1 site)	FIXED	no NaN, but the average counted a path that failed as a score of 0
+src/unified_protocol/service/handlers_analysis.rs (1 site)	FIXED	the average over an empty list of functions was NaN, `null` in JSON
+src/cli/handlers/comply_handlers/check_handlers/check_pv_quality.rs:120	GUARDED	a `let ... else` on the counted items returns when there are none
+src/cli/handlers/enforce_handlers/assessment.rs:294	GUARDED	the `else` arm of `measured.is_empty()`, and `measured` is a part of `outcomes`
+src/cli/handlers/test_stability_handler.rs:384	GUARDED	every entry of the map got at least one `push`
+src/docs_enforcement/generic_detector.rs:142	GUARDED	the only caller returns when there are fewer than 3 words
+src/docs_enforcement/generic_detector.rs:161	GUARDED	the only caller returns when there are fewer than 3 words
+src/mcp_pmcp/tool_functions/analysis_tools.rs:1423	GUARDED	`ensure_mcp_population_was_analyzed` refuses 0 files before
+src/mcp_pmcp/tool_functions/analysis_tools.rs:1425	GUARDED	`ensure_mcp_population_was_analyzed` refuses 0 files before
+src/quality/complexity.rs:76	GUARDED	divides once per character that was counted; no character, no division
+src/services/analytics_backend_stats.rs:120	GUARDED	the only caller returns on an empty dataset
+src/services/cache/advanced_strategies/predictor.rs:97	GUARDED	divides once per pattern; no pattern, no division
+src/services/facades/incremental_coverage_impl.rs:188	GUARDED	the match arm has `if !hits.is_empty()`
+src/services/file_classifier_classification.rs:116	GUARDED	an empty sample gives NaN, and every comparison with NaN is false, which is the right answer: not binary, not minified. The entropy divides once per byte value that occurs
+src/services/file_classifier_classification.rs:132	GUARDED	an empty sample gives NaN, and every comparison with NaN is false, which is the right answer: not binary, not minified. The entropy divides once per byte value that occurs
+src/services/file_classifier_classification.rs:159	GUARDED	an empty sample gives NaN, and every comparison with NaN is false, which is the right answer: not binary, not minified. The entropy divides once per byte value that occurs
+src/services/fixed_graph_builder_core.rs:126	GUARDED	divides once per node; no node, no division
+src/services/fixed_graph_builder_core.rs:146	GUARDED	divides once per node; no node, no division
+src/services/git_analysis.rs:478	GUARDED	the `else` arm of `files.is_empty()`
+src/services/git_analysis.rs:479	GUARDED	the `else` arm of `files.is_empty()`
+src/services/github_comply/rules.rs:420	GUARDED	returns when one of the two sets is empty
+src/services/incremental_churn_statistics.rs:15	GUARDED	returns when `files` is empty, and `scores` has one entry per file
+src/services/incremental_churn_statistics.rs:18	GUARDED	returns when `files` is empty, and `scores` has one entry per file
+src/services/metric_trends_core.rs:185	GUARDED	stops with an error, or returns, when there are too few observations; the vector has one entry per observation
+src/services/metric_trends_core.rs:186	GUARDED	stops with an error, or returns, when there are too few observations; the vector has one entry per observation
+src/services/metric_trends_core.rs:233	GUARDED	stops with an error, or returns, when there are too few observations; the vector has one entry per observation
+src/services/metric_trends_core.rs:234	GUARDED	stops with an error, or returns, when there are too few observations; the vector has one entry per observation
+src/services/metric_trends_prediction.rs:37	GUARDED	an entry exists only after a `push`; the model is trained with 7 observations or more
+src/services/metric_trends_prediction.rs:167	GUARDED	an entry exists only after a `push`; the model is trained with 7 observations or more
+src/services/metric_trends_prediction.rs:168	GUARDED	an entry exists only after a `push`; the model is trained with 7 observations or more
+src/services/similarity_analyzers.rs:65	GUARDED	divides once per character that was counted; no character, no division
+src/services/tdg_calculator_core.rs:194	GUARDED	divides once per score; no score, no division
+src/services/tdg_calculator_factors.rs:22	GUARDED	the only caller returns when there are no functions
+src/services/tdg_calculator_factors.rs:27	GUARDED	the only caller returns when there are no functions
+src/tdg/adaptive_manager.rs:183	GUARDED	returns when the history is empty (the average) or shorter than 10 (the two halves)
+src/tdg/adaptive_manager.rs:186	GUARDED	returns when the history is empty (the average) or shorter than 10 (the two halves)
+src/tdg/adaptive_manager.rs:189	GUARDED	returns when the history is empty (the average) or shorter than 10 (the two halves)
+src/tdg/adaptive_manager.rs:191	GUARDED	returns when the history is empty (the average) or shorter than 10 (the two halves)
+src/tdg/adaptive_manager.rs:222	GUARDED	returns when the history is empty (the average) or shorter than 10 (the two halves)
+src/tdg/adaptive_manager.rs:228	GUARDED	returns when the history is empty (the average) or shorter than 10 (the two halves)
+src/tdg/metrics_aggregator_impl.rs:113	GUARDED	every caller returns when the window is empty; the trend needs 3 values or more
+src/tdg/metrics_aggregator_impl.rs:128	GUARDED	every caller returns when the window is empty; the trend needs 3 values or more
+src/tdg/metrics_aggregator_impl.rs:167	GUARDED	every caller returns when the window is empty; the trend needs 3 values or more
+src/tdg/metrics_aggregator_impl.rs:168	GUARDED	every caller returns when the window is empty; the trend needs 3 values or more
+src/test_performance_suite.rs:307	GUARDED	`let ... else` on the minimum stops when nothing was measured
+src/unified_protocol/service/handlers_analysis.rs:173	GUARDED	an empty list of functions is refused (fixed here); the analyzer returns one summary per function
