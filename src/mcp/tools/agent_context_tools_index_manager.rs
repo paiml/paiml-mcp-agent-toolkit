@@ -20,7 +20,7 @@ fn rebuild_under_writer_lock(
     let Some(_writer) = writer else {
         return Ok(None);
     };
-    let index = AgentContextIndex::build(project_path)?;
+    let mut index = AgentContextIndex::build(project_path)?;
     crate::utils::pmat_cache_dir::ensure_parent_dir(index_path)
         .map_err(|e| format!("Failed to create .pmat directory: {}", e))?;
     index.save_via_staging(index_path)?;
@@ -131,9 +131,6 @@ fn incremental_update_loaded(
     match AgentContextIndex::build_incremental_if_changed(project_path, &existing) {
         Ok(None) | Err(_) => Ok(existing),
         Ok(Some(mut updated)) => {
-            // Backfill deferred (empty) source for reused entries before save()
-            // rewrites the DB, or every reused row would persist with source=''.
-            updated.load_all_source();
             // This is the reader path: persist only under the writer lock. A busy
             // lock (or one that cannot be opened) skips the save and serves the
             // in-memory update, which is what the caller asked for anyway.

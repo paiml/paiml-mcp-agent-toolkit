@@ -2,11 +2,11 @@
   github_issue: 2822
   item_type: task
   title: "pmat query: the first query, which builds the index, gives other results than the same query after it"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-26T17:25:11+00:00"
-  updated: "2026-12-26T22:30:00+00:00"
+  updated: "2026-12-27T03:30:00+00:00"
   spec: null
   acceptance_criteria:
   - "The first query, which builds the index, gives the same functions in the same order with the same scores as the second one."

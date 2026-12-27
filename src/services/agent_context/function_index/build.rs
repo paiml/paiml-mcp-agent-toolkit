@@ -410,7 +410,7 @@ impl AgentContextIndex {
             graph_metrics,
             project_root,
             manifest,
-            db_path: None, // Set after save()
+            db_path: None, // Set by save_via_staging()
             coverage_off_files,
         })
     }

@@ -105,7 +105,7 @@ fn build_and_save_index_locked(
     quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
     let _lock = lock_for_rebuild(index_path)?;
-    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
+    let mut index = AgentContextIndex::build_with_max_files(project_path, max_files)
         .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
     let _ = crate::utils::pmat_cache_dir::ensure_parent_dir(index_path);
     match index.save_via_staging(index_path) {
@@ -481,12 +481,8 @@ fn try_incremental_update(
 /// Save the index only when changes exceed 50 files or 5% of index size.
 /// Avoids rewriting 660MB SQLite for a handful of changes (#212).
 ///
-/// Before saving, backfills deferred (empty) source for checksum-reused
-/// entries: they were cloned from a lightweight SQLite load, and rewriting
-/// the DB without their source would persist `source=''` for every reused
-/// row, converging the index to all-empty source (the source-wipe bug).
-/// The backfill is guarded by the save threshold so pure-read queries keep
-/// their lazy-load performance.
+/// The update has loaded the source of every function already, so none is saved
+/// with an empty one.
 fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, quiet: bool) {
     let changes = index.manifest().last_incremental_changes;
     if changes == 0 {
@@ -515,8 +511,6 @@ fn maybe_save_incremental(index: &mut AgentContextIndex, index_path: &PathBuf, q
             // what says whether it happened — this line never claims it did.
             eprintln!("Saving index ({} changes)...", changes);
         }
-        // Must run before save(): it reads the old DB this save overwrites.
-        index.load_all_source();
         // The success line is printed HERE, from the Ok arm, and nowhere else.
         // "Saving index (N changes)..." above is an attempt; a run that ends
         // with only the attempt line has told the reader nothing about whether
@@ -762,7 +756,7 @@ fn build_and_save_index(
     quiet: bool,
 ) -> anyhow::Result<AgentContextIndex> {
     let start = std::time::Instant::now();
-    let index = AgentContextIndex::build_with_max_files(project_path, max_files)
+    let mut index = AgentContextIndex::build_with_max_files(project_path, max_files)
         .map_err(|e| anyhow::anyhow!("Failed to build index: {}", e))?;
     print_status(
         quiet,
@@ -816,6 +810,58 @@ mod tests {
         let built = AgentContextIndex::build(project).unwrap();
         built.save(&index_path).unwrap();
         index_path
+    }
+
+    /// `(name, callers, callees, rank, relevance)` of each hit, in the order of the hits.
+    fn hits(project: &PathBuf, rebuild: bool) -> Vec<(String, u32, u32, f32, f32)> {
+        let index = load_query_index(project, rebuild, &[], true, 0).expect("test setup");
+        let options = crate::services::agent_context::QueryOptions {
+            limit: 10,
+            ..Default::default()
+        };
+        let found = index.query("films", options);
+        let hit = |r: crate::services::agent_context::QueryResult| {
+            let graph = (r.in_degree, r.out_degree, r.pagerank);
+            (
+                r.function_name,
+                graph.0,
+                graph.1,
+                graph.2,
+                r.relevance_score,
+            )
+        };
+        found.expect("query").into_iter().map(hit).collect()
+    }
+
+    /// The query that builds the index compared substrings, the next one asked
+    /// the database, which also finds "film" for "films" (GH-2822). An update
+    /// linked the calls of functions without their source: there were none (GH-2823).
+    #[test]
+    fn the_same_query_gives_the_same_hits_after_a_build_and_after_an_update() {
+        let temp = tempfile::TempDir::new().expect("test setup");
+        let project = temp.path().to_path_buf();
+        let films =
+            "pub fn film() -> u32 {\n    1\n}\n\npub fn list_films() -> u32 {\n    film()\n}\n";
+        write_file(&project, "src/lib.rs", films);
+        write_file(
+            &project,
+            "src/other.rs",
+            "pub fn other() -> u32 {\n    3\n}\n",
+        );
+
+        let built = hits(&project, false);
+        let film = built.iter().find(|h| h.0 == "film").expect("film is a hit");
+        assert_eq!((film.1, film.2), (1, 0), "list_films calls film");
+        assert_eq!(hits(&project, false), built, "loaded");
+        assert_eq!(hits(&project, true), built, "built again");
+
+        write_file(
+            &project,
+            "src/other.rs",
+            "pub fn other() -> u32 {\n    4\n}\n",
+        );
+        assert_eq!(hits(&project, false), built, "updated");
+        assert_eq!(hits(&project, false), built, "loaded after the update");
     }
 
     /// Regression (source wipe): an incremental update that crosses the save
