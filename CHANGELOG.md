@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
 - **Averages over nothing (`#2680`).** `pmat tdg` gave an empty C or C++ file all points for its documentation, and so 100, A+. The entropy of text with characters outside of ASCII was wrong, because the number of bytes was taken for the number of characters.
 - **`comply check`, CB-1228** names the line of each division. It named the first similar line of the file, also in comments. It knows `bail!(…);` and `a.is_empty() || b == 0` as checks, so it reports fewer divisions (`#2680`).
+- **`pmat query` gives the same answer every time (`#2822`, `#2823`).**
+  - The query that built the index compared substrings, and only the next ones searched in the database, with other hits and another order.
+  - After any change of a file, every function had 0 callers and 0 callees and the same rank, until `--rebuild-index`. An index that was saved like that is right again after the next change of a file, or with `--rebuild-index`. The first query after an edit takes longer, because the calls are read again.
 - **`pmat demo` shows only what was measured (`#2795`).** The page and the printed report had made-up numbers, such as 50 files and a quality of 0.85 for every project. Now all numbers come from the functions of the MCP tools, and a check that fails is listed with its reason. `--format json` has another structure, and `/report.json` is the only other address of the page. Only builds with the feature `demo` have the command.
 
 ### Added

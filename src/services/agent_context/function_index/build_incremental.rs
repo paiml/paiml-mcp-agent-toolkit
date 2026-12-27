@@ -89,8 +89,6 @@ fn finalize_incremental_index(
     run_counter: u64,
 ) -> AgentContextIndex {
     let indices = build_indices(&functions);
-    let (calls, called_by) = build_call_graph(&functions, &indices.name_index);
-    let graph_metrics = compute_graph_metrics(functions.len(), &calls, &called_by);
     let name_frequency = compute_name_frequency(&indices.name_index, functions.len());
     let corpus_lower: Vec<String> = indices.corpus.iter().map(|d| d.to_lowercase()).collect();
 
@@ -119,16 +117,16 @@ fn finalize_incremental_index(
         built_at_commit: git_head_commit(&project_root),
     };
 
-    AgentContextIndex {
+    let mut index = AgentContextIndex {
         functions,
         name_index: indices.name_index,
         file_index: indices.file_index,
         corpus: indices.corpus,
         corpus_lower,
         name_frequency,
-        calls,
-        called_by,
-        graph_metrics,
+        calls: HashMap::new(),
+        called_by: HashMap::new(),
+        graph_metrics: Vec::new(),
         project_root,
         manifest,
         // Keep the db_path the existing index loaded from: reused entries have
@@ -137,7 +135,12 @@ fn finalize_incremental_index(
         // update (backfill assumed a blob-loaded index already had source).
         db_path,
         coverage_off_files,
-    }
+    };
+    // The graph is read out of the source, and entries of files that did not
+    // change came from the database without it (GH-2823).
+    index.load_all_source();
+    index.link_calls();
+    index
 }
 
 /// Deferred per-file outcome from the incremental directory walk.
@@ -358,6 +361,14 @@ fn materialize_incremental_functions(
 }
 
 impl AgentContextIndex {
+    /// Find who calls whom, and rank the functions by it. Needs their source.
+    fn link_calls(&mut self) {
+        let (calls, called_by) = build_call_graph(&self.functions, &self.name_index);
+        self.graph_metrics = compute_graph_metrics(self.functions.len(), &calls, &called_by);
+        self.calls = calls;
+        self.called_by = called_by;
+    }
+
     /// Build an incremental index update, re-parsing only changed files.
     ///
     /// Uses a two-tier change detection strategy:
@@ -427,7 +438,7 @@ impl AgentContextIndex {
         }
         let changes = state.changed_files(existing);
         let functions = materialize_incremental_functions(existing, state.entries);
-        let mut updated = finalize_incremental_index(
+        let updated = finalize_incremental_index(
             functions,
             project_root,
             state.file_count,
@@ -438,10 +449,6 @@ impl AgentContextIndex {
             existing.db_path.clone(),
             run_counter,
         );
-        // Reused entries may carry deferred (empty) source. The caller caches
-        // this index and serves it as is, so backfill it here, as
-        // `load_with_incremental_update` does before it saves.
-        updated.load_all_source();
         Ok(Some(updated))
     }
 

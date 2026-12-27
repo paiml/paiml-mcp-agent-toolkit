@@ -44,7 +44,7 @@ fn set_mtime_ago(path: &Path, secs_ago: u64) {
 
 fn save_index(project: &Path) -> PathBuf {
     let blob = project.join(".pmat/context.idx");
-    let idx = AgentContextIndex::build_with_max_files(project, 0).expect("test fixture");
+    let mut idx = AgentContextIndex::build_with_max_files(project, 0).expect("test fixture");
     fs::create_dir_all(blob.parent().expect("test fixture")).expect("test fixture");
     idx.save_via_staging(&blob).expect("test fixture");
     blob

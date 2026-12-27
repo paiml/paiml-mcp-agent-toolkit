@@ -186,7 +186,10 @@ impl AgentContextIndex {
     /// keeps. Each rename replaces its old file atomically, so no old artifact is
     /// deleted before the new one is in place. The one exception is the old
     /// database's `-wal`/`-shm` sidecars, removed after the new database lands.
-    pub fn save_via_staging(&self, index_path: &Path) -> Result<(), String> {
+    ///
+    /// From then on the index searches in that database, as the next command that
+    /// loads it does. Without it a search only compares substrings (GH-2822).
+    pub fn save_via_staging(&mut self, index_path: &Path) -> Result<(), String> {
         let pmat_dir = index_path
             .parent()
             .ok_or_else(|| format!("index path {} has no parent", index_path.display()))?;
@@ -215,6 +218,7 @@ impl AgentContextIndex {
             let _ = dir.sync_all();
         }
         let _ = fs::remove_dir_all(&staging);
+        self.db_path = Some(live_db);
         Ok(())
     }
 
