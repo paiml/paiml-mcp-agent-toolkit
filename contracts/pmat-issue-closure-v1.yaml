@@ -24,7 +24,7 @@ metadata:
 
 equations:
   no_call_site_closes_an_issue:
-    formula: "calls(closers) \\ (definitions ∪ tests) = ∅, where closers = {.close_issue(, .update_issue(, (Some(\"closed\") as an argument), closeIssue, \"issue\",\"close\" argv, gh issue close, state=closed, .state(IssueState::Closed)}"
+    formula: "calls(closers) \\ tests = ∅, where closers = {.close_issue(, .update_issue(, (Some(\"closed\") as an argument), closeIssue, \"issue\",\"close\" argv, gh issue close, state=closed, .state(IssueState::Closed)}"
     domain: "Rust function bodies indexed by pmat query, at any revision"
     codomain: "PASS | FAIL (scripts/issue-closure-gate.sh query leg)"
     invariants:
@@ -32,13 +32,13 @@ equations:
       - "advice text that hands a user `gh issue close` is a closer: pmat telling a human to close is pmat closing"
     preconditions: []
 
-  definitions_are_counted_apart_and_must_be_found:
-    formula: "for all d in DEFINITIONS: on_disk(d) and returned_by(pmat query --literal 'fn name(', d); else FAIL"
-    domain: "DEFINITIONS = github_client.rs {update_issue, close_issue, reopen_issue}, github_issues_client.rs {update_issue}"
+  the_query_leg_finds_its_controls:
+    formula: "for all c in CONTROLS: on_disk(c) and returned_by(pmat query --regex 'fn name(', c); else FAIL"
+    domain: "CONTROLS = src/cli_exit.rs {code_for}"
     codomain: "PASS | FAIL"
     invariants:
-      - "the definitions are public client API (github-api feature) and an uncompiled orphan file; they are kept, uncalled, and named — never silently allowed"
-      - "a definition that is renamed or deleted fails the gate until DEFINITIONS and this contract change in the same commit"
+      - "pmat has no function left that can close an issue, so a control is a living function, and no function is excused as a call site"
+      - "a control that is renamed or deleted fails the gate until CONTROLS and this contract change in the same commit"
     preconditions: []
 
   a_blind_leg_is_not_a_clean_leg:
@@ -94,13 +94,13 @@ equations:
 
 proof_obligations:
   - type: invariant
-    property: "no pmat code path outside the named definitions and tests can close a GitHub issue"
-    formal: "calls(closers) \\ (DEFINITIONS ∪ tests) = ∅"
+    property: "no pmat code path outside tests can close a GitHub issue"
+    formal: "calls(closers) \\ tests = ∅"
     applies_to: no_call_site_closes_an_issue
   - type: invariant
-    property: "every named definition is on disk and found by the query leg"
-    formal: "∀d ∈ DEFINITIONS: on_disk(d) ∧ found(d)"
-    applies_to: definitions_are_counted_apart_and_must_be_found
+    property: "every named control is on disk and found by the query leg"
+    formal: "∀c ∈ CONTROLS: on_disk(c) ∧ found(c)"
+    applies_to: the_query_leg_finds_its_controls
   - type: postcondition
     property: "a leg that scanned nothing fails"
     formal: "scanned(leg) = 0 ⇒ exit = 1"
@@ -132,9 +132,9 @@ falsification_tests:
     prediction: "self-test arms rust-call and gh-args exit 1 with `CALL SITE src/lib.rs:… finish`; origin/master's commit.rs (its `gh issue close` advice) is RED on this tree"
     test: "bash scripts/issue-closure-gate.sh \"$PMAT_BIN\" --self-test && bash scripts/issue-closure-gate.sh \"$PMAT_BIN\""
     if_fails: "a new code path closes an issue pmat was never asked to close, and nothing notices until the issue is gone"
-  - id: definitions_are_counted_apart_and_must_be_found
-    rule: "renaming close_issue in the fixture turns the gate RED"
-    prediction: "self-test arm definition-renamed exits 1 with `BLIND: definition src/services/github_client.rs:close_issue`"
+  - id: the_query_leg_finds_its_controls
+    rule: "renaming code_for in the fixture turns the gate RED"
+    prediction: "self-test arm control-renamed exits 1 with `BLIND: control src/cli_exit.rs:code_for`"
     test: "bash scripts/issue-closure-gate.sh \"$PMAT_BIN\" --self-test"
     if_fails: "the query leg goes blind (an index change, a pattern typo) and reports zero call sites it never looked for"
   - id: a_blind_leg_is_not_a_clean_leg

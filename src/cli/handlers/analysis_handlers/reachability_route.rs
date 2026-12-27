@@ -48,12 +48,16 @@ async fn route_reachability(cmd: cli::AnalyzeCommands) -> anyhow::Result<()> {
                 "quarantined_count": report.quarantined.len(),
                 "quarantined_lines": report.quarantined_lines(),
                 "quarantined_tests": report.quarantined_tests(),
+                "read_as_text_count": report.read_as_text.len(),
                 "unresolved_mods": report.unresolved.len(),
                 "summary": report.summary(),
                 "orphans": report.orphans.iter().map(|o| serde_json::json!({
                     "file": o.path, "lines": o.lines, "tests": o.tests
                 })).collect::<Vec<_>>(),
                 "quarantined": report.quarantined.iter().map(|o| serde_json::json!({
+                    "file": o.path, "lines": o.lines, "tests": o.tests
+                })).collect::<Vec<_>>(),
+                "read_as_text": report.read_as_text.iter().map(|o| serde_json::json!({
                     "file": o.path, "lines": o.lines, "tests": o.tests
                 })).collect::<Vec<_>>(),
             })

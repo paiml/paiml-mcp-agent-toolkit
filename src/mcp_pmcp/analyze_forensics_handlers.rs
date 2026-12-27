@@ -59,6 +59,7 @@ fn reachability_payload(report: &crate::services::reachability::Report) -> Value
         "orphan_count": report.orphans.len(),
         "orphan_lines": report.orphan_lines(),
         "orphan_tests": report.orphan_tests(),
+        "read_as_text_count": report.read_as_text.len(),
         "unresolved_mods": report.unresolved.len(),
         "summary": report.summary(),
         "orphans": report.orphans.iter().map(|o| json!({

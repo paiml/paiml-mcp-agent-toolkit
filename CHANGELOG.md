@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The other languages, such as Java and C#, are still read word by word, with the same corrections.** The JSON calls such a file `"analysis": "heuristic"`.
 - **`incremental-coverage --patch-only` names what was not measured (`#2826`).** A changed source file that the LCOV file does not name is in the new list `not_measured`. It was left out without a message. `patch_coverage_pct` is `null`, not 100, if no changed line was measured.
 
+- **`analyze reachability` has a fourth answer, "read as text" (`#2778`).** A `.rs` file that a compiled file reads with `include_str!`, or by its path if it lies among test data, was called an orphan. The JSON lists such files in `read_as_text`. The targets of packages outside the workspace count too, such as those in `fuzz/`, and a `mod x;` in a string is no declaration any more.
+
 ### Added
 
 - **`incremental-coverage --patch-only --fail-under <PERCENT>` (`#2826`)** ends with an error if patch coverage is below the percentage, or if a changed source file was not measured. Test files, pages and configuration files do not count.
@@ -21,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **`analyze unrun-tests`** took the name of a workflow step for a command. A step named `cargo test …` made every default test look executed (`#2808`).
+- **`analyze symbol-table`** read the words in a raw string of Rust, and in a string over several lines, as code.
+
+### Removed
+
+- **22 `.rs` files that no build compiled and no code read (`#2778`),** among them the packages `fuzz/`, `test_coverage/` and `fixtures/rust/`, which cargo could not load, and the `make fuzz` targets.
 
 ### Changed
 

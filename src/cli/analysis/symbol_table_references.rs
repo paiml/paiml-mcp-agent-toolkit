@@ -44,8 +44,10 @@ pub(crate) struct FileSource {
 /// literals are not references, so they are masked out before scanning.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CommentSyntax {
-    /// `//` line comments and `/* */` block comments (rust, c, c++, java, js, ts).
+    /// `//` line comments and `/* */` block comments (c, c++, java, js, ts).
     CStyle,
+    /// The same, with strings that go on over lines and raw strings `r#"…"#`.
+    Rust,
     /// The same, and raw strings between backticks (go).
     Go,
     /// `#` line comments (python, ruby).
@@ -56,6 +58,7 @@ fn comment_syntax_for(path: &str) -> CommentSyntax {
     match Path::new(path).extension().and_then(|e| e.to_str()) {
         Some("py" | "rb") => CommentSyntax::Hash,
         Some("go") => CommentSyntax::Go,
+        Some("rs") => CommentSyntax::Rust,
         _ => CommentSyntax::CStyle,
     }
 }
@@ -66,7 +69,8 @@ enum MaskState {
     LineComment,
     BlockComment,
     StringLiteral,
-    RawString,
+    /// Ends at the quote that this many `#` follow. In Go it is a backtick, without `#`.
+    RawString { quote: u8, hashes: usize },
 }
 
 fn is_ident_start(b: u8) -> bool {
@@ -89,7 +93,9 @@ pub(crate) fn mask_non_code(content: &str, syntax: CommentSyntax) -> Vec<u8> {
         if bytes[i] == b'\n' {
             out.push(b'\n');
             // An unterminated quote must not desynchronise the rest of the file.
-            if state == MaskState::LineComment || state == MaskState::StringLiteral {
+            let unterminated =
+                state == MaskState::StringLiteral && syntax != CommentSyntax::Rust;
+            if state == MaskState::LineComment || unterminated {
                 state = MaskState::Code;
             }
             i += 1;
@@ -100,11 +106,13 @@ pub(crate) fn mask_non_code(content: &str, syntax: CommentSyntax) -> Vec<u8> {
             MaskState::LineComment => blank(&mut out, 1),
             MaskState::BlockComment => step_block_comment(bytes, i, &mut state, &mut out),
             MaskState::StringLiteral => step_string(bytes, i, &mut state, &mut out),
-            MaskState::RawString => {
-                if bytes[i] == b'`' {
+            MaskState::RawString { quote, hashes } => {
+                let after = &bytes[i + 1..];
+                let ends = bytes[i] == quote && after.iter().take_while(|&&b| b == b'#').count() >= hashes;
+                if ends {
                     state = MaskState::Code;
                 }
-                blank(&mut out, 1)
+                blank(&mut out, if ends { 1 + hashes } else { 1 })
             }
         };
     }
@@ -125,6 +133,13 @@ fn step_code(
     state: &mut MaskState,
     out: &mut Vec<u8>,
 ) -> usize {
+    if let Some(hashes) = raw_string_hashes(bytes, i, syntax) {
+        *state = MaskState::RawString {
+            quote: b'"',
+            hashes,
+        };
+        return blank(out, hashes + 2);
+    }
     if let Some((opened, width)) = opening_delimiter(bytes[i], bytes.get(i + 1).copied(), syntax) {
         *state = opened;
         return blank(out, width);
@@ -142,6 +157,18 @@ fn step_code(
     1
 }
 
+/// How many `#` stand between the `r` at `i` and its quote, if a raw string of Rust starts there.
+fn raw_string_hashes(bytes: &[u8], i: usize, syntax: CommentSyntax) -> Option<usize> {
+    let prefix = &bytes[..i];
+    let prefix = prefix.strip_suffix(b"b").or(prefix.strip_suffix(b"c")).unwrap_or(prefix);
+    let starts_a_word = !prefix.last().is_some_and(|&b| is_ident_char(b));
+    if syntax != CommentSyntax::Rust || bytes[i] != b'r' || !starts_a_word {
+        return None;
+    }
+    let hashes = bytes[i + 1..].iter().take_while(|&&b| b == b'#').count();
+    (bytes.get(i + 1 + hashes) == Some(&b'"')).then_some(hashes)
+}
+
 /// The masked region a delimiter opens, and how many bytes the delimiter spans.
 fn opening_delimiter(
     b: u8,
@@ -152,7 +179,13 @@ fn opening_delimiter(
     match (b, next) {
         (b'"', _) => Some((MaskState::StringLiteral, 1)),
         (b'#', _) if !slashes => Some((MaskState::LineComment, 1)),
-        (b'`', _) if syntax == CommentSyntax::Go => Some((MaskState::RawString, 1)),
+        (b'`', _) if syntax == CommentSyntax::Go => Some((
+            MaskState::RawString {
+                quote: b'`',
+                hashes: 0,
+            },
+            1,
+        )),
         (b'/', Some(second)) if slashes => comment_delimiter(second),
         _ => None,
     }

@@ -46,8 +46,8 @@ impl GitHubClient {
     }
 }
 RS
-  cat > "$d/src/services/github_issues_client.rs" <<'RS'
-pub async fn update_issue(n: u64) -> u64 { n }
+  cat > "$d/src/cli_exit.rs" <<'RS'
+pub fn code_for(n: u64) -> u64 { n }
 RS
   cat > "$d/src/lib.rs" <<'RS'
 pub mod services;
