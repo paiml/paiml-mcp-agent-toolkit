@@ -121,6 +121,10 @@ pub const REASONS: &[(&str, &str)] = &[
         "needs `cpp-ast` OFF; in `core-languages`, so ON in every leg.",
     ),
     (
+        "not(go-ast)",
+        "needs `go-ast` OFF; in `core-languages` since 3.77.0, so ON in every leg.",
+    ),
+    (
         "not(python-ast)",
         "needs `python-ast` OFF; in `core-languages`, so ON in every leg.",
     ),

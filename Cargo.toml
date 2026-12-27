@@ -471,7 +471,7 @@ standard-deps = [
 # breaks ~900 compile errors across ~400 files (D103). Users who want a truly
 # minimal build with no language AST parsers should use `--features rust-only`
 # or wait for a dedicated `minimal` feature with proper cfg gating.
-core-languages = ["standard-deps", "rust-ast", "typescript-ast", "javascript-ast", "python-ast", "lua-ast", "lean-ast", "c-ast", "cpp-ast"]  # Most common: Rust + JS/TS + Python + Lua + Lean + C/C++
+core-languages = ["standard-deps", "rust-ast", "typescript-ast", "javascript-ast", "python-ast", "lua-ast", "lean-ast", "c-ast", "cpp-ast", "go-ast"]  # Most common: Rust + JS/TS + Python + Lua + Lean + C/C++ + Go
 extended-languages = ["go-ast", "c-ast", "cpp-ast", "shell-ast", "php-ast", "swift-ast", "lean-ast"]  # Additional languages
 advanced-analysis = ["analytics-simd", "tdg-explain", "demo", "typescript-ast-swc"]  # Heavy features
 full = ["all-languages", "polyglot-ast", "advanced-analysis", "doc-indexing"]  # Equivalent to old defaults

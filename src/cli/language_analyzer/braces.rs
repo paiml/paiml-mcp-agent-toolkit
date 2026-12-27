@@ -155,6 +155,18 @@ impl BraceAnalyzer {
     pub fn new(go: bool) -> Self {
         Self { go }
     }
+
+    /// The text without comments, strings and directives, every line in its place.
+    fn code(&self, content: &str) -> String {
+        let syntax = if self.go {
+            CommentSyntax::Go
+        } else {
+            CommentSyntax::CStyle
+        };
+        let mut code = mask_non_code(content, syntax);
+        blank_directives(&mut code);
+        String::from_utf8_lossy(&code).into_owned()
+    }
 }
 
 /// Reads the code from start to end and collects its functions.
@@ -259,14 +271,7 @@ impl<'a> Reader<'a> {
 
 impl LanguageAnalyzer for BraceAnalyzer {
     fn extract_functions(&self, content: &str) -> Vec<FunctionInfo> {
-        let syntax = if self.go {
-            CommentSyntax::Go
-        } else {
-            CommentSyntax::CStyle
-        };
-        let mut code = mask_non_code(content, syntax);
-        blank_directives(&mut code);
-        let code = String::from_utf8_lossy(&code);
+        let code = self.code(content);
         let mut reader = Reader {
             code: &code,
             go: self.go,
@@ -283,10 +288,19 @@ impl LanguageAnalyzer for BraceAnalyzer {
     }
 
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
-        let lines: Vec<&str> = content.lines().collect();
-        let mut visitor = ComplexityVisitor::new();
-        visitor.analyze_lines(&lines[function.line_start..=function.line_end]);
-        visitor.into_metrics()
+        self.score(content, std::slice::from_ref(function))
+            .remove(0)
+    }
+
+    fn score(&self, content: &str, functions: &[FunctionInfo]) -> Vec<ComplexityMetrics> {
+        let code = self.code(content);
+        let lines: Vec<&str> = code.lines().collect();
+        let score = |function: &FunctionInfo| {
+            let mut visitor = ComplexityVisitor::new();
+            visitor.analyze_lines(&lines[function.line_start..=function.line_end]);
+            visitor.into_metrics()
+        };
+        functions.iter().map(score).collect()
     }
 }
 

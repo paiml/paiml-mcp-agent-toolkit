@@ -283,7 +283,7 @@ mod assemblyscript_default_run_tests {
         let measured: Vec<_> = (results.iter())
             .map(|(_, m)| (m.cyclomatic, m.cognitive, m.nesting_max))
             .collect();
-        assert_eq!(measured, [(1, 0, 1), (3, 5, 3)]);
+        assert_eq!(measured, [(1, 0, 0), (3, 3, 2)]);
     }
 }
 

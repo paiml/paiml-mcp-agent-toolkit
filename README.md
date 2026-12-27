@@ -335,13 +335,15 @@ What a normal `cargo install pmat` finds in each language:
 
 | Language | `context` and `query` | `analyze complexity` | `analyze satd` |
 |---|---|---|---|
-| Rust, Python, TypeScript, JavaScript, C, C++ | yes | yes | yes |
+| Rust, Python, TypeScript, JavaScript, Go, C, C++ | yes | yes | yes |
 | Lua, Lean | yes | yes | no |
-| Go, Java, C#, Kotlin, Swift, Ruby, PHP | no | yes | yes |
+| Java, C#, Kotlin, Swift, Ruby, PHP | no | yes | yes |
 | Scala, Haskell, OCaml | no | no | yes |
 
-`cargo install pmat --features go-ast,java-ast,csharp-ast,shell-ast` adds Go to `context` and `query`, and
-Java, C# and Bash to `context`.
+`cargo install pmat --features java-ast,csharp-ast,shell-ast` adds Java, C# and Bash to `context`.
+
+`analyze complexity` reads Rust, Python, TypeScript, JavaScript, Go, C, C++ and Lua from the syntax tree. The
+other languages are read word by word, and the JSON calls such a file `"analysis": "heuristic"`.
 
 ### Repository Health Scoring
 

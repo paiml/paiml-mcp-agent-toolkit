@@ -53,7 +53,7 @@ impl LanguageAnalyzer for SqlAnalyzer {
             ] {
                 if upper.starts_with(kw) || upper.contains(&format!(" {kw}")) {
                     cyclomatic += 1;
-                    cognitive += 1 + u16::from(nesting);
+                    cognitive += u16::from(nesting).max(1); // the first block is the body
                 }
             }
             if upper.contains(" AND ") || upper.contains(" OR ") {
@@ -75,7 +75,7 @@ impl LanguageAnalyzer for SqlAnalyzer {
         ComplexityMetrics {
             cyclomatic: cyclomatic.min(255),
             cognitive: cognitive.min(255),
-            nesting_max: max_nesting,
+            nesting_max: max_nesting.saturating_sub(1),
             lines: func_lines.len() as u16,
             halstead: None,
         }
@@ -120,7 +120,11 @@ impl SqlAnalyzer {
             if trimmed.contains("BEGIN") {
                 depth += 1;
             }
-            if trimmed.starts_with("END") && (trimmed.contains(';') || trimmed == "END") {
+            // `END IF;` ends a statement in the block, not the block.
+            let inner = ["END IF", "END LOOP", "END WHILE", "END CASE", "END FOR"];
+            let ends_inner = inner.iter().any(|end| trimmed.starts_with(end));
+            let ends = trimmed.starts_with("END") && !ends_inner;
+            if ends && (trimmed.contains(';') || trimmed == "END") {
                 depth -= 1;
                 if depth <= 0 {
                     return i;

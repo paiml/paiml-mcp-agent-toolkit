@@ -1,5 +1,26 @@
 // LuaAnalyzer implementation methods (included from dynamic.rs)
 
+fn starts_with_any(line: &str, starts: &[&str]) -> bool {
+    starts.iter().any(|start| line.starts_with(start))
+}
+
+fn opens_block(line: &str) -> bool {
+    const STARTS: [&str; 7] = [
+        "function ",
+        "local function ",
+        "if ",
+        "for ",
+        "while ",
+        "do ",
+        "repeat",
+    ];
+    line == "do" || starts_with_any(line, &STARTS)
+}
+
+fn closes_block(line: &str) -> bool {
+    line == "end" || starts_with_any(line, &["end)", "end,", "end ", "until "])
+}
+
 impl LuaAnalyzer {
     // ===== Tree-sitter implementation =====
 
@@ -51,117 +72,6 @@ impl LuaAnalyzer {
         format!("<anonymous>:{}", node.start_position().row + 1)
     }
 
-    #[cfg(feature = "lua-ast")]
-    #[allow(clippy::cast_possible_truncation)]
-    fn estimate_complexity_treesitter(
-        &self,
-        content: &str,
-        function: &FunctionInfo,
-    ) -> Option<ComplexityMetrics> {
-        use tree_sitter::Parser as TsParser;
-        let mut parser = TsParser::new();
-        parser
-            .set_language(&tree_sitter_lua::LANGUAGE.into())
-            .ok()?;
-        let tree = parser.parse(content, None)?;
-
-        let mut cyc = 1u16;
-        let mut cog = 0u16;
-        let mut max_nest = 0u8;
-        let mut lines = 0u16;
-
-        Self::find_and_analyze_function(
-            &tree.root_node(),
-            content,
-            function.line_start,
-            &mut cyc,
-            &mut cog,
-            &mut max_nest,
-            &mut lines,
-        );
-
-        if lines == 0 {
-            return None;
-        }
-
-        Some(ComplexityMetrics {
-            cyclomatic: cyc.min(255),
-            cognitive: cog.min(255),
-            nesting_max: max_nest,
-            lines,
-            halstead: None,
-        })
-    }
-
-    #[cfg(feature = "lua-ast")]
-    #[allow(clippy::cast_possible_truncation)]
-    fn find_and_analyze_function(
-        node: &tree_sitter::Node,
-        source: &str,
-        target_line: usize,
-        cyc: &mut u16,
-        cog: &mut u16,
-        max_nest: &mut u8,
-        lines: &mut u16,
-    ) {
-        if (node.kind() == "function_declaration" || node.kind() == "function_definition")
-            && node.start_position().row == target_line
-        {
-            *lines = (node.end_position().row - node.start_position().row + 1) as u16;
-            Self::walk_complexity(node, source, 0, cyc, cog, max_nest);
-            return;
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            Self::find_and_analyze_function(&child, source, target_line, cyc, cog, max_nest, lines);
-            if *lines > 0 {
-                return;
-            }
-        }
-    }
-
-    #[cfg(feature = "lua-ast")]
-    #[allow(clippy::cast_possible_truncation)]
-    fn walk_complexity(
-        node: &tree_sitter::Node,
-        source: &str,
-        depth: u8,
-        cyc: &mut u16,
-        cog: &mut u16,
-        max_nest: &mut u8,
-    ) {
-        match node.kind() {
-            "if_statement" | "for_statement" | "while_statement" | "repeat_statement" => {
-                *cyc += 1;
-                *cog += 1 + u16::from(depth);
-                *max_nest = (*max_nest).max(depth + 1);
-                let mut cursor = node.walk();
-                for child in node.children(&mut cursor) {
-                    Self::walk_complexity(&child, source, depth + 1, cyc, cog, max_nest);
-                }
-                return;
-            }
-            "elseif_statement" => {
-                *cyc += 1;
-                *cog += 1 + u16::from(depth);
-            }
-            "binary_expression" => {
-                if let Some(op) = node.child_by_field_name("operator") {
-                    let op_text = &source[op.byte_range()];
-                    if op_text == "and" || op_text == "or" {
-                        *cyc += 1;
-                        *cog += 1;
-                    }
-                }
-            }
-            _ => {}
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            Self::walk_complexity(&child, source, depth, cyc, cog, max_nest);
-        }
-    }
-
     // ===== Heuristic fallback =====
 
     fn extract_functions_heuristic(&self, content: &str) -> Vec<FunctionInfo> {
@@ -200,34 +110,20 @@ impl LuaAnalyzer {
 
         for line in function_lines {
             let trimmed = line.trim();
-            if trimmed.starts_with("if ")
-                || trimmed.starts_with("elseif ")
-                || trimmed.starts_with("while ")
-                || trimmed.starts_with("for ")
-                || trimmed.starts_with("repeat")
-            {
+            if starts_with_any(trimmed, &["if ", "elseif ", "while ", "for ", "repeat"]) {
                 cyclomatic += 1;
-                cognitive += 1 + u16::from(nesting);
+                // The first block is the function itself.
+                cognitive += u16::from(nesting).max(1);
             }
             if trimmed.contains(" and ") || trimmed.contains(" or ") {
                 cyclomatic += 1;
                 cognitive += 1;
             }
-            if trimmed.starts_with("function ")
-                || trimmed.starts_with("local function ")
-                || trimmed.starts_with("if ")
-                || trimmed.starts_with("for ")
-                || trimmed.starts_with("while ")
-                || trimmed.starts_with("do")
-                || trimmed.starts_with("repeat")
-            {
+            if opens_block(trimmed) {
                 nesting += 1;
                 max_nesting = max_nesting.max(nesting);
             }
-            if trimmed == "end" || trimmed.starts_with("end)") || trimmed.starts_with("end,") {
-                nesting = nesting.saturating_sub(1);
-            }
-            if trimmed.starts_with("until ") {
+            if closes_block(trimmed) {
                 nesting = nesting.saturating_sub(1);
             }
         }
@@ -235,7 +131,7 @@ impl LuaAnalyzer {
         ComplexityMetrics {
             cyclomatic: cyclomatic.min(255),
             cognitive: cognitive.min(255),
-            nesting_max: max_nesting,
+            nesting_max: max_nesting.saturating_sub(1),
             lines: function_lines.len() as u16,
             halstead: None,
         }
@@ -248,7 +144,9 @@ impl LuaAnalyzer {
     fn extract_function_name(&self, line: &str) -> Option<String> {
         let after = if let Some(rest) = line.strip_prefix("local function ") {
             rest
-        } else { line.strip_prefix("function ")? };
+        } else {
+            line.strip_prefix("function ")?
+        };
         let paren_pos = after.find('(')?;
         let name = after.get(..paren_pos).unwrap_or_default().trim();
         if name.is_empty() {
@@ -266,29 +164,11 @@ impl LuaAnalyzer {
             if trimmed.starts_with("--") {
                 continue;
             }
-            if trimmed.starts_with("function ")
-                || trimmed.starts_with("local function ")
-                || trimmed.starts_with("if ")
-                || trimmed.starts_with("for ")
-                || trimmed.starts_with("while ")
-                || trimmed == "do"
-                || trimmed.starts_with("do ")
-                || trimmed.starts_with("repeat")
-            {
+            if opens_block(trimmed) {
                 depth += 1;
                 found_first = true;
             }
-            if trimmed == "end"
-                || trimmed.starts_with("end)")
-                || trimmed.starts_with("end,")
-                || trimmed.starts_with("end ")
-            {
-                depth -= 1;
-                if found_first && depth <= 0 {
-                    return i;
-                }
-            }
-            if trimmed.starts_with("until ") {
+            if closes_block(trimmed) {
                 depth -= 1;
                 if found_first && depth <= 0 {
                     return i;

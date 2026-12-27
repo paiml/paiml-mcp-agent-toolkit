@@ -1,7 +1,7 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
 //! Dynamic/other language analysis: Lua, SQL, Scala, and similar languages.
 
-use super::complexity::find_brace_balanced_end;
+use super::complexity::{find_brace_balanced_end, ComplexityVisitor};
 use super::types::{FunctionInfo, LanguageAnalyzer};
 use crate::services::complexity::ComplexityMetrics;
 
@@ -37,12 +37,6 @@ impl LanguageAnalyzer for LuaAnalyzer {
     }
 
     fn estimate_complexity(&self, content: &str, function: &FunctionInfo) -> ComplexityMetrics {
-        #[cfg(feature = "lua-ast")]
-        {
-            if let Some(m) = self.estimate_complexity_treesitter(content, function) {
-                return m;
-            }
-        }
         self.estimate_complexity_heuristic(content, function)
     }
 }
@@ -192,8 +186,7 @@ mod lua_tests {
         let m = a.estimate_complexity_heuristic(src, &fns[0]);
         assert_eq!(m.cyclomatic, 1);
         assert_eq!(m.cognitive, 0);
-        // nesting_max: the "function" line itself increments nesting, so max is 1.
-        assert!(m.nesting_max >= 1);
+        assert_eq!(m.nesting_max, 0, "the body is not nested in anything");
     }
 
     #[test]
@@ -222,8 +215,7 @@ mod lua_tests {
         let src = "function nested()\n  for i = 1, 10 do\n    for j = 1, 10 do\n      x = i + j\n    end\n  end\nend\n";
         let fns = a.extract_functions_heuristic(src);
         let m = a.estimate_complexity_heuristic(src, &fns[0]);
-        // Nesting: function (1), outer for (2), inner for (3)
-        assert!(m.nesting_max >= 3, "got {}", m.nesting_max);
+        assert_eq!(m.nesting_max, 2);
     }
 
     // --- LanguageAnalyzer trait dispatch ---
@@ -503,17 +495,28 @@ $$ LANGUAGE plpgsql;
 
     #[test]
     fn test_scala_estimate_complexity_with_logical_ops() {
-        // PIN: a line containing `&&` OR `||` (or BOTH) increments cyclomatic
-        // by ONE total — the check is `if a.contains("&&") || a.contains("||")`,
-        // not "+1 per occurrence". This understates Boolean-chain complexity
-        // but is pinned to prevent silent regressions.
+        // GH-2825: a line with both operators counted as one.
         let a = ScalaAnalyzer;
         let src = "def check(x: Int, y: Int): Boolean = x > 0 && y > 0 || x == y\n";
-        let fns = a.extract_functions(src);
-        if !fns.is_empty() {
-            let m = a.estimate_complexity(src, &fns[0]);
-            // base 1 + (&& or ||) +1 = 2 (NOT 3)
-            assert_eq!(m.cyclomatic, 2, "PIN: && and || on one line counted as +1");
+        let m = a.estimate_complexity(src, &a.extract_functions(src)[0]);
+        assert_eq!((m.cyclomatic, m.cognitive), (3, 2));
+    }
+
+    #[test]
+    fn an_if_that_is_nested_in_nothing_costs_one_point() {
+        let scala =
+            "def f(a: Int) = {\n  if (a > 1) {\n    b()\n  }\n  if (a > 2) {\n    b()\n  }\n}\n";
+        let sql = "CREATE FUNCTION f() RETURNS INT AS $$\nBEGIN\n  IF a > 1 THEN\n    b;\n  END IF;\n  IF a > 2 THEN\n    b;\n  END IF;\nEND;\n$$\n";
+        let analyzers: [(&dyn LanguageAnalyzer, &str); 2] =
+            [(&ScalaAnalyzer, scala), (&SqlAnalyzer, sql)];
+        for (analyzer, text) in analyzers {
+            let functions = analyzer.extract_functions(text);
+            let m = analyzer.estimate_complexity(text, &functions[0]);
+            assert_eq!(
+                (m.cyclomatic, m.cognitive, m.nesting_max),
+                (3, 2, 1),
+                "{text}"
+            );
         }
     }
 

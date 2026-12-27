@@ -83,38 +83,36 @@ impl BraceState {
         j + 1
     }
 
+    /// The end of the comment, character or raw string that begins at `j`.
+    fn skip(&mut self, chars: &[char], j: usize, handle_raw_strings: bool) -> Option<usize> {
+        let at = |i: usize| chars.get(j + i).copied();
+        match (chars[j], at(1)) {
+            ('/', Some('/')) => return Some(chars.len()),
+            ('/', Some('*')) => {
+                self.in_block_comment = true;
+                return Some(j + 2);
+            }
+            // `'x'` or `'\x'`
+            ('\'', Some('\\')) if at(3) == Some('\'') => return Some(j + 4),
+            ('\'', _) if at(2) == Some('\'') => return Some(j + 3),
+            ('r', _) if handle_raw_strings => {}
+            _ => return None,
+        }
+        let hashes = chars[j + 1..].iter().take_while(|c| **c == '#').count();
+        if at(1 + hashes) != Some('"') {
+            return None;
+        }
+        self.in_raw_string = true;
+        self.raw_hashes = hashes;
+        Some(j + hashes + 2)
+    }
+
     /// Process one character in normal state. Returns next position.
     fn advance_normal(&mut self, chars: &[char], j: usize, handle_raw_strings: bool) -> usize {
-        let len = chars.len();
+        if let Some(next) = self.skip(chars, j, handle_raw_strings) {
+            return next;
+        }
         let ch = chars[j];
-        // Line comment: skip to end
-        if ch == '/' && j + 1 < len && chars[j + 1] == '/' {
-            return len;
-        }
-        // Block comment
-        if ch == '/' && j + 1 < len && chars[j + 1] == '*' {
-            self.in_block_comment = true;
-            return j + 2;
-        }
-        // Char literal: 'x' or '\x'
-        if ch == '\'' && j + 2 < len {
-            if chars[j + 1] == '\\' && j + 3 < len && chars[j + 3] == '\'' {
-                return j + 4;
-            }
-            if chars[j + 2] == '\'' {
-                return j + 3;
-            }
-        }
-        // Raw string
-        if handle_raw_strings && ch == 'r' {
-            let h = chars[j + 1..].iter().take_while(|&&c| c == '#').count();
-            let qp = j + 1 + h;
-            if qp < len && chars[qp] == '"' {
-                self.in_raw_string = true;
-                self.raw_hashes = h;
-                return qp + 1;
-            }
-        }
         // Regular string
         if ch == '"' {
             self.in_string = true;
@@ -159,6 +157,38 @@ pub(crate) struct ComplexityVisitor {
     indented: Vec<usize>,
     max_nesting: u8,
     lines: u16,
+    /// 1 if the first block is the body of a function, 0 for code outside of one.
+    body: u8,
+}
+
+/// The words of a line and what follows each, without names after a dot: `a.catch(b)` is a call.
+fn words(code: &str) -> impl Iterator<Item = (&str, &str)> {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mut before = ' ';
+    let mut rest = code;
+    std::iter::from_fn(move || loop {
+        let first = rest.chars().next()?;
+        let end = rest.find(|c| is_word(c) != is_word(first));
+        let (run, after) = rest.split_at(end.unwrap_or(rest.len()));
+        rest = after;
+        if is_word(first) && before != '.' {
+            return Some((run, after));
+        }
+        before = run.chars().next_back().unwrap_or(' ');
+    })
+}
+
+/// Is `||` after this text a closure without arguments, as in `map(|| 1)` and `let f = || 1`?
+fn opens_a_closure(before: &str) -> bool {
+    let before = before.trim_end();
+    before.ends_with(['(', ',', '{']) || before.ends_with(" =")
+}
+
+/// Is this what follows the keyword in `match value {`?
+fn opens_a_match(after: &str) -> bool {
+    let value = after.trim_start().chars().next();
+    let is_value = value.is_some_and(|c| c.is_alphanumeric() || "_($&*[\"'".contains(c));
+    is_value && after.ends_with(['{', ':'])
 }
 
 impl ComplexityVisitor {
@@ -171,6 +201,15 @@ impl ComplexityVisitor {
             indented: Vec::new(),
             max_nesting: 0,
             lines: 0,
+            body: 1,
+        }
+    }
+
+    /// For code outside of functions.
+    pub(crate) fn outside() -> Self {
+        Self {
+            body: 0,
+            ..Self::new()
         }
     }
 
@@ -204,34 +243,69 @@ impl ComplexityVisitor {
         }
     }
 
-    /// Count the control flow keywords of a line.
+    /// Count the branches of a line: its words and its logical operators.
     fn count_branches(&mut self, trimmed: &str) {
-        if self.is_control_flow(trimmed) {
-            self.cyclomatic += 1;
-            self.cognitive += 1 + u16::from(self.nesting());
+        const COMMENTS: [&str; 4] = ["//", "/*", "*", "#"];
+        if COMMENTS.iter().any(|start| trimmed.starts_with(start)) {
+            return;
         }
+        let code = trimmed.split(" //").next().unwrap_or_default();
+        let mut after_else = false;
+        for (word, after) in words(code) {
+            match word {
+                // A name like any other in Java, C# and Go: `if (match || a) {`.
+                "match" if !opens_a_match(after) => {}
+                "if" if after_else => self.cyclomatic += 1,
+                "if" | "while" | "for" | "foreach" | "match" | "except" | "catch" => {
+                    self.cyclomatic += 1;
+                    self.cognitive += 1 + self.depth();
+                }
+                "switch" => self.cognitive += 1 + self.depth(),
+                "case" => self.cyclomatic += 1,
+                "elif" | "elsif" | "elseif" => {
+                    self.cyclomatic += 1;
+                    self.cognitive += 1;
+                }
+                "else" => self.cognitive += 1,
+                _ => {}
+            }
+            after_else = word == "else";
+        }
+        self.count_operators(code);
+    }
 
-        if trimmed.contains("else") {
+    /// `&&`, `||`, `??` and `?:`. A row of the same operator costs 1 in the cognitive score.
+    fn count_operators(&mut self, code: &str) {
+        let mut last = "";
+        for (at, pair) in code.as_bytes().windows(2).enumerate() {
+            let operator = match pair {
+                b"&&" => "&&",
+                // `|| 1` without a left side is a closure.
+                b"||" if !opens_a_closure(&code[..at]) => "||",
+                b"??" => "??",
+                _ => continue,
+            };
             self.cyclomatic += 1;
-            self.cognitive += 1;
+            self.cognitive += u16::from(operator != last);
+            last = operator;
+        }
+        let ternaries = code.matches(" ? ").count() - code.matches(" ? extends ").count();
+        let ternaries = ternaries.saturating_sub(code.matches(" ? super ").count());
+        for _ in 0..ternaries {
+            self.cyclomatic += 1;
+            self.cognitive += 1 + self.depth();
         }
     }
 
+    /// Open blocks.
     fn nesting(&self) -> u8 {
         let indented = u8::try_from(self.indented.len()).unwrap_or(u8::MAX);
         self.braces.saturating_add(indented)
     }
 
-    fn is_control_flow(&self, line: &str) -> bool {
-        line.contains("if ")
-            || line.contains("while ")
-            || line.contains("for ")
-            || line.contains("match ")
-            || line.contains("switch ")
-            || line.contains("case ")
-            || line.contains("elif ")
-            || line.contains("except ")
-            || line.contains("catch ")
+    /// Open blocks below the function: its own body is not nested in anything.
+    fn depth(&self) -> u16 {
+        u16::from(self.nesting().saturating_sub(self.body))
     }
 
     #[provable_contracts_macros::contract("pmat-core.yaml", equation = "check_compliance")]
@@ -239,7 +313,7 @@ impl ComplexityVisitor {
         ComplexityMetrics {
             cyclomatic: self.cyclomatic.min(255),
             cognitive: self.cognitive.min(255),
-            nesting_max: self.max_nesting,
+            nesting_max: self.max_nesting.saturating_sub(self.body),
             lines: self.lines,
             halstead: None,
         }
@@ -257,20 +331,21 @@ mod nesting_tests {
     }
 
     /// GH-2722: six `if` in a row were 27 in Python and 12 in JavaScript.
+    /// GH-2825: an `if` that is nested in nothing costs 1, so they are 6.
     #[test]
     fn python_and_javascript_nest_alike() {
         let python = |body: &str| format!("def f(a):\n{body}    return a\n");
         let script = |body: &str| format!("function f(a) {{\n{body}  return a;\n}}\n");
         let py_row = "    if a:\n        a += 1\n".repeat(6);
         let js_row = "  if (a) {\n    a += 1;\n  }\n".repeat(6);
-        assert_eq!(cognitive(&script(&js_row)), 12);
-        assert_eq!(cognitive(&python(&py_row)), 12);
+        assert_eq!(cognitive(&script(&js_row)), 6);
+        assert_eq!(cognitive(&python(&py_row)), 6);
 
         let py_deep = "    if a:\n        while a:\n            if a:\n                a -= 1\n";
         let js_deep =
             "  if (a) {\n    while (a) {\n      if (a) {\n        a -= 1;\n      }\n    }\n  }\n";
-        assert_eq!(cognitive(&script(js_deep)), 2 + 3 + 4);
-        assert_eq!(cognitive(&python(py_deep)), 2 + 3 + 4);
+        assert_eq!(cognitive(&script(js_deep)), 1 + 2 + 3);
+        assert_eq!(cognitive(&python(py_deep)), 1 + 2 + 3);
     }
 
     /// An empty line closed a block in every language.

@@ -2,11 +2,11 @@
   github_issue: 2825
   item_type: task
   title: "analyze complexity undercounts TypeScript branches and doubles the cognitive score of top-level ones"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-26T18:10:02+00:00"
-  updated: "2026-12-26T22:30:00+00:00"
+  updated: "2026-12-27T05:00:00+00:00"
   spec: null
   acceptance_criteria:
   - "The cyclomatic and cognitive complexity of the examples in the issue match ESLint and SonarJS, or a difference is explained."
@@ -15,3 +15,4 @@
   estimated_effort: null
   labels: []
   notes: null
+  release: v3.77.0 — Dead and Duplicate Code
