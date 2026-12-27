@@ -6,7 +6,7 @@
   priority: high
   assigned_to: null
   created: "2026-12-21T16:12:00+00:00"
-  updated: "2026-12-22T21:07:24.879386940+00:00"
+  updated: "2026-12-27T02:30:00+00:00"
   spec: null
   acceptance_criteria:
   - PR-0 deletes provably dead duplicate CLI dispatchers and ignored stub test files
@@ -18,5 +18,5 @@
   subtasks: []
   estimated_effort: null
   labels: []
-  notes: null
+  notes: "Measured on 2026-12-27 with cargo llvm-cov over the library tests: 33,100 lines without coverage, 48 files without any. CB-200: 1465. CB-1228: docs/audits/cb-1228-triage-2026-12-27.tsv"
   release: v3.76.0 — Unified Surface
