@@ -7,6 +7,7 @@
 //! The copy consists of links; only files that differ from the original are written. A line of a
 //! copied file is the same line of the original.
 
+use super::inactive::end_of_group;
 use super::rustc_call::CrateKind;
 use crate::cli::analysis::symbol_table::{mask_non_code, CommentSyntax};
 use crate::services::reachability_edges::{self as edges, Target};
@@ -15,6 +16,7 @@ use regex::{Captures, Regex};
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -258,6 +260,38 @@ fn exported_macros(source: &str) -> Vec<&str> {
     found.filter_map(|c| Some(c.get(2)?.as_str())).collect()
 }
 
+/// Attribute macros that write the function out again with something around its body. rustc keeps
+/// silent about unused code that a macro of another package wrote, so it would keep silent about
+/// these functions.
+static WRAPPER: LazyLock<Regex> = LazyLock::new(|| {
+    let names = "instrument|contract|requires|ensures|invariant";
+    let item = format!(r"#\[\s*(?:\w+\s*::\s*)*(?:{names})\b");
+    Regex::new(&item).expect("a valid pattern")
+});
+
+/// The places of the attributes that `without_wrappers` takes out.
+pub(super) fn wrappers(code: &str) -> Vec<Range<usize>> {
+    let found = WRAPPER.find_iter(code);
+    found
+        .map(|m| m.start()..end_of_group(code.as_bytes(), m.start() + 1))
+        .collect()
+}
+
+/// The source with blanks for the wrappers, on the same lines.
+fn without_wrappers(source: &str) -> String {
+    let code = mask_non_code(source, CommentSyntax::Rust);
+    let mut text = source.to_string();
+    for place in wrappers(&String::from_utf8_lossy(&code)) {
+        let attribute = source.get(place.clone()).unwrap_or_default();
+        let blank: String = attribute
+            .bytes()
+            .map(|b| if b == b'\n' { '\n' } else { ' ' })
+            .collect();
+        text.replace_range(place, &blank);
+    }
+    text
+}
+
 /// `crate::name` has to find an exported macro in the module too. A module with the same name is
 /// in the way of the import.
 fn macro_imports(macros: &[&str], source: &str) -> String {
@@ -272,7 +306,8 @@ fn macro_imports(macros: &[&str], source: &str) -> String {
 
 /// `crate::` means the module now, except before a macro, which stays in the root.
 fn into_module(source: &str, module: &str, macros: &[&str]) -> String {
-    let text = replace_word(source, "crate::", &format!("crate::{module}::"));
+    let source = without_wrappers(source);
+    let text = replace_word(&source, "crate::", &format!("crate::{module}::"));
     macros.iter().fold(text, |text, name| {
         let from = format!("crate::{module}::{name}!");
         text.replace(&from, &format!("crate::{name}!"))
@@ -368,6 +403,15 @@ mod tests {
         let names: Vec<&String> = root.extern_crates.keys().collect();
         assert_eq!(names, ["a", "log"]);
         assert!(root.extern_crates["log"].starts_with("#[cfg(unix)]"));
+    }
+
+    #[test]
+    fn a_wrapper_goes_and_the_places_stay() {
+        let source =
+            "#[p::contract(\"a]\",\n  b = c[1])]\nfn f() {}\n// #[contract]\n#[instrumented]\n";
+        let expected =
+            "                   \n            \nfn f() {}\n// #[contract]\n#[instrumented]\n";
+        assert_eq!(without_wrappers(source), expected);
     }
 
     #[test]

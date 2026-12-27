@@ -3,10 +3,12 @@
 //! `cargo rustc -vv` prints the call with its environment. An option that rustc does not know
 //! makes rustc stop at once, so cargo builds the dependencies and nothing else.
 
+use regex::Regex;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
+use std::sync::LazyLock;
 
 /// No option of rustc. It also marks the line that belongs to the target.
 const STOP: &str = "--pmat-capture";
@@ -164,50 +166,57 @@ pub(super) enum CrateKind {
 fn without_output_options(mut words: impl Iterator<Item = String>) -> Vec<String> {
     let mut kept: Vec<String> = Vec::new();
     while let Some(word) = words.next() {
-        let is_root = word.ends_with(".rs") && !word.starts_with('-');
-        let is_flag = word == STOP || word == "--test";
-        let has_value_inside = ["--emit=", "--json=", "--error-format="];
-        if is_root || is_flag || has_value_inside.iter().any(|p| word.starts_with(p)) {
-            continue;
-        }
-        match word.as_str() {
-            "--crate-type" | "--out-dir" | "--emit" | "--json" | "--error-format" => {
-                words.next();
-            }
-            "-C" => {
-                let option = words.next().unwrap_or_default();
-                if !is_output_codegen(&option) {
-                    kept.extend([word, option]);
-                }
-            }
-            _ => kept.push(word),
+        let value = HAVE_VALUE.contains(&word.as_str()).then(|| words.next());
+        let value = value.flatten();
+        if !is_about_output(&word, value.as_deref().unwrap_or_default()) {
+            kept.push(word);
+            kept.extend(value);
         }
     }
     kept
 }
 
-fn is_output_codegen(option: &str) -> bool {
-    option.starts_with("incremental") || option.starts_with("extra-filename")
+/// The options, among those that matter here, whose value is the next word.
+const HAVE_VALUE: [&str; 6] = [
+    "-C",
+    "--crate-type",
+    "--out-dir",
+    "--emit",
+    "--json",
+    "--error-format",
+];
+
+fn is_about_output(word: &str, value: &str) -> bool {
+    let starts = |text: &str, with: &[&str]| with.iter().any(|w| text.starts_with(w));
+    if word == "-C" {
+        return starts(value, &["incremental", "extra-filename"]);
+    }
+    let options = [
+        "--emit",
+        "--json",
+        "--error-format",
+        "--crate-type",
+        "--out-dir",
+    ];
+    let is_root = word.ends_with(".rs") && !word.starts_with('-');
+    is_root || starts(word, &options) || [STOP, "--test"].contains(&word)
 }
 
-/// Split a line as a shell does: spaces, `'…'`, `"…"` and `\x`.
+/// `'…'`, `\x`, spaces, or plain text: cargo quotes in no other way.
+static PIECE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)'([^']*)'|\\(.)| +|([^ '\\]+)").expect("a valid pattern"));
+
+/// Split a line as a shell does.
 fn split_words(line: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word: Option<String> = None;
-    let mut quote = None;
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some('"') | None, '\\') => word.get_or_insert_default().extend(chars.next()),
-            (Some(_), c) => word.get_or_insert_default().push(c),
-            (None, '\'' | '"') => {
-                quote = Some(c);
-                word.get_or_insert_default();
-            }
-            (None, ' ') => words.extend(word.take()),
-            (None, c) => word.get_or_insert_default().push(c),
+    for piece in PIECE.captures_iter(line) {
+        if piece[0].starts_with(' ') {
+            words.extend(word.take());
+            continue;
         }
+        let text = piece.iter().skip(1).flatten().map(|m| m.as_str());
+        word.get_or_insert_default().extend(text);
     }
     words.extend(word);
     words

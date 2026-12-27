@@ -11,6 +11,8 @@ version = "0.1.0"
 edition = "2021"
 description = "Two\nlines and a `tick`."
 [workspace]
+[dependencies]
+tracing = { path = "tracing" }
 [features]
 extra = []
 off = []
@@ -41,6 +43,9 @@ pub fn dead_public() { dead_chain() }
 fn dead_chain() {}
 pub fn dead_reexported() {}
 pub fn live_by_macro() {}
+#[tracing::instrument(fields(x = live_in_attribute()))]
+pub fn dead_behind_attribute() {}
+pub fn live_in_attribute() {}
 #[cfg(feature = "extra")]
 pub fn live_caller_extra() { live_needs_extra() }
 pub fn live_needs_extra() {}
@@ -89,7 +94,21 @@ macro_rules! say { () => { my_planted::live_generated() } }
 fn dead_in_main() {} // last line
 "#;
 
-const FILES: [(&str, &str); 14] = [
+/// An attribute macro that writes the function out again, as the real one does.
+const TRACING: &str = r#"
+extern crate proc_macro;
+use proc_macro::TokenStream;
+#[proc_macro_attribute]
+pub fn instrument(_: TokenStream, item: TokenStream) -> TokenStream {
+    item.to_string().parse().expect("the same code")
+}
+"#;
+const TRACING_MANIFEST: &str = "[package]\nname = \"tracing\"\nversion = \"0.1.0\"\n\
+    edition = \"2021\"\n[lib]\nproc-macro = true\n";
+
+const FILES: [(&str, &str); 16] = [
+    ("tracing/Cargo.toml", TRACING_MANIFEST),
+    ("tracing/src/lib.rs", TRACING),
     ("Cargo.toml", MANIFEST),
     ("README.txt", "text"),
     ("src/lib.rs", LIBRARY),
@@ -179,6 +198,7 @@ async fn every_planted_dead_item_is_found_and_no_live_one() {
     let report = analyse(temp.path()).await;
     let expected = [
         "DeadV",
+        "dead_behind_attribute",
         "dead_behind_feature",
         "dead_beside",
         "dead_c",
@@ -198,8 +218,9 @@ async fn every_planted_dead_item_is_found_and_no_live_one() {
     assert_eq!(
         scan.uncertain,
         [
-            "src/a.rs:23 live_on_windows",
-            "src/a.rs:24 live_below_windows"
+            "src/a.rs:9 live_in_attribute",
+            "src/a.rs:26 live_on_windows",
+            "src/a.rs:27 live_below_windows"
         ]
     );
     assert!(scan.detail.contains("all features"), "{}", scan.detail);

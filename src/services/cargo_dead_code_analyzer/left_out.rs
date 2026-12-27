@@ -4,6 +4,7 @@
 //! Windows. The answer for such an item is "uncertain".
 
 use super::inactive::{end_of_group, end_of_item, inactive_lines};
+use super::shadow::wrappers;
 use super::DeadItem;
 use crate::cli::analysis::symbol_table::{mask_non_code, CommentSyntax};
 use regex::Regex;
@@ -21,6 +22,19 @@ static NAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(name).expect("a valid pattern")
 });
 
+static CALL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b([A-Za-z_]\w*)\s*\(").expect("a valid pattern"));
+/// They look like calls in a wrapper, and are its own words.
+const WRAPPER_WORDS: [&str; 7] = [
+    "instrument",
+    "contract",
+    "requires",
+    "ensures",
+    "invariant",
+    "fields",
+    "skip",
+];
+
 /// Take the uncertain items out of `dead`. `files` holds every file of the package that the
 /// module tree names, with its text, and `compiled` says for each file which `cfg` values it was
 /// compiled with.
@@ -29,15 +43,18 @@ pub(super) fn take_uncertain(
     files: &BTreeMap<PathBuf, String>,
     compiled: impl Fn(&Path) -> Vec<BTreeSet<String>>,
 ) -> Vec<(PathBuf, DeadItem)> {
-    let mut names = BTreeSet::new();
+    let mut uses = Uses::default();
     for (file, source) in files {
+        let mut names = BTreeSet::new();
         names_left_out(source, &compiled(file), &mut names);
+        uses.add(file, source, names);
     }
     let mut uncertain = Vec::new();
     // What an uncertain item uses is uncertain too.
     loop {
-        let is_named = |(_, item): &(PathBuf, DeadItem)| {
-            names.contains(item.name.rsplit("::").next().unwrap_or_default())
+        let is_named = |(file, item): &(PathBuf, DeadItem)| {
+            let source = files.get(file).map_or("", String::as_str);
+            uses.name(item, source)
         };
         let (found, rest): (Vec<_>, Vec<_>) = std::mem::take(dead).into_iter().partition(is_named);
         *dead = rest;
@@ -46,10 +63,72 @@ pub(super) fn take_uncertain(
         }
         for (file, item) in &found {
             let source = files.get(file).map_or("", String::as_str);
+            let mut names = BTreeSet::new();
             names_in(item_at(&code_of(source), item.line), &mut names);
+            uses.add(file, source, names);
         }
         uncertain.extend(found);
     }
+}
+
+/// The names that left-out code uses.
+#[derive(Default)]
+struct Uses {
+    /// Each name, and the files that use it.
+    names: BTreeMap<String, BTreeSet<PathBuf>>,
+    /// Everything that such a file mentions.
+    mentioned: BTreeMap<PathBuf, BTreeSet<String>>,
+}
+
+impl Uses {
+    fn add(&mut self, file: &Path, source: &str, names: BTreeSet<String>) {
+        if names.is_empty() {
+            return;
+        }
+        for name in names {
+            let files = self.names.entry(name).or_default();
+            files.insert(file.to_path_buf());
+        }
+        let mentioned = self.mentioned.entry(file.to_path_buf());
+        mentioned.or_insert_with(|| {
+            let code = code_of(source);
+            let words = NAME.captures_iter(&code);
+            words.map(|word| word[2].to_string()).collect()
+        });
+    }
+
+    /// `x.new()` can be any `new`. It is a method of `T` only if the file mentions `T`.
+    fn name(&self, item: &DeadItem, source: &str) -> bool {
+        let name = item.name.rsplit("::").next().unwrap_or_default();
+        let Some(files) = self.names.get(name) else {
+            return false;
+        };
+        let owners = owners_of(&code_of(source), item.line);
+        let mentions = |file: &PathBuf| {
+            let mentioned = self.mentioned.get(file);
+            mentioned.is_some_and(|words| owners.iter().any(|owner| words.contains(owner)))
+        };
+        owners.is_empty() || files.iter().any(mentions)
+    }
+}
+
+/// The types in the head of the `impl`, `struct`, `enum` or `trait` around an item.
+fn owners_of(code: &str, line: usize) -> BTreeSet<String> {
+    let mut owners = BTreeSet::new();
+    let mut depth = 0;
+    let before = &code[..start_of(code, line)];
+    let Some(open) = before.rfind(|c| {
+        depth += i32::from(c == '}') - i32::from(c == '{');
+        depth < 0
+    }) else {
+        return owners;
+    };
+    let head = before[..open].rsplit([';', '{', '}']).next();
+    let head = head.unwrap_or_default();
+    let head = head.rsplit_once(" for ").map_or(head, |(_, owner)| owner);
+    owners.extend(NAME.captures_iter(head).map(|word| word[2].to_string()));
+    owners.retain(|name| name.len() > 1 && name.starts_with(char::is_uppercase));
+    owners
 }
 
 fn code_of(source: &str) -> String {
@@ -74,6 +153,12 @@ fn names_left_out(source: &str, builds: &[BTreeSet<String>], names: &mut BTreeSe
         let end = end_of_group(code.as_bytes(), found.end() - 1);
         names_in(code.get(found.start()..end).unwrap_or_default(), names);
     }
+    // The copy that rustc reads does not have these, and what they call.
+    for place in wrappers(&code) {
+        let calls = CALL.captures_iter(code.get(place).unwrap_or_default());
+        let calls = calls.map(|call| call[1].to_string());
+        names.extend(calls.filter(|name| !WRAPPER_WORDS.contains(&name.as_str())));
+    }
 }
 
 fn names_in(code: &str, names: &mut BTreeSet<String>) {
@@ -83,10 +168,14 @@ fn names_in(code: &str, names: &mut BTreeSet<String>) {
 
 /// The item that starts on a line.
 fn item_at(code: &str, line: usize) -> &str {
-    let before = code.split_inclusive('\n').take(line.saturating_sub(1));
-    let start = before.map(str::len).sum();
+    let start = start_of(code, line);
     let end = end_of_item(code.as_bytes(), start);
     code.get(start..=end).unwrap_or_default()
+}
+
+fn start_of(code: &str, line: usize) -> usize {
+    let before = code.split_inclusive('\n').take(line.saturating_sub(1));
+    before.map(str::len).sum()
 }
 
 #[cfg(test)]
@@ -145,6 +234,19 @@ mod tests {
     fn a_second_definition_and_a_comment_are_no_use() {
         let source = "fn a() {}\n#[cfg(windows)]\nfn a() { /* b */ }\nfn b() {}\n";
         assert_eq!(split(source, &[("a", 1), ("b", 4)]).0, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_method_is_named_only_where_its_type_is() {
+        let source =
+            "impl Ax {\n  fn new() {}\n}\nimpl<T> From<Ax> for Bx<T> {\n  fn new() {}\n}\n\
+            #[cfg(windows)]\nfn w(a: Ax) { a.new() }\n";
+        let (dead, uncertain) = split(source, &[("new", 2)]);
+        assert_eq!((dead.len(), uncertain.len()), (0, 1));
+        assert_eq!(owners_of(source, 5), BTreeSet::from(["Bx".to_string()]));
+        // `windows.rs` calls some `from_file`, and mentions no `Cx`.
+        let elsewhere = "impl Cx {\n  fn from_file() {}\n}\n";
+        assert_eq!(split(elsewhere, &[("from_file", 2)]).0, ["from_file"]);
     }
 
     #[test]

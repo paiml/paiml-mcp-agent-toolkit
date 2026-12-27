@@ -6,7 +6,7 @@
 use crate::cli::analysis::symbol_table::{mask_non_code, CommentSyntax};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
-use syn::{punctuated::Punctuated, Expr, Lit, Meta, Token};
+use syn::{punctuated::Punctuated, Expr, ExprLit, Lit, Meta, MetaList, Token};
 
 /// The lines, counted from 1, of everything whose `#[cfg(…)]` is false.
 pub(super) fn inactive_lines(source: &str, cfgs: &BTreeSet<String>) -> Vec<RangeInclusive<usize>> {
@@ -26,33 +26,41 @@ pub(super) fn inactive_lines(source: &str, cfgs: &BTreeSet<String>) -> Vec<Range
 /// Is the predicate true? One that this does not know counts as true: then its code exists.
 fn holds(meta: &Meta, cfgs: &BTreeSet<String>) -> bool {
     match meta {
-        Meta::Path(path) => path
-            .get_ident()
-            .is_none_or(|i| cfgs.contains(&i.to_string())),
+        Meta::Path(path) => name(path).is_none_or(|name| cfgs.contains(&name)),
         Meta::NameValue(pair) => {
-            let (Some(name), Expr::Lit(value)) = (pair.path.get_ident(), &pair.value) else {
-                return true;
-            };
-            let Lit::Str(value) = &value.lit else {
-                return true;
-            };
-            cfgs.contains(&format!("{name}={:?}", value.value()))
+            let value = text(&pair.value).map(|value| format!("={value:?}"));
+            let pair = name(&pair.path).zip(value);
+            pair.is_none_or(|(name, value)| cfgs.contains(&(name + &value)))
         }
-        Meta::List(list) => {
-            let parse = Punctuated::<Meta, Token![,]>::parse_terminated;
-            let Ok(inner) = list.parse_args_with(parse) else {
-                return true;
-            };
-            let mut inner = inner.iter().map(|meta| holds(meta, cfgs));
-            if list.path.is_ident("any") {
-                inner.any(|x| x)
-            } else if list.path.is_ident("not") {
-                !inner.all(|x| x)
-            } else {
-                // `cfg(…)` itself and `all(…)`.
-                inner.all(|x| x)
-            }
-        }
+        Meta::List(list) => list_holds(list, cfgs),
+    }
+}
+
+/// `any(…)`, `not(…)`, `all(…)`, and `cfg(…)` itself, which is as `all(…)`.
+fn list_holds(list: &MetaList, cfgs: &BTreeSet<String>) -> bool {
+    let parse = Punctuated::<Meta, Token![,]>::parse_terminated;
+    let Ok(inner) = list.parse_args_with(parse) else {
+        return true;
+    };
+    let mut inner = inner.iter().map(|meta| holds(meta, cfgs));
+    match name(&list.path).as_deref() {
+        Some("any") => inner.any(|x| x),
+        Some("not") => !inner.all(|x| x),
+        _ => inner.all(|x| x),
+    }
+}
+
+fn name(path: &syn::Path) -> Option<String> {
+    path.get_ident().map(ToString::to_string)
+}
+
+fn text(value: &Expr) -> Option<String> {
+    match value {
+        Expr::Lit(ExprLit {
+            lit: Lit::Str(text),
+            ..
+        }) => Some(text.value()),
+        _ => None,
     }
 }
 

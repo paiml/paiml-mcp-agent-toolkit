@@ -57,60 +57,27 @@ impl CargoDeadCodeAnalyzer {
             target_dir: isolated_target_dir(&self.cargo_root),
             deadline,
         };
-        let measured = match run.measure_sets().await? {
+        let measured = match run.measure().await? {
             Ok(measured) => measured,
             Err(reason) => return Ok(Err(reason)),
         };
-        let Measured {
-            sets,
-            mut unmeasured,
-        } = measured;
-        if sets.is_empty() {
-            return Ok(Err(unmeasured.join("; ")));
-        }
-        if let Some(program) = package.program_in_no_set(&sets) {
-            return Ok(Err(format!(
-                "no set of features that compiles builds the program {program}"
-            )));
-        }
-        let tests = match run.compile_tests(&sets).await? {
-            Ok(compiled) => {
-                if compiled.dropped > 0 {
-                    let count = compiled.dropped;
-                    unmeasured.push(format!("what examples and tests use that do not compile in one program with the rest ({count})"));
-                }
-                Some(compiled)
-            }
-            Err(reason) => {
-                unmeasured.push(format!("which items only tests use ({reason})"));
-                None
-            }
-        };
-        let names: Vec<_> = sets.iter().map(|(features, ..)| features.name()).collect();
-        let detail = package.describe(&names, &unmeasured);
-        let sets: Vec<Compiled> = sets.into_iter().map(|(.., compiled)| compiled).collect();
-        let mut items = dead_in(&sets, tests.as_ref(), !self.exclude_tests);
-        let uncertain = take_uncertain(&mut items, &package.files(), |file| {
-            let read_by = sets.iter().chain(&tests);
-            let read_by = read_by.filter(|set| set.copies.contains_key(file));
-            // What only `cfg(test)` leaves out is a test, not another platform.
-            let with_tests = |set: &Compiled| {
-                let mut cfgs = set.cfgs.clone();
-                cfgs.insert("test".to_string());
-                [set.cfgs.clone(), cfgs]
-            };
-            read_by.flat_map(with_tests).collect()
-        });
-        let describe = |(file, item): (PathBuf, DeadItem)| {
-            let file = file.strip_prefix(&self.cargo_root).unwrap_or(&file);
-            format!("{}:{} {}", file.display(), item.line, item.name)
-        };
+        let mut items = dead_in(&measured, !self.exclude_tests);
+        let files = package.files();
+        let uncertain = take_uncertain(&mut items, &files, |file| measured.cfgs_of(file));
         let uncertain = uncertain
             .into_iter()
             .filter_map(|item| self.in_scope_finding(item));
-        let uncertain = uncertain.map(describe).collect();
+        let place = |(file, item): (PathBuf, DeadItem)| {
+            let file = file.strip_prefix(&self.cargo_root).unwrap_or(&file);
+            format!("{}:{} {}", file.display(), item.line, item.name)
+        };
+        let scan = CompilerScanReport {
+            detail: package.describe(&measured),
+            uncertain: uncertain.map(place).collect(),
+            ..CompilerScanReport::full()
+        };
         let built = module_tree(&self.cargo_root.join("build.rs"));
-        let judged = items
+        let items = items
             .into_iter()
             // The build script can use an item of a file that it includes.
             .filter(|(file, _)| !built.contains_key(file))
@@ -118,12 +85,8 @@ impl CargoDeadCodeAnalyzer {
             .filter(|(file, _)| !file.starts_with(&run.target_dir))
             .filter_map(|item| self.in_scope_finding(item));
         Ok(Ok(Judged {
-            items: judged.collect(),
-            scan: CompilerScanReport {
-                detail,
-                uncertain,
-                ..CompilerScanReport::full()
-            },
+            items: items.collect(),
+            scan,
         }))
     }
 }
@@ -178,13 +141,17 @@ impl Package {
         self.library().or(program)
     }
 
-    fn program_in_no_set(&self, sets: &[(Features, RustcCall, Compiled)]) -> Option<&str> {
+    /// Without a program, the items that only it uses would look dead.
+    fn program_in_no_set(&self, calls: &[RustcCall]) -> Option<Reason> {
         let is_built = |program: &Value| {
-            let mut calls = sets.iter().map(|(_, call, _)| call);
+            let mut calls = calls.iter();
             calls.any(|call| call.has_features(&program["required-features"]))
         };
         let program = self.programs().find(|p| !is_built(p))?;
-        program["name"].as_str()
+        Some(format!(
+            "no set of features that compiles builds the program {}",
+            program["name"]
+        ))
     }
 
     fn programs(&self) -> impl Iterator<Item = &Value> {
@@ -241,17 +208,16 @@ impl Package {
         roots.flat_map(|root| module_tree(&root)).collect()
     }
 
-    fn describe(&self, sets: &[&str], unmeasured: &[String]) -> String {
-        let mut text = format!(
-            "rustc read the package as one program with {}. ",
-            sets.join(", ")
-        );
+    fn describe(&self, measured: &Measured) -> String {
+        let sets = measured.names.join(", ");
+        let mut text = format!("rustc read the package as one program with {sets}. ");
         match &self.public_because {
             Some(reason) => text.push_str(&format!("Public items count as used: {reason}")),
             None => text.push_str("A public item that no program and no example reaches is dead"),
         }
-        if !unmeasured.is_empty() {
-            text.push_str(&format!(". Not measured: {}", unmeasured.join("; ")));
+        if !measured.unmeasured.is_empty() {
+            let unmeasured = measured.unmeasured.join("; ");
+            text.push_str(&format!(". Not measured: {unmeasured}"));
         }
         text
     }
@@ -309,45 +275,72 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    async fn measure_sets(&self) -> Result<std::result::Result<Measured, Reason>> {
-        let mut sets: Vec<(Features, RustcCall, Compiled)> = Vec::new();
-        let mut unmeasured = Vec::new();
+    async fn measure(&self) -> Result<std::result::Result<Measured, Reason>> {
+        let mut all = Measured::default();
+        let mut calls: Vec<RustcCall> = Vec::new();
         for features in Features::EVERY {
-            let reason = match self.capture(features).await? {
-                Ok(call) if sets.iter().any(|(_, c, _)| c.cfgs() == call.cfgs()) => continue,
-                Ok(call) => match self.compile(&call, self.package.kind()).await? {
-                    Ok(compiled) => {
-                        sets.push((features, call, compiled));
-                        continue;
-                    }
-                    Err(reason) => reason,
-                },
-                Err(reason) => reason,
-            };
-            // Without this set, the items that only it uses would look dead.
-            if self.cargo_builds(features).await? {
-                return Ok(Err(format!("{}: {reason}", features.name())));
+            if let Err(reason) = self.add_set(features, &mut all, &mut calls).await? {
+                // Without this set, the items that only it uses would look dead.
+                if self.cargo_builds(features).await? {
+                    return Ok(Err(format!("{}: {reason}", features.name())));
+                }
+                let set = format!("{}, which do not compile", features.name());
+                all.unmeasured.push(set);
             }
-            unmeasured.push(format!("{}, which do not compile", features.name()));
         }
-        Ok(Ok(Measured { sets, unmeasured }))
+        let missing = calls.is_empty().then(|| all.unmeasured.join("; "));
+        if let Some(reason) = missing.or_else(|| self.package.program_in_no_set(&calls)) {
+            return Ok(Err(reason));
+        }
+        self.measure_tests(calls, &mut all).await?;
+        Ok(Ok(all))
+    }
+
+    /// Unless a set with the same `cfg` values is there.
+    async fn add_set(
+        &self,
+        features: Features,
+        all: &mut Measured,
+        calls: &mut Vec<RustcCall>,
+    ) -> Result<std::result::Result<(), Reason>> {
+        let call = match self.capture(features).await? {
+            Ok(call) => call,
+            Err(reason) => return Ok(Err(reason)),
+        };
+        if calls.iter().any(|c| c.cfgs() == call.cfgs()) {
+            return Ok(Ok(()));
+        }
+        let compiled = self.compile(&call, self.package.kind()).await?;
+        Ok(compiled.map(|compiled| {
+            all.names.push(features.name());
+            all.sets.push(compiled);
+            calls.push(call);
+        }))
     }
 
     /// With the most features that compile, because tests stand behind features too.
-    async fn compile_tests(
-        &self,
-        sets: &[(Features, RustcCall, Compiled)],
-    ) -> Result<std::result::Result<Compiled, Reason>> {
-        let mut calls: Vec<&RustcCall> = sets.iter().map(|(_, call, _)| call).collect();
+    async fn measure_tests(&self, mut calls: Vec<RustcCall>, all: &mut Measured) -> Result<()> {
         calls.sort_by_key(|call| std::cmp::Reverse(call.cfgs().len()));
-        let mut result = Err("there is no set of features".to_string());
+        let mut why_not = String::new();
         for call in calls {
-            result = self.compile(call, CrateKind::Tests).await?;
-            if result.is_ok() {
-                break;
+            match self.compile(&call, CrateKind::Tests).await? {
+                Ok(tests) => {
+                    if tests.dropped > 0 {
+                        all.unmeasured.push(format!(
+                            "what examples and tests use that do not compile in one program \
+                             with the rest ({})",
+                            tests.dropped
+                        ));
+                    }
+                    all.tests = Some(tests);
+                    return Ok(());
+                }
+                Err(reason) => why_not = reason,
             }
         }
-        Ok(result)
+        let missing = format!("which items only tests use ({why_not})");
+        all.unmeasured.push(missing);
+        Ok(())
     }
 
     async fn cargo_builds(&self, features: Features) -> Result<bool> {
@@ -452,9 +445,28 @@ impl Run<'_> {
     }
 }
 
+#[derive(Default)]
 struct Measured {
-    sets: Vec<(Features, RustcCall, Compiled)>,
+    /// One compilation for each set of features, and their names.
+    sets: Vec<Compiled>,
+    names: Vec<&'static str>,
+    tests: Option<Compiled>,
     unmeasured: Vec<String>,
+}
+
+impl Measured {
+    /// The `cfg` values of each compilation that read a file. What only `cfg(test)` leaves out is
+    /// a test, not another platform, so each comes with and without it.
+    fn cfgs_of(&self, file: &Path) -> Vec<BTreeSet<String>> {
+        let read_by = self.sets.iter().chain(&self.tests);
+        let read_by = read_by.filter(|set| set.copies.contains_key(file));
+        let with_tests = |set: &Compiled| {
+            let mut cfgs = set.cfgs.clone();
+            cfgs.insert("test".to_string());
+            [set.cfgs.clone(), cfgs]
+        };
+        read_by.flat_map(with_tests).collect()
+    }
 }
 
 /// A compilation with errors.
@@ -534,34 +546,32 @@ impl Compiled {
 type Sources = BTreeMap<PathBuf, String>;
 
 /// The items that are dead in one set of features and used in none.
-fn dead_in(
-    sets: &[Compiled],
-    tests: Option<&Compiled>,
-    include_tests: bool,
-) -> Vec<(PathBuf, DeadItem)> {
+fn dead_in(measured: &Measured, include_tests: bool) -> Vec<(PathBuf, DeadItem)> {
     let mut sources = Sources::new();
     let mut found: BTreeMap<&Key, DeadItem> = BTreeMap::new();
-    for (key, (item, _)) in sets.iter().flat_map(|set| &set.dead) {
+    for (key, (item, _)) in measured.sets.iter().flat_map(|set| &set.dead) {
         let mut is_used = |set: &Compiled| set.state(key, &mut sources) == State::Used;
-        if found.contains_key(key) || sets.iter().any(&mut is_used) {
+        if found.contains_key(key) || measured.sets.iter().any(&mut is_used) {
             continue;
         }
         let mut item = item.clone();
-        item.only_tests = tests.is_some_and(is_used);
+        item.only_tests = measured.tests.as_ref().is_some_and(is_used);
         if item.only_tests {
             item.message.push_str("; only tests use it");
         }
         found.insert(key, item);
     }
-    let in_tests = tests.filter(|_| include_tests);
-    for (key, (item, _)) in in_tests.into_iter().flat_map(|set| &set.dead) {
-        let mut is_absent = |set: &Compiled| set.state(key, &mut sources) == State::Absent;
-        let is_dead =
-            in_tests.is_some_and(|set| set.state(key, &mut Sources::new()) == State::Dead);
-        if is_dead && sets.iter().all(&mut is_absent) {
-            found.insert(key, item.clone());
-        }
-    }
+    let tests = measured.tests.as_ref().filter(|_| include_tests);
+    found.extend(tests.into_iter().flat_map(|tests| {
+        let is_dead_test = |key: &Key, sources: &mut Sources| {
+            let mut others = measured.sets.iter();
+            tests.state(key, sources) == State::Dead
+                && others.all(|set| set.state(key, sources) == State::Absent)
+        };
+        let dead = tests.dead.iter();
+        let dead = dead.filter(|(key, _)| is_dead_test(key, &mut sources));
+        Vec::from_iter(dead.map(|(key, (item, _))| (key, item.clone())))
+    }));
     let items = found.into_iter();
     items.map(|(key, item)| (key.0.clone(), item)).collect()
 }
