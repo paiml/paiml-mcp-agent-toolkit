@@ -87,24 +87,29 @@ impl BraceState {
     fn skip(&mut self, chars: &[char], j: usize, handle_raw_strings: bool) -> Option<usize> {
         let at = |i: usize| chars.get(j + i).copied();
         match (chars[j], at(1)) {
-            ('/', Some('/')) => return Some(chars.len()),
+            ('/', Some('/')) => Some(chars.len()),
             ('/', Some('*')) => {
                 self.in_block_comment = true;
-                return Some(j + 2);
+                Some(j + 2)
             }
             // `'x'` or `'\x'`
-            ('\'', Some('\\')) if at(3) == Some('\'') => return Some(j + 4),
-            ('\'', _) if at(2) == Some('\'') => return Some(j + 3),
-            ('r', _) if handle_raw_strings => {}
-            _ => return None,
+            ('\'', Some('\\')) if at(3) == Some('\'') => Some(j + 4),
+            ('\'', _) if at(2) == Some('\'') => Some(j + 3),
+            ('r', _) if handle_raw_strings => self.open_raw_string(chars, j),
+            _ => None,
         }
+    }
+
+    /// `r"` or `r#"` at `j`: the place after it.
+    fn open_raw_string(&mut self, chars: &[char], j: usize) -> Option<usize> {
         let hashes = chars[j + 1..].iter().take_while(|c| **c == '#').count();
-        if at(1 + hashes) != Some('"') {
+        let quote = j + 1 + hashes;
+        if chars.get(quote) != Some(&'"') {
             return None;
         }
         self.in_raw_string = true;
         self.raw_hashes = hashes;
-        Some(j + hashes + 2)
+        Some(quote + 1)
     }
 
     /// Process one character in normal state. Returns next position.
@@ -176,6 +181,18 @@ fn words(code: &str) -> impl Iterator<Item = (&str, &str)> {
         }
         before = run.chars().next_back().unwrap_or(' ');
     })
+}
+
+/// The words that are a branch, and cost more the deeper they are.
+const BRANCHES: [&str; 7] = ["if", "while", "for", "foreach", "match", "except", "catch"];
+
+/// The logical operator at this place of a line.
+fn operator_at(code: &str, at: usize) -> Option<&'static str> {
+    const OPERATORS: [&str; 3] = ["&&", "||", "??"];
+    let rest = code.get(at..)?;
+    let found = OPERATORS.into_iter().find(|o| rest.starts_with(o))?;
+    // `|| 1` without a left side is a closure.
+    (found != "||" || !opens_a_closure(&code[..at])).then_some(found)
 }
 
 /// Is `||` after this text a closure without arguments, as in `map(|| 1)` and `let f = || 1`?
@@ -252,46 +269,51 @@ impl ComplexityVisitor {
         let code = trimmed.split(" //").next().unwrap_or_default();
         let mut after_else = false;
         for (word, after) in words(code) {
-            match word {
-                // A name like any other in Java, C# and Go: `if (match || a) {`.
-                "match" if !opens_a_match(after) => {}
-                "if" if after_else => self.cyclomatic += 1,
-                "if" | "while" | "for" | "foreach" | "match" | "except" | "catch" => {
-                    self.cyclomatic += 1;
-                    self.cognitive += 1 + self.depth();
-                }
-                "switch" => self.cognitive += 1 + self.depth(),
-                "case" => self.cyclomatic += 1,
-                "elif" | "elsif" | "elseif" => {
-                    self.cyclomatic += 1;
-                    self.cognitive += 1;
-                }
-                "else" => self.cognitive += 1,
-                _ => {}
+            // `match` is a name like any other in Java, C# and Go: `if (match || a) {`.
+            let is_name = word == "match" && !opens_a_match(after);
+            if word == "if" && after_else {
+                self.cyclomatic += 1;
+            } else if BRANCHES.contains(&word) && !is_name {
+                self.cyclomatic += 1;
+                self.cognitive += 1 + self.depth();
+            } else {
+                self.count_flat(word);
             }
             after_else = word == "else";
         }
         self.count_operators(code);
+        self.count_ternaries(code);
     }
 
-    /// `&&`, `||`, `??` and `?:`. A row of the same operator costs 1 in the cognitive score.
+    /// The words whose cost in one of the scores does not depend on the nesting.
+    fn count_flat(&mut self, word: &str) {
+        match word {
+            "switch" => self.cognitive += 1 + self.depth(),
+            "case" => self.cyclomatic += 1,
+            "else" => self.cognitive += 1,
+            "elif" | "elsif" | "elseif" => {
+                self.cyclomatic += 1;
+                self.cognitive += 1;
+            }
+            _ => {}
+        }
+    }
+
+    /// `&&`, `||` and `??`. A row of the same operator costs 1 in the cognitive score.
     fn count_operators(&mut self, code: &str) {
         let mut last = "";
-        for (at, pair) in code.as_bytes().windows(2).enumerate() {
-            let operator = match pair {
-                b"&&" => "&&",
-                // `|| 1` without a left side is a closure.
-                b"||" if !opens_a_closure(&code[..at]) => "||",
-                b"??" => "??",
-                _ => continue,
-            };
+        for operator in (0..code.len()).filter_map(|at| operator_at(code, at)) {
             self.cyclomatic += 1;
             self.cognitive += u16::from(operator != last);
             last = operator;
         }
-        let ternaries = code.matches(" ? ").count() - code.matches(" ? extends ").count();
-        let ternaries = ternaries.saturating_sub(code.matches(" ? super ").count());
-        for _ in 0..ternaries {
+    }
+
+    /// `a ? b : c`, and not `List<? super A>`.
+    fn count_ternaries(&mut self, code: &str) {
+        let marks = |text: &str| code.matches(text).count();
+        let bounds = marks(" ? extends ") + marks(" ? super ");
+        for _ in bounds..marks(" ? ") {
             self.cyclomatic += 1;
             self.cognitive += 1 + self.depth();
         }

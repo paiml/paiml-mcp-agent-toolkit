@@ -141,56 +141,141 @@ enum Role {
     Other,
 }
 
-fn role(node: &Node<'_>) -> Role {
-    if !node.is_named() {
-        return Role::Other;
+impl Role {
+    /// Does it cost 1 in the cognitive score, and 1 for each level around it?
+    fn is_structure(self) -> bool {
+        matches!(self, Self::Loop | Self::Switch | Self::Catch)
     }
-    let kind = node.kind();
-    match kind {
-        "function_declaration"
-        | "function_expression"
-        | "generator_function"
-        | "generator_function_declaration"
-        | "arrow_function"
-        | "method_definition"
-        | "method_declaration"
-        | "function_definition"
-        | "func_literal"
-        | "lambda"
-        | "lambda_expression" => Role::Function,
-        "if_statement" => Role::If,
-        "elif_clause" | "elseif_statement" => Role::ElseIf,
-        "else_clause" | "else_statement" => Role::Else,
-        "for_statement" | "for_in_statement" | "for_range_loop" | "while_statement"
-        | "do_statement" | "repeat_statement" => Role::Loop,
-        "switch_statement"
-        | "match_statement"
-        | "expression_switch_statement"
-        | "type_switch_statement"
-        | "select_statement" => Role::Switch,
-        "switch_case" | "switch_default" | "case_statement" | "case_clause" | "expression_case"
-        | "type_case" | "communication_case" | "default_case" => Role::Case,
-        "catch_clause" | "except_clause" | "except_group_clause" => Role::Catch,
-        "ternary_expression" | "conditional_expression" => Role::Ternary,
-        "binary_expression" | "boolean_operator" if operator(node).is_some() => Role::Logical,
-        "goto_statement" => Role::Jump,
-        "break_statement" | "continue_statement" if node.named_child_count() > 0 => Role::Jump,
-        "for_in_clause" | "if_clause" => Role::CyclomaticOnly,
-        "augmented_assignment_expression" if operator(node).is_some() => Role::CyclomaticOnly,
-        _ => Role::Other,
+
+    /// Is everything in it one level deeper? In a loop and an `elif` that is only the body.
+    fn nests(self) -> bool {
+        matches!(self, Self::Function | Self::Case | Self::Catch)
+    }
+
+    /// The field with the body, where the rest is not nested.
+    fn body(self) -> Option<&'static str> {
+        match self {
+            Self::Loop => Some("body"),
+            Self::ElseIf => Some("consequence"),
+            _ => None,
+        }
     }
 }
+
+/// The names of the nodes in the grammars.
+const ROLES: [(Role, &[&str]); 12] = [
+    (
+        Role::Function,
+        &[
+            "function_declaration",
+            "function_expression",
+            "generator_function",
+            "generator_function_declaration",
+            "arrow_function",
+            "method_definition",
+            "method_declaration",
+            "function_definition",
+            "func_literal",
+            "lambda",
+            "lambda_expression",
+        ],
+    ),
+    (Role::If, &["if_statement"]),
+    (Role::ElseIf, &["elif_clause", "elseif_statement"]),
+    (Role::Else, &["else_clause", "else_statement"]),
+    (
+        Role::Loop,
+        &[
+            "for_statement",
+            "for_in_statement",
+            "for_range_loop",
+            "while_statement",
+            "do_statement",
+            "repeat_statement",
+        ],
+    ),
+    (
+        Role::Switch,
+        &[
+            "switch_statement",
+            "match_statement",
+            "expression_switch_statement",
+            "type_switch_statement",
+            "select_statement",
+        ],
+    ),
+    (
+        Role::Case,
+        &[
+            "switch_case",
+            "switch_default",
+            "case_statement",
+            "case_clause",
+            "expression_case",
+            "type_case",
+            "communication_case",
+            "default_case",
+        ],
+    ),
+    (
+        Role::Catch,
+        &["catch_clause", "except_clause", "except_group_clause"],
+    ),
+    (
+        Role::Ternary,
+        &["ternary_expression", "conditional_expression"],
+    ),
+    (Role::Logical, &["binary_expression", "boolean_operator"]),
+    (
+        Role::Jump,
+        &["goto_statement", "break_statement", "continue_statement"],
+    ),
+    (
+        Role::CyclomaticOnly,
+        &[
+            "for_in_clause",
+            "if_clause",
+            "augmented_assignment_expression",
+        ],
+    ),
+];
+
+fn role(node: &Node<'_>) -> Role {
+    let kind = node.kind();
+    let known = ROLES.iter().find(|(_, kinds)| kinds.contains(&kind));
+    // A few names say too little: `a + b` is a binary expression too.
+    let counts = match kind {
+        "binary_expression" | "boolean_operator" | "augmented_assignment_expression" => {
+            operator(node).is_some()
+        }
+        "break_statement" | "continue_statement" => node.named_child_count() > 0,
+        _ => node.is_named(),
+    };
+    known
+        .filter(|_| counts)
+        .map_or(Role::Other, |(role, _)| *role)
+}
+
+const OPERATORS: [(&str, [&str; 3]); 3] = [
+    ("&&", ["&&", "and", "&&="]),
+    ("||", ["||", "or", "||="]),
+    ("??", ["??", "??=", "??"]),
+];
 
 /// The logical operator of a node.
 fn operator(node: &Node<'_>) -> Option<&'static str> {
     let mut cursor = node.walk();
-    let mut tokens = node.children(&mut cursor).filter(|child| !child.is_named());
-    tokens.find_map(|token| match token.kind() {
-        "&&" | "and" | "&&=" => Some("&&"),
-        "||" | "or" | "||=" => Some("||"),
-        "??" | "??=" => Some("??"),
-        _ => None,
-    })
+    let mut children = node.children(&mut cursor);
+    children.find_map(|child| logical_token(&child))
+}
+
+/// The logical operator that a node is.
+fn logical_token(node: &Node<'_>) -> Option<&'static str> {
+    let kind = node.kind();
+    let known = OPERATORS.iter().find(|(_, texts)| texts.contains(&kind));
+    known
+        .filter(|_| !node.is_named())
+        .map(|(operator, _)| *operator)
 }
 
 /// `default:`, and in Python `case _:`.
@@ -286,44 +371,35 @@ impl<'s, 't> Walk<'s, 't> {
     }
 
     fn visit(&mut self, node: Node<'t>, nesting: u8) {
-        let deeper = nesting.saturating_add(1);
         match role(&node) {
-            Role::Function => self.push_children(node, |_| deeper),
             Role::If => self.visit_if(node, nesting),
-            Role::ElseIf => {
-                self.branch();
-                self.costs(1);
-                self.push_body(node, "consequence", nesting, deeper);
-            }
             Role::Else => self.visit_else(node, nesting),
-            Role::Loop => {
-                self.branch();
-                let inside = self.structure(nesting);
-                self.push_body(node, "body", nesting, inside);
-            }
-            Role::Switch => {
-                self.structure(nesting);
-                self.push_children(node, |_| nesting);
-            }
-            Role::Case => {
-                if !is_default(&node, self.content) {
-                    self.branch();
-                }
-                self.push_children(node, |_| deeper);
-            }
-            Role::Catch => {
-                self.branch();
-                let inside = self.structure(nesting);
-                self.push_children(node, |_| inside);
-            }
             Role::Ternary => self.visit_ternary(node, nesting),
             Role::Logical => self.visit_logical(node, nesting),
-            Role::Jump => self.costs(1),
-            Role::CyclomaticOnly => {
-                self.branch();
-                self.push_children(node, |_| nesting);
-            }
-            Role::Other => self.push_children(node, |_| nesting),
+            role => self.visit_simple(node, role, nesting),
+        }
+    }
+
+    fn visit_simple(&mut self, node: Node<'t>, role: Role, nesting: u8) {
+        let branches = [
+            Role::ElseIf,
+            Role::Loop,
+            Role::Case,
+            Role::Catch,
+            Role::CyclomaticOnly,
+        ];
+        if branches.contains(&role) && !is_default(&node, self.content) {
+            self.branch();
+        }
+        if role.is_structure() {
+            self.structure(nesting);
+        } else if matches!(role, Role::ElseIf | Role::Jump) {
+            self.costs(1);
+        }
+        let deeper = nesting.saturating_add(1);
+        match role.body() {
+            Some(field) => self.push_body(node, field, nesting, deeper),
+            None => self.push_children(node, |_| nesting.saturating_add(u8::from(role.nests()))),
         }
     }
 
@@ -428,15 +504,6 @@ impl<'s, 't> Walk<'s, 't> {
             }
             last = operator;
         }
-    }
-}
-
-fn logical_token(node: &Node<'_>) -> Option<&'static str> {
-    match node.kind() {
-        "&&" | "and" if !node.is_named() => Some("&&"),
-        "||" | "or" if !node.is_named() => Some("||"),
-        "??" if !node.is_named() => Some("??"),
-        _ => None,
     }
 }
 

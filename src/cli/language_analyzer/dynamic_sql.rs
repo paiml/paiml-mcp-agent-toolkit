@@ -112,6 +112,14 @@ impl SqlAnalyzer {
         Some(format!("{kind_prefix}{}", name.to_lowercase()))
     }
 
+    /// `END;`, and not `END IF;`, which ends a statement in the block.
+    fn ends_block(trimmed: &str) -> bool {
+        const INNER: [&str; 5] = ["END IF", "END LOOP", "END WHILE", "END CASE", "END FOR"];
+        let is_inner = INNER.iter().any(|end| trimmed.starts_with(end));
+        let is_end = trimmed == "END" || trimmed.starts_with("END") && trimmed.contains(';');
+        is_end && !is_inner
+    }
+
     /// Find the end of a SQL block (delimited by ; or $$ or END;)
     fn find_sql_block_end(upper_lines: &[&str], start: usize) -> usize {
         let mut depth: i32 = 0;
@@ -120,11 +128,7 @@ impl SqlAnalyzer {
             if trimmed.contains("BEGIN") {
                 depth += 1;
             }
-            // `END IF;` ends a statement in the block, not the block.
-            let inner = ["END IF", "END LOOP", "END WHILE", "END CASE", "END FOR"];
-            let ends_inner = inner.iter().any(|end| trimmed.starts_with(end));
-            let ends = trimmed.starts_with("END") && !ends_inner;
-            if ends && (trimmed.contains(';') || trimmed == "END") {
+            if Self::ends_block(trimmed) {
                 depth -= 1;
                 if depth <= 0 {
                     return i;
