@@ -31,11 +31,11 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  score:
-    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
-    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
-    if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: pmat score
+  # The one release build of a run. `pmat score` and `provable ladder` take its program (#2809).
+  # It also runs build.rs, which refuses a binding of contracts/binding.yaml that is not implemented.
+  pmat-build:
+    if: ${{ github.event.pull_request.draft != true }}
+    name: release build of pmat
     runs-on: [self-hosted, clean-room]
     permissions:
       contents: read
@@ -88,9 +88,79 @@ jobs:
       - &rust
         uses: dtolnay/rust-toolchain@7b25afce168f9439cf99dd4cfba0408820bf4d63  # 1.98.1
 
-      - &install-pmat
-        name: Install pmat
-        run: cargo install --path . --locked
+      - name: Build pmat
+        run: cargo build --release --locked --bin pmat
+
+      # With the architecture in its name: the pool has x86-64 and arm64 machines.
+      - name: Share it with the other jobs of this run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pmat-release-${{ runner.arch }}
+          path: target/release/pmat
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      # The machine is kept: no target folder stays on it, no link into this workspace, and no file
+      # that belongs to root. The next job here would fail on those.
+      - &hand-back
+        name: Give the workspace back to the runner
+        if: always()
+        run: |
+          rm -rf -- "${GITHUB_WORKSPACE:?}/target"
+          link="$GITHUB_WORKSPACE/../provable-contracts"
+          [ ! -L "$link" ] || rm -f -- "$link"
+          owner=$(stat -c %u:%g "$GITHUB_WORKSPACE/..")
+          [ "${owner%%:*}" != 0 ] || { echo "::error::the folder of the runner belongs to root"; exit 1; }
+          chown -hR "$owner" "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP"
+          left=$(find "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP" ! -user "${owner%%:*}" | wc -l)
+          [ "$left" = 0 ] || { echo "::error::$left files still belong to root"; exit 1; }
+
+  score:
+    needs: pmat-build
+    # infra#3828: HEAVY. Runs on push, merge_group, schedule, dispatch, and on a pull request only
+    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
+    # !cancelled(): a skipped check counts as passed, so a failed build must turn this job red.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    name: pmat score
+    # The same machines, container and first steps as `pmat-build`, which explains them.
+    runs-on: [self-hosted, clean-room]
+    permissions:
+      contents: read
+    container: *ci-container
+    timeout-minutes: 30
+    defaults: *bash
+    steps:
+      - &build-passed
+        name: The release build passed
+        run: |
+          [ "${{ needs.pmat-build.result }}" = success ] || {
+            echo "::error::the release build of pmat did not pass: ${{ needs.pmat-build.result }}"; exit 1; }
+
+      - *refuse-fork
+      - *checkout
+      - *trust-workspace
+      - *checkout-contracts
+      - *link-contracts
+      - *rust
+
+      # With `pattern` instead of `name`, nothing to download is no error.
+      - name: Fetch the release build of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: pmat-release-${{ runner.arch }}
+          merge-multiple: true
+          path: target/shared
+
+      - name: Install pmat
+        run: &install-script |
+          if [ -f target/shared/pmat ]; then
+            install -m 755 target/shared/pmat /usr/local/cargo/bin/pmat
+          else
+            echo "::notice::the build job ran on another kind of processor, so this job builds pmat itself"
+            cargo install --path . --locked
+          fi
+          pmat --version
 
       # CB-1701 (supply chain). `pmat score` is a REQUIRED status check, so a
       # blocking cargo-deny here is the only thing making a supply-chain failure
@@ -174,28 +244,15 @@ jobs:
           [ -s score.json ] || exit 0
           { echo '### PMAT score'; echo '~~~json'; cat score.json; echo; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
-      # The machine is kept: no target folder stays on it, no link into this workspace, and no file
-      # that belongs to root. The next job here would fail on those.
-      - &hand-back
-        name: Give the workspace back to the runner
-        if: always()
-        run: |
-          rm -rf -- "${GITHUB_WORKSPACE:?}/target"
-          link="$GITHUB_WORKSPACE/../provable-contracts"
-          [ ! -L "$link" ] || rm -f -- "$link"
-          owner=$(stat -c %u:%g "$GITHUB_WORKSPACE/..")
-          [ "${owner%%:*}" != 0 ] || { echo "::error::the folder of the runner belongs to root"; exit 1; }
-          chown -hR "$owner" "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP"
-          left=$(find "$GITHUB_WORKSPACE/.." "$RUNNER_TEMP" ! -user "${owner%%:*}" | wc -l)
-          [ "$left" = 0 ] || { echo "::error::$left files still belong to root"; exit 1; }
+      - *hand-back
 
   # Provable-contracts L1–L5 ladder gate.
   # audit: docs/specifications/audit-pmat-support-l1-l5-aprender-provable-contracts.md (ALADR-001/006).
   # This wires the ladder engine into CI — the audit's highest-leverage move (R0).
   provable-ladder:
-    if: ${{ github.event.pull_request.draft != true }}
+    needs: pmat-build
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     name: provable ladder
-    # The same machine, container and first steps as `pmat score`, which explains them.
     runs-on: [self-hosted, clean-room]
     permissions:
       contents: read
@@ -203,6 +260,9 @@ jobs:
     timeout-minutes: 30
     defaults: *bash
     steps:
+      # ── L1: the AllImplemented gate on contracts/binding.yaml is build.rs of that build, which
+      # stops on any binding status that is not allowed.
+      - *build-passed
       - *refuse-fork
       - *checkout
       - *trust-workspace
@@ -247,13 +307,6 @@ jobs:
       - *checkout-contracts
       - *link-contracts
       - *rust
-      - *install-pmat
-
-      # ── L1: the AllImplemented binding gate rides on `cargo install` above
-      # (build.rs panics on any disallowed binding status). This step makes the
-      # dogfood intent explicit.
-      - name: L1 — binding registry AllImplemented (build.rs, already enforced by install)
-        run: echo "contracts/binding.yaml AllImplemented enforced at build time (build.rs)."
 
       # ── L2/L3: the contracts must be readable BY THE TOOL THAT AUDITS THEM.
       #
@@ -272,9 +325,21 @@ jobs:
       # upstream release that tightens validation would redden every pull
       # request without a commit here. 0.63.0 is the version the gate was
       # verified against; bump it deliberately and re-run the gate locally.
+      #
+      # The image has only 0.3.1, so the compiled 0.82.0 is kept in the cache (#2809). The key names
+      # the image, because the program is linked against its libc.
       - *remove-old-pv
+      - name: Take pv from the cache
+        id: pv
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25  # v5.1.0
+        with:
+          path: /usr/local/cargo/bin/pv
+          key: pv-0.82.0-${{ runner.arch }}-sovereign-ci-70f2cdc9e537
       - name: Install pv (provable-contracts CLI)
+        if: ${{ steps.pv.outputs.cache-hit != 'true' }}
         run: cargo install aprender-contracts-cli --version 0.82.0 --locked
+      - name: The pv in use is the pinned one
+        run: grep -w '0\.82\.0' <<< "$(pv --version)"
       - name: Install the Python that pv-obligation-gate.py needs
         run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 python3-yaml
       - name: L2/L3 — self-tested planted-failure differential pv verifier (#2628)
@@ -340,7 +405,20 @@ jobs:
       #      this repository cannot read. That is an upstream change.
       #   5. ONLY when a master run of this step exits 0 on its own, delete
       #      `continue-on-error` here.
+      #
+      # Not on pull requests: a step that cannot fail tells an author nothing (#2809).
+      - name: Fetch the release build of this run
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: pmat-release-${{ runner.arch }}
+          merge-multiple: true
+          path: target/shared
+      - name: Install pmat
+        if: ${{ github.event_name != 'pull_request' }}
+        run: *install-script
       - name: Ladder gate — pmat comply
+        if: ${{ github.event_name != 'pull_request' }}
         continue-on-error: true
         run: pmat comply check --failures-only
 

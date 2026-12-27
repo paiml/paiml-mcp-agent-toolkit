@@ -2,7 +2,7 @@
   github_issue: 2809
   item_type: task
   title: "ci(quality-gate): use preinstalled pv 0.82.0 in CI image, share one release build across jobs, and move non-gating comply step off per-PR runs"
-  status: planned
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-26T10:09:36+00:00"
