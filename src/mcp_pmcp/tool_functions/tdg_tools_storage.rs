@@ -50,7 +50,8 @@ fn create_storage_backend(
 struct AnalysisResults {
     results: Vec<Value>,
     total_files: u32,
-    avg_score: f32,
+    /// `None` when no path was graded.
+    avg_score: Option<f32>,
 }
 
 /// Analyze all paths with storage
@@ -61,7 +62,7 @@ async fn analyze_paths_with_storage(
 ) -> Result<AnalysisResults> {
     let mut results = Vec::new();
     let mut total_files = 0;
-    let mut avg_score = 0.0;
+    let mut scores = Vec::new();
 
     for path in paths {
         let analysis_result = analyze_single_path(&path, analyzer).await;
@@ -71,9 +72,7 @@ async fn analyze_paths_with_storage(
                 total_files += project_score.total_files;
                 // GH #704: a path that graded nothing contributes nothing --
                 // it used to contribute the 0.0 default of an unmeasured score.
-                if let Some(score) = project_score.average_score {
-                    avg_score += score;
-                }
+                scores.extend(project_score.average_score);
 
                 store_project_results(&project_score, storage).await;
 
@@ -87,9 +86,9 @@ async fn analyze_paths_with_storage(
         }
     }
 
-    if total_files > 0 {
-        avg_score /= results.len() as f32;
-    }
+    // Over the graded paths: a path that failed used to count as a score of 0.
+    let avg_score = (!scores.is_empty())
+        .then(|| scores.iter().sum::<f32>() / scores.len() as f32);
 
     Ok(AnalysisResults {
         results,
@@ -355,5 +354,28 @@ pub async fn tdg_configure_storage(
             "configuration": config,
             "error": e.to_string()
         })),
+    }
+}
+
+#[cfg(test)]
+mod average_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_path_that_fails_is_no_score_of_zero() {
+        let dir = tempfile::tempdir().expect("test setup");
+        let good = dir.path().join("good.rs");
+        std::fs::write(&good, "/// Adds.\npub fn add(a: i32, b: i32) -> i32 { a + b }\n").expect("test setup");
+        let missing = dir.path().join("missing.rs");
+        let analyzer = TdgAnalyzer::new().expect("test setup");
+        let storage = crate::tdg::storage_backend::InMemoryBackend::new();
+        let average = async |paths: Vec<PathBuf>| {
+            let results = analyze_paths_with_storage(paths, &analyzer, &storage).await;
+            results.expect("test setup").avg_score
+        };
+        let alone = average(vec![good.clone()]).await;
+        assert!(alone.is_some());
+        assert_eq!(average(vec![good, missing.clone()]).await, alone);
+        assert_eq!(average(vec![missing]).await, None);
     }
 }

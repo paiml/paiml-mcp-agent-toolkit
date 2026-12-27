@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lines of Rust functions.** A method had the lines of another one with the same name if a trait declared it or if a string, a comment or a macro contained `fn` with that name. This changes `line_start` and `line_end` in `analyze complexity`, `context`, `analyze dag` and the hook for complexity (`#2712`).
 - **`analyze vacuous-tests`** follows helpers through any number of calls and into other test files, so fewer tests are listed as "cannot fail". A test that calls something outside of the project is listed as "not known", in JSON under `not_known` (`#2784`).
 - **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
+- **Averages over nothing (`#2680`).** `pmat tdg` gave an empty C or C++ file all points for its documentation, and so 100, A+. The entropy of text with characters outside of ASCII was wrong, because the number of bytes was taken for the number of characters.
+- **`comply check`, CB-1228** names the line of each division. It named the first similar line of the file, also in comments. It knows `bail!(…);` and `a.is_empty() || b == 0` as checks, so it reports fewer divisions (`#2680`).
 - **`pmat demo` shows only what was measured (`#2795`).** The page and the printed report had made-up numbers, such as 50 files and a quality of 0.85 for every project. Now all numbers come from the functions of the MCP tools, and a check that fails is listed with its reason. `--format json` has another structure, and `/report.json` is the only other address of the page. Only builds with the feature `demo` have the command.
 
 ### Added

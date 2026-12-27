@@ -136,6 +136,11 @@ pub async fn analyze_provability(
         FunctionId, LightweightProvabilityAnalyzer,
     };
 
+    if params.functions.as_ref().is_some_and(Vec::is_empty) {
+        return Err(AppError::BadRequest(
+            "`functions` is empty: there is no average over nothing".to_string(),
+        ));
+    }
     let analyzer = LightweightProvabilityAnalyzer::new();
 
     // Extract functions from parameters or scan project

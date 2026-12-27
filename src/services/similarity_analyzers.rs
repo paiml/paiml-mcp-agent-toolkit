@@ -53,7 +53,8 @@ impl EntropyCalculator {
 
     fn calculate(&self, text: &str) -> f64 {
         let mut char_counts = HashMap::new();
-        let total = text.len() as f64;
+        // Not `len()`: that counts bytes, and the shares of the characters must add up to 1.
+        let total = text.chars().count() as f64;
 
         for ch in text.chars() {
             *char_counts.entry(ch).or_insert(0) += 1;
@@ -68,5 +69,17 @@ impl EntropyCalculator {
         }
 
         entropy
+    }
+}
+
+#[cfg(test)]
+mod entropy_tests {
+    use super::EntropyCalculator;
+
+    #[test]
+    fn entropy_counts_characters_and_not_bytes() {
+        let entropy = EntropyCalculator::new();
+        assert_eq!(entropy.calculate("abab"), 1.0);
+        assert_eq!(entropy.calculate("äöäö"), 1.0);
     }
 }

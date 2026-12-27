@@ -165,6 +165,7 @@ mod coverage_tests {
         assert_eq!(report.total_diagnostics, 0);
         assert_eq!(report.successful_fixes, 0);
         assert_eq!(report.failed_fixes, 0);
+        assert_eq!(report.success_rate, 0.0); // was NaN
         assert!(report.fixed_files.is_empty());
     }
 

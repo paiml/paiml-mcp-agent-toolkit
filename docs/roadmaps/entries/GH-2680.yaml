@@ -2,7 +2,7 @@
   github_issue: 2680
   item_type: task
   title: "feat(v3.75.0): Wave 2 contract-first coverage & dead-code elimination (<= 37,000 missed lines)"
-  status: inprogress
+  status: completed
   priority: high
   assigned_to: null
   created: "2026-12-21T16:12:00+00:00"

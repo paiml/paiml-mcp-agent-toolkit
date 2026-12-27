@@ -64,7 +64,8 @@ impl ComplexityAnalyzer {
     /// Calculate shannon entropy.
     pub fn calculate_shannon_entropy(&self, code: &str) -> f64 {
         let mut char_counts = HashMap::new();
-        let total = code.len() as f64;
+        // Not `len()`: that counts bytes, and the shares of the characters must add up to 1.
+        let total = code.chars().count() as f64;
 
         for ch in code.chars() {
             *char_counts.entry(ch).or_insert(0) += 1;
@@ -198,6 +199,14 @@ mod coverage_tests {
     fn test_complexity_analyzer_default() {
         let analyzer = ComplexityAnalyzer::default();
         let _ = analyzer;
+    }
+
+    #[test]
+    fn entropy_counts_characters_and_not_bytes() {
+        let analyzer = ComplexityAnalyzer::new();
+        let ascii = analyzer.calculate_shannon_entropy("abab");
+        assert_eq!(ascii, 1.0);
+        assert_eq!(analyzer.calculate_shannon_entropy("äöäö"), ascii);
     }
 
     #[test]

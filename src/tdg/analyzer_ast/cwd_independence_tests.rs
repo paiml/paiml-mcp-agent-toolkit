@@ -203,3 +203,17 @@ fn a_single_file_target_caches_in_its_containing_directory() {
         "cache must not be nested under the file itself"
     );
 }
+
+/// Comments per line of an empty file was 0/0, and `NaN.min(10.0)` is 10.0: all points for the
+/// documentation, and with them 100, A+.
+#[cfg(feature = "c-ast")]
+#[test]
+fn an_empty_c_file_gets_no_points_for_its_documentation() {
+    let analyzer = TdgAnalyzerAst::new().expect("analyzer");
+    for (source, points) in [("", 0.0), ("// a\n// b\n", 10.0)] {
+        let score = analyzer
+            .analyze_source(source, crate::tdg::Language::C, None)
+            .expect("score");
+        assert_eq!(score.doc_coverage, points, "{source:?}");
+    }
+}

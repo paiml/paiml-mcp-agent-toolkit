@@ -99,17 +99,22 @@ pub fn detect_cb1228_in_source(file: &str, source: &str) -> Vec<CbPatternViolati
         return Vec::new();
     };
     let mut out = Vec::new();
-    scan_items(&ast.items, file, source, &mut out);
+    scan_items(&ast.items, file, &mut FnFinder::new(source), &mut out);
     out
 }
 
-fn scan_items(items: &[Item], file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
+fn scan_items(
+    items: &[Item],
+    file: &str,
+    source: &mut FnFinder,
+    out: &mut Vec<CbPatternViolation>,
+) {
     for item in items {
         scan_item(item, file, source, out);
     }
 }
 
-fn scan_item(item: &Item, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
+fn scan_item(item: &Item, file: &str, source: &mut FnFinder, out: &mut Vec<CbPatternViolation>) {
     match item {
         Item::Fn(f) => scan_non_test_fn(f, file, source, out),
         Item::Impl(imp) => scan_impl_items(imp, file, source, out),
@@ -118,13 +123,23 @@ fn scan_item(item: &Item, file: &str, source: &str, out: &mut Vec<CbPatternViola
     }
 }
 
-fn scan_non_test_fn(f: &syn::ItemFn, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
+fn scan_non_test_fn(
+    f: &syn::ItemFn,
+    file: &str,
+    source: &mut FnFinder,
+    out: &mut Vec<CbPatternViolation>,
+) {
     if !has_test_attr(&f.attrs) {
-        check_fn_body(&f.block, file, source, out);
+        check_fn_body(&f.sig.ident, &f.block, file, source, out);
     }
 }
 
-fn scan_mod_items(m: &syn::ItemMod, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
+fn scan_mod_items(
+    m: &syn::ItemMod,
+    file: &str,
+    source: &mut FnFinder,
+    out: &mut Vec<CbPatternViolation>,
+) {
     if !has_test_attr(&m.attrs) {
         if let Some((_, sub)) = &m.content {
             scan_items(sub, file, source, out);
@@ -135,7 +150,7 @@ fn scan_mod_items(m: &syn::ItemMod, file: &str, source: &str, out: &mut Vec<CbPa
 fn scan_impl_items(
     imp: &syn::ItemImpl,
     file: &str,
-    source: &str,
+    source: &mut FnFinder,
     out: &mut Vec<CbPatternViolation>,
 ) {
     if has_test_attr(&imp.attrs) {
@@ -144,16 +159,66 @@ fn scan_impl_items(
     for it in &imp.items {
         if let ImplItem::Fn(m) = it {
             if !has_test_attr(&m.attrs) {
-                check_fn_body(&m.block, file, source, out);
+                check_fn_body(&m.sig.ident, &m.block, file, source, out);
             }
         }
     }
 }
 
-fn check_fn_body(block: &Block, file: &str, source: &str, out: &mut Vec<CbPatternViolation>) {
-    let mut state = DivState::default();
-    check_block(block, &mut state, file, source, out);
+fn check_fn_body(
+    name: &syn::Ident,
+    block: &Block,
+    file: &str,
+    source: &mut FnFinder,
+    out: &mut Vec<CbPatternViolation>,
+) {
+    let (body, lines_before) = source.next_fn(&name.to_string());
+    let mut found = Vec::new();
+    check_block(block, &mut DivState::default(), file, body, &mut found);
+    for mut violation in found {
+        violation.line += lines_before;
+        out.push(violation);
+    }
 }
+
+/// Finds the text of the functions. The syntax tree carries no lines, so the line of a division
+/// is searched, and a search in the whole file finds the same words in an earlier function.
+struct FnFinder<'a> {
+    source: &'a str,
+    /// Where the last function was found. The tree gives them in the order of the file.
+    from: usize,
+}
+
+impl<'a> FnFinder<'a> {
+    fn new(source: &'a str) -> Self {
+        Self { source, from: 0 }
+    }
+
+    /// The text from `fn name` on, and the number of lines before it.
+    fn next_fn(&mut self, name: &str) -> (&'a str, usize) {
+        let head = format!("fn {name}");
+        let ends_word = |rest: &str| rest.starts_with(['(', '<', ' ', '\n']);
+        if let Some((at, _)) = self.source[self.from..]
+            .match_indices(&head)
+            .find(|(at, _)| ends_word(&self.source[self.from + at + head.len()..]))
+        {
+            self.from += at + head.len();
+        }
+        let start = self.from.saturating_sub(head.len());
+        let start = if self.source[..self.from].ends_with(&head) {
+            start
+        } else {
+            0
+        };
+        (
+            &self.source[start..],
+            self.source[..start].matches('\n').count(),
+        )
+    }
+}
+
+/// The label of a collection without a name, such as `a.union(b)`.
+const UNNAMED: &str = "collection";
 
 #[derive(Default, Clone)]
 struct DivState {
@@ -495,11 +560,11 @@ fn check_direct_len_div(
         DivGuard::None
     };
     if !is_denom_guarded(guard) {
-        let label = coll_opt.as_deref().unwrap_or("collection");
+        let label = coll_opt.as_deref().unwrap_or(UNNAMED);
         out.push(CbPatternViolation {
             pattern_id: "CB-1228".to_string(),
             file: file.to_string(),
-            line: find_div_line(source, label, true),
+            line: find_div_line(source, label, true, out),
             description: format!(
                 "Unguarded division by `{label}.len()`/`.count()` (produces NaN/Inf or panics when empty)"
             ),
@@ -531,7 +596,7 @@ fn check_alias_len_div(
         out.push(CbPatternViolation {
             pattern_id: "CB-1228".to_string(),
             file: file.to_string(),
-            line: find_div_line(source, var, false),
+            line: find_div_line(source, var, false, out),
             description: format!(
                 "Unguarded division by `.len()`/`.count()` alias `{var}` without zero-guard"
             ),
@@ -691,12 +756,18 @@ fn collect_zero_method(mc: &ExprMethodCall, out: &mut Vec<String>) {
     }
 }
 
-fn collect_zero_binary(eb: &ExprBinary, out: &mut Vec<String>) {
-    let is_nonneg_rhs = is_zero_lit(&eb.right) || is_positive_numeric_lit(&eb.right);
-    let is_lhs_zero = (matches!(eb.op, BinOp::Eq(_)) && is_zero_lit(&eb.right))
+fn is_lhs_zero_cmp(eb: &ExprBinary) -> bool {
+    (matches!(eb.op, BinOp::Eq(_)) && is_zero_lit(&eb.right))
         || (matches!(eb.op, BinOp::Lt(_)) && is_positive_numeric_lit(&eb.right))
-        || (matches!(eb.op, BinOp::Le(_)) && is_nonneg_rhs);
-    if is_lhs_zero {
+        || (matches!(eb.op, BinOp::Le(_)) && is_nonneg_lit(&eb.right))
+}
+
+fn collect_zero_binary(eb: &ExprBinary, out: &mut Vec<String>) {
+    if matches!(eb.op, BinOp::Or(_)) {
+        // When `a || b` is false, both are false.
+        collect_zero_checked_idents(&eb.left, out);
+        collect_zero_checked_idents(&eb.right, out);
+    } else if is_lhs_zero_cmp(eb) {
         push_guarded_target(&eb.left, out);
     } else if matches!(eb.op, BinOp::Eq(_)) && is_zero_lit(&eb.left) {
         push_guarded_target(&eb.right, out);
@@ -712,22 +783,22 @@ fn push_guarded_target(expr: &Expr, out: &mut Vec<String>) {
 }
 
 fn block_diverges(block: &Block) -> bool {
-    let Some(last) = block.stmts.last() else {
-        return false;
-    };
-    let Stmt::Expr(expr, _) = last else {
-        return false;
-    };
-    match expr {
-        Expr::Return(_) | Expr::Break(_) | Expr::Continue(_) => true,
-        Expr::Macro(ExprMacro { mac, .. }) => mac.path.segments.last().is_some_and(|s| {
-            matches!(
-                s.ident.to_string().as_str(),
-                "bail" | "panic" | "unreachable"
-            )
-        }),
+    match block.stmts.last() {
+        Some(Stmt::Expr(Expr::Return(_) | Expr::Break(_) | Expr::Continue(_), _)) => true,
+        Some(Stmt::Expr(Expr::Macro(ExprMacro { mac, .. }), _)) => macro_diverges(mac),
+        // `bail!(...);`, with the semicolon
+        Some(Stmt::Macro(stmt)) => macro_diverges(&stmt.mac),
         _ => false,
     }
+}
+
+fn macro_diverges(mac: &syn::Macro) -> bool {
+    mac.path.segments.last().is_some_and(|s| {
+        matches!(
+            s.ident.to_string().as_str(),
+            "bail" | "panic" | "unreachable"
+        )
+    })
 }
 
 fn is_zero_lit(expr: &Expr) -> bool {
@@ -752,34 +823,51 @@ fn is_positive_numeric_lit(expr: &Expr) -> bool {
     }
 }
 
-fn find_len_div_line(lines: &[&str], label: &str) -> Option<usize> {
-    let len_pat = format!("{label}.len()");
-    let cnt_pat = format!("{label}.count()");
-    let has_len = |l: &&str| l.contains(&len_pat) || l.contains(&cnt_pat);
-    lines
+/// The line of the next division by `label` in `source`, after the last one in `found`.
+fn find_div_line(
+    source: &str,
+    label: &str,
+    is_len_call: bool,
+    found: &[CbPatternViolation],
+) -> usize {
+    let quoted = [format!("`{label}`"), format!("`{label}.len()`")];
+    let last = found
         .iter()
-        .position(|l| l.contains('/') && has_len(l))
-        .or_else(|| lines.iter().position(has_len))
-        .map(|i| i + 1)
+        .filter(|v| quoted.iter().any(|q| v.description.contains(q)))
+        .map(|v| v.line)
+        .max();
+    let names = |line: &str| {
+        if !is_len_call {
+            starts_with_word(line, label)
+        } else if label == UNNAMED {
+            line.contains(".len()") || line.contains(".count()")
+        } else {
+            line.contains(&format!("{label}.len()")) || line.contains(&format!("{label}.count()"))
+        }
+    };
+    let divides = |line: &str| {
+        let code = line.split("//").next().unwrap_or_default();
+        code.split('/').skip(1).any(names)
+    };
+    source
+        .lines()
+        .enumerate()
+        .skip(last.unwrap_or(0))
+        .find(|(_, line)| divides(line))
+        .map(|(i, _)| i + 1)
+        .or(last)
+        .unwrap_or(1)
 }
 
-fn find_div_line(source: &str, label: &str, is_len_call: bool) -> usize {
-    let lines: Vec<&str> = source.lines().collect();
-    if is_len_call {
-        if let Some(line) = find_len_div_line(&lines, label) {
-            return line;
-        }
-    }
-    let slash_var = format!("/ {label}");
-    lines
-        .iter()
-        .position(|l| l.contains(&slash_var))
-        .or_else(|| {
-            lines
-                .iter()
-                .position(|l| l.contains('/') && l.contains(label))
-        })
-        .map_or(1, |i| i + 1)
+/// Whether a denominator, such as ` n as f64`, `(n)` or `= f64::from(n)`, is `word`.
+fn starts_with_word(denominator: &str, word: &str) -> bool {
+    let code = denominator
+        .replace("f64::from", "")
+        .replace("f32::from", "");
+    code.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '_')
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .next()
+        == Some(word)
 }
 
 fn has_test_attr(attrs: &[Attribute]) -> bool {
@@ -877,6 +965,55 @@ mod tests {
             detect_cb1228_in_source("src/demo.rs", fixed).is_empty(),
             "guarded Wave 1 forms must pass"
         );
+    }
+
+    #[test]
+    fn cb1228_names_the_line_of_each_division() {
+        let source = "\
+/// `total / xs.len()` in a comment is no division.
+fn guarded(xs: &[f64]) -> f64 {
+    if xs.is_empty() { return 0.0; }
+    1.0 / xs.len() as f64
+}
+fn two(xs: &[f64]) -> (f64, f64) {
+    // 1.0 / xs.len()
+    let a = 1.0 / xs.len() as f64;
+    let b = 2.0
+        / xs.len() as f64;
+    (a, b)
+}
+fn unnamed(a: &S, b: &S) -> f64 {
+    1.0 / a.union(b).count() as f64
+}
+fn alias(xs: &[f64]) -> f64 {
+    let n = xs.len();
+    let middle = xs[n / 2];
+    middle / n as f64
+}
+";
+        let lines: Vec<usize> = detect_cb1228_in_source("src/demo.rs", source)
+            .iter()
+            .map(|v| v.line)
+            .collect();
+        assert_eq!(lines, [8, 10, 14, 19]);
+    }
+
+    #[test]
+    fn cb1228_knows_bail_with_a_semicolon_and_an_or_of_checks() {
+        let safe = r#"
+            fn bails(xs: &[f64]) -> anyhow::Result<f64> {
+                if xs.is_empty() { anyhow::bail!("empty"); }
+                Ok(1.0 / xs.len() as f64)
+            }
+            fn either(xs: &[f64], ys: &[f64]) -> f64 {
+                if xs.is_empty() || ys.len() == 0 { return 0.0; }
+                1.0 / xs.len() as f64 + 1.0 / ys.len() as f64
+            }
+        "#;
+        assert_eq!(detect_cb1228_in_source("src/demo.rs", safe).len(), 0);
+        // `println!` does not leave the function.
+        let unsafe_ = safe.replace("anyhow::bail!", "println!");
+        assert_eq!(detect_cb1228_in_source("src/demo.rs", &unsafe_).len(), 1);
     }
 
     #[test]

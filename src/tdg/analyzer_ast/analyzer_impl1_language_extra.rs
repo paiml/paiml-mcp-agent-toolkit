@@ -303,7 +303,9 @@ impl TdgAnalyzerAst {
                 let comment_matches = cursor.matches(&comment_query, root_node, source.as_bytes());
                 let comment_count = comment_matches.count() as u32;
 
-                score.doc_coverage = (comment_count as f32 / source.lines().count() as f32 * 10.0)
+                // An empty file was 0/0, and `NaN.min(weight)` is the full weight.
+                let lines = source.lines().count().max(1);
+                score.doc_coverage = (comment_count as f32 / lines as f32 * 10.0)
                     .min(self.config.weights.documentation);
 
                 score.semantic_complexity = self.config.weights.semantic_complexity;

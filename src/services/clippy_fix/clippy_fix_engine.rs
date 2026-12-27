@@ -248,7 +248,7 @@ impl ClippyFixEngine {
             successful_fixes: successful,
             failed_fixes: total - successful,
             skipped_low_confidence: 0,
-            success_rate: (successful as f64 / total as f64) * 100.0,
+            success_rate: (successful as f64 / total.max(1) as f64) * 100.0,
             total_duration: duration,
             fixed_files: files,
         }
