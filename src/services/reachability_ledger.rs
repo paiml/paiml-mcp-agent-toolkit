@@ -40,7 +40,7 @@ with `--check-ledger`, so the generator and the gate cannot disagree. The
 |---|---|---|
 | `pending-#<issue>` | still unreachable; tracked on that issue | the file becoming reachable (a stale row) |
 | `quarantined-#<issue>` | reached only through `cfg(pmat_broken_tests)` | the analyzer disagreeing |
-| `registered-<target>` | was here, now reached from `<target>` | the file still being unreachable |
+| `registered-<target>` | was here, now reached from `<target>`; `text`: a compiled file reads it | the file still being unreachable |
 | `deleted-<reason>` | was here, removed from the tree | the file still being tracked |
 
 The `.pmat-ratchet.toml` metrics `orphan_files` and `quarantined_files` count
@@ -477,6 +477,7 @@ mod tests {
             reachable: 3,
             orphans: vec![orphan("src/b.rs", 1, 2), orphan("src/a.rs", 0, 5)],
             quarantined: vec![orphan("src/q.rs", 4, 40)],
+            read_as_text: Vec::new(),
             roots: 1,
             unresolved: vec![],
         };
@@ -503,6 +504,7 @@ mod tests {
             reachable,
             orphans: vec![orphan("src/a.rs", 0, 5)],
             quarantined: vec![orphan("src/q.rs", 4, 40)],
+            read_as_text: Vec::new(),
             roots,
             unresolved: vec![],
         };
@@ -555,6 +557,7 @@ mod tests {
         let report = Report {
             orphans: vec![orphan("src/new.rs", 1, 1), orphan("src/reg.rs", 1, 1)],
             quarantined: vec![orphan("src/q.rs", 0, 1)],
+            read_as_text: Vec::new(),
             ..Report::default()
         };
         let d = check(root, &report);

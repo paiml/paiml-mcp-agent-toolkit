@@ -5,7 +5,6 @@
 //! support implemented in the unified context handler.
 
 use std::fs;
-use std::path::Path;
 use std::process::Command;
 use tempfile::TempDir;
 
@@ -24,9 +23,6 @@ fn main() {
 
     println!("\n4. Testing Multi-Language Project");
     test_multi_language_context();
-
-    println!("\n5. Testing Comprehensive Language Test Directory");
-    test_comprehensive_language_test();
 
     println!("\n✅ Context Analysis Demo Completed!");
     println!("All examples demonstrate the unified pmat context command");
@@ -606,71 +602,6 @@ export const debounce = <T extends (...args: any[]) => void>(
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
         println!("❌ Multi-language analysis failed: {}", stderr);
-    }
-}
-
-fn test_comprehensive_language_test() {
-    println!("Testing comprehensive language test directory...");
-
-    let test_dir = Path::new("comprehensive_language_test");
-    if !test_dir.exists() {
-        println!("⚠️  Comprehensive language test directory not found, skipping...");
-        return;
-    }
-
-    println!("Running: cargo run --bin pmat -- context --project-path comprehensive_language_test --format llm-optimized");
-
-    let output = Command::new("cargo")
-        .args([
-            "run",
-            "--bin",
-            "pmat",
-            "--",
-            "context",
-            "--project-path",
-            "comprehensive_language_test",
-            "--format",
-            "llm-optimized",
-        ])
-        .output()
-        .expect("Failed to run cargo command");
-
-    if output.status.success() {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        println!("✅ Comprehensive language test analysis successful!");
-
-        if let Some(language_line) = stdout
-            .lines()
-            .find(|line| line.starts_with("Project:") && line.contains("("))
-        {
-            println!("   {}", language_line);
-        }
-        if let Some(files_line) = stdout.lines().find(|line| line.contains("Files:")) {
-            println!("   {}", files_line);
-        }
-        if let Some(functions_line) = stdout.lines().find(|line| line.contains("Functions:")) {
-            println!("   {}", functions_line);
-        }
-
-        let function_count = extract_function_count(&stdout);
-        println!(
-            "   🎯 Detected {} functions in comprehensive test suite",
-            function_count
-        );
-
-        // Check if we're detecting the expected high number of functions
-        if function_count >= 50 {
-            println!(
-                "   🚀 Excellent! High function count indicates comprehensive language detection"
-            );
-        } else if function_count >= 20 {
-            println!("   ✅ Good function detection across multiple languages");
-        } else {
-            println!("   ⚠️  Lower than expected function count - may indicate detection issues");
-        }
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        println!("❌ Comprehensive language test analysis failed: {}", stderr);
     }
 }
 

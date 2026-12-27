@@ -13,7 +13,7 @@ with `--check-ledger`, so the generator and the gate cannot disagree. The
 |---|---|---|
 | `pending-#<issue>` | still unreachable; tracked on that issue | the file becoming reachable (a stale row) |
 | `quarantined-#<issue>` | reached only through `cfg(pmat_broken_tests)` | the analyzer disagreeing |
-| `registered-<target>` | was here, now reached from `<target>` | the file still being unreachable |
+| `registered-<target>` | was here, now reached from `<target>`; `text`: a compiled file reads it | the file still being unreachable |
 | `deleted-<reason>` | was here, removed from the tree | the file still being tracked |
 
 The `.pmat-ratchet.toml` metrics `orphan_files` and `quarantined_files` count
@@ -21,83 +21,47 @@ the first two buckets and may only fall. To move a file out, register it
 (edit the row to `registered-<target>`) or delete it (`deleted-<reason>`) in the
 same change; do not edit counts by hand.
 
-35 orphaned (3583 lines, 37 `#[test]` fns), 0 quarantined (0 lines, 0 `#[test]` fns).
+0 orphaned (0 lines, 0 `#[test]` fns), 0 quarantined (0 lines, 0 `#[test]` fns).
 
 | `path` | reason | tests | lines |
 |---|---|---|---|
-| `benchmarks/measure_baseline.rs` | pending-#1017 | 0 | 193 |
-| `comprehensive_language_test/test.rs` | pending-#1017 | 0 | 26 |
-| `fixtures/rust/calculator.rs` | pending-#1017 | 0 | 200 |
-| `fixtures/rust/lib.rs` | pending-#1017 | 0 | 4 |
-| `fixtures/rust/tests/calculator_test.rs` | pending-#1017 | 35 | 320 |
-| `fuzz/fuzz_targets/fuzz_dag_builder.rs` | pending-#1017 | 0 | 255 |
-| `fuzz/fuzz_targets/fuzz_github_urls.rs` | pending-#1017 | 0 | 229 |
-| `fuzz/fuzz_targets/fuzz_makefile_parser.rs` | pending-#1017 | 0 | 16 |
-| `fuzz/fuzz_targets/fuzz_mermaid_escaping.rs` | pending-#1017 | 0 | 189 |
-| `fuzz/fuzz_targets/fuzz_mermaid_generation.rs` | pending-#1017 | 0 | 278 |
-| `fuzz/fuzz_targets/fuzz_mermaid_performance.rs` | pending-#1017 | 0 | 138 |
-| `fuzz/fuzz_targets/fuzz_roadmap_yaml.rs` | pending-#1017 | 0 | 72 |
-| `src/services/github_issues_client.rs` | pending-#1017 | 0 | 362 |
+| `benchmarks/measure_baseline.rs` | deleted-gh2778-used-by-nothing | 0 | 193 |
+| `comprehensive_language_test/test.rs` | deleted-gh2778-used-by-nothing | 0 | 26 |
+| `fixtures/rust/calculator.rs` | deleted-package-that-cargo-cannot-build | 0 | 200 |
+| `fixtures/rust/lib.rs` | deleted-package-that-cargo-cannot-build | 0 | 4 |
+| `fixtures/rust/tests/calculator_test.rs` | deleted-package-that-cargo-cannot-build | 35 | 320 |
+| `fuzz/fuzz_targets/fuzz_dag_builder.rs` | deleted-package-that-cargo-cannot-build | 0 | 255 |
+| `fuzz/fuzz_targets/fuzz_github_urls.rs` | deleted-package-that-cargo-cannot-build | 0 | 229 |
+| `fuzz/fuzz_targets/fuzz_makefile_parser.rs` | deleted-package-that-cargo-cannot-build | 0 | 16 |
+| `fuzz/fuzz_targets/fuzz_mermaid_escaping.rs` | deleted-package-that-cargo-cannot-build | 0 | 189 |
+| `fuzz/fuzz_targets/fuzz_mermaid_generation.rs` | deleted-package-that-cargo-cannot-build | 0 | 278 |
+| `fuzz/fuzz_targets/fuzz_mermaid_performance.rs` | deleted-package-that-cargo-cannot-build | 0 | 138 |
+| `fuzz/fuzz_targets/fuzz_roadmap_yaml.rs` | deleted-package-that-cargo-cannot-build | 0 | 72 |
+| `src/services/github_issues_client.rs` | deleted-gh2778-used-by-nothing | 0 | 362 |
 | `src/tests/coverage_boost_ml_quality.rs` | deleted-gh2599-replaced-by-embedded-decision-model | 26 | 327 |
-| `src/tests/fixtures/metric_tests/complex.rs` | pending-#1017 | 0 | 73 |
-| `src/tests/fixtures/metric_tests/ffi_export.rs` | pending-#1017 | 0 | 51 |
-| `src/tests/fixtures/metric_tests/simple.rs` | pending-#1017 | 0 | 12 |
-| `test_coverage/src/lib.rs` | pending-#1017 | 2 | 23 |
-| `test_exclude.rs` | pending-#1017 | 0 | 20 |
-| `tests/fixtures/admin_semantic.rs` | pending-#1017 | 0 | 58 |
-| `tests/fixtures/auth_duplicate.rs` | pending-#1017 | 0 | 35 |
-| `tests/fixtures/complex.rs` | pending-#1017 | 0 | 40 |
-| `tests/fixtures/numeric_claims/innocent/derivations.rs` | pending-#1017 | 0 | 14 |
-| `tests/fixtures/numeric_claims/innocent/site0.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site1.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site2.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site3.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site4.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site5.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site6.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/innocent/site7.rs` | pending-#1017 | 0 | 6 |
-| `tests/fixtures/numeric_claims/planted/binary_size.rs` | pending-#1017 | 0 | 9 |
-| `tests/fixtures/sample.rs` | pending-#1017 | 0 | 14 |
-| `tests/fixtures/test.rs` | pending-#1017 | 0 | 9 |
-| `tests/fixtures/test_artifacts.rs` | pending-#1017 | 0 | 854 |
-| `tests/fixtures/user_similar.rs` | pending-#1017 | 0 | 41 |
+| `src/tests/fixtures/metric_tests/complex.rs` | deleted-gh2778-used-by-nothing | 0 | 73 |
+| `src/tests/fixtures/metric_tests/ffi_export.rs` | deleted-gh2778-used-by-nothing | 0 | 51 |
+| `src/tests/fixtures/metric_tests/simple.rs` | deleted-gh2778-used-by-nothing | 0 | 12 |
+| `test_coverage/src/lib.rs` | deleted-package-that-cargo-cannot-build | 2 | 23 |
+| `test_exclude.rs` | deleted-gh2778-used-by-nothing | 0 | 20 |
+| `tests/fixtures/admin_semantic.rs` | deleted-gh2778-used-by-nothing | 0 | 58 |
+| `tests/fixtures/auth_duplicate.rs` | deleted-gh2778-used-by-nothing | 0 | 35 |
+| `tests/fixtures/complex.rs` | registered-text | 0 | 40 |
+| `tests/fixtures/numeric_claims/innocent/derivations.rs` | registered-text | 0 | 14 |
+| `tests/fixtures/numeric_claims/innocent/site0.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site1.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site2.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site3.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site4.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site5.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site6.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/innocent/site7.rs` | registered-text | 0 | 6 |
+| `tests/fixtures/numeric_claims/planted/binary_size.rs` | registered-text | 0 | 9 |
+| `tests/fixtures/sample.rs` | registered-text | 0 | 14 |
+| `tests/fixtures/test.rs` | registered-text | 0 | 9 |
+| `tests/fixtures/test_artifacts.rs` | deleted-gh2778-used-by-nothing | 0 | 854 |
+| `tests/fixtures/user_similar.rs` | deleted-gh2778-used-by-nothing | 0 | 41 |
 
 ## Residual — what this walk could not reach
 
-35 `mod` declaration(s) name a file this walk could not find, so every count above is a FLOOR. Each is a subtree that may hide more:
-
-- unresolved: examples/issue_053_batch2_context_churn.rs: mod models;
-- unresolved: examples/issue_053_batch2_context_churn.rs: mod services;
-- unresolved: src/unified_quality/integration_tests.rs: mod auth;
-- unresolved: src/unified_quality/integration_tests.rs: mod database;
-- unresolved: src/unified_quality/integration_tests.rs: mod api;
-- unresolved: src/unified_quality/integration_tests.rs: mod utils;
-- unresolved: tests/modules/ast_dag_mermaid_pipeline.rs: mod utils;
-- unresolved: tests/modules/bug_006_parallel_count_tests.rs: mod utils;
-- unresolved: tests/modules/cli_comprehensive_integration.rs: mod helpers;
-- unresolved: tests/modules/deep_context_cli_integration.rs: mod user;
-- unresolved: tests/modules/deep_context_cli_integration.rs: mod database;
-- unresolved: tests/modules/deep_context_cli_integration.rs: mod api;
-- unresolved: tests/modules/determinism_tests.rs: mod utils;
-- unresolved: src/services/big_o_analyzer_issue54_test.rs: mod analyzer;
-- unresolved: src/services/big_o_analyzer_issue54_test.rs: mod processor;
-- unresolved: src/services/local_semantic_tests.rs: mod utils;
-- unresolved: src/cli/analysis/graph_metrics_tests.rs: mod utils;
-- unresolved: src/cli/analysis/graph_metrics_tests.rs: mod helpers;
-- unresolved: src/cli/handlers/query_handler/query_tests.rs: mod parse;
-- unresolved: src/cli/handlers/query_handler/query_tests.rs: mod render;
-- unresolved: src/cli/handlers/query_handler/query_tests.rs: mod compute;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod agent;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod mcp;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod server;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod tools;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod transport;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod core;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod handlers;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod invariants;
-- unresolved: src/scaffold/agent/templates_mcp_generation.rs: mod validators;
-- unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod agent;
-- unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod invariants;
-- unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod state;
-- unresolved: src/scaffold/agent/templates_state_machine_generation.rs: mod transitions;
-- unresolved: src/cli/handlers/advanced_analysis_handlers_tests_part1.rs: mod utils;
+No unresolved `mod` declarations: the counts above are exact.

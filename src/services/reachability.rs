@@ -20,7 +20,8 @@
 //! target root `cargo metadata` declares, and report the tracked files it never
 //! arrives at.
 
-use std::collections::{BTreeSet, VecDeque};
+use crate::services::reachability_edges::{self as edges, Edge, Target};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 /// A tracked `.rs` file no compilation unit reaches.
@@ -55,6 +56,10 @@ pub struct Report {
     /// tests exist, are tracked, are counted by every file-based metric, and run
     /// in no build. See #1023.
     pub quarantined: Vec<Orphan>,
+    /// Tracked `.rs` files that no build compiles and a compiled file reads, with `include_str!` or
+    /// by a path in a string, such as the input of a test. They are used, so they are no orphans, and
+    /// their code never runs, so they are not reachable.
+    pub read_as_text: Vec<Orphan>,
     /// Target roots enumerated from the manifest.
     pub roots: usize,
     /// `mod` declarations whose file could not be found on disk.
@@ -94,8 +99,9 @@ impl Report {
     /// does not compile, and both run exactly as often.
     #[must_use]
     pub fn summary(&self) -> String {
-        let scanned = self.reachable + self.orphans.len() + self.quarantined.len();
-        let mut s = if self.orphans.is_empty() {
+        let not_compiled = self.orphans.len() + self.quarantined.len() + self.read_as_text.len();
+        let scanned = self.reachable + not_compiled;
+        let mut s = if not_compiled == 0 {
             format!(
                 "all {scanned} tracked .rs file(s) are reachable from {} target root(s)",
                 self.roots
@@ -111,6 +117,9 @@ impl Report {
                 self.orphan_tests()
             )
         };
+        if !self.read_as_text.is_empty() {
+            s.push_str(&format!("; {} read as text only", self.read_as_text.len()));
+        }
         if !self.quarantined.is_empty() {
             s.push_str(&format!(
                 "; {} quarantined behind `pmat_broken_tests` ({} lines, {} #[test] fns that \
@@ -137,130 +146,7 @@ impl Report {
 /// file reached only through one of these edges looked REACHABLE to this walker
 /// while its tests ran in no build at all — the same "looks measured and is not"
 /// shape this module was written to expose, one level down.
-const QUARANTINE_FEATURE: &str = "pmat_broken_tests";
-
-/// One outgoing edge: the module name or `#[path]`/`include!` target, and
-/// whether the declaration that produced it sits behind [`QUARANTINE_FEATURE`].
-type Edge = (String, bool);
-
-enum Declared<'a> {
-    /// `mod x;`
-    File(&'a str),
-    /// `mod x {` needs no file.
-    Inline,
-}
-
-/// `mod x;` / `pub mod x;` / `pub(crate) mod x;`, or the inline `mod x {`.
-fn module_declaration(line: &str) -> Option<Declared<'_>> {
-    let after_vis = line
-        .strip_prefix("pub(crate) ")
-        .or_else(|| line.strip_prefix("pub(super) "))
-        .or_else(|| line.strip_prefix("pub "))
-        .unwrap_or(line);
-    let Some(name) = after_vis.strip_prefix("mod ")?.strip_suffix(';') else {
-        return Some(Declared::Inline);
-    };
-    let name = name.trim();
-    let is_name = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_');
-    is_name.then_some(Declared::File(name))
-}
-
-/// The text between the first two quotes.
-fn quoted(text: &str) -> Option<String> {
-    text.split('"').nth(1).map(str::to_string)
-}
-
-/// Module declarations in one file: `mod x;`, `#[path = "y.rs"] mod x;`,
-/// `include!("z.rs")`.
-///
-/// Each edge carries whether it is QUARANTINED — declared behind
-/// [`QUARANTINE_FEATURE`], so rustc never follows it in any build that ships.
-///
-/// Deliberately a scanner rather than a full parser. It must not follow a `mod`
-/// that appears inside a string literal or a comment, because over-reporting
-/// reachability is the dangerous direction: it would mark an orphan as live and
-/// hide exactly what this module looks for.
-fn declarations(src: &str) -> (Vec<Edge>, Vec<Edge>) {
-    let mut mods = Vec::new();
-    let mut paths = Vec::new();
-    let mut pending_path: Option<String> = None;
-    let mut pending_quarantine = false;
-
-    for raw in src.lines() {
-        // Strip a trailing line comment BEFORE parsing. `pub mod agent; // …`
-        // is extremely common, and matching on a bare `;` suffix silently
-        // dropped every such declaration — which orphaned the whole subtree
-        // beneath it and produced 2421 false positives on this repo alone.
-        let line = raw.split("//").next().unwrap_or(raw).trim();
-        if line.is_empty() {
-            continue;
-        }
-        // A `#[cfg(...)]` naming the quarantine feature applies to the NEXT
-        // declaration, exactly like `#[path]`. Both spellings occur in the tree:
-        // `#[cfg(all(test, pmat_broken_tests))]` and the bare
-        // `#[cfg(pmat_broken_tests)]`.
-        if line.starts_with("#[cfg(") && line.contains(QUARANTINE_FEATURE) {
-            pending_quarantine = true;
-            continue;
-        }
-        // `#[path = "…"]` applies to the NEXT mod declaration.
-        if let Some(rest) = line.strip_prefix("#[path") {
-            pending_path = quoted(rest).or(pending_path);
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("include!") {
-            let quarantined = std::mem::take(&mut pending_quarantine);
-            paths.extend(quoted(rest).map(|file| (file, quarantined)));
-            continue;
-        }
-        // This line CONSUMES the pending marker, whatever it turns out to be —
-        // taken, not merely read, exactly like `pending_path` below.
-        //
-        // Taking it is what makes the marker apply to the next declaration and
-        // nothing further. Clearing it with a bare `if !line.starts_with("#[")`
-        // instead cleared it on the very `mod tests;` line it was meant to
-        // describe, so every quarantined edge read as live and the whole feature
-        // reported zero. Leaving it set until some later line clears it has the
-        // opposite failure: a `#[cfg(pmat_broken_tests)]` on a FUNCTION
-        // would leak onto an unrelated `mod` further down and report a live
-        // module as quarantined.
-        let quarantined = std::mem::take(&mut pending_quarantine);
-        // Every `mod` spends the `#[path]` before it.
-        match module_declaration(line).map(|module| (module, pending_path.take())) {
-            Some((Declared::File(_), Some(path))) => paths.push((path, quarantined)),
-            Some((Declared::File(name), None)) => mods.push((name.to_string(), quarantined)),
-            Some((Declared::Inline, _)) | None => {}
-        }
-    }
-    (mods, paths)
-}
-
-/// Where `mod name;` inside `owner` resolves to: `dir/name.rs` or
-/// `dir/name/mod.rs`.
-///
-/// `is_root` is load-bearing. A CRATE ROOT — lib.rs, main.rs, and equally every
-/// bin, test, example and bench entry point — resolves its modules from its own
-/// directory, exactly like `mod.rs`. Only a non-root `foo.rs` owns a `foo/`
-/// subdirectory. Treating `tests/all.rs` as a non-root looked for
-/// `tests/all/modules/` instead of `tests/modules/`, failed, and orphaned all
-/// 233 files under `tests/` in one go.
-fn resolve_mod(owner: &Path, name: &str, is_root: bool) -> Option<PathBuf> {
-    let dir = if is_root
-        || owner.file_name().and_then(|s| s.to_str()) == Some("mod.rs")
-        || owner.file_stem().and_then(|s| s.to_str()) == Some("lib")
-        || owner.file_stem().and_then(|s| s.to_str()) == Some("main")
-    {
-        owner.parent()?.to_path_buf()
-    } else {
-        owner.parent()?.join(owner.file_stem()?)
-    };
-    [
-        dir.join(format!("{name}.rs")),
-        dir.join(name).join("mod.rs"),
-    ]
-    .into_iter()
-    .find(|c| c.is_file())
-}
+pub(crate) const QUARANTINE_FEATURE: &str = "pmat_broken_tests";
 
 fn count_tests(src: &str) -> usize {
     src.lines()
@@ -287,50 +173,96 @@ fn count_tests(src: &str) -> usize {
 /// whichever the queue happened to pop first.
 fn walk(
     project_root: &Path,
+    sources: &mut Sources,
     roots: &[PathBuf],
     follow_quarantined: bool,
-) -> (BTreeSet<PathBuf>, Vec<String>) {
-    let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
-    let mut unresolved = Vec::new();
-    let root_set: BTreeSet<PathBuf> = roots.iter().filter_map(|p| p.canonicalize().ok()).collect();
-    let mut queue: VecDeque<PathBuf> = roots.iter().filter(|p| p.is_file()).cloned().collect();
-
-    while let Some(file) = queue.pop_front() {
+) -> Walk {
+    let mut walk = Walk {
+        queue: roots.iter().filter(|p| p.is_file()).cloned().collect(),
+        owns_folder: roots.iter().filter_map(|p| p.canonicalize().ok()).collect(),
+        ..Walk::default()
+    };
+    while let Some(file) = walk.queue.pop_front() {
         let canonical = file.canonicalize().unwrap_or_else(|_| file.clone());
-        if !seen.insert(canonical) {
+        if !walk.seen.insert(canonical.clone()) {
             continue;
         }
-        let Ok(src) = std::fs::read_to_string(&file) else {
-            continue;
-        };
-        let is_root = file
-            .canonicalize()
-            .map(|c| root_set.contains(&c))
-            .unwrap_or(false);
-        let (mods, paths) = declarations(&src);
-        let followed = |quarantined: bool| follow_quarantined || !quarantined;
-        for (name, _) in mods
-            .iter()
-            .filter(|(_, quarantined)| followed(*quarantined))
-        {
-            match resolve_mod(&file, name, is_root) {
-                Some(p) => queue.push_back(p),
-                None => unresolved.push(format!(
-                    "{}: mod {name};",
-                    file.strip_prefix(project_root).unwrap_or(&file).display()
-                )),
-            }
+        let source = sources
+            .entry(canonical)
+            .or_insert_with(|| Source::read(project_root, &file));
+        walk.named.extend(source.names.iter().cloned());
+        let edges = source.edges.iter();
+        for edge in edges.filter(|e| follow_quarantined || !e.quarantined) {
+            walk.follow(edge, &file, project_root);
         }
-        let Some(folder) = file.parent() else {
-            continue;
-        };
-        let included = paths
-            .iter()
-            .filter(|(_, quarantined)| followed(*quarantined))
-            .map(|(rel, _)| folder.join(rel));
-        queue.extend(included.filter(|p| p.is_file()));
     }
-    (seen, unresolved)
+    walk
+}
+
+/// Every file read so far: two walks read each file once.
+type Sources = BTreeMap<PathBuf, Source>;
+
+/// What one file refers to.
+struct Source {
+    edges: Vec<Edge>,
+    /// The `.rs` files whose path stands in a string of it.
+    names: Vec<PathBuf>,
+}
+
+impl Source {
+    fn read(project_root: &Path, file: &Path) -> Self {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        let paths = edges::paths_in_literals(&text).into_iter();
+        Self {
+            edges: edges::of(&text),
+            names: paths
+                .filter_map(|p| project_root.join(p).canonicalize().ok())
+                .collect(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Walk {
+    queue: VecDeque<PathBuf>,
+    /// The files whose modules lie beside them: the roots, and what `#[path]` loads.
+    owns_folder: BTreeSet<PathBuf>,
+    /// Compiled files.
+    seen: BTreeSet<PathBuf>,
+    /// Files that a compiled file includes as text.
+    texts: BTreeSet<PathBuf>,
+    /// Files whose path stands in a string of a compiled file.
+    named: BTreeSet<PathBuf>,
+    unresolved: Vec<String>,
+}
+
+impl Walk {
+    fn follow(&mut self, edge: &Edge, file: &Path, project_root: &Path) {
+        let canonical = |p: PathBuf| p.canonicalize().unwrap_or(p);
+        let is_owner = self.owns_folder.contains(&canonical(file.to_path_buf()));
+        match (edge.resolve(file, is_owner).map(canonical), &edge.target) {
+            (Some(found), Target::Text(_)) => {
+                self.texts.insert(found);
+            }
+            (Some(found), target) => {
+                if matches!(target, Target::ModuleAt(_)) {
+                    self.owns_folder.insert(found.clone());
+                }
+                self.queue.push_back(found);
+            }
+            (None, _) => self.unresolved.extend(edge.missing_module().map(|name| {
+                let file = file.strip_prefix(project_root).unwrap_or(file);
+                format!("{}: mod {name};", file.display())
+            })),
+        }
+    }
+
+    /// Does a compiled file read this one as text? A path in a string can also be a mere mention,
+    /// so it counts only in a folder without compiled files: test data, not source.
+    fn reads(&self, file: &Path) -> bool {
+        let is_data = || !self.seen.iter().any(|f| f.parent() == file.parent());
+        self.texts.contains(file) || (self.named.contains(file) && is_data())
+    }
 }
 
 #[must_use]
@@ -339,11 +271,13 @@ pub fn analyze(project_root: &Path, roots: &[PathBuf], tracked: &[PathBuf]) -> R
     // edges behind `pmat_broken_tests`. `unresolved` comes from the FULL walk so an
     // unfollowable quarantined `mod` still degrades the answer to a floor rather
     // than disappearing.
-    let (live_seen, _) = walk(project_root, roots, false);
-    let (all_seen, unresolved) = walk(project_root, roots, true);
+    let mut sources = Sources::new();
+    let live = walk(project_root, &mut sources, roots, false);
+    let all = walk(project_root, &mut sources, roots, true);
 
     let mut orphans = Vec::new();
     let mut quarantined = Vec::new();
+    let mut read_as_text = Vec::new();
     let mut reachable = 0usize;
     for t in tracked {
         let abs = if t.is_absolute() {
@@ -352,7 +286,7 @@ pub fn analyze(project_root: &Path, roots: &[PathBuf], tracked: &[PathBuf]) -> R
             project_root.join(t)
         };
         let canonical = abs.canonicalize().unwrap_or_else(|_| abs.clone());
-        if live_seen.contains(&canonical) {
+        if live.seen.contains(&canonical) {
             reachable += 1;
             continue;
         }
@@ -362,21 +296,25 @@ pub fn analyze(project_root: &Path, roots: &[PathBuf], tracked: &[PathBuf]) -> R
             lines: src.lines().count(),
             tests: count_tests(&src),
         };
-        if all_seen.contains(&canonical) {
+        if all.seen.contains(&canonical) {
             quarantined.push(entry);
+        } else if live.reads(&canonical) {
+            read_as_text.push(entry);
         } else {
             orphans.push(entry);
         }
     }
     orphans.sort();
     quarantined.sort();
+    read_as_text.sort();
 
     Report {
         reachable,
         orphans,
         quarantined,
+        read_as_text,
         roots: roots.len(),
-        unresolved,
+        unresolved: all.unresolved,
     }
 }
 
@@ -388,53 +326,72 @@ pub fn analyze(project_root: &Path, roots: &[PathBuf], tracked: &[PathBuf]) -> R
 pub fn discover(project_root: &Path) -> std::io::Result<(Vec<PathBuf>, Vec<PathBuf>)> {
     use std::process::Command;
 
-    let meta = Command::new("cargo")
-        .args(["metadata", "--no-deps", "--format-version", "1"])
-        .current_dir(project_root)
-        .output()?;
-    let failed = |command: &str, output: &std::process::Output| {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let reason = stderr.trim();
-        std::io::Error::other(format!(
-            "`{command}` failed, so reachability could not be measured \
-             (this is not a clean result): {reason}"
-        ))
-    };
-    if !meta.status.success() {
-        return Err(failed("cargo metadata", &meta));
-    }
-    let json: serde_json::Value = serde_json::from_slice(&meta.stdout).unwrap_or_default();
-    let mut roots = Vec::new();
-    if let Some(pkgs) = json.get("packages").and_then(|p| p.as_array()) {
-        for p in pkgs {
-            for t in p
-                .get("targets")
-                .and_then(|t| t.as_array())
-                .into_iter()
-                .flatten()
-            {
-                if let Some(src) = t.get("src_path").and_then(|s| s.as_str()) {
-                    roots.push(PathBuf::from(src));
-                }
-            }
-        }
-    }
-
     let ls = Command::new("git")
-        .args(["ls-files", "-z", "--", "*.rs"])
+        .args(["ls-files", "-z", "--", "*.rs", "*Cargo.toml"])
         .current_dir(project_root)
         .output()?;
     // Without a repository the list was empty: "all 0 tracked .rs file(s) are reachable".
     if !ls.status.success() {
         return Err(failed("git ls-files", &ls));
     }
-    let tracked = String::from_utf8_lossy(&ls.stdout)
+    let listed = String::from_utf8_lossy(&ls.stdout);
+    let (tracked, manifests): (Vec<PathBuf>, Vec<PathBuf>) = listed
         .split('\0')
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .collect();
+        .partition(|p| p.extension().is_some_and(|e| e == "rs"));
 
-    Ok((roots, tracked))
+    let mut packages = cargo_metadata(project_root)?;
+    // A package that is no member of the workspace, such as `fuzz/`, has targets of its own.
+    for manifest in manifests {
+        let manifest = project_root.join(manifest);
+        let manifest = manifest.canonicalize().unwrap_or(manifest);
+        let folder = manifest.parent().unwrap_or(project_root);
+        if manifest.is_file() && !packages.manifests.contains(&manifest) {
+            // One that cargo cannot read is built by nobody, so its files stay on the list.
+            let nested = cargo_metadata(folder).unwrap_or_default();
+            packages.manifests.extend(nested.manifests);
+            packages.roots.extend(nested.roots);
+        }
+    }
+    Ok((packages.roots, tracked))
+}
+
+/// The manifests and the target roots of the packages of a workspace.
+#[derive(Default)]
+struct Packages {
+    manifests: BTreeSet<PathBuf>,
+    roots: Vec<PathBuf>,
+}
+
+fn cargo_metadata(folder: &Path) -> std::io::Result<Packages> {
+    let output = std::process::Command::new("cargo")
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .current_dir(folder)
+        .output()?;
+    if !output.status.success() {
+        return Err(failed("cargo metadata", &output));
+    }
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+    let path = |value: &serde_json::Value| value.as_str().map(PathBuf::from);
+    let mut packages = Packages::default();
+    for package in json["packages"].as_array().into_iter().flatten() {
+        packages.manifests.extend(path(&package["manifest_path"]));
+        let targets = package["targets"].as_array().into_iter().flatten();
+        packages
+            .roots
+            .extend(targets.filter_map(|t| path(&t["src_path"])));
+    }
+    Ok(packages)
+}
+
+fn failed(command: &str, output: &std::process::Output) -> std::io::Error {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let reason = stderr.trim();
+    std::io::Error::other(format!(
+        "`{command}` failed, so reachability could not be measured \
+         (this is not a clean result): {reason}"
+    ))
 }
 
 #[cfg_attr(coverage_nightly, coverage(off))]
@@ -744,23 +701,72 @@ mod tests {
         assert_eq!(report.reachable, 3);
     }
 
-    /// The marker applies to the NEXT declaration and nothing further.
-    ///
-    /// A `#[cfg(pmat_broken_tests)]` on a function must not leak onto a
-    /// `mod` declared later in the same file. The first implementation cleared
-    /// the flag on any non-attribute line, which cleared it on the very
-    /// `mod tests;` line it described and reported ZERO quarantined files on a
-    /// tree with 82 of them — a feature that silently did nothing.
+    /// Data of a test is no orphan, and it is not reachable either. A path in a message says
+    /// nothing about a file that lies between source files.
     #[test]
-    fn the_marker_does_not_leak_onto_a_later_declaration() {
-        let src =
-            format!("#[cfg({QUARANTINE_FEATURE})]\nfn disabled_helper() {{}}\npub mod later;\n");
-        let src = src.as_str();
-        let (mods, _) = declarations(src);
-        assert_eq!(
-            mods,
-            vec![("later".to_string(), false)],
-            "the marker leaked past the function it was attached to"
+    fn a_file_that_code_reads_as_text_is_no_orphan() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        write(
+            root,
+            "src/lib.rs",
+            "const A: &str = include_str!(\"../data/included.rs\");\n\
+             fn f() { open(\"data/opened.rs\"); print(\"see src/orphan.rs\", \"src/orphan.rs\"); }\n\
+             const FIXTURE: &str = \"\nmod orphan;\n\";\n",
         );
+        let data = [
+            "data/included.rs",
+            "data/opened.rs",
+            "data/unused.rs",
+            "src/orphan.rs",
+        ];
+        data.iter().for_each(|file| write(root, file, ""));
+
+        let tracked: Vec<PathBuf> = data
+            .iter()
+            .chain(&["src/lib.rs"])
+            .map(PathBuf::from)
+            .collect();
+        let report = analyze(root, &[root.join("src/lib.rs")], &tracked);
+        let paths = |files: &[Orphan]| files.iter().map(|o| o.path.clone()).collect::<Vec<_>>();
+        assert_eq!(paths(&report.read_as_text), data[..2]);
+        assert_eq!(paths(&report.orphans), data[2..]);
+        assert_eq!(report.reachable, 1);
+        assert!(report.unresolved.is_empty(), "{:?}", report.unresolved);
+        let summary = report.summary();
+        assert!(summary.starts_with("1 of 5 tracked"), "{summary}");
+        assert!(summary.contains("2 read as text only"), "{summary}");
+    }
+
+    /// `fuzz/` and the like are workspaces of their own. Cargo names no target of theirs when it
+    /// is asked in the main folder.
+    #[test]
+    fn the_targets_of_a_nested_package_are_roots() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        let manifest = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[workspace]\n")
+        };
+        write(root, "Cargo.toml", &manifest("a"));
+        write(root, "src/lib.rs", "");
+        write(root, "fuzz/Cargo.toml", &manifest("b"));
+        write(root, "fuzz/src/main.rs", "mod x;\nfn main() {}\n");
+        write(root, "fuzz/src/x.rs", "");
+        // Cargo cannot read this one, so nobody builds it.
+        write(root, "broken/Cargo.toml", "[package]\n");
+        write(root, "broken/src/lib.rs", "");
+        for arguments in [["init", "-q"], ["add", "."]] {
+            let git = std::process::Command::new("git")
+                .args(arguments)
+                .current_dir(root)
+                .status();
+            assert!(git.expect("git runs").success());
+        }
+
+        let (roots, tracked) = discover(root).expect("the main package can be read");
+        let report = analyze(root, &roots, &tracked);
+        assert_eq!(report.reachable, 3, "{:?}", report.orphans);
+        assert_eq!(report.orphans.len(), 1);
+        assert_eq!(report.orphans[0].path, "broken/src/lib.rs");
     }
 }

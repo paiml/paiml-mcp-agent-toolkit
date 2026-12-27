@@ -9,15 +9,13 @@
 #
 #   query  `pmat query` over Rust FUNCTION BODIES. It indexes functions only, so it cannot see a
 #          const, a script, YAML or a Makefile. A hit inside a function annotated #[test] /
-#          #[tokio::test] is a test and is skipped. A hit inside one of the named DEFINITIONS is
-#          counted apart: the client API that could close an issue if called. Any other hit is
-#          a CALL SITE, and fails the gate.
+#          #[tokio::test] is a test and is skipped. Any other hit is a CALL SITE, and fails the gate.
 #   text   `git grep` over every tracked file except narrative docs (docs/**, *.md) and this gate's
 #          own files: scripts, YAML, prompts, Makefiles, and Rust consts. In a .rs file a hit at or
 #          after the file's first #[cfg(test)] line, or in a *test*.rs file, is a test and is skipped.
 #
-# Anti-vacuity: a leg that scanned 0 files FAILS, and every named definition must be FOUND by the
-# query leg — a query that finds none of them is blind, not clean.
+# Anti-vacuity: a leg that scanned 0 files FAILS, and every named control must be FOUND by the
+# query leg — a query that does not find a function that is there is blind, not clean.
 #
 # Usage: scripts/issue-closure-gate.sh PMAT_BIN [--root DIR]
 #        scripts/issue-closure-gate.sh PMAT_BIN --self-test   plant each defect in a scratch repo;
@@ -30,9 +28,10 @@ set -uo pipefail
 # with pipefail the program that still writes then makes the test say no (#2797).
 has() { local text; text=$(cat); grep -q "$@" <<<"$text"; }
 
-# The client API that can close an issue if called: <file>:<function>. Uncalled today (E1, D5).
-DEFINITIONS=(
-  "src/services/github_issues_client.rs:update_issue"   # orphan file: not compiled (docs/status/orphan-files-ledger.md)
+# Functions the query leg must find: <file>:<function>. pmat has no code left that can close an
+# issue, so the control is a function that every run of pmat calls.
+CONTROLS=(
+  "src/cli_exit.rs:code_for"
 )
 
 # Query leg: regex fragments (combined into one alternation for a single `pmat query --regex`
@@ -112,43 +111,41 @@ gate() {
   else
     fail=1
   fi
-  local defs_seen="" calls=0 tests=0 f fn ln
+  local calls=0 tests=0 f fn ln
   while IFS=$'\t' read -r f fn ln; do
     [ -n "$f" ] || continue
-    if printf '%s\n' "${DEFINITIONS[@]}" | has -xF "$f:$fn"; then
-      case " $defs_seen " in *" $f:$fn "*) ;; *) defs_seen+=" $f:$fn" ;; esac
-    elif [ -f "$f" ] && is_test_fn "$f" "$ln"; then
+    if [ -f "$f" ] && is_test_fn "$f" "$ln"; then
       tests=$((tests + 1))
     else
       echo "  FAIL  CALL SITE $f:$ln $fn — a pmat code path that can close a GitHub issue"; calls=$((calls + 1)); fail=1
     fi
   done < <(printf '%s\n' "$hits" | sort -u)
   local d found=0 def_names=() def_pat defs_out="" defs_ok=0 n
-  for d in "${DEFINITIONS[@]}"; do
+  for d in "${CONTROLS[@]}"; do
     n="${d##*:}"
     case " ${def_names[*]:-} " in *" $n "*) ;; *) def_names+=("$n") ;; esac
   done
   def_pat="fn ($(join_alt "${def_names[@]}"))\("
   if ! defs_out=$(PMAT_QUERY_TIMEOUT_SECS="${PMAT_QUERY_TIMEOUT_SECS:-300}" "$pmat" query --regex "$def_pat" --language rust --no-docs --format json --limit "$QUERY_LIMIT" 2>/dev/null); then
     echo "  FAIL  pmat query --regex '$def_pat' did not run"; fail=1
-  elif check_query_json "definitions" "$defs_out"; then
+  elif check_query_json "controls" "$defs_out"; then
     defs_ok=1
   else
     fail=1
   fi
-  for d in "${DEFINITIONS[@]}"; do
-    # Positive control: the definition must exist AND be seen. A pattern set that no longer
-    # reaches a definition it names cannot be trusted to reach a call site either.
+  for d in "${CONTROLS[@]}"; do
+    # The control must exist AND be seen. A query that misses it cannot be trusted to see a
+    # call site either.
     if [ ! -f "${d%%:*}" ]; then
-      echo "  FAIL  DEFINITION GONE: $d — update DEFINITIONS and the contract in the same change"; fail=1
+      echo "  FAIL  CONTROL GONE: $d — update CONTROLS and the contract in the same change"; fail=1
     elif [ "$defs_ok" -eq 1 ] && ! printf '%s' "$defs_out" \
          | jq -e --arg f "${d%%:*}" --arg n "${d##*:}" 'any(.[]; .file_path == $f and .function_name == $n)' >/dev/null; then
-      echo "  FAIL  BLIND: definition $d is on disk but pmat query does not return it"; fail=1
+      echo "  FAIL  BLIND: control $d is on disk but pmat query does not return it"; fail=1
     elif [ "$defs_ok" -eq 1 ]; then
       found=$((found + 1))
     fi
   done
-  echo "  definitions=$found/${#DEFINITIONS[@]} (pattern-reached:${defs_seen:- none}) call_sites=$calls test_hits_skipped=$tests"
+  echo "  controls=$found/${#CONTROLS[@]} call_sites=$calls test_hits_skipped=$tests"
 
   # ── text leg ──
   local txt_files; txt_files=$(git ls-files -- "${TEXT_PATHSPEC[@]}" 2>/dev/null | wc -l)
@@ -177,8 +174,8 @@ gate() {
 fixture() {
   local d="$1"
   mkdir -p "$d/src/services" "$d/scripts"
-  cat > "$d/src/services/github_issues_client.rs" <<'RS'
-pub async fn update_issue(n: u64) -> u64 {
+  cat > "$d/src/cli_exit.rs" <<'RS'
+pub fn code_for(n: u64) -> u64 {
     n
 }
 RS
@@ -215,7 +212,7 @@ plant_arm() {
     issue-state-enum) printf 'pub fn finish() {\n    let _ = req.state(octocrab::models::IssueState::Closed);\n}\n' >> "$d/src/lib.rs" ;;
     script) printf 'gh issue close 7\n' >> "$d/scripts/ok.sh" ;;
     rust-const) printf 'const ADVICE: &str = "gh issue close 7";\n' > "$d/src/advice.rs" ;;
-    definition-renamed) sed -i 's/fn update_issue/fn shut_issue/' "$d/src/services/github_issues_client.rs" ;;
+    control-renamed) sed -i 's/fn code_for/fn exit_code/' "$d/src/cli_exit.rs" ;;
     *) echo "issue-closure-gate: unknown self-test arm '$name'" >&2; return 2 ;;
   esac
 }
@@ -247,7 +244,7 @@ self_test() {
   arm issue-state-enum    1 'CALL SITE src/lib.rs:.* finish'
   arm script              1 'TEXT HIT scripts/ok.sh'
   arm rust-const          1 'TEXT HIT src/advice.rs'
-  arm definition-renamed  1 'DEFINITION GONE\|BLIND: definition src/services/github_issues_client.rs:update_issue'
+  arm control-renamed     1 'CONTROL GONE\|BLIND: control src/cli_exit.rs:code_for'
   arm vacuous             1 'VACUOUS: 0 Rust files'
   case "${base:-}" in
     "${TMPDIR:-/tmp}"/tmp.*|/tmp/tmp.*) [ -d "$base" ] && rm -rf -- "${base:?}" ;;

@@ -64,17 +64,10 @@ pub fn is_include_fragment(path: &Path) -> bool {
         || name.starts_with("tests_");
     // HTML/template fragments included into parent modules
     let is_template_fragment = name.starts_with("html_") || name == "runner_pipeline";
-    // Benchmark fragments
-    let is_bench_fragment =
-        path.components().any(|c| c.as_os_str() == "benchmarks") && name.starts_with("measure_");
     // Impl fragments: file is include!()'d by a sibling with matching prefix
     // e.g. muda_handlers_metrics.rs is included by muda_handlers.rs
     let is_impl_fragment = is_included_by_sibling(path, name);
-    is_part_file
-        || is_test_fragment
-        || is_template_fragment
-        || is_bench_fragment
-        || is_impl_fragment
+    is_part_file || is_test_fragment || is_template_fragment || is_impl_fragment
 }
 
 /// Check if a sibling file includes this file via include!() macro.

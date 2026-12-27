@@ -1212,24 +1212,6 @@ server-tokei: ## Count lines of code for server
 	@echo "📊 Counting lines of code..."
 	@tokei src --exclude "*.json"
 
-## Fuzzing targets
-.PHONY: fuzz fuzz-all fuzz-coverage fuzz-corpus
-
-fuzz: ## Run fuzzing for Mermaid generation (default 5 minutes)
-	@deno run --allow-run --allow-read --allow-write --allow-env scripts/run-fuzzing.ts
-
-fuzz-all: ## Run all fuzzers
-	@deno run --allow-run --allow-read --allow-write --allow-env scripts/run-fuzzing.ts --fuzzer=all
-
-fuzz-coverage: ## Generate fuzzing coverage report
-	@deno run --allow-run --allow-read --allow-write --allow-env scripts/run-fuzzing.ts --fuzzer=coverage
-
-fuzz-corpus: ## Generate fuzzing corpus
-	@deno run --allow-write --allow-read scripts/generate-fuzz-corpus.ts
-
-fuzz-%: ## Run specific fuzzer (e.g., make fuzz-mermaid_generation)
-	@deno run --allow-run --allow-read --allow-write --allow-env scripts/run-fuzzing.ts --fuzzer=fuzz_$*
-
 # Client-specific commands
 client-%:
 	@if [ -f "client/Makefile" ]; then \

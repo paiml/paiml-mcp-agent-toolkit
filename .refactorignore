@@ -32,10 +32,6 @@ vendor/**
 **/vendor/**
 third_party/**
 
-# Fuzzing targets
-fuzz/**
-**/fuzz_targets/**
-
 # CI/CD and scripts
 .github/**
 scripts/**
@@ -50,4 +46,3 @@ scripts/**
 
 # Large generated files
 **/large_*.rs
-**/test_artifacts.rs
