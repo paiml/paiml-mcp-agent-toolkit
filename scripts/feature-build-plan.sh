@@ -76,8 +76,8 @@ commands() {
         END { if (found != n) { print "feature-build-plan: " n - found " bundles are not declared features" > "/dev/stderr"; exit 1 } }' "$1"
 }
 
-# The features the job feature-tests lints with --all-targets, read from its own matrix.
-linted() { sed -n 's/^ *- features: *//p' .github/workflows/feature-matrix.yml | tr '\n' ' '; }
+# The features the job feature-tests lints with --all-targets, read from its own loop.
+linted() { sed -n 's/^ *for feature in \(.*\); do$/\1/p' .github/workflows/feature-matrix.yml; }
 
 named_features() {
     git grep -hIE 'feature|CARGO_FEATURE_' -- . \

@@ -10,13 +10,14 @@
 //! found for features: `mcp-integration` was compile-checked for months while
 //! 910 of its tests, including three regression tests, had never executed.
 
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 /// One `cargo test` invocation, resolved.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Leg {
-    /// `feature-matrix.yml:feature-tests[full]` — where it came from.
+    /// `feature-matrix.yml:feature-tests` — where it came from, with `[value]` for a matrix value.
     pub origin: String,
     /// Flags typed on the command line, before closure expansion.
     pub features: Vec<String>,
@@ -55,121 +56,52 @@ pub fn from_workflows(workflows_dir: &Path) -> Vec<Leg> {
     out
 }
 
+/// A file that is no YAML gives no leg, so the unrun set can only grow.
 fn from_workflow(file: &str, text: &str) -> Vec<Leg> {
+    let workflow: Value = crate::yaml::from_str(text).unwrap_or_default();
     let mut out = Vec::new();
-    for (job, body) in jobs(text) {
-        let matrix = matrix_values(&body);
-        for cmd in test_commands(&body) {
-            for leg in expand(file, &job, &cmd, &matrix) {
-                out.push(leg);
-            }
+    for (id, job) in workflow["jobs"].as_object().into_iter().flatten() {
+        let matrix = matrix_values(&job["strategy"]["matrix"]);
+        for cmd in test_commands(job) {
+            out.extend(expand(file, id, &cmd, &matrix));
         }
     }
     out
 }
 
-/// Split a workflow into `(job id, job body)`. Jobs are the 2-space-indented
-/// keys under a column-0 `jobs:`.
-fn jobs(text: &str) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
-    let mut in_jobs = false;
-    let mut cur: Option<(String, Vec<&str>)> = None;
-    for line in text.lines() {
-        if !line.starts_with(' ') && !line.trim().is_empty() {
-            if let Some((id, body)) = cur.take() {
-                out.push((id, body.join("\n")));
-            }
-            in_jobs = line.trim_end() == "jobs:";
-            continue;
-        }
-        if !in_jobs {
-            continue;
-        }
-        let indent = line.len() - line.trim_start().len();
-        let trimmed = line.trim();
-        if indent == 2 && !trimmed.starts_with('#') && trimmed.ends_with(':') {
-            if let Some((id, body)) = cur.take() {
-                out.push((id, body.join("\n")));
-            }
-            cur = Some((trimmed.trim_end_matches(':').to_string(), Vec::new()));
-            continue;
-        }
-        if let Some((_, body)) = cur.as_mut() {
-            body.push(line);
-        }
-    }
-    if let Some((id, body)) = cur {
-        out.push((id, body.join("\n")));
-    }
-    out
-}
-
-/// `strategy.matrix` entries, as `key -> [values]`. Both the `include:` list
-/// form (`- features: full`) and the inline list form (`features: [a, b]`).
-fn matrix_values(job: &str) -> BTreeMap<String, Vec<String>> {
+/// The values of each key of a `strategy.matrix`: of its lists (`features: [a, b]`) and of the
+/// entries of its `include:`. An expression is not a value.
+fn matrix_values(matrix: &Value) -> BTreeMap<String, Vec<String>> {
+    let lists = matrix.as_object().into_iter().flatten();
+    let included = matrix["include"].as_array().into_iter().flatten();
+    let entries = included.filter_map(Value::as_object).flatten();
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut in_matrix = false;
-    let mut matrix_indent = 0usize;
-    for line in job.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('#') || trimmed.is_empty() {
-            continue;
-        }
-        let indent = line.len() - line.trim_start().len();
-        if trimmed == "matrix:" {
-            in_matrix = true;
-            matrix_indent = indent;
-            continue;
-        }
-        if in_matrix && indent <= matrix_indent {
-            in_matrix = false;
-        }
-        if !in_matrix {
-            continue;
-        }
-        let entry = trimmed.strip_prefix("- ").unwrap_or(trimmed);
-        let Some((k, v)) = entry.split_once(':') else {
-            continue;
+    for (key, value) in lists.chain(entries) {
+        let values = match value.as_array() {
+            Some(list) => list.iter().filter_map(Value::as_str).collect(),
+            None => Vec::from_iter(value.as_str()),
         };
-        let (k, v) = (k.trim(), v.trim().trim_matches(|c| c == '\'' || c == '"'));
-        if v.is_empty() || v.contains("${{") {
-            continue;
-        }
-        let vals: Vec<String> =
-            if let Some(inner) = v.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-                inner
-                    .split(',')
-                    .map(|s| s.trim().trim_matches(|c| c == '\'' || c == '"').to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect()
-            } else {
-                vec![v.to_string()]
-            };
-        out.entry(k.to_string()).or_default().extend(vals);
+        let values = values.into_iter().filter(|v| !v.contains("${{"));
+        out.entry(key.clone())
+            .or_default()
+            .extend(values.map(str::to_string));
     }
     out
 }
 
-/// Every `cargo test` command line in a job's `run:` scripts, comments removed.
-fn test_commands(job: &str) -> Vec<String> {
+/// Every `cargo test` command line in the `run:` scripts of a job, without comments.
+fn test_commands(job: &Value) -> Vec<String> {
+    let steps = job["steps"].as_array().into_iter().flatten();
     let mut out = Vec::new();
-    let mut acc: Option<String> = None;
-    for line in job.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('#') {
-            continue;
-        }
-        let joined = match acc.take() {
-            Some(prev) => format!("{prev} {trimmed}"),
-            None => trimmed.to_string(),
-        };
-        if let Some(stripped) = joined.strip_suffix('\\') {
-            acc = Some(stripped.trim_end().to_string());
-            continue;
-        }
-        if joined.contains("cargo test") {
-            out.push(joined);
-        }
+    for script in steps.filter_map(|step| step["run"].as_str()) {
+        let code: Vec<&str> = script
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        let joined = code.join("\n").replace("\\\n", " ");
+        let commands = joined.lines().filter(|line| line.contains("cargo test"));
+        out.extend(commands.map(str::to_string));
     }
     out
 }

@@ -176,96 +176,15 @@ jobs:
   # named the feature. A feature can be green under `cargo check` and still be
   # red under the two things that decide whether it works.
   #
-  # Scope, deliberately: only features VERIFIED green go in the matrix. Each
-  # entry below records the run that earned it a slot.
+  # Only add a feature here once clippy and the suite are green with it locally. A gate that lands
+  # red blocks every pull request and gets reverted.
   feature-tests:
     # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
     # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
     if: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
-    name: run the tests / ${{ matrix.features }}
+    name: run the tests / full, mcp-integration, unified-protocol
     runs-on: ubuntu-24.04
-    # 90, not 60: `full` and `mcp-integration` each spend ~5 min in the test
-    # binary alone (303.18s and 302.10s measured locally), on top of a cold
-    # dependency compile. 60 was sized for `unified-protocol`, whose delta over
-    # a default build is 284 tests.
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Verified at the commit that added this job: `clippy --all-targets
-          # --features unified-protocol -- -D warnings` exits 0, and the suite
-          # ran 20,425 of 20,575 tests with ZERO failures. The remainder was not
-          # reached because two DEFAULT-features tests,
-          # `mcp_pmcp::simple_unified_server::eof_drain_tests::{
-          # eof_does_not_signal_while_a_request_is_in_flight,
-          # waits_for_every_outstanding_request}`, hang under load. That is
-          # pre-existing and unrelated: the file is unmodified at HEAD
-          # (642b8df04), and `cargo test --lib -- eof_drain_tests` hangs the
-          # same way with this feature OFF, so `ci.yml`'s own `cargo test --lib`
-          # already carries the identical risk. Fixing it is its own ticket.
-          #
-          # Only add a feature here once you have run both locally — a gate that
-          # lands red blocks every PR and gets reverted, which is how the last
-          # one stopped covering anything.
-          - features: unified-protocol
-            only: "unified_protocol::"
-
-          # `full` is the bundle `cargo install pmat --features full` builds,
-          # and until this commit NOTHING had ever executed a line of its
-          # +1,913 extra lib tests or pointed clippy at them. Both are now
-          # measured, at f47d75170, on the machine that added this entry:
-          #
-          #   cargo clippy --all-targets --features full -- -D warnings
-          #     -> 24 errors, all in code no lint gate had ever compiled:
-          #        11x unreachable_pub (src/demo/), 3x approx_constant (ruchy
-          #        tests), 3x manual descending sorts, 2x stray duplicated
-          #        outer attribute (src/wasm/), useless_vec, and an
-          #        `assert!(count >= 0)` on a u32 that could not fail — plus
-          #        17 more in tests/ and examples/ that `--all-targets`
-          #        reaches and `--lib` does not. All fixed here; now exits 0.
-          #   cargo test --lib --features full
-          #     -> 22,034 passed; 0 failed; 172 ignored; finished in 303.27s
-          #
-          # THE FIRST TWO RUNS OF THIS LEG DISAGREED. Run 1 was 22,032/0; run 2
-          # failed `services::mutation::fuzzing::tests::
-          # test_mutate_input_single_byte`. `mutate_input`'s delete-byte
-          # strategy is 1 of 5 drawn uniformly, so a 1-byte seed came back
-          # empty 20% of the time — a flake that had been sitting in a shipped
-          # feature for as long as nothing ran it. Fixed at the source
-          # (fuzzing_helpers.rs) and pinned by
-          # `mutate_input_never_empties_a_non_empty_seed`. A test suite nobody
-          # runs does not merely fail to catch regressions; it also hides which
-          # of its own tests are nondeterministic.
-          #
-          # Per-PR rather than nightly, deliberately: 303s of test time is the
-          # same order as the `unified-protocol` leg already running here, and
-          # the shards above already pay for `full`'s dependency
-          # compile. A nightly-only gate reports a break to nobody who can
-          # still fix it cheaply.
-          - features: full
-            only: "demo::"
-
-          # `mcp-integration` gates 910 lib tests that no invocation had ever
-          # run, INCLUDING three regression tests added in this very release
-          # cycle — `mcp_integration::tdg_tools::tests::
-          # test_analyze_technical_debt_refuses_ungradable_file` and the two
-          # `mcp_integration::tools::context_adapters::tests::*`. A regression
-          # test behind a feature nothing executes is a comment.
-          #
-          # The previous revision of this file excluded it as "clippy-red (14
-          # errs)". Measured at f47d75170 that was 11 errors, all in test
-          # bodies no gate had compiled with lints on (default_constructed_
-          # unit_structs, for_kv_map, len_zero, manual_range_contains,
-          # field_reassign_with_default, unused_mut in a macro expansion).
-          # Fixed in this commit; now:
-          #
-          #   cargo clippy --all-targets --features mcp-integration -- -D warnings
-          #     -> exits 0
-          #   cargo test --lib --features mcp-integration
-          #     -> 21,056 passed; 0 failed; 145 ignored; finished in 302.10s
-          - features: mcp-integration
-            only: "mcp_integration::"
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -273,31 +192,44 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          key: feattests-${{ matrix.features }}
-      # Lints first: this is the invocation that was missing, and it is the
-      # cheaper of the two to fail on.
-      - name: clippy --all-targets --features ${{ matrix.features }}
-        run: cargo clippy --all-targets --locked --features '${{ matrix.features }}' -- -D warnings
-      - name: cargo test --lib --features ${{ matrix.features }}
+          key: feattests
+      # Each set alone, so an item that only another set brings in is an error here.
+      # scripts/feature-build-plan.sh reads the names from the `for` line.
+      - name: clippy --all-targets for each feature set
+        shell: bash
         run: |
           set -uo pipefail
-          # A feature whose test bodies do not run is not tested, however green
-          # `cargo check` is. Print the count so the log carries the evidence.
-          # `only` names a module whose tests no default build has. None of them listed: the
-          # flag did nothing. A number (20291) stood here and was 3,057 below the default.
-          list=$(cargo test --lib --locked --features '${{ matrix.features }}' -- --list) || exit 1
-          n=$(grep -c ': test$' <<< "$list" || true)
-          own=$(grep -c '^${{ matrix.only }}.*: test$' <<< "$list" || true)
-          echo "::notice::${{ matrix.features }} -> ${n} lib tests, ${own} in ${{ matrix.only }}"
-          if [ "$own" -eq 0 ]; then
-            echo "::error::no test in ${{ matrix.only }}: the feature flag did not take effect, so this job is measuring nothing"
-            exit 1
-          fi
-          # Two tests assert tree-wide state (the committed ratchet and the orphan
-          # ledger), not this feature's code. The default `ci / test` leg runs
-          # them; repeating them in every feature leg made all three legs fail
-          # together on one cause (GATE-AUDIT 10:40Z: 4 of 8 PR runs each).
-          cargo test --lib --locked --features '${{ matrix.features }}' -- \
+          rc=0
+          for feature in full mcp-integration unified-protocol; do
+            echo "::group::$feature"
+            cargo clippy --all-targets --locked --features "$feature" -- -D warnings || {
+              echo "::error::clippy is red with --features $feature"; rc=1; }
+            echo "::endgroup::"
+          done
+          exit "$rc"
+      # One build and one run for the three (#2808). Three runs repeated the default tests three
+      # times. The union of their test names is what this run executes; a test that needs one of the
+      # sets to be OFF would be missing here, and the job `unrun-tests` reports such a test.
+      - name: the lib suite with the three feature sets
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          # Each set brings a module that no default build has. No test in it means that the flag
+          # did nothing.
+          list=$(cargo test --lib --locked --features full,mcp-integration,unified-protocol -- --list) || exit 1
+          echo "::notice::$(grep -c ': test$' <<< "$list") lib tests"
+          for module in demo mcp_integration unified_protocol; do
+            n=$(grep -c "^${module}::.*: test\$" <<< "$list" || true)
+            echo "$module: $n tests"
+            if [ "$n" -eq 0 ]; then
+              echo "::error::no test in $module: its feature did not take effect, so this job is measuring nothing"
+              exit 1
+            fi
+          done
+          # Two tests assert tree-wide state (the committed ratchet and the orphan ledger), not the
+          # code of a feature. The default `ci / test` leg runs them.
+          cargo test --lib --locked --features full,mcp-integration,unified-protocol -- \
             --skip the_committed_ratchet_holds_at_head \
             --skip the_committed_ledger_matches_the_tree
 
@@ -348,7 +280,7 @@ jobs:
           #
           # `full` is NOT listed here and must not be: it is a closure root, so
           # it is not an orphan, and the `stale` check below would reject it.
-          # Its leg lives in the `feature-tests` matrix all the same.
+          # The job `feature-tests` runs it all the same.
           TESTED = {'unified-protocol', 'mcp-integration'}
 
           # Each entry is a reason this feature's tests are not executed here.
@@ -444,7 +376,7 @@ jobs:
           for f in unaccounted:
               print(f"::error::feature '{f}' is in neither `default` nor `full`, so no job runs its "
                     f"tests, and it is in neither TESTED nor EXCLUDED in this workflow. Add it to "
-                    f"the feature-tests matrix, or record why it is exempt.")
+                    f"the job feature-tests, or record why it is exempt.")
               rc = 1
           for f in stale:
               print(f"::error::'{f}' is listed in this job but is no longer an orphan feature — "

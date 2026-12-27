@@ -8,13 +8,11 @@ with `--check-ledger`, so the generator and the gate cannot disagree. Do not
 edit by hand — add a leg that runs the tests, or record a reason in
 `src/services/unrun_tests/reasons.rs`.
 
-Legs consulted (3):
+Legs consulted (1):
 
-- `feature-matrix.yml:feature-tests[full]`
-- `feature-matrix.yml:feature-tests[mcp-integration]`
-- `feature-matrix.yml:feature-tests[unified-protocol]`
+- `feature-matrix.yml:feature-tests`
 
-968 lib tests are compiled by no leg.
+966 lib tests are compiled by no leg.
 
 ## `<unsatisfiable>` — 7 test(s)
 
@@ -871,14 +869,6 @@ crate::services::dap::timeline_tui::tests::test_variable_inspector_viewport_heig
 crate::services::dap::timeline_tui::tests::test_variable_inspector_visible_lines
 crate::services::dap::timeline_tui::tests::test_variable_inspector_visible_range
 
-## `deep-wasm,mcp-integration` — 3 test(s)
-
-a COMBINATION no leg supplies: `full` reaches `deep-wasm` and the `mcp-integration` leg reaches the other, and no invocation enables both.
-
-crate::mcp_integration::deep_wasm_tools::tests::test_all_tools_have_schemas
-crate::mcp_integration::deep_wasm_tools::tests::test_deep_wasm_analyze_metadata
-crate::mcp_integration::deep_wasm_tools::tests::test_deep_wasm_query_mapping_metadata
-
 ## `git-lib` — 19 test(s)
 
 orphan-ledger has it 'compile-checked only'.
@@ -1031,6 +1021,12 @@ needs `go-ast` OFF; in `core-languages` since 3.77.0, so ON in every leg.
 
 crate::services::agent_context::function_index::build::skipped_file_reporting_tests::go_source_is_refused_by_this_build_and_therefore_reportable
 crate::services::semantic::chunker::tests::coverage_tests::test_go_feature_disabled
+
+## `not(http-server)` — 1 test(s)
+
+needs `http-server` OFF. `full` turns it on in the only leg of this repository; `ci / test`, with the default features, runs the test.
+
+crate::cli::commands::feature_gate_disclosure_tests::tdg_dashboard_really_refuses_without_the_feature
 
 ## `not(mcp-http)` — 1 test(s)
 
