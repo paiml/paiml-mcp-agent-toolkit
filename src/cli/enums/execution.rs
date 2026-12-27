@@ -1,48 +1,8 @@
 #![cfg_attr(coverage_nightly, coverage(off))]
-//! Execution mode, refactor mode, demo protocol, and WASM-related enums
+//! WASM-related enums
 
 use clap::ValueEnum;
 use std::fmt;
-
-/// Execution mode for the CLI
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ExecutionMode {
-    Cli,
-    Mcp,
-}
-
-impl fmt::Display for ExecutionMode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ExecutionMode::Cli => write!(f, "cli"),
-            ExecutionMode::Mcp => write!(f, "mcp"),
-        }
-    }
-}
-
-/// Demo protocol selection
-#[derive(Clone, Debug, ValueEnum, PartialEq)]
-pub enum DemoProtocol {
-    Cli,
-    Http,
-    Mcp,
-    #[cfg(feature = "tui")]
-    Tui,
-    All,
-}
-
-impl fmt::Display for DemoProtocol {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            DemoProtocol::Cli => write!(f, "cli"),
-            DemoProtocol::Http => write!(f, "http"),
-            DemoProtocol::Mcp => write!(f, "mcp"),
-            #[cfg(feature = "tui")]
-            DemoProtocol::Tui => write!(f, "tui"),
-            DemoProtocol::All => write!(f, "all"),
-        }
-    }
-}
 
 /// Output format for WASM analysis
 #[derive(Clone, Debug, ValueEnum, PartialEq)]

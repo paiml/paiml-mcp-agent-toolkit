@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lines of Rust functions.** A method had the lines of another one with the same name if a trait declared it or if a string, a comment or a macro contained `fn` with that name. This changes `line_start` and `line_end` in `analyze complexity`, `context`, `analyze dag` and the hook for complexity (`#2712`).
 - **`analyze vacuous-tests`** follows helpers through any number of calls and into other test files, so fewer tests are listed as "cannot fail". A test that calls something outside of the project is listed as "not known", in JSON under `not_known` (`#2784`).
 - **`pdmt_deterministic_todos`** leaves out the task for tests only if the requirement has the word "test", "tests" or "testing", not for "latest" or "contest" (`#2799`).
+- **`pmat demo` shows only what was measured (`#2795`).** The page and the printed report had made-up numbers, such as 50 files and a quality of 0.85 for every project. Now all numbers come from the functions of the MCP tools, and a check that fails is listed with its reason. `--format json` has another structure, and `/report.json` is the only other address of the page. Only builds with the feature `demo` have the command.
 
 ### Added
 
@@ -48,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The default settings for `cb-050`, `cb-070`, `cb-121` to `cb-124` and `cb-126` to `cb-128` in `.pmat.yaml`: no check has these ids. If your `.pmat.yaml` has them, nothing changes (`#2792`).
 - The modules `tdg::resource_control` and `tdg::diagnostics` of the library, and `analyze_file_with_priority`: they decided by a use of memory and CPU time that nothing measured. `pmat tdg` still works on at most 20 files at once; the next one waits instead of being refused (`#2793`).
 - The library functions `vacuous_tests::scan_source` and `source_line_index::extract_fn_name`; use `vacuous_tests::analyze` and `FunctionSpans`.
+- **The options of `pmat demo` that had no effect (`#2795`)**: `--protocol`, `--show-api`, `--target-nodes`, `--centrality-threshold`, `--merge-threshold`, `--debug`, `--debug-output`, `--skip-vendor`, `--no-skip-vendor` and `--max-line-length`. `--port` works now.
+- **The second MCP dispatcher (`#2687`)**: the library modules `handlers` and `models::mcp`. No server used them, only the demo. The MCP server and its tools stay as they are. The library also loses `services::recommendation_engine`, `cli::ExecutionMode`, `cli::DemoProtocol`, and all of `demo` except `run_demo`, `measure` and their types.
 
 ### Fixed
 

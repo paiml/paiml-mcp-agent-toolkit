@@ -434,23 +434,16 @@ pub enum Commands {
     #[command(subcommand, visible_aliases = &["qd"])]
     Qdd(QddCommands),
 
-    /// Interactive demo of pmat's analysis output
+    /// Show what pmat measures in a project, as a web page or a printed report
     ///
-    /// `cargo install pmat` produces a build in which every demo mode (including
-    /// `--cli`) exits 1 with "Demo feature not enabled", so all the flags below
-    /// are inert. Listed the same way `serve` is: an entry that cannot run must
-    /// say so in the command list rather than advertise itself as working.
-    ///
-    /// The label is CONDITIONAL, matching `Org` below. It used to be an
-    /// unconditional doc comment, so a binary built with `--features demo` —
-    /// one in which the command works — still told its user
-    /// "[NOT AVAILABLE in the default build]". A disclosure that is wrong in
-    /// the build that enables the feature is a new defect, not a fix for the
-    /// old one.
+    /// Every number comes from the same functions as those of the MCP tools. A check that fails is
+    /// listed with its reason.
+    // The label for a build without the command depends on the feature, or a build that has the
+    // command would call it not available.
     #[cfg_attr(
         not(feature = "demo"),
         command(
-            about = "[NOT AVAILABLE in the default build] Interactive demo — needs --features demo"
+            about = "[NOT AVAILABLE in the default build] Show what pmat measures in a project — needs --features demo"
         )
     )]
     #[command(visible_aliases = &["d", "show"])]
@@ -471,57 +464,17 @@ pub enum Commands {
         #[arg(short, long, value_enum, default_value = "table")]
         format: OutputFormat,
 
-        /// Protocol to demonstrate (cli, http, mcp, all)
-        #[arg(long, value_enum, default_value = "http")]
-        protocol: DemoProtocol,
-
-        /// Show API introspection information
-        #[arg(long)]
-        show_api: bool,
-
         /// Skip opening browser (web mode only)
         #[arg(long)]
         no_browser: bool,
 
-        /// Port for demo server (default: random)
+        /// Port of the web page (default: a free one)
         #[arg(long)]
         port: Option<u16>,
 
-        /// Run CLI output mode instead of web-based interactive demo
+        /// Print the report instead of showing it as a web page
         #[arg(long)]
         cli: bool,
-
-        /// Target node count for graph complexity reduction
-        #[arg(long, default_value_t = 15)]
-        target_nodes: usize,
-
-        /// Minimum betweenness centrality threshold for graph reduction
-        #[arg(long, default_value_t = 0.1)]
-        centrality_threshold: f64,
-
-        /// Component size threshold for merging in graph reduction
-        #[arg(long, default_value_t = 3)]
-        merge_threshold: usize,
-
-        /// Enable debug mode with detailed file classification logs
-        #[arg(long)]
-        debug: bool,
-
-        /// Output path for debug report (JSON format)
-        #[arg(long)]
-        debug_output: Option<PathBuf>,
-
-        /// Skip vendor files during analysis (enabled by default)
-        #[arg(long, default_value_t = true)]
-        skip_vendor: bool,
-
-        /// Disable vendor file skipping (process all files)
-        #[arg(long = "no-skip-vendor")]
-        no_skip_vendor: bool,
-
-        /// Maximum line length before considering file unparseable
-        #[arg(long)]
-        max_line_length: Option<usize>,
     },
 
     /// Validate documentation links

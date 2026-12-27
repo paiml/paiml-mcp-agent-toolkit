@@ -42,15 +42,6 @@ fn records_commit(ci: bool, profile: &str) -> bool {
     ci || profile == "release"
 }
 
-/// Is this directory the extracted copy `cargo publish` builds in?
-///
-/// `cargo publish` unpacks the crate under `target/package/<name>-<version>`;
-/// asset downloads must not run there because they would write into the
-/// packaged source tree.
-fn path_is_publish_dir(dir: &std::path::Path) -> bool {
-    dir.to_string_lossy().contains("/target/package/")
-}
-
 /// Gzip `input` at maximum compression, or `None` if the encoder fails.
 fn create_compressed_data(input: &[u8]) -> Option<Vec<u8>> {
     use flate2::write::GzEncoder;
@@ -62,129 +53,16 @@ fn create_compressed_data(input: &[u8]) -> Option<Vec<u8>> {
     encoder.finish().ok()
 }
 
-/// Write compressed bytes to `gz_path`, reporting the size delta.
-///
-/// Returns `true` only when the bytes actually reached disk, so a caller can
-/// tell "compressed" from "silently dropped". The original returned `()` and
-/// swallowed the write error inside `if fs::write(..).is_ok()`.
-fn write_compressed_file(
-    gz_path: &std::path::Path,
-    compressed: &[u8],
-    filename: &str,
-    original_size: usize,
-) -> bool {
-    if std::fs::write(gz_path, compressed).is_err() {
-        println!("cargo:warning=Failed to write compressed {filename}");
-        return false;
-    }
-    if let Ok(metadata) = std::fs::metadata(gz_path) {
-        println!(
-            "cargo:warning=Compressed {} ({} -> {} bytes)",
-            filename,
-            original_size,
-            metadata.len()
-        );
-    }
-    true
-}
-
-/// Compress `path` to `gz_path` and record its hash in `hash_path`.
-///
-/// Returns `true` when a `.gz` was produced. A missing or unreadable source,
-/// or a failed encode, is a no-op — the build carries on with whatever the
-/// previous run left behind.
-fn compress_asset(
-    path: &std::path::Path,
-    gz_path: &std::path::Path,
-    hash_path: &std::path::Path,
-    filename: &str,
-) -> bool {
-    if !path.exists() {
-        return false;
-    }
-    let Ok(input) = std::fs::read(path) else {
-        return false;
-    };
-    let Some(compressed) = create_compressed_data(&input) else {
-        return false;
-    };
-    if !write_compressed_file(gz_path, &compressed, filename, input.len()) {
-        return false;
-    }
-    // Save hash for O(1) skip detection on next build.
-    if let Some(hash) = calculate_file_hash(path) {
-        let _ = write_hash_file(hash_path, &hash);
-    }
-    true
-}
-
-/// Calculate the SHA256 of a file for change detection.
-///
-/// Returns `None` under `--no-default-features` (no `sha2` in build-deps);
-/// callers treat that as "changed" and reprocess unconditionally.
-#[cfg(feature = "standard-deps")]
-fn calculate_file_hash(path: &std::path::Path) -> Option<String> {
-    use sha2::{Digest, Sha256};
-
-    let content = std::fs::read(path).ok()?;
-    let mut hasher = Sha256::new();
-    hasher.update(&content);
-    // sha2 0.11's finalize() returns an Array<u8> that no longer impls
-    // LowerHex; encode the digest bytes to lowercase hex explicitly.
-    Some(
-        hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect(),
-    )
-}
-
-#[cfg(not(feature = "standard-deps"))]
-fn calculate_file_hash(_path: &std::path::Path) -> Option<String> {
-    None
-}
-
-/// Read the hash recorded beside a compressed asset.
+/// Read a recorded hash.
 fn read_stored_hash(hash_path: &std::path::Path) -> Option<String> {
     std::fs::read_to_string(hash_path)
         .ok()
         .map(|s| s.trim().to_string())
 }
 
-/// Record a hash beside a compressed asset. `false` if it could not be stored.
+/// Record a hash. `false` if it could not be stored.
 fn write_hash_file(hash_path: &std::path::Path, hash: &str) -> bool {
     std::fs::write(hash_path, hash).is_ok()
-}
-
-/// Has the source changed since the hash beside it was written?
-///
-/// Every "cannot tell" answer is `true` — unknown means reprocess. Reporting
-/// `false` for an unmeasurable source would silently ship a stale asset.
-fn has_file_changed(source_path: &std::path::Path, hash_path: &std::path::Path) -> bool {
-    if !hash_path.exists() {
-        return true;
-    }
-    let Some(current_hash) = calculate_file_hash(source_path) else {
-        return true;
-    };
-    let Some(stored_hash) = read_stored_hash(hash_path) else {
-        return true;
-    };
-    current_hash != stored_hash
-}
-
-/// O(1) skip check: an asset can be skipped only when its `.gz` exists, its
-/// source exists, and the source hashes to the recorded value.
-fn should_skip_asset(
-    source_path: &std::path::Path,
-    gz_path: &std::path::Path,
-    hash_path: &std::path::Path,
-) -> bool {
-    if !gz_path.exists() || !source_path.exists() {
-        return false;
-    }
-    !has_file_changed(source_path, hash_path)
 }
 
 #[cfg(test)]
@@ -243,18 +121,6 @@ mod tests {
         assert!(!records_commit(false, "debug"));
     }
 
-    #[test]
-    fn only_the_cargo_publish_staging_directory_counts_as_publishing() {
-        assert!(path_is_publish_dir(std::path::Path::new(
-            "/home/u/proj/target/package/pmat-3.30.0"
-        )));
-        assert!(!path_is_publish_dir(std::path::Path::new("/home/u/proj")));
-        // A *package* directory that is not under target/ is a normal checkout.
-        assert!(!path_is_publish_dir(std::path::Path::new(
-            "/home/u/package/pmat"
-        )));
-    }
-
     // ---- compression ----------------------------------------------------
 
     #[test]
@@ -281,112 +147,7 @@ mod tests {
         assert_eq!(decoded, input, "compression must be lossless");
     }
 
-    #[test]
-    fn write_compressed_file_reports_failure_instead_of_pretending() {
-        let dir = tmpdir();
-        let ok = write_compressed_file(&dir.join("out.gz"), b"payload", "out", 7);
-        assert!(ok);
-        assert_eq!(
-            std::fs::read(dir.join("out.gz")).expect("read back"),
-            b"payload"
-        );
-
-        // A path whose parent does not exist cannot be written.
-        let bad = dir.join("no-such-dir").join("out.gz");
-        assert!(
-            !write_compressed_file(&bad, b"payload", "out", 7),
-            "an unwritable target must report false, not success"
-        );
-        assert!(!bad.exists());
-    }
-
-    #[test]
-    fn compress_asset_writes_the_gz_and_records_the_source_hash() {
-        let dir = tmpdir();
-        let src = dir.join("asset.js");
-        let gz = dir.join("asset.js.gz");
-        let hash = dir.join("asset.js.hash");
-        std::fs::write(&src, b"console.log(1);\n".repeat(32)).expect("write source");
-
-        assert!(compress_asset(&src, &gz, &hash, "asset.js"));
-        assert!(gz.exists(), "the .gz must exist");
-        assert_eq!(
-            std::fs::read(&gz).expect("read gz")[..2],
-            [0x1f, 0x8b],
-            "the .gz must be a gzip stream"
-        );
-        assert_eq!(
-            read_stored_hash(&hash),
-            calculate_file_hash(&src),
-            "the recorded hash must be the source's hash"
-        );
-    }
-
-    #[test]
-    fn compress_asset_is_a_no_op_when_the_source_is_missing() {
-        let dir = tmpdir();
-        let gz = dir.join("missing.js.gz");
-        assert!(!compress_asset(
-            &dir.join("missing.js"),
-            &gz,
-            &dir.join("missing.js.hash"),
-            "missing.js"
-        ));
-        assert!(!gz.exists(), "no source means no output file at all");
-    }
-
     // ---- the O(1) hash cache -------------------------------------------
-
-    #[cfg(feature = "standard-deps")]
-    #[test]
-    fn the_hash_cache_skips_an_unchanged_asset_and_reprocesses_a_changed_one() {
-        let dir = tmpdir();
-        let src = dir.join("v.js");
-        let gz = dir.join("v.js.gz");
-        let hash = dir.join("v.js.hash");
-        std::fs::write(&src, b"version one").expect("write v1");
-
-        // First build: no .gz yet, so nothing can be skipped.
-        assert!(!should_skip_asset(&src, &gz, &hash));
-        assert!(compress_asset(&src, &gz, &hash, "v.js"));
-
-        // Second build, source untouched: skip.
-        assert!(
-            should_skip_asset(&src, &gz, &hash),
-            "an unchanged source must be skipped"
-        );
-
-        // Source edited: must NOT be skipped.
-        std::fs::write(&src, b"version two, quite different").expect("write v2");
-        assert!(
-            !should_skip_asset(&src, &gz, &hash),
-            "an edited source must be reprocessed"
-        );
-
-        // Hash record lost: unknown means reprocess, never skip.
-        std::fs::write(&src, b"version one").expect("restore v1");
-        assert!(should_skip_asset(&src, &gz, &hash), "restored content");
-        std::fs::remove_file(&hash).expect("drop the hash record");
-        assert!(
-            !should_skip_asset(&src, &gz, &hash),
-            "a missing hash record is `not measured`, so the asset is rebuilt"
-        );
-    }
-
-    #[test]
-    fn a_missing_gz_or_source_is_never_skippable() {
-        let dir = tmpdir();
-        let src = dir.join("s.js");
-        let gz = dir.join("s.js.gz");
-        let hash = dir.join("s.js.hash");
-        std::fs::write(&src, b"x").expect("write source");
-        std::fs::write(&hash, "deadbeef").expect("write stale hash");
-
-        assert!(!should_skip_asset(&src, &gz, &hash), "no .gz produced yet");
-        std::fs::write(&gz, b"").expect("write gz");
-        std::fs::remove_file(&src).expect("drop source");
-        assert!(!should_skip_asset(&src, &gz, &hash), "source is gone");
-    }
 
     #[test]
     fn read_stored_hash_trims_and_reports_a_missing_record_as_none() {
@@ -398,37 +159,6 @@ mod tests {
         assert_eq!(read_stored_hash(&path), Some("abc123".to_string()));
     }
 
-    #[cfg(feature = "standard-deps")]
-    #[test]
-    fn the_file_hash_is_content_addressed() {
-        let dir = tmpdir();
-        let a = dir.join("a");
-        let b = dir.join("b");
-        std::fs::write(&a, b"same").expect("write a");
-        std::fs::write(&b, b"same").expect("write b");
-        let ha = calculate_file_hash(&a).expect("hash a");
-        assert_eq!(ha.len(), 64, "SHA256 renders as 64 hex characters");
-        assert!(ha.chars().all(|c| c.is_ascii_hexdigit()));
-        assert_eq!(ha, calculate_file_hash(&b).expect("hash b"));
-
-        std::fs::write(&b, b"different").expect("rewrite b");
-        assert_ne!(ha, calculate_file_hash(&b).expect("rehash b"));
-
-        // An unreadable path is "not measured", not a hash of nothing.
-        assert_eq!(calculate_file_hash(&dir.join("nope")), None);
-    }
-
-    #[test]
-    fn an_unhashable_source_counts_as_changed() {
-        let dir = tmpdir();
-        let hash = dir.join("gone.hash");
-        std::fs::write(&hash, "whatever").expect("write hash record");
-        assert!(
-            has_file_changed(&dir.join("gone"), &hash),
-            "a source that cannot be read must be treated as changed"
-        );
-    }
-
     // ---- rerun-if-changed hygiene (CRUX-06) ------------------------------
 
     /// Every literal `cargo:rerun-if-changed=` path in `build.rs` must sit inside
@@ -438,9 +168,6 @@ mod tests {
     /// deleted `server/` layout until 3.36.0 (55 s / 265 CPU-s per no-op
     /// release build). The shape check runs BEFORE the existence check, so
     /// materialising a sibling directory next to the checkout cannot pass it.
-    /// `assets/vendor/` is absent from the required set on purpose: the script
-    /// writes it, and it is gitignored — its watch was the second stale path,
-    /// found by this test's first run in CI.
     #[test]
     fn rerun_if_changed_paths_exist_inside_the_tree() {
         let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -455,7 +182,7 @@ mod tests {
         // Anti-vacuity: the extractor must still find the directives. A rotted
         // pattern must fail here rather than certify an empty set.
         assert!(
-            literal.len() >= 5,
+            literal.len() >= 4,
             "extractor found only {} distinct literal watches: {literal:?}",
             literal.len()
         );
@@ -463,7 +190,6 @@ mod tests {
         // with a duplicate of another, and the provenance watches on `.git/`
         // (which keep PMAT_GIT_SHA honest) cannot be dropped quietly.
         for req in [
-            "assets/demo/",
             "templates/",
             "build.rs",
             "contracts/binding.yaml",

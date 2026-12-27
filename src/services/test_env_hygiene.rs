@@ -160,14 +160,6 @@ mod tests {
             5,
             "MIGRATION",
         ),
-        (
-            "tests/modules/demo_e2e_integration.rs",
-            3,
-            "MIGRATION: two of the three are `std::env::var(\"CARGO_BIN_EXE_pmat\")` \
-             — a RUNTIME read of a variable cargo only sets at COMPILE time, so \
-             they always take the fallback branch. Worth fixing on its own terms.",
-        ),
-        ("tests/modules/demo_integration.rs", 4, "MIGRATION"),
         ("tests/modules/enhanced_dag_integration.rs", 6, "MIGRATION"),
         (
             "tests/modules/include_pattern_integration.rs",

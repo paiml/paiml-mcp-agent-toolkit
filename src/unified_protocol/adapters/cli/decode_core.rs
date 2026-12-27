@@ -53,21 +53,8 @@ impl CliAdapter {
                 no_browser,
                 port,
                 cli,
-                target_nodes,
-                centrality_threshold,
-                merge_threshold,
                 ..
-            } => Self::decode_demo(
-                path,
-                url,
-                format,
-                *no_browser,
-                port,
-                *cli,
-                *target_nodes,
-                *centrality_threshold,
-                *merge_threshold,
-            ),
+            } => Self::decode_demo(path, url, format, *no_browser, port, *cli),
             Commands::Serve {
                 host,
                 port,

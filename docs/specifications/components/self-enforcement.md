@@ -192,7 +192,6 @@ in `[dependencies]` (scores 2/5 → Dep Health 75%).
 
 Ratatui is already removed from Cargo.toml, but residual references remain
 in source code (`src/demo/adapters/tui.rs`, scorer tests). Clean up:
-- Delete `src/demo/adapters/tui.rs` if unused
 - Remove `crossterm` if only used by ratatui adapter
 - Consolidate: `glob` + `globset` → keep one; `syn` → make optional
 

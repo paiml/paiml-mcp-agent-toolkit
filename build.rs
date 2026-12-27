@@ -22,19 +22,11 @@ fn main() {
     // 265 CPU-seconds per no-op `cargo build --release` (CRUX-06). The literal
     // paths below are asserted by `rerun_if_changed_paths_exist_inside_the_tree`
     // in build_support.rs, which fails the `--lib` suite if one goes missing.
-    //
-    // `assets/vendor/` is deliberately NOT watched. This script creates that
-    // directory and writes into it (`process_assets`), so watching it re-runs
-    // the script on its own output; and it is gitignored, so in a clean CI
-    // checkout it does not exist at fingerprint time and the crate rebuilt in
-    // full on every run. The gate above caught that on its first CI run.
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=assets/demo/");
     println!("cargo:rerun-if-changed=templates/");
     println!("cargo:rerun-if-env-changed=PMAT_FAST_BUILD");
 
     // Declare custom cfg flags
-    println!("cargo:rustc-check-cfg=cfg(cargo_publish)");
     println!("cargo:rustc-check-cfg=cfg(coverage)");
     println!("cargo:rustc-check-cfg=cfg(coverage_attr_stable)");
     println!("cargo:rustc-check-cfg=cfg(kani)");
@@ -70,13 +62,6 @@ fn main() {
     // Compress templates at build time
     compress_templates();
 
-    // Download and compress assets for demo mode
-    // Skip asset downloading during cargo publish to avoid modifying source directory
-    if env::var("CARGO_FEATURE_DEMO").is_ok() && !is_publishing() {
-        download_and_compress_assets();
-        minify_demo_assets();
-    }
-
     // Compile Cap'n Proto schema for MCP server
     // compile_capnp_schema(); // REMOVED: Cap'n Proto dependency eliminated (unused bloat)
 
@@ -102,21 +87,6 @@ fn rustc_is_at_least_1_94() -> bool {
         return false;
     };
     version_output_is_at_least_1_94(stdout)
-}
-
-/// Check if we're in a cargo publish context
-fn is_publishing() -> bool {
-    // During cargo publish, the package is extracted to a temp directory
-    let is_publish = env::var("CARGO_PKG_VERSION").is_ok()
-        && env::current_dir()
-            .map(|dir| path_is_publish_dir(&dir))
-            .unwrap_or(false);
-
-    if is_publish {
-        println!("cargo:rustc-cfg=cargo_publish");
-    }
-
-    is_publish
 }
 
 /// Verifies critical dependencies exist in Cargo.lock
@@ -148,67 +118,6 @@ fn verify_dependency_versions() {
     }
 }
 
-fn download_and_compress_assets() {
-    setup_asset_directories();
-    let assets = get_asset_definitions();
-    process_assets(&assets);
-    set_asset_hash_env();
-}
-
-fn setup_asset_directories() {
-    let vendor_dir = Path::new("assets/vendor");
-    let demo_dir = Path::new("assets/demo");
-    let _ = fs::create_dir_all(vendor_dir);
-    let _ = fs::create_dir_all(demo_dir);
-}
-
-const fn get_asset_definitions() -> [&'static str; 2] {
-    ["gridjs.min.js", "gridjs-mermaid.min.css"]
-}
-
-fn process_assets(assets: &[&str]) {
-    let vendor_dir = Path::new("assets/vendor");
-
-    for filename in assets {
-        let path = vendor_dir.join(filename);
-        let gz_path = vendor_dir.join(format!("{filename}.gz"));
-        let hash_path = vendor_dir.join(format!("{filename}.hash"));
-
-        // Prefer committed pre-compressed vendor assets (offline-safe, zero network calls).
-        if gz_path.exists() && !path.exists() {
-            continue;
-        }
-
-        if should_skip_asset(&path, &gz_path, &hash_path) {
-            println!("cargo:warning=Skipping unchanged asset: {filename} (O(1) hash check)");
-            continue;
-        }
-
-        ensure_asset_present(&path, &gz_path, filename);
-        compress_asset(&path, &gz_path, &hash_path, filename);
-    }
-}
-
-fn ensure_asset_present(path: &Path, gz_path: &Path, filename: &str) {
-    if !path.exists() {
-        println!("cargo:warning=Asset {filename} not found; using offline placeholder.");
-        let _ = fs::write(path, b"/* Asset not present in offline build */");
-        if !gz_path.exists() {
-            let _ = fs::write(gz_path, b"");
-        }
-    }
-}
-
-fn set_asset_hash_env() {
-    let hash = calculate_asset_hash();
-    println!("cargo:rustc-env=ASSET_HASH={hash}");
-}
-
-/// Compresses template files at build time
-///
-/// # Panics
-///
-/// Panics if `OUT_DIR` environment variable is not set
 fn compress_templates() {
     let templates_dir = Path::new("templates");
 
@@ -436,206 +345,6 @@ pub static TEMPLATES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {{
 // Template count: {count}
 "#
     )
-}
-
-fn minify_demo_assets() {
-    println!("cargo:warning=Minifying demo assets...");
-
-    let demo_dir = Path::new("../assets/demo");
-    let output_dir = Path::new("assets/demo");
-    let _ = fs::create_dir_all(output_dir);
-
-    // Minify JavaScript
-    minify_js_file(&demo_dir.join("app.js"), &output_dir.join("app.min.js"));
-
-    // Minify CSS
-    minify_css_file(
-        &demo_dir.join("style.css"),
-        &output_dir.join("style.min.css"),
-    );
-
-    // Copy other demo assets as-is
-    copy_demo_asset(
-        &demo_dir.join("favicon.ico"),
-        &output_dir.join("favicon.ico"),
-    );
-}
-
-fn minify_js_file(input_path: &Path, output_path: &Path) {
-    if !input_path.exists() {
-        println!(
-            "cargo:warning=JavaScript file not found: {}",
-            input_path.display()
-        );
-        return;
-    }
-
-    // O(1) optimization: Skip if unchanged
-    let Some(file_name) = output_path.file_name() else {
-        println!("cargo:warning=Invalid output path: no file name");
-        return;
-    };
-    let hash_path = output_path.with_file_name(format!("{}.hash", file_name.to_string_lossy()));
-    if output_path.exists() && !has_file_changed(input_path, &hash_path) {
-        println!(
-            "cargo:warning=Skipping unchanged JavaScript: {} (O(1) hash check)",
-            input_path.display()
-        );
-        return;
-    }
-
-    let content = match fs::read_to_string(input_path) {
-        Ok(content) => content,
-        Err(e) => {
-            println!("cargo:warning=Failed to read JS file: {e}");
-            return;
-        }
-    };
-
-    let minified = simple_js_minify(&content);
-
-    if let Err(e) = fs::write(output_path, &minified) {
-        println!("cargo:warning=Failed to write minified JS: {e}");
-        return;
-    }
-
-    // Save hash for O(1) skip detection on next build
-    if let Some(hash) = calculate_file_hash(input_path) {
-        let _ = write_hash_file(&hash_path, &hash);
-    }
-
-    #[allow(clippy::cast_precision_loss)]
-    let reduction = (1.0 - minified.len() as f64 / content.len() as f64) * 100.0;
-    println!(
-        "cargo:warning=Minified JavaScript: {} -> {} bytes ({:.1}% reduction)",
-        content.len(),
-        minified.len(),
-        reduction
-    );
-}
-
-fn minify_css_file(input_path: &Path, output_path: &Path) {
-    if !input_path.exists() {
-        println!("cargo:warning=CSS file not found: {}", input_path.display());
-        return;
-    }
-
-    // O(1) optimization: Skip if unchanged
-    let Some(file_name) = output_path.file_name() else {
-        println!("cargo:warning=Invalid output path: no file name");
-        return;
-    };
-    let hash_path = output_path.with_file_name(format!("{}.hash", file_name.to_string_lossy()));
-    if output_path.exists() && !has_file_changed(input_path, &hash_path) {
-        println!(
-            "cargo:warning=Skipping unchanged CSS: {} (O(1) hash check)",
-            input_path.display()
-        );
-        return;
-    }
-
-    let content = match fs::read_to_string(input_path) {
-        Ok(content) => content,
-        Err(e) => {
-            println!("cargo:warning=Failed to read CSS file: {e}");
-            return;
-        }
-    };
-
-    let minified = simple_css_minify(&content);
-
-    if let Err(e) = fs::write(output_path, &minified) {
-        println!("cargo:warning=Failed to write minified CSS: {e}");
-        return;
-    }
-
-    // Save hash for O(1) skip detection on next build
-    if let Some(hash) = calculate_file_hash(input_path) {
-        let _ = write_hash_file(&hash_path, &hash);
-    }
-
-    #[allow(clippy::cast_precision_loss)]
-    let reduction = (1.0 - minified.len() as f64 / content.len() as f64) * 100.0;
-    println!(
-        "cargo:warning=Minified CSS: {} -> {} bytes ({:.1}% reduction)",
-        content.len(),
-        minified.len(),
-        reduction
-    );
-}
-
-fn copy_demo_asset(input_path: &Path, output_path: &Path) {
-    if input_path.exists() {
-        let _ = fs::copy(input_path, output_path);
-    }
-}
-
-fn simple_js_minify(content: &str) -> String {
-    content
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with("//"))
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace("; ", ";")
-        .replace(", ", ",")
-        .replace(" = ", "=")
-        .replace(" + ", "+")
-        .replace(" { ", "{")
-        .replace(" } ", "}")
-        .replace("{ ", "{")
-        .replace(" }", "}")
-}
-
-fn simple_css_minify(content: &str) -> String {
-    content
-        .lines()
-        .map(|line| {
-            let line = line.trim();
-            // Remove CSS comments
-            if line.starts_with("/*") && line.ends_with("*/") {
-                ""
-            } else {
-                line
-            }
-        })
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("")
-        .replace("; ", ";")
-        .replace(": ", ":")
-        .replace(", ", ",")
-        .replace(" { ", "{")
-        .replace(" } ", "}")
-        .replace("{ ", "{")
-        .replace(" }", "}")
-}
-
-fn calculate_asset_hash() -> String {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-
-    let mut hasher = DefaultHasher::new();
-
-    // Hash all asset files
-    if let Ok(entries) = fs::read_dir("assets/vendor") {
-        for entry in entries.filter_map(Result::ok) {
-            if let Ok(content) = fs::read(entry.path()) {
-                content.hash(&mut hasher);
-            }
-        }
-    }
-
-    // Also hash demo assets
-    if let Ok(entries) = fs::read_dir("assets/demo") {
-        for entry in entries.filter_map(Result::ok) {
-            if let Ok(content) = fs::read(entry.path()) {
-                content.hash(&mut hasher);
-            }
-        }
-    }
-
-    format!("{:x}", hasher.finish())
 }
 
 /// Compiles Cap'n Proto schema for MCP server

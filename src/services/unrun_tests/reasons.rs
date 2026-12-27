@@ -68,11 +68,6 @@ pub const REASONS: &[(&str, &str)] = &[
         "a COMBINATION no leg supplies: `full` reaches `deep-wasm` and the \
          `mcp-integration` leg reaches the other, and no invocation enables both.",
     ),
-    (
-        "demo,tui",
-        "a COMBINATION no leg supplies: `full` reaches `demo`, nothing reaches \
-         `tui` with it.",
-    ),
     ("git-lib", "orphan-ledger has it 'compile-checked only'."),
     (
         "java-ast",

@@ -36,7 +36,7 @@ use crate::cli::handlers::cache::CacheCommand;
 use crate::cli::handlers::memory::MemoryCommand;
 use crate::cli::verify::VerifyArgs;
 use crate::cli::{
-    AnalysisType, ContextFormat, DebugOutputFormat, DemoProtocol, OutputFormat, QualityCheckType,
+    AnalysisType, ContextFormat, DebugOutputFormat, OutputFormat, QualityCheckType,
     QualityGateOutputFormat, QueryOutputFormat, RepoScoreOutputFormat, ReportOutputFormat,
     TdgOutputFormat,
 };

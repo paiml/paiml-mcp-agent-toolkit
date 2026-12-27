@@ -14,9 +14,9 @@ Legs consulted (3):
 - `feature-matrix.yml:feature-tests[mcp-integration]`
 - `feature-matrix.yml:feature-tests[unified-protocol]`
 
-975 lib tests are compiled by no leg.
+966 lib tests are compiled by no leg.
 
-## `<unsatisfiable>` — 13 test(s)
+## `<unsatisfiable>` — 7 test(s)
 
 NOT a clean bill of health — the strongest finding in this ledger, and it grew from 18 to 2199 without a single test changing. #1023 moved the `broken-tests` quarantine from a Cargo FEATURE to the cfg flag `pmat_broken_tests`, and that reclassified 2181 tests out of five `broken-tests,*` buckets into this one. The old buckets read as 'enable this feature and they run', which was never true — the bodies do not compile. `<unsatisfiable>` says what is actually the case. Of the original 18: 14 are `#[cfg(all(feature = "F", not(feature = "F")))]` — a `test_..._without_feature` body written to cover the feature-OFF branch, placed inside a module already gated ON that feature — and 4 are `#[cfg(any())]`, which is `false` by definition. No `--features` invocation can compile any of these; only moving the bodies out of the gated module can. The 2181 quarantined ones need their tests repaired or deleted, which is #1023's remaining work.
 
@@ -24,12 +24,6 @@ crate::ast::languages::lua::coverage_tests::non_lua_ast_tests::test_parse_file_w
 crate::ast::languages::lua::coverage_tests::non_lua_ast_tests::test_parse_with_tree_sitter_without_feature
 crate::ast::languages::python::coverage_tests::non_python_ast_tests::test_parse_file_without_feature
 crate::ast::languages::python::coverage_tests::non_python_ast_tests::test_parse_with_tree_sitter_without_feature
-crate::demo::server::tests::server_tests_part3::non_demo_tests::test_calculate_avg_degree_disabled
-crate::demo::server::tests::server_tests_part3::non_demo_tests::test_calculate_graph_density_disabled
-crate::demo::server::tests::server_tests_part3::non_demo_tests::test_serve_architecture_analysis_disabled
-crate::demo::server::tests::server_tests_part3::non_demo_tests::test_serve_static_asset_disabled
-crate::demo::server::tests::server_tests_part4::test_local_demo_server_spawn_disabled
-crate::demo::server::tests::server_tests_part4::test_local_demo_server_spawn_with_results_disabled
 crate::services::ast_cpp::tests::test_cpp_ast_disabled
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_line_program_error
 crate::services::deep_wasm::dwarf_parser::tests::test_feature_disabled_returns_error
@@ -884,14 +878,6 @@ a COMBINATION no leg supplies: `full` reaches `deep-wasm` and the `mcp-integrati
 crate::mcp_integration::deep_wasm_tools::tests::test_all_tools_have_schemas
 crate::mcp_integration::deep_wasm_tools::tests::test_deep_wasm_analyze_metadata
 crate::mcp_integration::deep_wasm_tools::tests::test_deep_wasm_query_mapping_metadata
-
-## `demo,tui` — 3 test(s)
-
-a COMBINATION no leg supplies: `full` reaches `demo`, nothing reaches `tui` with it.
-
-crate::demo::adapters::tui::tests::test_adapter_creation
-crate::demo::adapters::tui::tests::test_adapter_metadata
-crate::demo::adapters::tui::tests::test_panel_cycling
 
 ## `git-lib` — 19 test(s)
 
