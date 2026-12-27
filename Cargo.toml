@@ -58,8 +58,8 @@ required-features = ["mcp-integration"]
 
 [dependencies]
 # Sovereign stack: shared utilities (batuta-common: old name, lib.name still batuta_common)
-aprender-common = { version = "0.80", default-features = false }
-aprender-update = "0.80"
+aprender-common = { version = "0.82", default-features = false }
+aprender-update = "0.82"
 
 # Async runtime
 # Sprint 46 Phase 4: Removed "io-std", "signal", "process" features (saves 180-280 KB)
@@ -92,7 +92,7 @@ crossbeam = { version = "0.8", optional = true }
 # the aprender library API, and aprender's lib.rs has zero `cfg(feature)` gates, so
 # turning defaults off costs nothing here. Do not re-enable: every other aprender
 # feature also implies `cli`.
-aprender = { version = "0.80", default-features = false }  # Aprender monorepo: ML, stats, text similarity, sovereign stack foundation
+aprender = { version = "0.82", default-features = false }  # Aprender monorepo: ML, stats, text similarity, sovereign stack foundation
 
 # High-Performance Compute (SIMD/GPU)
 #
@@ -107,13 +107,13 @@ aprender = { version = "0.80", default-features = false }  # Aprender monorepo: 
 # What 0.64 buys: aprender-db 0.64 requires arrow/parquet ^59, and parquet 59
 # removed its `thrift` dependency — which is the only route thrift 0.17.0
 # (GHSA-2f9f-gq7v-9h6m) had into this tree.
-aprender-compute = { version = "0.80", optional = true }
-aprender-db = { version = "0.80", optional = true, default-features = false }
+aprender-compute = { version = "0.82", optional = true }
+aprender-db = { version = "0.82", optional = true, default-features = false }
 
 # Semantic Search Stack (Pure Rust - Zero API Keys)
 # See: docs/specifications/semantic-search-feature.md
-aprender-graph = { version = "0.80", default-features = false }  # CSR graph, PageRank, Louvain
-aprender-rag = { version = "0.80", optional = true }  # RAG pipeline
+aprender-graph = { version = "0.82", default-features = false }  # CSR graph, PageRank, Louvain
+aprender-rag = { version = "0.82", optional = true }  # RAG pipeline
 
 # Analytics GPU dependencies (optional, gated by analytics-gpu feature)
 # Issue #79: Feature-gated architecture to prevent +3.8 MB binary bloat
@@ -207,7 +207,7 @@ url = { version = "2.5", optional = true }
 # Storage
 # libsql = "0.9.24"  # REMOVED: Not used directly (migration to rusqlite complete)
 lz4_flex = { version = "0.14", optional = true }  # Legacy index format
-aprender-zram-core = { version = "0.80", optional = true }
+aprender-zram-core = { version = "0.82", optional = true }
 rusqlite = { version = "0.41", features = ["bundled"], optional = true }  # SQLite with bundled library
 # sled = REMOVED (unmaintained, migrated to libsql/trueno-db)
 # rocksdb = { version = "0.22", default-features = false, features = ["zstd"] }
@@ -344,7 +344,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 # presentar-terminal provides: TuiApp, DiffRenderer, BrailleGraph, Meter, Table
 # Benefits: Jidoka verification gates, zero-allocation rendering, 95% coverage
 # presentar-terminal = { version = "0.3.0", path = "../../presentar/crates/presentar-terminal", optional = true }  # Not yet on crates.io
-aprender-present-core = { version = "0.80", optional = true }
+aprender-present-core = { version = "0.82", optional = true }
 aprender-present-scene3d = "=0.82.0"
 # crossterm 0.28 matches presentar-terminal's version (ratatui REMOVED)
 # sys-info removed (#2434, Pillar E1): diagnostics now uses sysinfo
@@ -360,7 +360,7 @@ crc32fast = { version = "1.5.0", optional = true }
 # walrus = "0.22" # REMOVED: Unused (0 references in codebase)
 # object = "0.37"  # REMOVED: cargo-machete verified unused
 # ahash = "0.8"  # REMOVED: cargo-machete verified unused
-aprender-contracts-macros = "0.80"
+aprender-contracts-macros = "0.82"
 
 
 # POSIX bindings. Non-optional on unix because `run_with_timeout`
@@ -384,8 +384,8 @@ aprender-contracts-macros = "0.80"
 libc = "0.2"
 
 [dev-dependencies]
-aprender-contracts = "0.80"
-aprender-test-lib = { version = "0.80", default-features = false, features = ["tui"] }
+aprender-contracts = "0.82"
+aprender-test-lib = { version = "0.82", default-features = false, features = ["tui"] }
 rmp-serde = "1.3"  # MessagePack codec for integration tests (replaces bincode after its removal)
 tokio-test = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "rustls-native-certs"] }
