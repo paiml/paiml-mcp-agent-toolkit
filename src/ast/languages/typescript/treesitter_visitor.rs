@@ -284,4 +284,32 @@ const arrow = (x: number) => x > 0 ? x : -x;
         let js_dag = parse_to_dag(js_src, "app.js", Language::JavaScript).expect("parse js");
         assert!(js_dag.nodes.len() >= 3);
     }
+
+    #[test]
+    fn extracts_functions_methods_and_types() {
+        use crate::services::context::AstItem;
+        let src = "class App { greet() {} }\ninterface Face {}\nasync function load() {}\nconst arrow = () => 1;\nconst count = 1;\n";
+        let found: Vec<(String, bool, usize)> =
+            extract_ast_items(src, "app.ts", Language::TypeScript)
+                .into_iter()
+                .filter_map(|item| match item {
+                    AstItem::Function {
+                        name,
+                        is_async,
+                        line,
+                        ..
+                    } => Some((name, is_async, line)),
+                    AstItem::Struct { name, line, .. } => Some((name, false, line)),
+                    _ => None,
+                })
+                .collect();
+        let expected = [
+            ("App", false, 1),
+            ("greet", false, 1),
+            ("Face", false, 2),
+            ("load", true, 3),
+            ("arrow", false, 4),
+        ];
+        assert_eq!(found, expected.map(|(n, a, l)| (n.to_string(), a, l)));
+    }
 }

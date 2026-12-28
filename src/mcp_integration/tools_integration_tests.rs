@@ -94,9 +94,8 @@ async fn red_validate_tool_metadata_must_include_all_parameters() {
     assert!(schema["properties"]["language"].is_object());
     assert_eq!(schema["required"][1], "language");
 
-    // Must have optional rules parameter
-    assert!(schema["properties"]["rules"].is_object());
-    assert_eq!(schema["properties"]["rules"]["type"], "array");
+    // Nothing reads `rules`, so the schema does not offer it
+    assert!(schema["properties"]["rules"].is_null());
 
     // Must have optional thresholds parameter
     assert!(schema["properties"]["thresholds"].is_object());
@@ -167,7 +166,7 @@ async fn red_analyze_tool_must_return_metrics_in_mcp_format() {
 }
 
 #[actix::test]
-async fn red_analyze_tool_must_forward_priority_to_actor() {
+async fn red_analyze_tool_must_accept_the_removed_argument_priority() {
     let analyzer = AnalyzerActor::default().start();
     let tool = AnalyzeTool::new(analyzer.clone());
 
@@ -177,7 +176,7 @@ async fn red_analyze_tool_must_forward_priority_to_actor() {
         "priority": "high"
     });
 
-    // Should not fail - priority is optional
+    // Should not fail: old callers still send `priority`
     let result = tool.execute(params).await;
     assert!(result.is_ok(), "Expected Ok but got: {:?}", result);
 }
@@ -259,7 +258,7 @@ async fn red_transform_tool_must_return_results_in_mcp_format() {
 }
 
 #[actix::test]
-async fn red_transform_tool_must_forward_priority_to_actor() {
+async fn red_transform_tool_must_accept_the_removed_argument_priority() {
     let transformer = TransformerActor::default().start();
     let tool = TransformTool::new(transformer.clone());
 
@@ -270,7 +269,7 @@ async fn red_transform_tool_must_forward_priority_to_actor() {
         "priority": "high"
     });
 
-    // Should not fail - priority is optional
+    // Should not fail: old callers still send `priority`
     let result = tool.execute(params).await;
     assert!(result.is_ok(), "Expected Ok but got: {:?}", result);
 }
@@ -353,7 +352,7 @@ async fn red_validate_tool_must_return_results_in_mcp_format() {
 }
 
 #[actix::test]
-async fn red_validate_tool_must_handle_optional_rules_parameter() {
+async fn red_validate_tool_must_accept_the_removed_argument_rules() {
     let analyzer = AnalyzerActor::default().start();
     let validator = ValidatorActor::default().start();
     let tool = ValidateTool::new(analyzer.clone(), validator.clone());
@@ -364,7 +363,7 @@ async fn red_validate_tool_must_handle_optional_rules_parameter() {
         "rules": ["complexity", "naming"]
     });
 
-    // Should not fail - rules are optional
+    // Should not fail: old callers still send `rules`
     let result = tool.execute(params).await;
     assert!(result.is_ok(), "Expected Ok but got: {:?}", result);
 }
