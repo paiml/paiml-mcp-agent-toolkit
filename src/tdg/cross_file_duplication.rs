@@ -20,31 +20,11 @@
 //!
 //! This module closes that gap with `DuplicateDetectionEngine` (MinHash + LSH).
 //!
-//! ## It does NOT agree numerically with `analyze duplicates`, and cannot
+//! ## It is not the number of `analyze duplicates`
 //!
-//! An earlier draft of this comment claimed the two "agree by construction
-//! rather than by coincidence". That is false, and it was caught by an
-//! adversarial review before it shipped. `analyze duplicates`' headline number
-//! comes from `find_duplicate_blocks` — hash-bucketed LINE BLOCKS over
-//! `ProjectFileDiscovery`'s walk. `DuplicateDetectionEngine` appears there only
-//! in `find_structural_similarities`, as a supplementary near-miss pass, with a
-//! different config and a different denominator. Measured:
-//!
-//! ```text
-//! tree       analyze duplicates      tdg cross_file_ratio
-//! pmat/src   22.025% (4004 files)     7.709% (1569 files)
-//! duende     70.005% (  79 files)    83.579% (  57 files)
-//! pepita      7.832%                 15.174% (20/30)
-//! pzsh       14.096% (  29 files)    15.353% (16/46)
-//! ```
-//!
-//! They agree only on degenerate 0%/100% fixtures. Two things drive the gap:
-//! the denominators differ (TDG measures over the files it GRADED, which is a
-//! subset), and block-hashing and MinHash-LSH answer different questions.
-//!
-//! So do not read the two numbers as the same quantity, and do not "fix" one to
-//! match the other without deciding which question you meant to ask. What this
-//! module guarantees is ORDERING, not equality: a tree with more cross-file
+//! `analyze duplicates` lists copied functions, also with other names. This module
+//! compares runs of tokens, takes names as they are, and measures only the files
+//! that TDG graded. What it guarantees is an order: a tree with more cross-file
 //! duplication loses more of the component than one with less.
 //!
 //! ## What it does NOT do
@@ -114,13 +94,6 @@ impl CrossFileDuplication {
 
 /// The clone engine's language for a path, or `None` when it has no tokenizer
 /// for that extension.
-///
-/// A SUPERSET of `cli::analysis::duplicates_detection`'s table — not the same
-/// one, which an earlier version of this comment claimed. That table has `ts`,
-/// `js`, `c`, `cpp|cc|cxx`; this adds `tsx`, `jsx`, `h`, `hpp`. The difference
-/// is deliberate (a `.tsx` file is TypeScript and the engine tokenizes it) but
-/// it is a difference, and describing it as sameness would send the next reader
-/// to the wrong file to change it.
 ///
 /// TDG grades more languages than the clone engine tokenizes (Go, Java, Ruby,
 /// Lua, SQL, Lean, …); those files are counted as UNMEASURED rather than as

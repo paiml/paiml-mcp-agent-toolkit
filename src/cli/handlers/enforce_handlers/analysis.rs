@@ -701,9 +701,7 @@ pub async fn run_duplication_analysis(
     project_path: &Path,
     profile: &QualityProfile,
 ) -> Result<PhaseOutcome> {
-    use crate::cli::handlers::duplication_analysis::{
-        handle_analyze_duplicates, DuplicateAnalysisConfig,
-    };
+    use crate::cli::analysis::{handle_analyze_duplicates, DuplicateAnalysisConfig};
     use crate::cli::{DuplicateOutputFormat, DuplicateType};
 
     let mut violations = Vec::new();
@@ -717,7 +715,7 @@ pub async fn run_duplication_analysis(
         detection_type: DuplicateType::Exact,
         threshold: 0.8,
         min_lines: 10,
-        max_tokens: 100,
+        max_tokens: None,
         format: DuplicateOutputFormat::Json,
         perf: false,
         include: None,

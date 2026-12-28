@@ -84,17 +84,18 @@ Pattern diversity via information entropy:
 
 ### Duplicate Detection
 
-MinHash + LSH for code clone detection:
-- Configurable similarity threshold
-- Cross-language support (Rust, Python, TS, JS, C, C++, Kotlin)
-- Minimum 10 lines for analysis
+`analyze duplicates` compares whole functions, read from the syntax tree:
+- A duplicate is the same function, or one that differs only in names of its own variables and in values
+- Functions similar at `--threshold` are listed as a hint and do not count
+- Rust, Python, TypeScript, JavaScript, Go, C, C++ and Lua; other languages say "not measured"
+- At least 5 lines and 50 tokens
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
 | `src/services/git_history/commit_embedder.rs` | TF-IDF commit embeddings |
-| `src/services/detection/duplicates.rs` | MinHash/LSH clone detection |
+| `src/services/duplicate_functions/` | Copied and similar functions |
 | `src/services/big_o_analyzer.rs` | Algorithmic complexity analysis |
 
 ## References

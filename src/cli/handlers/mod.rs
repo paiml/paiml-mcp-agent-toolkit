@@ -42,7 +42,6 @@ pub mod defect_prediction_handler;
 pub mod demo_score_handlers; // GH-109/112: Demo Quality scoring (Category G)
 pub mod deps_audit_handlers; // Dependency audit for Sovereign AI stack migration
 pub mod doc_validate_handlers;
-pub mod duplication_analysis;
 pub mod enforce_handlers;
 pub mod enhanced_reporting_handlers;
 pub mod extract_handler; // GH-215: pmat extract --list
@@ -148,7 +147,6 @@ pub use dead_code_handlers::handle_analyze_dead_code;
 pub use defect_prediction_handler::handle_analyze_defect_prediction;
 pub use demo_score_handlers::handle_demo_score; // GH-109/112: Demo Quality scoring
 pub use doc_validate_handlers::ValidateDocsCmd;
-pub use duplication_analysis::handle_analyze_duplicates;
 pub use enforce_handlers::route_enforce_command;
 pub use extract_handler::handle_extract_list; // GH-215: pmat extract --list
 pub use generation_handlers::{

@@ -64,31 +64,21 @@ impl ProjectFileDiscovery {
         }
 
         let walker = builder.build_parallel();
-        let mut files = Vec::new();
-        let max_files = self.config.max_files.unwrap_or(usize::MAX);
 
         // Use parallel walker for performance
         let (tx, rx) = std::sync::mpsc::channel();
-        let found = AtomicUsize::new(0);
         let filter_external = self.config.filter_external_repos;
 
         walker.run(|| {
             let tx = tx.clone();
             let classifier = self.classifier.clone();
-            let found = &found;
 
             Box::new(move |result| {
                 if let Ok(entry) = result {
                     if Self::should_include_entry(&entry, filter_external, &classifier, extensions)
                     {
                         let _ = tx.send(entry.into_path());
-                        found.fetch_add(1, Ordering::Relaxed);
                     }
-                }
-
-                // Stop if we've found enough files
-                if found.load(Ordering::Relaxed) >= max_files {
-                    return WalkState::Quit;
                 }
 
                 WalkState::Continue
@@ -97,14 +87,10 @@ impl ProjectFileDiscovery {
 
         drop(tx); // Close sender
 
-        // Collect results
-        while let Ok(path) = rx.recv() {
-            files.push(path);
-            if files.len() >= max_files {
-                debug!("Reached maximum file limit: {}", max_files);
-                break;
-            }
-        }
+        // Sorted before the limit: the threads of the walk find the files in a new order each run.
+        let mut files: Vec<PathBuf> = rx.into_iter().collect();
+        files.sort_unstable();
+        self.keep_the_first(&mut files);
 
         let elapsed = start.elapsed();
         debug!(
@@ -113,10 +99,20 @@ impl ProjectFileDiscovery {
             files.len()
         );
 
-        // Sort for deterministic output (using unstable for performance)
-        files.sort_unstable();
-
         Ok(files)
+    }
+
+    /// Applies `max_files`, and says so: a verdict on a part of the project must not look whole.
+    fn keep_the_first(&self, files: &mut Vec<PathBuf>) {
+        let found = files.len();
+        files.truncate(self.config.max_files.unwrap_or(found));
+        if files.len() < found {
+            eprintln!(
+                "warning: read the first {} of {found} files under {}",
+                files.len(),
+                self.root.display()
+            );
+        }
     }
 
     /// Create the `WalkBuilder` with appropriate configuration

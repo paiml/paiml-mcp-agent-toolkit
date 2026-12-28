@@ -12,7 +12,6 @@ use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
     sync::{Arc, LazyLock},
 };
 use tracing::{debug, trace};
@@ -93,19 +92,19 @@ pub struct FileDiscoveryConfig {
     pub filter_external_repos: bool,
     /// Additional ignore patterns
     pub custom_ignore_patterns: Vec<String>,
-    /// Maximum number of files to discover
+    /// Keep only the first files, in the order of their paths, and warn
     pub max_files: Option<usize>,
 }
 
 impl Default for FileDiscoveryConfig {
     fn default() -> Self {
         Self {
-            max_depth: Some(15),
+            max_depth: None,
             follow_links: false,
             respect_gitignore: true,
             filter_external_repos: true,
             custom_ignore_patterns: vec![],
-            max_files: Some(50_000), // Safety limit
+            max_files: None,
         }
     }
 }
@@ -139,7 +138,7 @@ impl ProjectFileDiscovery {
 }
 
 /// Every file under `root` that the project's ignore policy admits — whatever
-/// its extension — with no depth or count cap.
+/// its extension.
 ///
 /// THE entry point for an analyzer whose file types are not in the source
 /// whitelist [`ProjectFileDiscovery::discover_files`] applies: `.cu`, `.ptx`,
@@ -150,18 +149,8 @@ impl ProjectFileDiscovery {
 /// `.claude/worktrees/`, 48 checkouts of pmat inside pmat, and counted the tree
 /// ~48 times over. One ignore policy, one implementation.
 ///
-/// The caps are deliberately off. `FileDiscoveryConfig`'s defaults (depth 15,
-/// 50,000 files) silently shrink the population an analyzer reports on, and a
-/// verdict that quietly covers part of a tree is the defect this function
-/// exists to remove.
 pub fn project_files(root: &Path) -> Result<Vec<PathBuf>> {
-    ProjectFileDiscovery::new(root.to_path_buf())
-        .with_config(FileDiscoveryConfig {
-            max_depth: None,
-            max_files: None,
-            ..FileDiscoveryConfig::default()
-        })
-        .discover_all_files()
+    ProjectFileDiscovery::new(root.to_path_buf()).discover_all_files()
 }
 
 // Include implementation files

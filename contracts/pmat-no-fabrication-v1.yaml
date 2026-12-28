@@ -185,7 +185,7 @@ falsification_tests:
       On two byte-identical files, the default (`--detection-type all`) reports
       at least as many duplicates as `--detection-type exact`. Before the fix,
       exact found 13 and all found 0 on the same input (124 vs 0 on real source).
-    test: cargo test --lib no_fabrication::all_mode_is_superset
+    test: cargo test --lib duplicates::tests::the_default_type_finds_what_every_other_type_finds
     if_fails: the default invocation reports clean code as clean when it is duplicated
   - id: FALSIFY-NOFAB-005
     rule: Reported source lines are real source lines

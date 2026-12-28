@@ -35,7 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - In every language, a helper in a test file that a string in a test names is in use.
 - **`analyze dead-code` no longer guesses about Rust without a `Cargo.toml` (`#2778`).** The compiler judges Rust, and without a package it has nothing to judge. The library function `analyze_dead_code_multi_language` ends with an error there.
   - One run still reads one language, the main one of the project. `files_discovered` counts the others.
+- **`analyze duplicates` compares whole functions (`#2779`).** It cut files into blocks of lines, so one copied function came out as several pieces, and a copy with two new lines not at all. Now it reads the syntax tree of Rust, Python, TypeScript, JavaScript, Go, C, C++ and Lua.
+  - A duplicate is the same function, or one that differs only in its own name, the names of variables it declares, and values. Types, operators, fields and called functions have to match: `map(parse_a)` is not a copy of `map(parse_b)`.
+  - Functions similar at `--threshold` are a hint. They moved from `duplicate_blocks` to the new `similar_blocks`, and no longer count in the lines and the percentage. Each is compared with the longest function of its group only.
+  - `total_duplicates` counts exact and renamed copies. A renamed copy has the similarity 1.0. New fields: `name`, `in_tests`, `not_measured` and `listing.similar_*`.
+  - Java, Kotlin, C#, Ruby, PHP, Swift, Scala and files that do not parse say "not measured", not 0.
+  - Functions under 5 lines or 50 tokens are left out. `--max-tokens` has no default any more: it left long functions out without a word.
+  - Test code is compared with test code only.
+  - In SARIF, a similar function has the rule `similar-code` and the level `note`.
 - **`analyze reachability` has a fourth answer, "read as text" (`#2778`).** A `.rs` file that a compiled file reads with `include_str!`, or by its path if it lies among test data, was called an orphan. The JSON lists such files in `read_as_text`. The targets of packages outside the workspace count too, such as those in `fuzz/`, and a `mod x;` in a string is no declaration any more.
+
+- **Large projects are read whole.** Every command that looks for source files stopped at 50,000 files without a word, and which files it had by then changed from run to run. Files more than 15 folders deep were left out too. Both limits are gone. `context` still reads at most 5,000 files for complexity and 10,000 for the syntax tree. These are now always the same files, and a warning says so.
 
 ### Added
 

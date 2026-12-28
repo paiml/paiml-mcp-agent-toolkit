@@ -124,7 +124,7 @@ pub fn ensure_files_were_analyzed(
 ///
 /// Every `--top-files` flag in the CLI is documented as "Number of top files to
 /// show (0 = all)", but the rule had been written out by hand at each renderer
-/// that bothered — `defect_formatter.rs`, `duplicates_output.rs`,
+/// that bothered — `defect_formatter.rs`, `duplicates/output.rs`,
 /// `provability_helpers_summary.rs` — and simply omitted at the rest, where a
 /// hardcoded `.iter().take(5)` / `.take(10)` stood in its place. Five commands
 /// (`analyze satd`, `analyze proof-annotations`, `analyze comprehensive`,

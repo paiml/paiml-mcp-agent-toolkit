@@ -960,7 +960,7 @@ pub enum AnalyzeCommands {
         top_files: usize,
     },
 
-    /// Detect duplicate code using vectorized `MinHash` and AST embeddings
+    /// Find functions that are copies of each other, also with other names of variables and values
     Duplicates {
         /// Path to analyze (defaults to current directory)
         #[arg(long, short = 'p', default_value = ".")]
@@ -974,17 +974,17 @@ pub enum AnalyzeCommands {
         #[arg(long, default_value = "all")]
         detection_type: DuplicateType,
 
-        /// Similarity threshold for semantic clones (0.0-1.0)
+        /// From which share of common code two functions are listed as similar (0.0-1.0)
         #[arg(long, default_value = "0.85")]
         threshold: f32,
 
-        /// Minimum number of lines for duplicate detection
+        /// Leave out functions with fewer lines
         #[arg(long, default_value = "5")]
         min_lines: usize,
 
-        /// Maximum number of tokens to analyze per fragment
-        #[arg(long, default_value = "128")]
-        max_tokens: usize,
+        /// Leave out functions with more tokens
+        #[arg(long)]
+        max_tokens: Option<usize>,
 
         /// Output format
         #[arg(long, short = 'f', value_enum, default_value = "summary")]
