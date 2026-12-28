@@ -158,7 +158,7 @@ exclude = [
 # 2026-12-27, LOWERED 1485 -> 1465 (GH-2687). The second MCP dispatcher and the old demo page are gone; measured on the branch; banked with zero slack.
 # 2026-12-28, LOWERED 1455 -> 1221 (GH-2778). Every item that no command, MCP tool or example reaches is gone; measured on the branch; banked with zero slack.
 # 2026-12-28, LOWERED 1221 -> 1212 (GH-2778). Fields, arguments and event types that nothing reads are gone too; measured on the branch; banked with zero slack.
-baseline = 1212
+baseline = 1211
 
 [entropy]
 # Entropy analysis configuration (#227)

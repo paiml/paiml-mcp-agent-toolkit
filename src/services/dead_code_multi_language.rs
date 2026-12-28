@@ -1,42 +1,230 @@
-//! Multi-Language Dead Code Analysis Module (BUG-004 Fix)
+//! Dead code in every language but Rust, which the compiler judges.
 //!
-//! This module provides dead code detection across multiple programming languages
-//! without requiring Cargo.toml or assuming Rust projects.
-//!
-//! Fixes:
-//! - BUG-004: Dead code analyzer broken for non-Rust projects
+//! The reference graph over the syntax trees (`reference_graph`) does the work. This module
+//! picks the language and holds the result.
 
 #![cfg_attr(coverage_nightly, coverage(off))]
-use anyhow::{Context, Result};
-use regex::Regex;
-use std::collections::HashSet;
+use anyhow::Result;
 use std::path::Path;
 use tracing::{debug, info};
 use walkdir::WalkDir;
 
-// Pre-compiled regex patterns
-include!("dead_code_multi_language_regex.rs");
+/// Dead code analysis result
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeadCodeResult {
+    pub language: String,
+    pub dead_functions: Vec<DeadFunction>,
+    pub total_functions: usize,
+    /// Source files the strategy actually walked (#720).
+    ///
+    /// The caller used to report `total_functions.max(1)` as its file count, so a
+    /// 2-file Python fixture with 4 functions printed "Files Analyzed | 4" while
+    /// the summary beside it correctly said 2. Every strategy already has the
+    /// file list in hand, so this is the count of that list -- never a function
+    /// count, and never `.max(1)` inventing a file for an empty project.
+    pub total_files: usize,
+    pub dead_code_percentage: f64,
+    /// Whether the analysed target is a LIBRARY, and hence whether its exported
+    /// items were treated as reachability roots rather than as dead code.
+    ///
+    /// A library's public API is un-called by construction — its callers are
+    /// outside the tree — so an engine that has only "nothing calls it" to go on
+    /// reports the whole API as dead. This records which way the question was
+    /// answered, INCLUDING when it could not be answered, because the reader has
+    /// to know whether an un-called export was kept or listed. See
+    /// [`LibraryTarget`].
+    pub library_target: LibraryTarget,
+    /// How many exported definitions `library_target` turned into reachability
+    /// roots. Always `0` unless the verdict is
+    /// [`LibraryTarget::Library`] — an undetermined verdict seeds nothing, which
+    /// is the fact the disclosure exists to convey.
+    pub exported_roots: usize,
+    /// `file:line name: reason` of each item that looks dead, but that something may use which
+    /// the analysis cannot see. It is not in the list of dead items.
+    pub uncertain: Vec<String>,
+}
 
-// Types, traits, and dispatch
-include!("dead_code_multi_language_types.rs");
+#[derive(Debug, Clone, PartialEq)]
+/// Dead function.
+pub struct DeadFunction {
+    pub name: String,
+    pub file: String,
+    pub line: usize,
+    pub reason: String,
+    pub is_class: bool,
+    /// Is it in a test? `None` where the analyzer does not know.
+    pub in_test: Option<bool>,
+    /// The lines from the first to the last one, where the analyzer knows them.
+    pub lines: Option<usize>,
+}
 
-// Library-target detection: an exported item of a library is a ROOT
-include!("dead_code_multi_language_library.rs");
+/// What the analyzer could decide about the analysed target being a LIBRARY,
+/// and hence about whether its exported items are entry points.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LibraryTarget {
+    /// A library, on the evidence named. Its exported items were enumerated and
+    /// seeded as reachability roots, so an un-called export is not dead.
+    Library { evidence: String },
+    /// Not a library, on the evidence named: nothing here is reachable from
+    /// outside the tree, so an un-called item is dead.
+    NotLibrary { evidence: String },
+    /// Could not be decided. Exports were NOT seeded as roots — so an un-called
+    /// export IS listed as dead — and `reason` says why the analyzer could not
+    /// tell one from the other. Stated rather than assumed: this is the case
+    /// where a reader has to apply their own knowledge of the project, and they
+    /// can only do that if the report admits the gap.
+    Undetermined { reason: String },
+}
 
-// Language strategy implementations
-include!("dead_code_multi_language_strategies.rs");
+impl LibraryTarget {
+    /// The one-word verdict published in the report.
+    pub fn verdict(&self) -> &'static str {
+        match self {
+            Self::Library { .. } => "library",
+            Self::NotLibrary { .. } => "not-a-library",
+            Self::Undetermined { .. } => "undetermined",
+        }
+    }
 
-// C, C++, Python analysis helpers
-include!("dead_code_multi_language_c_python.rs");
+    /// The evidence behind the verdict, or — when undetermined — what could not
+    /// be decided and why.
+    pub fn detail(&self) -> &str {
+        match self {
+            Self::Library { evidence } | Self::NotLibrary { evidence } => evidence,
+            Self::Undetermined { reason } => reason,
+        }
+    }
+}
 
-// Lua analysis helpers
-include!("dead_code_multi_language_lua.rs");
+/// Languages with a dead-code strategy, and the extensions that identify them.
+///
+/// Used to answer "is there anything here I *can* analyse?" when the project's
+/// dominant language has no strategy.
+const DEAD_CODE_SUPPORTED_LANGUAGES: &[(&str, &[&str])] = &[
+    ("c", &["c", "h"]),
+    ("cpp", &["cpp", "cc", "cxx", "hpp", "hxx"]),
+    ("python", &["py"]),
+    ("lua", &["lua"]),
+    ("go", &["go"]),
+    ("typescript", &["ts", "tsx", "mts", "cts"]),
+    ("javascript", &["js", "jsx", "mjs", "cjs"]),
+];
 
-// Rust-specific analysis helpers
-include!("dead_code_multi_language_rust.rs");
+/// Is there a file with one of these endings below `path`?
+fn has_files(path: &Path, endings: &[&str]) -> bool {
+    let files = WalkDir::new(path).max_depth(10).into_iter().flatten();
+    let mut files = files.filter(|entry| entry.file_type().is_file());
+    files.any(|entry| {
+        let ending = entry.path().extension().and_then(|ending| ending.to_str());
+        ending.is_some_and(|ending| endings.contains(&ending))
+    })
+}
 
-// A library's exported items are ROOTS, per language where that is
-// determinable — and a stated disclosure where it is not.
+/// The language that is measured: the dominant one, or one that is there and can be measured.
+fn measured_language(path: &Path, dominant: &str) -> Result<&'static str> {
+    if dominant == "rust" {
+        anyhow::bail!("the compiler judges Rust: use `pmat analyze dead-code` on its package");
+    }
+    let mut languages = DEAD_CODE_SUPPORTED_LANGUAGES.iter();
+    if let Some((name, _)) = languages.find(|(name, _)| *name == dominant) {
+        return Ok(name);
+    }
+    let mut languages = DEAD_CODE_SUPPORTED_LANGUAGES.iter();
+    if let Some((name, _)) = languages.find(|(_, endings)| has_files(path, endings)) {
+        debug!("{dominant} cannot be measured; falling back to {name}");
+        return Ok(name);
+    }
+    let supported = DEAD_CODE_SUPPORTED_LANGUAGES.iter().map(|(name, _)| *name);
+    let supported: Vec<&str> = supported.collect();
+    anyhow::bail!(
+        "Dead code analysis not supported for language: {dominant}, and no {} source files were found under {}",
+        supported.join(", "),
+        path.display()
+    )
+}
+
+/// Analyze dead code in the language of the project
+#[provable_contracts_macros::contract("pmat-core.yaml", equation = "path_exists")]
+pub fn analyze_dead_code_multi_language(path: &Path) -> Result<DeadCodeResult> {
+    info!("Starting multi-language dead code analysis at: {:?}", path);
+
+    // Without this check the answer was "not supported for language: unknown".
+    if !path.exists() {
+        return Err(anyhow::anyhow!("Path not found: {}", path.display()));
+    }
+    let detection =
+        crate::services::enhanced_language_detection::detect_project_language_enhanced(path);
+    let language = measured_language(path, &detection.language)?;
+    read(language, path).ok_or_else(|| not_built(language))
+}
+
+#[cfg(any(
+    feature = "python-ast",
+    feature = "typescript-ast",
+    feature = "go-ast",
+    feature = "c-ast",
+    feature = "lua-ast"
+))]
+fn read(language: &str, path: &Path) -> Option<DeadCodeResult> {
+    crate::services::reference_graph::result::analyze(language, path)
+}
+
+#[cfg(not(any(
+    feature = "python-ast",
+    feature = "typescript-ast",
+    feature = "go-ast",
+    feature = "c-ast",
+    feature = "lua-ast"
+)))]
+fn read(_language: &str, _path: &Path) -> Option<DeadCodeResult> {
+    None
+}
+
+fn not_built(language: &str) -> anyhow::Error {
+    let feature = match language {
+        "javascript" => "typescript",
+        language => language,
+    };
+    anyhow::anyhow!(
+        "{language} was not measured: this pmat is built without the feature {feature}-ast"
+    )
+}
+
+/// Dead functions as a percentage of defined ones, and `0.0` over no functions
+/// at all rather than a division by zero.
+///
+pub(crate) fn dead_percentage_of(dead: usize, total: usize) -> f64 {
+    if total > 0 {
+        #[allow(clippy::cast_precision_loss)]
+        {
+            (dead as f64 / total as f64) * 100.0
+        }
+    } else {
+        0.0
+    }
+}
+
+#[cfg(test)]
+mod dead_percentage_of_tests {
+    use super::dead_percentage_of;
+
+    #[test]
+    fn one_dead_of_four_is_twenty_five_percent() {
+        assert_eq!(dead_percentage_of(1, 4), 25.0);
+    }
+
+    #[test]
+    fn three_dead_of_eight_is_thirty_seven_point_five_percent() {
+        assert_eq!(dead_percentage_of(3, 8), 37.5);
+    }
+
+    #[test]
+    fn zero_total_gives_zero() {
+        assert_eq!(dead_percentage_of(0, 0), 0.0);
+        assert_eq!(dead_percentage_of(5, 0), 0.0);
+    }
+}
+
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 #[path = "dead_code_multi_language_library_tests.rs"]
@@ -58,8 +246,8 @@ mod tests {
 
         assert_eq!(result.language, "c");
         assert_eq!(
-            result.total_functions, 2,
-            "Should find 2 functions: used_function and unused_function"
+            result.total_functions, 3,
+            "main, used_function and unused_function"
         );
         assert_eq!(
             result.dead_functions.len(),
@@ -180,7 +368,7 @@ mod tests {
         .unwrap();
         let err =
             analyze_dead_code_multi_language(temp.path()).expect_err("nothing analysable here");
-        assert!(err.to_string().contains("no rust, c, cpp, python, lua, go"));
+        assert!(err.to_string().contains("no c, cpp, python, lua, go"));
     }
 
     #[cfg(all(feature = "typescript-ast", feature = "go-ast"))]
@@ -247,249 +435,5 @@ mod tests {
         )
         .unwrap();
         temp
-    }
-
-    #[test]
-    fn test_lua_dead_code_detection_basic() {
-        let temp = TempDir::new().unwrap();
-        // Create a Lua project with used and unused functions
-        std::fs::write(
-            temp.path().join("main.lua"),
-            concat!(
-                "local function used_helper()\n",
-                "    return 42\n",
-                "end\n",
-                "\n",
-                "local function dead_helper()\n",
-                "    return 99\n",
-                "end\n",
-                "\n",
-                "function run()\n",
-                "    local x = used_helper()\n",
-                "    return x\n",
-                "end\n",
-            ),
-        )
-        .unwrap();
-
-        let lua_files = find_files_by_extension(temp.path(), &["lua"]);
-        let (defined, called) = analyze_lua_files(&lua_files).unwrap();
-
-        assert_eq!(defined.len(), 3, "Should find 3 functions");
-        assert!(
-            called.contains("used_helper"),
-            "used_helper should be in calls"
-        );
-        assert!(
-            !called.contains("dead_helper"),
-            "dead_helper should NOT be in calls"
-        );
-
-        let dead = find_uncalled_functions(&defined, &called);
-        let dead_names: Vec<&str> = dead.iter().map(|d| d.name.as_str()).collect();
-        assert!(
-            dead_names.contains(&"dead_helper"),
-            "dead_helper should be dead"
-        );
-        assert!(
-            !dead_names.contains(&"used_helper"),
-            "used_helper should not be dead"
-        );
-    }
-
-    #[test]
-    fn test_lua_module_export_awareness() {
-        let temp = TempDir::new().unwrap();
-        // Module pattern: functions on M are exported via `return M`
-        std::fs::write(
-            temp.path().join("mymodule.lua"),
-            concat!(
-                "local M = {}\n",
-                "\n",
-                "function M.public_api()\n",
-                "    return M.internal_calc()\n",
-                "end\n",
-                "\n",
-                "function M.internal_calc()\n",
-                "    return 42\n",
-                "end\n",
-                "\n",
-                "local function truly_dead()\n",
-                "    return 0\n",
-                "end\n",
-                "\n",
-                "return M\n",
-            ),
-        )
-        .unwrap();
-
-        let lua_files = find_files_by_extension(temp.path(), &["lua"]);
-        let (defined, called) = analyze_lua_files(&lua_files).unwrap();
-
-        // Module functions should be treated as exported (called)
-        assert!(
-            called.contains("public_api"),
-            "M.public_api should be marked as exported"
-        );
-        assert!(
-            called.contains("internal_calc"),
-            "M.internal_calc should be marked as exported"
-        );
-
-        let dead = find_uncalled_functions(&defined, &called);
-        let dead_names: Vec<&str> = dead.iter().map(|d| d.name.as_str()).collect();
-        assert!(
-            dead_names.contains(&"truly_dead"),
-            "truly_dead should be dead"
-        );
-        assert!(
-            !dead_names.contains(&"public_api"),
-            "exported funcs should not be dead"
-        );
-        assert!(
-            !dead_names.contains(&"internal_calc"),
-            "exported funcs should not be dead"
-        );
-    }
-
-    #[test]
-    fn test_lua_table_field_function_export() {
-        let temp = TempDir::new().unwrap();
-        // Alternative module pattern: M.name = function(...)
-        std::fs::write(
-            temp.path().join("alt_module.lua"),
-            concat!(
-                "local M = {}\n",
-                "\n",
-                "M.handler = function(req)\n",
-                "    return req\n",
-                "end\n",
-                "\n",
-                "M.middleware = function(ctx)\n",
-                "    return ctx\n",
-                "end\n",
-                "\n",
-                "local function orphan()\n",
-                "    return nil\n",
-                "end\n",
-                "\n",
-                "return M\n",
-            ),
-        )
-        .unwrap();
-
-        let lua_files = find_files_by_extension(temp.path(), &["lua"]);
-        let (defined, called) = analyze_lua_files(&lua_files).unwrap();
-
-        assert!(called.contains("handler"), "M.handler should be exported");
-        assert!(
-            called.contains("middleware"),
-            "M.middleware should be exported"
-        );
-
-        let dead = find_uncalled_functions(&defined, &called);
-        let dead_names: Vec<&str> = dead.iter().map(|d| d.name.as_str()).collect();
-        assert!(dead_names.contains(&"orphan"), "orphan should be dead");
-        assert_eq!(dead.len(), 1, "Only orphan should be dead");
-    }
-
-    #[test]
-    fn test_lua_no_module_return_no_exports() {
-        let temp = TempDir::new().unwrap();
-        // File without module return - no export awareness
-        std::fs::write(
-            temp.path().join("script.lua"),
-            concat!(
-                "local M = {}\n",
-                "\n",
-                "function M.something()\n",
-                "    return 1\n",
-                "end\n",
-                "\n",
-                "-- no return M at end\n",
-                "print(\"hello\")\n",
-            ),
-        )
-        .unwrap();
-
-        let lua_files = find_files_by_extension(temp.path(), &["lua"]);
-        let (defined, called) = analyze_lua_files(&lua_files).unwrap();
-
-        // Without `return M`, M.something is NOT auto-exported
-        assert!(
-            !called.contains("something"),
-            "Without module return, not auto-exported"
-        );
-        let dead = find_uncalled_functions(&defined, &called);
-        assert_eq!(dead.len(), 1);
-        assert_eq!(dead[0].name, "something");
-    }
-
-    #[test]
-    fn test_lua_detect_module_return() {
-        assert_eq!(
-            detect_lua_module_return("return M\n"),
-            Some("M".to_string())
-        );
-        assert_eq!(
-            detect_lua_module_return("return MyModule\n"),
-            Some("MyModule".to_string())
-        );
-        assert_eq!(
-            detect_lua_module_return("x = 1\nreturn M\n"),
-            Some("M".to_string())
-        );
-        assert_eq!(
-            detect_lua_module_return("return M\n-- trailing comment\n"),
-            Some("M".to_string())
-        );
-        assert_eq!(detect_lua_module_return("print('done')\n"), None);
-        assert_eq!(detect_lua_module_return("return 1, 2, 3\n"), None);
-        assert_eq!(detect_lua_module_return(""), None);
-    }
-
-    #[test]
-    fn test_lua_test_files_excluded_from_definitions() {
-        let temp = TempDir::new().unwrap();
-        std::fs::create_dir_all(temp.path().join("tests")).unwrap();
-        std::fs::write(
-            temp.path().join("tests/test_main.lua"),
-            concat!(
-                "local function test_helper()\n",
-                "    return true\n",
-                "end\n",
-                "\n",
-                "function test_run()\n",
-                "    used_in_prod()\n",
-                "end\n",
-            ),
-        )
-        .unwrap();
-        std::fs::write(
-            temp.path().join("main.lua"),
-            concat!("local function used_in_prod()\n", "    return 1\n", "end\n",),
-        )
-        .unwrap();
-
-        let lua_files = find_files_by_extension(temp.path(), &["lua"]);
-        let (defined, called) = analyze_lua_files(&lua_files).unwrap();
-
-        // Test file functions should NOT be in defined list
-        let def_names: Vec<&str> = defined.iter().map(|d| d.name.as_str()).collect();
-        assert!(
-            !def_names.contains(&"test_helper"),
-            "Test functions excluded"
-        );
-        assert!(!def_names.contains(&"test_run"), "Test functions excluded");
-        assert!(
-            def_names.contains(&"used_in_prod"),
-            "Prod functions included"
-        );
-
-        // But calls FROM test files should still be tracked
-        assert!(
-            called.contains("used_in_prod"),
-            "Calls from tests should be tracked"
-        );
     }
 }

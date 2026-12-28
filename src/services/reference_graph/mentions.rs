@@ -70,8 +70,11 @@ pub(super) fn kind_of(file: &std::path::Path) -> Option<Text> {
     let ending = name.rsplit('.').next()?;
     let mut kinds = KINDS.iter();
     let (kind, _) = kinds.find(|(_, endings)| endings.contains(&ending))?;
-    let is_history = HISTORY.iter().any(|word| name.starts_with(word));
-    (!is_history).then_some(*kind)
+    (!is_history(&name)).then_some(*kind)
+}
+
+pub(super) fn is_history(name: &str) -> bool {
+    HISTORY.iter().any(|word| name.starts_with(word))
 }
 
 /// Note where `text` mentions one of `names`.

@@ -510,72 +510,14 @@ fn copy_rust_tree(from: &std::path::Path, to: &std::path::Path) -> usize {
     copied
 }
 
-/// A REAL directory of this repository — `src/models`, the sharpest case there
-/// is — and the finding set MCP `analyze_dead_code` published over it:
+/// `src/models` of this repository, without the manifest above it. The compiler has no package
+/// to judge, so nothing was measured: the CLI fails, and the MCP tool says the same words.
 ///
-/// ```text
-///   pmat analyze dead-code -p src/models    ->  0
-///   MCP  analyze_dead_code {src/models}     -> 50
-/// ```
-///
-/// Fifty. `fmt`, `serialize`, `visit_str`, `deserialize_bool_lenient` — trait
-/// impls the compiler can see being called, and `#[serde(default = "…")]`
-/// helpers the derive macro calls — all reported dead, because the reachability
-/// analyzer calls every un-called item dead and a library's API is un-called by
-/// construction. That is the false positive this fix is about, and it is not
-/// something a disclosure field could have made true.
-///
-/// The control is that same analyzer, run here over the same content, so this
-/// test cannot pass because the fixture went blunt: if the 50 ever stop being
-/// producible, the control says so rather than leaving an empty comparison
-/// looking like a pass.
-///
-/// The in-repo control and the copy do NOT report the same set, and the
-/// difference is the point: `src/models` is inside this crate, so the analyzer
-/// walks up to the manifest and treats the crate's exports as roots; the copy
-/// has no crate above it and says so. The copy is therefore the superset, and it
-/// is the set the MCP tool is held to.
-///
-/// The analysis runs over a COPY, in a temp dir, and that is deliberate: rooting
-/// it at the real `src/models` makes `cargo check` compile this entire crate —
-/// measured at 4m13s here — inside a unit test of that crate. The copy carries
-/// the same 89 real files and the same names; what it does not carry is a
-/// manifest, so the run ends in a stated failure instead of a four-minute one.
-/// Both halves of the contract are then checked at once: the tool does not
-/// republish a single one of the reachability analyzer's names, and it does not
-/// answer with a silent zero either — it says which path it could not analyse
-/// and why, with the same error the CLI fails with.
+/// It once listed 50 names there, `fmt` and `serialize` among them, from an engine that called
+/// each function dead that nothing in the folder calls.
 #[tokio::test]
-async fn the_mcp_tool_does_not_republish_reachability_findings_over_a_real_repo_directory() {
-    use crate::services::dead_code_multi_language::analyze_dead_code_multi_language;
-
+async fn the_mcp_tool_says_that_rust_without_a_manifest_was_not_measured() {
     let models = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/models");
-    assert!(models.is_dir(), "{} is not a directory", models.display());
-
-    // CONTROL, over the real directory.
-    let control = analyze_dead_code_multi_language(&models).expect("reachability analyzer runs");
-    let control_names: std::collections::BTreeSet<String> = control
-        .dead_functions
-        .iter()
-        .map(|f| f.name.clone())
-        .collect();
-    assert!(
-        control_names.len() >= 25,
-        "the control stopped being the sharp case: {} name(s) over {}",
-        control_names.len(),
-        models.display()
-    );
-    // Two of them, spelled out: a `Display::fmt` and a `Serialize::serialize`.
-    // Neither can be dead — the compiler reports neither — and both were in the
-    // 50.
-    for live in ["fmt", "serialize"] {
-        assert!(
-            control_names.contains(live),
-            "control no longer names `{live}`, so this test would no longer be about \
-             live API being called dead: {control_names:?}"
-        );
-    }
-
     let tmp = tempfile::Builder::new()
         .prefix("dcparity-models")
         .tempdir()
@@ -587,54 +529,9 @@ async fn the_mcp_tool_does_not_republish_reachability_findings_over_a_real_repo_
         "expected a real tree, copied {copied} file(s)"
     );
 
-    // The copy carries the same tree, minus the one thing a copy cannot carry:
-    // the crate above it. `src/models` is part of THIS crate, so the analyzer
-    // walks up to the manifest, finds a library target and seeds the crate's
-    // exports as roots — eight `pub fn`s of `src/models` are rescued that way,
-    // which is the same false positive #1013 removed from the cargo path. The
-    // copy has no manifest above it, says so (`library_target: undetermined`)
-    // and seeds nothing, so it reports everything the in-repo control reports
-    // AND the exports the enclosing crate rescued.
-    //
-    // That superset is the sharper fixture of the two, and it is the set the MCP
-    // tool is checked against below — stricter than the control, not looser.
-    let copy_control =
-        analyze_dead_code_multi_language(copy).expect("reachability analyzer runs on the copy");
-    let copy_names: std::collections::BTreeSet<String> = copy_control
-        .dead_functions
-        .iter()
-        .map(|f| f.name.clone())
-        .collect();
-    assert!(
-        copy_names.is_superset(&control_names),
-        "the copy is not the same tree as {}: it lost {:?}",
-        models.display(),
-        control_names.difference(&copy_names).collect::<Vec<_>>()
-    );
-    for live in ["fmt", "serialize"] {
-        assert!(
-            copy_names.contains(live),
-            "the copy no longer names `{live}`, so this test would no longer be about \
-             live API being called dead: {copy_names:?}"
-        );
-    }
-
     let mcp = crate::mcp_pmcp::tool_functions::analyze_dead_code(&[copy.to_path_buf()], false)
         .await
         .expect("MCP dead-code analysis returns a payload");
-    let reported: std::collections::BTreeSet<String> = mcp_findings(&mcp)
-        .into_iter()
-        .map(|(_, _, name, _)| name)
-        .collect();
-    let repeated: Vec<&String> = reported.intersection(&copy_names).collect();
-    assert!(
-        repeated.is_empty(),
-        "MCP `analyze_dead_code` republished {} of the reachability analyzer's findings over \
-         a real library subtree of this repo, including {repeated:?}; \
-         `pmat analyze dead-code -p src/models` reports none of them",
-        repeated.len()
-    );
-
     // And the zero is not a silent one. The CLI fails on this path; the payload
     // has to name the path and say the same thing, or a client cannot tell "no
     // dead code" from "not analysed".

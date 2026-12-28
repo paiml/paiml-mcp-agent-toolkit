@@ -9,19 +9,31 @@ use std::path::Path;
 
 /// What the languages call the same things.
 struct Words {
+    /// What would say who uses the code.
     manifests: &'static str,
+    /// What becomes of an unused public function when nothing says so.
+    unknown: &'static str,
     /// Where the language lists a public API.
     api: &'static str,
     /// Why a package counts as a library.
     library: &'static str,
+    /// What that means for a program beside it.
+    beside: &'static str,
     program: &'static str,
     /// What others may use, and so is not dead in a library.
     public: &'static str,
 }
 
+const DEAD: &str = "counts as dead";
+const USED: &str = ", so there it counts as used";
+const UNCERTAIN: &str = "counts as uncertain, unless `[dead_code] public_api` lists what others \
+                         may use";
+
 #[cfg(feature = "python-ast")]
 const PYTHON: Words = Words {
-    manifests: "pyproject.toml, setup.py or setup.cfg makes",
+    manifests: "pyproject.toml, setup.py or setup.cfg makes this code a package",
+    unknown: DEAD,
+    beside: USED,
     api: "`__all__` and no `__init__.py`",
     library: "makes a package without a command",
     program: "installs a command",
@@ -30,7 +42,9 @@ const PYTHON: Words = Words {
 
 #[cfg(feature = "typescript-ast")]
 const SCRIPT: Words = Words {
-    manifests: "package.json makes",
+    manifests: "package.json makes this code a package",
+    unknown: DEAD,
+    beside: USED,
     api: "`[dead_code] public_api`",
     library: "makes a package that others can install",
     program: "belongs to a program",
@@ -39,22 +53,59 @@ const SCRIPT: Words = Words {
 
 #[cfg(feature = "go-ast")]
 const GO: Words = Words {
-    manifests: "go.mod makes",
+    manifests: "go.mod makes this code a package",
+    unknown: DEAD,
+    beside: USED,
     api: "`[dead_code] public_api`",
     library: "makes a module without a program",
     program: "makes a module with a program",
     public: "exported name outside `internal`",
 };
 
+#[cfg(feature = "c-ast")]
+const C: Words = Words {
+    manifests: "source file defines `main` and no build file makes a library",
+    unknown: UNCERTAIN,
+    api: "`[dead_code] public_api`",
+    library: "builds a library",
+    beside: "",
+    program: "defines `main`",
+    public: "function that a header declares",
+};
+
+#[cfg(feature = "lua-ast")]
+const LUA: Words = Words {
+    manifests: "rockspec or main.lua says who loads this code",
+    unknown: UNCERTAIN,
+    api: "`[dead_code] public_api`",
+    library: "makes a rock without a command",
+    beside: USED,
+    program: "belongs to a program",
+    public: "function in the table that a module returns",
+};
+
 /// The dead code of the project around `path`, or `None` for a language without a reader.
 pub(crate) fn analyze(language: &str, path: &Path) -> Option<DeadCodeResult> {
-    let (report, words) = match language {
+    let (report, words): (Report, Words) = match language {
         #[cfg(feature = "python-ast")]
         "python" => (super::python_project::analyze(path), PYTHON),
         #[cfg(feature = "typescript-ast")]
         "javascript" | "typescript" => (super::script_project::analyze(path), SCRIPT),
         #[cfg(feature = "go-ast")]
         "go" => (super::go_project::analyze(path), GO),
+        _ => return analyze_other(language, path),
+    };
+    Some(result(language, &report, &words))
+}
+
+fn analyze_other(language: &str, path: &Path) -> Option<DeadCodeResult> {
+    let (report, words): (Report, Words) = match language {
+        #[cfg(feature = "c-ast")]
+        "c" => (super::c_project::analyze(path), C),
+        #[cfg(feature = "cpp-ast")]
+        "cpp" => (super::c_project::analyze(path), C),
+        #[cfg(feature = "lua-ast")]
+        "lua" => (super::lua_project::analyze(path), LUA),
         _ => return None,
     };
     Some(result(language, &report, &words))
@@ -118,8 +169,8 @@ fn library_target(report: &Report, words: &Words) -> LibraryTarget {
     if libraries.is_empty() {
         return LibraryTarget::Undetermined {
             reason: format!(
-                "no {} this code a package, so an unused public function counts as dead; {api}",
-                words.manifests
+                "no {}, so an unused public function {}; {api}",
+                words.manifests, words.unknown
             ),
         };
     }
@@ -143,10 +194,7 @@ fn program_target(
     let (program, public) = (words.program, words.public);
     let mixed = match libraries {
         "" => String::new(),
-        _ => format!(
-            " ({libraries} {}, so there it counts as used)",
-            words.library
-        ),
+        _ => format!(" ({libraries} {}{})", words.library, words.beside),
     };
     let mut packages = report.packages.iter().filter(|package| package.program);
     if packages.all(|package| package.listed) {

@@ -129,8 +129,6 @@ fn complexity_exclude_globs(project_path: &Path) -> Vec<glob::Pattern> {
         // Lint rule implementations have inherent pattern-matching complexity
         "**/comply_cb_detect/**",
         "**/comply_cb_detect.rs",
-        // Language analysis infrastructure: inherently complex pattern matching
-        "**/dead_code_multi_language.rs",
         "**/mcp_integration/**",
         // MCP tool functions: thin dispatch wrappers with many match arms
         "**/mcp_pmcp/tool_functions/**",
