@@ -89,7 +89,7 @@ fn an_undetermined_target_names_what_it_could_not_decide() {
         "nothing in a bare .c tree declares a library or an executable: {json}"
     );
     assert!(
-        json.contains("no CMakeLists.txt"),
+        json.contains("no source file defines `main`"),
         "the reason must name what was missing, not just that something was: {json}"
     );
     assert!(
@@ -127,7 +127,7 @@ fn the_text_summary_discloses_an_undetermined_verdict() {
     );
     assert!(rendered.contains("undetermined"), "{rendered}");
     assert!(
-        rendered.contains("external linkage"),
+        rendered.contains("no build file makes a library"),
         "the reason must reach the human-readable surface too: {rendered}"
     );
 }
@@ -198,7 +198,7 @@ async fn the_mcp_payload_carries_the_verdict_per_path() {
     assert!(
         scope["library_target"]["detail"]
             .as_str()
-            .is_some_and(|d| d.contains("external linkage")),
+            .is_some_and(|d| d.contains("no build file makes a library")),
         "the reason must travel with the verdict: {mcp}"
     );
 }

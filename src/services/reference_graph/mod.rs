@@ -7,11 +7,19 @@
 //! The join prefers "used": a call `x.close()` counts for every method `close`, because the type
 //! of `x` is not known. So the list of dead code can miss an item, but it rarely holds a wrong one.
 
+#[cfg(feature = "c-ast")]
+mod c;
+#[cfg(feature = "c-ast")]
+pub(crate) mod c_project;
 #[cfg(feature = "go-ast")]
 mod go;
 #[cfg(feature = "go-ast")]
 pub(crate) mod go_project;
-mod mentions;
+#[cfg(feature = "lua-ast")]
+mod lua;
+#[cfg(feature = "lua-ast")]
+pub(crate) mod lua_project;
+pub(crate) mod mentions;
 pub(crate) mod project;
 #[cfg(feature = "python-ast")]
 mod python;
@@ -148,6 +156,9 @@ pub(crate) struct Outside {
     /// Beginnings and ends of names that the code puts together while it runs.
     pub prefixes: Vec<(String, String)>,
     pub suffixes: Vec<(String, String)>,
+    /// Definitions in test files that a string in a test names. It says nothing about the
+    /// code under test.
+    pub named_in_tests: HashSet<String>,
     /// Modules whose public names the documentation lists, with the place.
     pub listed_modules: HashMap<String, String>,
     /// Code that goes through the classes of a module, or through the methods of a class.
@@ -779,7 +790,9 @@ impl<'a> Graph<'a> {
                 || file.loaded_by_name.is_some()
                     && definition.public
                     && definition.parent.is_none();
-            file.is_test && (definition.implicit || definition.hook.is_some() || is_offered)
+            let is_named = self.outside.named_in_tests.contains(&definition.name);
+            let is_open = definition.implicit || definition.hook.is_some();
+            file.is_test && (is_open || is_named || is_offered)
         }));
         let files = self.files;
         self.mark(roots, &|(f, _)| {
@@ -827,8 +840,12 @@ impl Target {
     }
 }
 
+#[cfg(all(test, feature = "cpp-ast"))]
+mod c_tests;
 #[cfg(all(test, feature = "go-ast"))]
 mod go_tests;
+#[cfg(all(test, feature = "lua-ast"))]
+mod lua_tests;
 #[cfg(all(test, feature = "python-ast"))]
 mod python_tests;
 #[cfg(all(test, feature = "typescript-ast"))]

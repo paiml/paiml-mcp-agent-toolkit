@@ -40,7 +40,7 @@ This document provides a comprehensive summary of all features implemented in PM
 - Risk level classification
 
 #### **Dead Code Detection** (`analyze dead-code`)
-- Unused function detection: by rustc in Rust, by a reference graph over the syntax tree in Python, TypeScript, JavaScript and Go, by text patterns in C, C++ and Lua
+- Unused function detection: by rustc in Rust, by a reference graph over the syntax tree in Python, TypeScript, JavaScript, Go, C, C++ and Lua
 - A separate list of what looks dead, but may have a user that pmat cannot see
 - Entry point detection (main functions, public APIs)
 - Function call tracing and dependency graph analysis

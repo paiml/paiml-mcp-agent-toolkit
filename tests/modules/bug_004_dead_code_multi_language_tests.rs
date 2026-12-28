@@ -25,7 +25,7 @@ fn test_c_project_dead_code_without_cargo_toml() {
     let result = result.unwrap();
 
     assert_eq!(result.language, "c", "Should detect C language");
-    assert_eq!(result.total_functions, 2, "Should find 2 functions total");
+    assert_eq!(result.total_functions, 3, "`main` counts as well");
     assert_eq!(
         result.dead_functions.len(),
         1,
@@ -97,26 +97,15 @@ fn test_python_project_dead_code_without_cargo_toml() {
 }
 
 // =============================================================================
-// RED TEST 3: Rust Project (Should Still Work)
+// Rust belongs to the compiler
 // =============================================================================
 
 #[test]
-fn test_rust_project_dead_code_still_works() {
-    // Arrange: Create Rust project with Cargo.toml
+fn test_rust_is_left_to_the_compiler() {
     let project = create_rust_project_with_dead_code();
-
-    // Act: Analyze dead code
     let result = analyze_dead_code_multi_language(project.path());
-
-    // Assert: Should still work for Rust projects
-    assert!(result.is_ok(), "Should still work for Rust projects");
-    let result = result.unwrap();
-
-    assert_eq!(result.language, "rust", "Should detect Rust language");
-    assert!(
-        !result.dead_functions.is_empty(),
-        "Should find dead Rust functions"
-    );
+    let error = result.expect_err("no guess from the text").to_string();
+    assert!(error.contains("the compiler judges Rust"), "{error}");
 }
 
 // =============================================================================
@@ -149,14 +138,26 @@ fn test_unsupported_language_returns_error() {
 // =============================================================================
 
 /// The language, its files, and the names that are dead.
-#[cfg(all(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
+#[cfg(all(
+    feature = "python-ast",
+    feature = "typescript-ast",
+    feature = "go-ast",
+    feature = "cpp-ast",
+    feature = "lua-ast"
+))]
 type Planted = (
     &'static str,
     &'static [(&'static str, &'static str)],
     &'static [&'static str],
 );
 
-#[cfg(all(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
+#[cfg(all(
+    feature = "python-ast",
+    feature = "typescript-ast",
+    feature = "go-ast",
+    feature = "cpp-ast",
+    feature = "lua-ast"
+))]
 const PLANTED: &[Planted] = &[
     (
         "python",
@@ -217,9 +218,60 @@ const PLANTED: &[Planted] = &[
         ],
         &["Dead_two", "dead_one"],
     ),
+    (
+        "c",
+        &[
+            ("Makefile", "app: main.c tools.c\n\tcc -o app main.c tools.c\n"),
+            (
+                "main.c",
+                "#include \"tools.h\"\nstatic void by_name(void) {}\n#define RUN(f) f()\nstatic void dead_one(void) {}\nint main(void) { RUN(by_name); return used(1); }\n",
+            ),
+            (
+                "tools.c",
+                "#include \"tools.h\"\nstatic int step(int x) { return x; }\nstatic int (*steps[])(int) = { step };\nint used(int x) { return steps[0](x); }\n/* dead_two() */\nint dead_two(int x) { return x; }\n",
+            ),
+            ("tools.h", "int used(int x);\nint dead_two(int x);\n"),
+        ],
+        &["dead_one", "dead_two"],
+    ),
+    (
+        "cpp",
+        &[
+            ("CMakeLists.txt", "project(app CXX)\nadd_executable(app main.cpp)\n"),
+            (
+                "shape.hpp",
+                "class Shape {\n public:\n  virtual int area() const { return side(); }\n  int side() const { return 1; }\n  int dead_two() const { return 2; }\n};\n",
+            ),
+            (
+                "main.cpp",
+                "#include \"shape.hpp\"\nnamespace {\ntemplate <typename T> int twice(T x) { return 2 * x; }\nint dead_one() { return 1; }\n}\nint main() { Shape s; return twice<int>(s.area()); }\n",
+            ),
+        ],
+        &["dead_one", "dead_two"],
+    ),
+    (
+        "lua",
+        &[
+            (
+                "main.lua",
+                "local tools = require('tools')\nlocal function dead_one() end\ntools.used()\n",
+            ),
+            (
+                "tools.lua",
+                "local M = {}\nlocal function step() end\nfunction M.used() step() end\n-- M.dead_two()\nfunction M.dead_two() end\nreturn M\n",
+            ),
+        ],
+        &["dead_one", "dead_two"],
+    ),
 ];
 
-#[cfg(all(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
+#[cfg(all(
+    feature = "python-ast",
+    feature = "typescript-ast",
+    feature = "go-ast",
+    feature = "cpp-ast",
+    feature = "lua-ast"
+))]
 #[test]
 fn test_the_program_finds_planted_dead_code_and_no_look_alike() {
     for (language, files, expected) in PLANTED {
