@@ -53,11 +53,6 @@ fn build_foundation_checks(
         ),
         filter_check_by_config(check_edd_compliance(project_path), "cb-303", comply_config),
         filter_check_by_config(
-            check_dead_code_percentage(project_path),
-            "cb-304",
-            comply_config,
-        ),
-        filter_check_by_config(
             check_dependency_count(project_path),
             "cb-081",
             comply_config,

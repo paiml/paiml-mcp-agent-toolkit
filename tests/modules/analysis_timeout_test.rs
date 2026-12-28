@@ -256,6 +256,7 @@ mod cli_timeout_integration {
             exclude: vec![],
             max_depth: 8,
             no_cache: false,
+            write_baseline: false,
         }) {
             AnalyzeCommands::DeadCode { timeout, .. } => timeout,
             _ => panic!("Pattern match should work"),

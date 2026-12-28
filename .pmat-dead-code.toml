@@ -1,0 +1,4 @@
+# Dead code that was here before the check CB-304. Only dead code that is not in this list fails.
+# Written by `pmat analyze dead-code --write-baseline`, which removes entries and never adds one.
+
+known = []

@@ -345,6 +345,15 @@ pub enum AnalyzeCommands {
         /// Maximum directory traversal depth (default: 8 levels)
         #[arg(long, default_value = "8")]
         max_depth: usize,
+
+        /// Write today's dead code to `.pmat-dead-code.toml`, so that the check CB-304 fails only
+        /// on new dead code. If the file is there, this only removes entries
+        #[arg(long, conflicts_with_all = [
+            "format", "top_files", "include_unreachable", "min_dead_lines", "include_tests",
+            "output", "fail_on_violation", "max_percentage", "include", "exclude", "no_cache",
+            "max_depth",
+        ])]
+        write_baseline: bool,
     },
 
     /// Scan project for known defect patterns (e.g., .unwrap() calls in Rust)

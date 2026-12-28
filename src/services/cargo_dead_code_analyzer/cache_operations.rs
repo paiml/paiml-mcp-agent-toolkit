@@ -96,6 +96,12 @@ impl CargoDeadCodeAnalyzer {
             None
         }
     }
+
+    /// Is there an answer for exactly these files, so that nothing has to be compiled?
+    pub(crate) fn has_cached_answer(&self) -> bool {
+        self.try_load_cache().is_some()
+    }
+
     /// Save result to cache; returns what was written so the report can say
     /// it (`cache.written_at`), or `None` when nothing was.
     fn save_cache(

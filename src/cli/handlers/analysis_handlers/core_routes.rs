@@ -139,8 +139,15 @@ pub(super) async fn route_dead_code_analysis(cmd: AnalyzeCommands) -> Result<()>
         exclude,
         max_depth,
         no_cache,
+        write_baseline,
     } = cmd
     {
+        if write_baseline {
+            return crate::cli::handlers::dead_code_handlers::write_dead_code_baseline(
+                &path, timeout,
+            )
+            .await;
+        }
         crate::cli::handlers::dead_code_handlers::handle_analyze_dead_code(
             path,
             format,

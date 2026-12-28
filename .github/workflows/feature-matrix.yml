@@ -594,6 +594,31 @@ jobs:
       - name: the committed orphan-files ledger matches the tree
         run: ./target/release/pmat analyze reachability --check-ledger
 
+  # CB-304 (#2778): nothing in pmat is unused, and the compiler is the judge. It compiles pmat once
+  # for each feature set, about 10 minutes on 4 cores.
+  #
+  # NOT in `feature-gate` yet: it joins after three green nights on master.
+  dead-code:
+    # infra#3828: HEAVY. Runs on dispatch (matrix-clock.yml, or by hand), and on a pull request only
+    # for a train/* or batch/* head or the full-ci label. On any other PR it is SKIPPED.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/') || startsWith(github.head_ref, 'batch/') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && github.event.pull_request.draft != true }}
+    name: no dead code
+    needs: falsification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.98.1
+      # The binary comes from falsification in this same run, downloaded fresh, so it cannot be stale.
+      - name: fetch the release pmat built once for this run (falsification)
+        uses: actions/download-artifact@v4
+        with:
+          name: pmat-release
+          path: target/release
+      - run: chmod +x target/release/pmat
+      - name: CB-304, no dead code
+        run: ./target/release/pmat comply check --checks CB-304
+
   # ── The falsification gate that had never run.
   #
   # `tests/modules/quality_harness/differential_corpus.rs` asserts that no metric

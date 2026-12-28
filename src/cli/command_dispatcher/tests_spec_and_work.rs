@@ -71,6 +71,7 @@
             exclude: vec![],
             max_depth: 8,
             no_cache: false,
+write_baseline: false,
         };
         let result = CommandDispatcher::execute_analyze_command(analyze_cmd).await;
         assert!(crate::error_of(result).contains("Dead code analysis not supported for language"));

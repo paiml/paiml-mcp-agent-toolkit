@@ -110,6 +110,7 @@ pub mod dead_code_analyzer;
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
 mod dead_code_analyzer_tests;
+pub(crate) mod dead_code_baseline;
 pub mod dead_code_multi_language; // BUG-004: Multi-language dead code analysis
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[cfg(test)]
