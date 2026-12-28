@@ -7,12 +7,21 @@
 //! The join prefers "used": a call `x.close()` counts for every method `close`, because the type
 //! of `x` is not known. So the list of dead code can miss an item, but it rarely holds a wrong one.
 
-#[cfg(feature = "python-ast")]
+#[cfg(feature = "go-ast")]
+mod go;
+#[cfg(feature = "go-ast")]
+pub(crate) mod go_project;
 mod mentions;
+pub(crate) mod project;
 #[cfg(feature = "python-ast")]
-pub(crate) mod python;
+mod python;
 #[cfg(feature = "python-ast")]
 pub(crate) mod python_project;
+pub(crate) mod result;
+#[cfg(feature = "typescript-ast")]
+mod script;
+#[cfg(feature = "typescript-ast")]
+pub(crate) mod script_project;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -36,6 +45,8 @@ pub(crate) struct Definition {
     /// The definition around this one, as an index into the same file.
     pub parent: Option<usize>,
     pub bases: Vec<Base>,
+    /// Its name says that code outside its file, or its class, may use it.
+    pub public: bool,
     /// Why code outside the project may use it although no code names it.
     pub hook: Option<String>,
     /// The language runs it by itself, such as `__init__`, as soon as its parent is used.
@@ -72,7 +83,7 @@ pub(crate) struct Reference {
 }
 
 /// `from module import name`: the last part of the module's path, and the original name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Import {
     pub module: Option<String>,
     pub name: String,
@@ -88,6 +99,15 @@ pub(crate) struct SourceFile {
     pub reference_only: bool,
     pub definitions: Vec<Definition>,
     pub references: Vec<Reference>,
+    /// The files with the same scope see each other's names without an import, as in Go.
+    pub scope: Option<String>,
+    /// Code outside the scope, or outside the file where there is no scope, can only name what is
+    /// `public`.
+    pub hides_names: bool,
+    /// No text can lead to a hidden name either.
+    pub sealed: bool,
+    /// Exported name to the name inside the file, where they differ: `export { a as b }`.
+    pub aliases: HashMap<String, Vec<String>>,
     /// Two functions of a file can import different things under the same name.
     pub imports: HashMap<String, Vec<Import>>,
     pub star_import: bool,
@@ -133,6 +153,8 @@ pub(crate) struct Outside {
     /// Code that goes through the classes of a module, or through the methods of a class.
     pub walks_modules: Option<String>,
     pub walks_classes: Option<String>,
+    /// A class can learn which classes extend it.
+    pub bases_know_subclasses: bool,
 }
 
 pub(crate) struct Graph<'a> {
@@ -140,6 +162,10 @@ pub(crate) struct Graph<'a> {
     outside: &'a Outside,
     /// Every definition by its name.
     by_name: HashMap<&'a str, Vec<Id>>,
+    /// What each exported name stands for, where the file calls it by another name.
+    by_alias: HashMap<&'a str, Vec<Id>>,
+    /// Definitions that a file offers under its own name, and why others may use that file.
+    passed_on: HashMap<Id, String>,
     /// The targets of a definition's references.
     uses: HashMap<Id, Vec<Id>>,
     children: HashMap<Id, Vec<Id>>,
@@ -171,7 +197,10 @@ pub(crate) fn answers(files: &[SourceFile], outside: &Outside) -> Answers {
     roots.extend(graph.with_methods(api));
     roots.extend(graph.ids().into_iter().filter(|id| {
         let definition = graph.definition(*id);
-        definition.implicit && definition.parent.is_none() && !files[id.0].is_test
+        let file = &files[id.0];
+        // Nobody edits generated or copied code, so what it calls has to stay.
+        let is_root = definition.implicit || file.reference_only;
+        is_root && definition.parent.is_none() && !file.is_test
     }));
     let entry_points = outside.entry_points.iter();
     roots.extend(entry_points.flat_map(|point| graph.imported(point)));
@@ -191,6 +220,8 @@ impl<'a> Graph<'a> {
             files,
             outside,
             by_name: HashMap::new(),
+            by_alias: HashMap::new(),
+            passed_on: HashMap::new(),
             uses: HashMap::new(),
             children: HashMap::new(),
             modules: files.iter().map(|file| file.module.as_str()).collect(),
@@ -211,6 +242,7 @@ impl<'a> Graph<'a> {
                 graph.children.entry((id.0, parent)).or_default().push(id);
             }
         }
+        graph.note_aliases();
         for (f, file) in files.iter().enumerate() {
             for reference in &file.references {
                 graph.asks_for_subclasses |= reference.to.name() == "__subclasses__";
@@ -222,6 +254,49 @@ impl<'a> Graph<'a> {
         }
         graph.note_families();
         graph
+    }
+
+    /// `export { a as b }`, and `export { a } from './module'`
+    fn note_aliases(&mut self) {
+        for (f, file) in self.files.iter().enumerate() {
+            let by_others = self.reason_to_import(file);
+            let aliases = file.aliases.iter();
+            let pairs = aliases.flat_map(|(outer, names)| names.iter().map(move |n| (outer, n)));
+            for (outer, name) in pairs {
+                let passed_on = self.passed_on_by(file, name);
+                for id in passed_on.iter().filter(|_| by_others.is_some()) {
+                    let reason = by_others.clone().unwrap_or_default();
+                    self.passed_on.entry(*id).or_insert(reason);
+                }
+                if outer != name {
+                    let ids = self.own(f, name).into_iter().chain(passed_on);
+                    self.by_alias.entry(outer).or_default().extend(ids);
+                }
+            }
+        }
+    }
+
+    /// The definitions of a file with this name that stand in nothing else.
+    fn own(&self, f: usize, name: &str) -> Vec<Id> {
+        let own = self.named(name).iter().copied();
+        own.filter(|id| id.0 == f && self.parent(*id).is_none())
+            .collect()
+    }
+
+    /// What a file imports under this name.
+    fn passed_on_by(&self, file: &SourceFile, name: &str) -> Vec<Id> {
+        let imports = file.imports.get(name).into_iter().flatten();
+        let ids = imports.flat_map(|import| self.imported(import));
+        // What a test passes on is still used by tests only.
+        ids.filter(|id| !file.is_test || self.files[id.0].is_test)
+            .collect()
+    }
+
+    /// Why code that this analysis cannot see may import the file.
+    fn reason_to_import(&self, file: &SourceFile) -> Option<String> {
+        let import = || format!("other projects can import it from `{}`", file.module);
+        let loaded = file.loaded_by_name.clone();
+        loaded.or_else(|| (file.in_program || file.all_public).then(import))
     }
 
     /// What a class says about its bases.
@@ -270,42 +345,88 @@ impl<'a> Graph<'a> {
         self.by_name.get(name).map_or(&[], Vec::as_slice)
     }
 
+    fn aliased(&self, name: &str) -> &[Id] {
+        self.by_alias.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// What code in other files can find under this name.
     fn top_level(&self, name: &str) -> Vec<Id> {
         let ids = self.named(name).iter().copied();
-        ids.filter(|id| self.parent(*id).is_none()).collect()
+        ids.filter(|id| self.parent(*id).is_none() && !self.is_hidden(*id))
+            .collect()
+    }
+
+    /// The language lets nobody outside the file, or its scope, use this name.
+    fn is_hidden(&self, id: Id) -> bool {
+        self.parent(id).is_none() && self.files[id.0].hides_names && !self.definition(id).public
+    }
+
+    fn is_same_scope(&self, one: usize, other: usize) -> bool {
+        let (scope, others) = (&self.files[one].scope, &self.files[other].scope);
+        one == other || scope.is_some() && scope == others
     }
 
     fn resolve(&self, f: usize, to: &Target) -> Vec<Id> {
         match to {
             // A function inside a function has no name outside it.
             Target::Member(name) => {
-                let ids = self.named(name).iter().copied();
-                ids.filter(|id| !self.is_local(*id)).collect()
+                let ids = self.named(name).iter().chain(self.aliased(name)).copied();
+                let hidden = |id: &Id| self.is_hidden(*id) && !self.is_same_scope(f, id.0);
+                ids.filter(|id| !self.is_local(*id) && !hidden(id))
+                    .collect()
             }
-            Target::Name(name) => {
-                let file = &self.files[f];
-                let mut found: Vec<Id> = self.named(name).to_vec();
-                found.retain(|(other, _)| *other == f);
-                if let Some(imports) = file.imports.get(name) {
-                    found.extend(imports.iter().flat_map(|import| self.imported(import)));
-                } else if found.is_empty() && file.star_import {
-                    found = self.top_level(name);
-                }
-                found
-            }
+            Target::Name(name) => self.resolve_name(f, name),
         }
+    }
+
+    fn resolve_name(&self, f: usize, name: &str) -> Vec<Id> {
+        let file = &self.files[f];
+        let mut found: Vec<Id> = self.named(name).to_vec();
+        found.retain(|(other, _)| self.is_same_scope(f, *other));
+        if let Some(imports) = file.imports.get(name) {
+            found.extend(imports.iter().flat_map(|import| self.imported(import)));
+        } else if found.is_empty() && file.star_import {
+            found = self.top_level(name);
+        }
+        found
     }
 
     /// The module can be a package that only passes the name on. Then every definition of the
     /// name counts.
     fn imported(&self, import: &Import) -> Vec<Id> {
+        let mut found = Vec::new();
+        self.add_imported(import, &mut HashSet::new(), &mut found);
+        found
+    }
+
+    fn add_imported(&self, import: &Import, seen: &mut HashSet<Import>, found: &mut Vec<Id>) {
+        if !seen.insert(import.clone()) {
+            return;
+        }
         let all = self.top_level(&import.name);
-        let here = |(f, _): &Id| Some(&self.files[*f].module) == import.module.as_ref();
-        let in_module: Vec<Id> = all.iter().copied().filter(here).collect();
-        if in_module.is_empty() {
-            all
-        } else {
-            in_module
+        let is_here = |f: usize| Some(&self.files[f].module) == import.module.as_ref();
+        let before = found.len();
+        found.extend(all.iter().copied().filter(|id| is_here(id.0)));
+        for f in (0..self.files.len()).filter(|f| is_here(*f)) {
+            self.add_aliased(f, &import.name, seen, found);
+        }
+        if found.len() == before {
+            found.extend(all);
+            // Every module can have a `default`, so that name alone says nothing.
+            if import.name != "default" {
+                found.extend(self.aliased(&import.name));
+            }
+        }
+    }
+
+    /// `export { a as b }` in this file, where `a` can come from a third one.
+    fn add_aliased(&self, f: usize, name: &str, seen: &mut HashSet<Import>, found: &mut Vec<Id>) {
+        let file = &self.files[f];
+        for inner in file.aliases.get(name).into_iter().flatten() {
+            found.extend(self.own(f, inner));
+            for passed_on in file.imports.get(inner).into_iter().flatten() {
+                self.add_imported(passed_on, seen, found);
+            }
         }
     }
 
@@ -337,7 +458,7 @@ impl<'a> Graph<'a> {
             let public_names = |module: usize| {
                 let file = &self.files[module];
                 let ids = (0..file.definitions.len()).map(move |d| (module, d));
-                ids.filter(|id| self.parent(*id).is_none() && is_public(self.definition(*id)))
+                ids.filter(|id| self.parent(*id).is_none() && self.definition(*id).public)
             };
             if file.all_public {
                 api.extend(public_names(f));
@@ -360,7 +481,7 @@ impl<'a> Graph<'a> {
                 continue;
             }
             let methods = self.children_of(id).iter().copied();
-            open.extend(methods.filter(|child| is_public(self.definition(*child))));
+            open.extend(methods.filter(|child| self.definition(*child).public));
             open.extend(self.bases(id));
         }
         found.into_iter().collect()
@@ -471,16 +592,22 @@ impl<'a> Graph<'a> {
         if self.is_local(id) {
             return None;
         }
-        let by_name = self.doubt_of_name(&definition.name);
+        let is_sealed = self.is_hidden(id) && self.files[id.0].sealed;
+        let by_name = (!is_sealed).then(|| self.doubt_of_name(&definition.name));
         by_name
-            .or_else(|| match definition.kind {
-                // `class Meta` inside a class is for its base class to read.
-                Kind::Class => self.doubt_of_class(id).or_else(|| self.doubt_of_method(id)),
-                Kind::Method => self.doubt_of_method(id),
-                Kind::Function => None,
-            })
+            .flatten()
+            .or_else(|| self.doubt_of_kind(id, definition.kind))
             .or_else(|| self.listed_with_its_module(id))
             .or_else(|| self.doubt_of_file(id))
+    }
+
+    fn doubt_of_kind(&self, id: Id, kind: Kind) -> Option<String> {
+        match kind {
+            // `class Meta` inside a class is for its base class to read.
+            Kind::Class => self.doubt_of_class(id).or_else(|| self.doubt_of_method(id)),
+            Kind::Method => self.doubt_of_method(id),
+            Kind::Function => None,
+        }
     }
 
     /// A string or a file that is no code has the name, or a part of it.
@@ -499,17 +626,17 @@ impl<'a> Graph<'a> {
     /// Something outside may load the file, and use what is public in it.
     fn doubt_of_file(&self, id: Id) -> Option<String> {
         let (file, definition) = (&self.files[id.0], self.definition(id));
-        if definition.parent.is_some() || !is_public(definition) {
+        if definition.parent.is_some() || !definition.public {
             return None;
         }
-        let import = || format!("other projects can import it from `{}`", file.module);
-        let loaded = file.loaded_by_name.clone();
-        loaded.or_else(|| file.in_program.then(import))
+        let loaded = self.reason_to_import(file);
+        loaded.or_else(|| self.passed_on.get(&id).cloned())
     }
 
     fn listed_with_its_module(&self, id: Id) -> Option<String> {
         let place = self.outside.listed_modules.get(&self.files[id.0].module)?;
-        is_public(self.definition(id))
+        self.definition(id)
+            .public
             .then(|| format!("{place} asks for the contents of its module"))
     }
 
@@ -524,6 +651,9 @@ impl<'a> Graph<'a> {
             .next()
         {
             return Some(format!("its method `{name}`: {hook}"));
+        }
+        if !self.outside.bases_know_subclasses {
+            return None;
         }
         if let Some(base) = self.outside_base(id, &mut HashSet::new()) {
             return Some(format!(
@@ -593,7 +723,7 @@ impl<'a> Graph<'a> {
             ));
         }
         let is_unwritten = |child: &Id| self.definition(*child).unwritten;
-        let is_open = self.children_of(class).iter().any(is_unwritten);
+        let is_open = is_unwritten(&class) || self.children_of(class).iter().any(is_unwritten);
         (is_open && self.files[class.0].importable)
             .then(|| format!("other projects can write the rest of `{name}`"))
     }
@@ -610,7 +740,7 @@ impl<'a> Graph<'a> {
 
     /// A public class can inherit the method from a private one.
     fn doubt_of_public_method(&self, id: Id, class: Id) -> Option<String> {
-        if !is_public(self.definition(id)) {
+        if !self.definition(id).public {
             return None;
         }
         if let Some(walk) = &self.outside.walks_classes {
@@ -643,8 +773,13 @@ impl<'a> Graph<'a> {
     fn mark_tested(&mut self) {
         let mut roots = self.loaded(true);
         roots.extend(self.ids().into_iter().filter(|id| {
-            let definition = self.definition(*id);
-            self.files[id.0].is_test && (definition.implicit || definition.hook.is_some())
+            let (file, definition) = (&self.files[id.0], self.definition(*id));
+            // A runner loads the file and takes what it exports.
+            let is_offered = self.passed_on.contains_key(id)
+                || file.loaded_by_name.is_some()
+                    && definition.public
+                    && definition.parent.is_none();
+            file.is_test && (definition.implicit || definition.hook.is_some() || is_offered)
         }));
         let files = self.files;
         self.mark(roots, &|(f, _)| {
@@ -692,9 +827,9 @@ impl Target {
     }
 }
 
-fn is_public(definition: &Definition) -> bool {
-    !definition.name.starts_with('_')
-}
-
+#[cfg(all(test, feature = "go-ast"))]
+mod go_tests;
 #[cfg(all(test, feature = "python-ast"))]
 mod python_tests;
+#[cfg(all(test, feature = "typescript-ast"))]
+mod script_tests;

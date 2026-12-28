@@ -145,11 +145,11 @@ mod tests {
     #[test]
     fn test_unsupported_dominant_language_still_analyses_supported_files() {
         let temp = TempDir::new().unwrap();
-        // Enough TypeScript to win language detection...
+        // Enough Java to win language detection...
         for i in 0..5 {
             std::fs::write(
-                temp.path().join(format!("app{i}.ts")),
-                "export function f(): number { return 1; }\n",
+                temp.path().join(format!("App{i}.java")),
+                "class App { int f() { return 1; } }\n",
             )
             .unwrap();
         }
@@ -174,13 +174,56 @@ mod tests {
     fn test_no_supported_files_still_errors() {
         let temp = TempDir::new().unwrap();
         std::fs::write(
-            temp.path().join("app.ts"),
-            "export function f(): number { return 1; }\n",
+            temp.path().join("App.java"),
+            "class App { int f() { return 1; } }\n",
         )
         .unwrap();
         let err =
             analyze_dead_code_multi_language(temp.path()).expect_err("nothing analysable here");
-        assert!(err.to_string().contains("no rust, c, cpp, python or lua"));
+        assert!(err.to_string().contains("no rust, c, cpp, python, lua, go"));
+    }
+
+    #[cfg(all(feature = "typescript-ast", feature = "go-ast"))]
+    #[test]
+    fn test_scripts_and_go_are_measured() {
+        let cases = [
+            (
+                "typescript",
+                "package.json",
+                "{\"private\": true}",
+                "main.ts",
+                "function used(): void {}\nfunction dead_one(): void {}\nused();\n",
+            ),
+            (
+                "javascript",
+                "package.json",
+                "{\"private\": true}",
+                "main.js",
+                "function used() {}\nfunction dead_one() {}\nmodule.exports = used;\n",
+            ),
+            (
+                "go",
+                "go.mod",
+                "module example.com/a\n",
+                "main.go",
+                "package main\n\nfunc main() { used() }\nfunc used() {}\nfunc dead_one() {}\n",
+            ),
+        ];
+        for (language, manifest, about, file, source) in cases {
+            let temp = TempDir::new().expect("a folder");
+            std::fs::write(temp.path().join(manifest), about).expect("a manifest");
+            std::fs::write(temp.path().join(file), source).expect("a source file");
+            let result = analyze_dead_code_multi_language(temp.path()).expect(language);
+            assert_eq!(result.language, language);
+            let dead: Vec<&str> = result
+                .dead_functions
+                .iter()
+                .map(|f| f.name.as_str())
+                .collect();
+            assert_eq!(dead, ["dead_one"], "{language}: {result:?}");
+            let detail = result.library_target.detail();
+            assert!(detail.contains(manifest), "{language}: {detail}");
+        }
     }
 
     fn create_test_c_project() -> TempDir {

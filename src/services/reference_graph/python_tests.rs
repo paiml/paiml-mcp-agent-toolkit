@@ -3,7 +3,8 @@
 //! A case names what has to be dead and what has to be uncertain. All other definitions have to
 //! count as used. The look-alikes come from wrong findings in real projects (#2778).
 
-use super::python_project::{analyze, Finding, Report};
+use super::project::{Finding, Report};
+use super::python_project::analyze;
 use std::path::Path;
 use tempfile::TempDir;
 
@@ -670,7 +671,7 @@ fn the_face_of_a_package_and_a_single_module_are_public() {
          === app/made.py\n# automatically generated, do not edit\nfrom app import _Base\n\
          class Icon(_Base):\n    pass\n"
     );
-    check(SHARED, "a generated part", &text, &[], &["_Base"]);
+    check(SHARED, "a generated part", &text, &[], &[]);
 
     let manifest = format!("{PROGRAM}[tool.setuptools]\npy-modules = ['bottle']\n");
     let single = "=== bottle.py\nclass Report:\n    def count(self):\n        pass\n=== other.py\ndef redo():\n    pass\n";

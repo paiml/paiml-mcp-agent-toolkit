@@ -64,6 +64,9 @@ const DEAD_CODE_SUPPORTED_LANGUAGES: &[(&str, &[&str])] = &[
     ("cpp", &["cpp", "cc", "cxx", "hpp", "hxx"]),
     ("python", &["py"]),
     ("lua", &["lua"]),
+    ("go", &["go"]),
+    ("typescript", &["ts", "tsx", "mts", "cts"]),
+    ("javascript", &["js", "jsx", "mjs", "cjs"]),
 ];
 
 fn dead_code_strategy_for(language: &str) -> Option<Box<dyn DeadCodeStrategy>> {
@@ -71,10 +74,15 @@ fn dead_code_strategy_for(language: &str) -> Option<Box<dyn DeadCodeStrategy>> {
         "rust" => Some(Box::new(RustDeadCodeStrategy)),
         "c" => Some(Box::new(CDeadCodeStrategy)),
         "cpp" => Some(Box::new(CppDeadCodeStrategy)),
-        "python" => Some(Box::new(PythonDeadCodeStrategy)),
         "lua" => Some(Box::new(LuaDeadCodeStrategy)),
-        _ => None,
+        _ => graph_strategy_for(language),
     }
+}
+
+fn graph_strategy_for(language: &str) -> Option<Box<dyn DeadCodeStrategy>> {
+    let mut read = ["python", "go", "typescript", "javascript"].into_iter();
+    let language = read.find(|name| *name == language)?;
+    Some(Box::new(GraphDeadCodeStrategy { language }))
 }
 
 /// Analyze dead code using appropriate strategy for the project language
@@ -99,7 +107,7 @@ pub fn analyze_dead_code_multi_language(path: &Path) -> Result<DeadCodeResult> {
     );
 
     // Step 2: Select a strategy. Detection reports ONE dominant language, so a
-    // tree whose plurality language has no strategy (a TypeScript app with a
+    // tree whose plurality language has no strategy (a Java app with a
     // handful of Python scripts) used to abort the whole run even though every
     // supported file in it was analysable. Fall back to a language that is
     // actually present rather than refusing outright.
@@ -119,9 +127,12 @@ pub fn analyze_dead_code_multi_language(path: &Path) -> Result<DeadCodeResult> {
             match fallback {
                 Some(s) => s,
                 None => {
+                    let supported = DEAD_CODE_SUPPORTED_LANGUAGES.iter().map(|(name, _)| *name);
+                    let supported: Vec<&str> = supported.collect();
                     return Err(anyhow::anyhow!(
-                        "Dead code analysis not supported for language: {}, and no rust, c, cpp, python or lua source files were found under {}",
+                        "Dead code analysis not supported for language: {}, and no {} source files were found under {}",
                         detection.language,
+                        supported.join(", "),
                         path.display()
                     ));
                 }

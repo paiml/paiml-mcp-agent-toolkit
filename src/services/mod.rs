@@ -205,6 +205,7 @@ pub mod reachability;
 mod reachability_edges;
 pub mod reachability_ledger; // CRUX-12: the committed record of unreachable files, and its gate
 pub mod readme_compressor;
+#[cfg(any(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
 pub(crate) mod reference_graph;
 pub mod renderer;
 pub mod rust_borrow_checker;

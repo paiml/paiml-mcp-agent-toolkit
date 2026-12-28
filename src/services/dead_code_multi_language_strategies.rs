@@ -132,56 +132,34 @@ impl DeadCodeStrategy for CppDeadCodeStrategy {
 }
 
 // =============================================================================
-// Python Dead Code Strategy
+// Python, TypeScript, JavaScript and Go: the reference graph over the syntax trees
 // =============================================================================
 
-struct PythonDeadCodeStrategy;
+struct GraphDeadCodeStrategy {
+    language: &'static str,
+}
 
-impl DeadCodeStrategy for PythonDeadCodeStrategy {
-    #[cfg(not(feature = "python-ast"))]
-    fn analyze(&self, _path: &Path) -> Result<DeadCodeResult> {
-        anyhow::bail!("Python was not measured: this pmat is built without the feature python-ast")
-    }
-
-    #[cfg(feature = "python-ast")]
+impl DeadCodeStrategy for GraphDeadCodeStrategy {
+    #[cfg(any(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
     fn analyze(&self, path: &Path) -> Result<DeadCodeResult> {
-        use crate::services::reference_graph::python_project::{analyze, Finding};
-        use crate::services::reference_graph::Kind;
-
-        let report = analyze(path);
-        let mut uncertain: Vec<String> = report
-            .uncertain
-            .iter()
-            .map(|item: &Finding| {
-                let (file, line) = (item.path.display(), item.line);
-                format!("{file}:{line} {}: {}", item.name, item.reason)
-            })
-            .collect();
-        uncertain.sort();
-        let dead = report.dead.iter();
-        let dead_functions: Vec<DeadFunction> = dead
-            .map(|item| DeadFunction {
-                name: item.name.clone(),
-                file: item.path.display().to_string(),
-                line: item.line,
-                reason: item.reason.clone(),
-                is_class: item.kind == Kind::Class,
-                in_test: Some(item.in_test),
-                lines: Some(item.lines),
-            })
-            .collect();
-        let dead_count = dead_functions.iter().filter(|item| !item.is_class).count();
-        Ok(DeadCodeResult {
-            language: "python".to_string(),
-            total_functions: report.functions,
-            total_files: report.files,
-            dead_code_percentage: dead_percentage_of(dead_count, report.functions),
-            library_target: python_library_target(&report),
-            exported_roots: report.exported,
-            dead_functions,
-            uncertain,
-        })
+        let result = crate::services::reference_graph::result::analyze(self.language, path);
+        result.ok_or_else(|| not_built(self.language))
     }
+
+    #[cfg(not(any(feature = "python-ast", feature = "typescript-ast", feature = "go-ast")))]
+    fn analyze(&self, _path: &Path) -> Result<DeadCodeResult> {
+        Err(not_built(self.language))
+    }
+}
+
+fn not_built(language: &str) -> anyhow::Error {
+    let feature = match language {
+        "javascript" => "typescript",
+        language => language,
+    };
+    anyhow::anyhow!(
+        "{language} was not measured: this pmat is built without the feature {feature}-ast"
+    )
 }
 
 // =============================================================================
@@ -233,7 +211,7 @@ impl DeadCodeStrategy for LuaDeadCodeStrategy {
 /// at all rather than a division by zero.
 ///
 /// One implementation: this was written out five times, once per strategy.
-fn dead_percentage_of(dead: usize, total: usize) -> f64 {
+pub(crate) fn dead_percentage_of(dead: usize, total: usize) -> f64 {
     if total > 0 {
         #[allow(clippy::cast_precision_loss)]
         {
