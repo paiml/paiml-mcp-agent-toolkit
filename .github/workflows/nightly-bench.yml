@@ -46,8 +46,11 @@ jobs:
   # If a future reader re-pins this to a SHA, re-pin ci.yml in the same commit
   # and say why — two consumers of one workflow on two different revisions is
   # how the drift above went unnoticed for five months.
+  #
+  # pr-gate.yml stays on its older ref on purpose (GH-2692): from paiml/.github#107
+  # on, the shared PR gate skips pull requests from forks instead of closing them.
   bench:
-    uses: paiml/.github/.github/workflows/sovereign-ci.yml@fbee3788a0ed92d09974ac21ea9bc97d373af6f0 # main
+    uses: paiml/.github/.github/workflows/sovereign-ci.yml@55aa9d13c4c928893beced858df11087852ab3cf # main on 2026-12-25 (paiml/.github#154)
     with:
       repo: ${{ github.event.repository.name }}
       run_benchmarks: true
