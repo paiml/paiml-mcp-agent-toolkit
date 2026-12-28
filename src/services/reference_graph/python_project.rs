@@ -1,138 +1,63 @@
 //! Finds the files of a Python project and what its manifests say, and lists the dead code.
 
-use super::mentions::{self, Text};
-use super::{answers, python, Answer, Definition, Import, Kind, Outside, SourceFile, Target};
-use rayon::prelude::*;
+use super::mentions::is_name;
+use super::project::{is_copied, is_generated, shown, Language, Package, Report, Strings};
+use super::{python, Import, SourceFile, Target};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const MANIFESTS: &[&str] = &["pyproject.toml", "setup.py", "setup.cfg"];
 
-/// A definition that is dead, or may be.
-#[derive(Debug, Clone)]
-pub(crate) struct Finding {
-    pub path: PathBuf,
-    pub kind: Kind,
-    pub name: String,
-    pub line: usize,
-    pub lines: usize,
-    pub reason: String,
-    pub in_test: bool,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Report {
-    pub files: usize,
-    pub functions: usize,
-    pub dead: Vec<Finding>,
-    pub uncertain: Vec<Finding>,
-    /// Definitions that the public API lists.
-    pub exported: usize,
-    pub packages: Vec<Package>,
-    /// Files that the parser understood only in part.
-    pub broken: Vec<PathBuf>,
-}
-
-/// A directory with a manifest that makes it installable.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Package {
-    pub manifest: PathBuf,
-    /// The manifest installs a command.
-    pub program: bool,
-    /// `[dead_code] public_api` tells what others may use, so the rest is private.
-    pub listed: bool,
-    /// The modules that `import` finds outside of every package.
-    pub modules: Vec<String>,
-    entry_points: Vec<Import>,
-}
-
 /// Read every Python file of the project around `path`, and report on those below `path`.
 pub(crate) fn analyze(path: &Path) -> Report {
-    let root = project_root(path);
-    let (sources, texts) = find_files(&root);
-    let read: Vec<(SourceFile, python::Strings)> = sources
-        .par_iter()
-        .filter_map(|file| read(&root, file))
-        .collect();
-    let (mut files, strings): (Vec<_>, Vec<_>) = read.into_iter().unzip();
-    mark_test_folders(&root, &mut files);
-    let packages = packages(&root, &mut files);
-    add_listed_public_api(&root, &mut files);
-    mark_loaded_by_name(&root, &mut files, &strings);
-    let outside = outside(&root, &files, &strings, &texts, &packages);
-    let found = answers(&files, &outside);
-
-    let mut report = Report {
-        exported: found.exported,
-        packages,
-        ..Report::default()
-    };
-    let wanted = absolute(path);
-    for (f, (file, strings)) in files.iter().zip(&strings).enumerate() {
-        let Ok(below) = file.path.strip_prefix(&wanted) else {
-            continue;
-        };
-        let shown = if below.as_os_str().is_empty() {
-            path.to_path_buf()
-        } else {
-            path.join(below)
-        };
-        report.files += 1;
-        if strings.broken {
-            report.broken.push(shown.clone());
-        }
-        if !file.reference_only {
-            add_findings(&mut report, &found.by_id, (f, file), &shown);
-        }
-    }
-    report
+    super::project::analyze(path, &Python)
 }
 
-fn add_findings(
-    report: &mut Report,
-    answers: &HashMap<super::Id, Answer>,
-    (f, file): (usize, &SourceFile),
-    shown: &Path,
-) {
-    for (d, definition) in file.definitions.iter().enumerate() {
-        report.functions += usize::from(definition.kind != Kind::Class);
-        // What is inside an unused definition goes with it.
-        let inside = definition
-            .parent
-            .is_some_and(|parent| !matches!(answers.get(&(f, parent)), Some(Answer::Used)));
-        let (list, reason) = match answers.get(&(f, d)) {
-            _ if inside && !may_be_used(answers, (f, d), definition) => continue,
-            Some(Answer::Dead(reason)) => (&mut report.dead, reason),
-            Some(Answer::Uncertain(reason)) => (&mut report.uncertain, reason),
-            Some(Answer::Used) | None => continue,
-        };
-        list.push(Finding {
-            path: shown.to_path_buf(),
-            kind: definition.kind,
-            name: definition.name.clone(),
-            line: definition.line,
-            lines: definition.end_line + 1 - definition.line,
-            reason: reason.clone(),
-            in_test: file.is_test,
-        });
-    }
-}
+struct Python;
 
-/// The class around it may be in use, and it has an answer of its own.
-fn may_be_used(
-    answers: &HashMap<super::Id, Answer>,
-    (f, d): super::Id,
-    definition: &Definition,
-) -> bool {
-    let parent = definition
-        .parent
-        .and_then(|parent| answers.get(&(f, parent)));
-    matches!(parent, Some(Answer::Uncertain(_)))
-        && matches!(answers.get(&(f, d)), Some(Answer::Dead(_)))
+impl Language for Python {
+    fn manifest_in(&self, dir: &Path) -> Option<PathBuf> {
+        Some(manifest_in(dir)?.0)
+    }
+
+    fn is_source(&self, path: &Path) -> bool {
+        is_python(path)
+    }
+
+    fn is_one_repository(&self) -> bool {
+        false
+    }
+
+    /// `__subclasses__` and `__init_subclass__`
+    fn bases_know_subclasses(&self) -> bool {
+        true
+    }
+
+    fn skipped(&self) -> &'static [&'static str] {
+        &[
+            "node_modules",
+            "site-packages",
+            "__pycache__",
+            "venv",
+            "virtualenv",
+        ]
+    }
+
+    fn read(&self, root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
+        read(root, path)
+    }
+
+    fn judge(&self, root: &Path, files: &mut [SourceFile], strings: &[Strings]) -> Vec<Package> {
+        mark_test_folders(root, files);
+        let packages = packages(root, files);
+        add_listed_public_api(root, files);
+        mark_loaded_by_name(root, files, strings);
+        packages
+    }
 }
 
 /// A plugin: no code imports the file, but some code loads modules by names that are data.
-fn mark_loaded_by_name(root: &Path, files: &mut [SourceFile], strings: &[python::Strings]) {
+fn mark_loaded_by_name(root: &Path, files: &mut [SourceFile], strings: &[Strings]) {
     let product = || files.iter().zip(strings).filter(|(file, _)| !file.is_test);
     let loader = product().find_map(|(file, strings)| Some((file, strings.loader?)));
     let Some((loader, line)) = loader else {
@@ -184,13 +109,6 @@ fn names_of_the_module(file: &SourceFile) -> [String; 3] {
     [folder.unwrap_or("*"), "*", outer].map(|folder| format!("{folder}.{}", file.module))
 }
 
-fn shown(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
-}
-
 /// Names from `[dead_code] public_api`, the list that the analysis of Rust reads too.
 /// `package.module.*` stands for every public name below that path.
 fn add_listed_public_api(root: &Path, files: &mut [SourceFile]) {
@@ -213,29 +131,6 @@ fn add_listed_public_api(root: &Path, files: &mut [SourceFile]) {
     }
 }
 
-fn absolute(path: &Path) -> PathBuf {
-    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
-/// The nearest directory with a manifest. Code outside `path` can use what is in it.
-fn project_root(path: &Path) -> PathBuf {
-    let path = absolute(path);
-    let above = path
-        .ancestors()
-        .take_while(|dir| !is_repository_above(&path, dir));
-    let root = above
-        .filter(|dir| dir.is_dir())
-        .find(|dir| manifest_in(dir).is_some());
-    let own = if path.is_file() { path.parent() } else { None };
-    root.or(own).unwrap_or(&path).to_path_buf()
-}
-
-/// `dir` lies above the repository that holds `path`.
-fn is_repository_above(path: &Path, dir: &Path) -> bool {
-    let repository = path.ancestors().find(|dir| dir.join(".git").exists());
-    repository.is_some_and(|repository| !dir.starts_with(repository))
-}
-
 /// A manifest that names a package. Many projects have one only to configure a tool.
 fn manifest_in(dir: &Path) -> Option<(PathBuf, String)> {
     MANIFESTS.iter().find_map(|name| {
@@ -250,40 +145,6 @@ fn manifest_in(dir: &Path) -> Option<(PathBuf, String)> {
         };
         names_a_package.then_some((file, text))
     })
-}
-
-/// The Python files, and the other files that can name a definition.
-fn find_files(root: &Path) -> (Vec<PathBuf>, Vec<(PathBuf, Text)>) {
-    let skipped = [
-        "node_modules",
-        "site-packages",
-        "__pycache__",
-        "venv",
-        "virtualenv",
-    ];
-    let walk = ignore::WalkBuilder::new(root)
-        .filter_entry(move |entry| {
-            entry
-                .file_name()
-                .to_str()
-                .is_none_or(|name| !skipped.contains(&name))
-        })
-        .build();
-    let (mut sources, mut texts) = (Vec::new(), Vec::new());
-    for entry in walk.filter_map(Result::ok) {
-        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
-            continue;
-        }
-        let path = entry.into_path();
-        if is_python(&path) {
-            sources.push(path);
-        } else if let Some(kind) = mentions::kind_of(&path) {
-            texts.push((path, kind));
-        }
-    }
-    sources.sort();
-    texts.sort_by(|a, b| a.0.cmp(&b.0));
-    (sources, texts)
 }
 
 /// `*.py`, or a script without an extension whose first line starts Python.
@@ -301,7 +162,7 @@ fn is_python(path: &Path) -> bool {
     }
 }
 
-fn read(root: &Path, path: &Path) -> Option<(SourceFile, python::Strings)> {
+fn read(root: &Path, path: &Path) -> Option<(SourceFile, Strings)> {
     let bytes = std::fs::read(path).ok()?;
     let relative = path.strip_prefix(root).unwrap_or(path);
     let stem = path.file_stem()?.to_str()?;
@@ -309,29 +170,7 @@ fn read(root: &Path, path: &Path) -> Option<(SourceFile, python::Strings)> {
         "__init__" => path.parent()?.file_name()?.to_str()?,
         stem => stem,
     };
-    let copied = [
-        "_vendor",
-        "external",
-        "_external",
-        "vendor",
-        "vendored",
-        "third_party",
-        "extern",
-        "vendoring",
-        "_vendored",
-    ];
     let source = String::from_utf8_lossy(&bytes);
-    let marks = [
-        "do not edit",
-        "do not modify",
-        "@generated",
-        "automatically generated by",
-    ];
-    let generated = source
-        .lines()
-        .take(10)
-        .map(str::to_lowercase)
-        .any(|line| marks.iter().any(|mark| line.contains(mark)));
     let folder = relative.parent().and_then(|dir| dir.iter().next());
     let shown_only = ["doc", "docs", "example", "examples", "samples"];
     let is_example = folder.is_some_and(|folder| shown_only.iter().any(|name| folder == *name));
@@ -339,16 +178,14 @@ fn read(root: &Path, path: &Path) -> Option<(SourceFile, python::Strings)> {
         path: path.to_path_buf(),
         module: module.to_string(),
         is_test: is_test(relative, stem) || holds_tests(&source),
-        reference_only: generated
+        reference_only: is_generated(&source)
             || is_example
             || relative
                 .iter()
                 .filter_map(|part| part.to_str())
                 .any(|part| part.ends_with("stubs"))
             || stem.ends_with("_pb2")
-            || relative
-                .iter()
-                .any(|part| copied.iter().any(|name| part == *name)),
+            || is_copied(relative),
         ..SourceFile::default()
     };
     let strings = python::read(&source, &mut file)?;
@@ -496,7 +333,7 @@ fn single_modules(text: &str) -> Vec<String> {
     });
     let names = list.flat_map(|list| list.split([',', '\n']));
     let names = names.map(|name| name.trim().trim_matches(['"', '\'']));
-    let names = names.filter(|name| python::is_name(name));
+    let names = names.filter(|name| is_name(name));
     names.map(str::to_string).collect()
 }
 
@@ -507,92 +344,12 @@ fn entry_points(text: &str) -> Vec<Import> {
     paths
         .filter_map(|path| {
             let (module, name) = path.split_once(':')?;
-            let name = name
-                .split('.')
-                .next()
-                .filter(|name| python::is_name(name))?;
-            let module = module
-                .rsplit('.')
-                .next()
-                .filter(|module| python::is_name(module))?;
+            let name = name.split('.').next().filter(|name| is_name(name))?;
+            let module = module.rsplit('.').next().filter(|module| is_name(module))?;
             Some(Import {
                 module: Some(module.to_string()),
                 name: name.to_string(),
             })
         })
         .collect()
-}
-
-fn outside(
-    root: &Path,
-    files: &[SourceFile],
-    strings: &[python::Strings],
-    texts: &[(PathBuf, Text)],
-    packages: &[Package],
-) -> Outside {
-    let definitions = files.iter().flat_map(|file| &file.definitions);
-    let names: HashSet<&str> = definitions.map(|d| d.name.as_str()).collect();
-    let entry_points = packages.iter().flat_map(|p| p.entry_points.clone());
-    let mut outside = Outside {
-        entry_points: entry_points.collect(),
-        ..Outside::default()
-    };
-    for (file, strings) in files.iter().zip(strings).filter(|(file, _)| !file.is_test) {
-        let place = shown(root, &file.path);
-        add_strings(&mut outside, strings, &place, &names);
-        if strings.broken {
-            add_every_word(&mut outside, file, &place, &names);
-        }
-    }
-    for (path, kind) in texts {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
-        let place = shown(root, path);
-        mentions::collect(&text, &place, *kind, &names, &mut outside.mentions);
-        mentions::listed_modules(&text, &place, &mut outside.listed_modules);
-    }
-    outside
-}
-
-fn add_strings(
-    outside: &mut Outside,
-    strings: &python::Strings,
-    place: &str,
-    names: &HashSet<&str>,
-) {
-    let at = |(name, line): &(String, usize)| (name.clone(), format!("a string in {place}:{line}"));
-    let known = strings.names.iter().map(at);
-    for (name, place) in known.filter(|(name, _)| names.contains(name.as_str())) {
-        outside.mentions.entry(name).or_insert(place);
-    }
-    for (text, place) in strings.texts.iter().map(at) {
-        mentions::collect_from_string(&text, &place, names, &mut outside.mentions);
-    }
-    for (module, line) in &strings.taken_modules {
-        let entry = outside.listed_modules.entry(module.clone());
-        entry.or_insert_with(|| format!("{place}:{line}"));
-    }
-    let walk = |line: Option<usize>| line.map(|line| format!("{place}:{line}"));
-    let (modules, classes) = (walk(strings.walks_module), walk(strings.walks_class));
-    outside.walks_modules = outside.walks_modules.take().or(modules);
-    outside.walks_classes = outside.walks_classes.take().or(classes);
-    outside.prefixes.extend(strings.prefixes.iter().map(at));
-    outside.suffixes.extend(strings.suffixes.iter().map(at));
-}
-
-/// The tree of a file with a syntax error has gaps, so every word of it counts.
-fn add_every_word(outside: &mut Outside, file: &SourceFile, place: &str, names: &HashSet<&str>) {
-    let bytes = std::fs::read(&file.path).unwrap_or_default();
-    let text = String::from_utf8_lossy(&bytes);
-    let others = others(names, file);
-    mentions::collect(&text, place, Text::Code, &others, &mut outside.mentions);
-    for definition in &file.definitions {
-        let entry = outside.mentions.entry(definition.name.clone());
-        entry.or_insert_with(|| format!("{place}, which has a syntax error,"));
-    }
-}
-
-/// The names that `file` does not define itself. Their definition is no use of them.
-fn others<'a>(names: &HashSet<&'a str>, file: &'a SourceFile) -> HashSet<&'a str> {
-    let own: HashSet<&str> = file.definitions.iter().map(|d| d.name.as_str()).collect();
-    names.difference(&own).copied().collect()
 }

@@ -1,5 +1,7 @@
 //! Reads one Python file into definitions and references.
 
+use super::mentions::{is_name, line_with, words};
+use super::project::Strings;
 use super::{Base, Definition, Import, Kind, Reference, SourceFile, Target};
 use std::collections::HashMap;
 use tree_sitter::{Node, Parser};
@@ -237,33 +239,6 @@ const WALKS: &[&str] = &[
     "sys.modules[__name__]",
 ];
 
-/// What a file gives apart from its definitions: strings that may name a definition.
-#[derive(Debug, Default)]
-pub(crate) struct Strings {
-    /// Each part of a string such as `"name"` or `"package.module:name"`, with its line.
-    pub names: Vec<(String, usize)>,
-    /// `f"visit_{kind}"`: the beginning of a name.
-    pub prefixes: Vec<(String, usize)>,
-    /// `f"{kind}_handler"`: the end of a name.
-    pub suffixes: Vec<(String, usize)>,
-    /// Longer texts, which can hold code, with their first lines.
-    pub texts: Vec<(String, usize)>,
-    /// Every module that the file imports, or may import: `folder.module`, `*.module` where the
-    /// folder is not known, or `.module` where there is none.
-    pub modules: Vec<String>,
-    /// The line that loads modules whose names the program only knows while it runs.
-    pub loader: Option<usize>,
-    /// The line that goes through the contents of a module, or of a class.
-    pub walks_module: Option<usize>,
-    pub walks_class: Option<usize>,
-    /// The line that takes something from an object by a computed name.
-    pub takes_by_name: Option<usize>,
-    /// The modules whose contents the file takes by computed names, or all at once.
-    pub taken_modules: Vec<(String, usize)>,
-    /// The parser did not understand a part of the file.
-    pub broken: bool,
-}
-
 /// Fill `file` from `source`. The caller has set the path, the module and `is_test`.
 pub(crate) fn read(source: &str, file: &mut SourceFile) -> Option<Strings> {
     let mut parser = Parser::new();
@@ -365,14 +340,16 @@ impl<'a, 't> Reader<'a, 't> {
             "call" => self.call(node, place),
             "string" => self.string(node, place),
             "comment" => self.comment(node, place),
-            "expression_statement" if is_only_a_string(node) => {}
-            "attribute" => {
-                self.open_field(node, "object", place);
-                if let Some(name) = node.child_by_field_name("attribute") {
-                    self.refer(Target::Member(self.text(name).to_string()), place);
-                }
-            }
+            "attribute" => self.attribute(node, place),
+            _ if is_only_a_string(node) => {}
             _ => self.visit_name(node, place),
+        }
+    }
+
+    fn attribute(&mut self, node: Node<'t>, place: Place) {
+        self.open_field(node, "object", place);
+        if let Some(name) = node.child_by_field_name("attribute") {
+            self.refer(Target::Member(self.text(name).to_string()), place);
         }
     }
 
@@ -475,6 +452,7 @@ impl<'a, 't> Reader<'a, 't> {
             end_line: node.end_position().row + 1,
             parent: place.by,
             bases,
+            public: !name.starts_with('_'),
             hook: registers
                 .or(metaclass)
                 .or_else(|| self.called_by_a_tool(name, place))
@@ -894,15 +872,11 @@ fn beginning_of_a_name(text: &str) -> Option<&str> {
 
 /// A text at the start of a function, or a string that stands alone.
 fn is_only_a_string(node: Node<'_>) -> bool {
-    node.named_child_count() == 1
+    node.kind() == "expression_statement"
+        && node.named_child_count() == 1
         && node
             .named_child(0)
             .is_some_and(|child| matches!(child.kind(), "string" | "concatenated_string"))
-}
-
-fn line_with(source: &str, any_of: &[&str]) -> Option<usize> {
-    let found = |line: &str| any_of.iter().any(|text| line.contains(text));
-    source.lines().position(found).map(|line| line + 1)
 }
 
 fn is_plain(decorator: &str) -> bool {
@@ -935,14 +909,4 @@ fn last_part(path: &str) -> Option<String> {
 
 fn short(text: &str) -> &str {
     text.split(['(', '\n']).next().unwrap_or(text).trim()
-}
-
-pub(super) fn is_name(text: &str) -> bool {
-    text.starts_with(|c: char| c.is_alphabetic() || c == '_')
-        && text.chars().all(|c| c.is_alphanumeric() || c == '_')
-}
-
-pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|word| is_name(word))
 }

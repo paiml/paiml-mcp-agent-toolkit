@@ -255,8 +255,9 @@ pub enum AnalyzeCommands {
     ///
     /// In a Rust package with a program, a public item is dead if no program and no example
     /// reaches it. Name the items that others use in `.pmat-gates.toml`:
-    /// `[dead_code] public_api = ["name"]`. For a Python package this list, which can be empty,
-    /// makes the other public items count as dead. Without it they count as uncertain.
+    /// `[dead_code] public_api = ["name"]`. In a Python, npm or Go package with a program that
+    /// others can import too, this list, which can be empty, makes the other public items count as
+    /// dead. Without it they count as uncertain.
     #[command(name = "dead-code", visible_aliases = &["dead", "dc"])]
     DeadCode {
         /// Path to analyze (defaults to current directory)

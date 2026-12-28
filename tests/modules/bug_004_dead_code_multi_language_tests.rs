@@ -145,6 +145,107 @@ fn test_unsupported_language_returns_error() {
 }
 
 // =============================================================================
+// Planted dead code beside look-alikes, in the output of the program
+// =============================================================================
+
+/// The language, its files, and the names that are dead.
+#[cfg(all(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
+type Planted = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+);
+
+#[cfg(all(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
+const PLANTED: &[Planted] = &[
+    (
+        "python",
+        &[
+            (
+                "main.py",
+                "from tools import used\n\n\ndef dead_one():\n    pass\n\n\nused()\n",
+            ),
+            (
+                "tools.py",
+                "def used():\n    pass\n\n\n# dead_two() stands in a comment\ndef dead_two():\n    pass\n",
+            ),
+        ],
+        &["dead_one", "dead_two"],
+    ),
+    (
+        "typescript",
+        &[
+            ("package.json", "{\"private\": true}\n"),
+            (
+                "src/main.ts",
+                "import { used as other } from './tools';\nfunction dead_one(): void {}\nother();\n",
+            ),
+            (
+                "src/tools.ts",
+                "export function used(): void {}\n// dead_two()\nexport const dead_two = () => 1;\n",
+            ),
+        ],
+        &["dead_one", "dead_two"],
+    ),
+    (
+        "javascript",
+        &[
+            ("package.json", "{\"private\": true}\n"),
+            (
+                "main.js",
+                "const { used } = require('./tools');\nfunction dead_one() {}\nused();\n",
+            ),
+            (
+                "tools.js",
+                "function used() {}\nfunction dead_two() {}\nmodule.exports = { used, dead_two };\n",
+            ),
+        ],
+        &["dead_one", "dead_two"],
+    ),
+    (
+        "go",
+        &[
+            ("go.mod", "module example.com/planted\n\ngo 1.22\n"),
+            (
+                "main.go",
+                "package main\n\nimport \"example.com/planted/internal/tools\"\n\nfunc main() { tools.Used() }\n\nfunc dead_one() {}\n",
+            ),
+            (
+                "internal/tools/tools.go",
+                "package tools\n\nfunc Used() { handle(step) }\n\nfunc handle(f func()) { f() }\n\nfunc step() {}\n\nfunc Dead_two() {}\n",
+            ),
+        ],
+        &["Dead_two", "dead_one"],
+    ),
+];
+
+#[cfg(all(feature = "python-ast", feature = "typescript-ast", feature = "go-ast"))]
+#[test]
+fn test_the_program_finds_planted_dead_code_and_no_look_alike() {
+    for (language, files, expected) in PLANTED {
+        let folder = TempDir::new().expect("a folder");
+        for (name, text) in *files {
+            let path = folder.path().join(name);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("a folder");
+            std::fs::write(path, text).expect("a file");
+        }
+        let run = super::pmat_cmd::pmat()
+            .args(["analyze", "dead-code", "--format", "json", "--path"])
+            .arg(folder.path())
+            .output()
+            .expect("a run");
+        let json: serde_json::Value = serde_json::from_slice(&run.stdout).expect(language);
+        let files = json["files"].as_array().expect("files").iter();
+        let items = files.flat_map(|file| file["items"].as_array().expect("items"));
+        let mut names: Vec<&str> = items.filter_map(|item| item["name"].as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, *expected, "{language}: {json:#}");
+        let uncertain = &json["uncertain"];
+        assert!(uncertain.is_null(), "{language}: {uncertain}");
+    }
+}
+
+// =============================================================================
 // RED TEST 5: Language Detection Integration
 // =============================================================================
 

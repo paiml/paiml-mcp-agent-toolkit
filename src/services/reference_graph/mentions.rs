@@ -1,6 +1,5 @@
 //! Names of definitions in files that are not source code: templates, configuration, documents.
 
-use super::python::{is_name, words};
 use std::collections::{HashMap, HashSet};
 
 /// How far a word in such a file counts.
@@ -31,7 +30,23 @@ const KINDS: &[(Text, &[&str])] = &[
             "mako",
             "tmpl",
             "sh",
+            "s",
+            "tpl",
+            "gotmpl",
+            "gohtml",
             "makefile",
+            "vue",
+            "msx",
+            "svelte",
+            "astro",
+            "mdx",
+            "ejs",
+            "hbs",
+            "pug",
+            "php",
+            "erb",
+            "twig",
+            "liquid",
             "dockerfile",
             "csv",
             "tsv",
@@ -40,7 +55,8 @@ const KINDS: &[(Text, &[&str])] = &[
     (
         Text::Prose,
         &[
-            "c", "cc", "cpp", "h", "hpp", "rs", "toml", "cfg", "ini", "yaml", "yml", "json", "xml",
+            "c", "cc", "cpp", "h", "hpp", "rs", "js", "ts", "java", "rb", "cs", "go", "toml",
+            "cfg", "ini", "yaml", "yml", "json", "xml",
         ],
     ),
     (Text::Document, &["md", "rst", "txt"]),
@@ -159,4 +175,19 @@ pub(super) fn listed_modules(text: &str, place: &str, found: &mut HashMap<String
                 .or_insert_with(|| format!("{place}:{}", number + 1));
         }
     }
+}
+
+pub(super) fn line_with(source: &str, any_of: &[&str]) -> Option<usize> {
+    let found = |line: &str| any_of.iter().any(|text| line.contains(text));
+    source.lines().position(found).map(|line| line + 1)
+}
+
+pub(super) fn is_name(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        && text.chars().all(|c| c.is_alphanumeric() || c == '_')
+}
+
+pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|word| is_name(word))
 }
